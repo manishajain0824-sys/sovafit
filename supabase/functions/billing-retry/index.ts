@@ -50,7 +50,7 @@ export interface RetryDeps {
 }
 
 /** What Razorpay says about a subscription we still think is paid, as the webhook event that would have told us. */
-const END_EVENT: Record<string, string> = { halted: 'subscription.halted', cancelled: 'subscription.cancelled', completed: 'subscription.completed' };
+const END_EVENT: Record<string, string> = { halted: 'subscription.halted', cancelled: 'subscription.cancelled', completed: 'subscription.completed', expired: 'subscription.cancelled' };
 
 /** Not ended: the cancel did not go through. Any other status proves nothing, so the request stays open. */
 const STILL_THERE = new Set(['created', 'authenticated', 'active', 'pending', 'halted', 'paused']);

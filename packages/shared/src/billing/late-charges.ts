@@ -147,9 +147,10 @@ export type CancelOutcome =
   | { kind: 'ends_today' }
   | { kind: 'trial_continues' }
   | { kind: 'already_cancelled'; until: string | null }
+  | { kind: 'payments_stop' } // the plan is over or free of charge: it stays as it is, Razorpay just can't charge any more
   | { kind: 'nothing_to_cancel' };
 
-/** What "Cancel plan" does now. The dialog and the server both use this, so they can't disagree. */
+/** What "Cancel plan" does now. hasSubscription: any stored one that isn't proven ended, as in billing_cancel_open. The dialog and the server both use this, so they can't disagree. */
 export function cancelOutcome(
   s: BillingSnapshot,
   facts: { hasSubscription: boolean; trialEndsAt: string | null },
@@ -166,7 +167,7 @@ export function cancelOutcome(
     case 'trialing':
     case 'free': // the trial ended and the first charge is not in yet
       return s.status === 'trialing' && (ms(facts.trialEndsAt) ?? 0) > now.getTime() ? { kind: 'trial_continues' } : { kind: 'ends_today' };
-    default:
-      return { kind: 'nothing_to_cancel' };
+    default: // lapsed or comped
+      return { kind: 'payments_stop' };
   }
 }

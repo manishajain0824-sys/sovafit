@@ -86,6 +86,7 @@ const BY_STATUS: Record<string, string> = {
   halted: 'halted',
   cancelled: 'cancelled',
   completed: 'completed',
+  expired: 'cancelled', // never approved in time: it can't be used again
 };
 
 function paymentFacts(p: RzpPayment, invoice: RzpInvoice): Json {

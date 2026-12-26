@@ -182,6 +182,12 @@ Deno.test('open cancel request, ended at Razorpay: the cancel is applied, the re
   }
 });
 
+Deno.test('open cancel request, expired at Razorpay: saved as cancelled', async () => {
+  const { calls, post } = reconcileSetup([], { sub_1: { status: 'expired' } }, { requests: [request(1)] });
+  assertEquals(await (await post()).json(), { checked: 1, applied: 1, flagged: 0, failed: 0 });
+  assertEquals([calls.process[0]!.slice(0, 2), calls.cancelFailed], [['reconcile_cancel_req-1_expired_2026-12-21', 'subscription.cancelled'], []]);
+});
+
 Deno.test('open cancel request, still there at Razorpay: closed as failed, nothing applied', async () => {
   for (const status of ['created', 'authenticated', 'active', 'pending', 'halted', 'paused']) {
     const { calls, post } = reconcileSetup([], { sub_1: { status } }, { requests: [request(1)] });
@@ -191,11 +197,11 @@ Deno.test('open cancel request, still there at Razorpay: closed as failed, nothi
 });
 
 Deno.test('open cancel request, unknown status or unreadable: stays open; unknown is flagged once, the others still run', async () => {
-  const first = reconcileSetup([], { sub_1: { status: 'expired' }, sub_3: { status: 'active' } }, { requests: [request(1), request(2), request(3)] });
+  const first = reconcileSetup([], { sub_1: { status: 'a_new_status' }, sub_3: { status: 'active' } }, { requests: [request(1), request(2), request(3)] });
   assertEquals(await (await first.post()).json(), { checked: 3, applied: 1, flagged: 1, failed: 1 });
   assertEquals(first.calls.ignored, [['reconcile_cancel_req-1_unclear', 'reconcile_cancel_unclear', 'w']]);
   assertEquals(first.calls.cancelFailed, ['req-3']);
-  const again = reconcileSetup([], { sub_1: { status: 'expired' } }, { requests: [request(1)], stored: 'processed' });
+  const again = reconcileSetup([], { sub_1: { status: 'a_new_status' } }, { requests: [request(1)], stored: 'processed' });
   assertEquals((await (await again.post()).json()).flagged, 0);
 });
 

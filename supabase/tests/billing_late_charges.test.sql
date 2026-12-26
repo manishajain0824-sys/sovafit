@@ -145,7 +145,10 @@ select is((select count(*)::int from pg_proc p where p.oid in ('public.billing_c
   and not has_function_privilege('authenticated', p.oid, 'execute')), 7, 'every function: empty search_path, not for users');
 
 -- Cancel requests -----------------------------------------------------------------------------------------------------
-select throws_ok($$select tests.lc_open('acc')$$, '55000', 'nothing_to_cancel', 'no subscription: nothing to cancel');
+-- (a checkout that was never linked is a subscription too: billing_cancel_lapsed.test.sql)
+select tests.lc_new('none') as ws_none \gset
+delete from public.billing_checkout_attempts where workspace_id = :'ws_none';
+select throws_ok($$select tests.lc_open('none')$$, '55000', 'nothing_to_cancel', 'no subscription: nothing to cancel');
 select is(tests.lc('acc', 'charged', tests.lc_charge('sub_acc', 0, 'pay_acc'), 'acc1'), 'ok', 'setup: a paid plan');
 select throws_ok(format('select public.billing_cancel_open(%L, %L)', :'ws_acc', :'staff'), '42501', null, 'staff cannot ask');
 select throws_ok(format('select public.billing_cancel_open(%L, %L)', :'ws_acc', :'client'), '42501', null, 'a client cannot ask');
@@ -172,7 +175,8 @@ select is(tests.lc_open('acc') ->> 'state', 'already_cancelled', 'asking again: 
 select is((tests.lc_open('acc') ->> 'period_end')::timestamptz, now() + interval '20 days', 'with the same date');
 select throws_ok(format('select public.billing_cancel_failed(%L)', gen_random_uuid()), 'P0002', null, 'an unknown request: refused');
 update public.workspace_billing set status = 'comped' where workspace_id = :'ws_other';
-select throws_ok($$select tests.lc_open('other')$$, '55000', 'comped', 'comped: refused');
+delete from public.billing_checkout_attempts where workspace_id = :'ws_other';
+select throws_ok($$select tests.lc_open('other')$$, '55000', 'comped', 'comped without a subscription: refused');
 select tests.lc_new('lim');
 select tests.lc('lim', 'charged', tests.lc_charge('sub_lim', 0, 'pay_lim'), 'lim1');
 insert into public.billing_cancel_requests (workspace_id, razorpay_subscription_id, source, status, closed_at)

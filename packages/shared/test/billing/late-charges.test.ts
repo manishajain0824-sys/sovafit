@@ -137,7 +137,8 @@ describe('cancelOutcome', () => {
   });
   it.each(['free', 'lapsed', 'comped'] as const)('%s without a subscription: nothing to cancel', (status) =>
     expect(o({ status }, false)).toEqual({ kind: 'nothing_to_cancel' }));
-  it('comped with a subscription: nothing to cancel', () => expect(o({ status: 'comped' })).toEqual({ kind: 'nothing_to_cancel' }));
+  it.each(['lapsed', 'comped'] as const)('%s with a subscription Razorpay may still have: only the payments stop, the plan stays as it is', (status) =>
+    expect(o({ status, currentPeriodEnd: T.jan })).toEqual({ kind: 'payments_stop' }));
 });
 
 // The rules put together, the way billing_apply does it: payments are saved first, then the plan is decided.

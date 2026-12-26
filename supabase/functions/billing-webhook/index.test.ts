@@ -485,6 +485,12 @@ Deno.test('cancelled and completed carry the time Razorpay ended the subscriptio
   assertEquals('ended_at' in t.applied[0]!.facts, false);
 });
 
+Deno.test('a cancelled event for a subscription that expired is applied as cancelled', async () => {
+  const t = setup({}, { sub: { ...ended, status: 'expired', ended_at: null } });
+  await send(t.handler, subEvent('subscription.cancelled'));
+  assertEquals([t.applied[0]!.intent, t.applied[0]!.facts.ended_at], ['cancelled', null]);
+});
+
 Deno.test('a charge carries its invoice period and the time the invoice was paid; missing dates are null, not guessed', async () => {
   let t = setup({}, { invoice: { billing_start: 1000, billing_end: 2000, paid_at: 1500 } });
   await send(t.handler, chargedEvent());

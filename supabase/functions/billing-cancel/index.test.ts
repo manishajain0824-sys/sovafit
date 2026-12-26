@@ -133,6 +133,27 @@ Deno.test('already cancelled or completed at Razorpay: saved, no second cancel',
   }
 });
 
+Deno.test('expired (never approved in time) can never charge: it counts as ended, saved as cancelled', async () => {
+  const t = setup({ reads: ['expired'] });
+  assertEquals((await t.call()).status, 200);
+  assertEquals([t.cancels(), t.stored[0]!.type], [0, 'subscription.cancelled']);
+});
+
+Deno.test('a plan whose payment failed for good (halted) is cancelled like any other; no paid time in the answer', async () => {
+  const t = setup({ reads: ['halted', 'cancelled'], savedEnd: { periodEnd: null } });
+  assertEquals(await (await t.call()).json(), { state: 'cancelled', periodEnd: null });
+  assertEquals(t.cancels(), 1);
+  // Twice in a row: the database knows it is over.
+  const again = setup({ opened: { state: 'already_cancelled', period_end: null } });
+  assertEquals(await (await again.call()).json(), { state: 'cancelled', periodEnd: null });
+  assertEquals(again.cancels(), 0);
+});
+
+Deno.test('Razorpay refuses to cancel a halted subscription: unconfirmed, never "cancelled"', async () => {
+  const t = setup({ reads: ['halted'], cancelFails: 'razorpay subscriptions call failed (400)' });
+  assertEquals(await (await t.call()).json(), { state: 'unconfirmed' });
+});
+
 Deno.test('the cancel answer is lost (timeout, 500, or "already cancelled" 400) but a read says cancelled: cancelled', async () => {
   for (const cancelFails of ['The signal timed out', 'razorpay subscriptions call failed (500)', 'razorpay subscriptions call failed (400)']) {
     const t = setup({ cancelFails, reads: ['active', new Error('timeout'), 'active', 'cancelled'] });
@@ -144,7 +165,7 @@ Deno.test('the cancel answer is lost (timeout, 500, or "already cancelled" 400) 
 Deno.test('no proof (still active, unreadable, unknown status, even after a 200): unconfirmed, nothing stored, never "failed"', async () => {
   for (const o of [
     { cancelFails: 'timeout', reads: ['active'] }, { cancelFails: 'razorpay subscriptions call failed (400)', reads: ['active'] },
-    { cancelFails: 'timeout', reads: [new Error('down')] }, { reads: ['active'] }, { reads: ['expired'] },
+    { cancelFails: 'timeout', reads: [new Error('down')] }, { reads: ['active'] }, { reads: ['a_new_status'] },
   ] as Options[]) {
     const t = setup(o);
     const res = await t.call();
@@ -242,7 +263,7 @@ Deno.test('savedEnd: nothing until the end is saved; the date only while paid ti
   assertEquals(await end([{ id: 'r' }], plan), { periodEnd: END });
   assertEquals(await end([{ id: 'r' }], { ...plan, tier_code: 'free' }), { periodEnd: null });
   assertEquals(await end([{ id: 'r' }], { ...plan, current_period_end: '2026-12-01T00:00:00Z' }), { periodEnd: null });
-  assertEquals(await end([{ id: 'r' }], { ...plan, status: 'trialing' }), { periodEnd: null });
+  for (const status of ['trialing', 'lapsed', 'comped']) assertEquals(await end([{ id: 'r' }], { ...plan, status }), { periodEnd: null });
 });
 
 Deno.test('razorpay client: invoices are asked for by subscription; anything but a list is a failed read', async () => {

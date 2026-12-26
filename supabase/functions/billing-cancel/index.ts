@@ -93,12 +93,12 @@ export function createHandler({ createCallerClient, db, store, process, api, key
     }
   }
 
-  /** 'cancelled' or 'completed' when Razorpay says so for this subscription; null = not ended, or not readable. */
+  /** How it ended ('completed', or 'cancelled', also for one that expired); null = not ended, or not readable. */
   async function readEnd(razorpay: RazorpayApi, subscriptionId: string): Promise<{ ended: string | null; status: string | null }> {
     try {
       const sub = await razorpay.getSubscription(subscriptionId);
       if (sub.id !== subscriptionId) return { ended: null, status: null };
-      return { ended: subscriptionEnded(sub) ? sub.status! : null, status: sub.status ?? null };
+      return { ended: subscriptionEnded(sub) ? (sub.status === 'completed' ? 'completed' : 'cancelled') : null, status: sub.status ?? null };
     } catch (err) {
       console.error('billing-cancel: read failed', text(err));
       return { ended: null, status: null };

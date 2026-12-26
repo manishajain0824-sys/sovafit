@@ -99,9 +99,9 @@ export interface RzpInvoice {
   paid_at?: number | null;
 }
 
-/** Ended at Razorpay: it never charges again and never restarts. Any other or unknown status is not proof. */
+/** Ended at Razorpay: it never charges again and never restarts (expired: never approved in time). Any other or unknown status is not proof. */
 export function subscriptionEnded(sub: RzpSubscription): boolean {
-  return sub.status === 'cancelled' || sub.status === 'completed';
+  return sub.status === 'cancelled' || sub.status === 'completed' || sub.status === 'expired';
 }
 
 /** One page of invoices. A full page may not be the whole list. */
