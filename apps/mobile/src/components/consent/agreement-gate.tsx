@@ -7,7 +7,6 @@ import { openSheets } from '../../lib/open-sheets';
 import { popUpsToClose } from '../../lib/pop-up-pages';
 import { useSession } from '@/lib/session';
 import { useActiveLog } from '@/lib/use-active-log';
-import { AgreementCover } from './agreement-cover';
 import { AgreementQuestion } from './agreement-question';
 
 /** How often a yes still on the phone is tried again while the app is open (also at launch and on every return). */
@@ -116,15 +115,14 @@ export function AgreementGate({ children }: { children: ReactNode }) {
         {children}
       </View>
       {shown ? (
-        <AgreementCover raise={raise}>
-          <AgreementQuestion
-            userId={asking.userId}
-            kept={asking.kept}
-            onKept={() => setAsking((a) => (a ? { ...a, kept: true } : a))}
-            onDone={() => setAsking(null)}
-            onDelete={openDelete}
-          />
-        </AgreementCover>
+        <AgreementQuestion
+          raise={raise}
+          userId={asking.userId}
+          kept={asking.kept}
+          onKept={() => setAsking((a) => (a ? { ...a, kept: true } : a))}
+          onDone={() => setAsking(null)}
+          onDelete={openDelete}
+        />
       ) : null}
     </View>
   );

@@ -76,7 +76,6 @@ vi.mock('expo-router', () => ({ usePathname: () => app.pathname, useRouter: () =
 vi.mock('@/lib/session', () => ({ useSession: () => ({ session: app.session, workspace: app.workspace }) }));
 vi.mock('@/lib/use-active-log', () => ({ useActiveLog: () => app.activeLog }));
 vi.mock('@/lib/join-consent-api', () => ({ askExistingClient: app.ask, agreementQueue: { flush: app.flush } }));
-vi.mock('./agreement-cover', () => ({ AgreementCover: 'AgreementCover' }));
 vi.mock('./agreement-question', () => ({ AgreementQuestion: 'AgreementQuestion' }));
 
 const { AgreementGate, RAISE_MS } = await import('./agreement-gate');
@@ -90,10 +89,7 @@ const settle = async () => {
   return render();
 };
 const parts = (el: El) => el.props.children as [El, El | null];
-const question = (el: El) => {
-  const page = parts(el)[1];
-  return page ? (page.props.children as El) : null;
-};
+const question = (el: El) => parts(el)[1];
 const reopen = () => {
   app.onState?.('background');
   app.onState?.('active');
@@ -328,7 +324,7 @@ describe('AgreementGate and Delete account', () => {
 });
 
 describe('AgreementGate over pop-ups and sheets', () => {
-  const raised = (el: El) => (parts(el)[1]?.props as Page | undefined)?.raise;
+  const raised = (el: El) => (question(el)?.props as Page | undefined)?.raise;
 
   it('goes back on top once a screen opened behind it has slid in', async () => {
     render();
