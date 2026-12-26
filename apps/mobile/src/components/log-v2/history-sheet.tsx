@@ -106,7 +106,7 @@ function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: S
   // An assisted exercise (the weight is help): LB ASSIST, and SET, LB ASSIST and REPS share one size (owner, 30 Nov).
   const assisted = page.summary.assisted === true;
   const [headingBox, setHeadingBox] = useState(0);
-  const sharedSize = assisted ? headingSize(['SET', 'LB ASSIST', 'REPS'], { set: SET_COLUMN, box: headingBox }, text('caption').fontSize ?? 12, Math.min(fontScale, 1.4)) : null;
+  const sharedSize = assisted ? headingSize(['SET', 'LB ASSIST', 'REPS'], { set: SET_COLUMN, box: headingBox }, text('caption').fontSize ?? 12, Math.min(fontScale, MAX_FONT_SCALE)) : null;
   const headingStyle = sharedSize !== null ? { fontSize: sharedSize } : null;
   // A "top set" among one set says nothing.
   const showBest = page.summary.rows.filter((r) => r.tag !== 'W').length > 1;
@@ -119,9 +119,9 @@ function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: S
         </Text>
         <HistoryChart page={page} bodyweight={bodyweight} units={units} width={width - 2 * space[3]} />
         <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.row, { marginTop: space[1] }]}>
-          <Text numberOfLines={assisted ? 1 : undefined} style={[text('caption'), styles.heading, headingStyle, styles.setCol]}>SET</Text>
-          <Text numberOfLines={assisted ? 1 : undefined} onLayout={assisted ? (e) => setHeadingBox(Math.round(e.nativeEvent.layout.width)) : undefined} style={[text('caption'), styles.heading, headingStyle, styles.flex]}>{loadHeading}</Text>
-          <Text numberOfLines={assisted ? 1 : undefined} style={[text('caption'), styles.heading, headingStyle, styles.flex]}>REPS</Text>
+          <Text maxFontSizeMultiplier={assisted ? MAX_FONT_SCALE : undefined} numberOfLines={assisted ? 1 : undefined} style={[text('caption'), styles.heading, headingStyle, styles.setCol]}>SET</Text>
+          <Text maxFontSizeMultiplier={assisted ? MAX_FONT_SCALE : undefined} numberOfLines={assisted ? 1 : undefined} onLayout={assisted ? (e) => setHeadingBox(Math.round(e.nativeEvent.layout.width)) : undefined} style={[text('caption'), styles.heading, headingStyle, styles.flex]}>{loadHeading}</Text>
+          <Text maxFontSizeMultiplier={assisted ? MAX_FONT_SCALE : undefined} numberOfLines={assisted ? 1 : undefined} style={[text('caption'), styles.heading, headingStyle, styles.flex]}>REPS</Text>
           <View style={styles.bestCol} />
         </View>
         {page.summary.rows.map((r, i) => (

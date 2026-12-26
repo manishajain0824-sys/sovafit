@@ -20,3 +20,11 @@ export function headingSize(headings: readonly string[], widths: { set: number; 
   if (fit >= size * scale) return size;
   return Math.max(size * 0.7, Math.min(size, fit / scale));
 }
+
+/** Text size above which "lifted" gets its own line under the number: up to here it fits in the row's spare room. */
+const NOTE_OVER_ROW_MAX = 1.1;
+
+/** Whether the small word under a number ("lifted") takes room of its own, so the row grows, instead of lying over it. */
+export function noteTakesRoom(fontScale: number): boolean {
+  return fontScale > NOTE_OVER_ROW_MAX;
+}

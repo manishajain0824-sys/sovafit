@@ -33,6 +33,7 @@ import { ExerciseDot, exerciseColour } from '@/components/ui/exercise-dot';
 import { useReduceMotion } from '@/components/ui/button';
 import { rowBoxes, rowNumberSize, tightHeading, tightHeadingSize, TIGHT_BOX_PAD } from '@/lib/superset-table';
 import { numberBoxWidth, unitsInside } from '@/lib/unit-fit';
+import { noteTakesRoom } from '@/lib/heading-size';
 import { tagColumnWidth } from '@/lib/badge-style';
 import { lastColumnWidth, useLogLayout } from '@/lib/log-layout';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -460,6 +461,7 @@ export function Cell({
 }) {
   const { logText: text, space, radius, caret } = useTheme();
   const layout = useLogLayout();
+  const { fontScale } = useWindowDimensions();
   const [boxWidth, setBoxWidth] = useState(0);
   const [draft, setDraft] = useState(cell.value);
   const [focused, setFocused] = useState(false);
@@ -665,8 +667,8 @@ export function Cell({
         />
       ) : null}
       {cell.note ? (
-        // "lifted" under a number ticked as a lifted weight (approved 25 Dec 2026): over the row's spare room, so the row keeps its height. VoiceOver has it in the box's label.
-        <Text testID={`note-${testID}`} importantForAccessibility="no" accessibilityElementsHidden pointerEvents="none" maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('caption'), styles.cellNote]}>
+        // "lifted" under a number ticked as a lifted weight (approved 25 Dec 2026): over the row's spare room, so the row keeps its height; at large text on its own line, as the number fills that room. VoiceOver has it in the box's label.
+        <Text testID={`note-${testID}`} importantForAccessibility="no" accessibilityElementsHidden pointerEvents="none" maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('caption'), noteTakesRoom(fontScale) ? styles.cellNoteBelow : styles.cellNote]}>
           {cell.note}
         </Text>
       ) : null}
@@ -1380,6 +1382,7 @@ const styles = StyleSheet.create({
   stripe: { position: 'absolute', left: -2, top: 6, bottom: 6, width: 4, borderRadius: 2 },
   headingText: { minHeight: 0, letterSpacing: 0.6 },
   cell: { flex: 1 },
+  cellNoteBelow: { textAlign: 'center', color: palette.text2, fontSize: 12 },
   cellNote: { position: 'absolute', left: 0, right: 0, bottom: 0, textAlign: 'center', color: palette.text2, fontSize: 12 },
   input: {
     // TH6: 54 pt boxes (the logging size) with 24 pt bold numbers.
