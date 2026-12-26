@@ -63,7 +63,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     const run = ++latest.current;
     gate.started();
     try {
-      const rows = await loadGroups(workspaceId);
+      const rows = await loadGroups(workspaceId, me);
       gate.succeeded();
       if (run !== latest.current) return;
       setGroups(rows);
@@ -72,7 +72,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       gate.failed();
       if (run === latest.current) setFailed(true);
     }
-  }, [workspaceId, gate]);
+  }, [workspaceId, gate, me]);
 
   useEffect(() => {
     const box = createOutbox({

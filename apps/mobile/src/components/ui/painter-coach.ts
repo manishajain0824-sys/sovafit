@@ -23,6 +23,18 @@ export function bubbleStyle(mine: boolean, scheme: ThemeName): ViewStyle {
   return mine ? { ...base, borderColor: colors[scheme].divider, borderBottomRightRadius: 6 } : { ...base, backgroundColor: colors[scheme].card, borderColor: lv.edge, borderBottomLeftRadius: 6 };
 }
 
+/**
+ * The reactions pill under a chat bubble (chat actions, mockup `.rx`): on the card with the card edge; when one of the
+ * reactions is mine, the selected tint with a 2 px selected edge and a stronger number.
+ */
+export function reactionPillStyle(mine: boolean, scheme: ThemeName): { face: ViewStyle; count: TextStyle } {
+  const c = colors[scheme];
+  const base: ViewStyle = { boxShadow: shadow.sm[scheme] };
+  return mine
+    ? { face: { ...base, backgroundColor: c.selectedTint, borderWidth: 2, borderColor: c.selectedEdge }, count: { color: c.text } }
+    : { face: { ...base, backgroundColor: c.card, borderWidth: 1.5, borderColor: cardLevels[scheme].edge }, count: { color: c.text2 } };
+}
+
 /** Send (mockup `.sendb`): primary with shadow; with nothing to send, a flat fill with a muted label. */
 export function sendButtonStyle(ready: boolean, scheme: ThemeName): { box: ViewStyle; text: TextStyle } {
   const c = colors[scheme];

@@ -1,0 +1,119 @@
+import { describe, expect, it, vi } from 'vitest';
+
+// Called as a function (no renderer): React Native's primitives are plain tags.
+vi.mock('react-native', () => ({
+  Image: 'Image',
+  Linking: { openURL: () => undefined },
+  StyleSheet: { create: (s: unknown) => s },
+  Pressable: 'Pressable',
+  Text: 'Text',
+  View: 'View',
+}));
+vi.mock('@/theme/theme', () => ({ palette: {}, pressedOpacity: 0.75, radius: {}, space: {} }));
+vi.mock('@/theme/pressed', () => ({ withPressed: (s: unknown) => s }));
+vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'sans' }));
+vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ text: () => ({}), scheme: 'light' }) }));
+vi.mock('@/components/photo/sharp-photo', () => ({ SharpPhoto: 'SharpPhoto', useNaturalSize: () => null }));
+vi.mock('@/components/ui/painter-coach', () => ({ bubbleStyle: () => ({}), reactionPillStyle: (mine: boolean) => ({ face: { mine }, count: {} }) }));
+vi.mock('@/lib/chat-format', () => ({ clockTime: () => '5:32 pm' }));
+
+const { Bubble } = await import('./bubble');
+
+type Props = Parameters<typeof Bubble>[0];
+type El = { type: unknown; props: Record<string, unknown> & { children?: unknown } };
+const walk = (n: unknown, out: El[] = []): El[] => {
+  if (Array.isArray(n)) n.forEach((c) => walk(c, out));
+  else if (n && typeof n === 'object' && 'props' in n) {
+    const el = n as El;
+    // A small part of the bubble (the pill, a photo) is a component of its own: draw it too.
+    if (typeof el.type === 'function') walk((el.type as (p: unknown) => unknown)(el.props), out);
+    else {
+      out.push(el);
+      walk(el.props.children, out);
+    }
+  }
+  return out;
+};
+const words = (els: El[]) => els.filter((e) => e.type === 'Text').map((e) => [e.props.children].flat(3).filter((c) => typeof c === 'string').join(''));
+const byId = (els: El[], id: string) => els.find((e) => e.props.testID === id);
+
+const message = { id: '1', senderId: 'a', body: 'I’ll bring the bands', imagePaths: [] as string[], clientMsgId: 'c1', createdAt: '2026-12-26T17:32:00Z' };
+const draw = (over: Partial<Props>) =>
+  walk(
+    Bubble({
+      item: message,
+      mine: false,
+      seen: false,
+      timeZone: 'UTC',
+      urls: {},
+      onRetry: () => undefined,
+      onDelete: () => undefined,
+      onOpenPhoto: () => undefined,
+      ...over,
+    }),
+  );
+const pill = { emojis: ['💪', '🔥'], countLabel: '3', mine: true, label: '3 reactions: 2 muscle, 1 fire. One is yours' };
+
+describe('Bubble: edited, deleted and reactions (group chat, display only)', () => {
+  it('a plain message shows its words and the time, nothing else', () => {
+    const els = draw({});
+    expect(words(els)).toEqual(['I’ll bring the bands', '5:32 pm']);
+    expect(byId(els, 'message-reactions')).toBeUndefined();
+  });
+
+  it('an edited message says so beside the time', () => {
+    expect(words(draw({ item: { ...message, editedAt: '2026-12-26T17:40:00Z' }, mine: true }))).toEqual(['I’ll bring the bands', '5:32 pm · Edited']);
+  });
+
+  it('a message I deleted: one grey line, no words, no photo, no "Edited", no pill', () => {
+    const item = { ...message, body: 'left over', imagePaths: ['w/g/a/1.jpg'], removed: true, deleted: 'sender' as const, deletedAt: 't', editedAt: 't' };
+    const els = draw({ item, mine: true, pill });
+    expect(words(els)).toEqual(['You deleted this message', '5:32 pm']);
+    expect(els.some((e) => e.type === 'SharpPhoto' || e.props.accessibilityLabel === 'Open photo 1')).toBe(false);
+    expect(byId(els, 'message-reactions')).toBeUndefined();
+  });
+
+  it('a message someone else deleted: the other words, and nothing to hold or tap', () => {
+    const item = { ...message, body: '', removed: true, deleted: 'sender' as const, deletedAt: 't' };
+    const els = draw({ item, sender: 'Lena', onLongPress: () => undefined });
+    expect(words(els)).toEqual(['Lena', 'This message was deleted', '5:32 pm']);
+    expect(byId(els, 'message-options')).toBeUndefined();
+    expect(els.some((e) => typeof e.props.onLongPress === 'function')).toBe(false);
+  });
+
+  it('a coach’s removal keeps today’s words', () => {
+    expect(words(draw({ item: { ...message, body: '', removed: true, deleted: 'coach' as const } }))).toContain('Message removed');
+    expect(words(draw({ item: { ...message, body: '', removed: true } }))).toContain('Message removed');
+  });
+
+  it('draws the pill: the emojis, the number, mine marked, read out, and not a button', () => {
+    const els = draw({ pill });
+    const el = byId(els, 'message-reactions');
+    expect(el?.type).toBe('View');
+    expect(el?.props.accessibilityLabel).toBe(pill.label);
+    expect(el?.props.onPress).toBeUndefined();
+    expect(el?.props.style).toEqual(expect.arrayContaining([{ mine: true }]));
+    expect(words(walk(el?.props.children))).toEqual(['💪🔥', '3']);
+  });
+
+  it('one reaction shows no number', () => {
+    const el = byId(draw({ pill: { ...pill, emojis: ['❤️'], countLabel: null, mine: false } }), 'message-reactions');
+    expect(words(walk(el?.props.children))).toEqual(['❤️']);
+  });
+
+  it('theirs: the pill comes first under the bubble; mine: last (the outer corner)', () => {
+    const order = (mine: boolean) => {
+      const els = draw({ pill, mine });
+      const meta = els.find((e) => e.props.testID === 'message-meta');
+      return walk(meta?.props.children).filter((e) => e.props.testID === 'message-reactions' || e.type === 'Text').map((e) => (e.props.testID === 'message-reactions' ? 'pill' : 'text'))[0];
+    };
+    expect(order(false)).toBe('pill');
+    expect(order(true)).toBe('text');
+  });
+
+  it('a message still on its way has no pill and no "Edited"', () => {
+    const els = draw({ item: { clientMsgId: 'c9', body: 'hi', imagePaths: [], createdAt: '2026-12-26T17:32:00Z', state: 'sending' }, mine: true, pill });
+    expect(byId(els, 'message-reactions')).toBeUndefined();
+    expect(words(els)).toEqual(['hi', 'Sending…']);
+  });
+});

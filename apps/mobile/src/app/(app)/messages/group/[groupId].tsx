@@ -2,7 +2,16 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { REPORT_REASONS, REPORT_REASON_LABELS, GROUP_MAX_PHOTOS, mergeOutbox, thumbPathOf, type OutboxItem } from '@caltracker/shared';
+import {
+  REPORT_REASONS,
+  REPORT_REASON_LABELS,
+  GROUP_MAX_PHOTOS,
+  mergeOutbox,
+  messageReactionSummary,
+  reactionPillFace,
+  thumbPathOf,
+  type OutboxItem,
+} from '@caltracker/shared';
 import { ChoiceSheet, PhotoViewer, type Choice } from '@/components/community/sheets';
 import { Bubble } from '@/components/messages/bubble';
 import { Composer } from '@/components/messages/composer';
@@ -29,7 +38,10 @@ const RESIGN_AFTER_MS = 8 * 60 * 1000;
 
 type Sheet = { senderId: string; messageId: string; step: 'actions' | 'reasons' };
 
-/** One group chat. Live messages while open; long press on someone else's message to report or block. */
+/**
+ * One group chat. Live messages while open; long press on someone else's message to report or block. Edited and
+ * deleted messages and reactions are shown (no reacting, editing or deleting from the phone yet).
+ */
 export default function GroupThread() {
   const { groupId } = useLocalSearchParams<{ groupId: string }>();
   const { text } = useTheme();
@@ -37,7 +49,7 @@ export default function GroupThread() {
   const { workspace } = useSession();
   const groups = useGroups();
   const thread = useGroupThread(groupId);
-  const { info, messages, lostPhotos } = thread;
+  const { info, messages, reactions, lostPhotos } = thread;
   const [openPhoto, setOpenPhoto] = useState<string | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const timeZone = useMemo(zone, []);
@@ -184,6 +196,7 @@ export default function GroupThread() {
                     onRetry={(id) => groups?.retry(id)}
                     onDelete={(id) => groups?.remove(id)}
                     onOpenPhoto={setOpenPhoto}
+                    pill={stored ? reactionPillFace(messageReactionSummary(reactions[stored.id] ?? [], me)) : null}
                     onLongPress={stored && !mine ? () => setSheet({ senderId: stored.senderId, messageId: stored.id, step: 'actions' }) : undefined}
                   />
                 );
