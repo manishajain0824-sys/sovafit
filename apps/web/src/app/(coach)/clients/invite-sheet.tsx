@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, useTransition } from 'react';
+import { useId, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { codeForMessage, formatFullName, InviteInput, invitePlanError, invitedLabel, type ErrorCode, type IsoDate } from '@caltracker/shared';
 import { AdaptiveDialog, Button, Chip, ErrorText, notAContact, TextField, type AdaptiveDialogHandle } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
@@ -119,17 +119,21 @@ function Details({
   const [email, setEmail] = useState(invite.email);
   const [emailError, setEmailError] = useState<ErrorCode | null>(null);
   const [emailResult, setEmailResult] = useState<StatusView | null>(null);
-  const [moving, startMove] = useTransition();
+  // Not the transition's own pending: that lasts until the list has refreshed, and "Invite sent" shows before then.
+  const [moving, setMoving] = useState(false);
+  const [, startMove] = useTransition();
   const planText = invitePlanText(invite.plan) ?? 'Nothing yet';
   const newEmail = email.trim().toLowerCase();
   const emailChanged = newEmail !== '' && newEmail !== invite.email.toLowerCase();
   const busy = moving || resending;
   const dirty = emailChanged || name.trim().replace(/\s+/g, ' ') !== savedAs;
-  useEffect(() => {
+  // Before the page is drawn, so Esc or × as "Sending…" shows finds the pop-up busy.
+  useLayoutEffect(() => {
     onBusy(busy);
     return () => onBusy(false);
   }, [busy, onBusy]);
-  useEffect(() => {
+  // The same for unsaved changes: once "Invite sent" shows, the new email is saved and closing asks nothing.
+  useLayoutEffect(() => {
     onDirty(dirty);
     return () => onDirty(false);
   }, [dirty, onDirty]);
@@ -155,6 +159,7 @@ function Details({
     setEmailResult(null);
     const checked = InviteInput.shape.email.safeParse(email);
     if (!checked.success) return setEmailError('invite_email_invalid');
+    setMoving(true);
     startMove(async () => {
       try {
         const outcome = await changeInviteEmail({ inviteId: invite.id, email: checked.data, today: today ?? localDateOf(new Date().toISOString()) });
@@ -169,6 +174,8 @@ function Details({
         } else setEmailResult(view);
       } catch (e) {
         setEmailError(failureCode(e, 'invite_send_offline'));
+      } finally {
+        setMoving(false);
       }
     });
   }
@@ -255,12 +262,13 @@ function Details({
         </p>
       ) : null}
 
+      {/* Off while a send runs: leaving these details then would let the window close mid-send, and a fresh Resend send twice. */}
       <div className={styles.startsWith}>
         <div className={styles.startsWithText}>
           <span className={styles.startHeading}>Starts with</span>
           <span>{planText}</span>
         </div>
-        <Button variant="secondary" size="compact" onClick={onChangePlan} data-ph-capture-attribute-label="invite_sheet_change_plan" data-ph-safe="">
+        <Button variant="secondary" size="compact" onClick={onChangePlan} disabled={busy} data-ph-capture-attribute-label="invite_sheet_change_plan" data-ph-safe="">
           Change plan
         </Button>
       </div>
@@ -268,7 +276,7 @@ function Details({
       {invite.expired ? null : resendButton(false)}
 
       <div className={styles.inviteSheetEnd}>
-        <button type="button" className={styles.dangerLink} onClick={onCancelInvite} data-ph-capture-attribute-label="invite_sheet_cancel" data-ph-safe="">
+        <button type="button" className={styles.dangerLink} onClick={onCancelInvite} disabled={busy} data-ph-capture-attribute-label="invite_sheet_cancel" data-ph-safe="">
           Cancel invite…
         </button>
       </div>
@@ -296,7 +304,7 @@ function ChangePlan({
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, startTransition] = useTransition();
   const firstName = formatFullName({ firstName: invite.firstName, lastName: '' });
-  useEffect(() => {
+  useLayoutEffect(() => {
     onPending(pending);
     // Saved and gone back to the details while still marked busy: not busy any more.
     return () => onPending(false);

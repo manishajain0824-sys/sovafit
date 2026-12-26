@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import type { ErrorCode } from '@caltracker/shared';
 import { Button, ErrorText, TextField } from '@/components/ui';
 import { createBrowserSupabase } from '@/lib/supabase/client';
@@ -22,7 +22,8 @@ export function AuthenticatorEnrol({ onDone, onBack, onPending }: { onDone: () =
   const [code, setCode] = useState('');
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, setPending] = useState(false);
-  useEffect(() => onPending?.(pending), [pending, onPending]);
+  // Before the page is drawn, so Esc or × as "Checking…" shows finds the pop-up busy.
+  useLayoutEffect(() => onPending?.(pending), [pending, onPending]);
   // Enrol once per mount (React runs effects twice in development; two enrolments would race).
   const started = useRef(false);
 
