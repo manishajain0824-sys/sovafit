@@ -218,7 +218,7 @@ describe('common gym names find the library exercise first (real library)', () =
   it('has at least 100 cases and every expected name is in the library', () => {
     expect(CASES.length).toBeGreaterThanOrEqual(100);
     const names = new Set(LIBRARY.map((r) => r.name));
-    expect(LIBRARY.length).toBe(886);
+    expect(LIBRARY.length).toBe(897);
     expect(CASES.map(([, e]) => e).filter((e) => !names.has(e))).toEqual([]);
   });
 

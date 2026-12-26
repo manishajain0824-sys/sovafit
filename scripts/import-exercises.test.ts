@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PINNED_SHA, importExercises } from './import-exercises';
 import { loadManifest } from './exercise-images';
 import { loadOwnImages, ownImageObjectPaths } from './caltracker-exercise-images';
+import { DEFS_FILE, type LibraryExercise } from './exercise-pictures-library-11';
 
 const admin = createClient<Database>(
   process.env.SUPABASE_URL!,
@@ -105,7 +106,9 @@ describe('importExercises', () => {
       .select('external_id, source, workspace_id, tracking_type, image_paths')
       .like('external_id', 'caltracker:%');
     expect(error).toBeNull();
-    expect(data).toHaveLength(extras.length);
+    // Ours come from two places: this import, and the 11 a migration adds (library-exercises-11.json). Nothing else, nothing twice.
+    const fromMigration = JSON.parse(await readFile(DEFS_FILE, 'utf8')) as LibraryExercise[];
+    expect(data!.map((r) => r.external_id).sort()).toEqual([...extras.map((e) => e.id), ...fromMigration.map((d) => d.externalId)].sort());
     expect(data!.every((r) => r.source === 'builtin' && r.workspace_id === null)).toBe(true);
     const own = await loadOwnImages();
     for (const r of data!) {
@@ -114,6 +117,29 @@ describe('importExercises', () => {
     }
     const pull = data!.find((r) => r.external_id === 'caltracker:machine-assisted-pull-up');
     expect(pull?.tracking_type).toBe(extras.find((e) => e.id === pull?.external_id)?.trackingType);
+  });
+
+  it('leaves the 11 exercises a migration added exactly as they are: not hidden, renamed, doubled or without their pictures', async () => {
+    const ids = (JSON.parse(await readFile(DEFS_FILE, 'utf8')) as LibraryExercise[]).map((d) => d.externalId);
+    const read = async () => {
+      const { data, error } = await admin.from('exercises').select('*').in('external_id', ids).order('external_id');
+      expect(error).toBeNull();
+      return data!;
+    };
+    const setPictures = async (image_paths: string[]) =>
+      expect((await admin.from('exercises').update({ image_paths }).eq('external_id', ids[0]!)).error).toBeNull();
+    const original = (await read()).find((r) => r.external_id === ids[0])!.image_paths;
+    try {
+      await setPictures(['caltracker/red/test-start.webp', 'caltracker/red/test-end.webp']); // as after their picture wave
+      const before = await read();
+      expect(before).toHaveLength(ids.length);
+      await importExercises(admin, { fixtureDir: subsetDir, log: quiet });
+      expect(await read()).toEqual(before);
+      const { data: named } = await admin.from('exercises').select('name').is('workspace_id', null).in('name', before.map((r) => r.name));
+      expect(named).toHaveLength(ids.length);
+    } finally {
+      await setPictures(original);
+    }
   });
 
   it('fails loudly on a bad extras file and writes nothing', async () => {
