@@ -178,6 +178,9 @@ export async function sendEntry(entry: OutboxEntry, workspaceId: string, writerH
     }
     imagePaths.push(target.full);
   }
+  // The message row names no sender (the database fills in the caller): after a slow upload it must not go out as
+  // someone else who signed in meanwhile, e.g. a coach of the same workspace. It waits for its writer.
+  if (!writerHere()) throw waitForWriter();
   return insertMessage(
     { conversation_id: entry.conversationId, body: entry.body, image_paths: imagePaths, client_msg_id: entry.clientMsgId },
     me,

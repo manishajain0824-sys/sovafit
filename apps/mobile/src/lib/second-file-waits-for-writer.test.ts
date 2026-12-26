@@ -5,8 +5,19 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 // (Storage refuses a file in someone else's folder anyway; that refusal stays the safety net. Seen on the simulator,
 // 26 Dec 2026: both thumbnails were tried while the other client was signed in, and answered 400.)
 const uploads: string[] = [];
+const stored: string[] = [];
 const inserts: string[] = [];
 let afterUpload: (path: string) => void = () => undefined;
+/** What storage answers for a file (null: stored). */
+let uploadError: (path: string) => { statusCode: string; message: string } | null = () => null;
+const alreadyThere = { statusCode: '409', message: 'The resource already exists' };
+function upload(path: string) {
+  uploads.push(path);
+  afterUpload(path);
+  const error = uploadError(path);
+  if (!error) stored.push(path);
+  return Promise.resolve({ error });
+}
 
 vi.mock('./supabase', () => {
   const chain = (table: string): Record<string, unknown> => {
@@ -20,7 +31,7 @@ vi.mock('./supabase', () => {
     supabase: {
       auth: { onAuthStateChange: () => undefined, getSession: () => Promise.resolve({ data: { session: { user: { id: 'me' } } } }) },
       from: (table: string) => chain(table),
-      storage: { from: () => ({ upload: (path: string) => (uploads.push(path), afterUpload(path), Promise.resolve({ error: null })) }) },
+      storage: { from: () => ({ upload }) },
     },
   };
 });
@@ -80,8 +91,10 @@ const entry = (...ids: string[]) => ({ id: 'e', conversationId: 'c', body: '', p
 
 beforeEach(() => {
   uploads.length = 0;
+  stored.length = 0;
   inserts.length = 0;
   afterUpload = () => undefined;
+  uploadError = () => null;
   signedIn('me');
 });
 
@@ -134,6 +147,16 @@ describe('a group photo', () => {
     expect(inserts).toEqual([]);
   });
 
+  it('back as the writer: the full-size file already there counts as uploaded, only the thumbnail goes up, one message', async () => {
+    uploadError = (path) => (path.includes('thumb') ? null : alreadyThere);
+    const guarded = lib.sendAsOutbox('me', (e: Entry, here) => lib.sendGroupEntry(e, 'ws', 'me', here));
+    expect(await kind(guarded(entry('p1')))).toBe('sent');
+    expect(uploads).toHaveLength(2);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toContain('thumb');
+    expect(inserts).toEqual(['group_messages']);
+  });
+
   it('all files and the message go while the writer stays signed in', async () => {
     const guarded = lib.sendAsOutbox('me', (e: Entry, here) => lib.sendGroupEntry(e, 'ws', 'me', here));
     expect(await kind(guarded(entry('p1', 'p2')))).toBe('sent');
@@ -149,6 +172,38 @@ describe('a photo in a message to the coach', () => {
     expect(await kind(guarded(entry('p1')))).toBe(WAIT);
     expect(uploads).toHaveLength(1);
     expect(inserts).toEqual([]);
+  });
+
+  // The message row names no sender, so the database would save it under whoever is signed in: a coach of the same
+  // workspace who signs in during the last upload must not post it (and the writer must not post it a second time).
+  it('someone else signs in during the last thumbnail: no message is inserted, it waits for its writer', async () => {
+    afterUpload = (path) => {
+      if (path.includes('p2') && path.includes('thumb')) signedIn('the-coach');
+    };
+    const guarded = lib.sendAsOutbox('me', (e: Entry, here) => lib.sendEntry(e, 'ws', here));
+    expect(await kind(guarded(entry('p1', 'p2')))).toBe(WAIT);
+    expect(uploads).toHaveLength(4);
+    expect(inserts).toEqual([]);
+  });
+
+  it('the same without the queue around it: sendEntry itself stops before the insert', async () => {
+    let here = true;
+    afterUpload = (path) => {
+      if (path.includes('thumb')) here = false;
+    };
+    expect(await kind(lib.sendEntry(entry('p1'), 'ws', () => here))).toBe(WAIT);
+    expect(uploads).toHaveLength(2);
+    expect(inserts).toEqual([]);
+  });
+
+  it('back as the writer: the full-size file already there counts as uploaded, only the thumbnail goes up, one message', async () => {
+    uploadError = (path) => (path.includes('thumb') ? null : alreadyThere);
+    const guarded = lib.sendAsOutbox('me', (e: Entry, here) => lib.sendEntry(e, 'ws', here));
+    expect(await kind(guarded(entry('p1')))).toBe('sent');
+    expect(uploads).toHaveLength(2);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toContain('thumb');
+    expect(inserts).toEqual(['messages']);
   });
 
   it('all files and the message go while the writer stays signed in', async () => {
