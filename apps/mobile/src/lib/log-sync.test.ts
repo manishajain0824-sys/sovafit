@@ -1186,6 +1186,80 @@ describe('a log the server refuses (not the connection)', () => {
     expect(told).toHaveLength(2);
   });
 
+  // A database timeout says "timeout" like a dropped connection does, but it carries a code: the server answered.
+  it('a database timeout (57014) on one old workout does not hold up the ones behind it', async () => {
+    const store = await threeLogs();
+    const timeout = Object.assign(new Error('save_workout_log: canceling statement due to statement timeout'), { code: '57014' });
+    const save = vi.fn((doc: WorkoutLogDoc) => (doc.id === BAD ? Promise.reject(timeout) : Promise.resolve(applied(doc))));
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store });
+    const result = await sync.flushNow();
+    expect(save.mock.calls.map(([d]) => d.id)).toEqual([BAD, GOOD, NOW]);
+    expect((await store.loadPending()).map((p) => p.log.id)).toEqual([BAD]);
+    expect((await store.load())?.lastSyncedRevision).toBe(3);
+    expect(result.status).toBe('pending');
+  });
+
+  it('a timeout with no code is still the connection: nothing is passed over or counted', async () => {
+    const store = await threeLogs();
+    const save = vi.fn((doc: WorkoutLogDoc): Promise<SaveLogResult> => Promise.reject(Object.assign(new Error('save_workout_log: AbortError: Aborted (timed out)'), { code: '', id: doc.id })));
+    const onStuck = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onStuck });
+    for (let i = 0; i < STUCK_AFTER + 1; i++) await sync.flushNow();
+    expect(save.mock.calls.map(([d]) => d.id)).toEqual(Array(STUCK_AFTER + 1).fill(BAD));
+    expect(onStuck).not.toHaveBeenCalled();
+    expect(sync.status()).toBe('offline');
+  });
+
+  it('discarded while its third refusal was on the way: no note (the phone\'s copy now, not the copy that was sent)', async () => {
+    const store = await storeWith(sampleLog({ id: NOW, revision: 3 }), 1);
+    let calls = 0;
+    const save = vi.fn(async () => {
+      calls += 1;
+      if (calls === STUCK_AFTER) {
+        await store.save({ log: sampleLog({ id: NOW, revision: 4, status: 'discarded', finishedAt: '2026-11-05T10:00:00.000Z' }), lastSyncedRevision: 1 });
+      }
+      throw refusal('23514');
+    });
+    const onStuck = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onStuck });
+    for (let i = 0; i < STUCK_AFTER + 2; i++) await sync.flushNow();
+    expect(onStuck).not.toHaveBeenCalled();
+  });
+
+  it('the note stays when the server answers but the workout is still not saved (its copy cannot be read)', async () => {
+    const store = await storeWith(sampleLog({ id: NOW, revision: 3 }), 1);
+    let refuse = true;
+    const save = vi.fn(
+      (doc: WorkoutLogDoc): Promise<SaveLogResult> =>
+        refuse ? Promise.reject(refusal('23514')) : Promise.resolve({ applied: false, revision: doc.revision + 2, status: 'in_progress' }),
+    );
+    const told: string[] = [];
+    const sync = createLogSync({ save, fetchLog: vi.fn(() => Promise.resolve(null)), store, onStuck: () => told.push('stuck'), onUnstuck: () => told.push('saved') });
+    for (let i = 0; i < STUCK_AFTER; i++) await sync.flushNow();
+    expect(told).toEqual(['stuck']);
+    refuse = false;
+    expect((await sync.flushNow()).status).toBe('pending');
+    expect(told).toEqual(['stuck']);
+  });
+
+  it('the note goes only when the phone\'s latest copy has saved, not an older copy that was on the way', async () => {
+    const store = await storeWith(sampleLog({ id: NOW, revision: 3 }), 1);
+    let refuse = true;
+    const told: string[] = [];
+    const save = vi.fn(async (doc: WorkoutLogDoc): Promise<SaveLogResult> => {
+      if (refuse) throw refusal('23514');
+      told.push(`save r${doc.revision}`);
+      // A set ticked while revision 3 was being saved.
+      if (doc.revision === 3) await store.save({ log: sampleLog({ id: NOW, revision: 4 }), lastSyncedRevision: 1 });
+      return applied(doc);
+    });
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store, onStuck: () => told.push('stuck'), onUnstuck: () => told.push('saved') });
+    for (let i = 0; i < STUCK_AFTER; i++) await sync.flushNow();
+    refuse = false;
+    expect((await sync.flushNow()).status).toBe('synced');
+    expect(told).toEqual(['stuck', 'save r3', 'save r4', 'saved']);
+  });
+
   it('a workout stuck while open and then discarded: the screen is not told a second time', async () => {
     const store = await storeWith(sampleLog({ id: NOW, revision: 3 }), 1);
     const save = vi.fn(() => Promise.reject(refusal('23514')));

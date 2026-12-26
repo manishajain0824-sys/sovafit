@@ -10,6 +10,7 @@ import { isCoachUser } from '@/lib/coach-account';
 import { completeClientReset, resetTokenFromLink } from '@/lib/reset-link';
 import { holdSessionForReset, type Hold } from '@/lib/reset-hold';
 import { SIGN_OUT_FAILED, signOutAndForget } from '@/lib/sign-out';
+import { okToLoseUnsent } from '@/lib/sign-out-prompt';
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
@@ -79,6 +80,8 @@ export default function ResetPassword() {
   };
 
   async function signOutFirst() {
+    // Signing out wipes what this phone saved for the account that is signed in: same warning as Sign out.
+    if (!(await okToLoseUnsent())) return;
     setSigningOut(true);
     setSignOutError(null);
     const done = await signOutAndForget();
