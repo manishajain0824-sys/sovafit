@@ -12,6 +12,12 @@ vi.mock('./meal-item-amount-sheet', () => ({ MealItemAmountSheet: 'MealItemAmoun
 const { itemAmountLabel } = await import('./meal-items');
 
 describe('itemAmountLabel', () => {
+  it('says "×" only before a serving that starts with a number', () => {
+    expect(itemAmountLabel({ quantity: 1, servingLabel: 'bar (40 g)', grams: 40 })).toBe('1 bar (40 g)');
+    expect(itemAmountLabel({ quantity: 2, servingLabel: 'bar (40 g)', grams: 80 })).toBe('2 bar (40 g)');
+    expect(itemAmountLabel({ quantity: 1, servingLabel: 'medium', grams: 118 })).toBe('1 medium · 118 g');
+    expect(itemAmountLabel({ quantity: 1.25, servingLabel: '1 bar (40 g)', grams: 50 })).toBe('1.25 × 1 bar (40 g)');
+  });
   it('says how much, in which serving, and the grams', () => {
     expect(itemAmountLabel({ quantity: 1.5, servingLabel: '1 cup', grams: 120.4 })).toBe('1.5 × 1 cup · 120 g');
     expect(itemAmountLabel({ quantity: 1, servingLabel: '74 GRM (74 g)', grams: 74 })).toBe('1 × 74 g · 74 g');
@@ -27,7 +33,7 @@ describe('itemAmountLabel', () => {
   it('keeps every other serving as it was, also one that only contains grams', () => {
     expect(itemAmountLabel({ quantity: 2, servingLabel: '100 g', grams: 200 })).toBe('2 × 100 g · 200 g');
     expect(itemAmountLabel({ quantity: 2, servingLabel: '1 cup (120 g)', grams: 200 })).toBe('2 × 1 cup (120 g) · 200 g');
-    expect(itemAmountLabel({ quantity: 200, servingLabel: 'ml', grams: 200 })).toBe('200 × ml · 200 g');
+    expect(itemAmountLabel({ quantity: 200, servingLabel: 'ml', grams: 200 })).toBe('200 ml · 200 g');
   });
 
   it('does not repeat grams a serving already names', () => {
