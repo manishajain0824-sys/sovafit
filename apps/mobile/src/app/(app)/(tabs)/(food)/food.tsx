@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -21,8 +22,10 @@ import { WeekPlanCard } from '@/components/food/week-plan';
 import { DayWeekSwitch } from '@/components/food/day-week';
 import { UndoToast } from '@/components/food/undo-toast';
 import { ErrorText, OfflineTitle, Screen, TextButton, Toast } from '@/components/ui';
-import { addedMessage, takeAddedLine, type FoodAddedLine } from '@/lib/food-added-line';
-import { deleteMealItem, findItemIdByKey } from '@/lib/food-items-api';
+import { tapHaptic } from '@/lib/log-notifications';
+import { sendFoodAdd } from '@/lib/add-food-flow';
+import { addedMessage, failedMessage, leaveFailedLine, lineTicket, onFoodLine, takeFoodLine, type FoodAddedLine, type FoodFailedLine } from '@/lib/food-added-line';
+import { FoodCallError, addFoodToMeal, deleteMealItem, fetchMealRefs, findItemIdByKey, isMealGone } from '@/lib/food-items-api';
 import { undoQuickAddSafely } from '@/lib/food-search-flow';
 import { foodEmptyText, MAX_WEEKS_BACK, mealsOutsidePlan, msUntilMidnight, type ShownMeal } from '@/lib/food-logic';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
@@ -123,19 +126,70 @@ export default function FoodScreen() {
   const planReload = useRef(plan.reload);
   planReload.current = plan.reload;
   const [undoError, setUndoError] = useState<string | null>(null);
+  // "Couldn't add Oat Bar." + Try again: an add that failed after its food screen was closed. It stays until Try again,
+  // or leaving Food; a line that comes meanwhile waits. `shown` = the failed line on screen now (null once Food is left).
+  const [failed, setFailed] = useState<(FoodFailedLine & { id: number; trying: boolean }) | null>(null);
+  const shown = useRef<FoodFailedLine | null>(null);
+  const trying = useRef(new Set<string>()); // by add key: one try at a time for each food
+  const showAdded = useCallback((line: FoodAddedLine) => {
+    addedId.current += 1;
+    shown.current = null;
+    setFailed(null);
+    setAdded({ ...line, id: addedId.current, message: addedMessage(line, dayRef.current, localToday()) });
+  }, []);
+  const showFailed = useCallback((line: FoodFailedLine) => {
+    addedId.current += 1;
+    shown.current = line;
+    setAdded(null);
+    setFailed({ ...line, id: addedId.current, trying: false });
+  }, []);
+  const userId = session?.user.id ?? null;
+  const showNext = useCallback(() => {
+    if (shown.current) return;
+    for (let line = takeFoodLine(); line; line = takeFoodLine()) {
+      if (!('failed' in line)) return showAdded(line);
+      if (line.userId === userId) return showFailed(line);
+    }
+  }, [showAdded, showFailed, userId]);
   useFocusEffect(
     useCallback(() => {
-      const line = takeAddedLine();
-      if (line) {
-        addedId.current += 1;
-        setAdded({ ...line, id: addedId.current, message: addedMessage(line, dayRef.current, localToday()) });
-      }
+      showNext();
+      const stop = onFoodLine(showNext);
       return () => {
+        stop();
+        shown.current = null;
         setAdded(null);
+        setFailed(null);
         setUndoError(null);
       };
-    }, []),
+    }, [showNext]),
   );
+  /** The same add again: its key, meal, day and amount, whatever day Food shows now. */
+  async function tryAgain(line: FoodFailedLine) {
+    const { failed: add, workspaceId } = line;
+    if (trying.current.has(add.item.key)) return;
+    trying.current.add(add.item.key);
+    setFailed((f) => f && { ...f, trying: true });
+    const ticket = lineTicket();
+    try {
+      const mealId = await sendFoodAdd(
+        { workspaceId, mealRefs: (d) => fetchMealRefs(line.userId, workspaceId, d), add: addFoodToMeal, isTransient: (e) => e instanceof FoodCallError && e.offline, isGone: isMealGone, newId: randomUUID },
+        add,
+      );
+      tapHaptic();
+      void loadDay?.(add.day);
+      void planReload.current();
+      if (shown.current !== line) return;
+      showAdded({ food: add.food, mealId, key: add.item.key, meal: add.meal, day: add.day });
+      showNext(); // another failure waiting comes before this one's Undo line
+    } catch {
+      // Said again; when Food was left meanwhile it waits its turn, so it is never lost.
+      if (shown.current === line) showFailed(line);
+      else leaveFailedLine(line, ticket, true);
+    } finally {
+      trying.current.delete(add.item.key);
+    }
+  }
   async function undoAdded(line: FoodAddedLine) {
     setAdded(null);
     const r = await undoQuickAddSafely({ findItemId: findItemIdByKey, remove: deleteMealItem, tidy: async (id) => food?.tidyMeal(id) }, line.mealId, line.key, line.meal);
@@ -182,9 +236,24 @@ export default function FoodScreen() {
       inTabs
       toast={
         <>
-          <Toast message={added ? null : food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />
+          <Toast message={added || failed ? null : food.goalNotice} onHide={() => food.setGoalNotice(null)} testID="food-goals-saved" />
           <View style={styles.undoLine} pointerEvents="box-none">
-            <UndoToast id={added?.id ?? 0} message={added?.message ?? null} onUndo={() => added && void undoAdded(added)} onHide={() => setAdded(null)} />
+            {failed ? (
+              <UndoToast
+                key="failed"
+                id={failed.id}
+                message={failedMessage(failed.failed, day, today)}
+                action="Try again"
+                stays
+                busyText={failed.trying ? 'Adding…' : null}
+                onUndo={() => shown.current && void tryAgain(shown.current)}
+                onHide={() => setFailed(null)}
+                testID="food-add-failed"
+                undoTestID="food-add-retry"
+              />
+            ) : (
+              <UndoToast key="added" id={added?.id ?? 0} message={added?.message ?? null} onUndo={() => added && void undoAdded(added)} onHide={() => setAdded(null)} />
+            )}
           </View>
         </>
       }

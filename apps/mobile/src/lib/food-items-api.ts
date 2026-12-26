@@ -42,6 +42,9 @@ export class FoodCallError extends Error {
 /** True when the server answered with an error of its own, so the call saved nothing (a lost connection has no code). */
 export const isRefused = (e: unknown): boolean => e instanceof FoodCallError && !e.offline && !!e.code;
 
+/** The meal a food was sent to is not there any more (or not this person's): nothing was saved. */
+export const isMealGone = (e: unknown): boolean => e instanceof FoodCallError && e.code === '42501';
+
 function toError(e: { code?: string | undefined; message?: string } | null | undefined): FoodCallError {
   return new FoodCallError(e?.code ?? null, isNetworkFailure(e), isNoSignal(e));
 }
@@ -491,8 +494,11 @@ export type NewItem = { versionId: string; servingLabel: string; quantity: numbe
  * item in a single transaction (all four numbers start at 0, the database sums the items into it), so a dropped
  * connection can never leave an empty meal behind.
  */
+/** Where a food goes. `newMealId`: the id the new meal gets; the same id sent again finds that meal instead of making another. */
+export type AddTarget = { mealId: string } | { workspaceId: string; eatenAt: string; eatenOn: IsoDate; newMealId?: string };
+
 export async function addFoodToMeal(
-  target: { mealId: string } | { workspaceId: string; eatenAt: string; eatenOn: IsoDate },
+  target: AddTarget,
   item: NewItem | readonly NewItem[],
 ): Promise<string> {
   // Several foods (a logged meal's "Add all") go in one call: all of them or none.
@@ -503,7 +509,7 @@ export async function addFoodToMeal(
     if (error) throw toError(error);
     return target.mealId;
   }
-  const mealId = randomUUID();
+  const mealId = target.newMealId ?? randomUUID();
   const { error } = await supabase.rpc('add_food_to_new_meal', {
     p_meal_id: mealId,
     p_workspace_id: target.workspaceId,
