@@ -20,7 +20,21 @@ export function photoImageSource(signedUrl: string, storagePath: string | undefi
 
 type Storage = { getItem: (k: string) => Promise<string | null>; setItem: (k: string, v: string) => Promise<void> };
 
-export function createPhotoCacheOwner({ storage, clear }: { storage: Storage; clear: () => Promise<boolean> }) {
+/** How long a clear may take before it counts as not cleared (a hanging clear must never leave photos blank). */
+export const CLEAR_LIMIT_MS = 3000;
+
+export function createPhotoCacheOwner({
+  storage,
+  clear,
+  limitMs = CLEAR_LIMIT_MS,
+  wait = (ms) => new Promise<void>((r) => setTimeout(r, ms)),
+}: {
+  storage: Storage;
+  clear: () => Promise<boolean>;
+  limitMs?: number;
+  /** Injected so tests need no real waiting. */
+  wait?: (ms: number) => Promise<void>;
+}) {
   let current: { userId: string; done: Promise<void> } | null = null;
   let chain: Promise<void> = Promise.resolve();
 
@@ -34,7 +48,7 @@ export function createPhotoCacheOwner({ storage, clear }: { storage: Storage; cl
     if (remembered === userId) return;
     let cleared = false;
     try {
-      cleared = await clear();
+      cleared = await Promise.race([clear(), wait(limitMs).then(() => false)]);
     } catch {
       // best effort; never blocks sign-in
     }

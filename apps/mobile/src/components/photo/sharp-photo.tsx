@@ -26,8 +26,9 @@ function usePhotoCacheReady(cached: boolean): boolean {
  * has loaded; stretching the thumbnail is what made photos blurry. Small previews keep using the thumbnail.
  * The box is the photo's shape, so `contain` draws it at the box size, never shrunk then stretched.
  * With `fullKey` / `thumbKey` (the photos' storage paths) expo-image draws it and files it in the cache under that
- * path, so a renewed signed link does not download it again; it first makes sure the cache holds nothing of another
- * account. Without keys (chat photos) React Native's own Image is used, as before.
+ * path, so a renewed signed link does not download it again; it first waits for the clear of another account's
+ * files to be tried. After a failed or timed-out clear they may still be on disk, but they can't be shown (a photo's path
+ * is only requested by someone who may see it) and the clear is tried again at the next launch. Without keys (chat photos) React Native's own Image is used, as before.
  */
 export function SharpPhoto({
   full,

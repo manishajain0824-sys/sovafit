@@ -14,7 +14,11 @@ supabase.auth.onAuthStateChange((event, session) => {
   else void owner.settle(session.user.id);
 });
 
-/** Resolves when the image cache holds nothing of another account. Never rejects; instant once settled. */
+/**
+ * Resolves once the clear for the signed-in user has been tried (never rejects; instant once settled). After a failed or
+ * timed-out clear the cache may still hold another account's files: they cannot be shown (a photo's path is only
+ * requested by someone who may see it), and the clear is tried again at the next launch.
+ */
 export async function photoCacheReady(): Promise<void> {
   try {
     await owner.settle(await myUserId());

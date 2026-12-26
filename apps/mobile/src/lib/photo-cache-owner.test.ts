@@ -112,6 +112,16 @@ describe('createPhotoCacheOwner', () => {
     await o.settle('A');
     expect(clear).toHaveBeenCalledTimes(2);
   });
+  it('a clear that never finishes counts as not cleared after the limit: nothing remembered, next launch clears again', async () => {
+    clear.mockImplementation(() => new Promise<boolean>(() => undefined));
+    const wait = () => Promise.resolve();
+    await expect(createPhotoCacheOwner({ storage, clear, wait }).settle('A')).resolves.toBeUndefined();
+    expect(store.has(PHOTO_CACHE_USER_KEY)).toBe(false);
+    clear.mockResolvedValue(true);
+    await make().settle('A');
+    expect(clear).toHaveBeenCalledTimes(2);
+    expect(store.get(PHOTO_CACHE_USER_KEY)).toBe('A');
+  });
   it('nobody signed in: nothing to do', async () => {
     await make().settle(null);
     expect(clear).not.toHaveBeenCalled();
