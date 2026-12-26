@@ -114,3 +114,11 @@ it('rowMeta keeps the macros together so a long line breaks before them, and rea
   expect(rowMeta('574 kcal · 28 P · 26 F')).toBe(`574${NB}kcal · 28${NB}P${NB}·${NB}26${NB}F`);
   expect(rowMeta('Gopi', '150 g · 99 kcal')).toBe(`Gopi · 150${NB}g · 99${NB}kcal`);
 });
+
+it('a Recent food line through rowMeta breaks before the macros, never inside them', () => {
+  const NB = '\u00A0';
+  const loaf = { usual: { servingLabel: 'g', quantity: 1250 }, macros: { kcal: 3125, protein: 112.5, carbs: 575, fat: 37.5 } } as unknown as Parameters<typeof recentFoodMeta>[0];
+  expect(rowMeta(recentFoodMeta(loaf))).toBe(`1250${NB}g · 3,125${NB}kcal · 112.5${NB}P${NB}·${NB}575${NB}C${NB}·${NB}37.5${NB}F`);
+  // Passing a line through twice changes nothing (Search foods wraps the same line again).
+  expect(rowMeta(rowMeta(recentFoodMeta(loaf)))).toBe(rowMeta(recentFoodMeta(loaf)));
+});

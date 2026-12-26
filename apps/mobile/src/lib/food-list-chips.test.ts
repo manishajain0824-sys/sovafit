@@ -55,6 +55,15 @@ describe('Add food screen wiring', () => {
     expect(style(src, 'numbers')).toBe(style(main, 'numbers'));
   });
 
+  it('the Recent and Favorites rows of Add a meal keep the macros together too (small phone, largest text)', () => {
+    const main = readFileSync(join(__dirname, '..', 'app/(app)/food/add.tsx'), 'utf8');
+    expect(main).toContain('const meta = rowMeta(recentFoodMeta(f));');
+    expect(main).toContain('const amount = rowMeta(favoriteMeta(withPacket));');
+    // No food row shows its numbers line without rowMeta.
+    expect(main).not.toMatch(/= recentFoodMeta\(/);
+    expect(main).not.toMatch(/= favoriteMeta\(/);
+  });
+
   it('Favorites do not swipe, typed matches do not swipe, and picking for a recipe hides only the +', () => {
     expect(src).toMatch(/renderRow\('fav', r, r\.food\.snapshot\.name, rowMeta\([^\n]*r\.amount\)\)\)/);
     expect(src).toContain('searching ? undefined : () => removeRow(kind, r, name)');
