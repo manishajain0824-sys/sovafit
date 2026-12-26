@@ -451,7 +451,7 @@ export default function FoodScreen() {
         />
       ) : null}
       {/* No coach, no chat: nothing to message. */}
-      {food.coachName !== null ? <MessageCoachButton onPress={() => router.push(COACH_CHAT_HREF)} /> : null}
+      {food.coachName !== null ? <MessageCoachButton hidden={added !== null || failed !== null} onPress={() => router.push(COACH_CHAT_HREF)} /> : null}
       <PlanSlotSheet
         slot={sheet}
         heading={formatPlainDay(day)}

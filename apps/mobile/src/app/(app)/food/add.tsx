@@ -731,7 +731,7 @@ export default function AddMealScreen() {
   function renderRecentFood(f: RecentFood) {
     const k = `food:${f.foodId}`;
     const amount = amountLabel(f.usual);
-    const meta = recentFoodMeta(f);
+    const meta = rowMeta(recentFoodMeta(f));
     const remove = () => removeRow('recent_food', f.foodId, f.lastLoggedAt, f.name);
     return (
       <SwipeRemoveRow key={k} name={f.name} onRemove={remove} testID={`recent-food-swipe-${f.name}`}>
@@ -864,7 +864,7 @@ export default function AddMealScreen() {
     const k = `fav:${f.dbFoodId}`;
     const withPacket = withPacketServing(f, f.dbFoodId, packets);
     const add = recentQuickAdd(withPacket, '');
-    const amount = favoriteMeta(withPacket);
+    const amount = rowMeta(favoriteMeta(withPacket));
     return (
       <View key={k} style={styles.row}>
         <FoodHeartButton on={isFav(f.dbFoodId)} onPress={() => void toggleHeart(f.dbFoodId, f.versionId, f.last ?? { servingLabel: add?.servingLabel ?? '', quantity: add?.quantity ?? 1 })} name={f.snapshot.name} testID={`favorite-heart-${f.snapshot.name}`} />
