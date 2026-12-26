@@ -1,4 +1,4 @@
-import type { StrengthPoint } from '../awards/strength-series';
+import type { StrengthPoint, ZeroHelp } from '../awards/strength-series';
 import type { WorkoutLogDoc } from '../logs/schema';
 import {
   SUMMARY_RULES,
@@ -74,6 +74,8 @@ export type LastSessionCompare = {
 export type CompareOptions = {
   /** Each exercise's strength series (the Progress tab's, oldest first), for Heaviest yet. */
   strengthHistory?: ReadonlyMap<string, readonly StrengthPoint[]> | null;
+  /** When assisted exercises were done with 0 help (zeroHelpAll of the same logs); without it they never say Least help yet. */
+  zeroHelp?: ZeroHelp | null;
   /** The client's time zone, for the strength series' days (required with strengthHistory). */
   timeZone?: string;
 };
@@ -117,7 +119,7 @@ export function compareWithLastSession(
 ): LastSessionCompare {
   const last = previous && previous.id !== log.id ? previous : null;
   const records =
-    options.strengthHistory && options.timeZone ? weightRecords(log, options.strengthHistory, options.timeZone) : new Set<string>();
+    options.strengthHistory && options.timeZone ? weightRecords(log, options.strengthHistory, options.timeZone, options.zeroHelp) : new Set<string>();
   return compareTallies(
     [...exerciseTallies(log).values()],
     last ? exerciseTallies(last) : null,

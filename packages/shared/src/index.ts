@@ -708,8 +708,8 @@ export { DROP_CHANCE, DROP_CHANCE_BEFORE_ONE_STICKER, SHINY_CHANCE, rollDrop, ro
 export type { Rng } from './awards/rolls';
 export { awardHasPrs, bestsNewestFirst, personalBestRows, RECENT_BESTS_SHOWN, streakLabel } from './awards/bests';
 export type { NamedRecord, PersonalBestRow } from './awards/bests';
-export { shortDate, strengthExercises, strengthSeries, strengthSeriesAll } from './awards/strength-series';
-export type { StrengthPoint } from './awards/strength-series';
+export { shortDate, strengthExercises, strengthSeries, strengthSeriesAll, zeroHelpAll } from './awards/strength-series';
+export type { StrengthPoint, ZeroHelp } from './awards/strength-series';
 export { awardPrEvents, liftsImprovedBetween, liftsImprovedListBetween, prsThisWeek, prsThisWeekByClient } from './awards/week-prs';
 export type { PrEvent } from './awards/week-prs';
 export { RECENT_PR_DAYS, RECENT_PR_LIMIT, awardRecords, recentPrAmount, recentPrs } from './awards/recent-prs';

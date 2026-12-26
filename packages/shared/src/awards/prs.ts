@@ -83,6 +83,22 @@ export function liftsByExercise(log: WorkoutLogDoc): Map<string, Lift[]> {
 }
 
 /**
+ * The assisted exercises done with 0 help in a log: a counted set (ticked, no warm-up, not from before a swap) with reps
+ * and a weight of 0 typed. An empty weight is not 0. liftsByExercise leaves these sets out, so "Least help yet" needs them.
+ */
+export function zeroHelpExercises(log: WorkoutLogDoc): Set<string> {
+  const out = new Set<string>();
+  for (const b of log.blocks) {
+    for (const { exercise: e } of liveExercises(b)) {
+      if (!countsWeightTimesReps(e.trackingType) || loadStyleOf(e.exerciseName) !== 'assisted') continue;
+      const other = doneBeforeSwapSetIds(e);
+      if (e.sets.some((s) => s.setType !== 'warmup' && s.completedAt !== null && !other.has(s.id) && s.actualWeightKg === 0 && (s.actualReps ?? 0) > 0)) out.add(e.exerciseId);
+    }
+  }
+  return out;
+}
+
+/**
  * The best lifts in a log, as records: heaviest weight, best estimated 1RM and most reps at each weight.
  * Warm-ups are left out. Store these for an exercise's first log: that is its baseline for later comparisons.
  * Assisted lifts (less help is better) get no heaviest record, so more help is never a PR; the estimated 1RM follows

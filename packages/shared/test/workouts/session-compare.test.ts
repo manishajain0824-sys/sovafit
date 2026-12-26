@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { strengthSeriesAll } from '../../src/awards/strength-series';
+import { strengthSeriesAll, zeroHelpAll } from '../../src/awards/strength-series';
 import type { TrackingType } from '../../src/exercises/tracking';
 import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from '../../src/logs/schema';
 import { toKg } from '../../src/units/units';
@@ -283,7 +283,7 @@ describe('compareWithLastSession: Least help yet (assisted, from the client’s 
   const pull = (at: string, ...lbs: Array<number | undefined>) => log(at, [{ id: PULL, name: 'Assisted Pull-Up', sets: lbs.map((lb) => ({ ...(lb === undefined ? {} : { lb }), reps: 8 })) }]);
   const yet = (now: WorkoutLogDoc, ...earlier: WorkoutLogDoc[]) => {
     const history = strengthSeriesAll([...earlier, now], 'UTC');
-    return byId(compareWithLastSession(now, earlier[earlier.length - 1] ?? null, 'lb', { strengthHistory: history, timeZone: 'UTC' }), PULL).heaviestYet;
+    return byId(compareWithLastSession(now, earlier[earlier.length - 1] ?? null, 'lb', { strengthHistory: history, zeroHelp: zeroHelpAll([...earlier, now]), timeZone: 'UTC' }), PULL).heaviestYet;
   };
   const first = pull('2026-11-24T10:00:00.000Z', 40, 50);
   const second = pull(LAST, 50, 60);
@@ -299,6 +299,42 @@ describe('compareWithLastSession: Least help yet (assisted, from the client’s 
     expect(yet(pull(NOW, 30))).toBe(false);
     expect(yet(pull(NOW, undefined), first)).toBe(false);
     expect(byId(compareWithLastSession(pull(NOW, 30), first, 'lb'), PULL).heaviestYet).toBe(false);
+  });
+
+  it('0 help is the least there is: the first time gets the tag, nothing after it does', () => {
+    const zero = pull('2026-11-24T10:00:00.000Z', 0, 40);
+    expect(yet(pull(NOW, 0), first, second)).toBe(true);
+    expect(yet(pull(NOW, 0, 50), first, second)).toBe(true);
+    expect(yet(pull(NOW, 30), zero, second)).toBe(false); // 0 beside a set with help, an earlier workout
+    expect(yet(pull(NOW, 0), zero, second)).toBe(false); // done before
+    expect(yet(pull(NOW, 30), pull(LAST, 0))).toBe(false);
+    expect(yet(pull(NOW, 0))).toBe(false); // first-ever session
+  });
+
+  it('an empty weight is not 0: it never counts and never claims', () => {
+    expect(yet(pull(NOW, undefined), first, second)).toBe(false);
+    expect(yet(pull(NOW, 30), pull('2026-11-24T10:00:00.000Z', undefined, 40), second)).toBe(true);
+  });
+
+  it('a 0 only on a warm-up, an open set or a set with no reps is no 0 help', () => {
+    const odd = log('2026-11-24T10:00:00.000Z', [{ id: PULL, name: 'Assisted Pull-Up', sets: [{ lb: 0, reps: 8, warmup: true }, { lb: 0, reps: 8, open: true }, { lb: 0 }, { lb: 40, reps: 8 }] }]);
+    expect(yet(pull(NOW, 30), odd, second)).toBe(true);
+  });
+
+  it('claims nothing when it isn’t known whether 0 help was done before (a copy saved by an older app)', () => {
+    const now = pull(NOW, 30);
+    expect(byId(compareWithLastSession(now, second, 'lb', { strengthHistory: strengthSeriesAll([first, second, now], 'UTC'), timeZone: 'UTC' }), PULL).heaviestYet).toBe(false);
+  });
+
+  it('a normal exercise is untouched by a 0: heaviest as before, with or without zeroHelp', () => {
+    const squat = (at: string, ...lbs: number[]) => log(at, [{ id: SQUAT, name: 'Barbell Squat', sets: lbs.map((lb) => ({ lb, reps: 5 })) }]);
+    const [a, b] = [squat(LAST, 0, 200), squat(NOW, 0, 210)];
+    expect(zeroHelpAll([a, b])).toEqual({});
+    for (const extra of [{}, { zeroHelp: zeroHelpAll([a, b]) }]) {
+      expect(byId(compareWithLastSession(b, a, 'lb', { strengthHistory: strengthSeriesAll([a, b], 'UTC'), timeZone: 'UTC', ...extra }), SQUAT).heaviestYet).toBe(true);
+    }
+    const zeroOnly = squat(NOW, 0);
+    expect(compareWithLastSession(zeroOnly, a, 'lb', { strengthHistory: strengthSeriesAll([a, zeroOnly], 'UTC'), timeZone: 'UTC' }).exercises.every((e) => !e.heaviestYet)).toBe(true);
   });
 
   it('a band’s number is no weight, so it never gets the tag', () => {
