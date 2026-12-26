@@ -120,6 +120,39 @@ describe('useGroupThread: earlier messages that arrive late', () => {
   });
 });
 
+describe("useGroupThread: an earlier page's reactions read that ends late", () => {
+  it('is dropped when the thread was read again meanwhile: it cannot bring back what the newer read no longer returns', async () => {
+    await open([row('3'), row('2')]);
+    api.loadGroupMessages.mockResolvedValueOnce([row('2'), row('1')]);
+    const slow = later<object[]>();
+    api.loadGroupReactions.mockReturnValueOnce(slow.promise);
+    await state().loadEarlier();
+    expect(ids()).toEqual(['1', '2', '3']);
+    // I block b: the thread is read again, and its reactions come back without b's.
+    api.loadGroupMessages.mockResolvedValueOnce([row('3'), row('2')]);
+    api.loadGroupReactions.mockResolvedValueOnce([reaction('2', 'c', 'fire')]);
+    state().refresh();
+    await flush();
+    expect(state().reactions['2']?.map((r) => r.userId)).toEqual(['c']);
+    // The read asked for with the earlier page, before the block, ends only now.
+    slow.finish([reaction('2', 'b', 'heart'), reaction('1', 'b', 'clap')]);
+    await flush();
+    expect(state().reactions['2']?.map((r) => r.userId)).toEqual(['c']);
+    expect(state().reactions['1'] ?? []).toEqual([]);
+  });
+
+  it('is applied when nothing was read again in between', async () => {
+    await open([row('3'), row('2')]);
+    api.loadGroupMessages.mockResolvedValueOnce([row('2'), row('1')]);
+    const slow = later<object[]>();
+    api.loadGroupReactions.mockReturnValueOnce(slow.promise);
+    await state().loadEarlier();
+    slow.finish([reaction('1', 'b', 'clap')]);
+    await flush();
+    expect(state().reactions['1']?.map((r) => r.userId)).toEqual(['b']);
+  });
+});
+
 describe('useGroupThread: reactions of someone I block', () => {
   it('go at once and stay gone when the read after the block fails', async () => {
     api.loadGroupReactions.mockResolvedValue([reaction('3', 'b', 'heart'), reaction('3', 'c', 'fire')]);
