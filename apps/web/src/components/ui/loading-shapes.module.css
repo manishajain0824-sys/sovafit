@@ -6,6 +6,10 @@
 .region { display: contents; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .shape { display: block; flex: none; max-width: 100%; background: var(--ct-status-none-bg); }
+.button { display: flex; font-style: normal; }
+.unseen { visibility: hidden; }
+.text { position: relative; display: block; }
+.textBars { position: absolute; inset: 4px 0 auto; }
 .bar { border-radius: 7px; }
 .block { border-radius: var(--ct-radius-tile); }
 .pill { border-radius: var(--ct-radius-pill); }

@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { cx } from './cx';
 import styles from './loading-shapes.module.css';
+import uiStyles from './ui.module.css';
 
 /**
  * Grey loading shapes (C7). One region per screen: screen readers hear a single "Loading" and nothing of the shapes
@@ -21,6 +22,28 @@ type ShapeKind = 'bar' | 'block' | 'pill' | 'round' | 'square';
 /** One grey shape. Sizes in px (a string such as "100%" is allowed for the width). */
 export function Shape({ kind = 'bar', w, h, className, style, first }: { kind?: ShapeKind; w?: number | string; h: number; className?: string | undefined; style?: CSSProperties | undefined; first?: boolean | undefined }) {
   return <i aria-hidden="true" className={cx(styles.shape, styles[kind], className)} style={{ width: w, height: h, ...style }} data-shape={first ? 'first' : ''} />;
+}
+
+/**
+ * The shape of a button: as wide as the real button with these words, because it holds them unseen in the
+ * button's own style. A row of these wraps where the real buttons wrap, whatever the font.
+ */
+export function ButtonShape({ label, size = 'compact' }: { label: string; size?: 'compact' | 'regular' }) {
+  return (
+    <i aria-hidden="true" className={cx(styles.shape, styles.pill, styles.button)} data-shape="">
+      <span className={cx(uiStyles.button, uiStyles.secondary, size === 'compact' && uiStyles.compact, styles.unseen)}>{label}</span>
+    </i>
+  );
+}
+
+/** Grey bars where a text goes: the text itself, unseen, takes its own room, so it wraps where the real one wraps. */
+export function TextShape({ text, children }: { text: string; children: ReactNode }) {
+  return (
+    <span aria-hidden="true" className={styles.text}>
+      <span className={styles.unseen}>{text}</span>
+      <span className={styles.textBars}>{children}</span>
+    </span>
+  );
 }
 
 /** A white card holding rows (or anything else). */

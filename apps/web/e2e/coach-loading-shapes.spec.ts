@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { COACH_STATE } from './helpers';
+import { deleteCoach, freshClient, newCoachWithClient, seedLibraryWorkout, signInAs } from './assign-helpers';
+import { serviceClient } from './helpers';
 
 // C7: grey loading shapes on Messages, Community, Assessments, Nutrition, Workouts and Exercises. The shapes are read
 // with JavaScript off (the server sends the loading screen first and the page's own content only completes with
@@ -29,10 +30,51 @@ const SIZES = [
 ] as const;
 const THEMES = ['light', 'dark'] as const;
 
+// A coach of our own with rows on every page: a fresh database has no post, no workout and nothing unread, and in the
+// shared demo workspace other tests add and remove rows while these measure. Six clients: enough to scroll the inbox,
+// and not more than the eight after which the desktop Assessments page shows its search box.
+let coach: Awaited<ReturnType<typeof newCoachWithClient>>;
+const extraClients: string[] = [];
+let cookies: Parameters<BrowserContext['addCookies']>[0] = [];
+
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(120_000);
+  const admin = serviceClient();
+  coach = await newCoachWithClient(admin, 'Shapes');
+  const ws = coach.workspaceId;
+  // Short names, like most real ones: the shapes stand for one-line rows.
+  const named = await admin.from('profiles').update({ last_name: 'Fox' }).eq('id', coach.clientId);
+  if (named.error) throw named.error;
+  for (const first of ['Ana', 'Ben', 'Dev', 'Eli', 'Fay']) extraClients.push(await freshClient(admin, ws, first, 'Fox'));
+  // An unread message from each client: "Unread only" keeps them all in the list.
+  for (const id of [coach.clientId, ...extraClients]) {
+    const conv = await admin.from('conversations').upsert({ workspace_id: ws, client_id: id }, { onConflict: 'workspace_id,client_id' }).select('id').single();
+    if (conv.error) throw conv.error;
+    const sent = await admin.from('messages').insert({ conversation_id: conv.data.id, workspace_id: ws, sender_id: id, body: 'Hello coach' });
+    if (sent.error) throw sent.error;
+  }
+  for (const name of ['Shapes workout A', 'Shapes workout B']) await seedLibraryWorkout(admin, ws, name);
+  const community = await admin.from('communities').select('id').eq('workspace_id', ws).eq('is_default', true).single();
+  if (community.error) throw community.error;
+  for (const body of ['Shapes post one', 'Shapes post two']) {
+    const post = await admin.from('community_posts').insert({ community_id: community.data.id, workspace_id: ws, author_id: coach.coachId, body });
+    if (post.error) throw post.error;
+  }
+  const context = await browser.newContext();
+  await signInAs(await context.newPage(), coach.email);
+  cookies = await context.cookies();
+  await context.close();
+});
+
+test.afterAll(async () => {
+  const admin = serviceClient();
+  if (coach) await deleteCoach(admin, coach);
+  for (const id of extraClients) await admin.auth.admin.deleteUser(id);
+});
+
 type Box = { x: number; y: number; width: number; height: number };
 
 async function open(browser: Browser, size: (typeof SIZES)[number], theme: string, js: boolean, reducedMotion = false) {
-  const { cookies } = JSON.parse(readFileSync(COACH_STATE, 'utf8')) as { cookies: Parameters<BrowserContext['addCookies']>[0] };
   const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, javaScriptEnabled: js, reducedMotion: reducedMotion ? 'reduce' : 'no-preference' });
   await context.addCookies(cookies);
   await context.addCookies([{ name: 'ct-theme', value: theme, url: `http://localhost:${process.env.E2E_WEB_PORT ?? '3000'}` }]);

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/ui';
-import { HeadStrip, LoadingShapes, Lift, Shape, ShapeCard, ShapeRow, rowHeights } from '@/components/ui/loading-shapes';
+import { ButtonShape, HeadStrip, LoadingShapes, Lift, Shape, ShapeCard, ShapeRow, TextShape, rowHeights } from '@/components/ui/loading-shapes';
+import { COMMUNITY_SUBTITLE, WORKOUTS_SUBTITLE } from './page-subtitles';
 import { NotificationBell } from './notifications/bell';
 import styles from './loading-screens.module.css';
 import messagesStyles from './messages/messages.module.css';
@@ -74,23 +75,27 @@ export function CommunityLoading() {
       <div className={communityStyles.page}>
         <PageHeader
           title="Community"
-          subtitle={both(
-            <span className={styles.stack} style={{ gap: 9, minHeight: 83 }}>
-              <Shape w={142} h={11} />
-              <Shape w={120} h={10} />
-              <Shape w={133} h={10} />
-            </span>,
-            <Shape w={420} h={10} />,
-          )}
+          subtitle={
+            <TextShape text={COMMUNITY_SUBTITLE}>
+              {both(
+                <span className={styles.stack} style={{ gap: 9 }}>
+                  <Shape w={142} h={11} />
+                  <Shape w={120} h={10} />
+                  <Shape w={133} h={10} />
+                </span>,
+                <Shape w={420} h={10} />,
+              )}
+            </TextShape>
+          }
           action={
             <>
               {bell}
-              {both(<Shape kind="pill" w={138} h={44} />, <Shape kind="pill" w={137} h={44} />)}
+              <ButtonShape label="Members (8)" />
             </>
           }
         />
         <Shape kind="block" w="100%" h={48} />
-        <Lift by={[0, 33, 14]}>
+        <Lift by={[8, 8, 7]}>
         <div className={communityStyles.feed}>
           {[0, 1, 2].map((i) => (
             <ShapeCard key={i} className={styles.postCard} first={i === 0} second={i === 1}>
@@ -191,17 +196,17 @@ export function WorkoutsLoading() {
       <div className={workoutsStyles.page}>
         <PageHeader
           title="Workouts"
-          subtitle={both(null, <Shape w={520} h={10} />)}
+          subtitle={both(null, <TextShape text={WORKOUTS_SUBTITLE}><Shape w={520} h={10} /></TextShape>)}
           action={
             <>
               {bell}
-              {both(phonePill(84, 44), <Shape kind="pill" w={174} h={44} />)}
+              {both(phonePill(84, 44), <ButtonShape label="+ New workout" size="regular" />)}
             </>
           }
         />
         {both(<Shape kind="pill" w="100%" h={54} />, <Shape kind="pill" w={579} h={53} />)}
         {both(<Shape kind="block" w="100%" h={48} />, <Shape kind="block" w={479} h={48} />)}
-        <Lift by={[0, 28, 10]}>
+        <Lift by={[0, 3, 3]}>
           <Rows n={6} lead={44} leadKind="square" heights={[60, 58, 57]} inset head={[4, 4, 39]} />
         </Lift>
       </div>
@@ -272,8 +277,8 @@ export function MessagesLoading() {
             </div>
             <Shape kind="block" w="100%" h={48} />
             <div className={groupStyles.actions}>
-              <Shape kind="pill" w={118} h={44} />
-              <Shape kind="pill" w={134} h={44} />
+              <ButtonShape label="Broadcast" />
+              <ButtonShape label="+ New group" />
             </div>
           </div>
           <div className={groupStyles.scroll}>
