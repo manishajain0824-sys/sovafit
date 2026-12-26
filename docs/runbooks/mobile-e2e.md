@@ -42,7 +42,8 @@ client's logs at the end. Auth is plain email + password (no email link needed),
 5. Starts the helper bridge (port 54399) with a relay (port 54398) to local Supabase, and Metro on 8081 with
    `EXPO_NO_DOTENV=1`, so the app's only settings are the relay URL and the local publishable/anon key: no `.env`
    file is read, no analytics key. The Debug app loads its JS from this Metro, so JS changes need no rebuild.
-6. Runs the flows under `/tmp/sovafit-localdb.lock` (they reset the seed client's workouts), `--repeat N` times.
+6. Runs the flows under the lock of the stack they run on (they reset its seed client's workouts): `/tmp/sovafit-localdb.lock`
+   for the default stack, `/tmp/sovafit-localdb-<API port>.lock` for any other. `--repeat N` times.
    JUnit reports, screenshots and Maestro logs go to `apps/mobile/.maestro/out/` (git-ignored).
 7. Stops Metro and the bridge and shuts the simulator down (`MOBILE_E2E_KEEP_SIM=1` keeps it).
 
@@ -57,6 +58,18 @@ build), `pnpm mobile:e2e --clean` (delete `apps/mobile/ios/build` and the output
 Xcode with an iOS Simulator runtime, CocoaPods, Java 17 (`brew install openjdk@17`) and Maestro 2.x. Maestro, if
 missing: `curl -fsSL https://get.maestro.mobile.dev | bash` (installs to `~/.maestro`, no sudo). Ports 8081, 54398
 and 54399 must be free (another Metro on 8081 would serve the app its JS, so the runner refuses).
+
+## A second run beside another one
+
+Only where the Mac's rules allow two simulators. The two runs must share nothing, so the second one sets all of:
+
+- its own simulator: `MOBILE_E2E_DEVICE`, plus `MOBILE_E2E_OWN_SIM=1` (another booted simulator no longer stops it; a
+  simulator that another run is using always does);
+- its own local Supabase stack (the flows reset the seed client), which gives it its own lock (step 6);
+- its own ports: `E2E_METRO_PORT`, `E2E_HELPER_PORT`, `E2E_PROXY_PORT`. With another Metro port the runner tells the
+  app where to ask for its JS, and tells it to ask on 8081 again on the next run without one.
+
+A run that sets none of these behaves as before.
 
 ## Test IDs
 
@@ -79,5 +92,6 @@ changes.
 - Look at `apps/mobile/.maestro/out/run-<n>/` (screenshot at the failing step) and `apps/mobile/.expo-e2e-metro.log`.
 - "port 8081 is in use": another Metro is running (`lsof -nP -iTCP:8081`); stop it.
 - "another simulator is booted": shut it down (`xcrun simctl shutdown all`) if it's yours.
+- "the simulator … is in use by another run": two runs named the same simulator; give one of them another.
 - Missing Barbell Squat: `pnpm import:exercises`.
 - After native changes: `pnpm mobile:e2e --rebuild`.

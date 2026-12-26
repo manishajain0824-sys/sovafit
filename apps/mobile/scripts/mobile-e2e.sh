@@ -7,12 +7,16 @@
 #   pnpm mobile:e2e smoke/sign-in.yaml   only the named flows (relative to apps/mobile/.maestro/)
 # Env: MOBILE_E2E_DEVICE (default "iPhone 18 Pro"), MOBILE_E2E_APP (a ready Sovafit.app, skips the build),
 #      MOBILE_E2E_KEEP_SIM=1 (leave the simulator booted), MOBILE_E2E_MIN_FREE_GB (default 8).
+#      For a second run beside another one (each needs its own simulator and its own local Supabase stack):
+#      E2E_METRO_PORT (default 8081), E2E_HELPER_PORT (54399), E2E_PROXY_PORT (54398), and MOBILE_E2E_OWN_SIM=1
+#      (another booted simulator is fine; it still stops when its own simulator is in use by another run).
 # Runbook: docs/runbooks/mobile-e2e.md.
 #
 # Safety: refuses any Supabase that isn't on 127.0.0.1/localhost (the app is bundled with a local relay address and
 # the helpers refuse other hosts too). Heavy work (build, simulator, Metro, the run) holds /tmp/sovafit-heavy.lock;
-# the flows, which reset the seed client's workouts, also hold /tmp/sovafit-localdb.lock. One simulator at a time:
-# it stops if another one is booted, and shuts down the one it booted when done.
+# the flows, which reset the seed client's workouts, also hold their stack's lock (/tmp/sovafit-localdb.lock for the
+# default stack; scripts/e2e-own.sh). One simulator at a time unless MOBILE_E2E_OWN_SIM=1: it stops if another one is
+# booted, and shuts down the one it booted when done.
 set -euo pipefail
 
 MOBILE="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,6 +24,8 @@ ROOT="$(cd "$MOBILE/../.." && pwd)"
 bash "$ROOT/scripts/assert-not-production.sh" || exit 1   # refuses production, before the lock wait
 HEAVY_LOCK=/tmp/sovafit-heavy.lock
 DB_LOCK=/tmp/sovafit-localdb.lock
+# shellcheck source=apps/mobile/scripts/e2e-own.sh
+source "$MOBILE/scripts/e2e-own.sh"
 
 if [ -z "${SOVAFIT_HEAVY_LOCK_HELD:-}" ]; then
   echo "Waiting for $HEAVY_LOCK (other heavy jobs on this Mac)…"
@@ -33,7 +39,7 @@ APP="${MOBILE_E2E_APP:-$DERIVED/Build/Products/Debug-iphonesimulator/Sovafit.app
 BUNDLE_ID=app.sovafit.client
 HELPER_PORT="${E2E_HELPER_PORT:-54399}"
 PROXY_PORT="${E2E_PROXY_PORT:-54398}"
-METRO_PORT=8081
+METRO_PORT="${E2E_METRO_PORT:-8081}"
 OUT="$MOBILE/.maestro/out"
 REPEAT=1
 REBUILD=0
@@ -83,6 +89,7 @@ case "$API_URL" in
   *) fail "Supabase API_URL is not local ($API_URL); refusing." ;;
 esac
 SUPABASE_PORT="${API_URL##*:}"
+DB_LOCK="$(e2e_db_lock "$SUPABASE_PORT")"
 
 # ---- The simulator Debug build (native code only; the JS comes from Metro below) ----
 if [ "$REBUILD" = 1 ] || [ ! -d "$APP" ]; then
@@ -120,9 +127,10 @@ fi
 
 # ---- One simulator ----
 BOOTED_OTHER="$(xcrun simctl list devices booted | grep -E '\(Booted\)' | grep -vF "$DEVICE (" || true)"
-[ -z "$BOOTED_OTHER" ] || fail "another simulator is booted (one at a time on this Mac): $BOOTED_OTHER"
+[ -z "$BOOTED_OTHER" ] || [ -n "${MOBILE_E2E_OWN_SIM:-}" ] || fail "another simulator is booted (one at a time on this Mac): $BOOTED_OTHER"
 UDID="$(xcrun simctl list devices available | grep -F "    $DEVICE (" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')"
 [ -n "$UDID" ] || fail "no simulator named \"$DEVICE\" (set MOBILE_E2E_DEVICE)."
+e2e_claim_sim "$UDID" || fail "the simulator \"$DEVICE\" is in use by another run on this Mac (one run per simulator)."
 WE_BOOTED=0
 if ! xcrun simctl list devices booted | grep -q "$UDID"; then
   xcrun simctl boot "$UDID"
@@ -137,10 +145,18 @@ cleanup() {
   # ours: another chat's window runs from another checkout's path and is theirs to close.
   pkill -f "$ROOT/node_modules/.*debugger-shell/bin/react-native-devtools" 2>/dev/null || true
   if [ "$WE_BOOTED" = 1 ] && [ -z "${MOBILE_E2E_KEEP_SIM:-}" ]; then xcrun simctl shutdown "$UDID" 2>/dev/null || true; fi
+  e2e_release_sim "$UDID"
 }
 trap cleanup EXIT
 
 xcrun simctl install "$UDID" "$APP"
+# The Debug app asks Metro on 8081 unless told otherwise (React Native reads RCT_jsLocation, host:port). A simulator
+# used once on another port must not go on asking there: the next run on it would get another run's app.
+if [ "$METRO_PORT" != 8081 ]; then
+  xcrun simctl spawn "$UDID" defaults write "$BUNDLE_ID" RCT_jsLocation "127.0.0.1:$METRO_PORT"
+else
+  xcrun simctl spawn "$UDID" defaults delete "$BUNDLE_ID" RCT_jsLocation >/dev/null 2>&1 || true
+fi
 
 # ---- Helper bridge + offline relay, then Metro bundling against the relay ----
 if lsof -nP -iTCP:"$METRO_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
