@@ -16,7 +16,7 @@ const DAY_MS = 86_400_000;
  * so the last few hours still read "1 day left".
  */
 export function trialState(
-  input: { billingEnabled: boolean; status: BillingStatus | null; trialEndsAt: string | null },
+  input: { billingEnabled: boolean; status: BillingStatus | null; trialEndsAt: string | null; planStarting?: boolean },
   now: Date,
 ): TrialState {
   if (!input.billingEnabled || !input.trialEndsAt) return { kind: 'none' };
@@ -26,6 +26,8 @@ export function trialState(
   if (input.status === 'trialing' && left > 0) {
     return { kind: 'trial', daysLeft: Math.max(1, Math.ceil(left / DAY_MS)), endsAt: input.trialEndsAt };
   }
+  // Solo waiting for its first charge: the trial limit holds for 48 h after the end (private.client_limit), so no "ended".
+  if (input.status === 'trialing' && input.planStarting && -left < 2 * DAY_MS) return { kind: 'none' };
   if (input.status === 'free' || input.status === 'trialing') return { kind: 'ended' };
   return { kind: 'none' };
 }

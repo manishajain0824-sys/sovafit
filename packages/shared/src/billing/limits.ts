@@ -7,6 +7,7 @@
 // The per-user rate limit uses PT429 too (with `rate_limited`), so isRateLimited (analytics/error-codes) leaves these out.
 // The phone never shows prices, plans or upgrade wording (Apple): only clientPausedMessage reaches it.
 
+import type { RenewalConsentWords } from './consent';
 import type { BillingStatus } from './trial';
 
 export const BILLING_REFUSALS = ['client_limit', 'client_paused', 'active_choice_wait'] as const;
@@ -48,6 +49,10 @@ export type BillingState = {
   isOwner: boolean;
   status: BillingStatus;
   tier: string;
+  /** How the running plan is paid. Null: no paid plan, or not known. */
+  interval: PlanInterval | null;
+  /** Razorpay stops at the end of the paid time (set there, not by the coach here). */
+  cancelAtPeriodEnd: boolean;
   limit: number | null;
   active: number;
   paused: number;
@@ -57,11 +62,96 @@ export type BillingState = {
   currentPeriodEnd: string | null;
   choiceFree: boolean;
   nextChoiceAt: string | null;
+  /** The owner only; null for staff, or when it can't be read (then nothing is known, never "nothing may charge"). */
+  payments: OwnerPayments | null;
 };
+
+export type PlanInterval = 'month' | 'year';
+
+export type OwnerPayments = {
+  /** open: asked just now. unconfirmed: no proof yet, checked daily. failed: it still may charge, the coach can ask again. */
+  cancelRequest: 'none' | 'open' | 'unconfirmed' | 'confirmed' | 'failed';
+  cancelRequestedAt: string | null;
+  /** The payment company's own time. Null with confirmed and nothing that may still charge: stopped, date unknown. */
+  paymentsStoppedAt: string | null;
+  mayStillCharge: boolean;
+  /** Why a new plan is refused: comped, already_subscribed, subscription_pending, old_plan_not_ended. Null: not refused. */
+  newPlanBlocked: string | null;
+  /** The paid plan that ended, while nothing replaced it. Null when there is none or it isn't known. */
+  endedPlan: EndedPlan | null;
+  /** The day the owner asked for the cancellation that is now confirmed. Null: it ended another way. */
+  cancelledOn: string | null;
+  /**
+   * The plan of the subscription the cancel buttons are about: the one asked to stop, else the next one a press would end,
+   * else the one that stopped. Null: not known (never a guess).
+   */
+  subscriptionPlan: { tier: EndedPlan['tier']; interval: PlanInterval } | null;
+  /** What to know before offering a plan. Null: not known, so no plan is offered. `consent` null: no approved words yet. */
+  checkout: { countrySupported: boolean; consent: RenewalConsentWords | null } | null;
+};
+
+export type EndedPlan = {
+  tier: 'solo' | 'pro' | 'studio';
+  /** When the plan stopped here, not when the payments stopped (paymentsStoppedAt). */
+  endedAt: string;
+  /** Only payments_failed may be shown as "your payments didn't go through". Null: not known. */
+  reason: 'payments_failed' | 'refunded' | 'other' | null;
+};
+
+const CANCEL_REQUESTS: readonly OwnerPayments['cancelRequest'][] = ['none', 'open', 'unconfirmed', 'confirmed', 'failed'];
 
 const STATUSES: readonly BillingStatus[] = ['trialing', 'free', 'active', 'past_due', 'lapsed', 'cancelled', 'comped'];
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+const PAID_TIERS: readonly EndedPlan['tier'][] = ['solo', 'pro', 'studio'];
+const END_REASONS: readonly NonNullable<EndedPlan['reason']>[] = ['payments_failed', 'refunded', 'other'];
+
+function parseEndedPlan(raw: unknown): EndedPlan | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const tier = PAID_TIERS.find((t) => t === r.tier);
+  const endedAt = strOrNull(r.ended_at);
+  if (!tier || !endedAt) return null;
+  return { tier, endedAt, reason: END_REASONS.find((x) => x === r.reason) ?? null };
+}
+
+const parseInterval = (v: unknown): PlanInterval | null => (v === 'month' || v === 'year' ? v : null);
+
+function parseSubscriptionPlan(raw: unknown): OwnerPayments['subscriptionPlan'] {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const tier = PAID_TIERS.find((t) => t === r.tier);
+  const interval = parseInterval(r.interval);
+  return tier && interval ? { tier, interval } : null;
+}
+
+function parseCheckout(raw: unknown): OwnerPayments['checkout'] {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as { country_supported?: unknown; consent?: { version?: unknown; sentence?: unknown } | null };
+  if (typeof r.country_supported !== 'boolean') return null;
+  const version = strOrNull(r.consent?.version);
+  const sentence = strOrNull(r.consent?.sentence);
+  return { countrySupported: r.country_supported, consent: version && sentence ? { version, sentence } : null };
+}
+
+function parseOwnerPayments(raw: unknown): OwnerPayments | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const cancelRequest = CANCEL_REQUESTS.find((c) => c === r.cancel_request);
+  if (!cancelRequest || typeof r.may_still_charge !== 'boolean') return null;
+  return {
+    cancelRequest,
+    cancelRequestedAt: strOrNull(r.cancel_requested_at),
+    paymentsStoppedAt: strOrNull(r.payments_stopped_at),
+    mayStillCharge: r.may_still_charge,
+    newPlanBlocked: strOrNull(r.new_plan_blocked),
+    endedPlan: parseEndedPlan(r.ended_plan),
+    cancelledOn: strOrNull(r.cancelled_on),
+    subscriptionPlan: parseSubscriptionPlan(r.subscription_plan),
+    checkout: parseCheckout(r.checkout),
+  };
+}
 
 /** Reads my_billing's JSON; null when it isn't the expected shape (then the site behaves as if billing were off). */
 export function parseBillingState(raw: unknown): BillingState | null {
@@ -77,6 +167,8 @@ export function parseBillingState(raw: unknown): BillingState | null {
     isOwner: r.is_owner === true,
     status: r.status as BillingStatus,
     tier: typeof r.tier === 'string' ? r.tier : 'free',
+    interval: parseInterval(r.interval),
+    cancelAtPeriodEnd: r.cancel_at_period_end === true,
     limit: r.limit,
     active: r.active as number,
     paused: r.paused as number,
@@ -86,6 +178,7 @@ export function parseBillingState(raw: unknown): BillingState | null {
     currentPeriodEnd: strOrNull(r.current_period_end),
     choiceFree: r.choice_free !== false,
     nextChoiceAt: strOrNull(r.next_choice_at),
+    payments: parseOwnerPayments(r.payments),
   };
 }
 
@@ -115,6 +208,8 @@ export const TRIAL_BANNER_DAYS = 14;
  */
 export function billingBanner(s: BillingState | null, now: number): BillingBanner | null {
   if (!s || !s.enforced || s.limit === null) return null;
+  // While an old plan may still charge, no new one can be bought: the banner never offers it.
+  const blocked = s.payments !== null && (s.payments.mayStillCharge || s.payments.newPlanBlocked !== null);
   if (s.status === 'past_due') {
     return {
       kind: 'payment_failed',
@@ -130,7 +225,7 @@ export function billingBanner(s: BillingState | null, now: number): BillingBanne
       tone: 'warning',
       title: s.paused === 1 ? '1 client is paused.' : `${s.paused} clients are paused.`,
       body: "They can't use the app until they're active again. Nothing is deleted.",
-      action: { label: "Upgrade or choose who's active", href: CHOOSE_ACTIVE_HREF },
+      action: { label: blocked ? "Choose who's active" : "Upgrade or choose who's active", href: CHOOSE_ACTIVE_HREF },
     };
   }
   const ended = s.status === 'lapsed'
@@ -141,7 +236,7 @@ export function billingBanner(s: BillingState | null, now: number): BillingBanne
       tone: 'info',
       title: `Your subscription has ended. You're on Free (${s.limit} clients).`,
       body: 'All your data is kept.',
-      action: { label: 'Choose a plan', href: SUBSCRIPTION_HREF },
+      action: { label: blocked ? 'Subscription' : 'Choose a plan', href: SUBSCRIPTION_HREF },
     };
   }
   if (s.status === 'trialing' && s.trialEndsAt) {
@@ -155,7 +250,7 @@ export function billingBanner(s: BillingState | null, now: number): BillingBanne
         ? 'Your free trial ends today.'
         : `${days} ${days === 1 ? 'day' : 'days'} left in your free trial.`,
       body: 'Your clients and programs stay whatever you choose.',
-      action: { label: 'Choose a plan', href: SUBSCRIPTION_HREF },
+      action: { label: blocked ? 'Subscription' : 'Choose a plan', href: SUBSCRIPTION_HREF },
     };
   }
   return null;

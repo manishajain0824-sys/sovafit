@@ -1,5 +1,5 @@
 begin;
-select plan(69);
+select plan(71);
 
 -- Account deletion (Apple requires it in the app). The delete-account Edge Function removes the client's files
 -- through the Storage API, then deletes the auth user; this file proves the database half: deleting the auth user
@@ -26,7 +26,9 @@ select is(
     'assessment_cycles(client_id)>auth.users:c', 'assessment_cycles(created_by)>auth.users:n',
     'assessments(client_id)>auth.users:c', 'assessments(coach_id)>auth.users:n', 'automation_runs(client_id)>auth.users:c', 'automation_settings(client_id)>auth.users:c', 'automation_settings(updated_by)>auth.users:n',
     'award_bonus_queue(client_id)>auth.users:c', 'awards(client_id)>auth.users:c',
-    'billing_checkout_attempts(created_by)>auth.users:n',
+    'billing_cancel_requests(requested_by)>auth.users:n', 'billing_checkout_attempts(created_by)>auth.users:n',
+    -- The proof of what was agreed is kept like the payments, with the name at that time.
+    'billing_renewal_consents(user_id)>auth.users:n',
     'body_measurements(client_id)>auth.users:c', 'body_measurements(entered_by)>auth.users:n',
     'body_metrics(client_id)>auth.users:c', 'body_metrics(edited_by)>auth.users:n',
     'body_metrics(entered_by)>auth.users:n',
@@ -147,6 +149,9 @@ select is(
 
 -- User ids kept without a foreign key. The client_id copies on workout and log children go with their parent row;
 -- the admin audit log is append-only and is kept on purpose (it records what support staff did).
+-- billing_email_outbox.handled_by and billing_events.handled_by: the Sovafit admin who marked a billing row as handled,
+-- kept like the audit log, which has the same id for the same press. Only admin_billing_mark_handled writes them, with the
+-- caller's own id after the owner admin check: never the id of the coach or client the row is about.
 select is(
   (select array_agg(c.table_name || '.' || c.column_name order by c.table_name || '.' || c.column_name collate "C")
    from information_schema.columns c
@@ -159,6 +164,7 @@ select is(
          and a.attname = c.column_name)),
   array[
     'admin_audit_log.admin_id', 'admin_audit_log.target_user_id',
+    'billing_email_outbox.handled_by', 'billing_events.handled_by',
     'log_blocks.client_id', 'log_exercises.client_id', 'log_sets.client_id',
     'workout_blocks.client_id', 'workout_exercises.client_id', 'workout_log_comments.client_id',
     'workout_sets.client_id', 'workout_substitutes.client_id'
@@ -226,6 +232,14 @@ insert into public.coach_home_prefs (coach_id, workspace_id) values (:'vic', :'w
 -- attempt is the workspace's and stays, with the user cleared.
 insert into public.billing_checkout_attempts (workspace_id, razorpay_subscription_id, tier_code, interval, market, created_by)
 values (:'ws', 'dr_sub_vic', 'solo', 'month', 'usd', :'vic');
+-- The same for a cancel request (billing_cancel_requests.requested_by).
+insert into public.billing_cancel_requests (workspace_id, razorpay_subscription_id, source, requested_by)
+values (:'ws', 'dr_sub_vic', 'owner', :'vic');
+-- The same for a renewal consent (billing_renewal_consents.user_id), which also keeps the name.
+insert into public.billing_consent_versions (id, sentence) values ('test-1', 'Test words only.');
+insert into public.billing_renewal_consents (user_id, user_name, workspace_id, workspace_name, consent_version, tier_code,
+  interval, amount_minor, currency, razorpay_subscription_id)
+values (:'vic', 'Vic Leaves', :'ws', 'DR', 'test-1', 'solo', 'month', 2900, 'USD', 'dr_sub_vic');
 insert into public.coach_meals (workspace_id, name, calories, created_by)
 values (:'ws', 'DR Oats', 400, :'coach') returning id as coach_meal \gset
 insert into public.client_invite_plan_items (invite_id, workspace_id, program_id, start_on)
@@ -644,6 +658,10 @@ select is((select form_pins from before_counts), 1::bigint, 'the coach''s pinned
 select is((select coach_meals from after_counts), (select coach_meals from before_counts), 'the coach keeps their meal list');
 select is((select created_by from public.billing_checkout_attempts where razorpay_subscription_id = 'dr_sub_vic'), null,
   'a checkout attempt stays with the workspace, its creator cleared');
+select results_eq($$select status, requested_by from public.billing_cancel_requests where razorpay_subscription_id = 'dr_sub_vic'$$,
+  $$values ('open', null::uuid)$$, 'a cancel request stays with the workspace, its requester cleared');
+select results_eq(format($$select user_id, user_name, workspace_id = %L from public.billing_renewal_consents$$, :'ws'),
+  $$values (null::uuid, 'Vic Leaves'::text, true)$$, 'a renewal consent stays, its user cleared and the name kept');
 select is((select kay_logs from after_counts), (select kay_logs from before_counts), 'Kay keeps her logs');
 select is((select kay_sets from after_counts), (select kay_sets from before_counts), 'Kay keeps her sets');
 select is((select kay_messages from after_counts), (select kay_messages from before_counts), 'Kay keeps her messages');

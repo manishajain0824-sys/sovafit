@@ -1425,7 +1425,8 @@ export {
   parseBillingState,
   seatsLeft,
 } from './billing/limits';
-export type { BillingBanner, BillingRefusal, BillingState } from './billing/limits';
+export { nextRenewal, renewalSentence, type RenewalConsentWords } from './billing/consent';
+export type { BillingBanner, BillingRefusal, BillingState, EndedPlan, OwnerPayments, PlanInterval } from './billing/limits';
 export {
   addLoggerDrop,
   addedWeightBox,
@@ -1802,6 +1803,18 @@ export { weeklyDraftMessage, weeklySummary } from './insights/weekly';
 export type { DraftDay, WeeklyDraftInput, WeeklySummary } from './insights/weekly';
 export { applyBillingIntent } from './billing/transitions';
 export type { BillingFlag, BillingIntent, BillingSnapshot, TransitionResult } from './billing/transitions';
+export { PAID_PLAN_BLOCKED_COUNTRIES, canBuyPaidPlan } from './billing/paid-countries';
+export { cancelledMoney, cancelOutcome, chargeTiming, refundVerdict } from './billing/late-charges';
+export type {
+  BillingPaymentFacts,
+  CancelledMoney,
+  CancelOutcome,
+  ChargeTiming,
+  ChargeTimingInput,
+  RefundMark,
+  RefundVerdict,
+  RefundVerdictInput,
+} from './billing/late-charges';
 export { GST_PERCENT, REFUND_WINDOW_DAYS, financialYear, gstSplit, invoiceNumber, proRataRefund } from './billing/tax';
 export type { GstSplit, IntervalCode, PlaceOfSupply } from './billing/tax';
 export { razorpayEventIntent } from './billing/events';

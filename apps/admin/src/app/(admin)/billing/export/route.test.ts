@@ -39,6 +39,6 @@ describe('POST /billing/export', () => {
     const res = await POST(post('https://admin.test'));
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('text/csv');
-    expect(rpc).toHaveBeenCalledWith('admin_billing_events_export', { p_show_test: false });
+    expect(rpc).toHaveBeenCalledWith('admin_billing_events_export', { p_show_test: false, p_flagged_only: false });
   });
 });
