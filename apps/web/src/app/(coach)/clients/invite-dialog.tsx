@@ -303,7 +303,9 @@ function OneClientForm({
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [result, setResult] = useState<StatusView | null>(null);
-  const [pending, startTransition] = useTransition();
+  // Not the transition's own pending: that lasts until the list has refreshed, after the reason it wasn't sent shows.
+  const [pending, setSending] = useState(false);
+  const [, startTransition] = useTransition();
 
   const planState = useInvitePlan({ today, programs, hints });
   const { kind, program } = planState;
@@ -345,6 +347,7 @@ function OneClientForm({
     const badPlan = invitePlanError(plan, today);
     if (badPlan) return setError(codeForMessage(badPlan, 'invite_plan_invalid'));
 
+    setSending(true);
     startTransition(async () => {
       try {
         const ticked = matches.filter((f) => !unticked.has(f.id));
@@ -373,6 +376,8 @@ function OneClientForm({
         setResult(statusView(r.status, r.message));
       } catch (e) {
         setError(failureCode(e, 'invite_send_offline'));
+      } finally {
+        setSending(false);
       }
     });
   }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from 'react';
+import { useId, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import { codeForMessage, formatFullName, InviteInput, invitePlanError, invitedLabel, type ErrorCode, type IsoDate } from '@caltracker/shared';
 import { AdaptiveDialog, Button, Chip, ErrorText, notAContact, TextField, type AdaptiveDialogHandle } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
@@ -119,7 +119,9 @@ function Details({
   const [email, setEmail] = useState(invite.email);
   const [emailError, setEmailError] = useState<ErrorCode | null>(null);
   const [emailResult, setEmailResult] = useState<StatusView | null>(null);
-  const [moving, startMove] = useTransition();
+  // Not the transition's own pending: that lasts until the list has refreshed, and "Invite sent" shows before then.
+  const [moving, setMoving] = useState(false);
+  const [, startMove] = useTransition();
   const planText = invitePlanText(invite.plan) ?? 'Nothing yet';
   const newEmail = email.trim().toLowerCase();
   const emailChanged = newEmail !== '' && newEmail !== invite.email.toLowerCase();
@@ -130,7 +132,8 @@ function Details({
     onBusy(busy);
     return () => onBusy(false);
   }, [busy, onBusy]);
-  useEffect(() => {
+  // The same for unsaved changes: once "Invite sent" shows, the new email is saved and closing asks nothing.
+  useLayoutEffect(() => {
     onDirty(dirty);
     return () => onDirty(false);
   }, [dirty, onDirty]);
@@ -156,6 +159,7 @@ function Details({
     setEmailResult(null);
     const checked = InviteInput.shape.email.safeParse(email);
     if (!checked.success) return setEmailError('invite_email_invalid');
+    setMoving(true);
     startMove(async () => {
       try {
         const outcome = await changeInviteEmail({ inviteId: invite.id, email: checked.data, today: today ?? localDateOf(new Date().toISOString()) });
@@ -170,6 +174,8 @@ function Details({
         } else setEmailResult(view);
       } catch (e) {
         setEmailError(failureCode(e, 'invite_send_offline'));
+      } finally {
+        setMoving(false);
       }
     });
   }
