@@ -7,6 +7,7 @@ import {
   messageMenuItems,
   canReactToMessage,
   reactionPill,
+  reactionPillFace,
   reactorInitials,
   reportCardParts,
 } from '../../src/messages/chat-view';
@@ -155,5 +156,31 @@ describe('reportCardParts', () => {
     expect(reportCardParts({ body: 'x', imageCount: 0, note: '', message: { ...del, deletedBy: 'marco' } })).toMatchObject({ senderDeleted: true, coachRemoved: false });
     expect(reportCardParts({ body: 'x', imageCount: 0, note: '', message: { ...del, deletedBy: 'sam' } })).toMatchObject({ senderDeleted: false, coachRemoved: true });
     expect(reportCardParts({ body: 'x', imageCount: 0, note: '', message: null })).toMatchObject({ senderDeleted: false, coachRemoved: false });
+  });
+});
+
+describe('reactionPillFace (the pill as the phone pictures draw it)', () => {
+  it('is null with no reactions', () => {
+    expect(reactionPillFace([])).toBeNull();
+  });
+  it('shows no number for one person, and the number of people from two up', () => {
+    expect(reactionPillFace([info('heart', '❤️', 1)])).toMatchObject({ emojis: ['❤️'], countLabel: null, mine: false });
+    expect(reactionPillFace([info('muscle', '💪', 2), info('fire', '🔥', 1)])).toMatchObject({ emojis: ['💪', '🔥'], countLabel: '3' });
+    expect(reactionPillFace([info('heart', '❤️', 1), info('fire', '🔥', 1)])?.countLabel).toBe('2');
+  });
+  it('keeps the three most used emojis, ties in the fixed order', () => {
+    const face = reactionPillFace([info('heart', '❤️', 1), info('muscle', '💪', 4), info('fire', '🔥', 1), info('clap', '👏', 2), info('party', '🎉', 1)]);
+    expect(face?.emojis).toEqual(['💪', '👏', '❤️']);
+    expect(face?.countLabel).toBe('9');
+  });
+  it('says 99+ over 99 people, and the exact number up to 99', () => {
+    expect(reactionPillFace([info('heart', '❤️', 99)])?.countLabel).toBe('99');
+    expect(reactionPillFace([info('heart', '❤️', 60), info('clap', '👏', 30), info('fire', '🔥', 10)])?.countLabel).toBe('99+');
+  });
+  it('flags mine, and reads out every reaction without offering an action', () => {
+    const face = reactionPillFace([info('muscle', '💪', 2, true), info('fire', '🔥', 1)]);
+    expect(face?.mine).toBe(true);
+    expect(face?.label).toBe('3 reactions: 2 muscle, 1 fire. One is yours');
+    expect(reactionPillFace([info('heart', '❤️', 1)])?.label).toBe('1 reaction: 1 heart');
   });
 });

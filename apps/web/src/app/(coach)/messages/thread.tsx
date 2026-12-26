@@ -16,6 +16,8 @@ import {
   messageYoutubeIds,
   nextReactionOnTap,
   reactionPill,
+  reactionPillFace,
+  reconcileMessageReactions,
   seenMessageId,
   thumbPathOf,
   type MenuItem,
@@ -97,6 +99,16 @@ export type ThreadSource = {
   actions?: ThreadActions | undefined;
 };
 
+/**
+ * The pill as drawn (react-1): three emojis at most and "99+" over 99. The screen-reader words stay this site's own:
+ * the pill opens the who-reacted list, and they count everyone, not only the three shown.
+ */
+function pillOf(summary: Parameters<typeof reactionPill>[0]) {
+  const model = reactionPill(summary);
+  const face = reactionPillFace(summary);
+  return model && face ? { ...model, emojis: face.emojis, countLabel: face.countLabel } : null;
+}
+
 /** What a stored message of an actions-enabled thread needs from the Thread to draw its buttons and pill. */
 type BubbleActs = {
   /** Open menu on this message: 'touch' moves the neighbours apart (room above and under), 'mouse' moves nothing. */
@@ -104,7 +116,7 @@ type BubbleActs = {
   roomAbove: number;
   roomBelow: number;
   canReact: boolean;
-  pill: ReturnType<typeof reactionPill>;
+  pill: ReturnType<typeof pillOf>;
   onOpen: (el: HTMLElement, mode: 'react' | 'actions') => void;
   onHold: (el: HTMLElement) => void;
   onWho: (el: HTMLElement) => void;
@@ -422,6 +434,11 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
   const [editing, setEditing] = useState<{ id: string; body: string; createdAt: string } | null>(null);
   const [actionError, setActionError] = useState<ErrorCode | null>(null);
   const reactionsAsked = useRef(new Set<string>());
+  // When a live change or my own tap last touched a person's reaction (a counter), so a read that began earlier
+  // never removes or replaces what is newer than it.
+  const reactionEpoch = useRef(0);
+  const reactionTouched = useRef(new Map<string, number>());
+  const touchReaction = (messageId: string, userId: string) => reactionTouched.current.set(`${messageId}:${userId}`, ++reactionEpoch.current);
 
   // Fresh data from the server (after a router refresh) joins the local copy; it never wipes live messages.
   const [shownRows, setShownRows] = useState(initial);
@@ -499,6 +516,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
       }
       if (change.reaction) {
         const { messageId, ...row } = change.reaction;
+        touchReaction(messageId, row.userId);
         setReactions((prev) => ({ ...prev, [messageId]: applyMessageReaction(prev[messageId] ?? [], row) }));
       }
       if (change.readAt) {
@@ -526,11 +544,17 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
     for (let i = 0; i < wanted.length; i += 100) {
       const chunk = wanted.slice(i, i + 100);
       for (const m of chunk) reactionsAsked.current.add(m);
+      const began = reactionEpoch.current;
       sourceRef.current.actions?.loadReactions(chunk).then(
         (entries) =>
           setReactions((prev) => {
+            // The read gives only reactions still on: for each message asked about, what is held and not in it was
+            // taken off while the page was away, unless a change newer than this read began says otherwise.
             const next = { ...prev };
-            for (const { messageId, ...row } of entries) next[messageId] = applyMessageReaction(next[messageId] ?? [], row);
+            for (const m of chunk) {
+              const snapshot = entries.filter((e) => e.messageId === m).map((e) => ({ userId: e.userId, reaction: e.reaction, updatedAt: e.updatedAt, name: e.name }));
+              next[m] = reconcileMessageReactions(next[m] ?? [], snapshot, (userId) => (reactionTouched.current.get(`${m}:${userId}`) ?? 0) <= began);
+            }
             return next;
           }),
         () => {
@@ -714,8 +738,10 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
   async function react(messageId: string, key: ReactionKey | null) {
     if (!actions) return;
     const mine = (list: MessageReactionRow[] | undefined) => (list ?? []).find((r) => r.userId === me);
-    const put = (row: MessageReactionRow | undefined) =>
+    const put = (row: MessageReactionRow | undefined) => {
+      touchReaction(messageId, me);
       setReactions((prev) => ({ ...prev, [messageId]: [...(prev[messageId] ?? []).filter((r) => r.userId !== me), ...(row ? [row] : [])] }));
+    };
     let taps = reactTaps.current.get(messageId);
     if (!taps) {
       taps = { latest: 0, settled: mine(reactions[messageId]), settledAt: 0, inFlight: 0 };
@@ -877,7 +903,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
                 roomAbove: menu?.canReact ? 60 : 0,
                 roomBelow: menu ? menu.items.length * 44 + 24 : 0,
                 canReact: canReactToMessage({ deleted: Boolean(stored.deletedAt), archived: actions.archived }),
-                pill: stored.deletedAt ? null : reactionPill(messageReactionSummary(reactions[stored.id] ?? [], me)),
+                pill: stored.deletedAt ? null : pillOf(messageReactionSummary(reactions[stored.id] ?? [], me)),
                 onOpen: (el, mode) => openMenu(stored.id, el, mode),
                 onHold: (el) => openMenu(stored.id, el, 'both'),
                 onWho: (el) => {

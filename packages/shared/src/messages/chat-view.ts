@@ -69,6 +69,31 @@ export function reactionPill(summary: readonly ReactionSummary[]): ReactionPillM
   };
 }
 
+export type ReactionPillFace = {
+  /** The three most used emojis at most (ties in the fixed order). */
+  emojis: string[];
+  /** The number of people from two up, "99+" over 99; null for a single reaction. */
+  countLabel: string | null;
+  mine: boolean;
+  /** For screen readers: every reaction, with no action offered (the pill is only shown). */
+  label: string;
+};
+
+/** The pill as the phone pictures draw it (react-1): three emojis at most and "99+" over 99. Null with no reactions. */
+export function reactionPillFace(summary: readonly ReactionSummary[]): ReactionPillFace | null {
+  const model = reactionPill(summary);
+  if (!model) return null;
+  // Array.sort is stable, so equal counts keep the fixed order.
+  const top = [...summary].sort((a, b) => b.count - a.count).slice(0, 3);
+  const parts = summary.map((s) => `${s.count} ${s.label}`).join(', ');
+  return {
+    emojis: top.map((s) => s.emoji),
+    countLabel: model.total > 99 ? '99+' : model.countLabel,
+    mine: model.mine,
+    label: `${model.total} ${model.total === 1 ? 'reaction' : 'reactions'}: ${parts}${model.mine ? '. One is yours' : ''}`,
+  };
+}
+
 /** One or two capital letters for a small avatar. */
 export function reactorInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);

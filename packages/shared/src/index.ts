@@ -794,6 +794,7 @@ export {
   MESSAGE_BODY_MAX,
   MESSAGE_REACTION_KEYS,
   applyMessageReaction,
+  reconcileMessageReactions,
   canEditMessage,
   editWindowLeftMs,
   editedLabel,
@@ -810,10 +811,11 @@ export {
   mergeFresh,
   messageMenuItems,
   reactionPill,
+  reactionPillFace,
   reactorInitials,
   reportCardParts,
 } from './messages/chat-view';
-export type { DeletedBy, EditSaveState, MenuItem, ReactionPillModel, ReportCardParts } from './messages/chat-view';
+export type { DeletedBy, EditSaveState, MenuItem, ReactionPillFace, ReactionPillModel, ReportCardParts } from './messages/chat-view';
 export { FULL_MAX_EDGE, THUMB_MAX_EDGE, MAX_PHOTOS, fitWithin, photoPaths, thumbPathOf, isAlreadyUploaded, mergeById } from './messages/photos';
 export type { PhotoExt } from './messages/photos';
 export { photoDisplaySize, photoSourceFor } from './media/display';

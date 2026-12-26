@@ -42,11 +42,34 @@ export const toReactionEntry = (r: ReactionRow, nameOf: (userId: string) => stri
     ? { messageId: r.message_id, userId: r.user_id, reaction: isReactionKey(r.reaction) ? r.reaction : null, updatedAt: r.updated_at, name: nameOf(r.user_id) }
     : null;
 
-/** The reactions on some messages (the database only shows those the viewer may see). */
+/** The API answers at most 1000 rows to one request, so reactions are read in pages of this size. */
+export const REACTION_PAGE = 1000;
+
+/**
+ * The reactions still on, on some messages (the database only shows those the viewer may see). A taken-off reaction
+ * (null) is not read: the thread drops what it holds for a person who is no longer in the answer. Pages are in
+ * (message_id, user_id) order, which is unique, and each starts after the last row of the one before, until a short
+ * page. An error on any page throws: a partial list would show wrong counts.
+ */
 export async function loadGroupReactions(supabase: Db, messageIds: string[]): Promise<ReactionRow[]> {
-  const { data, error } = await supabase.from('group_message_reactions').select(REACTION_COLUMNS).in('message_id', messageIds);
-  if (error) throw new Error(`Could not load reactions: ${error.message}`);
-  return data;
+  if (messageIds.length === 0) return [];
+  const out: ReactionRow[] = [];
+  for (;;) {
+    let q = supabase
+      .from('group_message_reactions')
+      .select(REACTION_COLUMNS)
+      .in('message_id', messageIds)
+      .not('reaction', 'is', null)
+      .order('message_id', { ascending: true })
+      .order('user_id', { ascending: true })
+      .limit(REACTION_PAGE);
+    const last = out.at(-1);
+    if (last) q = q.or(`message_id.gt.${last.message_id},and(message_id.eq.${last.message_id},user_id.gt.${last.user_id})`);
+    const { data, error } = await q;
+    if (error) throw new Error(`Could not load reactions: ${error.message}`);
+    out.push(...data);
+    if (data.length < REACTION_PAGE) return out;
+  }
 }
 
 /** A group's messages, newest first (a page from the end, like the 1:1 thread). */

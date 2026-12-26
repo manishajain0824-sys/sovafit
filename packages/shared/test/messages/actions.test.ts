@@ -9,6 +9,7 @@ import {
   groupRefusal,
   messageReactionSummary,
   nextReactionOnTap,
+  reconcileMessageReactions,
   type MessageReactionRow,
 } from '../../src';
 
@@ -109,5 +110,31 @@ describe('groupRefusal for message actions', () => {
     expect(groupRefusal({ hint: 'edit_too_late' })).toBe('message_edit_too_late');
     expect(groupRefusal({ hint: 'message_gone' })).toBe('message_gone');
     expect(groupRefusal({ hint: 'group_archived' })).toBe('group_archived');
+  });
+});
+
+describe('reconcileMessageReactions (a read that returns only the reactions still on)', () => {
+  const never = () => false;
+  const always = () => true;
+  it('adds and updates rows from the snapshot', () => {
+    const next = reconcileMessageReactions([row('a', 'fire', ago(2000))], [row('a', 'clap', ago(1000)), row('b', 'heart', ago(500))], always);
+    expect(next.map((r) => [r.userId, r.reaction])).toEqual([['a', 'clap'], ['b', 'heart']]);
+  });
+  it('removes a reaction taken off while the page was away (missing from the snapshot, nothing newer seen)', () => {
+    const next = reconcileMessageReactions([row('a', 'fire', ago(2000)), row('b', 'heart', ago(2000))], [row('b', 'heart', ago(2000))], always);
+    expect(next.map((r) => r.userId)).toEqual(['b']);
+  });
+  it('keeps a row a live change or tap touched after the read began, even when the snapshot lacks it', () => {
+    const next = reconcileMessageReactions([row('a', 'fire', ago(100))], [], (u) => u !== 'a');
+    expect(next.map((r) => r.userId)).toEqual(['a']);
+  });
+  it('never undoes a newer live change: an older snapshot row loses, and a taken-off marker stays', () => {
+    const held = [row('a', null, ago(0)), row('b', 'clap', ago(0))];
+    const next = reconcileMessageReactions(held, [row('a', 'fire', ago(5000)), row('b', 'heart', ago(5000))], never);
+    expect(next.find((r) => r.userId === 'a')?.reaction).toBeNull();
+    expect(next.find((r) => r.userId === 'b')?.reaction).toBe('clap');
+  });
+  it('an empty snapshot with nothing touched clears the message', () => {
+    expect(reconcileMessageReactions([row('a', 'fire', ago(2000))], [], always)).toEqual([]);
   });
 });

@@ -18,9 +18,12 @@ vi.mock('@/components/ui', () => ({
     </button>
   ),
 }));
+const browserSupabase = {
+  storage: { from: () => ({ createSignedUrls: (paths: string[]) => Promise.resolve({ data: paths.map((path) => ({ path, signedUrl: `https://files.test/${path}`, error: null })) }) }) },
+};
 const live: { onChange?: (table: string, row: unknown) => void; onReady?: (() => void) | undefined } = {};
 vi.mock('./use-realtime', () => ({
-  useBrowserSupabase: () => ({}),
+  useBrowserSupabase: () => browserSupabase,
   useChanges: (_s: unknown, _n: string, _specs: unknown, opts: { onChange: (table: string, row: unknown) => void; onReady?: () => void }) => {
     live.onChange = opts.onChange;
     live.onReady = opts.onReady;
@@ -563,6 +566,96 @@ describe('group thread actions', () => {
       await act(async () => live.onReady?.());
       click(tool('m1', 'more'));
       expect(names('[role="menuitem"]')).toEqual(['Copy', 'Delete message']);
+    });
+  });
+
+  describe('reactions read again, the pill face, and slow answers', () => {
+    const entry = (userId: string, reaction: 'heart' | 'muscle' | 'fire' | 'clap' | 'laugh' | 'party', at = ago(10)) => ({ messageId: 'm1', userId, reaction, updatedAt: at, name: userId });
+
+    it('the pill draws three emojis at most and 99+ over 99, and its words still count everyone', async () => {
+      const keys = ['heart', 'muscle', 'fire', 'clap'] as const;
+      const rows = Array.from({ length: 101 }, (_, i) => entry(`u${i}`, keys[i % 4]!));
+      await mount([msg({ id: 'm1' })], actions({ loadReactions: vi.fn(async () => rows) }));
+      const pill = host.querySelector<HTMLElement>('[data-reaction-pill]')!;
+      expect([...pill.textContent.replace('99+', '')].length).toBeLessThanOrEqual(6);
+      expect(pill.textContent.endsWith('99+')).toBe(true);
+      const label = pill.getAttribute('aria-label')!;
+      expect(label).toContain('101 reactions');
+      expect(label).toContain('heart');
+      expect(label).toContain('clap');
+      expect(label).toContain('Show who reacted');
+    });
+
+    it('a reaction taken off while the page was away goes after the reconnect, since taken-off rows are no longer read', async () => {
+      const loadReactions = vi.fn(async () => [entry('marco', 'muscle'), entry('priya', 'fire')]);
+      await mount([msg({ id: 'm1' })], actions({ loadReactions }));
+      expect(host.querySelector('[data-reaction-pill]')!.textContent).toBe('💪🔥2');
+      loadReactions.mockImplementation(async () => [entry('marco', 'muscle')]);
+      await act(async () => live.onReady?.());
+      expect(host.querySelector('[data-reaction-pill]')!.textContent).toBe('💪');
+      loadReactions.mockImplementation(async () => []);
+      await act(async () => live.onReady?.());
+      expect(host.querySelector('[data-reaction-pill]')).toBeNull();
+    });
+
+    it('a read that began earlier never undoes a newer live change, nor brings back one taken off live', async () => {
+      fromChange = (table, row) => (table === 'group_message_reactions' ? { reaction: row as never } : {});
+      const loadReactions = vi.fn(async () => [entry('marco', 'muscle')]);
+      await mount([msg({ id: 'm1' })], actions({ loadReactions }));
+      let answer!: (v: unknown) => void;
+      loadReactions.mockImplementation(() => new Promise((r) => (answer = r)) as never);
+      await act(async () => live.onReady?.());
+      // While that read is on its way: priya reacts (live), and marco takes his off (live).
+      act(() => live.onChange?.('group_message_reactions', entry('priya', 'clap', ago(0))));
+      act(() => live.onChange?.('group_message_reactions', { ...entry('marco', 'muscle', ago(0)), reaction: null }));
+      // The older answer still lists marco's muscle and not priya's clap.
+      await act(async () => answer([entry('marco', 'muscle', ago(10))]));
+      expect(host.querySelector('[data-reaction-pill]')!.textContent).toBe('👏');
+    });
+  });
+
+  describe('older answers and photos', () => {
+    it('a deleted or removed message shows no photo links: live, and when found again after being away', async () => {
+      const photo = (id: string) => msg({ id, imagePaths: [`g/${id}.jpg`], body: '' });
+      fromChange = (table, row) => (table === 'group_messages' ? { message: row as never } : {});
+      const loadMany = vi.fn(async () => [msg({ id: 'away', body: '', imagePaths: [], selfDeleted: true, deletedAt: ago(1) })]);
+      const load = vi.fn(async () => [msg({ id: 'new', createdAt: ago(1) })]);
+      await mount([photo('live'), photo('gone'), msg({ id: 'away', body: '', imagePaths: ['g/away.jpg'], createdAt: ago(600) }), msg({ id: 'new', createdAt: ago(1) })], actions(), undefined, { load, loadMany });
+      const links = (id: string) => item(id).querySelectorAll('a[aria-label^="Open photo"]').length;
+      expect([links('live'), links('gone'), links('away')]).toEqual([1, 1, 1]);
+      act(() => live.onChange?.('group_messages', msg({ id: 'live', body: '', imagePaths: [], selfDeleted: true, deletedAt: ago(0) })));
+      act(() => live.onChange?.('group_messages', msg({ id: 'gone', body: '', imagePaths: [], removed: true, deletedAt: ago(0) })));
+      await act(async () => live.onReady?.());
+      expect([links('live'), links('gone'), links('away')]).toEqual([0, 0, 0]);
+    });
+
+    it('a page asked for before a delete, answering after it, does not bring the message back', async () => {
+      fromChange = (table, row) => (table === 'group_messages' ? { message: row as never } : {});
+      let page!: (v: ThreadMessage[]) => void;
+      let older!: (v: ThreadMessage[]) => void;
+      const load = vi.fn(() => new Promise<ThreadMessage[]>((r) => (page = r)));
+      const loadMany = vi.fn(() => new Promise<ThreadMessage[]>((r) => (older = r)));
+      await mount([msg({ id: 'old', createdAt: ago(600) }), msg({ id: 'new', createdAt: ago(1) })], actions(), undefined, { load, loadMany });
+      await act(async () => live.onReady?.()); // the newest page is asked for
+      act(() => live.onChange?.('group_messages', msg({ id: 'new', body: '', selfDeleted: true, deletedAt: ago(0) })));
+      await act(async () => page([msg({ id: 'new', createdAt: ago(1) })])); // answers late, from before the delete
+      expect(loadMany).toHaveBeenCalledWith(['old']); // the older message is asked for after that answer
+      act(() => live.onChange?.('group_messages', msg({ id: 'old', body: '', createdAt: ago(600), removed: true, deletedAt: ago(0) })));
+      await act(async () => older([msg({ id: 'old', createdAt: ago(600) })])); // answers late, from before the removal
+      expect(item('new').textContent).toContain('This message was deleted');
+      expect(item('new').textContent).not.toContain('Leg day is Friday');
+      expect(item('old').textContent).toContain('Message removed');
+      expect(item('old').textContent).not.toContain('Leg day is Friday');
+    });
+
+    it('reactions answered late for a message deleted meanwhile draw no pill', async () => {
+      fromChange = (table, row) => (table === 'group_messages' ? { message: row as never } : {});
+      let answer!: (v: unknown) => void;
+      const loadReactions = vi.fn(() => new Promise((r) => (answer = r)) as never);
+      await mount([msg({ id: 'm1' })], actions({ loadReactions }));
+      act(() => live.onChange?.('group_messages', msg({ id: 'm1', body: '', selfDeleted: true, deletedAt: ago(0) })));
+      await act(async () => answer([{ messageId: 'm1', userId: 'marco', reaction: 'fire', updatedAt: ago(5), name: 'Marco' }]));
+      expect(host.querySelector('[data-reaction-pill]')).toBeNull();
     });
   });
 });

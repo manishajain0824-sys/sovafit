@@ -55,4 +55,21 @@ export function applyMessageReaction(rows: readonly MessageReactionRow[], change
   return rows.map((r) => (r.userId === change.userId ? change : r));
 }
 
+/**
+ * Joins a read of the reactions still on (taken-off rows are not read) into what the thread holds for one message.
+ * Each snapshot row merges like a live change (an older one never wins). A held reaction missing from the snapshot was
+ * taken off while the page was away, so it goes, unless `untouched(userId)` says a live change or tap for that person
+ * came after the read began (then the held row is newer than the snapshot). A held taken-off marker stays: it keeps
+ * an older row from coming back.
+ */
+export function reconcileMessageReactions(
+  held: readonly MessageReactionRow[],
+  snapshot: readonly MessageReactionRow[],
+  untouched: (userId: string) => boolean,
+): MessageReactionRow[] {
+  const inSnapshot = new Set(snapshot.map((r) => r.userId));
+  const kept = held.filter((r) => inSnapshot.has(r.userId) || r.reaction === null || !untouched(r.userId));
+  return snapshot.reduce<MessageReactionRow[]>((rows, r) => applyMessageReaction(rows, r), kept);
+}
+
 export const MESSAGE_REACTION_KEYS: readonly ReactionKey[] = REACTIONS.map((r) => r.key);
