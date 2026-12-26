@@ -9,7 +9,7 @@
 #   CUR_WEB CUR_ADMIN CUR_VISUAL CUR_DB   (what classify-changes.sh decided: true|false)
 #   GH_TOKEN (read-only: actions, pull-requests)
 # Test hooks (never set in a workflow): REUSE_API (command that takes an API path), REUSE_NOW (epoch seconds),
-#   REUSE_MODE_FILE, REUSE_TIMEOUT.
+#   REUSE_MODE_FILE, REUSE_TIMEOUT, REUSE_REPLAY_NO_MARKERS (replay over old runs).
 # Evidence comes from the Actions runs/jobs API only. Branch names and PR text are untrusted: only quoted, never evaluated.
 set -u
 set -f
@@ -144,6 +144,7 @@ while IFS="$(printf '\t')" read -r rid rstatus rconc rupd _rcreated; do
     eval "cur=\$dec_$p"
     [ -z "$cur" ] || continue
     [ "$started" = 1 ] || continue
+    [ -z "${REUSE_REPLAY_NO_MARKERS:-}" ] || marker="$started" # replay over old runs only, which have no markers
     if [ "$ok" = yes ] && [ "$marker" = 1 ]; then eval "dec_$p=\"reuse|\$rid\""
     else eval "dec_$p=\"run|\$why, no full-evidence marker or not green\""; fi
   done
