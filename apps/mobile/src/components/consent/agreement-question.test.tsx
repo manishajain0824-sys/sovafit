@@ -64,8 +64,9 @@ function draw(root: ReactElement): ReactElement<Props>[] {
   [...tree.kept.keys()].filter((k) => !seen.has(k)).forEach((k) => tree.kept.delete(k));
   return out;
 }
+const onTouching = vi.fn();
 const at = (raise: number) =>
-  draw(createElement(AgreementQuestion, { raise, userId: 'u1', kept: false, onKept: vi.fn(), onDone: vi.fn(), onDelete: vi.fn() }));
+  draw(createElement(AgreementQuestion, { raise, onTouching, userId: 'u1', kept: false, onKept: vi.fn(), onDone: vi.fn(), onDelete: vi.fn() }));
 const box = (screen: ReactElement<Props>[]) => screen.find((e) => e.type === 'AgreementAsk')!.props as unknown as { on: boolean; onToggle: () => void };
 
 beforeEach(() => tree.kept.clear());
@@ -78,6 +79,17 @@ describe('AgreementQuestion', () => {
     const again = at(1);
     expect(again.find((e) => e.type === 'FullWindowOverlay')?.key).toBe('1'); // drawn again: that is what puts it on top
     expect(box(again).on).toBe(true);
+  });
+
+  it('tells when a finger is on the page, until the last one is lifted', () => {
+    const page = at(0).find((e) => e.props.testID === 'agreement-question')!.props as Record<'onTouchStart' | 'onTouchEnd' | 'onTouchCancel', (e: unknown) => void>;
+    const left = (n: number) => ({ nativeEvent: { touches: Array(n).fill({}) } });
+    page.onTouchStart(left(1));
+    page.onTouchEnd(left(1));
+    page.onTouchEnd(left(0));
+    page.onTouchStart(left(1));
+    page.onTouchCancel(left(0));
+    expect(onTouching.mock.calls.flat()).toEqual([true, true, false, true, false]);
   });
 
   it('starts empty after it was taken away (Delete account)', () => {

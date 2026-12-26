@@ -81,21 +81,36 @@ export function AgreementGate({ children }: { children: ReactNode }) {
   const shown = asking !== null && asking.userId === client && place === 'cover';
 
   // Anything opened behind the question goes on top of it: put the question on top again.
+  // That draws the page again, which ends a tap in progress unanswered: never while a finger is on it.
   const [raise, setRaise] = useState(0);
+  const finger = useRef({ down: false, lifted: () => {} });
   useEffect(() => {
-    if (!shown) return;
+    const f = finger.current;
+    if (!shown) {
+      f.down = false; // the page is gone, and with it the end of any touch
+      return;
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const soon = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => setRaise((n) => n + 1), RAISE_MS);
+      f.lifted = () => {};
+      timer = setTimeout(() => {
+        if (f.down) f.lifted = soon;
+        else setRaise((n) => n + 1);
+      }, RAISE_MS);
     };
     soon();
     const stop = openSheets.onOpened(soon);
     return () => {
       stop();
       clearTimeout(timer);
+      f.lifted = () => {};
     };
   }, [shown, pathname]);
+  function onTouching(down: boolean) {
+    finger.current.down = down;
+    if (!down) finger.current.lifted();
+  }
 
   // Delete account opens under pop-ups and sheets: pop-ups are closed, sheets step aside. The page they were on stays
   // (closing everything would lose its sheet too). The sheets are back once the question is gone, not on the way back to
@@ -117,6 +132,7 @@ export function AgreementGate({ children }: { children: ReactNode }) {
       {shown ? (
         <AgreementQuestion
           raise={raise}
+          onTouching={onTouching}
           userId={asking.userId}
           kept={asking.kept}
           onKept={() => setAsking((a) => (a ? { ...a, kept: true } : a))}

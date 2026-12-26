@@ -18,6 +18,7 @@ import { AgreementAsk, ConsentBanner, PageLink, QuietButton } from './consent-pa
  */
 export function AgreementQuestion({
   raise,
+  onTouching,
   userId,
   kept,
   onKept,
@@ -25,6 +26,8 @@ export function AgreementQuestion({
   onDelete,
 }: {
   raise: number;
+  /** A finger is on the page, or the last one left it. */
+  onTouching: (down: boolean) => void;
   userId: string;
   kept: boolean;
   onKept: () => void;
@@ -62,7 +65,7 @@ export function AgreementQuestion({
   }
 
   return (
-    <AgreementCover raise={raise}>
+    <AgreementCover raise={raise} onTouching={onTouching}>
       <AuthShell
         key={appearanceKey}
         title="One quick thing"

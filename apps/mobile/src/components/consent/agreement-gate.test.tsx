@@ -59,7 +59,7 @@ type Fake = {
   pathname: string;
   onState?: (s: string) => void;
 };
-type Page = { raise: number };
+type Page = { raise: number; onTouching: (down: boolean) => void };
 const app = vi.hoisted(() => {
   const fake: Fake = { session: null, workspace: null, activeLog: { log: null, pending: [], ready: true }, pathname: '/' };
   return Object.assign(fake, { ask: vi.fn<(userId: string) => Promise<boolean>>(), flush: vi.fn(), router: { dismiss: vi.fn(), push: vi.fn() }, pages: ['(tabs)'] });
@@ -336,6 +336,35 @@ describe('AgreementGate over pop-ups and sheets', () => {
     await vi.advanceTimersByTimeAsync(RAISE_MS - 1);
     expect(raised(render())).toBe(before);
     await vi.advanceTimersByTimeAsync(1);
+    expect(raised(render())).toBe(before + 1);
+  });
+
+  it('waits while a finger is on it: drawing it again would lose the tap', async () => {
+    render();
+    const page = question(await settle())?.props as Page;
+    const before = page.raise;
+    page.onTouching(true);
+    await vi.advanceTimersByTimeAsync(RAISE_MS * 3);
+    expect(raised(render())).toBe(before);
+    page.onTouching(false);
+    expect(raised(render())).toBe(before);
+    await vi.advanceTimersByTimeAsync(RAISE_MS);
+    expect(raised(render())).toBe(before + 1);
+    page.onTouching(true); // nothing opened since: an ordinary tap doesn't draw it again
+    page.onTouching(false);
+    await vi.advanceTimersByTimeAsync(RAISE_MS * 3);
+    expect(raised(render())).toBe(before + 1);
+  });
+
+  it('a touch cut off by the page going away holds nothing up when it is back', async () => {
+    render();
+    const page = question(await settle())?.props as Page;
+    page.onTouching(true);
+    app.pathname = '/delete-account';
+    render();
+    app.pathname = '/';
+    const before = raised(render()) ?? 0;
+    await vi.advanceTimersByTimeAsync(RAISE_MS);
     expect(raised(render())).toBe(before + 1);
   });
 
