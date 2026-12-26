@@ -21,7 +21,8 @@ begin
   insert into public.billing_events (razorpay_event_id, event_type, payload)
   values (p_event, 'test.' || p_intent, '{}') on conflict (razorpay_event_id) do nothing;
   r := public.billing_apply(tests.dg_ws(p_label), p_intent, p_facts, p_event);
-  return coalesce(r ->> 'flag', r ->> 'reason', 'ok');
+  -- Not 'ok': a select that only prints it would count as a test (TAP).
+  return coalesce(r ->> 'flag', r ->> 'reason', 'applied');
 end; $$;
 create or replace function tests.dg_sub(p_sub text) returns jsonb language sql as $$
   select jsonb_build_object('subscription_id', p_sub, 'plan_id', 'plan_dg_pro', 'event_at', now(), 'ended_at', now()); $$;
@@ -31,7 +32,7 @@ begin
   perform tests.dg(p_label, 'charged', jsonb_build_object('subscription_id', 'sub_' || p_label, 'plan_id', 'plan_dg_pro', 'event_at', now(),
     'period_end', now() + interval '20 days', 'payment', jsonb_build_object('id', 'pay_' || p_label, 'amount_minor', 199900,
       'currency', 'INR', 'status', 'captured', 'method', 'card', 'card_issuer_country', 'IN', 'paid_at', now() - interval '10 days',
-      'invoice_paid_at', now() - interval '10 days', 'period_start', now() - interval '10 days', 'period_end', now() + interval '20 days'))),
+      'invoice_paid_at', now() - interval '10 days', 'period_start', now() - interval '10 days', 'period_end', now() + interval '20 days')),
     p_label || '_paid');
 end; $$;
 create or replace function tests.dg_open(p_label text) returns jsonb language sql as $$
@@ -97,7 +98,7 @@ select results_eq($$select status, failed_reason from public.billing_cancel_requ
 select ok(tests.dg_blocked('l'), 'a failed cancel still blocks');
 select throws_ok($$select tests.dg_delete('l')$$, '55000', null, 'the delete itself is refused');
 select is(tests.dg_claim('l'), 'sub_l', 'the daily check reads it again');
-select is(tests.dg('l', 'cancelled', tests.dg_sub('sub_l'), 'l_hand'), 'ok', 'ended by hand in the dashboard: the event is applied');
+select is(tests.dg('l', 'cancelled', tests.dg_sub('sub_l'), 'l_hand'), 'applied', 'ended by hand in the dashboard: the event is applied');
 select results_eq($$select status, source from public.billing_cancel_requests where workspace_id = tests.dg_ws('l') order by status$$,
   $$values ('confirmed'::text, 'razorpay'::text), ('failed', 'owner')$$, 'our record says ended, the failed one stays');
 select is(tests.dg_claim('l'), 'none', 'nothing left to check');

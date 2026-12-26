@@ -25,7 +25,8 @@ begin
   insert into public.billing_events (razorpay_event_id, event_type, payload)
   values (p_event, 'test.' || p_intent, '{}') on conflict (razorpay_event_id) do nothing;
   r := public.billing_apply(tests.ep_ws(p_label), p_intent, p_facts, p_event);
-  return coalesce(r ->> 'flag', r ->> 'reason', 'ok');
+  -- Not 'ok': a select that only prints it would count as a test (TAP).
+  return coalesce(r ->> 'flag', r ->> 'reason', 'applied');
 end; $$;
 create or replace function tests.ep_end(p_label text, p_sub text, p_event text, p_at timestamptz default null) returns text language sql as $$
   select tests.ep(p_label, 'cancelled', jsonb_build_object('subscription_id', p_sub, 'plan_id', 'plan_ep_pro', 'event_at', now(),
@@ -34,7 +35,7 @@ create or replace function tests.ep_pay(p_label text, p_sub text) returns text l
   select tests.ep(p_label, 'charged', jsonb_build_object('subscription_id', p_sub, 'plan_id', 'plan_ep_pro', 'event_at', now(),
     'period_end', now() + interval '20 days', 'payment', jsonb_build_object('id', 'pay_' || p_sub, 'amount_minor', 199900,
       'currency', 'INR', 'status', 'captured', 'method', 'card', 'card_issuer_country', 'IN', 'paid_at', now() - interval '10 days',
-      'invoice_paid_at', now() - interval '10 days', 'period_start', now() - interval '10 days', 'period_end', now() + interval '20 days'))),
+      'invoice_paid_at', now() - interval '10 days', 'period_start', now() - interval '10 days', 'period_end', now() + interval '20 days')),
     p_sub || '_paid'); $$;
 create or replace function tests.ep_cancel(p_label text) returns uuid language sql as $$
   select (public.billing_cancel_open(tests.ep_ws(p_label), tests.ep_user(p_label)) ->> 'request_id')::uuid; $$;

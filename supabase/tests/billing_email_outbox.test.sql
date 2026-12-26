@@ -24,7 +24,8 @@ begin
   insert into public.billing_events (razorpay_event_id, event_type, payload)
   values (p_event, 'test.' || p_intent, '{}') on conflict (razorpay_event_id) do nothing;
   r := public.billing_apply(tests.eo_ws(p_label), p_intent, p_facts, p_event);
-  return coalesce(r ->> 'flag', r ->> 'reason', case when r ? 'duplicate' then 'duplicate' end, 'ok');
+  -- Not 'ok': a select that only prints it would count as a test (TAP).
+  return coalesce(r ->> 'flag', r ->> 'reason', case when r ? 'duplicate' then 'duplicate' end, 'applied');
 end; $$;
 -- A charge paid 10 days ago for a period of p_days that ends p_left days from now, at the full price.
 create or replace function tests.eo_charge(p_label text, p_pay text, p_left integer default 20, p_days integer default 30,
@@ -114,8 +115,8 @@ select is(private.billing_queue_reminders(), 0, 'billing off, emails on: still n
 update public.app_config set billing_enabled = true, billing_cancel_enabled = true, billing_emails_enabled = false;
 select is(private.billing_queue_reminders(), 0, 'billing on, emails off: nothing');
 select tests.eo_new('off');
-select is(tests.eo('off', 'charged', tests.eo_charge('off', 'pay_off'), 'off1'), 'ok', 'emails off: a payment is applied');
-select is(tests.eo('off', 'cancelled', tests.eo_sub('off'), 'off2'), 'ok', 'and a cancel');
+select is(tests.eo('off', 'charged', tests.eo_charge('off', 'pay_off'), 'off1'), 'applied', 'emails off: a payment is applied');
+select is(tests.eo('off', 'cancelled', tests.eo_sub('off'), 'off2'), 'applied', 'and a cancel');
 select is((select count(*)::int from public.billing_email_outbox), 0, 'emails off: nothing is queued');
 update public.app_config set billing_emails_enabled = true;
 select is((select count(*)::int from public.claim_billing_emails()), 0, 'switching on later sends nothing about the past');
@@ -127,10 +128,10 @@ select is((select count(*)::int from pg_proc p where p.oid in ('private.billing_
   and p.prosrc ~* '(net\.|http|vault)'), 0, 'nothing here calls outside the database');
 
 -- Receipts --------------------------------------------------------------------------------------------------------------
-select is(tests.eo('acc', 'charged', tests.eo_charge('acc', 'pay_acc'), 'acc1'), 'ok', 'a payment is applied');
+select is(tests.eo('acc', 'charged', tests.eo_charge('acc', 'pay_acc'), 'acc1'), 'applied', 'a payment is applied');
 select is(tests.eo_rows('acc'), 'receipt:queued', 'and queues one receipt');
 select is(tests.eo('acc', 'charged', tests.eo_charge('acc', 'pay_acc'), 'acc1'), 'duplicate', 'the same event again');
-select is(tests.eo('acc', 'charged', tests.eo_charge('acc', 'pay_acc'), 'acc1b'), 'ok', 'the same payment in another event');
+select is(tests.eo('acc', 'charged', tests.eo_charge('acc', 'pay_acc'), 'acc1b'), 'applied', 'the same payment in another event');
 select is(tests.eo_rows('acc'), 'receipt:queued', 'still one receipt');
 select results_eq($$select o.email_key, o.plan_tier::text, o.plan_interval::text, bp.razorpay_payment_id from public.billing_email_outbox o
   join public.billing_payments bp on bp.id = o.payment_id$$, $$values ('receipt:pay_acc'::text, 'pro'::text, 'month'::text, 'pay_acc'::text)$$,
@@ -140,9 +141,9 @@ select throws_ok(format($$insert into public.billing_email_outbox (workspace_id,
   values (%L, 'receipt', 'receipt:x', 'sub_acc', 'pro', 'month')$$, :'ws'), '23514', null, 'a receipt without a saved payment is impossible');
 select throws_ok(format($$insert into public.billing_email_outbox (workspace_id, kind, email_key, payment_id, razorpay_subscription_id, plan_tier, plan_interval)
   values (%L, 'receipt', 'receipt:y', gen_random_uuid(), 'sub_acc', 'pro', 'month')$$, :'ws'), '23503', null, 'also with a made-up payment');
-select is(tests.eo('acc', 'charged', tests.eo_charge('acc', 'x') - 'payment', 'acc2'), 'ok', 'a charge event without a payment');
+select is(tests.eo('acc', 'charged', tests.eo_charge('acc', 'x') - 'payment', 'acc2'), 'applied', 'a charge event without a payment');
 select is(tests.eo_rows('acc'), 'receipt:queued', 'queues nothing');
-select is(tests.eo('acc', 'charged', tests.eo_charge('acc', 'pay_acc_twice'), 'acc3'), 'ok', 'a double charge is recorded');
+select is(tests.eo('acc', 'charged', tests.eo_charge('acc', 'pay_acc_twice'), 'acc3'), 'applied', 'a double charge is recorded');
 select is(tests.eo_rows('acc'), 'receipt:queued receipt:skipped/double_charge', 'its receipt is held for a person');
 select tests.eo_new(l) from unnest(array['np', 'cc', 'cu']) l;
 select tests.eo('np', 'charged', tests.eo_charge('np', 'pay_np', 20, 30, '{"period_start":null,"period_end":null}'), 'np1');

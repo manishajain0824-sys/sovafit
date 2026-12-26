@@ -19,7 +19,7 @@ create or replace function tests.lc_ws(p_label text) returns uuid language sql a
   select id from public.workspaces where name = 'LC ' || p_label; $$;
 create or replace function tests.lc_owner(p_label text) returns uuid language sql as $$
   select user_id from public.workspace_members where workspace_id = tests.lc_ws(p_label) and role = 'owner'; $$;
--- Applies one event, then the same event again: the second time must change nothing. Returns the flag, reason or 'ok'.
+-- Applies one event, then the same event again: the second time must change nothing. Returns the flag, reason or 'applied'.
 create or replace function tests.lc(p_label text, p_intent text, p_facts jsonb, p_event text) returns text
 language plpgsql as $$
 declare r jsonb; again jsonb; before public.workspace_billing;
@@ -35,7 +35,8 @@ begin
   if before is distinct from (select b from public.workspace_billing b where b.workspace_id = tests.lc_ws(p_label)) then
     raise exception 'event % changed the plan the second time', p_event;
   end if;
-  return coalesce(r ->> 'flag', r ->> 'reason', 'ok');
+  -- Not 'ok': a select that only prints it would count as a test (TAP).
+  return coalesce(r ->> 'flag', r ->> 'reason', 'applied');
 end; $$;
 -- Period 0 runs from 10 days ago to 20 days from now, period 1 the 30 days after it, and so on.
 create or replace function tests.lc_charge(p_sub text, p_period integer, p_pay text,
@@ -149,7 +150,7 @@ select is((select count(*)::int from pg_proc p where p.oid in ('public.billing_c
 select tests.lc_new('none') as ws_none \gset
 delete from public.billing_checkout_attempts where workspace_id = :'ws_none';
 select throws_ok($$select tests.lc_open('none')$$, '55000', 'nothing_to_cancel', 'no subscription: nothing to cancel');
-select is(tests.lc('acc', 'charged', tests.lc_charge('sub_acc', 0, 'pay_acc'), 'acc1'), 'ok', 'setup: a paid plan');
+select is(tests.lc('acc', 'charged', tests.lc_charge('sub_acc', 0, 'pay_acc'), 'acc1'), 'applied', 'setup: a paid plan');
 select throws_ok(format('select public.billing_cancel_open(%L, %L)', :'ws_acc', :'staff'), '42501', null, 'staff cannot ask');
 select throws_ok(format('select public.billing_cancel_open(%L, %L)', :'ws_acc', :'client'), '42501', null, 'a client cannot ask');
 select throws_ok(format('select public.billing_cancel_open(%L, %L)', :'ws_acc', :'other_owner'), '42501', null,
@@ -165,7 +166,7 @@ select throws_ok(format($$insert into public.billing_cancel_requests (workspace_
 select is(tests.lc_state('acc'), 'active/pro/20', 'asking changes nothing about the plan');
 select is(public.billing_cancel_failed((:'req'::jsonb ->> 'request_id')::uuid), 'failed', 'it did not go through: closed as failed');
 select isnt(tests.lc_open('acc') ->> 'request_id', :'req'::jsonb ->> 'request_id', 'after a failure the owner can ask again');
-select is(tests.lc('acc', 'cancelled', tests.lc_sub('acc'), 'acc2'), 'ok', 'Razorpay confirms');
+select is(tests.lc('acc', 'cancelled', tests.lc_sub('acc'), 'acc2'), 'applied', 'Razorpay confirms');
 select results_eq(format('select status, cancelled_at from public.billing_cancel_requests where workspace_id = %L and status <> ''failed''', :'ws_acc'),
   $$values ('confirmed', now())$$, 'the open request is confirmed, with the time it was made');
 select is(public.billing_cancel_failed((select id from public.billing_cancel_requests where workspace_id = :'ws_acc' and status = 'confirmed')),
@@ -195,7 +196,7 @@ select lives_ok(format($$select public.billing_checkout_prepare(%L, %L, 'pro', '
 -- Double charge on one subscription -------------------------------------------------------------------------------------
 select tests.lc_new('d1');
 select tests.lc('d1', 'charged', tests.lc_charge('sub_d1', 0, 'pay_d1a'), 'd1a');
-select is(tests.lc('d1', 'charged', tests.lc_charge('sub_d1', 0, 'pay_d1b'), 'd1b'), 'ok', 'double charge: recorded');
+select is(tests.lc('d1', 'charged', tests.lc_charge('sub_d1', 0, 'pay_d1b'), 'd1b'), 'applied', 'double charge: recorded');
 select is(tests.lc('d1', 'refund_full', tests.lc_refund('pay_d1a', 'pay_d1a', 'pay_d1b'), 'd1c'), 'refund_full_not_current_payment',
   'double charge, the first refunded: recorded only');
 select is(tests.lc_state('d1'), 'active/pro/20', 'the plan runs to the same date');
@@ -215,7 +216,7 @@ select tests.lc_new('d3');
 select tests.lc('d3', 'charged', tests.lc_charge('sub_d3', 0, 'pay_d3a'), 'd3a');
 select is(tests.lc('d3', 'refund_full', tests.lc_refund('pay_d3a', 'pay_d3a', 'pay_d3b'), 'd3b'), 'refund_full_not_current_payment',
   'the refund arrives before the second payment is saved: recorded only');
-select is(tests.lc('d3', 'charged', tests.lc_charge('sub_d3', 0, 'pay_d3b'), 'd3c'), 'ok', 'the second payment is then saved');
+select is(tests.lc('d3', 'charged', tests.lc_charge('sub_d3', 0, 'pay_d3b'), 'd3c'), 'applied', 'the second payment is then saved');
 select is(tests.lc_state('d3'), 'active/pro/20', 'and the plan runs');
 
 -- Double charge across two subscriptions --------------------------------------------------------------------------------
@@ -269,7 +270,7 @@ select tests.lc('a3', 'charged', tests.lc_charge('sub_a3', 0, 'pay_a3a'), 'a3a')
 select tests.lc_open('a3') as req3 \gset
 select tests.lc('a3', 'charged', tests.lc_charge('sub_a3', 1, 'pay_a3b', now() + interval '1 second'), 'a3b');
 select public.billing_cancel_failed((:'req3'::jsonb ->> 'request_id')::uuid);
-select is(tests.lc('a3', 'charged', tests.lc_charge('sub_a3', 1, 'pay_a3b', now() + interval '1 second'), 'a3b'), 'ok',
+select is(tests.lc('a3', 'charged', tests.lc_charge('sub_a3', 1, 'pay_a3b', now() + interval '1 second'), 'a3b'), 'applied',
   'the request failed: the waiting charge is an ordinary renewal');
 select is(tests.lc_state('a3'), 'active/pro/50', 'and the plan moves on');
 
@@ -291,7 +292,7 @@ update public.billing_events set attempts = 10, next_retry_at = now() where razo
 select ok(not tests.lc_claimed('w1b'), 'after 10 tries the retry job leaves it');
 select public.billing_cancel_failed((:'reqw'::jsonb ->> 'request_id')::uuid);
 select ok(tests.lc_claimed('w1b'), 'the request failed: the job takes it again');
-select is(tests.lc('w1', 'charged', tests.lc_charge('sub_w1', 1, 'pay_w1b', now() + interval '1 second'), 'w1b'), 'ok', 'and it counts');
+select is(tests.lc('w1', 'charged', tests.lc_charge('sub_w1', 1, 'pay_w1b', now() + interval '1 second'), 'w1b'), 'applied', 'and it counts');
 select is(tests.lc_state('w1'), 'active/pro/50', 'the renewal is not lost');
 select is(tests.lc('w2', 'cancelled', tests.lc_sub('w2'), 'w2c'), 'charge_after_cancel', 'the request is confirmed after 10 tries');
 select ok(tests.lc_claimed('w2b'), 'the job takes that event again too');
@@ -305,7 +306,7 @@ create or replace function tests.lc_late_charge(p_label text, p_more jsonb defau
   select tests.lc_charge('sub_' || p_label, 1, 'pay_' || p_label || 'b', now() - interval '30 minutes', p_more); $$;
 select tests.lc_new(l) from unnest(array['o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7']) l;
 select tests.lc(l, 'charged', tests.lc_charge('sub_' || l, 0, 'pay_' || l || 'a'), l || 'a') from unnest(array['o1', 'o2', 'o4', 'o7']) l;
-select is(tests.lc('o1', 'charged', tests.lc_late_charge('o1'), 'o1b'), 'ok', 'late charge first: applied as a renewal');
+select is(tests.lc('o1', 'charged', tests.lc_late_charge('o1'), 'o1b'), 'applied', 'late charge first: applied as a renewal');
 select is(tests.lc_state('o1'), 'active/pro/50', 'the date moves on');
 select is(tests.lc('o1', 'cancelled', tests.lc_ended('o1'), 'o1c'), 'charge_after_cancel', 'then the cancel: refund due');
 select is(tests.lc_state('o1'), 'cancelled/pro/20', 'and the date goes back to the period paid in time');
@@ -337,16 +338,16 @@ select is(tests.lc_state('o6'), 'cancelled/free/-10', 'and the plan ends');
 select tests.lc_new(l) from unnest(array['s1', 's2', 's3']) l;
 select tests.lc(l, 'charged', tests.lc_charge('sub_' || l, 0, 'pay_' || l), l || 'a') from unnest(array['s1', 's2']) l;
 select tests.lc_open('s1');
-select is(tests.lc('s1', 'cancelled', tests.lc_sub('s1', jsonb_build_object('event_at', now() - interval '1 minute')), 's1b'), 'ok',
+select is(tests.lc('s1', 'cancelled', tests.lc_sub('s1', jsonb_build_object('event_at', now() - interval '1 minute')), 's1b'), 'applied',
   'an older cancel event the coach asked for: applied');
 select is(tests.lc_state('s1'), 'cancelled/pro/20', 'the plan is cancelled');
 select is((select status from public.billing_cancel_requests where razorpay_subscription_id = 'sub_s1'), 'confirmed', 'and the request is closed');
 select is(tests.lc('s2', 'cancelled', tests.lc_ended('s2') || jsonb_build_object('event_at', now() - interval '1 minute'), 's2b'),
-  'ok', 'an older cancel event from Razorpay on a paid plan: applied');
+  'applied', 'an older cancel event from Razorpay on a paid plan: applied');
 select is(tests.lc_state('s2'), 'cancelled/pro/20', 'the plan is cancelled there too');
 select tests.lc('s3', 'authenticated', tests.lc_sub('s3', '{"plan_id":"plan_t_inr_pro_month"}'), 's3a');
 select tests.lc_open('s3');
-select is(tests.lc('s3', 'cancelled', tests.lc_sub('s3', jsonb_build_object('event_at', now() - interval '1 minute')), 's3b'), 'ok',
+select is(tests.lc('s3', 'cancelled', tests.lc_sub('s3', jsonb_build_object('event_at', now() - interval '1 minute')), 's3b'), 'applied',
   'a chosen plan in the trial, asked for by the coach: applied');
 select is((select razorpay_subscription_id from public.workspace_billing where workspace_id = tests.lc_ws('s3')), null, 'and unlinked');
 
@@ -376,13 +377,13 @@ select tests.lc_new('b1');
 select tests.lc('b1', 'charged', tests.lc_charge('sub_b1', 0, 'pay_b1a'), 'b1a');
 select tests.lc_open('b1');
 select tests.lc('b1', 'cancelled', tests.lc_sub('b1'), 'b1b');
-select is(tests.lc('b1', 'charged', tests.lc_charge('sub_b1', 1, 'pay_b1b', now() - interval '1 hour'), 'b1c'), 'ok',
+select is(tests.lc('b1', 'charged', tests.lc_charge('sub_b1', 1, 'pay_b1b', now() - interval '1 hour'), 'b1c'), 'applied',
   'a renewal paid before the cancel: counts');
 select is(tests.lc_state('b1'), 'cancelled/pro/50', 'the date moves to the period it covers, the plan stays cancelled');
 select tests.lc_new('b2');
 select tests.lc('b2', 'charged', tests.lc_charge('sub_b2', 0, 'pay_b2a'), 'b2a');
 select tests.lc_open('b2');
-select is(tests.lc('b2', 'charged', tests.lc_charge('sub_b2', 1, 'pay_b2b', now() - interval '1 hour'), 'b2b'), 'ok',
+select is(tests.lc('b2', 'charged', tests.lc_charge('sub_b2', 1, 'pay_b2b', now() - interval '1 hour'), 'b2b'), 'applied',
   'paid before the request, event during it: an ordinary renewal, no wait');
 select tests.lc('b2', 'cancelled', tests.lc_sub('b2'), 'b2c');
 select is(tests.lc_state('b2'), 'cancelled/pro/50', 'the other order ends in the same place');
@@ -403,14 +404,14 @@ select is(tests.lc('b1', 'charged', tests.lc_charge('sub_b1', 2, 'pay_b1d', now(
 select tests.lc_new('c1');
 select tests.lc('c1', 'authenticated', tests.lc_sub('c1', '{"plan_id":"plan_t_inr_pro_month"}'), 'c1a');
 select tests.lc_open('c1');
-select is(tests.lc('c1', 'cancelled', tests.lc_sub('c1'), 'c1b'), 'ok', 'trial: the chosen plan is cancelled');
+select is(tests.lc('c1', 'cancelled', tests.lc_sub('c1'), 'c1b'), 'applied', 'trial: the chosen plan is cancelled');
 select is(tests.lc('c1', 'authenticated', tests.lc_sub('c1', '{"plan_id":"plan_t_inr_pro_month"}'), 'c1c'), 'stale',
   'a late "approved" event does not bring it back');
 select is(tests.lc('c1', 'charged', tests.lc_charge('sub_c1', 0, 'pay_c1a', now() + interval '1 minute'), 'c1d'), 'charge_after_cancel',
   'a late charge on it: refund due');
 select is((select (status, razorpay_subscription_id)::text from public.workspace_billing where workspace_id = tests.lc_ws('c1')), '(trialing,)',
   'the trial is untouched and nothing is linked');
-select is(tests.lc('c1', 'charged', tests.lc_charge('sub_c1', 0, 'pay_c1b', now() - interval '1 minute'), 'c1e'), 'ok',
+select is(tests.lc('c1', 'charged', tests.lc_charge('sub_c1', 0, 'pay_c1b', now() - interval '1 minute'), 'c1e'), 'applied',
   'a first charge paid before the cancel: counts');
 select is(tests.lc_state('c1'), 'cancelled/pro/20', 'as paid time on a cancelled plan');
 
@@ -432,7 +433,7 @@ select tests.lc('u3', 'charged', tests.lc_charge('sub_u3', 0, 'pay_u3', now(), '
 select is(tests.lc('u3', 'refund_full', tests.lc_refund('pay_u3', 'pay_u3'), 'u3b'), 'refund_full_unverified', 'not the plan price (a card check): flagged only');
 update public.billing_payments set refund_mark = 'our_mistake' where razorpay_payment_id = 'pay_m1';
 select is(tests.lc('m1', 'refund_full', tests.lc_refund('pay_m1', 'pay_m1'), 'm1b'), 'refund_full_not_current_payment', 'marked as our mistake: recorded only');
-select is(tests.lc('m2', 'refund_partial', tests.lc_refund('pay_m2', 'pay_m2'), 'm2b'), 'ok', 'a partial refund without a mark: nothing');
+select is(tests.lc('m2', 'refund_partial', tests.lc_refund('pay_m2', 'pay_m2'), 'm2b'), 'applied', 'a partial refund without a mark: nothing');
 update public.billing_payments set refund_mark = 'ends_plan' where razorpay_payment_id = 'pay_m3';
 select is(tests.lc('m3', 'refund_partial', tests.lc_refund('pay_m3', 'pay_m3'), 'm3b'), 'refund_partial', 'a partial refund with the mark: the plan ends');
 select is((select string_agg(tests.lc_state(l), ' ' order by l) from unnest(array['m1', 'm2', 'm3', 'u1', 'u2', 'u3']) l),

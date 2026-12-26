@@ -25,7 +25,8 @@ begin
   insert into public.billing_events (razorpay_event_id, event_type, payload)
   values (p_event, 'test.' || p_intent, '{}') on conflict (razorpay_event_id) do nothing;
   r := public.billing_apply(tests.cl_ws(p_label), p_intent, p_facts, p_event);
-  return coalesce(r ->> 'flag', r ->> 'reason', 'ok');
+  -- Not 'ok': a select that only prints it would count as a test (TAP).
+  return coalesce(r ->> 'flag', r ->> 'reason', 'applied');
 end; $$;
 create or replace function tests.cl_sub(p_sub text, p_more jsonb default '{}') returns jsonb language sql as $$
   select jsonb_build_object('subscription_id', p_sub, 'plan_id', 'plan_cl_pro', 'event_at', now(), 'ended_at', now()) || p_more; $$;
@@ -109,7 +110,7 @@ select is(tests.cl('a', 'charged', tests.cl_charge('sub_a', 2, 'pay_a_late', now
   'a later charge: refund due');
 select is((select count(*)::int from public.billing_payments where workspace_id = :'ws_a' and charge_after_cancel), 2, 'both are saved and marked');
 select is(tests.cl_state('a'), 'lapsed/free/-/20/never', 'and start nothing');
-select is(tests.cl('a', 'charged', tests.cl_charge('sub_a', 1, 'pay_a_before', now() - interval '1 hour'), 'a_before'), 'ok',
+select is(tests.cl('a', 'charged', tests.cl_charge('sub_a', 1, 'pay_a_before', now() - interval '1 hour'), 'a_before'), 'applied',
   'a charge paid before the coach asked: the usual rule, that time counts');
 select is(tests.cl_state('a'), 'cancelled/pro/month/50/cancelled', 'on a plan that stays cancelled');
 
