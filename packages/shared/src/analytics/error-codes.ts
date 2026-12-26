@@ -309,6 +309,7 @@ export const ERROR_CODES = {
   checkout_pending: 'You already have a plan, or a payment is still being confirmed. Give it a minute, then refresh this page.',
   checkout_not_allowed: 'Only the account owner can choose a plan.',
   checkout_busy: "You've started a lot of payments in the last hour. Please try again later.",
+  plan_cancel_failed: "We couldn't cancel your plan. Please try again.",
   assign_offline: "Couldn't assign. Check your connection and try again.",
   date_required: 'Pick a date.',
   date_start_required: 'Pick a start date.',

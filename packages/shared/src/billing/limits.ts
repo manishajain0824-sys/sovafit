@@ -48,6 +48,10 @@ export type BillingState = {
   isOwner: boolean;
   status: BillingStatus;
   tier: string;
+  /** How the running plan is paid. Null: no paid plan, or not known. */
+  interval: PlanInterval | null;
+  /** Razorpay stops at the end of the paid time (set there, not by the coach here). */
+  cancelAtPeriodEnd: boolean;
   limit: number | null;
   active: number;
   paused: number;
@@ -61,6 +65,8 @@ export type BillingState = {
   payments: OwnerPayments | null;
 };
 
+export type PlanInterval = 'month' | 'year';
+
 export type OwnerPayments = {
   /** open: asked just now. unconfirmed: no proof yet, checked daily. failed: it still may charge, the coach can ask again. */
   cancelRequest: 'none' | 'open' | 'unconfirmed' | 'confirmed' | 'failed';
@@ -72,6 +78,13 @@ export type OwnerPayments = {
   newPlanBlocked: string | null;
   /** The paid plan that ended, while nothing replaced it. Null when there is none or it isn't known. */
   endedPlan: EndedPlan | null;
+  /** The day the owner asked for the cancellation that is now confirmed. Null: it ended another way. */
+  cancelledOn: string | null;
+  /**
+   * The plan of the subscription the cancel buttons are about: the one asked to stop, else the next one a press would end,
+   * else the one that stopped. Null: not known (never a guess).
+   */
+  subscriptionPlan: { tier: EndedPlan['tier']; interval: PlanInterval } | null;
 };
 
 export type EndedPlan = {
@@ -100,6 +113,16 @@ function parseEndedPlan(raw: unknown): EndedPlan | null {
   return { tier, endedAt, reason: END_REASONS.find((x) => x === r.reason) ?? null };
 }
 
+const parseInterval = (v: unknown): PlanInterval | null => (v === 'month' || v === 'year' ? v : null);
+
+function parseSubscriptionPlan(raw: unknown): OwnerPayments['subscriptionPlan'] {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const tier = PAID_TIERS.find((t) => t === r.tier);
+  const interval = parseInterval(r.interval);
+  return tier && interval ? { tier, interval } : null;
+}
+
 function parseOwnerPayments(raw: unknown): OwnerPayments | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;
@@ -112,6 +135,8 @@ function parseOwnerPayments(raw: unknown): OwnerPayments | null {
     mayStillCharge: r.may_still_charge,
     newPlanBlocked: strOrNull(r.new_plan_blocked),
     endedPlan: parseEndedPlan(r.ended_plan),
+    cancelledOn: strOrNull(r.cancelled_on),
+    subscriptionPlan: parseSubscriptionPlan(r.subscription_plan),
   };
 }
 
@@ -129,6 +154,8 @@ export function parseBillingState(raw: unknown): BillingState | null {
     isOwner: r.is_owner === true,
     status: r.status as BillingStatus,
     tier: typeof r.tier === 'string' ? r.tier : 'free',
+    interval: parseInterval(r.interval),
+    cancelAtPeriodEnd: r.cancel_at_period_end === true,
     limit: r.limit,
     active: r.active as number,
     paused: r.paused as number,
