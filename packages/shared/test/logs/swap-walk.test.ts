@@ -214,6 +214,12 @@ describe('the allowed exceptions, one by one', () => {
   });
 });
 
+/**
+ * Each case walks thousands of swaps: about 1.5 s alone, and over the default 5 s when the whole check shares a busy
+ * machine (6.2 s measured on 25 Dec 2026). It is pure computing, so a longer limit hides nothing.
+ */
+const WALK_LIMIT_MS = 30_000;
+
 describe('the walk: a number never counts for a kind it was not entered on', () => {
   const all = paths();
   it('covers 156 paths', () => expect(all.length).toBe(156));
@@ -230,7 +236,7 @@ describe('the walk: a number never counts for a kind it was not entered on', () 
         }
         if (failures.length > 0) console.log(`WALK ${setName}/${back}: ${n} scenarios, ${failures.length} differences\n${failures.slice(0, 14).join('\n')}`);
         expect(failures).toEqual([]);
-      });
+      }, WALK_LIMIT_MS);
     }
   }
 });
