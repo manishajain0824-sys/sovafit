@@ -36,8 +36,8 @@ describe('Skeleton', () => {
   });
   it('takes another colour for a card whose own fill is the loading colour (Food calorie card in Dark)', () => {
     reduce = true;
-    const el = Skeleton({ color: '#3A3D40' }) as unknown as { props: { style: unknown[] } };
-    expect(el.props.style[1]).toEqual({ backgroundColor: '#3A3D40' });
+    const el = Skeleton({ color: 'track' }) as unknown as { props: { style: unknown[] } };
+    expect(el.props.style[1]).toEqual({ backgroundColor: 'track' });
     expect((Skeleton({}) as unknown as { props: { style: unknown[] } }).props.style[1]).toBeFalsy();
   });
 });
