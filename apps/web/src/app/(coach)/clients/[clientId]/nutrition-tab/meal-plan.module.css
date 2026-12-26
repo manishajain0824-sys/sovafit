@@ -26,3 +26,6 @@
 /* The week in numbers: mark, words, count; replaces the key. */
 .counts { display: flex; flex-direction: column; gap: var(--ct-space-1); margin: 0; padding: 0; list-style: none; font-size: var(--ct-size-body); }
 .counts li { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: var(--ct-space-2); }
+
+.swapUnread { box-shadow: inset 3px 0 0 var(--ct-accent-text); }
+.dot { display: inline-block; width: 8px; height: 8px; margin-right: var(--ct-space-2); border-radius: 50%; background: var(--ct-accent-text); }
