@@ -17,8 +17,15 @@ type Props = {
   ariaLabel?: string;
 };
 
-/** Sends an invite again; `message` is the result to show (a chip). Shared by Resend buttons and row menus. */
-export function useResendInvite({ email, firstName, lastName }: { email: string; firstName: string; lastName: string }) {
+/**
+ * Sends an invite again; `message` is the result to show (a chip). Shared by Resend buttons and row menus. `id` is the
+ * pending invite: nothing goes out if it was changed or cancelled meanwhile. A past client has none yet. `onAnswer` also
+ * gets each result, for a list whose row may be gone once it has reloaded.
+ */
+export function useResendInvite(
+  { id, email, firstName, lastName }: { id?: string; email: string; firstName: string; lastName: string },
+  onAnswer?: (view: StatusView | null) => void,
+) {
   const [message, setMessage] = useState<StatusView | null>(null);
   // Not the transition's own pending: that lasts until the list has refreshed, after the result already shows.
   const [pending, setPending] = useState(false);
@@ -29,10 +36,12 @@ export function useResendInvite({ email, firstName, lastName }: { email: string;
     setPending(true);
     startTransition(async () => {
       try {
-        const outcome = await sendInvites([{ email, firstName, lastName }]);
+        const outcome = await sendInvites([{ email, firstName, lastName, ...(id ? { inviteId: id } : {}) }]);
         if (!outcome.ok) return setMessage({ text: errorMessage(outcome.code), tone: 'warning' });
         const result = outcome.results[0];
-        setMessage(result ? statusView(result.status, result.message) : null);
+        const view = result ? statusView(result.status, result.message) : null;
+        setMessage(view);
+        onAnswer?.(view);
       } finally {
         setPending(false);
       }
