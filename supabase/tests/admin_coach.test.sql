@@ -86,7 +86,8 @@ select is(
                    and to_regclass('public.' || quote_ident(x.table_name)) = c.confrelid)) y),
   -- billing_invoices(billing_payment_id): a payment row is never deleted with a workspace (its key to workspaces is
   -- set null, above), so this key can't block a workspace delete; it stops anyone deleting an invoiced payment.
-  array['billing_invoices(billing_payment_id)>billing_payments', 'log_exercises(exercise_id)>exercises',
+  -- billing_credit_notes(billing_invoice_id): same for the invoice (its workspace key is set null), a tax record.
+  array['billing_credit_notes(billing_invoice_id)>billing_invoices', 'billing_invoices(billing_payment_id)>billing_payments', 'log_exercises(exercise_id)>exercises',
         'workout_exercises(exercise_id)>exercises', 'workout_substitutes(exercise_id)>exercises']::text[] collate "C",
   'every restrict / no-action key into a workspace table is on the reviewed list');
 select is(
@@ -96,7 +97,7 @@ select is(
      and exists (select 1 from information_schema.columns x
                  where x.table_schema = 'public' and x.column_name = 'workspace_id'
                    and to_regclass('public.' || quote_ident(x.table_name)) = c.confrelid)
-     and c.confrelid <> 'public.billing_payments'::regclass  -- never deleted with a workspace (reviewed above)
+     and c.confrelid not in ('public.billing_payments'::regclass, 'public.billing_invoices'::regclass)  -- never deleted with a workspace (reviewed above)
      and position(format('public.%s ', c.conrelid::regclass::text)
                   in pg_get_functiondef('private.admin_delete_coach_blocker(uuid, uuid)'::regprocedure)) = 0),
   null, 'the delete blocker checks every one of them');
