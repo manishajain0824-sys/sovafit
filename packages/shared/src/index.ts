@@ -801,6 +801,18 @@ export {
   nextReactionOnTap,
 } from './messages/actions';
 export type { EditableMessage, MessageReactionRow } from './messages/actions';
+export {
+  PHOTO_PREVIEW_LINE,
+  canReactToMessage,
+  deletedLine,
+  editSaveState,
+  listPreviewLine,
+  mergeFresh,
+  messageMenuItems,
+  reactionPill,
+  reactorInitials,
+} from './messages/chat-view';
+export type { DeletedBy, EditSaveState, MenuItem, ReactionPillModel } from './messages/chat-view';
 export { FULL_MAX_EDGE, THUMB_MAX_EDGE, MAX_PHOTOS, fitWithin, photoPaths, thumbPathOf, isAlreadyUploaded, mergeById } from './messages/photos';
 export type { PhotoExt } from './messages/photos';
 export { photoDisplaySize, photoSourceFor } from './media/display';
