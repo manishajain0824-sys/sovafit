@@ -165,20 +165,16 @@ xcrun simctl install "$UDID" "$INSTALL_APP"
 xcrun simctl spawn "$UDID" defaults delete "$BUNDLE_ID" RCT_jsLocation >/dev/null 2>&1 || true
 
 # ---- Helper bridge + offline relay, then Metro bundling against the relay ----
-if lsof -nP -iTCP:"$METRO_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+if e2e_port_busy "$METRO_PORT"; then
   fail "port $METRO_PORT is in use (another Metro?). The Debug app loads its JS from there, so stop it first."
 fi
 for port in "$HELPER_PORT" "$PROXY_PORT"; do
-  if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then fail "port $port is in use."; fi
+  if e2e_port_busy "$port"; then fail "port $port is in use."; fi
 done
 cd "$MOBILE"
-# The helper works on this run's stack and simulator only: the stack's address is handed over (an inherited
-# SUPABASE_URL would win otherwise), inherited keys are dropped so they come from that stack's own status, and a push
-# goes to this simulator, not to "whichever is booted".
-env -u SUPABASE_SERVICE_ROLE_KEY -u SUPABASE_ANON_KEY -u MAILPIT_URL \
-  SUPABASE_URL="$API_URL" E2E_SIM_UDID="$UDID" E2E_PROXY_PORT="$PROXY_PORT" \
-  pnpm exec tsx scripts/e2e-helper.ts serve "$HELPER_PORT" &
-PIDS+=($!)
+# This run's own helper, on its stack and simulator only (scripts/e2e-own.sh).
+e2e_start_helper "$HELPER_PORT" "$API_URL" "$UDID" "$PROXY_PORT"
+PIDS+=("$E2E_HELPER_PID")
 # The app's only env: the local stack through the relay. No .env files (a stray .env.local could hold another
 # project or an analytics key), no analytics. e2e-no-devtools.js: a tap on the app's "Open debugger" bar must not
 # open a React Native DevTools window on the Mac.
@@ -196,7 +192,7 @@ wait_for() { # url, seconds
   for _ in $(seq 1 "$2"); do curl -fs -o /dev/null "$1" && return 0; sleep 1; done
   return 1
 }
-wait_for "http://127.0.0.1:$HELPER_PORT/health" 60 || fail "the helper bridge did not start."
+e2e_wait_helper "$HELPER_PORT" "${E2E_HELPER_WAIT_S:-60}" || fail "the helper bridge did not start."
 wait_for "http://127.0.0.1:$PROXY_PORT/auth/v1/health" 30 || fail "the relay to local Supabase (port $SUPABASE_PORT) did not start."
 wait_for "http://127.0.0.1:$METRO_PORT/status" 120 || fail "Metro did not start (see apps/mobile/.expo-e2e-metro.log)."
 echo "Bundling the JS once before the flows…"

@@ -1653,6 +1653,9 @@ if (cmd === 'serve') {
     const u = new URL(req.url ?? '/', 'http://127.0.0.1');
     const action = u.pathname.slice(1);
     if (action === 'health') return void res.writeHead(200).end('ok');
+    // Which run started this helper (scripts/e2e-own.sh e2e_wait_helper): a run must not take another run's helper,
+    // answering on the same port, for its own. It would drive that run's database.
+    if (action === 'whoami') return void res.writeHead(200).end(process.env.E2E_HELPER_RUN ?? '');
     run(action, u.searchParams.get('email') ?? '', u.searchParams.get('name') ?? '')
       .then((out) => res.writeHead(200).end(out ?? 'ok'))
       .catch((e: unknown) => res.writeHead(500).end(e instanceof Error ? e.message : String(e)));

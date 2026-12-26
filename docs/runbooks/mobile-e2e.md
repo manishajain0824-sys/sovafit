@@ -80,6 +80,9 @@ Locks wait on themselves: don't wrap `mobile-e2e.sh` in `lockf` on the file you 
 takes it itself; a wrapper that must hold it sets `SOVAFIT_HEAVY_LOCK_HELD=1`), and when `run-e2e.sh` already runs under its stack's database lock, say so with the lock's path:
 `E2E_DB_LOCK_HELD=/tmp/sovafit-localdb.lock` (it prints the lock it takes). `run-e2e.sh` always works on the stack
 `supabase status` shows in its checkout, and stops when more than one simulator is booted and `E2E_SIM_UDID` is unset.
+Both runners start and check the helper the same way (`scripts/e2e-own.sh`): they stop when the helper port is taken,
+and go on only when their own helper answers on it (`/whoami`), never another run's. `run-e2e.sh` also claims its
+simulator like `mobile-e2e.sh` (one run per simulator), so it needs one booted simulator or `E2E_SIM_UDID`.
 
 A run that sets none of these behaves as before.
 

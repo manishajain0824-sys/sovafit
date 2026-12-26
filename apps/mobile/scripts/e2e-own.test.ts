@@ -106,6 +106,32 @@ describe('one run per simulator', () => {
   });
 });
 
+describe('the booted simulators', () => {
+  const list = (lines: string) => `xcrun() { printf '%s\\n' ${lines}; }; e2e_booted_udids`;
+  it('are named by their ids, one a line; none gives nothing', () => {
+    const two = bash(list(`'== Devices ==' '    Fake Phone (11111111-2222-3333-4444-555555555555) (Booted)' '    Phone (2) (AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE) (Booted)'`));
+    expect(two.out.split('\n')).toEqual(['11111111-2222-3333-4444-555555555555', 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE']);
+    expect(bash(list(`'== Devices =='`)).out).toBe('');
+  });
+});
+
+describe("this run's own helper", () => {
+  // A stand-in for curl: what answers /whoami on the port.
+  const answer = (who: string) => `curl() { echo "${who}"; }`;
+  it('is the one that answers with the name this run gave it', () => {
+    expect(bash(`${answer('run-1')}; sleep 30 & E2E_HELPER_PID=$!; E2E_HELPER_RUN=run-1; e2e_wait_helper 54399 2; rc=$?; kill $E2E_HELPER_PID; exit $rc`).code).toBe(0);
+  });
+  it("another run's helper answering on the port is not it", () => {
+    expect(bash(`${answer('run-2')}; sleep 30 & E2E_HELPER_PID=$!; E2E_HELPER_RUN=run-1; e2e_wait_helper 54399 1 2>/dev/null; rc=$?; kill $E2E_HELPER_PID; exit $rc`).code).toBe(1);
+  });
+  it('a helper that has ended is not it, even when its name is answered', () => {
+    expect(bash(`${answer('run-1')}; true & E2E_HELPER_PID=$!; wait; E2E_HELPER_RUN=run-1; e2e_wait_helper 54399 1 2>/dev/null`).code).toBe(1);
+  });
+  it('a run with no name for its helper never matches an empty answer', () => {
+    expect(bash(`${answer('')}; sleep 30 & E2E_HELPER_PID=$!; E2E_HELPER_RUN=; e2e_wait_helper 54399 1 2>/dev/null; rc=$?; kill $E2E_HELPER_PID; exit $rc`).code).toBe(1);
+  });
+});
+
 describe('mobile-e2e.sh', () => {
   it('keeps the ports everyone uses today for a run that sets nothing', () => {
     expect(RUNNER).toContain('METRO_PORT="${E2E_METRO_PORT:-8081}"');
@@ -245,12 +271,19 @@ SERVICE_ROLE_KEY="service-local"
       spawn) log "spawn $*" ;;
       boot|shutdown) log "$1 $2" ;;
     esac ;;
-  lsof) exit 1 ;;
+  lsof) for a in "$@"; do for p in $FAKE_BUSY_PORTS; do [ "$a" = "-iTCP:$p" ] && exit 0; done; done; exit 1 ;;
+  curl)
+    for a in "$@"; do case $a in */whoami) if [ -n "$FAKE_FOREIGN_HELPER" ]; then echo another-run; else cat "$FAKE_LOG.helper" 2>/dev/null; fi ;; esac; done ;;
   codesign) log "codesign $*" ;;
   pnpm)
     key=$SUPABASE_SERVICE_ROLE_KEY; [ -n "$key" ] || key=unset
     mail=$MAILPIT_URL; [ -n "$mail" ] || mail=unset
-    log "pnpm $* | url=$SUPABASE_URL sim=$E2E_SIM_UDID relay=$E2E_PROXY_PORT key=$key mail=$mail" ;;
+    log "pnpm $* | url=$SUPABASE_URL sim=$E2E_SIM_UDID relay=$E2E_PROXY_PORT key=$key mail=$mail"
+    # The helper stand-in: says which run it belongs to (what /whoami answers) and stays up until the run stops it.
+    case "$*" in *"e2e-helper.ts serve"*)
+      [ -z "$FAKE_HELPER_DIES" ] || exit 1
+      echo "$E2E_HELPER_RUN" > "$FAKE_LOG.helper"; exec sleep 30 ;;
+    esac ;;
   maestro) log "maestro $*" ;;
 esac
 exit 0
@@ -387,13 +420,75 @@ exit 0
   // run-e2e.sh: the plain runner for an app that is already installed.
   const HELPER = 'pnpm exec tsx scripts/e2e-helper.ts serve';
 
-  it('run-e2e.sh that sets nothing: the booted simulator, the default stack and its lock', () => {
-    const r = run({}, 'run-e2e.sh');
+  const BOOTED = `Fake Phone (${UDID}) (Booted)`;
+  const dbLocks = (calls: string[]) => one(calls, 'lockf').filter((c) => c.includes('sovafit-localdb'));
+  const claimOf = () => join(dir, `sovafit-sim-${UDID}.claim`);
+
+  it('run-e2e.sh that sets nothing: the one booted simulator (claimed, then given back), the default stack and its lock', () => {
+    const r = run({ FAKE_BOOTED: BOOTED }, 'run-e2e.sh');
     expect(r.code, r.said).toBe(0);
-    expect(one(r.calls, 'lockf')).toEqual(['lockf /tmp/sovafit-localdb.lock']);
-    expect(one(r.calls, HELPER)).toEqual([`${HELPER} 54399 | url=http://127.0.0.1:54321 sim= relay= key=unset mail=unset`]);
-    expect(one(r.calls, 'maestro')).toEqual(['maestro test -e HELPER_URL=http://127.0.0.1:54399 smoke/one.yaml']);
+    expect(dbLocks(r.calls)).toEqual(['lockf /tmp/sovafit-localdb.lock']);
+    expect(one(r.calls, HELPER)).toEqual([`${HELPER} 54399 | url=http://127.0.0.1:54321 sim=${UDID} relay= key=unset mail=unset`]);
+    expect(one(r.calls, 'maestro')).toEqual([`maestro --device ${UDID} test -e HELPER_URL=http://127.0.0.1:54399 smoke/one.yaml`]);
+    expect(one(r.calls, 'lockf')).toContain(`lockf ${claimLock()}`);
+    expect(existsSync(claimOf())).toBe(false);
   });
+
+  it('run-e2e.sh stops when no simulator is booted and none is named', () => {
+    const r = run({}, 'run-e2e.sh');
+    expect(r.code).toBe(1);
+    expect(r.said).toContain('no simulator is booted');
+    expect(r.calls.filter((c) => /^(pnpm|maestro)/.test(c))).toEqual([]);
+  });
+
+  it("run-e2e.sh: a simulator another live run has: it stops before the helper and the flows, and leaves that run's claim alone", async () => {
+    await runHolding(UDID);
+    const holder = readFileSync(claimOf(), 'utf8').trim();
+    const cases: Record<string, string>[] = [{ FAKE_BOOTED: BOOTED }, { E2E_SIM_UDID: UDID, FAKE_BOOTED: `${BOOTED}\n    ${OTHER}` }];
+    for (const env of cases) {
+      const r = run(env, 'run-e2e.sh');
+      expect(r.code).toBe(1);
+      expect(r.said).toContain('is in use by another run');
+      expect(r.said).toContain(`${claimOf()}, held by process ${holder}`);
+      expect(r.calls.filter((c) => /^(pnpm|maestro)/.test(c))).toEqual([]);
+      expect(dbLocks(r.calls)).toEqual([]);
+    }
+    expect(readFileSync(claimOf(), 'utf8').trim()).toBe(holder);
+  });
+
+  // The helper port. Without this a second run on another stack got its "healthy" from the first run's helper, and
+  // its flows then reset the first run's database while holding the other stack's lock.
+  for (const script of ['run-e2e.sh', 'mobile-e2e.sh']) {
+    const env = { FAKE_BOOTED: BOOTED, E2E_HELPER_WAIT_S: '1' };
+
+    it(`${script} stops when its helper port is taken: no helper of its own, no flows, no database lock`, () => {
+      const r = run({ ...env, FAKE_BUSY_PORTS: '54399' }, script);
+      expect(r.code).toBe(1);
+      expect(r.said).toContain('port 54399 is in use');
+      expect(one(r.calls, HELPER)).toEqual([]);
+      expect(one(r.calls, 'maestro')).toEqual([]);
+      expect(dbLocks(r.calls)).toEqual([]);
+      expect(existsSync(claimOf())).toBe(false);
+    });
+
+    it(`${script} stops when its own helper has ended, whatever answers on the port`, () => {
+      const r = run({ ...env, FAKE_HELPER_DIES: '1', FAKE_FOREIGN_HELPER: '1' }, script);
+      expect(r.code).toBe(1);
+      expect(r.said).toContain("this run's helper ended");
+      expect(one(r.calls, 'maestro')).toEqual([]);
+      expect(dbLocks(r.calls)).toEqual([]);
+      expect(existsSync(claimOf())).toBe(false);
+    });
+
+    it(`${script} stops when the answer on its helper port is another run's helper`, () => {
+      const r = run({ ...env, FAKE_FOREIGN_HELPER: '1' }, script);
+      expect(r.code).toBe(1);
+      expect(r.said).toContain("no answer from this run's own helper on port 54399");
+      expect(one(r.calls, 'maestro')).toEqual([]);
+      expect(dbLocks(r.calls)).toEqual([]);
+      expect(existsSync(claimOf())).toBe(false);
+    });
+  }
 
   it("run-e2e.sh: the helper and the lock follow this checkout's stack, whatever the shell had from another one", () => {
     const r = run(
@@ -409,7 +504,7 @@ exit 0
       'run-e2e.sh',
     );
     expect(r.code, r.said).toBe(0);
-    expect(one(r.calls, 'lockf')).toEqual(['lockf /tmp/sovafit-localdb-55321.lock']);
+    expect(dbLocks(r.calls)).toEqual(['lockf /tmp/sovafit-localdb-55321.lock']);
     expect(one(r.calls, HELPER)).toEqual([`${HELPER} 54499 | url=http://127.0.0.1:55321 sim=${UDID} relay= key=unset mail=unset`]);
     expect(one(r.calls, 'maestro')).toEqual([`maestro --device ${UDID} test -e HELPER_URL=http://127.0.0.1:54499 smoke/one.yaml`]);
   });
@@ -428,19 +523,33 @@ exit 0
     expect(r.calls.filter((c) => /^(pnpm|maestro|lockf)/.test(c))).toEqual([]);
   });
 
+  it('both runners start and check the helper with the same shared functions, and claim after the trap is set', () => {
+    const plain = readFileSync(join(__dirname, 'run-e2e.sh'), 'utf8');
+    for (const sh of [plain, RUNNER]) {
+      expect(sh).toContain('e2e_port_busy "$');
+      expect(sh).toContain('e2e_start_helper "$');
+      expect(sh).toContain('e2e_wait_helper "$');
+      expect(sh).not.toContain('e2e-helper.ts serve "$');
+      expect(sh).not.toMatch(/lsof .*LISTEN/);
+      expect(sh.indexOf('trap cleanup EXIT')).toBeGreaterThan(-1);
+      expect(sh.indexOf('trap cleanup EXIT')).toBeLessThan(sh.indexOf('e2e_claim_sim "$UDID"'));
+      expect(sh.indexOf('e2e_claim_sim "$UDID"')).toBeLessThan(sh.indexOf('e2e_start_helper "$'));
+    }
+  });
+
   it("run-e2e.sh skips the lock only for a caller that names this stack's own lock", () => {
-    const mine = run({ E2E_DB_LOCK_HELD: '/tmp/sovafit-localdb.lock' }, 'run-e2e.sh');
+    const mine = run({ FAKE_BOOTED: BOOTED, E2E_DB_LOCK_HELD: '/tmp/sovafit-localdb.lock' }, 'run-e2e.sh');
     expect(mine.code, mine.said).toBe(0);
-    expect(one(mine.calls, 'lockf')).toEqual([]);
+    expect(dbLocks(mine.calls)).toEqual([]);
     expect(one(mine.calls, 'maestro')).toHaveLength(1);
 
     writeFileSync(log, '');
     for (const held of ['1', '/tmp/sovafit-localdb-55321.lock']) {
-      const other = run({ E2E_DB_LOCK_HELD: held }, 'run-e2e.sh');
+      const other = run({ FAKE_BOOTED: BOOTED, E2E_DB_LOCK_HELD: held }, 'run-e2e.sh');
       expect(other.code, other.said).toBe(0);
       expect(other.said).toContain('taking /tmp/sovafit-localdb.lock');
     }
-    expect(one(readFileSync(log, 'utf8').split('\n'), 'lockf')).toEqual(['lockf /tmp/sovafit-localdb.lock', 'lockf /tmp/sovafit-localdb.lock']);
+    expect(dbLocks(readFileSync(log, 'utf8').split('\n'))).toEqual(['lockf /tmp/sovafit-localdb.lock', 'lockf /tmp/sovafit-localdb.lock']);
   });
 });
 
@@ -464,5 +573,10 @@ describe('the other runners and the helper', () => {
     expect(helper).not.toContain('simctl push booted');
     expect(helper).toContain('localMailboxUrl(localStatus, localUrl(), process.env.MAILPIT_URL as string | undefined)');
     expect(helper).not.toContain("?? 'http://127.0.0.1:54324'");
+  });
+
+  it('the helper says which run started it, so a run can tell its own helper from another one on the port', () => {
+    const helper = read('apps', 'mobile', 'scripts', 'e2e-helper.ts');
+    expect(helper).toContain("if (action === 'whoami') return void res.writeHead(200).end(process.env.E2E_HELPER_RUN ?? '');");
   });
 });

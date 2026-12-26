@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Sourced by mobile-e2e.sh. Two simulator runs on one Mac must share nothing, so each run has its own simulator, local
-# Supabase stack, Metro port and helper ports (the ports are env: see mobile-e2e.sh). The two rules that need more
-# than a number live here, so they can be tested without a simulator (scripts/e2e-own.test.ts).
+# Sourced by mobile-e2e.sh and run-e2e.sh. Two simulator runs on one Mac must share nothing, so each run has its own
+# simulator, local Supabase stack, Metro port and helper ports (the ports are env: see mobile-e2e.sh). The rules that
+# need more than a number live here, once, for both runners, so they can be tested without a simulator
+# (scripts/e2e-own.test.ts).
 
 # The lock the flows hold while they run: they reset the stack's seed client, so one run per stack. The default stack
 # (API on 54321, also when the port is not known) keeps the lock every other tool on this Mac already uses for it; any
@@ -40,6 +41,49 @@ e2e_release_sim() { # <simulator id>
   f="$(e2e_claim_file "$1")"
   if [ "$(cat "$f" 2>/dev/null || true)" = "$$" ]; then rm -f "$f"; fi
   return 0
+}
+
+# The ids of the booted simulators, one a line.
+e2e_booted_udids() {
+  xcrun simctl list devices booted 2>/dev/null | sed -nE 's/.*\(([0-9A-Fa-f-]{36})\) \(Booted\).*/\1/p'
+}
+
+# True when something already listens on this port.
+e2e_port_busy() { # <port>
+  lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
+}
+
+# Starts this run's helper bridge in the background, from apps/mobile. It works on this run's stack and simulator
+# only: the stack's address is handed over (an inherited SUPABASE_URL would win otherwise), inherited keys are dropped
+# so they come from that stack's own status, and a push goes to this simulator, not to "whichever is booted". With a
+# relay port the helper also runs the offline relay. Sets E2E_HELPER_PID (to stop it) and E2E_HELPER_RUN, the name the
+# helper answers with on /whoami.
+e2e_start_helper() { # <port> <the stack's API address> <simulator id> [relay port]
+  E2E_HELPER_RUN="$$.$RANDOM$RANDOM"
+  local own=(SUPABASE_URL="$2" E2E_SIM_UDID="$3" E2E_HELPER_RUN="$E2E_HELPER_RUN")
+  if [ -n "${4:-}" ]; then own+=(E2E_PROXY_PORT="$4"); fi
+  env -u SUPABASE_SERVICE_ROLE_KEY -u SUPABASE_ANON_KEY -u MAILPIT_URL -u E2E_PROXY_PORT "${own[@]}" \
+    pnpm exec tsx scripts/e2e-helper.ts serve "$1" &
+  E2E_HELPER_PID=$!
+}
+
+# Waits until this run's OWN helper answers on its port. "Something is healthy on the port" is not enough: when the
+# port was taken (or is taken between the look and the start), the answer comes from another run's helper, and the
+# flows would then reset that run's database. So the helper must still be running and must answer with this run's
+# name. Fails (1) with the reason otherwise.
+e2e_wait_helper() { # <port> <seconds>
+  for _ in $(seq 1 "$(( $2 * 5 ))"); do
+    if ! kill -0 "${E2E_HELPER_PID:-0}" 2>/dev/null; then
+      echo "e2e-own: this run's helper ended before it answered on port $1 (is the port taken?)." >&2
+      return 1
+    fi
+    if [ -n "${E2E_HELPER_RUN:-}" ] && [ "$(curl -fs --max-time 2 "http://127.0.0.1:$1/whoami" 2>/dev/null || true)" = "$E2E_HELPER_RUN" ]; then
+      return 0
+    fi
+    sleep 0.2
+  done
+  echo "e2e-own: no answer from this run's own helper on port $1 in $2 s (another run's helper may have the port)." >&2
+  return 1
 }
 
 # The app a run installs. The Debug app looks for Metro in this order: a saved setting (RCT_jsLocation, which every
