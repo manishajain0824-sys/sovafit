@@ -5,15 +5,16 @@ import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { WAVE_NAME, buildLibrary11, checkDefs, patchInsertBlock, renderInsertSql, DEFS_FILE, type Drawing, type LibraryExercise } from './exercise-pictures-library-11';
 
-// These tests make about 20 real pictures each: under 1 s alone, but over the 5 s default on a CI runner that is busy
-// with the other picture suites (run 51867346947).
+// About 20 real pictures, each made twice. At 1200 x 900 that is 0.5 s alone, but over 20 s on a CI runner that is busy
+// with the other picture suites (run 51868240893). Nothing here checks a size, so the pictures are small: 10 to 15 times
+// less work.
 const PICTURES = { timeout: 20_000 };
 
 const defs = JSON.parse(await readFile(DEFS_FILE, 'utf8')) as LibraryExercise[];
 
 async function png(dir: string, name: string, shade: number): Promise<string> {
   const f = path.join(dir, name);
-  await sharp({ create: { width: 1200, height: 900, channels: 3, background: { r: shade, g: 80, b: 90 } } }).png().toFile(f);
+  await sharp({ create: { width: 120, height: 90, channels: 3, background: { r: shade, g: 80, b: 90 } } }).png().toFile(f);
   return f;
 }
 async function drawingsIn(dir: string): Promise<Record<string, Drawing>> {
