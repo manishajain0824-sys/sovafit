@@ -98,7 +98,8 @@ import { LogLayoutProvider, useLogLayout } from '@/lib/log-layout';
 import { coachWatchSource, followCoach, latestTickedSetId, logControls, revealAfterCoachFinish } from '@/lib/coach-watch';
 import { ignoreTick, repeatTap, tickWithTap, type LastDone } from '@/lib/done-guard';
 import { tickLine } from '@/lib/superset-table';
-import { readCachedDetail, type LastResults } from '@/lib/log-api';
+import { fetchLog, readCachedDetail, type LastResults } from '@/lib/log-api';
+import { missingLogStep, shouldLookUpMissingLog, type MissingLogLookup } from '@/lib/missing-log';
 import { lastResultsFor, progressionFor } from '@/lib/prefill-cache';
 import { fetchWorkoutDetail } from '@/lib/workouts-api';
 import { useCoachProfile } from '@/lib/use-coach-profile';
@@ -144,7 +145,8 @@ import {
   type RowModel,
 } from '@/lib/log-flow-model';
 import { tapHaptic } from '@/lib/log-notifications';
-import { useActiveLog } from '@/lib/use-active-log';
+import { NothingToResume, useActiveLog } from '@/lib/use-active-log';
+import { PAST_FAILED } from '@/lib/use-start-workout';
 import { useLoggerV2 } from '@/lib/logger-v2-flag';
 import { offsetAfterKeyboard } from '@/lib/logger-v2-scroll';
 import { LoggerV2Pages, type V2Jump } from '@/components/log-v2/logger-v2-pages';
@@ -212,6 +214,89 @@ const DELETE_UNDO_MS = 8000;
 /** The last set delete, for its Undo toast. A newer delete replaces it. */
 type DeletedUndo = { id: number; message: string; removed: RemovedSets[] };
 
+/**
+ * The logging screen for a workout this phone holds no open copy of (missing-log.ts; owner, 26 Dec 2026: it used to
+ * stop at "This workout isn't open on this phone any more."). Asks the server what became of it: finished opens its
+ * summary, still going elsewhere is taken over as Continue does, discarded or unknown leaves. Only "no signal" stays
+ * on screen, in the words Continue uses, with Try again.
+ */
+function MissingLog({ id, back }: { id: string | undefined; back: () => void }) {
+  const router = useRouter();
+  const { text, space, scheme } = useTheme();
+  const { finishedLog, pending, takeOver } = useActiveLog();
+  const finishedHere = finishedLog?.id === id || pending.some((p) => p.id === id && p.status === 'completed');
+  const [lookup, setLookup] = useState<MissingLogLookup>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (finishedHere || !id) return;
+    let alive = true;
+    setLookup({ kind: 'loading' });
+    fetchLog(id)
+      .then((found) => alive && setLookup({ kind: 'found', status: found?.status ?? null }))
+      .catch(() => alive && setLookup({ kind: 'failed' }));
+    return () => {
+      alive = false;
+    };
+  }, [id, finishedHere, attempt]);
+
+  const step = id ? missingLogStep(finishedHere, lookup) : 'leave';
+  // One navigation per answer (the effect runs again when its callbacks change).
+  const acted = useRef<string | null>(null);
+  useEffect(() => {
+    if (step === 'wait' || step === 'offline') {
+      acted.current = null;
+      return;
+    }
+    if (acted.current === step) return;
+    acted.current = step;
+    if (step === 'leave' || !id) return back();
+    const summary = () => router.replace({ pathname: '/log/[id]/summary', params: { id } });
+    if (step === 'summary') return summary();
+    // Still going elsewhere: the same take-over as Continue. This phone then holds it and its pages show by themselves.
+    let alive = true;
+    takeOver()
+      .then((open) => {
+        if (alive && open.id !== id) router.replace({ pathname: '/log/[id]', params: { id: open.id } });
+      })
+      .catch((e: unknown) => {
+        if (!alive) return;
+        // The take-over itself just finished it (forgotten for too long): its summary.
+        if (e instanceof NothingToResume && e.finishedId === id) summary();
+        // No signal, or it ended elsewhere meanwhile: say so; Try again asks afresh.
+        else setLookup({ kind: 'failed' });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [step, id, back, router, takeOver]);
+
+  if (step !== 'offline') {
+    return (
+      <Screen>
+        <ActivityIndicator color={painterSpinnerColor(scheme)} accessibilityLabel="Loading" />
+      </Screen>
+    );
+  }
+  return (
+    <Screen>
+      <Card variant="l1">
+        <View style={[styles.endRow, { gap: space[3] }]}>
+          <Image
+            source={stickerImage('corgi', 'sm') ?? undefined}
+            style={styles.endArt}
+            resizeMode="contain"
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          />
+          <Text style={[text('sectionHeading'), styles.flexText]}>{PAST_FAILED}</Text>
+        </View>
+        <Button title="Try again" testID="missing-log-retry" onPress={() => setAttempt((n) => n + 1)} />
+        <Button variant="secondary" title="Back to Today" testID="back" onPress={back} />
+      </Card>
+    </Screen>
+  );
+}
+
 export default function LogScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   // Single active logger: while the coach logs this workout, the client sees the same pages read only, following the
@@ -230,6 +315,20 @@ export default function LogScreen() {
   const log = source === 'server' && server.kind === 'ok' ? server.log : local;
 
   const back = useCallback(() => (router.canGoBack() ? router.back() : router.replace('/today')), [router]);
+  // Whether this screen ever had the workout open, and whether the client came back to it after leaving it for another
+  // screen: decides if a screen without a copy asks the server what became of the workout (missing-log.ts).
+  const hadCopy = useRef(false);
+  if (local) hadCopy.current = true;
+  const blurred = useRef(false);
+  const [cameBack, setCameBack] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (blurred.current) setCameBack(true);
+      return () => {
+        blurred.current = true;
+      };
+    }, []),
+  );
   const view = source === 'local' || source === 'server' ? 'watch' : source;
   // Watching when the coach finishes: straight to the sticker reveal, then the summary ("Logged by Luca").
   const watched = useRef(false);
@@ -253,6 +352,10 @@ export default function LogScreen() {
       </Screen>
     );
   }
+
+  // No copy on this phone (a reminder or lock-screen card tapped after the workout ended, or it ended while the client
+  // was on another screen): never a dead end. A screen whose own Finish or Discard is leaving stays as it was.
+  if (!log && shouldLookUpMissingLog({ hadCopyHere: hadCopy.current, cameBack })) return <MissingLog id={id} back={back} />;
 
   if (!log || log.status !== 'in_progress') {
     return (

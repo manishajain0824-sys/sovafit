@@ -17,6 +17,8 @@ import {
   withLocalPick,
   withServerAwards,
   withoutLocalPick,
+  storedOrAskedAward,
+  type AwardCall,
   type LadderCache,
   type PendingReveal,
 } from './awards-logic';
@@ -28,7 +30,7 @@ export const AWARD_WAIT_MS = 4000;
 const UPLOAD_GRACE_MS = 30_000;
 const RETRY_EVERY_MS = 800;
 
-type Call = { kind: 'ok'; result: AwardResult } | { kind: 'none' } | { kind: 'retry' } | { kind: 'later' };
+type Call = AwardCall;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const queueFor = (userId: string) => createRevealQueue(AsyncStorage, userId);
@@ -250,4 +252,16 @@ export async function fetchAwardBatched(logId: string): Promise<AwardResult | nu
   } catch {
     return null;
   }
+}
+
+/**
+ * The award of a workout finished on this phone, for its summary: the stored one, else one ask to award-workout (see
+ * storedOrAskedAward). Only for the phone's own just-finished workout, the one the reveal asks about anyway: an older
+ * workout opened from History is only read (fetchAward), never awarded from here.
+ */
+export function awardNow(logId: string): Promise<{ award: AwardResult | null; gone: boolean }> {
+  return storedOrAskedAward(
+    () => fetchAward(logId),
+    () => callAward(logId),
+  );
 }

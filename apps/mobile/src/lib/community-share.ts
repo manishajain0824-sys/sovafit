@@ -20,6 +20,16 @@ export function workoutShareCard(log: Pick<WorkoutLogDoc, 'id' | 'status'>, awar
 /** Shown on a finished workout whose award isn't on the server yet. */
 export const SHARE_NOT_READY = 'Sharing is ready once your workout finishes syncing.';
 
+/**
+ * A tap on the summary's Share: `open` it; or `wait` while the award is still on its way for a workout finished on
+ * this phone (the button shows busy and Share opens by itself once it is there); or say it is `not_ready` when no
+ * award is coming (an older workout without one, a removed client).
+ */
+export function shareTapStep(ready: boolean, awardComing: boolean): 'open' | 'wait' | 'not_ready' {
+  if (ready) return 'open';
+  return awardComing ? 'wait' : 'not_ready';
+}
+
 /** The personal bests a finished workout set, when the stored award has any. */
 export function prShareCard(log: WorkoutLogDoc, award: AwardResult | null): CardRequest | null {
   if (log.status !== 'completed' || !award || award.prs.length === 0) return null;

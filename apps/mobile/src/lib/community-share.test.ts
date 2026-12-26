@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CardRequest, cardText, type AwardResult, type CommunityCard } from '@caltracker/shared';
 import type { AlbumItem } from './album-logic';
-import { cardLinesShown, postErrorMessage, prShareCard, shareHref, stickerShareCard, workoutShareCard } from './community-share';
+import { cardLinesShown, postErrorMessage, prShareCard, shareHref, shareTapStep, stickerShareCard, workoutShareCard } from './community-share';
 import { sampleLog } from './log-fixtures';
 
 const completedLog = () => sampleLog({ status: 'completed', finishedAt: '2026-11-05T10:00:00.000Z' });
@@ -82,5 +82,20 @@ describe('the shared workout card (owner, 2026-11-21)', () => {
     const t = cardText(old, 'lb', 'Pat Example');
     expect(cardLinesShown(old, t)).toEqual(t.lines);
     expect(t.lines.length).toBeGreaterThan(0);
+  });
+});
+
+describe('a tap on the summary\'s Share (owner, 26 Dec 2026)', () => {
+  it('opens once the award is there', () => {
+    expect(shareTapStep(true, true)).toBe('open');
+    expect(shareTapStep(true, false)).toBe('open');
+  });
+
+  it('waits, and opens by itself, while the award of a workout just finished here is on its way', () => {
+    expect(shareTapStep(false, true)).toBe('wait');
+  });
+
+  it('says it is not ready when no award is coming (an older workout without one)', () => {
+    expect(shareTapStep(false, false)).toBe('not_ready');
   });
 });
