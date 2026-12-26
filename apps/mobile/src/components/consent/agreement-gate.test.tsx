@@ -364,6 +364,45 @@ describe('AgreementGate over pop-ups and sheets', () => {
     render();
     app.pathname = '/';
     const before = raised(render()) ?? 0;
+    app.pathname = '/food/add';
+    render();
+    await vi.advanceTimersByTimeAsync(RAISE_MS);
+    expect(raised(render())).toBe(before + 1);
+  });
+
+  it.each([50, 5000])('stays as it is on the way back from Delete account after %i ms: nothing opened, so no tap can be lost', async (stay) => {
+    render();
+    await settle();
+    await vi.advanceTimersByTimeAsync(RAISE_MS);
+    app.pathname = '/delete-account';
+    render();
+    await vi.advanceTimersByTimeAsync(stay);
+    app.pathname = '/';
+    const before = raised(render()) ?? 0;
+    await vi.advanceTimersByTimeAsync(RAISE_MS * 3);
+    expect(raised(render())).toBe(before);
+  });
+
+  it('a link that opens another page from Delete account: goes on top of that', async () => {
+    render();
+    await settle();
+    await vi.advanceTimersByTimeAsync(RAISE_MS);
+    app.pathname = '/delete-account';
+    render();
+    app.pathname = '/food/add';
+    const before = raised(render()) ?? 0;
+    await vi.advanceTimersByTimeAsync(RAISE_MS);
+    expect(raised(render())).toBe(before + 1);
+  });
+
+  it('a sheet that opened just before it came up is still sliding in: goes on top of that too', async () => {
+    let answer!: (ask: boolean) => void;
+    app.ask.mockReturnValue(new Promise((r) => (answer = r)));
+    render();
+    await vi.advanceTimersByTimeAsync(RAISE_MS * 2);
+    openSheets.open(() => undefined);
+    answer(true);
+    const before = raised(await settle()) ?? 0;
     await vi.advanceTimersByTimeAsync(RAISE_MS);
     expect(raised(render())).toBe(before + 1);
   });

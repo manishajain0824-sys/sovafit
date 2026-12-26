@@ -81,14 +81,20 @@ export function AgreementGate({ children }: { children: ReactNode }) {
   const shown = asking !== null && asking.userId === client && place === 'cover';
 
   // Anything opened behind the question goes on top of it: put the question on top again.
-  // That draws the page again, which ends a tap in progress unanswered: never while a finger is on it.
+  // That draws the page again, which ends a tap in progress unanswered: never while a finger is on it, and not when
+  // nothing opened, as on the way back from Delete account (a tap can land in the very moment it is drawn again).
   const [raise, setRaise] = useState(0);
   const finger = useRef({ down: false, lifted: () => {} });
+  const last = useRef({ pathname: '', openedAt: 0 });
   useEffect(() => {
     const f = finger.current;
+    const l = last.current;
+    const aside = place === 'aside';
+    // `pathname` keeps the page Delete account was opened over: back on that one, nothing new opened.
+    if (!aside && pathname !== l.pathname) Object.assign(l, { pathname, openedAt: Date.now() });
     if (!shown) {
       f.down = false; // the page is gone, and with it the end of any touch
-      return;
+      return aside ? undefined : openSheets.onOpened(() => (l.openedAt = Date.now()));
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const soon = () => {
@@ -99,14 +105,14 @@ export function AgreementGate({ children }: { children: ReactNode }) {
         else setRaise((n) => n + 1);
       }, RAISE_MS);
     };
-    soon();
+    if (Date.now() - l.openedAt < RAISE_MS) soon();
     const stop = openSheets.onOpened(soon);
     return () => {
       stop();
       clearTimeout(timer);
       f.lifted = () => {};
     };
-  }, [shown, pathname]);
+  }, [shown, pathname, place]);
   function onTouching(down: boolean) {
     finger.current.down = down;
     if (!down) finger.current.lifted();
