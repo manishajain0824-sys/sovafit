@@ -19,6 +19,13 @@ export function CheckTag({ testID }: { testID?: string }) {
 }
 
 /**
+ * How far the label camera's own text grows with the phone's text size: the app's 1.4 cap (tab labels, day strip,
+ * badges). Larger and the title and hint push the frame and the photo button off a small phone, and a camera cannot
+ * scroll. VoiceOver reads everything as before, and the result cards are not capped (they scroll).
+ */
+export const LABEL_CAMERA_MAX_SCALE = 1.4;
+
+/**
  * The label camera's box: the camera picture with a tall frame for the nutrition table. It only shows the picture;
  * the photo is taken through `camera` when the person presses the photo button. While the photo is being read the
  * picture is dimmed (more than the barcode scanner's, so the words stay readable).
@@ -31,7 +38,7 @@ export function LabelViewfinder({ camera, torch, reading }: { camera: RefObject<
       {reading ? (
         <View style={[viewfinderStyles.looking, styles.reading]} testID="label-reading">
           <ActivityIndicator color={viewfinder.ink} />
-          <Text style={[font(700, 15), viewfinderStyles.onCamera]}>Reading the label…</Text>
+          <Text style={[font(700, 15), viewfinderStyles.onCamera]} maxFontSizeMultiplier={LABEL_CAMERA_MAX_SCALE}>Reading the label…</Text>
         </View>
       ) : null}
     </View>

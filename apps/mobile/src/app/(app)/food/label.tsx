@@ -1,13 +1,13 @@
 import { useCameraPermissions, type CameraView } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { readLabel, type LabelPass, type LabelReading } from '@caltracker/shared';
 import { shadow } from '@caltracker/design-tokens';
 import { font, foodText } from '@/components/food/food-type';
 import { FoodSkeleton } from '@/components/food/food-ui';
-import { ColumnOption, LabelViewfinder, PhotoButton } from '@/components/food/label-ui';
+import { ColumnOption, LABEL_CAMERA_MAX_SCALE, LabelViewfinder, PhotoButton } from '@/components/food/label-ui';
 import { Button, Card, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { cleanBarcode } from '@/lib/barcode-scan';
@@ -120,6 +120,9 @@ export default function LabelPhotoScreen() {
   };
 
   const takeAgain = <Button title="Take again" testID="label-again" onPress={again} />;
+  // The result cards keep the person's full text size, so they scroll. The camera never scrolls: its text is capped
+  // (LABEL_CAMERA_MAX_SCALE), so the frame and the photo button always fit, also on a small phone.
+  const scrolls = allowed && (phase.kind === 'problem' || phase.kind === 'column');
   let body;
   if (!allowed) {
     body = <FoodSkeleton rows={3} />;
@@ -178,7 +181,7 @@ export default function LabelPhotoScreen() {
     body = (
       <>
         <LabelViewfinder camera={camera} torch={torch} reading={reading} />
-        <Text style={[font(500, 15), foodText.muted, styles.hint]}>{'Fit the whole table in the frame.\nKeep the pack flat and avoid glare.'}</Text>
+        <Text style={[font(500, 15), foodText.muted, styles.hint]} maxFontSizeMultiplier={LABEL_CAMERA_MAX_SCALE}>{'Fit the whole table in the frame.\nKeep the pack flat and avoid glare.'}</Text>
         <View style={styles.row}>
           <View style={[styles.side, styles.start]}>
             <Pressable
@@ -189,7 +192,9 @@ export default function LabelPhotoScreen() {
               testID="label-flash"
               style={({ pressed }) => [styles.flash, torch && styles.flashOn, { boxShadow: shadow.sm[scheme] }, pressed && { opacity: pressedOpacity }]}
             >
-              <Text style={[font(700, 15), torch && { color: palette.onPrimary }]}>Flash {torch ? 'on' : 'off'}</Text>
+              <Text style={[font(700, 15), torch && { color: palette.onPrimary }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={LABEL_CAMERA_MAX_SCALE}>
+                Flash {torch ? 'on' : 'off'}
+              </Text>
             </Pressable>
           </View>
           <PhotoButton onPress={() => void shoot()} busy={reading} />
@@ -203,12 +208,18 @@ export default function LabelPhotoScreen() {
     <SafeAreaView style={styles.fill} edges={['left', 'right', 'bottom']}>
       <View style={[styles.fill, styles.column]}>
         <View style={styles.head}>
-          <Text style={[foodText.title, styles.flex]} accessibilityRole="header">
+          <Text style={[foodText.title, styles.flex]} accessibilityRole="header" maxFontSizeMultiplier={LABEL_CAMERA_MAX_SCALE}>
             Photograph the label
           </Text>
           <CloseButton testID="label-close" onPress={() => router.back()} />
         </View>
-        {body}
+        {scrolls ? (
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollBody} alwaysBounceVertical={false} testID="label-cards">
+            {body}
+          </ScrollView>
+        ) : (
+          body
+        )}
       </View>
     </SafeAreaView>
   );
@@ -219,6 +230,9 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   column: { padding: 16, gap: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // Out to the screen's edges (the column's padding moves into the scroll body), so a card's shadow is never cut.
+  scroll: { flex: 1, margin: -16 },
+  scrollBody: { padding: 16 },
   panel: { gap: 12 },
   options: { gap: 10 },
   hint: { textAlign: 'center' },
@@ -226,6 +240,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   side: { flex: 1 },
   start: { alignItems: 'flex-start' },
-  flash: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: palette.divider, backgroundColor: palette.card, alignItems: 'center', justifyContent: 'center' },
+  flash: { minHeight: 44, maxWidth: '100%', paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: palette.divider, backgroundColor: palette.card, alignItems: 'center', justifyContent: 'center' },
   flashOn: { backgroundColor: palette.primary, borderColor: palette.primary },
 });

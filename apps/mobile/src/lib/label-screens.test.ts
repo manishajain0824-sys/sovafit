@@ -199,3 +199,43 @@ describe('review fixes (24 Dec): the flash and a photo left behind', () => {
     expect(root).toMatch(/useEffect\(\(\) => \{\s*clearLabelPhotos\(\);\s*\}, \[\]\);/);
   });
 });
+
+describe('largest text (26 Dec): the camera always fits, the cards scroll', () => {
+  const camera = label.slice(label.lastIndexOf('const reading = phase.kind'), label.indexOf('return (\n    <SafeAreaView'));
+  const cards = label.slice(label.indexOf("phase.kind === 'problem'"), label.lastIndexOf('const reading = phase.kind'));
+
+  it("uses the app's 1.4 cap, as the tab labels and the day strip", () => {
+    expect(ui).toContain('export const LABEL_CAMERA_MAX_SCALE = 1.4;');
+  });
+
+  it('caps the title, the hint, the flash pill and "Reading the label…", so the frame and the photo button stay on screen', () => {
+    const head = label.slice(label.indexOf('<View style={styles.head}>'), label.indexOf('<CloseButton testID="label-close"'));
+    expect(head).toContain('maxFontSizeMultiplier={LABEL_CAMERA_MAX_SCALE}');
+    expect(camera.split('maxFontSizeMultiplier={LABEL_CAMERA_MAX_SCALE}').length).toBe(3);
+    expect(camera).toMatch(/styles\.hint\]} maxFontSizeMultiplier=\{LABEL_CAMERA_MAX_SCALE\}/);
+    // The pill never grows past its third of the row: one line, shrunk a little when it has to.
+    expect(camera).toMatch(/numberOfLines=\{1\} adjustsFontSizeToFit minimumFontScale=\{0\.8\} maxFontSizeMultiplier=\{LABEL_CAMERA_MAX_SCALE\}>\s*Flash \{torch \? 'on' : 'off'\}/);
+    const finder = ui.slice(ui.indexOf('export function LabelViewfinder'), ui.indexOf('export function PhotoButton'));
+    expect(finder).toMatch(/viewfinderStyles\.onCamera\]} maxFontSizeMultiplier=\{LABEL_CAMERA_MAX_SCALE\}>Reading the label…/);
+  });
+
+  it('VoiceOver still reads everything: no label or role was taken away', () => {
+    expect(label).toContain('accessibilityLabel="Flash"');
+    expect(ui).toContain('accessibilityLabel="Take the photo"');
+    expect(ui).toContain('accessibilityLabel="Camera view. Fit the whole nutrition table in the frame."');
+    expect(label).not.toContain('allowFontScaling={false}');
+    expect(ui).not.toContain('allowFontScaling={false}');
+  });
+
+  it('the result cards keep the full text size and scroll instead, so no button is out of reach', () => {
+    expect(cards).not.toContain('maxFontSizeMultiplier');
+    expect(label).toMatch(/const scrolls = allowed && \(phase\.kind === 'problem' \|\| phase\.kind === 'column'\);/);
+    expect(label).toMatch(/\{scrolls \? \(\s*<ScrollView style=\{styles\.scroll\} contentContainerStyle=\{styles\.scrollBody\} alwaysBounceVertical=\{false\} testID="label-cards">\s*\{body\}\s*<\/ScrollView>\s*\) : \(\s*body\s*\)\}/);
+  });
+
+  it("the scroll area reaches the screen's edges, so the card's shadow is not cut at normal size", () => {
+    expect(label).toContain('scroll: { flex: 1, margin: -16 },');
+    expect(label).toContain('scrollBody: { padding: 16 },');
+    expect(label).toContain('column: { padding: 16, gap: 16 },');
+  });
+});
