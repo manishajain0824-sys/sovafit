@@ -3,14 +3,15 @@
 // being worked on outlined. A half swipe left on a row shows a red Delete that needs a tap (the current logger's
 // swipe, built-in PanResponder + Animated); the row's "•••" stays as the visible way to the same actions.
 import { memo, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View, findNodeHandle, useWindowDimensions, type AccessibilityActionEvent } from 'react-native';
+import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View, findNodeHandle, useWindowDimensions, type AccessibilityActionEvent, type LayoutChangeEvent } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { UnitsLike } from '@caltracker/shared';
 import { TrashIcon } from '@/components/ui/icons';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { Cell, FieldNavContext, SpeedCaption, useRowNumberSize, useRowSwipe, type TableHandlers } from '@/components/log/set-table';
 import type { RowModel } from '@/lib/log-flow-model';
-import type { SetsCardModel } from '@/lib/logger-v2-rows';
+import type { SetsCardModel, SetsPill } from '@/lib/logger-v2-rows';
+import { pillsBelow } from '@/lib/pills-fit';
 import { useLogLayout } from '@/lib/log-layout';
 import { isCompact } from '@/lib/logger-v2-layout';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -253,8 +254,8 @@ export function SetsCard({
   handlers: TableHandlers;
   /** "Mark all" in the card's header; null hides it (all ticked, or read only). */
   onMarkAll: (() => void) | null;
-  /** The "Each side" pill: what it means. */
-  onPill: () => void;
+  /** A header pill ("Weight per hand" / "Each side"): what it means. */
+  onPill: (pill: SetsPill) => void;
   /** "↓ Drop set": shown only when one can be added (never greyed out); null hides it. */
   drop: (() => void) | null;
   /** "+ Add set"; null hides it (read only). */
@@ -276,30 +277,44 @@ export function SetsCard({
     model.rows.flatMap((r) => r.cells),
     cellWidth,
   );
+  // The pills sit beside "Sets" when they fit with "Mark all"; otherwise they move together to the line below.
+  const [m, setM] = useState({ header: 0, title: 0, pills: 0, markAll: 0 });
+  const grow = (k: keyof typeof m) => (e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width;
+    setM((o) => (o[k] === w ? o : { ...o, [k]: w }));
+  };
+  const pillsDown = pillsBelow({ ...m, gap: space[2] });
+  const pillRow =
+    model.pills.length > 0 ? (
+      <View onLayout={grow('pills')} style={[styles.pillGroup, { gap: space[2] }]}>
+        {model.pills.map((pill) => (
+          <Pressable key={pill} testID={`sets-pill-${idKey}-${pill === 'Each side' ? 'side' : 'hand'}`} onPress={() => onPill(pill)} accessibilityRole="button" accessibilityHint="What it means" style={withPressed([styles.pill, { borderRadius: radius.pill }])}>
+            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.pillText]}>
+              {pill}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+    ) : null;
   return (
     <View testID={`sets-card-${idKey}`} style={[styles.card, { borderWidth: hero.borderWidth, borderColor: hero.borderColor, boxShadow: hero.boxShadow }, { borderRadius: radius.card + 6, padding: compact ? space[2.5] : space[3] - 2, gap }]}>
       {/* The header and its optional subline sit together (no card gap between them), so the line reads as part of it. */}
       <View>
-        <View style={[styles.header, compact && styles.headerCompact, { gap: space[2] }]}>
-          <Text accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.title]}>
+        <View onLayout={grow('header')} style={[styles.header, compact && styles.headerCompact, { gap: space[2] }]}>
+          <Text onLayout={grow('title')} accessibilityRole="header" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.title]}>
             {model.title}
           </Text>
-          {model.pill ? (
-            <Pressable testID={`sets-pill-${idKey}`} onPress={onPill} accessibilityRole="button" accessibilityHint="What it means" style={withPressed([styles.pill, { borderRadius: radius.pill }])}>
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.pillText]}>
-                {model.pill}
-              </Text>
-            </Pressable>
-          ) : null}
+          {!pillsDown ? pillRow : null}
           <View style={styles.flex} />
           {onMarkAll ? (
-            <Pressable testID={`mark-all-${idKey}`} onPress={onMarkAll} accessibilityRole="button" hitSlop={8} style={({ pressed }) => pressed && styles.pressed}>
+            <Pressable onLayout={grow('markAll')} testID={`mark-all-${idKey}`} onPress={onMarkAll} accessibilityRole="button" hitSlop={8} style={({ pressed }) => pressed && styles.pressed}>
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.markAll]}>
                 Mark all
               </Text>
             </Pressable>
           ) : null}
         </View>
+        {pillsDown ? <View style={[styles.pillsBelow, { gap: space[2] }]}>{pillRow}</View> : null}
         {subline}
       </View>
       {/* The headings: one size and weight for every column (owner, 30 Nov: LB EACH and REPS EACH didn't match). */}
@@ -357,6 +372,8 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', minHeight: tapTarget.min - 8 },
   headerCompact: { minHeight: 28 },
   title: { color: palette.text },
+  pillGroup: { flexDirection: 'row', flexShrink: 0 },
+  pillsBelow: { flexDirection: 'row', paddingBottom: 4 },
   pill: { backgroundColor: palette.successBg, paddingHorizontal: 10, paddingVertical: 3 },
   pillText: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
   markAll: { color: palette.copperText, fontFamily: fontFamilyFor('sans', 700) },

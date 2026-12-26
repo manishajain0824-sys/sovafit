@@ -1,6 +1,7 @@
-import { completeSet, setExerciseNote, setLogNotes, uncompleteSet, updateActual } from './ops';
+import { activeSwap, completeSet, setExerciseNote, setLogNotes, uncompleteSet, updateActual } from './ops';
 import type { LogEdit } from './rebase';
 import type { LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
+import { convertedWeightSetIds, swapMarks, swapSnapshot, swapUnmarked } from './swap-weight';
 
 const ACTUALS = ['actualReps', 'actualWeightKg', 'actualDurationS', 'actualDistanceM', 'actualInclinePct', 'actualLevel'] as const;
 
@@ -22,6 +23,26 @@ function shape(log: WorkoutLogDoc): string {
 }
 
 const sameExercise = (a: LogExerciseDoc, b: LogExerciseDoc) => a.exerciseId === b.exerciseId && a.substituteId === b.substituteId;
+
+/**
+ * Marks a set's weight as converted on another copy of the log, where the merge puts the number a swap or
+ * Undo worked out on this device. Same object back when it can't be said: an unmarked swap (older build), whose other
+ * sets would then read as settled.
+ */
+function markConvertedWeight(log: WorkoutLogDoc, setId: string): WorkoutLogDoc {
+  const blocks = log.blocks.map((b) => ({
+    ...b,
+    exercises: b.exercises.map((e) => {
+      if (!e.sets.some((s) => s.id === setId)) return e;
+      const swap = activeSwap(e);
+      if (swap && swapUnmarked(swap, e)) return e;
+      const converted = convertedWeightSetIds(e);
+      const done = swapMarks(e.sets, (s) => s.id === setId || converted.has(s.id), e.swappedFrom?.done);
+      return { ...e, swappedFrom: { ...(swap ?? swapSnapshot(e)), done } };
+    }),
+  }));
+  return { ...log, blocks };
+}
 
 /**
  * One change a device copy made: on another copy it is `apply` (that copy still has the old value), `same` (it has
@@ -51,7 +72,11 @@ function changes(base: WorkoutLogDoc, draft: WorkoutLogDoc): Change[] {
           if (!now) return v(set, k) === v(old.set, k) ? 'same' : setsById(l).has(set.id) ? 'conflict' : 'same';
           return v(now, k) === v(set, k) ? 'same' : v(now, k) === v(old.set, k) ? 'apply' : 'conflict';
         },
-        apply: (l) => updateActual(l, set.id, { [k]: set[k] }),
+        apply: (l) => {
+          const next = updateActual(l, set.id, { [k]: set[k] });
+          // A weight a swap or Undo worked out there keeps its mark here, so it never pre-fills another set.
+          return k === 'actualWeightKg' && next !== l && convertedWeightSetIds(exercise).has(set.id) ? markConvertedWeight(next, set.id) : next;
+        },
       });
     }
     if (set.completedAt !== old.set.completedAt) {

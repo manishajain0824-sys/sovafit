@@ -151,7 +151,7 @@ import { LoggerV2Pages, type V2Jump } from '@/components/log-v2/logger-v2-pages'
 import { placeOfBlock } from '@/components/log-v2/step-body';
 import { HistorySheet } from '@/components/log-v2/history-sheet';
 import { fetchPastSessions } from '@/lib/past-sessions-api';
-import { PAST_SESSIONS, pastNotes, sessionsToShow, sheetPages, type PastSession } from '@/lib/past-sessions';
+import { PAST_SESSIONS, nothingToFillNote, pastNotes, sessionsToShow, sheetPages, type PastSession } from '@/lib/past-sessions';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { useUnitPrefs } from '@/lib/use-units';
@@ -925,7 +925,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const fillNumbers = (ex: LogExerciseDoc, sets: PastSession['sets']) => {
     // Nothing would change: say so quietly on the sheet itself (no second sheet over it), and keep it open.
     if (fillFromPast(log, ex.id, sets).filledSetIds.length === 0) {
-      setLastSheet((cur) => (cur ? { ...cur, note: 'Nothing to fill: every set is ticked already, or already has these numbers.' } : cur));
+      setLastSheet((cur) => (cur ? { ...cur, note: nothingToFillNote(sets) } : cur));
       return;
     }
     setLastSheet(null);
