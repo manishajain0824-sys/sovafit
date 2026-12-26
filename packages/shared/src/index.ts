@@ -191,6 +191,8 @@ export {
 export type { CalendarRange, CalendarView } from './dates/calendar-range';
 export { SWIPE_MIN_PX, calendarSwipeStep, phoneCalendarDay } from './dates/calendar-phone';
 export { lastAndNextWorkout, type DatedWorkout } from './dates/last-next-workout';
+export { calendarDayState, weekWorkoutCounts } from './dates/week-summary';
+export type { CalendarDayState, WeekWorkoutCounts, WorkoutState } from './dates/week-summary';
 export { busyLabel, planStatus, plannedLabel, quickDays, type PlanStatus } from './dates/quick-days';
 export type { QuickDay, QuickDayOptions } from './dates/quick-days';
 export {
@@ -997,6 +999,8 @@ export {
   LABEL_UNITS,
   labelNaturalSugar,
   labelProblems,
+  scaleLabel,
+  scaleMacros,
   parseLabelInput,
   typedLabel,
   shortDayLabel,
@@ -1070,7 +1074,7 @@ export {
 } from './food/meal-search';
 export type { CoachMeal, CoachMealChip, CoachMealPhoto, HistoryMeal, MealSearchItem } from './food/meal-search';
 export { MEAL_ITEMS_MAX, amountLabel, contentsLine, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, usualAmount } from './food/recent-foods';
-export { hiddenFrom, hiddenIn, hiddenKey, laterOf } from './food/hidden-items';
+export { hiddenFrom, hiddenIn, hiddenKey, laterOf, mealSignature } from './food/hidden-items';
 export type { HiddenItem, HiddenKind } from './food/hidden-items';
 export type { CoreMacros, FoodAmount, LoggedItem, LoggedMealCard, RecentFood } from './food/recent-foods';
 export {
@@ -1676,6 +1680,7 @@ export {
   pickWorkspaceBarcodeFood,
 } from './nutrition/barcode-foods';
 export type { BarcodeFoodRow } from './nutrition/barcode-foods';
+export { certainZeros, partsOfZero } from './nutrition/certain-zeros';
 export { numbersFor, numbersHeading, pieceCheckLine, switchFoodMode } from './nutrition/piece-food';
 export { pieceWord } from './nutrition/piece-word';
 export type { FoodMode, PieceChoice } from './nutrition/piece-word';

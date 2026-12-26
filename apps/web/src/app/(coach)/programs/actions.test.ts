@@ -15,6 +15,8 @@ function query(table: string): unknown {
     delete: () => ((call.op = 'delete'), builder),
     eq: (col: string, v: unknown) => ((call.filters[col] = v), builder),
     gt: () => builder,
+    gte: (col: string, v: unknown) => ((call.filters[`${col}>=`] = v), builder),
+    neq: (col: string, v: unknown) => ((call.filters[`${col}!=`] = v), builder),
     is: (col: string, v: unknown) => ((call.filters[col] = v), builder),
     order: () => builder,
     limit: () => builder,
@@ -41,7 +43,7 @@ vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve(supabase) }));
 
 import { addStraightBlock, emptyWorkout } from '@caltracker/shared';
-import { addProgramWorkout, copyProgramWeek, duplicateProgram, saveSlotCopy, updateProgram } from './actions';
+import { addProgramWorkout, copyProgramWeek, duplicateProgram, removeProgramWorkout, saveSlotCopy, updateProgram } from './actions';
 
 const WS = '00000000-0000-4000-8000-000000000001';
 const PROGRAM = '00000000-0000-4000-8000-000000000002';
@@ -78,6 +80,80 @@ describe('addProgramWorkout retried with the same id', () => {
   it('still fails when no slot with that id can be seen', async () => {
     respond = answer(null);
     await expect(addProgramWorkout(input)).rejects.toThrow('Could not add the workout');
+  });
+});
+
+describe('addProgramWorkout putting a removed workout back', () => {
+  const input = { id: SLOT, programId: PROGRAM, week: 2, day: 3, workoutId: WORKOUT, position: 1 };
+  const answer = (later: unknown[], extra?: (call: Call) => Result | undefined) => (call: Call): Result => {
+    const special = extra?.(call);
+    if (special) return special;
+    if (call.table === 'programs') return { data: { weeks: 4 } };
+    if (call.op === 'select' && call.filters['position>=' ] !== undefined) return { data: later };
+    return { data: [] };
+  };
+  const writes = () => calls.filter((c) => c.op === 'update' || c.op === 'insert').map((c) => c.op);
+
+  it('saves it at its old position', async () => {
+    respond = answer([]);
+    await addProgramWorkout(input);
+    expect(calls.find((c) => c.op === 'insert')?.payload).toMatchObject({ id: SLOT, week: 2, day: 3, position: 1, workout_id: WORKOUT });
+  });
+
+  it('writes no moves when its old place is free (after a plain Remove)', async () => {
+    respond = answer([{ id: 'later-1', position: 2 }]);
+    await addProgramWorkout(input);
+    expect(writes()).toEqual(['insert']);
+  });
+
+  it('moves the workouts at and after its place down one, before it saves, when the place is taken', async () => {
+    respond = answer([{ id: 'later-2', position: 2 }, { id: 'later-1', position: 1 }]);
+    await addProgramWorkout(input);
+    expect(writes()).toEqual(['update', 'update', 'insert']);
+    const bumps = calls.filter((c) => c.op === 'update');
+    expect(bumps.map((c) => [c.filters.id, c.payload])).toEqual([
+      ['later-2', { position: 3 }],
+      ['later-1', { position: 2 }],
+    ]);
+  });
+
+  it('saves nothing when a move fails', async () => {
+    respond = answer([{ id: 'later-1', position: 1 }], (call) => (call.op === 'update' ? { error: { message: 'boom' } } : undefined));
+    await expect(addProgramWorkout(input)).rejects.toThrow('Could not put the workout back in order');
+    expect(calls.some((c) => c.op === 'insert')).toBe(false);
+  });
+
+  it('moves nothing again on a retry whose first try was saved', async () => {
+    // The first try saved the slot and moved the others, so only its own row is left at that place (and it is excluded).
+    respond = answer([{ id: 'later-1', position: 2 }], (call) => {
+      if (call.op === 'insert') return { error: DUPLICATE };
+      if (call.op === 'select' && call.filters.id === SLOT) return { data: { program_id: PROGRAM, week: 2, day: 3, workout_id: WORKOUT } };
+      return undefined;
+    });
+    await expect(addProgramWorkout(input)).resolves.toBeUndefined();
+    expect(calls.some((c) => c.op === 'update')).toBe(false);
+    expect(calls.find((c) => c.op === 'select' && c.filters['position>='] !== undefined)?.filters['id!=']).toBe(SLOT);
+  });
+
+  it('refuses a position that is not a whole number', async () => {
+    respond = () => ({ data: { weeks: 4 } });
+    await expect(addProgramWorkout({ ...input, position: -1 })).rejects.toThrow('Invalid slot');
+  });
+});
+
+describe('removeProgramWorkout', () => {
+  it('returns the row that was deleted', async () => {
+    respond = (call) => {
+      if (call.op === 'delete') return { data: [{ week: 2, day: 5, position: 3, workout_id: WORKOUT }] };
+      if (call.table === 'workouts') return { data: { name: 'Lower A' } };
+      return {};
+    };
+    await expect(removeProgramWorkout(SLOT)).resolves.toEqual({ week: 2, day: 5, position: 3, workoutId: WORKOUT, workoutName: 'Lower A' });
+    expect(calls.find((c) => c.op === 'delete')?.filters).toMatchObject({ id: SLOT, workspace_id: WS });
+  });
+  it('returns null when the slot was already gone', async () => {
+    respond = () => ({ data: [] });
+    await expect(removeProgramWorkout(SLOT)).resolves.toBeNull();
   });
 });
 

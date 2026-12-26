@@ -51,6 +51,12 @@ export function applyFoodOps(server: ReadonlyArray<MealRecord>, ops: ReadonlyArr
   return [...byId.values()];
 }
 
+/** Today's plan reads the meals itself: the ones deleted here leave it at once, while the delete waits and once it is sent. */
+export function withoutDeleted<T extends { id: string }>(meals: readonly T[], ops: readonly FoodOp[], sent: ReadonlySet<string>): T[] {
+  const waiting = new Set(ops.flatMap((o) => (o.kind === 'delete' ? [o.mealId] : [])));
+  return meals.filter((m) => !waiting.has(m.id) && !sent.has(m.id));
+}
+
 /** The lower-case stored name of the meal a clock time falls in (the one rule: mealTypeForMinutes). */
 export const storedMealTypeOf = (minutes: number): StoredMealType => mealTypeForMinutes(minutes).toLowerCase() as StoredMealType;
 
@@ -479,13 +485,6 @@ export function whenFromParams(params: Record<string, string | string[] | undefi
   const minutes = typeof params.minutes === 'string' ? Number(params.minutes) : NaN;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today || !Number.isInteger(minutes) || minutes < 0 || minutes >= DAY_MINUTES) return null;
   return { day, minutes };
-}
-
-/** What VoiceOver says for Add a meal's +: "Log Tuna wrap for lunch today" / "… for dinner on Mon 16 Nov". */
-export function logNowLabel(name: string, when: When, today: IsoDate): string {
-  const label = foodDayLabel(when.day, today);
-  const day = label === 'Today' ? 'today' : label === 'Yesterday' ? 'yesterday' : `on ${label}`;
-  return `Log ${name} for ${whenType(when).toLowerCase()} ${day}`;
 }
 
 /**

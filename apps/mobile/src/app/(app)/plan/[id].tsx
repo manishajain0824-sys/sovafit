@@ -132,7 +132,7 @@ export default function PlanPreview() {
   const maxLines = useMaxLines();
   const units = useUnitPrefs() ?? 'lb';
   const coach = useCoachProfile();
-  const { log: active, finished, pending } = useActiveLog();
+  const { log: active, finished, listPending } = useActiveLog();
   const { starting, openLog, openSummary, startPlanned, startCoachPlan, startSwapped, resumeLog } = useStartWorkout();
   // Opened as itself, its own swap log is read too: a workout already done as a swap offers no Start (#68).
   const swapIds = useMemo(() => (swapFor ? [swapFor] : id ? [id] : []), [swapFor, id]);
@@ -221,7 +221,7 @@ export default function PlanPreview() {
     [workout],
   );
   const details = useExerciseDetails(exerciseIds);
-  const statuses = workoutStatuses(logs, active, finished, pending);
+  const statuses = workoutStatuses(logs, active, finished, listPending);
   const status = workout ? (statuses[workout.doc.id] ?? null) : null;
   const swapAction =
     workout && swapFor

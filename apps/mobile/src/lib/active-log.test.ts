@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AUTO_FINISH_IDLE_MS, WorkoutDoc, WorkoutLogDoc, addLogExercise, completeSet, discardLog, parseClock, parseIncline, parseLevel } from '@caltracker/shared';
 import {
@@ -8,6 +10,7 @@ import {
   formatCommentTime,
   finishedFrom,
   finishedIsLoaded,
+  keepDiscarded,
   keepEnded,
   keepFinished,
   goneNote,
@@ -332,6 +335,32 @@ describe('ambiguousComma', () => {
     expect(ambiguousComma('2,000')).toEqual({ whole: '2000', decimal: '2' });
     expect(ambiguousComma(' 0,250 ')).toEqual({ whole: '250', decimal: '0.25' });
     for (const t of ['1,25', '1,2500', '1.250', '1250', '1,200.5', '-1,250']) expect(ambiguousComma(t), t).toBeNull();
+  });
+});
+
+describe('keepDiscarded (Release, 24 Dec: Resume stayed on Workouts after Discard)', () => {
+  const doc = (id: string, status: WorkoutLogDoc['status']) => ({ id, status, workoutId: 'w1' }) as WorkoutLogDoc;
+  const gone = doc('l1', 'discarded');
+  it('keeps the discarded workout after its upload cleared the phone, until that same log is something else', () => {
+    expect(keepDiscarded(null, gone)).toBe(gone);
+    expect(keepDiscarded(gone, null)).toBe(gone);
+    expect(keepDiscarded(gone, doc('l2', 'in_progress'))).toBe(gone);
+    expect(keepDiscarded(gone, doc('l1', 'completed'))).toBeNull();
+    expect(keepDiscarded(null, doc('l1', 'in_progress'))).toBeNull();
+  });
+  it('a list read before the discard offers no Resume; another finished log of that workout stays Done', () => {
+    const row = { id: 'l1', workoutId: 'w1', status: 'in_progress' as const, startedAt: '2026-12-24T09:00:00.000Z', finishedAt: null, lastActivityAt: '2026-12-24T09:05:00.000Z' };
+    expect(workoutStatuses([row], null).w1?.kind).toBe('in_progress');
+    expect(workoutStatuses([row], null, null, [gone])).toEqual({});
+    // Also with another workout started meanwhile.
+    expect(workoutStatuses([row], sampleLog({ id: 'l9', workoutId: 'w2' }), null, [gone]).w1).toBeUndefined();
+    expect(workoutStatuses([{ ...row, id: 'l0', status: 'completed', finishedAt: '2026-12-24T08:00:00.000Z' }], null, null, [gone]).w1).toMatchObject({ kind: 'done', logId: 'l0' });
+  });
+  it('the screens that offer Resume know the discarded one', () => {
+    const src = (p: string) => readFileSync(join(__dirname, p), 'utf8');
+    for (const f of ['../app/(app)/(tabs)/workouts.tsx', '../app/(app)/(tabs)/today.tsx', '../app/(app)/plan/[id].tsx']) expect(src(f), f).toMatch(/listPending/);
+    expect(src('use-workout-swap.ts')).toContain('listPending: pending');
+    expect(src('use-active-log.tsx')).toContain('discardedLog ? [discardedLog, ...pending] : pending');
   });
 });
 
