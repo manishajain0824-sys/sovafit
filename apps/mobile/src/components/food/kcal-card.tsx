@@ -55,6 +55,8 @@ export function KcalCard({
   const on = lt ? { color: lt.on } : styles.on;
   const muted = lt ? { color: lt.on2 } : styles.muted;
   const line = kcalLeftLine(eaten, kcalTarget);
+  // Dark: the card is filled with the `loading` colour itself, so its shapes take the card's track colour to be seen.
+  const shape = lt ? undefined : trackOnFeature;
   // The client's own goal never reads as the coach's: "Changed by you · coach set 1,850 kcal".
   const byYou = source?.byClient ? (source.coachCalories !== null ? `Changed by you · coach set ${groupNumber(source.coachCalories)} kcal` : 'Changed by you') : null;
   const footer = card.hasTargets ? byYou : noTargetsLine ? "Your coach hasn't set targets yet" : null;
@@ -65,8 +67,8 @@ export function KcalCard({
         <Ring size={RING_FIXED} stroke={RING_STROKE} track={lt?.track} color={lt?.ring} fraction={!loading && kcalTarget ? Math.min(1, eaten / kcalTarget) : 0} label={loading ? 'Loading' : `${line.headline} ${line.caption}`} />
         {loading ? (
           <View style={[styles.headText, styles.headLoading]} testID="food-kcal-loading">
-            <Skeleton width="78%" height={26} radius={8} />
-            <Skeleton width="34%" height={10} radius={5} />
+            <Skeleton color={shape} width="78%" height={26} radius={8} />
+            <Skeleton color={shape} width="34%" height={10} radius={5} />
           </View>
         ) : (
           <View style={styles.headText}>
@@ -92,9 +94,9 @@ export function KcalCard({
             <View key={b.key} style={styles.macro}>
               {loading ? (
                 <>
-                  <Skeleton width="55%" height={12} radius={6} />
+                  <Skeleton color={shape} width="55%" height={12} radius={6} />
                   <Text style={[font(500, 12), muted]}>{NAMES[b.key]}</Text>
-                  <Skeleton width="100%" height={5} radius={3} />
+                  <Skeleton color={shape} width="100%" height={5} radius={3} />
                 </>
               ) : (
                 <>

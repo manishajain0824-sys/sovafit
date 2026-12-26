@@ -32,6 +32,12 @@ describe('Skeleton', () => {
   it('stands still with Reduce Motion: no animation, full opacity', () => {
     const el = run(true);
     expect(loop).not.toHaveBeenCalled();
-    expect(el.props.style[1]).toEqual({ opacity: 1 });
+    expect(el.props.style[2]).toEqual({ opacity: 1 });
+  });
+  it('takes another colour for a card whose own fill is the loading colour (Food calorie card in Dark)', () => {
+    reduce = true;
+    const el = Skeleton({ color: '#3A3D40' }) as unknown as { props: { style: unknown[] } };
+    expect(el.props.style[1]).toEqual({ backgroundColor: '#3A3D40' });
+    expect((Skeleton({}) as unknown as { props: { style: unknown[] } }).props.style[1]).toBeFalsy();
   });
 });

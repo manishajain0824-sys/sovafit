@@ -1,7 +1,9 @@
 import { StyleSheet, View } from 'react-native';
+import { groupSpace } from '@caltracker/design-tokens';
 import { space } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 import { Card } from './card';
-import { Divider } from './divider';
+import { chatRowStyle } from './painter-coach';
 import { Skeleton } from './skeleton';
 
 /** Community feed while the first read is on the way (pic-4): one post card in grey shapes. Same slow fade as every Skeleton. */
@@ -25,13 +27,14 @@ export function CommunityFeedShapes({ label = 'Loading posts' }: { label?: strin
   );
 }
 
-/** The chat list's first load (pic-4): three rows, a tile, two lines and a short time on the right; the last tile is round. */
+/** The chat list's first load (pic-4): three rows, a tile, two lines and a short time on the right; the last tile is round.
+ * Each row is a card like the loaded rows (chatRowStyle), so nothing changes shape when the chats arrive. */
 export function ChatListShapes() {
+  const { scheme } = useTheme();
   return (
     <View style={styles.list} accessible accessibilityLabel="Loading chats" testID="chat-list-loading">
       {[0, 1, 2].map((n) => (
-        <View key={n} style={styles.chatRow}>
-          {n > 0 ? <Divider edge="top" /> : null}
+        <View key={n} style={[styles.chatRow, chatRowStyle(scheme)]} testID="chat-list-loading-row">
           <Skeleton width={44} height={44} radius={n === 2 ? 22 : 12} />
           <View style={styles.lines}>
             <Skeleton width={n === 1 ? '40%' : '34%'} height={12} />
@@ -60,8 +63,8 @@ const styles = StyleSheet.create({
   stack: { gap: space[2] },
   postHead: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
   lines: { flex: 1, gap: 6 },
-  list: { paddingHorizontal: space[4] },
-  chatRow: { flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: 72 },
+  list: { gap: groupSpace.betweenCards },
+  chatRow: { flexDirection: 'row', alignItems: 'center', gap: space[3], marginHorizontal: space[4], paddingHorizontal: space[3], minHeight: 72 },
   thread: { flex: 1, paddingHorizontal: space[4], paddingVertical: space[3], gap: space[3] },
   left: { alignItems: 'flex-start' },
   right: { alignItems: 'flex-end' },

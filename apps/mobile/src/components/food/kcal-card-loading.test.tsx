@@ -38,6 +38,11 @@ describe('KcalCard loading', () => {
     expect(all.filter((e) => e.type === 'Skeleton').length).toBe(8);
     expect(all.find((e) => (e.props as { label?: string }).label === 'Loading')).toBeTruthy();
   });
+  it('Dark: the shapes take the card\'s track colour, because the card itself is filled with the loading colour', () => {
+    const all = walk(KcalCard({ card, eaten: 0, kcalTarget: 2100, loading: true }));
+    const shapes = all.filter((e) => e.type === 'Skeleton');
+    expect(shapes.map((e) => (e.props as { color?: string }).color)).toEqual(Array(8).fill('t'));
+  });
 
   it('shows the numbers at once when the food is known', () => {
     const all = walk(KcalCard({ card, eaten: 500, kcalTarget: 2100 }));
