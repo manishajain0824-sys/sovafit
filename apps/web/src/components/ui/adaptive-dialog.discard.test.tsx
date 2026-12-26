@@ -41,4 +41,86 @@ describe('AdaptiveDialog discard question', () => {
     expect(html).toContain('Keep editing');
     expect(html).toContain('Discard');
   });
+  it('discardTitle: its own question instead of "Discard changes?"', async () => {
+    const el = document.createElement('div');
+    document.body.append(el);
+    const root = createRoot(el);
+    await act(async () => {
+      root.render(<AdaptiveDialog historyId="t" title="T" onClose={() => undefined} dirty discardTitle="Close without saving your codes?" discardText="They're shown only once.">body</AdaptiveDialog>);
+    });
+    await act(async () => { document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click(); });
+    expect(el.innerHTML).toContain('Close without saving your codes?');
+    expect(el.innerHTML).not.toContain('Discard changes?');
+    await act(async () => { root.unmount(); });
+    el.remove();
+  });
+  it('confirmBox: its scrim is not pulled down with the sheet (the question stays on screen)', async () => {
+    const el = document.createElement('div');
+    document.body.append(el);
+    const root = createRoot(el);
+    await act(async () => {
+      root.render(<AdaptiveDialog historyId="t" title="T" onClose={() => undefined} confirmBox={{ title: 'Copy week?', text: 'x', cancelLabel: 'No', goLabel: 'Yes', onGo: () => undefined }}>body</AdaptiveDialog>);
+    });
+    expect(el.querySelector('.discardScrim')?.hasAttribute('data-no-sheet-pull')).toBe(true);
+    await act(async () => { root.unmount(); });
+    el.remove();
+  });
+  it('answers: "Keep editing" and "Discard" by default, a screen can give its own words', async () => {
+    for (const [props, keep, close] of [[{}, 'Keep editing', 'Discard'], [{ discardKeepLabel: 'Go back', discardCloseLabel: 'Close anyway' }, 'Go back', 'Close anyway']] as const) {
+      const el = document.createElement('div');
+      document.body.append(el);
+      const root = createRoot(el);
+      await act(async () => {
+        root.render(<AdaptiveDialog historyId="t" title="T" onClose={() => undefined} dirty {...props}>body</AdaptiveDialog>);
+      });
+      await act(async () => { document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click(); });
+      const labels = [...el.querySelectorAll('.discardActions button')].map((b) => b.textContent);
+      expect(labels).toEqual([keep, close]);
+      await act(async () => { root.unmount(); });
+      el.remove();
+    }
+  });
+  it('closes when the unsaved work gets saved after × asked', async () => {
+    const onClose = vi.fn();
+    const el = document.createElement('div');
+    document.body.append(el);
+    const root = createRoot(el);
+    const render = (dirty: boolean) =>
+      root.render(<AdaptiveDialog historyId="t" title="T" onClose={onClose} dirty={dirty}>body</AdaptiveDialog>);
+    await act(async () => render(true));
+    await act(async () => { document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click(); });
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => render(false));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await act(async () => { root.unmount(); });
+    el.remove();
+  });
+  async function askThen(touch: (el: HTMLElement) => void) {
+    const onClose = vi.fn();
+    const el = document.createElement('div');
+    document.body.append(el);
+    const root = createRoot(el);
+    const render = (dirty: boolean) =>
+      root.render(<AdaptiveDialog historyId="t" title="T" onClose={onClose} dirty={dirty}><input aria-label="f" /><button type="button">Panel cancel</button></AdaptiveDialog>);
+    await act(async () => render(true));
+    await act(async () => { document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click(); });
+    await act(async () => touch(el));
+    await act(async () => render(false));
+    const closed = onClose.mock.calls.length;
+    await act(async () => { root.unmount(); });
+    el.remove();
+    return closed;
+  }
+
+  it('stays open when the coach carries on after the question (typing back to the old value)', async () => {
+    expect(await askThen((el) => el.querySelector('input')?.dispatchEvent(new Event('input', { bubbles: true })))).toBe(0);
+  });
+
+  it('stays open when the coach presses a button in the pop-up after the question (a panel Cancel)', async () => {
+    expect(await askThen((el) => el.querySelector('button:not([aria-label])')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))).toBe(0);
+  });
+
+  it('stays open when a key is pressed after the question', async () => {
+    expect(await askThen((el) => el.querySelector('input')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true })))).toBe(0);
+  });
 });

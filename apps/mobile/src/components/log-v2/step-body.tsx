@@ -288,7 +288,11 @@ function StepBodyView(props: StepBodyProps): ReactNode {
                   recentSetId={recentSetId}
                   handlers={table}
                   onMarkAll={readOnly || card.rows.every((r) => r.done) ? null : () => onMarkAll([ex.logExerciseId], null)}
-                  onPill={() => showInfo({ title: 'Each side', lines: [ex.badgeHelp ?? 'Do the reps on one side, then the same on the other side.'], testID: 'each-side-info' })}
+                  onPill={(pill) =>
+                    pill === 'Weight per hand'
+                      ? showInfo({ title: 'Weight per hand', lines: ['Type the weight you hold in one hand, not both together.'], testID: 'weight-per-hand-info' })
+                      : showInfo({ title: 'Each side', lines: [ex.badgeHelp ?? 'Do the reps on one side, then the same on the other side.'], testID: 'each-side-info' })
+                  }
                   drop={!readOnly && drop.show ? () => handlers.onDrop(ex, drop.afterSetId) : null}
                   onAddSet={readOnly ? null : () => handlers.onAddSet(ex)}
                   subline={<ProgressionLine line={ex.progression} idKey={idKey} />}

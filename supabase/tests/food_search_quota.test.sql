@@ -45,13 +45,13 @@ select is(public.take_food_search_quota(:'ub', 'off'), true, 'another user is no
 reset role;
 
 -- The minute window rolls over: moving the counter back a minute lets the user in again (the day counter has room).
-update private.rate_counters set window_start = window_start - interval '1 minute' where key = 'food_user_min:' || :'ua';
+update private.rate_counters set window_start = window_start - interval '1 minute' where key = private.rate_counter_key('food_user_min:' || :'ua', interval '1 minute');
 set local role service_role;
 select is(public.take_food_search_quota(:'ua', 'off'), true, 'the next minute starts a fresh allowance');
 reset role;
 
 -- ---------- Per user: 400 a day ----------
-update private.rate_counters set hits = 399 where key = 'food_user_day:' || :'ub';
+update private.rate_counters set hits = 399 where key = private.rate_counter_key('food_user_day:' || :'ub', interval '1 day');
 set local role service_role;
 select is(public.take_food_search_quota(:'ub', 'off'), true, 'the 400th of the day is allowed');
 select is(public.take_food_search_quota(:'ub', 'off'), false, 'the 401st of the day is refused');
@@ -59,10 +59,10 @@ reset role;
 
 -- ---------- Shared allowance: refused users do not use it; the cap is enforced per provider ----------
 -- Allowed calls so far: ua 30 + 1, ub 1 + 1 = 33. The refused ones (ua's 31st, ub's 401st) did not count.
-select is((select hits from private.rate_counters where key = 'food_global_off'), 33,
+select is((select hits from private.rate_counters where key = private.rate_counter_key('food_global_off', interval '1 minute')), 33,
   'only allowed calls count against the shared Open Food Facts allowance');
 insert into private.rate_counters (key, window_start, hits)
-  values ('food_global_fdc', to_timestamp(floor(extract(epoch from now()) / 3600) * 3600), 900);
+  values (private.rate_counter_key('food_global_fdc', interval '1 hour'), to_timestamp(floor(extract(epoch from now()) / 3600) * 3600), 900);
 set local role service_role;
 select is(public.take_food_search_quota(:'uc', 'fdc'), false, 'when the shared USDA hour is used up, everyone is refused');
 reset role;

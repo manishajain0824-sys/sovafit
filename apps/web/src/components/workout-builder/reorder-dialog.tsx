@@ -349,7 +349,7 @@ export function ReorderDialog({
                   className={cx(styles.reorderItem, styles.reorderHeading, isLifted(entry) && styles.reorderDragging)}
                 >
                   {movable ? (
-                    <span className={styles.reorderHandle} aria-hidden="true" onPointerDown={onDown(entry)}>
+                    <span className={styles.reorderHandle} data-no-sheet-pull="" aria-hidden="true" onPointerDown={onDown(entry)}>
                       ⠿
                     </span>
                   ) : null}
@@ -383,7 +383,7 @@ export function ReorderDialog({
                 data-fixed={movable ? undefined : ''}
               >
                 {movable ? (
-                  <span className={styles.reorderHandle} aria-hidden="true" onPointerDown={onDown(entry)}>
+                  <span className={styles.reorderHandle} data-no-sheet-pull="" aria-hidden="true" onPointerDown={onDown(entry)}>
                     ⠿
                   </span>
                 ) : null}

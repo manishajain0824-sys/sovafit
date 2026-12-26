@@ -171,14 +171,22 @@ export function foodFromVersionRow(
 
 // ---- Amount ------------------------------------------------------------------------------------------------------
 
-export const AMOUNT_STEP = 0.25;
+export const AMOUNT_STEP = 0.5;
 export const AMOUNT_MAX = 10000;
 
-/** One tap of + or - on the amount (0.25 steps, never below 0.25 or above the database limit). */
+/**
+ * One tap of + or - on the amount: to the next half in that direction (1 to 1.5; a typed 2.25 goes up to 2.5 and down
+ * to 2), never above the database limit. The buttons stop at a half: - leaves a half, or a smaller typed amount such as
+ * 0.25, as it is (it never raises it). An empty or unusable amount becomes a half.
+ */
 export function stepAmount(quantity: number, direction: 1 | -1): number {
   const q = Number.isFinite(quantity) && quantity > 0 ? quantity : 0;
-  const next = Math.round((q + direction * AMOUNT_STEP) / AMOUNT_STEP) * AMOUNT_STEP;
-  return Math.min(AMOUNT_MAX, Math.max(AMOUNT_STEP, next));
+  if (q === 0) return AMOUNT_STEP;
+  // Amounts have two decimals at most, so the rounding only takes away float noise (2.25 / 0.5 must be exactly 4.5).
+  const halves = Math.round((q / AMOUNT_STEP) * 1e6) / 1e6;
+  const next = (direction === 1 ? Math.floor(halves) + 1 : Math.ceil(halves) - 1) * AMOUNT_STEP;
+  if (direction === -1 && next < AMOUNT_STEP) return q;
+  return Math.min(AMOUNT_MAX, next);
 }
 
 /** What the client typed in the amount box ("1.5", "1,5"); null when it is not a usable amount. */

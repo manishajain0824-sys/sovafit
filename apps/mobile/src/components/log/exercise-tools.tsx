@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
@@ -8,6 +7,7 @@ import { palette, pressedOpacity, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { PlaceholderIcon } from './exercise-thumb';
+import { LayeredPhoto, coachThumbSource } from './coach-photo';
 import { useLogLayout } from '@/lib/log-layout';
 
 /** The demo's thumbnail on a logging page (approved Logger board): small, so the sets stay on screen. */
@@ -34,8 +34,9 @@ export function ExerciseDemo({
   size?: number;
 }) {
   const { radius } = useTheme();
-  const first = detail?.imagePaths[0];
-  const [failed, setFailed] = useState<string | null>(null);
+  // The library's small picture shows until the coach's own has loaded; one that fails leaves the other, then the placeholder.
+  const coach = coachThumbSource(detail?.coachPictures?.[0]);
+  const library = detail?.imagePaths[0] ? exerciseImageUrl(detail.imagePaths[0]) : undefined;
   return (
     <Pressable
       testID={testID}
@@ -49,11 +50,7 @@ export function ExerciseDemo({
         pressed && { opacity: pressedOpacity },
       ]}
     >
-      {first && failed !== first ? (
-        <Image source={{ uri: exerciseImageUrl(first) }} style={styles.image} resizeMode="cover" onError={() => setFailed(first)} />
-      ) : (
-        <PlaceholderIcon />
-      )}
+      <LayeredPhoto key={`${library ?? ''}|${coach?.cacheKey ?? ''}`} library={library} coach={coach} fit="cover" placeholder={<PlaceholderIcon />} />
       {label ? null : (
         <View style={[styles.play, styles.playSmall]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Text style={[styles.playMark, { fontSize: 14 }]}>▶</Text>
@@ -230,7 +227,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  image: StyleSheet.absoluteFill,
   play: { position: 'absolute', backgroundColor: white, alignItems: 'center', justifyContent: 'center' },
   playSmall: { width: 34, height: 34, borderRadius: 17 },
   playMark: { color: palette.ink, marginLeft: 3 },

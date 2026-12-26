@@ -24,7 +24,7 @@ export const itemAmountLabel = (i: Pick<MealItem, 'quantity' | 'servingLabel' | 
 };
 
 /**
- * The foods on a meal: name, amount, calories (tap to change the amount), a − / + (0.25 steps) and a delete. Each change goes to the server at once
+ * The foods on a meal: name, amount, calories (tap to change the amount), a − / + (half steps; 10 for g and ml) and a delete. Each change goes to the server at once
  * (update_meal_item / delete_meal_item) and the list is read again; `onChanged` lets the screen refresh the day's totals.
  * Renders nothing for a meal with no items (photo and typed meals, and everything a coach logged).
  */

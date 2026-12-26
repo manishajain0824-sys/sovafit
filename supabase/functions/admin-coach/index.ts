@@ -5,6 +5,7 @@ import { purgeStorage as defaultPurgeStorage, type StorageObject } from '../_sha
 import { renderWorkspaceClosedEmail } from './email.ts';
 import { withErrorReporting } from '../_shared/report-error.ts';
 import { secretKey, publishableKey } from '../_shared/keys.ts';
+import { undoNewAccount } from '../_shared/undo-new-account.ts';
 
 // Admin site "Add coach" and "Delete coach" (owner admins only, two-step sign-in). The admin site only uses its
 // secret key for two-step (apps/admin/src/lib/admin-security/store.ts): it calls this function with the admin's JWT, as
@@ -77,6 +78,8 @@ export const MESSAGES = {
   notCoach: 'That person is not a coach.',
   resetRetry: 'Two-step sign-in was only partly reset. Please press Reset again.',
   createFailed: 'Couldn’t add the coach. Please try again.',
+  notUndone:
+    'The coach’s account may have been made without a workspace, and it couldn’t be removed. It has to be checked by hand before you can add them again.',
 } as const;
 
 const json = (body: unknown, status = 200) =>
@@ -255,9 +258,10 @@ export function createHandler(deps: HandlerDeps) {
       });
       if (createError || typeof workspaceId !== 'string') {
         logFailure('create workspace', createError);
-        // Undo the account, so the same email can be tried again.
-        const { error: undoError } = await admin.auth.admin.deleteUser(userId);
-        if (undoError) logFailure('undo invite', undoError);
+        // Undo the account, so the same email can be tried again, unless the workspace was made and only the reply lost.
+        const undo = await undoNewAccount(admin, userId, 'admin-coach');
+        if (undo.kind === 'linked' && undo.role === 'owner') return json({ created: true, userId, workspaceId: undo.workspaceId });
+        if (undo.kind !== 'removed') return json({ error: 'retry', message: MESSAGES.notUndone }, 500);
         return json({ error: 'retry', message: adminMessage(createError) ?? MESSAGES.createFailed }, 500);
       }
       return json({ created: true, userId, workspaceId });

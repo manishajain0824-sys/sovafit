@@ -12,11 +12,12 @@ import {
   type Database,
   type ReportReason,
 } from '@caltracker/shared';
+import { hasSession } from './has-session';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import { confirmPaused } from './access-check';
 import { latestMessageByGroup } from './batch-logic';
 import { groupPreview, type GroupMember, type GroupMessageRow } from './group-logic';
-import { isNetworkFailure } from './network-failure';
+import { isSignedOutAnswer, isStorageSignedOut, isNetworkFailure } from './network-failure';
 import { photoUri } from './outbox-files';
 import { OutboxSendError, type OutboxEntry } from './outbox';
 import { supabase } from './supabase';
@@ -108,7 +109,7 @@ async function uploadPhoto(path: string, uri: string, contentType: string): Prom
   }
   const { error } = await supabase.storage.from(BUCKET).upload(path, body, { contentType, upsert: false });
   if (!error || isAlreadyUploaded(error)) return;
-  if (isNetworkFailure(error)) throw new OutboxSendError('network', error.message);
+  if (isNetworkFailure(error) || isStorageSignedOut(error, await hasSession())) throw new OutboxSendError('network', error.message);
   if (isPausedRefusal(error)) {
     reportPausedRefusal();
     throw new OutboxSendError('network', CLIENT_PAUSED_MESSAGE);
@@ -130,15 +131,15 @@ export async function sendGroupEntry(entry: OutboxEntry, workspaceId: string, me
   }
   const row = { group_id: groupId, body: entry.body, image_paths: imagePaths, client_msg_id: entry.clientMsgId };
   // workspace_id is copied by a trigger (no privilege to set it), so the narrow row is cast.
-  const { data, error } = await supabase.from('group_messages').insert(row as Insert).select(COLUMNS).single();
+  const { data, error, status } = await supabase.from('group_messages').insert(row as Insert).select(COLUMNS).single();
   if (!error) return data;
   if (error.code === '23505') {
     const again = await supabase.from('group_messages').select(COLUMNS).eq('sender_id', me).eq('client_msg_id', entry.clientMsgId).single();
     if (!again.error) return again.data;
-    if (isNetworkFailure(again.error)) throw new OutboxSendError('network', again.error.message);
+    if (isNetworkFailure(again.error) || isSignedOutAnswer(again.status)) throw new OutboxSendError('network', again.error.message);
     throw new OutboxSendError('refused', errorMessage('message_send_failed'));
   }
-  if (isNetworkFailure(error)) throw new OutboxSendError('network', error.message);
+  if (isNetworkFailure(error) || isSignedOutAnswer(status)) throw new OutboxSendError('network', error.message);
   if (isRateLimited(error)) throw new OutboxSendError('refused', errorMessage('rate_limited'));
   if (billingRefusal(error) === 'client_paused') {
     reportPausedRefusal();

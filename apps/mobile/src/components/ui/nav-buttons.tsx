@@ -18,7 +18,7 @@ type RoundProps = {
 };
 
 function Round({ onPress, accessibilityLabel, testID, style, children }: RoundProps & { children: ReactNode }) {
-  const { restyled, lift } = useTheme();
+  const { restyled, darkRefresh, colors, lift } = useTheme();
   return (
     <Pressable
       testID={testID}
@@ -26,7 +26,8 @@ function Round({ onPress, accessibilityLabel, testID, style, children }: RoundPr
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       hitSlop={4}
-      style={({ pressed }) => [styles.round, restyled && styles.roundWhite, lift('outline'), pressed && styles.pressed, style]}
+      // The refreshed Dark: the field edge, 1 px (the divider colour of lift('outline') does not show on a sheet).
+      style={({ pressed }) => [styles.round, restyled && styles.roundWhite, lift('outline'), darkRefresh && { borderColor: colors.line }, pressed && styles.pressed, style]}
     >
       <View>{children}</View>
     </Pressable>

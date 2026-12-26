@@ -26,7 +26,8 @@ describe('processExerciseImage', () => {
     expect(Math.max(t.width, t.height)).toBe(320);
   });
 
-  it('shrinks a large picture to 1600 px on the long edge', async () => {
+  // A large picture is the point here, and GitHub's runners are slow at it (2.1 s of vitest's 5 s limit).
+  it('shrinks a large picture to 1600 px on the long edge', { timeout: 20_000 }, async () => {
     const big = await sharp({ create: { width: 4000, height: 2000, channels: 3, background: '#888' } }).jpeg().toBuffer();
     const { full } = await processExerciseImage(big);
     const f = await sharp(full).metadata();

@@ -120,8 +120,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   // The item the drawer is replacing (a tap on a one-meal cell opens the drawer in Swap with suggestions).
   const [swapKey, setSwapKey] = useState<string | null>(null);
   const [weekPending, setWeekPending] = useState<string | null>(null);
-  // Time of the last key that can change the select's value (not Enter/Space/Tab/Esc): a change right after it only moves the choice.
-  const lastKeyAt = useRef(-Infinity);
+  // Running just after a key that can change the select's value (not Enter/Space/Tab/Esc): a change while it runs only moves the choice.
+  const keyTimer = useRef<number | null>(null);
   const [weekAsk, setWeekAsk] = useState<number | null>(null);
   const [copying, setCopying] = useState<boolean>(false);
   const [removing, setRemoving] = useState(false);
@@ -621,13 +621,13 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                       onKeyDown={(e) => {
                         // A key that changes the closed select's value (arrows, letters, Home, End, PageDown) only moves the choice; Enter copies.
                         if (e.key === 'Enter') { if (weekPending) { e.preventDefault(); copyWeekTo(Number(weekPending)); } }
-                        else if (e.key !== ' ' && e.key !== 'Tab' && e.key !== 'Escape') lastKeyAt.current = clockMs();
+                        else if (e.key !== ' ' && e.key !== 'Tab' && e.key !== 'Escape') { window.clearTimeout(keyTimer.current ?? undefined); keyTimer.current = window.setTimeout(() => { keyTimer.current = null; }, KEY_CHANGE_MS); }
                       }}
-                      onBlur={() => { lastKeyAt.current = -Infinity; setWeekPending(null); }}
+                      onBlur={() => { window.clearTimeout(keyTimer.current ?? undefined); keyTimer.current = null; setWeekPending(null); }}
                       onChange={(e) => {
                         const to = Number(e.target.value);
                         if (!to) return;
-                        if (clockMs() - lastKeyAt.current < KEY_CHANGE_MS) setWeekPending(e.target.value);
+                        if (keyTimer.current !== null) setWeekPending(e.target.value);
                         else copyWeekTo(to);
                       }}
                     >
@@ -738,9 +738,11 @@ function Line({ item }: { item: BuilderItem }) {
   );
 }
 
-// Event-handler clock, kept out of the component body (the purity lint rule).
+/**
+ * How long after a key a change of the Copy week select still counts as that key's own. A timer, not two clock times: a
+ * busy page delays the timer too, so the key's change always comes first and is never taken for a pick.
+ */
 const KEY_CHANGE_MS = 100;
-const clockMs = () => Date.now();
 
 function CopyWeekAsk({ from, to, onCopy, onClose }: { from: number; to: number; onCopy: () => void; onClose: () => void }) {
   // A stable object: a new one per render made the dialog move focus back to Cancel.

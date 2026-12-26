@@ -128,10 +128,19 @@ export async function addProgramWorkout(input: {
   week: number;
   day: number;
   workoutId: string;
+  /** Only to put a removed workout back (Undo): its old place on the day. Without it the workout goes last. */
+  position?: number;
 }): Promise<void> {
   const { workspaceId } = await requireCoach();
   const { id, programId, week, day, workoutId } = input;
-  if (!isUuid(id) || !isUuid(programId) || !isUuid(workoutId) || !isInt(day, 1, 7) || !isInt(week, 1, PROGRAM_WEEKS_MAX)) {
+  if (
+    !isUuid(id) ||
+    !isUuid(programId) ||
+    !isUuid(workoutId) ||
+    !isInt(day, 1, 7) ||
+    !isInt(week, 1, PROGRAM_WEEKS_MAX) ||
+    (input.position !== undefined && !isInt(input.position, 0, POSITION_MAX))
+  ) {
     throw new Error('Invalid slot');
   }
   const supabase = await createServerSupabase();
@@ -149,7 +158,33 @@ export async function addProgramWorkout(input: {
     .order('position', { ascending: false })
     .limit(1);
   if (lastError) throw new Error(`Could not read the day: ${lastError.message}`);
-  const position = Math.min((last[0]?.position ?? -1) + 1, POSITION_MAX);
+  const position = input.position ?? Math.min((last[0]?.position ?? -1) + 1, POSITION_MAX);
+
+  // Undo: if another workout already sits in its old place, the ones at or after it move down one first, so it keeps
+  // its order. Done before the insert: if a move fails nothing is added (only a harmless gap is left). A free place
+  // writes nothing, and a retry of a saved add finds its own row only (excluded), so it moves nothing again.
+  if (input.position !== undefined) {
+    const { data: later, error: laterError } = await supabase
+      .from('program_workouts')
+      .select('id, position')
+      .eq('program_id', programId)
+      .eq('week', week)
+      .eq('day', day)
+      .gte('position', position)
+      .neq('id', id)
+      .order('position', { ascending: false });
+    if (laterError) throw new Error(`Could not put the workout back in order: ${laterError.message}`);
+    if ((later ?? []).some((r) => r.position === position)) {
+      for (const row of later ?? []) {
+        const { error: bumpError } = await supabase
+          .from('program_workouts')
+          .update({ position: Math.min(row.position + 1, POSITION_MAX) })
+          .eq('id', row.id)
+          .eq('workspace_id', workspaceId);
+        if (bumpError) throw new Error(`Could not put the workout back in order: ${bumpError.message}`);
+      }
+    }
+  }
 
   // workspace_id is set from the program by a trigger (and the column isn't insertable), so it isn't sent; the
   // generated Insert type still lists it as required.
@@ -180,6 +215,7 @@ export async function addProgramWorkout(input: {
     }
     throw new Error(`Could not add the workout: ${error.message}`);
   }
+
 }
 
 export async function moveProgramWorkout(input: { id: string; week: number; day: number; position: number }): Promise<void> {
@@ -248,13 +284,27 @@ export async function setProgramDayAlternates(input: {
   if (error) throw new Error(`Could not save the alternates: ${error.message}`);
 }
 
-export async function removeProgramWorkout(id: string): Promise<void> {
+/** The slot as it was in the database when it was deleted (the page's copy can be old if another window moved it). */
+export type RemovedSlot = { week: number; day: number; position: number; workoutId: string; workoutName: string };
+
+/** Deletes the slot and returns the row that was deleted, or null if it was already gone (deleted elsewhere). */
+export async function removeProgramWorkout(id: string): Promise<RemovedSlot | null> {
   const { workspaceId } = await requireCoach();
   if (!isUuid(id)) throw new Error('Invalid slot');
   const supabase = await createServerSupabase();
   // Removing a slot that's already gone is fine: the coach wanted it gone.
-  const { error } = await supabase.from('program_workouts').delete().eq('id', id).eq('workspace_id', workspaceId);
+  const { data, error } = await supabase
+    .from('program_workouts')
+    .delete()
+    .eq('id', id)
+    .eq('workspace_id', workspaceId)
+    .select('week, day, position, workout_id');
   if (error) throw new Error(`Could not remove the workout: ${error.message}`);
+  const row = data?.[0];
+  if (!row) return null;
+  // The name of the workout the slot really held, so Undo never shows the page's (possibly old) name.
+  const { data: workout } = await supabase.from('workouts').select('name').eq('id', row.workout_id).eq('workspace_id', workspaceId).maybeSingle();
+  return { week: row.week, day: row.day, position: row.position, workoutId: row.workout_id, workoutName: workout?.name ?? '' };
 }
 
 export type DuplicateProgramOutcome = { ok: true; id: string } | ActionFailure;

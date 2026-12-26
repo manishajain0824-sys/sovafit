@@ -123,3 +123,19 @@ describe('buildPreviewHistory', () => {
     });
   });
 });
+
+describe('a set done on another exercise before a swap', () => {
+  it('is never the top set, but stays in the load; without a mark it counts as before', () => {
+    const s = session(9, 100);
+    const e = s.doc.blocks[0].exercises[0];
+    const first = { ...e.sets[0], completedAt: '2026-11-09T08:30:00.000Z' };
+    e.sets = [first, { ...first, id: '00000000-0000-4000-8000-0000000000d1', actualWeightKg: 60, completedAt: '2026-11-09T08:40:00.000Z' }];
+    const from = '00000000-0000-4000-8000-0000000000d2';
+    const before = buildPreviewHistory([s], ex, 'kg', 'UTC');
+    expect(before.lines[0].topText).toBe('Top set 100 kg');
+    e.swappedFrom = { exerciseId: from, exerciseName: 'Squat', trackingType: 'weight_reps', swappedFromExerciseId: null, substituteId: null, substituteOptions: [], sets: [], done: [{ setId: first.id, exerciseId: from, completedAt: first.completedAt }] };
+    const after = buildPreviewHistory([s], ex, 'kg', 'UTC');
+    expect(after.lines[0].topText).toBe('Top set 60 kg');
+    expect(after.bars).toEqual(before.bars);
+  });
+});

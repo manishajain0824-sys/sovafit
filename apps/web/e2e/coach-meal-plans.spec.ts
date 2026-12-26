@@ -172,3 +172,55 @@ test('phone: an error while typing in Extra does not move the box, and the tap t
   await expect(page.getByTestId('strip-1')).toHaveAttribute('aria-selected', 'true');
   await expect.poll(top).toBeGreaterThan(before);
 });
+
+// A key on the closed Copy week list only moves the choice; Enter or a pick copies. The page tells them apart by time, so
+// this runs with a slowed CPU, and with a page that stalls for 400 ms between the key and the list's own change.
+for (const stall of [0, 400]) {
+  test(`Copy week on a slow computer: a key only moves the choice, Enter and a pick copy (page stalls ${stall} ms)`, async ({ page }) => {
+    test.slow(); // the CPU is slowed on purpose
+    await signInAsCoach(page);
+    await page.goto('/nutrition/plans/new');
+    await page.getByTestId('plan-cycle').selectOption('4');
+    await page.getByTestId('cell-1-Lunch').click();
+    const add = page.getByRole('region', { name: 'Add to Monday lunch' });
+    await add.getByRole('tab', { name: 'Quick line' }).click();
+    await add.getByTestId('line-name').fill('Lentil soup');
+    await add.getByTestId('line-kcal').fill('400');
+    await add.getByTestId('line-add').click();
+    await page.getByRole('dialog').getByLabel('Close').click();
+
+    // A Mac opens the list on an arrow key, so there a letter moves the choice instead.
+    const key = (await page.evaluate(() => navigator.platform)).startsWith('Mac') ? 'w' : 'ArrowDown';
+    await page.evaluate((ms) => {
+      if (ms) window.addEventListener('keydown', () => { const end = performance.now() + ms; while (performance.now() < end); });
+    }, stall);
+    await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 6 });
+    const copy = page.getByTestId('copy-week');
+    const lunch = page.getByTestId('cell-1-Lunch');
+
+    await copy.focus();
+    await page.keyboard.press(key);
+    await expect(copy).toHaveValue('2');
+    await page.getByTestId('week-2').click();
+    await expect(page.getByLabel('Copy week 2 to')).toBeVisible();
+    await expect(lunch).not.toContainText('Lentil soup');
+
+    await page.getByTestId('week-1').click();
+    await copy.focus();
+    await page.keyboard.press(key);
+    await expect(copy).toHaveValue('2');
+    await page.keyboard.press('Enter');
+    await page.getByTestId('week-2').click();
+    await expect(lunch).toContainText('Lentil soup');
+
+    // Picked from the list a second after a key: a pick, so it copies at once.
+    await page.getByTestId('week-1').click();
+    await copy.focus();
+    await page.keyboard.press(key);
+    await expect(copy).toHaveValue('2');
+    await page.waitForTimeout(1_000); // the time between the key and the pick is what is tested
+    await copy.selectOption('3');
+    await page.getByTestId('week-3').click();
+    await expect(lunch).toContainText('Lentil soup');
+  });
+}
