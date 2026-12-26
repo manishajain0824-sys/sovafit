@@ -60,6 +60,7 @@ coach is refused ("unavailable"). `billing_usd_checkout` stays off.
 | `billing_cancel_enabled` | Cancel plan and Stop the payments. |
 | `billing_checkout_enabled` | New purchases. The database refuses it while `billing_cancel_enabled` is off. |
 | `billing_emails_enabled` | Our receipt, cancelled and yearly reminder emails. |
+| `billing_invoices_live` | Real invoice numbers. On after the accountant's yes and **before buying**: a payment that comes in while it is off gets a TST test number for good. |
 | `billing_event_cleanup_enabled` | Empties old Razorpay messages for good. Its own decision, not needed for payments (billing-retry.md). |
 
 **Once anyone has paid, never turn `billing_enabled` or `billing_cancel_enabled` off.** Coaches could then not cancel while
@@ -81,7 +82,11 @@ Every line needs a yes with its proof. One missing line: do not switch on.
 4. **Emails**: `billing_emails_enabled` only fills the queue. The function that sends it does not exist yet, so leave it off
    until that function is live and tested. The page promises an email 7 days before a yearly renewal: no checkout before then.
    Razorpay's own emails must be settled first, or coaches get everything twice.
-5. **Tax**: the accountant approved invoices and refunds.
+5. **Tax**: the accountant approved invoices and refunds. Then set our own state (it decides CGST and SGST, or IGST) and turn
+   real invoice numbers on:
+   ```sql
+   update public.app_config set supplier_state_code = '<our two-digit GST state code>', billing_invoices_live = true;
+   ```
 6. **The privacy page** says what billing keeps and for how long.
 7. **Deployed**, in this order: migrations, the functions `billing-webhook`, `billing-cancel`, `billing-check`, `billing-checkout`
    and `billing-retry`, the coach website, the admin site.
@@ -89,7 +94,10 @@ Every line needs a yes with its proof. One missing line: do not switch on.
    `RAZORPAY_WEBHOOK_SECRET`, and the retry job's function and Vault secrets (billing-retry.md). The owner sets them; never paste
    them in a chat or a PR. The webhook URL is registered in the Razorpay LIVE dashboard with the events subscription.\*,
    payment.\*, invoice.\*, refund.\* and payment.dispute.\*.
-9. **The product owner's yes for each switch**, on the day.
+9. **The first-payment check is live** (migration 20261224242000 or its later number, the function `billing-checkout` and the
+   coach website of the same release): the server refuses a checkout when what the coach pays today is not what the page
+   showed. No buying before that.
+10. **The product owner's yes for each switch**, on the day.
 
 ### Switching on
 
@@ -114,7 +122,8 @@ One switch at a time, each with its check. Stop at the first one that is not as 
 3. **Cancelling, before anyone can buy:** `update public.app_config set billing_cancel_enabled = true;`
 4. **Emails**, once line 4 above is done: `update public.app_config set billing_emails_enabled = true;`
 5. **The admin list**: the admin site's Billing page opens for an owner admin and "Needs attention" is empty.
-6. **Buying:** `update public.app_config set billing_checkout_enabled = true;` An error here means cancelling is still off.
+6. **Ready for real money:** `select * from public.billing_live_readiness();` returns no row. Each row is something to settle first.
+7. **Buying:** `update public.app_config set billing_checkout_enabled = true;` An error here means cancelling is still off.
 
 ### The first payment
 
