@@ -61,7 +61,7 @@ test('a country without paid plans: no list, the Free plan goes on', async ({ pa
 for (const vp of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'iPhone', width: 390, height: 844 }]) {
   test(`choose, agree and pay, by keyboard (${vp.name})`, async ({ page }) => {
     // As long as real renewal words: with one short line, the smallest phone shows the whole sheet at once in Linux's font.
-    addWords(`Test words: {plan}, each {period}, {price}. ${'These words stand in for the renewal terms. '.repeat(6).trim()}`);
+    addWords(`Test words: {plan}, each {period}, {price}. ${'These words stand in for the renewal lines. '.repeat(6).trim()}`);
     await page.setViewportSize({ width: vp.width, height: vp.height });
     await fakeRazorpay(page);
     await open(page);
