@@ -67,6 +67,26 @@ onFlowComplete:
 - runFlow:
     file: parts/still-on-top.yaml
     env: { SHOT: top-3-popup-and-sheet }
+# Delete account from there: the pop-up is closed, so the page isn't hidden under it.
+- scrollUntilVisible:
+    element:
+      id: agreement-delete-account
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: agreement-delete-account
+- extendedWaitUntil:
+    visible:
+      id: delete-account-back
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: create-menu
+- assertNotVisible:
+    id: add-meal-bar
+- takeScreenshot: top-3-delete-account
 # 4. A finished workout's own page.
 - runFlow:
     file: parts/open-with-switch-off.yaml

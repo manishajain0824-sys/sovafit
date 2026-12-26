@@ -1,9 +1,10 @@
-import { usePathname, useRouter } from 'expo-router';
+import { useNavigationContainerRef, usePathname, useRouter } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { questionPlace } from '../../lib/join-consent';
 import { agreementQueue, askExistingClient } from '@/lib/join-consent-api';
 import { openSheets } from '../../lib/open-sheets';
+import { popUpsToClose } from '../../lib/pop-up-pages';
 import { useSession } from '@/lib/session';
 import { useActiveLog } from '@/lib/use-active-log';
 import { AgreementCover } from './agreement-cover';
@@ -26,6 +27,7 @@ export function AgreementGate({ children }: { children: ReactNode }) {
   const { log, pending, ready } = useActiveLog();
   const pathname = usePathname();
   const router = useRouter();
+  const navigation = useNavigationContainerRef();
   const signedIn = session?.user.id ?? null;
   // Only a client with a coach is asked; a coach's own account never is.
   const client = workspace ? signedIn : null;
@@ -96,10 +98,11 @@ export function AgreementGate({ children }: { children: ReactNode }) {
     };
   }, [shown, pathname]);
 
-  // Delete account opens under pop-ups and sheets: pop-ups are closed, sheets step aside until it's left again.
+  // Delete account opens under pop-ups and sheets: pop-ups are closed, sheets step aside until it's left again. The page
+  // they were on stays (closing everything would lose its sheet too).
   function openDelete() {
     openSheets.putAside();
-    if (router.canDismiss()) router.dismissAll();
+    popUpsToClose(navigation.getRootState()).forEach((count) => router.dismiss(count));
     router.push('/delete-account'); // steps aside there; nothing is deleted by this tap
   }
   useEffect(() => {

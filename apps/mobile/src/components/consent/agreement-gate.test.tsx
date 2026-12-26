@@ -62,7 +62,7 @@ type Fake = {
 type Page = { raise: number };
 const app = vi.hoisted(() => {
   const fake: Fake = { session: null, workspace: null, activeLog: { log: null, pending: [], ready: true }, pathname: '/' };
-  return Object.assign(fake, { ask: vi.fn<(userId: string) => Promise<boolean>>(), flush: vi.fn(), router: { canDismiss: vi.fn(() => true), dismissAll: vi.fn(), push: vi.fn() } });
+  return Object.assign(fake, { ask: vi.fn<(userId: string) => Promise<boolean>>(), flush: vi.fn(), router: { dismiss: vi.fn(), push: vi.fn() }, pages: ['(tabs)'] });
 });
 
 vi.mock('react', async (original) => ({ ...(await original<object>()), ...hooks.react }));
@@ -71,7 +71,8 @@ vi.mock('react-native', () => ({
   StyleSheet: { create: (s: unknown) => s },
   View: 'View',
 }));
-vi.mock('expo-router', () => ({ usePathname: () => app.pathname, useRouter: () => app.router }));
+vi.mock('expo-router', () => ({ usePathname: () => app.pathname, useRouter: () => app.router,
+  useNavigationContainerRef: () => ({ getRootState: () => ({ type: 'stack', index: app.pages.length - 1, routes: app.pages.map((name) => ({ name })) }) }) }));
 vi.mock('@/lib/session', () => ({ useSession: () => ({ session: app.session, workspace: app.workspace }) }));
 vi.mock('@/lib/use-active-log', () => ({ useActiveLog: () => app.activeLog }));
 vi.mock('@/lib/join-consent-api', () => ({ askExistingClient: app.ask, agreementQueue: { flush: app.flush } }));
@@ -357,12 +358,14 @@ describe('AgreementGate over pop-ups and sheets', () => {
     const sheet = vi.fn();
     const close = openSheets.open(sheet);
     app.pathname = '/food/add';
+    app.pages = ['(tabs)', 'progress-detail/body', 'food/add', 'food/search'];
     render();
     const el = await settle();
     sheet.mockClear();
     (question(el)?.props.onDelete as () => void)();
     expect(sheet).toHaveBeenLastCalledWith(true);
-    expect(app.router.dismissAll.mock.invocationCallOrder[0]).toBeLessThan(app.router.push.mock.invocationCallOrder[0] ?? 0);
+    expect(app.router.dismiss).toHaveBeenCalledExactlyOnceWith(2); // the ordinary page under them stays
+    expect(app.router.dismiss.mock.invocationCallOrder[0]).toBeLessThan(app.router.push.mock.invocationCallOrder[0] ?? 0);
     expect(app.router.push).toHaveBeenCalledExactlyOnceWith('/delete-account');
     app.pathname = '/delete-account';
     render();
