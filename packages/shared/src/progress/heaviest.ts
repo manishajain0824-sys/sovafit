@@ -33,7 +33,7 @@ export function setText(set: LiftSet, units: Units, style: LoadStyle): string {
 const beats = heavierLift;
 
 /** Words that differ for an assisted exercise, whose best is the LEAST help (approved 25 Dec 2026). */
-const bestWord = (style: LoadStyle) => (style === 'assisted' ? 'least help' : 'heaviest');
+export const bestWord = (style: LoadStyle) => (style === 'assisted' ? 'least help' : 'heaviest');
 
 /** The tile's name ("Heaviest weight", assisted: "Least help") and the tag on the best session. */
 export function strengthLabels(style: LoadStyle): { tile: string; yet: string } {

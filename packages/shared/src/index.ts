@@ -1179,6 +1179,7 @@ export {
   bestE1rmOf,
   belowBest,
   bestOf,
+  bestWord,
   heaviestChange,
   heaviestChart,
   heaviestSentence,
