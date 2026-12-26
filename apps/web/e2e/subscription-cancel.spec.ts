@@ -78,6 +78,8 @@ for (const vp of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'iPhone
     await plan.getByRole('button', { name: 'Cancel plan' }).press('Enter');
     const question = page.getByRole('alertdialog', { name: 'Cancel your Pro plan?' });
     await expect(question.getByRole('button', { name: 'Keep my plan' })).toBeFocused();
+    // No empty room above the first line: only the sheet's own 16 px.
+    expect(await question.getByRole('list').evaluate((ul) => ul.getBoundingClientRect().top - ul.parentElement!.getBoundingClientRect().top)).toBeLessThanOrEqual(18);
     await question.getByRole('button', { name: 'Keep my plan' }).press('Enter');
     await expect(question).toBeHidden();
     await expect(plan.getByRole('button', { name: 'Cancel plan' })).toBeFocused();
