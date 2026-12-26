@@ -9,20 +9,19 @@ import {
   useState,
   type KeyboardEvent,
   type MouseEvent,
-  type PointerEvent,
   type ReactNode,
   type Ref,
 } from 'react';
 import { FOCUSABLE, PICKER, isTouchScreen } from '@/components/calendar/show-dialog';
 import { useHistoryLayer } from '@/lib/use-history-layer';
 import { Button } from './button';
+import { useSheetPull } from './sheet-pull';
 import { cx } from './cx';
 import styles from './adaptive-dialog.module.css';
 
 /** A bottom sheet below this (phone, phone sideways, iPad Split View); a centred dialog otherwise. Matches the CSS. */
 export const SHEET_MEDIA = '(max-width: 599.98px), (max-height: 499.98px)';
-/** How far a sheet is dragged down by its top bar before letting go closes it. */
-const SWIPE_CLOSE_PX = 80;
+const isSheetNow = () => window.matchMedia(SHEET_MEDIA).matches;
 
 export type AdaptiveDialogHandle = {
   /** Closes straight away (after a save, say), without the "Discard changes?" question. Resolves once closed. */
@@ -43,12 +42,17 @@ export type AdaptiveDialogProps = {
   children?: ReactNode;
   /** The action buttons, pinned under the scrolling body. Main action last. */
   footer?: ReactNode;
-  /** Called once the dialog has closed, whichever way (×, Esc, backdrop, swipe down, Back, close()). */
+  /** Called once the dialog has closed, whichever way (×, Esc, backdrop, pull down, Back, close()). */
   onClose: () => void;
-  /** Unsaved changes: ×, Esc, backdrop, swipe down and Back ask "Discard changes?" first. */
+  /** Unsaved changes: ×, Esc, backdrop, pull down and Back ask "Discard changes?" first. */
   dirty?: boolean;
   /** Extra words after "Discard changes?" (what would be lost). */
   discardText?: string;
+  /** Replaces the "Discard changes?" words when losing the changes needs its own question (recovery codes). */
+  discardTitle?: string;
+  /** The two answers to the discard question; "Keep editing" and "Discard" unless a screen needs its own words. */
+  discardKeepLabel?: string;
+  discardCloseLabel?: string;
   /** Saving: nothing closes it until done. */
   busy?: boolean;
   /** Centred width on iPad and desktop: medium 560, wide 800. */
@@ -91,6 +95,9 @@ export function AdaptiveDialog({
   onClose,
   dirty = false,
   discardText,
+  discardTitle,
+  discardKeepLabel = 'Keep editing',
+  discardCloseLabel = 'Discard',
   busy = false,
   size = 'medium',
   role = 'dialog',
@@ -123,6 +130,8 @@ export function AdaptiveDialog({
     state.current.onClose();
   }, []);
 
+  // True from the moment × (Esc, pull) asked until the coach touches anything else in the pop-up.
+  const quiet = useRef(false);
   const { release } = useHistoryLayer({
     id: historyId,
     onBack: () => {
@@ -130,6 +139,7 @@ export function AdaptiveDialog({
       const { dirty: isDirty, busy: isBusy } = state.current;
       if (isBusy) return false;
       if (isDirty) {
+        quiet.current = true;
         setAsking(true);
         return false;
       }
@@ -150,6 +160,7 @@ export function AdaptiveDialog({
   const requestClose = useCallback(() => {
     if (closed.current || state.current.busy) return;
     if (state.current.dirty) {
+      quiet.current = true;
       setAsking(true);
       return;
     }
@@ -175,6 +186,11 @@ export function AdaptiveDialog({
 
   // Changes saved or undone meanwhile, or saving: nothing to ask about.
   const showDiscard = asking && dirty && !busy;
+  // × was pressed while there was unsaved work, and then the work got saved (a field saves when it loses focus, which
+  // the × press itself does): nothing is left to ask about, so close instead of leaving the window open.
+  useEffect(() => {
+    if (asking && !dirty && !busy && quiet.current) void close();
+  }, [asking, dirty, busy, close]);
   // The question takes focus, so a keyboard or screen reader user meets it.
   useEffect(() => {
     if (showDiscard || confirmBox) discardRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
@@ -211,27 +227,12 @@ export function AdaptiveDialog({
     return e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
   };
 
-  // Swipe down on the sheet's top bar.
-  const drag = useRef<{ startY: number; dy: number } | null>(null);
-  const onDragStart = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'mouse' || !window.matchMedia(SHEET_MEDIA).matches) return;
-    if ((e.target as HTMLElement).closest('button')) return;
-    drag.current = { startY: e.clientY, dy: 0 };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-  const onDragMove = (e: PointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    const dialog = dialogRef.current;
-    if (!d || !dialog) return;
-    d.dy = Math.max(0, e.clientY - d.startY);
-    dialog.style.transform = d.dy > 0 ? `translateY(${d.dy}px)` : '';
-  };
-  const onDragEnd = () => {
-    const d = drag.current;
-    drag.current = null;
-    if (dialogRef.current) dialogRef.current.style.transform = '';
-    if (d && d.dy > SWIPE_CLOSE_PX) requestClose();
-  };
+  // Phone sheet, by touch: pull down anywhere on it, or flick, to close (the same ask as ×: Discard changes?, busy stays).
+  useSheetPull(dialogRef, {
+    isSheet: isSheetNow,
+    canPull: useCallback(() => !state.current.busy && !closed.current, []),
+    onPull: requestClose,
+  });
 
   return (
     <dialog
@@ -242,7 +243,11 @@ export function AdaptiveDialog({
       aria-describedby={describedBy}
       // SearchBox inside clears its text on the first Escape here (and closes on the next).
       data-adaptive-dialog=""
+      onInput={() => {
+        quiet.current = false;
+      }}
       onKeyDown={(e: KeyboardEvent<HTMLDialogElement>) => {
+        quiet.current = false;
         // A control inside already handled it (SearchBox clears its text or asks the dialog to close via cancel).
         if (e.key !== 'Escape' || e.defaultPrevented) return;
         // Ours to decide (busy, unsaved changes), not the browser's.
@@ -268,6 +273,7 @@ export function AdaptiveDialog({
         void release().then(() => state.current.onClose());
       }}
       onPointerDown={(e) => {
+        if (!(e.target instanceof Node && discardRef.current?.contains(e.target))) quiet.current = false;
         pressedOutside.current = e.target === e.currentTarget && outside(e);
       }}
       onClick={(e: MouseEvent<HTMLDialogElement>) => {
@@ -275,7 +281,7 @@ export function AdaptiveDialog({
         pressedOutside.current = false;
       }}
     >
-      <div className={styles.header} onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
+      <div className={styles.header} data-sheet-grab="">
         <span className={styles.grabber} aria-hidden="true" />
         <div className={styles.heading}>
           {subtitle && subtitleFirst ? <p className={styles.subtitle}>{subtitle}</p> : null}
@@ -292,7 +298,7 @@ export function AdaptiveDialog({
         {children}
       </div>
       {confirmBox ? (
-        <div className={styles.discardScrim} onClick={(e) => { if (e.target === e.currentTarget) requestClose(); }}>
+        <div className={styles.discardScrim} data-no-sheet-pull="" onClick={(e) => { if (e.target === e.currentTarget) requestClose(); }}>
           <div ref={discardRef} className={cx(styles.discard, styles.discardCard)} role="group" aria-labelledby={discardId}>
             <p id={discardId} className={styles.discardText} data-ph-safe="">
               <strong>{confirmBox.title}</strong>
@@ -309,15 +315,15 @@ export function AdaptiveDialog({
         <div className={discardBox ? styles.discardScrim : styles.discardPlain}>
         <div ref={discardRef} className={cx(styles.discard, discardBox && styles.discardCard)} role="group" aria-labelledby={discardId}>
           <p id={discardId} className={styles.discardText} data-ph-safe="">
-            <strong>Discard changes?</strong>
+            <strong>{discardTitle ?? 'Discard changes?'}</strong>
             {discardText ? ` ${discardText}` : null}
           </p>
           <div className={styles.discardActions}>
             <Button variant="secondary" size="compact" onClick={() => setAsking(false)} phSafe>
-              Keep editing
+              {discardKeepLabel}
             </Button>
             <Button variant="danger" size="compact" onClick={() => void close()} phSafe>
-              Discard
+              {discardCloseLabel}
             </Button>
           </div>
         </div>

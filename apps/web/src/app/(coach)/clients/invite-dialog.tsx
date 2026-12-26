@@ -191,7 +191,7 @@ function InviteDialog({
       title={sent ? `Invite sent to ${sent.firstName}` : 'Invite a client'}
       titleSafe={!sent}
       onClose={onClose}
-      dirty={!sent && tab === 'one' && dirty}
+      dirty={!sent && dirty}
       busy={pending}
       fullScreenOnPhone={!sent}
       footer={
