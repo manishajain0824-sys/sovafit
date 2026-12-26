@@ -172,7 +172,8 @@ appId: app.sovafit.client
 - scrollUntilVisible:
     element:
       id: health-tick-error
-    direction: DOWN
+    direction: UP
+    visibilityPercentage: 60
     timeout: 30000
     centerElement: true
 - assertVisible:
