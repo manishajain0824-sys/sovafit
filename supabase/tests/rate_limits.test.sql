@@ -42,7 +42,7 @@ select throws_ok(format($$select public.take_invite_quota(%L, 'a@x.com')$$, :'ws
   'the 4th to the same address is refused');
 select lives_ok(format($$select public.take_invite_quota(%L, 'a@x.com')$$, :'ws2'),
   'another workspace inviting that address has its own allowance');
-select is((select hits from private.rate_counters where key = 'invite_ws:' || :'ws' and window_start = :'today'), 3,
+select is((select hits from private.rate_counters where key = private.rate_counter_key('invite_ws:' || :'ws', interval '1 day') and window_start = :'today'), 3,
   'the refused one did not use the workspace''s quota');
 select is((select count(*)::int from private.rate_counters where key like '%@%'), 0,
   'counters never store an email address (only its hash)');
@@ -52,7 +52,7 @@ select lives_ok(format($$select public.take_invite_quota(%L, 'p' || g || '@x.com
 select throws_ok(format($$select public.take_invite_quota(%L, 'over@x.com')$$, :'ws'), 'PT429', 'invite_limit_workspace',
   'the 201st invite email of the day is refused');
 select is((select count(*)::int from private.rate_counters
-  where key = 'invite_addr:' || :'ws' || ':' || encode(sha256(convert_to('over@x.com', 'UTF8')), 'hex')), 0,
+  where key like 'invite_addr:' || :'ws' || ':' || encode(sha256(convert_to('over@x.com', 'UTF8')), 'hex') || '%'), 0,
   'the refused invite did not use that address''s allowance either');
 select throws_ok(format($$select public.take_invite_quota(%L, '  ')$$, :'ws2'), '22023', null, 'an empty email is refused');
 -- give_back_invite_quota: a counted email that never went out is handed back (never below zero).
@@ -60,19 +60,19 @@ select ok(not has_function_privilege('authenticated', 'public.give_back_invite_q
   and has_function_privilege('service_role', 'public.give_back_invite_quota(uuid, text)', 'execute'),
   'only the service role can give quota back');
 select lives_ok(format($$select public.give_back_invite_quota(%L, 'a@x.com')$$, :'ws'), 'giving back one send');
-select is((select hits from private.rate_counters where key = 'invite_ws:' || :'ws' and window_start = :'today'), 199,
+select is((select hits from private.rate_counters where key = private.rate_counter_key('invite_ws:' || :'ws', interval '1 day') and window_start = :'today'), 199,
   'the workspace has one invite email back');
 select lives_ok(format($$select public.take_invite_quota(%L, 'A@x.com')$$, :'ws'),
   'and the address can be invited again (its count went from 3 to 2)');
 select public.give_back_invite_quota(:'ws', 'never@x.com');
-select is((select hits from private.rate_counters where key = 'invite_ws:' || :'ws' and window_start = :'today'), 200,
+select is((select hits from private.rate_counters where key = private.rate_counter_key('invite_ws:' || :'ws', interval '1 day') and window_start = :'today'), 200,
   'giving back for an address that was never counted changes nothing');
 -- Yesterday's window does not count, and windows older than 2 days are cleaned up.
-insert into private.rate_counters (key, window_secs, window_start, hits) values
-  ('invite_ws:' || :'ws2', 86400, :'today'::timestamptz - interval '1 day', 200),
-  ('invite_ws:' || :'ws2', 86400, :'today'::timestamptz - interval '3 days', 200);
+insert into private.rate_counters (key, window_start, hits) values
+  (private.rate_counter_key('invite_ws:' || :'ws2', interval '1 day'), :'today'::timestamptz - interval '1 day', 200),
+  (private.rate_counter_key('invite_ws:' || :'ws2', interval '1 day'), :'today'::timestamptz - interval '3 days', 200);
 select lives_ok(format($$select public.take_invite_quota(%L, 'b@x.com')$$, :'ws2'), 'yesterday''s full quota does not block today');
-select is((select array_agg(window_start order by window_start) from private.rate_counters where key = 'invite_ws:' || :'ws2'),
+select is((select array_agg(window_start order by window_start) from private.rate_counters where key = private.rate_counter_key('invite_ws:' || :'ws2', interval '1 day')),
   array[:'today'::timestamptz - interval '1 day', :'today'::timestamptz], 'the 3-day-old window was removed');
 
 -- ---------- L8: messages (30 a minute, 1000 a day) ----------
@@ -89,12 +89,12 @@ select public.get_or_create_conversation(:'kim') as kconv \gset
 select lives_ok(format($$insert into public.messages (conversation_id, body) values (%L, 'hi')$$, :'kconv'),
   'another client is not affected');
 reset role;
-update private.rate_counters set hits = 1000 where key = 'messages:' || :'kim' and window_secs = 86400 and window_start = :'today';
+update private.rate_counters set hits = 1000 where key = private.rate_counter_key('messages:' || :'kim', interval '1 day') and window_start = :'today';
 select tests.act_as(:'kim');
 select throws_ok(format($$insert into public.messages (conversation_id, body) values (%L, 'again')$$, :'kconv'),
   'PT429', 'rate_limited', 'over the daily limit is refused too');
 reset role;
-select is((select hits from private.rate_counters where key = 'messages:' || :'kim' and window_secs = 60
+select is((select hits from private.rate_counters where key = private.rate_counter_key('messages:' || :'kim', interval '1 minute')
   and window_start = to_timestamp(floor(extract(epoch from now()) / 60) * 60)), 1,
   'a refused message gives back the minute hit it took');
 select tests.act_as(:'coach');
