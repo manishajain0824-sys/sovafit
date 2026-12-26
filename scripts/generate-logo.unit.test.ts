@@ -52,6 +52,15 @@ describe('generate-logo', () => {
     );
   });
 
+  it('the Dark icon is the shiny owl and opaque (the tinted one stays the flat white owl)', () => {
+    const dark = OUTPUTS.find((o) => o.path.endsWith('/icon-dark.png'));
+    expect(dark).toMatchObject({ size: 1024, opaque: true });
+    expect(dark?.svg()).toBe(shinyIconSvg());
+    const tinted = OUTPUTS.find((o) => o.path.endsWith('/icon-tinted.png'));
+    expect(tinted?.svg()).not.toBe(shinyIconSvg());
+    expect(tinted?.opaque).toBeUndefined();
+  });
+
   it('the email logo is the light lockup on white, a PNG at twice its display size, on the website', async () => {
     const out = OUTPUTS.find((o) => o.path === `apps/web/public${EMAIL_LOGO_PATH}`);
     expect(out).toMatchObject({ size: 2 * EMAIL_LOGO_WIDTH, height: 2 * EMAIL_LOGO_HEIGHT, background: '#FFFFFF' });
