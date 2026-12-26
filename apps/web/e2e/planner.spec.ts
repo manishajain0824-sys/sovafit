@@ -107,7 +107,7 @@ test('picked workouts side by side: repeats marked, sets × reps edited in place
   await expect(page).toHaveURL(new RegExp(`w=${aId}$`));
 });
 
-test('toolbar: Options menu holds the toggles, Analytics jumps to Program Overview, Save Changes saves every changed workout', async ({ page }) => {
+test('toolbar: Options menu holds the toggles, Jump to analytics goes to Program Overview, Save Changes saves every changed workout', async ({ page }) => {
   const ws = await demoWorkspace(admin);
   const a = `Plan Bar A ${unique()}`;
   const b = `Plan Bar B ${unique()}`;
@@ -143,7 +143,7 @@ test('toolbar: Options menu holds the toggles, Analytics jumps to Program Overvi
   await expect(saveAll).toHaveAttribute('aria-disabled', 'true');
 
   // Analytics brings Program Overview into view.
-  await page.getByRole('button', { name: 'Analytics' }).click();
+  await page.getByRole('button', { name: 'Jump to analytics' }).click();
   await expect(page.getByRole('heading', { name: 'Program Overview' })).toBeFocused();
 
   // Two changed workouts, one Save Changes: both land in the Library.
