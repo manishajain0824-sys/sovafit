@@ -21,7 +21,7 @@ import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { clockTyping, formatClock, parseClock, type ActualPatch, type StepField } from '@caltracker/shared';
 import { TimeWheelSheet } from '@/components/log-v2/time-wheel-sheet';
 import { ChevronIcon, TrashIcon } from '@/components/ui/icons';
-import { cellPlaceholder, invalidAnnouncement, readTyped, type CellModel, type DropButton, type RowModel } from '@/lib/log-flow-model';
+import { boxPlaceholder, cellPlaceholder, invalidAnnouncement, readTyped, type CellModel, type DropButton, type RowModel } from '@/lib/log-flow-model';
 import { setSwipeOpens } from '@/lib/row-swipe';
 import { revealDelta } from '@/lib/keyboard-reveal';
 import { fieldNeighbour, keyboardBarShown } from '@/lib/keyboard-bar';
@@ -547,7 +547,7 @@ export function Cell({
       maxFontSizeMultiplier={MAX_FONT_SCALE}
       accessibilityLabel={label}
       accessibilityHint={invalid ?? (readOnly ? READ_ONLY_HINT : (WORD_HINTS[cell.placeholder.replace(/kg|lb/, 'unit')] ?? undefined))}
-      placeholder={cellPlaceholder(cell, row.done) || (row.done ? '' : '–')}
+      placeholder={boxPlaceholder(cell, row.done)}
       placeholderTextColor={faded ? palette.borderStrong : plannedText}
       onFocus={() => {
         if (cell.field === 'duration') {

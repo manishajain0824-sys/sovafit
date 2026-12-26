@@ -191,6 +191,8 @@ export {
 export type { CalendarRange, CalendarView } from './dates/calendar-range';
 export { SWIPE_MIN_PX, calendarSwipeStep, phoneCalendarDay } from './dates/calendar-phone';
 export { lastAndNextWorkout, type DatedWorkout } from './dates/last-next-workout';
+export { calendarDayState, weekWorkoutCounts } from './dates/week-summary';
+export type { CalendarDayState, WeekWorkoutCounts, WorkoutState } from './dates/week-summary';
 export { busyLabel, planStatus, plannedLabel, quickDays, type PlanStatus } from './dates/quick-days';
 export type { QuickDay, QuickDayOptions } from './dates/quick-days';
 export {
@@ -431,6 +433,7 @@ export {
   parseWorkoutLogDocLenient,
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
+export { doneBeforeSwapSetIds, weightReadsEach } from './logs/swap-weight';
 export { emptyLog, planWeightPerSide, startLogFromWorkout } from './logs/start';
 export { loggedWorkoutDoc } from './logs/to-library';
 export type { LoggedWorkoutDocResult } from './logs/to-library';
@@ -995,7 +998,10 @@ export {
   LABEL_NAMES,
   LABEL_UNITS,
   labelNaturalSugar,
+  fitLabel,
   labelProblems,
+  scaleLabel,
+  scaleMacros,
   parseLabelInput,
   typedLabel,
   shortDayLabel,
@@ -1004,7 +1010,7 @@ export {
   weekDays,
 } from './food/food';
 export type { LabelFields, LabelKey, DailyTotals, KcalCard, MacroKey, MacroProgress, MacroTargets, MealMacros, MealPhotoExt, StripDay } from './food/food';
-export { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, compactStripTitle, showTodayJump, slotGroupHead, stripTitle, weeksBackOf } from './food/food-tab';
+export { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, compactStripTitle, slotGroupHead, stripTitle, weeksBackOf } from './food/food-tab';
 export type { PlanRowKind } from './food/food-tab';
 export { MEAL_TYPES, USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeOf, mealTypeTag, storedMealType } from './food/meal-type';
 export type { MealType } from './food/meal-type';
@@ -1064,13 +1070,17 @@ export {
   frequentMeals,
   mealSearchItems,
   mealSearchMeta,
-  recentAndFrequentMeals,
+  mostLoggedFirst, recentAndFrequentMeals,
   searchMeals,
 } from './food/meal-search';
 export type { CoachMeal, CoachMealChip, CoachMealPhoto, HistoryMeal, MealSearchItem } from './food/meal-search';
-export { MEAL_ITEMS_MAX, amountLabel, contentsLine, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, usualAmount } from './food/recent-foods';
-export { hiddenFrom, hiddenIn, hiddenKey, laterOf } from './food/hidden-items';
+export { MEAL_ITEMS_MAX, amountLabel, contentsLine, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, servingCount, usualAmount } from './food/recent-foods';
+export { MEALS_ASKED_MAX, mealAmounts, mealSizes, readLoggedAmounts, servingsOf } from './food/meal-once';
+export type { LoggedAmount, MealAmount, MealSize, ServingCount } from './food/meal-once';
+export { hiddenFrom, hiddenIn, hiddenKey, laterOf, mealSignature } from './food/hidden-items';
 export type { HiddenItem, HiddenKind } from './food/hidden-items';
+export { versionToLog } from './food/newest-version';
+export type { StoredVersion } from './food/newest-version';
 export type { CoreMacros, FoodAmount, LoggedItem, LoggedMealCard, RecentFood } from './food/recent-foods';
 export {
   COACH_MEAL_LIMITS,
@@ -1675,6 +1685,7 @@ export {
   pickWorkspaceBarcodeFood,
 } from './nutrition/barcode-foods';
 export type { BarcodeFoodRow } from './nutrition/barcode-foods';
+export { certainZeros, partsOfZero } from './nutrition/certain-zeros';
 export { numbersFor, numbersHeading, pieceCheckLine, switchFoodMode } from './nutrition/piece-food';
 export { pieceWord } from './nutrition/piece-word';
 export type { FoodMode, PieceChoice } from './nutrition/piece-word';
@@ -1695,6 +1706,7 @@ export {
   foodRegionsLabel,
   orderRefFoods,
   parseRefRows,
+  withLabelNumbers,
   refAttribution,
   regionServingHint,
   suggestFoodRegion,
@@ -1944,3 +1956,4 @@ export { formatIntakeProjection, intakeProjection } from './nutrition/intake-pro
 export type { IntakeProjection, IntakeProjectionText, ProjectionDirection, ProjectionUnit } from './nutrition/intake-projection';
 export { parseLabel, readLabel } from './nutrition/label';
 export type { LabelNutrient, LabelOptions, LabelPass, LabelPoint, LabelQuad, LabelReading, LabelResult, LabelTextLine, LabelWord } from './nutrition/label';
+export { completeLabel, hasNutrients, nutrientText, nutrientsOf, partialNote, sumNutrients, type NutrientSum } from './food/more-nutrients';

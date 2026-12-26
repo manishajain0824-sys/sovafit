@@ -14,6 +14,7 @@ const SHEETS = [
   'components/food/when-picker.tsx',
   'components/log-v2/history-sheet.tsx',
   'components/log/log-sheets.tsx',
+  'components/log/swap-sheet.tsx',
 ];
 
 describe('the BottomSheet shell', () => {

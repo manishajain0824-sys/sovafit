@@ -59,10 +59,8 @@ export function TrainingTab({ client, coach, data, query }: { client: Client; co
         upcomingWorkouts={data.upcomingWorkouts}
         {...(data.hints ? { hints: data.hints } : {})}
         nearby={data.nearby}
-        calendarOpen={query.calendarOpen}
         nearbyClientLogs={data.nearbyClientLogs}
         mealPlanSpans={data.mealPlanSpans}
-        viewInAddress={query.viewInAddress}
         openOnLoad={query.openOnLoad}
         units={coach.unitPrefs}
         workspaceId={coach.workspaceId}

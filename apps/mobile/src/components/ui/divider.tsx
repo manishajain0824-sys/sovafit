@@ -10,10 +10,13 @@ import { palette } from '@/theme/theme';
 export function Divider({
   edge = 'bottom',
   inset = 0,
+  insetEnd = 0,
   thickness = 1,
 }: {
   edge?: 'top' | 'bottom' | 'left' | 'right';
   inset?: number;
+  /** Room at the right end of a horizontal line (Today's done card: the same as `inset`). */
+  insetEnd?: number;
   /** The line's width; StyleSheet.hairlineWidth for the thin lines inside a compact card (workout preview). */
   thickness?: number;
 }) {
@@ -23,7 +26,7 @@ export function Divider({
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no"
-      style={[styles.line, horizontal ? { left: inset, right: 0, height: thickness, [edge]: 0 } : { top: inset, bottom: 0, width: thickness, [edge]: 0 }]}
+      style={[styles.line, horizontal ? { left: inset, right: insetEnd, height: thickness, [edge]: 0 } : { top: inset, bottom: 0, width: thickness, [edge]: 0 }]}
     />
   );
 }

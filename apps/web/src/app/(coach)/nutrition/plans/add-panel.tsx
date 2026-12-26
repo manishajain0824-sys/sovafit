@@ -174,7 +174,7 @@ export function AddPanel({
   );
 
   return (
-    <AdaptiveDialog historyId="meal-plan-add" side fullScreenOnPhone titleSafe title={title} onClose={onClose} className={cx(styles.addDrawer)}>
+    <AdaptiveDialog historyId="meal-plan-add" dirty={[...Object.values(line), ...Object.values(budget)].some((v) => v.trim() !== '')} side fullScreenOnPhone titleSafe title={title} onClose={onClose} className={cx(styles.addDrawer)}>
     <section className={cx(styles.panelWrap, styles.panel)} aria-label={title} data-testid="add-panel">
       {current.length > 0 ? (
         <ul className={styles.currentMeal} aria-label="Meal now in this cell">

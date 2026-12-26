@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { KeyboardAvoid } from '@/components/ui/keyboard-avoid';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,6 +11,7 @@ import { CommentCard } from '@/components/messages/comment-card';
 import { Composer } from '@/components/messages/composer';
 import { useSignedUrls } from '@/components/messages/use-signed-urls';
 import { Button } from '@/components/ui';
+import { ChatThreadShapes } from '@/components/ui/loading-shapes';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { SERVER_BUSY } from '@/lib/backoff';
 import { COACH_PROFILE_HREF, coachProfileHint } from '@/lib/coach-nav';
@@ -109,7 +110,7 @@ export default function CoachChat() {
       <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
       <View style={styles.column}>
         {header}
-        <View style={styles.center}><ActivityIndicator color={palette.ink} accessibilityLabel="Loading messages" /></View>
+        <ChatThreadShapes />
       </View>
     </SafeAreaView>
     );

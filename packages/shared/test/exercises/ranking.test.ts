@@ -86,7 +86,7 @@ describe('an empty search (real library)', () => {
 });
 
 describe('performance (real library)', () => {
-  it('886 rows plus their other names, 50 queries in within the speed budget', () => {
+  it('897 rows plus their other names, 50 queries in within the speed budget', () => {
     const idx = buildExerciseIndex(LIBRARY);
     const otherNames = Object.values(EXERCISE_OTHER_NAMES).reduce((n, o) => n + o.length, 0);
     expect(idx.entries.length).toBe(LIBRARY.length + otherNames);

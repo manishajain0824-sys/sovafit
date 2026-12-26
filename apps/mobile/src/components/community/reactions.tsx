@@ -113,7 +113,7 @@ export function useReactions(opts: { target: ReactionTarget; rows: ReactionRow[]
     rows: shown,
     inline,
     /** The post's Slack-style row: a chip per emoji, "+", and (given a count) the Comment chip. */
-    row: (comments?: { count: number; onOpen?: () => void }) => (
+    row: (comments?: { count: number; onOpen?: () => void; toWriteBox?: boolean }) => (
       <ReactionChipRow
         chips={reactionChips(shown, me)}
         onToggle={toggle}
@@ -137,6 +137,7 @@ export function useReactions(opts: { target: ReactionTarget; rows: ReactionRow[]
         }
         commentCount={comments?.count}
         onOpenComments={comments?.onOpen}
+        toWriteBox={comments?.toWriteBox}
       />
     ),
   };

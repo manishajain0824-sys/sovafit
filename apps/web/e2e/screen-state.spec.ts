@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { addDays } from '@caltracker/shared';
-import { serviceClient, signInAsCoach } from './helpers';
+import { dayTile, openDay, serviceClient, signInAsCoach } from './helpers';
 import { slowDatabase } from './slow-db';
 
 // Screen choices live in the address (written in place, not as new history steps), so Back, a reload or a shared
@@ -171,14 +171,14 @@ test.describe('iPhone only', () => {
     // A day of this month that isn't today.
     const day = today.endsWith('-10') ? `${month}-11` : `${month}-10`;
     await page.goto(`/clients/${client.id}/training?view=month&from=${month}-01`);
-    await page.locator(`[data-date="${day}"]`).getByRole('button').first().click();
+    await openDay(page, day);
     await expect(page).toHaveURL(new RegExp(`[?&]day=${day}`));
-    await expect(page.locator(`[data-date="${day}"]`).getByRole('button').first()).toHaveAttribute('aria-pressed', 'true');
+    await expect(dayTile(page, day)).toHaveAttribute('aria-pressed', 'true');
     await page.goto(`/clients/${client.id}/body`);
     await page.goBack();
-    await expect(page.locator(`[data-date="${day}"]`).getByRole('button').first()).toHaveAttribute('aria-pressed', 'true');
+    await expect(dayTile(page, day)).toHaveAttribute('aria-pressed', 'true');
     await page.reload();
-    await expect(page.locator(`[data-date="${day}"]`).getByRole('button').first()).toHaveAttribute('aria-pressed', 'true');
+    await expect(dayTile(page, day)).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('a program keeps its week tab across Back and reload', async ({ page }) => {
@@ -212,11 +212,12 @@ test('the log page’s calendar link goes back to the week it came from', async 
   created.workouts.push(w.data.id);
   const calendar = `/clients/${client.id}/training?view=week&from=${day}`;
   await page.goto(calendar);
-  await page.locator(`[data-date="${day}"]`).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+  await (await openDay(page, day)).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
   await page.getByRole('menuitem', { name: 'Log session' }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${client.id}/log/${w.data.id}$`));
   await page.getByRole('link', { name: `Back to ${client.name}`, exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/clients/${client.id}/training\\?view=week&from=${day}$`));
+  await expect(page).toHaveURL(new RegExp(`/clients/${client.id}/training\\?view=week&from=${day}(&day=${day})?$`));
+  await expect(dayTile(page, day)).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('without the Navigation API (iOS before 26), ‹ Clients and ← calendar still open the list and week as last seen', async ({ page }) => {

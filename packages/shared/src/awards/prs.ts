@@ -1,6 +1,7 @@
 import { countsWeightTimesReps } from '../workouts/targets';
 import { liveExercises } from '../logs/flow';
 import type { WorkoutLogDoc } from '../logs/schema';
+import { doneBeforeSwapSetIds } from '../logs/swap-weight';
 import { E1RM_MAX_REPS, loadStyleOf } from './load-style';
 import type { LoadStyle } from './load-style';
 
@@ -58,15 +59,17 @@ export type Lift = { weightKg: number; reps: number; at: string };
 
 /**
  * Counted lifts per exercise: weight-and-reps sets that are finished, not warm-ups, with a weight and reps.
- * Only the exercises being done count: a pick-one group's unpicked options are left out.
+ * Only the exercises being done count: a pick-one group's unpicked options are left out, and so are sets done on another
+ * exercise before a free swap (they count for neither one's bests).
  */
 export function liftsByExercise(log: WorkoutLogDoc): Map<string, Lift[]> {
   const out = new Map<string, Lift[]>();
   for (const b of log.blocks) {
     for (const { exercise: e } of liveExercises(b)) {
       if (!countsWeightTimesReps(e.trackingType)) continue;
+      const other = doneBeforeSwapSetIds(e);
       for (const s of e.sets) {
-        if (s.setType === 'warmup' || s.completedAt === null) continue;
+        if (s.setType === 'warmup' || s.completedAt === null || other.has(s.id)) continue;
         const weightKg = s.actualWeightKg ?? 0;
         const reps = s.actualReps ?? 0;
         if (weightKg <= 0 || reps <= 0) continue;

@@ -49,6 +49,8 @@ export type SignupState = {
 
 const WHERE = 'action:marketing/signup';
 const TRY_AGAIN = `Please try again in a minute, or email ${SUPPORT_EMAIL}.`;
+/** The account exists without its workspace: trying again can't work, so never suggest it. */
+const UNFINISHED = `We couldn’t finish creating your account. Email ${SUPPORT_EMAIL} and a person will sort it out.`;
 const CLOSED = `Sign-up is not open yet. Email ${SUPPORT_EMAIL} and we’ll set up your account.`;
 
 const text = (v: FormDataEntryValue | null): string => (typeof v === 'string' ? v : '');
@@ -189,9 +191,16 @@ export async function finishSignup(prev: SignupState, form: FormData): Promise<S
     dateOfBirth: dob.date,
   });
   if (!account.ok) {
-    if (account.reason === 'under_18') return fail(UNDER_18_MESSAGE, 'dob', 'details');
+    if (account.reason === 'under_18') {
+      if (account.accountStays) reportServerError({ code: 'signup_undo_failed', where: WHERE });
+      return fail(UNDER_18_MESSAGE, 'dob', 'details');
+    }
     if (account.reason === 'exists') return fail('This email already has an account. Sign in instead.');
     if (account.reason === 'weak_password') return fail('Choose a longer or less common password.', 'password', 'details');
+    if (account.reason === 'not_undone') {
+      reportServerError({ code: 'signup_undo_failed', where: WHERE });
+      return fail(UNFINISHED);
+    }
     reportServerError({ code: 'signup_account_failed', where: WHERE });
     return fail(`We couldn’t create your account. ${TRY_AGAIN}`);
   }
@@ -204,12 +213,14 @@ export async function finishSignup(prev: SignupState, form: FormData): Promise<S
       // Can't tell whether it committed: keep the account (deleting could orphan a real workspace). Admins follow up.
       console.error('[sign-up] completion unknown; account kept for an admin to check');
       reportServerError({ code: 'signup_complete_unknown', where: WHERE });
-      return fail(`We couldn’t finish creating your account. Email ${SUPPORT_EMAIL} and a person will sort it out.`);
+      return fail(UNFINISHED);
     }
   }
   if (!done.ok) {
-    await deleteAccount(account.userId);
+    const undone = await deleteAccount(account.userId);
+    if (!undone) reportServerError({ code: 'signup_undo_failed', where: WHERE });
     if (done.reason === 'trial_used') return fail(`This email already had a free trial. Email ${SUPPORT_EMAIL} and a person will help.`);
+    if (!undone) return fail(UNFINISHED);
     if (done.reason === 'not_verified') return fail('That code has expired. Go back and send a new code.', 'code');
     if (done.reason === 'closed') return fail(CLOSED);
     reportServerError({ code: 'signup_complete_failed', where: WHERE });

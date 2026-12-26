@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  fitLabel,
   LABEL_KEYS,
   LABEL_UNITS,
   MACRO_KEYS,
   labelProblems,
+  scaleLabel,
+  scaleMacros,
   typedLabel,
   labelNaturalSugar,
   parseLabelInput,
@@ -386,7 +389,42 @@ describe('label fields (Type calories, "More from the label")', () => {
     expect(labelNaturalSugar({ sugar: 6, addedSugar: 6 })).toBe(0);
     expect(labelNaturalSugar({ sugar: 5.5, addedSugar: 0.2 })).toBe(5.3);
   });
+  it('scales the four numbers with the servings, keeping blanks blank and refusing more than a meal can hold', () => {
+    expect(scaleMacros({ calories: 411, protein: null, carbs: 33.3, fat: 0 }, 0.5)).toEqual({ calories: 206, protein: null, carbs: 16.7, fat: 0 });
+    expect(scaleMacros({ calories: 411.4, protein: 10.25, carbs: null, fat: 1 }, 1)).toEqual({ calories: 411.4, protein: 10.25, carbs: null, fat: 1 });
+    expect(scaleMacros({ calories: 5000, protein: null, carbs: null, fat: null }, 2)).toMatchObject({ calories: 10000 });
+    expect(scaleMacros({ calories: 5001, protein: null, carbs: null, fat: null }, 2)).toBeNull();
+    expect(scaleMacros({ calories: 10, protein: 600, carbs: null, fat: null }, 2)).toBeNull();
+  });
+  it('scales the label numbers with the servings, leaving blanks out and refusing more than a meal can hold', () => {
+    expect(scaleLabel({ sugar: 18, addedSugar: 0, sodium: 481 }, 0.5)).toEqual({ sugar: 9, addedSugar: 0, sodium: 241 });
+    expect(scaleLabel({ fiber: 3.3 }, 2)).toEqual({ fiber: 6.6 });
+    expect(scaleLabel({}, 2)).toEqual({});
+    expect(scaleLabel({ sodium: 60000 }, 2)).toBeNull();
+  });
   it('reads typed boxes into numbers, skipping blank and unreadable ones', () => {
     expect(typedLabel({ sugar: '18', addedSugar: ' ', fiber: 'x', satFat: '', sodium: '480' })).toEqual({ sugar: 18, sodium: 480 });
+  });
+});
+
+describe('fitLabel', () => {
+  it('keeps everything that still fits, equal included', () => {
+    const label = { sugar: 8, addedSugar: 8, fiber: 40, satFat: 5, sodium: 900 };
+    expect(fitLabel(label, { carbs: 8, fat: 5 })).toEqual({ keep: label, off: [] });
+    expect(fitLabel(label, { carbs: null, fat: null }).off).toEqual([]);
+  });
+  it('without total sugars, added sugars is checked against carbs', () => {
+    expect(fitLabel({ sugar: 12, addedSugar: 6 }, { carbs: 8, fat: null }).keep).toEqual({ addedSugar: 6 });
+    expect(fitLabel({ sugar: 12, addedSugar: 9 }, { carbs: 8, fat: null }).off.map((o) => o.key)).toEqual(['sugar', 'addedSugar']);
+  });
+  it('what is left never has a problem', () => {
+    const v = [undefined, 0, 4, 9];
+    for (const sugar of v) for (const addedSugar of v) for (const satFat of v) for (const carbs of [null, 0, 5, 9]) for (const fat of [null, 0, 5]) {
+      const label = { ...(sugar === undefined ? {} : { sugar }), ...(addedSugar === undefined ? {} : { addedSugar }), ...(satFat === undefined ? {} : { satFat }), fiber: 3 };
+      const { keep, off } = fitLabel(label, { carbs, fat });
+      expect(labelProblems(keep, { carbs, fat })).toEqual([]);
+      expect(off.length > 0).toBe(labelProblems(label, { carbs, fat }).length > 0);
+      expect(keep.fiber).toBe(3);
+    }
   });
 });

@@ -180,6 +180,8 @@ export function LineChart({ points, title, summary, yLabel, xLabel, secondary, n
         onPointerCancel={stop}
         onPointerLeave={onPointerLeave}
         data-testid="line-chart"
+        // A finger on the chart scrubs it; it never pulls a sheet it sits in.
+        data-no-sheet-pull=""
         // A grey box in session recordings: the line is the client's own numbers.
         data-ph-block=""
       >

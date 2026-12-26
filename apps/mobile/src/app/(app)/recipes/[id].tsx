@@ -28,6 +28,7 @@ import { font, foodText } from '@/components/food/food-type';
 import { StarIcon } from '@/components/food/icons';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
+import { tapHaptic } from '@/lib/log-notifications';
 import { addFoodToDayWithRetry } from '@/lib/add-food-flow';
 import { recipeSteps } from '@/lib/coach-recipes-logic';
 import {
@@ -56,7 +57,7 @@ import { palette, pressedOpacity, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /**
- * One recipe (mockup 6, right): photo, name, who made it, "How many servings?" with a stepper (0.25 steps), a big kcal
+ * One recipe (mockup 6, right): photo, name, who made it, "How many servings?" with a stepper (half steps), a big kcal
  * card and Protein / Carbs / Fat cards for that amount, the whole weight, the ingredients (clients see them on coach
  * recipes) and "How to make it". "Log N servings" asks which meal, then logs the recipe's current version (the server
  * works out the numbers, so a later edit never changes what was logged).
@@ -156,6 +157,7 @@ export default function RecipeDetailScreen() {
         { isTransient: (e) => e instanceof FoodCallError && e.offline },
       );
       setCardOpen(false);
+      tapHaptic();
       await food?.loadDay(day);
       router.dismissAll();
       router.push({ pathname: '/food/meal', params: { id: mealId } });

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AppState } from 'react-native';
+import { startRenewal } from './coach-pictures-renew';
+import type { CoachPicture } from './coach-pictures';
 import type { ExerciseDetail } from './exercise-detail';
-import { exerciseDetailsFor, prefetchExerciseImages } from './exercise-detail-api';
+import { coachPicturesFor, exerciseDetailsFor, prefetchExerciseImages } from './exercise-detail-api';
 import { useSession } from './session';
 
 /**
@@ -9,7 +12,9 @@ import { useSession } from './session';
  * is known. Signed out, it is empty.
  */
 export function useExerciseDetails(ids: readonly string[]): Record<string, ExerciseDetail> {
-  const userId = useSession().session?.user.id ?? null;
+  const { session, workspace } = useSession();
+  const userId = session?.user.id ?? null;
+  const workspaceId = workspace?.workspaceId ?? null;
   const key = useMemo(() => [...new Set(ids)].sort().join(','), [ids]);
   const known = (): Record<string, ExerciseDetail> => {
     const out: Record<string, ExerciseDetail> = {};
@@ -39,5 +44,53 @@ export function useExerciseDetails(ids: readonly string[]): Record<string, Exerc
       alive = false;
     };
   }, [userId, key]);
-  return details;
+  const coach = useCoachPictures(userId, workspaceId, key ? key.split(',') : []);
+  // Same object when nothing changed, so a re-render does not repaint the pictures.
+  return useMemo(() => {
+    const ids = Object.keys(coach);
+    if (ids.length === 0) return details;
+    const out = { ...details };
+    for (const id of ids) if (out[id]) out[id] = { ...out[id], coachPictures: coach[id] };
+    return out;
+  }, [details, coach]);
+}
+
+const NONE: Record<string, CoachPicture[]> = {};
+
+/**
+ * The coach's pictures of these exercises in the client's workspace (null ids: all of that workspace's), signed.
+ * Starts from what is already signed in memory, loads in the background, renews the links before they expire while the
+ * screen is open (and on return to the foreground), and keeps the last answer if a load fails. Empty (library
+ * pictures) while loading, signed out, or without a workspace. `thumbsOnly`: for long lists, signs only thumbnails.
+ */
+export function useCoachPictures(
+  userId: string | null,
+  workspaceId: string | null,
+  ids: readonly string[] | null,
+  thumbsOnly = false,
+): Record<string, CoachPicture[]> {
+  const key = ids === null ? '*' : [...new Set(ids)].sort().join(',');
+  const [found, setFound] = useState<{ scope: string; pictures: Record<string, CoachPicture[]> }>({ scope: '', pictures: NONE });
+  const scope = `${userId}/${workspaceId}/${key}`;
+  useEffect(() => {
+    if (!userId || !workspaceId || !key) return;
+    const pictures = coachPicturesFor(userId, workspaceId);
+    const wanted = key === '*' ? null : key.split(',');
+    const seen = pictures.peek(wanted, thumbsOnly);
+    setFound({ scope, pictures: Object.keys(seen).length > 0 ? seen : NONE });
+    return startRenewal({
+      pictures,
+      ids: wanted,
+      thumbsOnly,
+      onResult: (next) => setFound({ scope, pictures: Object.keys(next).length > 0 ? next : NONE }),
+      isActive: () => AppState.currentState === 'active',
+      onForeground: (cb) => {
+        const sub = AppState.addEventListener('change', (state) => {
+          if (state === 'active') cb();
+        });
+        return () => sub.remove();
+      },
+    });
+  }, [scope, userId, workspaceId, key, thumbsOnly]);
+  return found.scope === scope ? found.pictures : NONE; // another user's or workspace's pictures never linger
 }

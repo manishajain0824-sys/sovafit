@@ -16,7 +16,7 @@ import { loadClient, type ClientRef } from '@/app/(coach)/clients/[clientId]/cli
 import type { CommentView } from '@/app/(coach-shell)/log-shell/comments';
 import { loadLog } from '@/lib/logs';
 import { loadTrainingNow, pickActivePane, type TrainingNow } from '@/lib/training-now';
-import { loadEachExerciseIds } from '@/lib/weight-each';
+import { exerciseAndOptionIds, loadEachExerciseIds } from '@/lib/weight-each';
 
 // One logged workout's page (app/(coach-shell)/log-shell, at /clients/<id>/logs/<id>), read in the browser with the coach's
 // own token: row-level security limits every query to the coach's workspace, and the database refuses the token until
@@ -64,7 +64,7 @@ export async function loadLogPage(
     const now = await loadTrainingNow(supabase, { workspaceId, coachId: userId });
     const active = pickActivePane(now.panes, [switchedTo, log.status === 'in_progress' ? log.id : null]);
     if (active) {
-      const paneIds = now.panes.flatMap((p) => p.log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)));
+      const paneIds = now.panes.flatMap((p) => p.log.blocks.flatMap((b) => b.exercises.flatMap(exerciseAndOptionIds)));
       return { kind: 'live', title, now, activeLogId: active, eachIds: await loadEachExerciseIds(supabase, paneIds) };
     }
   }
@@ -89,7 +89,7 @@ export async function loadLogPage(
     supabase.from('workout_log_comments').select('id, body, created_at, author_id').eq('log_id', log.id).order('created_at').order('id'),
     swappedIds.length ? supabase.from('exercises').select('id, name').in('id', swappedIds) : Promise.resolve({ data: [], error: null }),
     supabase.from('awards').select('result').eq('log_id', log.id).maybeSingle(),
-    loadEachExerciseIds(supabase, log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))),
+    loadEachExerciseIds(supabase, log.blocks.flatMap((b) => b.exercises.flatMap(exerciseAndOptionIds))),
     readPlan().catch(() => ({ data: null })),
   ]);
   // The select string is a plain constant, so supabase-js cannot infer its shape; WorkoutTreeRow describes it.

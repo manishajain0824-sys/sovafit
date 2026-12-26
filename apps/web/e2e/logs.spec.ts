@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { seedLog, serviceClient, signInAsCoach, fillSignIn } from './helpers';
+import { openDay, seedLog, serviceClient, signInAsCoach, fillSignIn } from './helpers';
 
 // Activity feed and the done / missed marks on the client calendar (phase 3a Task 10). Every test seeds its own
 // uniquely named workouts and logs, so tests can share the demo client and run side by side.
@@ -50,7 +50,6 @@ const MS_DAY = 86_400_000;
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * MS_DAY).toISOString().slice(0, 10);
 const browserToday = (page: Page) => page.evaluate(() => new Intl.DateTimeFormat('en-CA').format(new Date()));
 const calendarUrl = (id: string, date: string) => `/clients/${id}/training?month=${date.slice(0, 7)}`;
-const day = (page: Page, date: string) => page.locator(`[data-date="${date}"]`);
 
 async function plan(name: string, date: string, forClient = clientId): Promise<string> {
   const r = await admin.from('workouts').insert({ workspace_id: workspaceId, client_id: forClient, scheduled_on: date, name }).select('id').single();
@@ -215,8 +214,7 @@ test('the client filter narrows the feed', async ({ page }) => {
 });
 
 test('the calendar marks a finished workout done and links to its log, and a skipped past one missed', async ({ page }) => {
-  // Its own client: on the shared demo client, other specs' workouts on the same day would fold this card behind
-  // "+N more".
+  // Its own client: on the shared demo client, other specs' workouts would be on the same day.
   const mine = await newClient('Cal', `Marks${unique()}`);
   await signInAsCoach(page);
   const today = await browserToday(page);
@@ -232,20 +230,19 @@ test('the calendar marks a finished workout done and links to its log, and a ski
   });
 
   await page.goto(calendarUrl(mine, doneDay));
-  const doneItem = day(page, doneDay).getByRole('listitem').filter({ hasText: doneName });
-  await expect(doneItem.getByRole('link', { name: /Done/ })).toHaveAttribute('href', `/clients/${mine}/logs/${logId}`);
+  const doneItem = (await openDay(page, doneDay)).getByRole('listitem').filter({ hasText: doneName });
+  await expect(doneItem.getByRole('link', { name: /^View: / })).toHaveAttribute('href', `/clients/${mine}/logs/${logId}`);
   await expect(doneItem.getByText('Missed')).toHaveCount(0);
 
   await page.goto(calendarUrl(mine, missedDay));
-  const missedItem = day(page, missedDay).getByRole('listitem').filter({ hasText: missedName });
+  const missedItem = (await openDay(page, missedDay)).getByRole('listitem').filter({ hasText: missedName });
   await expect(missedItem.getByText('Missed')).toBeVisible();
-  await expect(missedItem.getByRole('link', { name: /Done/ })).toHaveCount(0);
+  await expect(missedItem.getByRole('link', { name: /^View: / })).toHaveCount(0);
   await page.screenshot({ path: process.env.SHOT_CALENDAR ?? 'test-results/calendar.png', fullPage: true });
 });
 
 test('a planned workout with only a discarded or in-progress log is not done; a past one is missed', async ({ page }) => {
-  // Its own client: on the shared demo client, other specs' workouts on the same day would fold this card behind
-  // "+N more".
+  // Its own client: on the shared demo client, other specs' workouts would be on the same day.
   const mine = await newClient('Cal', `Marks${unique()}`);
   await signInAsCoach(page);
   const today = await browserToday(page);
@@ -260,15 +257,14 @@ test('a planned workout with only a discarded or in-progress log is not done; a 
 
   for (const [date, name] of [[d1, dropped], [d2, open]] as const) {
     await page.goto(calendarUrl(mine, date));
-    const item = day(page, date).getByRole('listitem').filter({ hasText: name });
-    await expect(item.getByRole('link', { name: /Done/ })).toHaveCount(0);
+    const item = (await openDay(page, date)).getByRole('listitem').filter({ hasText: name });
+    await expect(item.getByRole('link', { name: /^View: / })).toHaveCount(0);
     await expect(item.getByText('Missed')).toBeVisible();
   }
 });
 
 test('a planned workout with a discarded log and then a completed one links to the completed log', async ({ page }) => {
-  // Its own client: on the shared demo client, other specs' workouts on the same day would fold this card behind
-  // "+N more".
+  // Its own client: on the shared demo client, other specs' workouts would be on the same day.
   const mine = await newClient('Cal', `Marks${unique()}`);
   await signInAsCoach(page);
   const today = await browserToday(page);
@@ -280,8 +276,8 @@ test('a planned workout with a discarded log and then a completed one links to t
   await log({ workspaceId, clientId: mine, name, plannedWorkoutId: planned, status: 'discarded', sets: 0, startedAt: `${d}T18:00:00Z` });
 
   await page.goto(calendarUrl(mine, d));
-  const item = day(page, d).getByRole('listitem').filter({ hasText: name });
-  await expect(item.getByRole('link', { name: /Done/ })).toHaveAttribute('href', `/clients/${mine}/logs/${finished}`);
+  const item = (await openDay(page, d)).getByRole('listitem').filter({ hasText: name });
+  await expect(item.getByRole('link', { name: /^View: / })).toHaveAttribute('href', `/clients/${mine}/logs/${finished}`);
   await expect(item.getByText('Missed')).toHaveCount(0);
 });
 
@@ -290,12 +286,12 @@ test('a long workout name stays readable next to its done mark', async ({ page }
   const today = await browserToday(page);
   const d = addDays(today, -1);
   const name = `Upper Body A — Push ${unique()}`;
-  // Its own client: on the shared one, other specs' workouts on the same day would fold this card behind "+N more".
+  // Its own client: on the shared one, other specs' workouts would be on the same day.
   const mine = await newClient('Uma', `Long${unique()}`);
   const planned = await plan(name, d, mine);
   await log({ workspaceId, clientId: mine, name, plannedWorkoutId: planned, startedAt: `${d}T08:00:00Z`, finishedAt: `${d}T08:40:00Z` });
   await page.goto(calendarUrl(mine, d));
-  await expect(day(page, d).getByRole('listitem').filter({ hasText: name }).getByRole('link', { name: /Done/ })).toBeVisible();
+  await expect((await openDay(page, d)).getByRole('listitem').filter({ hasText: name }).getByRole('link', { name: /^View: / })).toBeVisible();
   await page.screenshot({ path: process.env.SHOT_CALENDAR_FIX ?? 'test-results/calendar-fix1.png', fullPage: true });
 });
 
@@ -323,12 +319,12 @@ test.describe('in Los Angeles', () => {
     const logId = await log({ workspaceId, clientId: mine, name, plannedWorkoutId: planned, startedAt: new Date(Date.parse(finishedAt) - 3_000_000).toISOString(), finishedAt });
 
     await page.goto(calendarUrl(mine, plannedDay));
-    const onPlanned = day(page, plannedDay).getByRole('listitem').filter({ hasText: name });
-    await expect(onPlanned.getByRole('link', { name: /Done/ })).toHaveAttribute('href', `/clients/${mine}/logs/${logId}`);
+    const onPlanned = (await openDay(page, plannedDay)).getByRole('listitem').filter({ hasText: name });
+    await expect(onPlanned.getByRole('link', { name: /^View: / })).toHaveAttribute('href', `/clients/${mine}/logs/${logId}`);
     // The next day's own workout is not marked done just because the log finished on that UTC date.
     await page.goto(calendarUrl(mine, nextDay));
-    const onNext = day(page, nextDay).getByRole('listitem').filter({ hasText: nextName });
-    await expect(onNext.getByRole('link', { name: /Done/ })).toHaveCount(0);
+    const onNext = (await openDay(page, nextDay)).getByRole('listitem').filter({ hasText: nextName });
+    await expect(onNext.getByRole('link', { name: /^View: / })).toHaveCount(0);
 
     // The feed shows the finish time in the browser's zone: the planned day at 11:30 pm.
     await page.goto(`/activity?client=${mine}`);
@@ -357,13 +353,14 @@ test.describe('in Los Angeles', () => {
     await log({ workspaceId, clientId: mine, name: discarded, status: 'discarded', startedAt: ago(300), finishedAt: ago(280) });
 
     await page.goto(calendarUrl(mine, runDay));
-    const added = day(page, runDay).getByRole('link', { name: `${name}, added by client: view the log` });
+    const shown = await openDay(page, runDay);
+    const added = shown.getByRole('link', { name: `View: ${name}`, exact: true });
     await expect(added).toBeVisible();
-    await expect(added).toContainText('Added by client');
-    await expect(day(page, addDays(runDay, 1)).getByText(name)).toHaveCount(0);
+    await expect(shown.getByText('Added by client', { exact: true })).toBeVisible();
+    await expect(page.locator(`[data-date="${addDays(runDay, 1)}"]`).getByText(name)).toHaveCount(0);
     // It isn't a planned workout: no options menu, not draggable, never "Missed".
     await expect(page.getByRole('button', { name: `Options for ${name}` })).toHaveCount(0);
-    await expect(day(page, runDay).getByText('Missed')).toHaveCount(0);
+    await expect((await openDay(page, runDay)).getByText('Missed')).toHaveCount(0);
     await expect(page.getByText(discarded)).toHaveCount(0);
     await added.click();
     await expect(page).toHaveURL(new RegExp(`/clients/${mine}/logs/${logId}$`));
@@ -511,8 +508,8 @@ test.describe('logged workout page', () => {
     await expect(page.getByRole('region', { name: 'Comments' }).getByRole('listitem').filter({ hasText: 'Great depth today' })).toBeVisible();
     await page.reload();
     await expect(page.getByRole('region', { name: 'Comments' }).getByRole('listitem').filter({ hasText: 'Great depth today' })).toBeVisible();
-    page.once('dialog', (d) => d.accept());
     await page.getByRole('button', { name: 'Delete comment' }).click();
+    await page.getByRole('alertdialog', { name: 'Delete this comment?' }).getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Comments' }).getByRole('listitem').filter({ hasText: 'Great depth today' })).toHaveCount(0);
     await page.reload();
     await expect(page.getByRole('region', { name: 'Comments' }).getByRole('listitem').filter({ hasText: 'Great depth today' })).toHaveCount(0);

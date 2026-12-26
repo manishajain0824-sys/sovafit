@@ -1,7 +1,7 @@
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
 import { formatPlainDay } from '@caltracker/shared';
 import { addDays, browserToday, demoWorkspace, freshClient, seedLibraryWorkout, seedProgram, unique } from './assign-helpers';
-import { clientPageSettled, serviceClient, signInAsCoach, dateField, moveButton, listRow } from './helpers';
+import { clientPageSettled, openDay, serviceClient, signInAsCoach, dateField, moveButton, listRow } from './helpers';
 import { slowDatabase } from './slow-db';
 
 // iPhone quick fixes B (2026-11-13 Safari review): the calendar, its dialogs, Programs and the live view. CI runs
@@ -153,11 +153,11 @@ test('"Move to…" says where it went, and Undo moves it back', async ({ page })
   const today = await browserToday(page);
   const later = addDays(today, 2);
   await addToday(page, name);
-  const day = (d: string) => page.locator(`[data-date="${d}"]`);
-  await expect(day(today).getByRole('button', { name, exact: true })).toBeVisible();
+  const day = (d: string) => openDay(page, d);
+  await expect((await day(today)).getByRole('button', { name, exact: true })).toBeVisible();
 
-  await day(today).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
-  await day(today).getByRole('menuitem', { name: 'Move to…' }).click();
+  await (await day(today)).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+  await (await day(today)).getByRole('menuitem', { name: 'Move to…' }).click();
   const move = page.getByRole('dialog', { name: `Move ${name}` });
   // Quick days come first; the date field (where iOS would open its picker) waits behind "Pick a date…".
   await expect(move.getByRole('button', { name: 'Pick a date…' })).toBeVisible();
@@ -165,15 +165,15 @@ test('"Move to…" says where it went, and Undo moves it back', async ({ page })
   await (await dateField(move)).fill(later);
   await moveButton(move).click();
   await expect(page.getByText(`Moved ${name} to ${shortDay(later)}.`)).toBeVisible();
-  await expect(day(later).getByRole('button', { name, exact: true })).toBeVisible();
+  await expect((await day(later)).getByRole('button', { name, exact: true })).toBeVisible();
   const scheduledOn = async () => (await admin.from('workouts').select('scheduled_on').eq('client_id', client).eq('name', name).single()).data?.scheduled_on;
   // The move has landed (Undo would otherwise wait for it, then make its own round trip).
   await expect.poll(scheduledOn).toBe(later);
 
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByText(`Moved ${name} back to ${shortDay(today)}.`)).toBeVisible();
-  await expect(day(today).getByRole('button', { name, exact: true })).toBeVisible();
-  await expect(day(later).getByRole('button', { name, exact: true })).toHaveCount(0);
+  await expect((await day(today)).getByRole('button', { name, exact: true })).toBeVisible();
+  await expect((await day(later)).getByRole('button', { name, exact: true })).toHaveCount(0);
   await expect.poll(scheduledOn).toBe(today);
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
 });
@@ -189,18 +189,18 @@ test('Undo after "Move to…" only says it moved back when it could: a workout d
   const today = await browserToday(page);
   const later = addDays(today, 2);
   await addToday(page, name);
-  const day = (d: string) => page.locator(`[data-date="${d}"]`);
+  const day = (d: string) => openDay(page, d);
 
-  await day(today).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
-  await day(today).getByRole('menuitem', { name: 'Move to…' }).click();
+  await (await day(today)).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+  await (await day(today)).getByRole('menuitem', { name: 'Move to…' }).click();
   const move = page.getByRole('dialog', { name: `Move ${name}` });
   await (await dateField(move)).fill(later);
   await moveButton(move).click();
   await expect(page.getByText(`Moved ${name} to ${shortDay(later)}.`)).toBeVisible();
 
   // Deleted while the move's toast (and its Undo) is still showing.
-  await day(later).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
-  await day(later).getByRole('menuitem', { name: 'Delete' }).click();
+  await (await day(later)).getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+  await (await day(later)).getByRole('menuitem', { name: 'Delete' }).click();
   const confirm = page.getByRole('alertdialog', { name: `Delete ${name}?` });
   await confirm.getByRole('button', { name: 'Delete workout' }).click();
   await expect(confirm).toBeHidden();
@@ -208,7 +208,286 @@ test('Undo after "Move to…" only says it moved back when it could: a workout d
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByText(`Couldn't move ${name} back to ${shortDay(today)}.`)).toBeVisible();
   await expect(page.getByText(`Moved ${name} back to`)).toHaveCount(0);
-  await expect(day(today).getByRole('button', { name, exact: true })).toHaveCount(0);
+  await expect((await day(today)).getByRole('button', { name, exact: true })).toHaveCount(0);
+});
+
+// Late saves and late page reads on purpose. An address that changes during a save makes Next's router read the page
+// again; a second change while that read is still on its way makes it reload the whole page.
+test('picking another day while a move, then its Undo, is still saving does not reload the page', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const client = await newClient();
+  const name = `Move held ${unique()}`;
+  await libraryWorkout(name);
+  await signInAsCoach(page);
+  await page.goto(`/clients/${client}/training?view=2w`);
+  const today = await browserToday(page);
+  const later = addDays(today, 2);
+  await addToday(page, name);
+  await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
+  await page.route('**/training**', async (route) => {
+    const request = route.request();
+    const late = request.method() === 'POST' ? 400 : request.headers()['rsc'] ? 1_500 : 0;
+    if (late) await new Promise((done) => setTimeout(done, late));
+    await route.continue();
+  });
+  await page.evaluate(() => document.documentElement.setAttribute('data-same-page', ''));
+  const card = await openDay(page, today);
+  await card.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+  await card.getByRole('menuitem', { name: 'Move to…' }).click();
+  const move = page.getByRole('dialog', { name: `Move ${name}` });
+  await (await dateField(move)).fill(later);
+  await moveButton(move).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saving…' })).toBeVisible();
+  await openDay(page, later);
+  await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
+  // The address follows once the save is done, for a reload or Back.
+  await expect(page).toHaveURL(new RegExp(`day=${later}`));
+  await expect(page.locator(`[data-selected-day="${later}"]`).getByRole('button', { name, exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saving…' })).toBeVisible();
+  await openDay(page, today);
+  await expect(page.getByText(`Moved ${name} back to ${shortDay(today)}.`)).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`day=${today}`));
+  // A reload would come once the late page reads are in.
+  await page.waitForTimeout(4_000);
+  await expect(page.locator('html[data-same-page]')).toHaveCount(1);
+  await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
+});
+
+/** A workout planned for this client only, on `date` (so its ⋯ offers "Save to Library"). */
+async function plannedWorkout(client: string, name: string, date: string): Promise<string> {
+  const id = await libraryWorkout(name);
+  const { error } = await admin.from('workouts').update({ client_id: client, scheduled_on: date }).eq('id', id);
+  if (error) throw error;
+  return id;
+}
+
+/** Keeps the calendar's next save on its way until the returned function is called; page reads answer late too. */
+async function holdSaves(page: Page): Promise<() => void> {
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route('**/training**', async (route) => {
+    const request = route.request();
+    if (request.method() === 'POST') await held;
+    else if (request.headers()['rsc']) await new Promise((done) => setTimeout(done, 1_500));
+    await route.continue();
+  });
+  await page.evaluate(() => document.documentElement.setAttribute('data-same-page', ''));
+  return release;
+}
+
+/** The page was never loaded again (a reload would come once the late page reads are in). */
+async function expectSamePage(page: Page) {
+  await page.waitForTimeout(4_000);
+  await expect(page.locator('html[data-same-page]')).toHaveCount(1);
+}
+
+const saving = (page: Page) => page.getByRole('status').filter({ hasText: 'Saving…' });
+const viewLink = (page: Page, name: string) => page.getByRole('navigation', { name: 'Calendar view' }).getByRole('link', { name, exact: true });
+
+test('Next week and a view tapped while Save to Library is saving wait for it, and its message stays', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const client = await newClient();
+  await signInAsCoach(page);
+  await page.goto(`/clients/${client}/training?view=1w`);
+  const today = await browserToday(page);
+  const name = `Library held ${unique()}`;
+  await plannedWorkout(client, name, today);
+  await page.reload();
+  const card = await openDay(page, today);
+  const release = await holdSaves(page);
+  await card.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+  await card.getByRole('menuitem', { name: 'Save to Library' }).click();
+  await expect(saving(page)).toBeVisible();
+  const before = page.url();
+  // Two steps and a view: all of them count, none of them moves the address yet.
+  await page.getByRole('link', { name: 'Next week', exact: true }).click();
+  await page.getByRole('link', { name: 'Next week', exact: true }).click();
+  await viewLink(page, '2 weeks').click();
+  await page.waitForTimeout(500);
+  expect(page.url()).toBe(before);
+  release();
+  const monday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
+  await expect(page).toHaveURL(new RegExp(`view=2w&from=${addDays(monday, 14)}`));
+  await expect(page.getByText('Saved to Library', { exact: true })).toBeVisible();
+  await expect(page.locator(`[data-date="${addDays(monday, 14)}"]`)).toBeVisible();
+  await expectSamePage(page);
+  const copy = await admin.from('workouts').select('id').eq('workspace_id', workspaceId).eq('name', name).is('client_id', null).single();
+  if (copy.error) throw copy.error;
+  created.workouts.push(copy.data.id);
+});
+
+test('the "Next:" row to another week waits for a save, and keeps its message and Undo', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const client = await newClient();
+  await signInAsCoach(page);
+  await page.goto(`/clients/${client}/training?view=1w`);
+  const today = await browserToday(page);
+  const moved = `Row held ${unique()}`;
+  const far = `Far ${unique()}`;
+  await plannedWorkout(client, moved, today);
+  await plannedWorkout(client, far, addDays(today, 14));
+  await page.reload();
+  const card = await openDay(page, today);
+  const release = await holdSaves(page);
+  await card.getByRole('button', { name: `Options for ${moved}`, exact: true }).click();
+  await card.getByRole('menuitem', { name: 'Move to…' }).click();
+  const dialog = page.getByRole('dialog', { name: `Move ${moved}` });
+  await (await dateField(dialog)).fill(addDays(today, 21));
+  await moveButton(dialog).click();
+  await expect(saving(page)).toBeVisible();
+  await expect(page).not.toHaveURL(/[?&]sheet=/);
+  const before = page.url();
+  await card.getByRole('button', { name: /^Next: / }).click();
+  await page.waitForTimeout(500);
+  expect(page.url()).toBe(before);
+  release();
+  await expect(page).toHaveURL(new RegExp(`day=${addDays(today, 14)}`));
+  await expect(page.locator(`[data-selected-day="${addDays(today, 14)}"]`).getByRole('button', { name: far, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+  await expectSamePage(page);
+});
+
+test('Today, tapped while a save is on its way, shows today at once even after picking another day', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const client = await newClient();
+  await signInAsCoach(page);
+  await page.goto(`/clients/${client}/training?view=2w`);
+  const today = await browserToday(page);
+  const name = `Today held ${unique()}`;
+  await plannedWorkout(client, name, today);
+  // Another day of the same week is in the address already, and a third is picked during the save.
+  const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+  await page.goto(`/clients/${client}/training?view=2w&from=${today}`);
+  const card = await openDay(page, today);
+  const release = await holdSaves(page);
+  await card.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+  await card.getByRole('menuitem', { name: 'Move to…' }).click();
+  const dialog = page.getByRole('dialog', { name: `Move ${name}` });
+  await (await dateField(dialog)).fill(addDays(today, 21));
+  await moveButton(dialog).click();
+  await expect(saving(page)).toBeVisible();
+  await openDay(page, addDays(today, weekday === 0 ? 1 : -1));
+  await page.getByRole('link', { name: 'Today', exact: true }).click();
+  await expect(page.locator(`[data-selected-day="${today}"]`)).toBeVisible();
+  release();
+  await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
+  await expectSamePage(page);
+  await expect(page.locator(`[data-selected-day="${today}"]`)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+});
+
+/** Saves a workout to the library with the answer held back, on a client whose planned workout is on `today`. */
+async function heldLibrarySave(page: Page, card: Locator, name: string): Promise<() => void> {
+  const release = await holdSaves(page);
+  await card.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+  await card.getByRole('menuitem', { name: 'Save to Library' }).click();
+  await expect(saving(page)).toBeVisible();
+  return release;
+}
+
+async function forgetLibraryCopy(name: string) {
+  const copy = await admin.from('workouts').select('id').eq('workspace_id', workspaceId).eq('name', name).is('client_id', null).single();
+  if (copy.error) throw copy.error;
+  created.workouts.push(copy.data.id);
+}
+
+test('the picked day stays on the card while a tapped step waits for a save', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const client = await newClient();
+  await signInAsCoach(page);
+  const today = await browserToday(page);
+  const name = `Picked held ${unique()}`;
+  await plannedWorkout(client, name, today);
+  await page.goto(`/clients/${client}/training?view=1w&from=${today}`);
+  const card = await openDay(page, today);
+  const release = await heldLibrarySave(page, card, name);
+  const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const other = addDays(today, weekday === 0 ? 1 : -1);
+  await openDay(page, other);
+  await page.getByRole('link', { name: 'Next week', exact: true }).click();
+  await page.waitForTimeout(500);
+  await expect(page.locator(`[data-selected-day="${other}"]`)).toBeVisible();
+  release();
+  const monday = addDays(today, -weekday);
+  await expect(page).toHaveURL(new RegExp(`from=${addDays(monday, 7)}`));
+  await expect(page.locator(`[data-date="${addDays(monday, 7)}"]`)).toBeVisible();
+  await expect(page.locator(`[data-selected-day="${other}"]`)).toHaveCount(0);
+  await expectSamePage(page);
+  await forgetLibraryCopy(name);
+});
+
+test('browser Back during a save drops the step that was waiting for it', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const client = await newClient();
+  await signInAsCoach(page);
+  const today = await browserToday(page);
+  const name = `Back held ${unique()}`;
+  await plannedWorkout(client, name, today);
+  const monday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
+  await page.goto(`/clients/${client}/training?view=1w&from=${addDays(monday, -7)}`);
+  await page.getByRole('link', { name: 'Next week', exact: true }).click();
+  const card = await openDay(page, today);
+  const release = await heldLibrarySave(page, card, name);
+  await page.getByRole('link', { name: 'Next week', exact: true }).click();
+  await page.goBack();
+  const before = page.locator(`[data-date="${addDays(monday, -7)}"]`);
+  await expect(before).toBeVisible({ timeout: 15_000 });
+  release();
+  await expect.poll(async () => (await admin.from('workouts').select('id').eq('workspace_id', workspaceId).eq('name', name).is('client_id', null)).data?.length).toBe(1);
+  await page.waitForTimeout(4_000);
+  await expect(before).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`from=${addDays(monday, -7)}`));
+  await forgetLibraryCopy(name);
+});
+
+test('a save that fails or never answers does not keep the coach on the same week', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const client = await newClient();
+  await signInAsCoach(page);
+  await page.goto(`/clients/${client}/training?view=1w`);
+  const today = await browserToday(page);
+  const name = `Stuck ${unique()}`;
+  await plannedWorkout(client, name, today);
+  await page.reload();
+  const save = async () => {
+    const card = await openDay(page, today);
+    await card.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
+    await card.getByRole('menuitem', { name: 'Save to Library' }).click();
+    await expect(saving(page)).toBeVisible();
+    await page.getByRole('link', { name: 'Next week', exact: true }).click();
+  };
+  const monday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
+  const nextWeek = page.locator(`[data-date="${addDays(monday, 7)}"]`);
+
+  await page.route('**/training**', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await new Promise((done) => setTimeout(done, 1_000));
+    await route.abort();
+  });
+  await save();
+  await expect(nextWeek).toBeVisible();
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+  await page.getByRole('link', { name: 'Today', exact: true }).click();
+  await expect(nextWeek).toHaveCount(0);
+  await page.route('**/training**', async (route) => {
+    // Never answered.
+    if (route.request().method() !== 'POST') await route.continue();
+  });
+  await save();
+  await expect(nextWeek).toHaveCount(0);
+  await expect(nextWeek).toBeVisible({ timeout: 15_000 });
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('switching the calendar view keeps the page where it is', async ({ page }) => {
@@ -220,6 +499,9 @@ test('switching the calendar view keeps the page where it is', async ({ page }) 
   await signInAsCoach(page);
   await page.goto(`/clients/${client}/training?view=2w`);
   await addToday(page, name);
+  // The first workout takes away what the empty calendar shows above it, so the view links move up: wait for that, or
+  // the click misses them and Playwright scrolls the page itself to try again.
+  await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
   const views = page.getByRole('navigation', { name: 'Calendar view' });
   await expect(views.getByRole('link')).toHaveText(['1 week', '2 weeks', '4 weeks', 'Month']);
   await views.scrollIntoViewIfNeeded();

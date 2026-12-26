@@ -3,7 +3,10 @@ import type { Metadata } from 'next';
 import { SiteShell } from '@/components/site/r7/shell';
 import s from '@/components/site/r7/r7.module.css';
 import { Photo, Screen } from '@/components/site/r7/shot';
-import { StepCard } from '@/components/site/r7/step-card';
+import { FollowClient } from '@/components/site/r7/follow-client';
+import f from '@/components/site/r7/follow.module.css';
+import { Moves } from '@/components/site/r7/moves';
+import { ProgressCards } from '@/components/site/r7/progress-cards';
 import { TabSet } from '@/components/site/r7/tab-set';
 import { FOOD_ITEMS, FOOD_NOTE, FOOD_SUB, FOOD_TITLE } from '@/components/site/food-copy';
 import { loadSite, type SitePageProps, price } from '@/components/site/site';
@@ -16,14 +19,6 @@ export const metadata: Metadata = {
   description:
     'Coaching software that assesses how your client moves, finds what is tight or weak on each side, and keeps their pains in view in every session.',
 };
-
-const STEPS = [
-  { key: 'assess', name: 'Assess', say: 'Nine movement tests, in person.' },
-  { key: 'find', name: 'Find', say: 'Tight and weak muscles, per side.' },
-  { key: 'fix', name: 'Fix', say: 'A suggested corrective workout.' },
-  { key: 'protect', name: 'Protect', say: 'Pains follow the client everywhere.' },
-  { key: 'reassess', name: 'Re-assess', say: 'Test again and compare.' },
-] as const;
 
 /**
  * The hero's pins, in the app's own words (packages/shared/src/assessment): the overhead squat's "Feet turn out"
@@ -42,17 +37,6 @@ const CLIENTS = [
   { key: 'marco', name: 'Marco', lightOnly: false },
   { key: 'priya', name: 'Priya', lightOnly: true },
 ] as const;
-
-function StepHead({ n, name }: { n: number; name: string }) {
-  return (
-    <div className={s.stepHead}>
-      <span className={s.stepNum} aria-hidden="true">
-        {n}
-      </span>
-      <h3>{name}</h3>
-    </div>
-  );
-}
 
 function Faq({ q, children }: { q: string; children: React.ReactNode }) {
   return (
@@ -75,6 +59,7 @@ export default async function Page({ searchParams }: SitePageProps) {
       <section className={s.hero}>
         <div className={`${s.wrap} ${s.heroGrid}`}>
           <div className={s.heroCopy}>
+            <p className={f.whoFor}>Coaching software for personal trainers who assess first.</p>
             <h1 className={s.h1}>Any app can log a workout. Sovafit knows the body doing it.</h1>
             <p className={s.lede}>
               Assess how your client moves, see which muscles are tight or weak on each side, and give them the
@@ -84,14 +69,16 @@ export default async function Page({ searchParams }: SitePageProps) {
               <a className={s.btn} href={href('/signup')}>
                 {site.cta}
               </a>
-              <small>{site.trialOpen ? 'No card needed' : 'We will email you to set up your account'}</small>
+              <small>
+                {site.trialOpen ? 'No card needed' : 'Free for up to 5 clients. We will email you to set up your account.'}
+              </small>
             </div>
           </div>
           {/* "Live body read" (owner, 8 Dec): one coaching photo, the checkpoints the coach rates pinned to the client's
               joints in the app's own words, then the body map those ratings build. Pins sit in % of a 3:2 box that
               always shows the whole photo, so they stay on the joints at every width. */}
           <figure className={s.read}>
-            <div className={s.readPhoto}>
+            <div className={`${s.readPhoto} ${f.heroPhoto}`}>
               {/* eslint-disable-next-line @next/next/no-img-element -- static WebP, sized; the hero's one large picture */}
               <img
                 src="/site/home/coach-squat.webp"
@@ -115,7 +102,7 @@ export default async function Page({ searchParams }: SitePageProps) {
                 ))}
               </ul>
             </div>
-            <div className={`${s.readCard} ${s.shot}`}>
+            <div className={`${s.readCard} ${s.shot} ${f.heroCard}`}>
               <Screen
                 name="cw-bodymap-phone"
                 size={{ w: 1086, h: 672 }}
@@ -131,192 +118,10 @@ export default async function Page({ searchParams }: SitePageProps) {
       {/* Proof slot: a quote from Luis goes here once he gives permission for his quote and photo. */}
       <section className={s.proof} aria-hidden="true" />
 
-      {/* 2. The loop */}
+      {/* 2. Follow one client (approved 24 Dec 2026): five steps on one phone; all of it is in the server HTML. */}
       <section className={s.sec} id="assessment">
         <div className={s.wrap}>
-          <div className={s.head}>
-            <h2 className={s.h2}>Assess, find, fix, protect, and check again</h2>
-            <p className={s.sub}>
-              The assessment runs on the coach website, on a tablet or laptop beside your client. Each step feeds the
-              next, and the last one takes you back to the first.
-            </p>
-          </div>
-          <TabSet
-            label="The five steps"
-            className={s.loopSet}
-            listClassName={s.stepTabs}
-            tabClassName={s.stepTab}
-            panelsClassName={s.stage}
-            panelClassName={s.stepPanel}
-            tabs={STEPS.map((st, i) => ({
-              key: st.key,
-              label: (
-                <>
-                  <span className={s.stepNum}>{i + 1}</span>
-                  <b>{st.name}</b>
-                  <span>{st.say}</span>
-                </>
-              ),
-            }))}
-          >
-            <StepCard n={1} name={STEPS[0].name} say={STEPS[0].say}>
-              <div className={s.stepCopy}>
-                <StepHead n={1} name="Assess" />
-                <p className={s.say}>Nine movement tests, done in person.</p>
-                <p className={s.body}>
-                  Front view, then side. For each checkpoint, such as heels lift or knees cave in, tap Normal, Slight or
-                  Severe for the left and right side. The movement score comes from what you see.
-                </p>
-                <ul className={s.tests} aria-label="The nine tests">
-                  <li>Overhead squat</li>
-                  <li>Single-leg squat</li>
-                  <li>Push-up</li>
-                  <li>Shoulder mobility</li>
-                  <li>Straight-leg raise</li>
-                  <li>Posture</li>
-                  <li>Side-lying hip hold</li>
-                  <li>Wall shoulder flexion</li>
-                  <li>Seated hip internal rotation</li>
-                </ul>
-              </div>
-              <figure className={s.stepVis}>
-                <div className={`${s.well} ${s.wScore}`}>
-                  <Screen
-                    className={s.shot}
-                    name="cw-score"
-                    size={{ w: 1086, h: 817 }}
-                    phone={{ w: 1086, h: 387 }}
-                    alt="Movement score 87 out of 100 for the overhead squat, and what to work on first: calves, shins, adductors, TFL and hamstrings, left and right"
-                  />
-                </div>
-                <figcaption className={s.cap}>Dana&apos;s movement score after the overhead squat.</figcaption>
-              </figure>
-            </StepCard>
-            <StepCard n={2} name={STEPS[1].name} say={STEPS[1].say}>
-              <div className={s.stepCopy}>
-                <StepHead n={2} name="Find" />
-                <p className={s.say}>Tight and weak muscles, per side, on one body map.</p>
-                <p className={s.body}>
-                  Each finding suggests the muscles likely behind it. You confirm each one, left and right, and only
-                  what you confirm goes on the map.
-                </p>
-                <ul className={s.points}>
-                  <li>
-                    <b>Two colours,</b> overactive and underactive, front and back.
-                  </li>
-                  <li>
-                    <b>Left and right</b> confirmed on their own, so one-sided problems show.
-                  </li>
-                  <li>
-                    <b>The same picture</b> for you and your client.
-                  </li>
-                </ul>
-              </div>
-              <figure className={s.stepVis}>
-                <div className={`${s.well} ${s.wFind}`}>
-                  <Screen
-                    className={s.shot}
-                    name="cw-findings-phone"
-                    size={{ w: 917, h: 952 }}
-                    alt="Findings: calves, adductors, TFL and hamstrings each confirmed on the left and the right"
-                  />
-                </div>
-                <figcaption className={s.cap}>Possible contributors the coach confirmed, not a diagnosis.</figcaption>
-              </figure>
-            </StepCard>
-            <StepCard n={3} name={STEPS[2].name} say={STEPS[2].say}>
-              <div className={s.stepCopy}>
-                <StepHead n={3} name="Fix" />
-                <p className={s.say}>A suggested corrective workout from your library.</p>
-                <p className={s.body}>
-                  The workout is suggested from the muscles you confirmed: release and stretch first, then strengthen. Tap
-                  Swap to see the other exercises for a muscle and the evidence for each. Tap Choose a day for Dana and
-                  Sovafit builds Corrective – Dana with sets and rest filled in.
-                </p>
-                <ul className={s.points}>
-                  <li>
-                    <b>Yours first.</b> Exercises you have tagged to a muscle are offered before the built-in ones.
-                  </li>
-                  <li>
-                    <b>Nothing is sent</b> until you change what you want and assign it to her app.
-                  </li>
-                </ul>
-              </div>
-              <figure className={s.stepVis}>
-                <div className={`${s.well} ${s.wFix}`}>
-                  <Screen
-                    className={s.shot}
-                    name="cw-correctives"
-                    size={{ w: 1400, h: 741 }}
-                    phone={{ w: 720, h: 784 }}
-                    alt="Corrective exercises for shins and glute medius, each with sets, reps and evidence, one picked for each muscle"
-                  />
-                </div>
-                <figcaption className={s.cap}>Picking correctives for each confirmed muscle.</figcaption>
-              </figure>
-            </StepCard>
-            <StepCard n={4} name={STEPS[3].name} say={STEPS[3].say}>
-              <div className={s.stepCopy}>
-                <StepHead n={4} name="Protect" />
-                <p className={s.say}>Pains and injuries follow the client everywhere.</p>
-                <p className={s.body}>Pains, injuries and limitations go on a body map that you and your client both see.</p>
-                <ul className={s.points}>
-                  <li>
-                    <b>Check-ins:</b> clients pin where it hurts, and it lands on this map.
-                  </li>
-                  <li>
-                    <b>Workout builder:</b> the flags sit above every workout you build for them.
-                  </li>
-                  <li>
-                    <b>Session logger:</b> they stay in view while you log a set.
-                  </li>
-                  <li>
-                    <b>Client&apos;s app:</b> Dana sees her own flags too.
-                  </li>
-                </ul>
-              </div>
-              <figure className={s.stepVis}>
-                <div className={`${s.well} ${s.wFlags}`}>
-                  <Screen
-                    className={s.shot}
-                    name="cw-flags"
-                    size={{ w: 873, h: 1374 }}
-                    alt="Limitations and injuries for Dana: left knee pain and right shoulder pain since 30 November, pinned on a front and back body map"
-                  />
-                </div>
-                <figcaption className={s.cap}>Dana&apos;s flags: left knee, right shoulder.</figcaption>
-              </figure>
-            </StepCard>
-            <StepCard n={5} name={STEPS[4].name} say={STEPS[4].say}>
-              <div className={s.stepCopy}>
-                <StepHead n={5} name="Re-assess" />
-                <p className={s.say}>Run the tests again and compare.</p>
-                <p className={s.body}>
-                  Retests are planned in a cycle. When one is due, repeat the assessment, and Compare to last time shows
-                  what changed on each side.
-                </p>
-                <p className={s.back}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M4 12a8 8 0 1 0 2.4-5.7" />
-                    <path d="M4 3.5V8h4.5" />
-                  </svg>
-                  Then back to step&nbsp;1.
-                </p>
-              </div>
-              <figure className={s.stepVis}>
-                <div className={`${s.well} ${s.wCycle}`}>
-                  <Screen
-                    className={s.shot}
-                    name="cw-cycle"
-                    size={{ w: 1351, h: 438 }}
-                    phone={{ w: 838, h: 325 }}
-                    alt="Dana's assessment cycle: Initial done on 30 November with score 87, Retest 1 due 28 December with a Start button, Retest 2 optional"
-                  />
-                </div>
-                <figcaption className={s.cap}>Dana&apos;s cycle: Retest 1 is due on 28 Dec.</figcaption>
-              </figure>
-            </StepCard>
-          </TabSet>
+          <FollowClient ctaHref={href('/signup')} ctaLabel={site.cta} />
         </div>
       </section>
 
@@ -404,19 +209,8 @@ export default async function Page({ searchParams }: SitePageProps) {
       <section className={s.sec} id="progress">
         <div className={`${s.wrap} ${s.split} ${s.flip}`}>
           <div className={s.measureVis}>
-            <Screen
-              className={`${s.shot} ${s.mStrength}`}
-              name="cw-strength"
-              size={{ w: 1512, h: 528 }}
-              alt="Strength table for Dana: barbell deadlift, bench press and squat with last session and trend"
-            />
-            <Screen
-              className={s.shot}
-              name="cw-weight"
-              size={{ w: 725, h: 247 }}
-              alt="Weight card: 178.5 lb, down 1.5 lb over a year, logged by Dana"
-            />
-            <p className={s.cap}>From Dana&apos;s Metrics tab on the coach website.</p>
+            <ProgressCards />
+            <p className={s.cap}>Sample numbers, as they appear in a client&apos;s Metrics tab.</p>
           </div>
           <div className={s.measureCopy}>
             <div className={s.head}>
@@ -478,7 +272,7 @@ export default async function Page({ searchParams }: SitePageProps) {
           <div className={s.split}>
             <div className={s.checkCopy}>
               <div className={s.head}>
-                <h2 className={s.h2}>Questionnaires and check-ins, in the app</h2>
+                <h2 className={`${s.h2} ${f.longWord}`}>Questionnaires and check-ins, in the app</h2>
                 <p className={s.sub}>
                   Gather key client information, create your own check-ins, and send them whenever you need.
                 </p>
@@ -499,17 +293,17 @@ export default async function Page({ searchParams }: SitePageProps) {
             </div>
             <figure>
               <Screen
-                className={s.shot}
+                className={`${s.shot} ${f.intake}`}
                 name="cw-intake"
                 size={{ w: 1226, h: 822 }}
-                phone={{ w: 873, h: 621 }}
+                phone={{ w: 860, h: 466 }}
                 alt="The ready-made Initial client interview: 33 questions in four sections, Goals and Motivation, Exercise History, Barriers and Health and Lifestyle"
               />
               <figcaption className={s.cap}>The ready-made intake: 33 questions in four sections.</figcaption>
             </figure>
           </div>
           <div className={`${s.split} ${s.flip} ${s.appRow}`}>
-            <div className={s.phones}>
+            <div className={`${s.phones} ${f.phonesWrap}`} data-move="phones">
               <figure>
                 <Screen
                   className={s.phone}
@@ -599,8 +393,10 @@ export default async function Page({ searchParams }: SitePageProps) {
                 <h3>Stickers</h3>
                 <p>Collected for finished workouts, from the Golden Gate to the Taj Mahal.</p>
               </div>
-              {/* eslint-disable-next-line @next/next/no-img-element -- a small static sticker, sized in the markup */}
-              <img src="/site/home/sticker-golden-gate.webp" width={88} height={88} loading="lazy" alt="Golden Gate Bridge sticker" />
+              <span className={f.stWrap} data-move="drop">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a small static sticker, sized in the markup */}
+                <img src="/site/home/sticker-golden-gate.webp" width={88} height={88} loading="lazy" alt="Golden Gate Bridge sticker" />
+              </span>
             </div>
           </div>
           <div className={s.alsoFoot}>
@@ -620,6 +416,9 @@ export default async function Page({ searchParams }: SitePageProps) {
               <p className={s.sub}>
                 {site.trialOpen ? `Free for ${TRIAL_LENGTH} with up to 15 clients. After that, stay free with up to 5.` : 'Free for up to 5 clients. Request access and we will email you to set up your account.'}
               </p>
+              {!site.trialOpen && !claims.checkoutLive ? (
+                <p className={`${s.sub} ${f.plansNote}`}>Paid plans are not open yet. Everyone starts on Free.</p>
+              ) : null}
             </div>
             <a className={s.link} href={href('/pricing')}>
               See all plans
@@ -734,6 +533,7 @@ export default async function Page({ searchParams }: SitePageProps) {
           </div>
         </div>
       </section>
+      <Moves />
     </SiteShell>
   );
 }

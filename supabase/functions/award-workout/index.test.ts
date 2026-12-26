@@ -1,6 +1,22 @@
 import { assert, assertEquals, assertNotEquals } from '@std/assert';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { STICKERS, pickLadderAnimal, weekKey, type AwardResult, type Rng } from '@caltracker/shared';
+import {
+  LOG_TREE_SELECT,
+  STICKERS,
+  addLogExercise,
+  completeSet,
+  emptyLog,
+  finishLog,
+  logRowToDoc,
+  pickLadderAnimal,
+  swapLogExercise,
+  updateActual,
+  weekKey,
+  type AwardResult,
+  type LogTreeRow,
+  type Rng,
+  type WorkoutLogDoc,
+} from '@caltracker/shared';
 import { createHandler } from './index.ts';
 import { vouchForSession } from '../_shared/coach-session.test-helper.ts';
 
@@ -882,3 +898,99 @@ t('with set 2 on, a coach-logged session earns the oxpecker once, in the animal\
   assertEquals(again.specials, ['oxpecker-and-rhino']);
   assertEquals(again.ladder, null);
 }, { stickerSet2MinBuild: 1, oneStickerFrom: '2020-01-01T00:00:00Z' });
+
+// A free swap, the whole way: the phone's own edits, save_workout_log, the log read back after every save, the award, and
+// the rows in personal_records. swappedFrom.done says which sets were ticked before the swap.
+type Step = { tick: number; kg: number } | { swapTo: string } | { dropMarks: true };
+
+async function secondExercise(ws: string) {
+  const { data, error } = await admin
+    .from('exercises')
+    .insert({ workspace_id: ws, source: 'custom', name: `Row ${uid()}`, tracking_type: 'weight_reps' })
+    .select('id')
+    .single();
+  if (error) throw error;
+  return data.id as string;
+}
+
+/** Logs one exercise of 3 sets step by step as the client, finishes `minutesAgo` before the pinned now, and awards it. */
+async function logAndAward(client: Awaited<ReturnType<typeof addClient>>, first: string, steps: Step[], minutesAgo: number) {
+  let time = PINNED_NOW - (minutesAgo + steps.length + 1) * MIN;
+  const next = () => new Date((time += MIN)).toISOString();
+  const pick = (id: string) => ({ id, name: `Exercise ${id.slice(0, 4)}`, trackingType: 'weight_reps' as const });
+  const save = async (doc: WorkoutLogDoc): Promise<WorkoutLogDoc> => {
+    const saved = await client.client.rpc('save_workout_log', { p_doc: doc });
+    if (saved.error) throw saved.error;
+    const { data, error } = await client.client.from('workout_logs').select(LOG_TREE_SELECT).eq('id', doc.id).single();
+    if (error) throw error;
+    return logRowToDoc(data as unknown as LogTreeRow);
+  };
+  const start = new Date(time).toISOString();
+  const makeId = () => crypto.randomUUID();
+  let doc = await save(addLogExercise(emptyLog('Swap day', makeId, start), pick(first), makeId, start));
+  for (const step of steps) {
+    const ex = doc.blocks[0]!.exercises[0]!;
+    if ('swapTo' in step) doc = swapLogExercise(doc, ex.id, pick(step.swapTo), next());
+    else if ('tick' in step) {
+      const id = ex.sets[step.tick]!.id;
+      doc = completeSet(updateActual(doc, id, { actualWeightKg: step.kg, actualReps: 5 }), id, next());
+    } else {
+      const { done: _marks, ...swappedFrom } = ex.swappedFrom!;
+      doc = { ...doc, revision: doc.revision + 1, blocks: [{ ...doc.blocks[0]!, exercises: [{ ...ex, swappedFrom }] }] };
+    }
+    doc = await save(doc);
+  }
+  doc = await save(finishLog(doc, next()));
+  const res = await call(handlerWith(), { logId: doc.id }, asUser(client.token));
+  assertEquals(res.status, 200);
+  return { logId: doc.id, award: (await res.json()) as AwardResult };
+}
+
+/** personal_records of the client: the heaviest set of each exercise, and every exercise and log that has any record. */
+async function savedBests(clientId: string) {
+  const { data, error } = await admin.from('personal_records').select('exercise_id, kind, value_kg, reps, log_id').eq('client_id', clientId);
+  if (error) throw error;
+  const heaviest = data.filter((r) => r.kind === 'heaviest').map((r) => [r.exercise_id, Number(r.value_kg), r.log_id]);
+  return { heaviest, exercises: [...new Set(data.map((r) => r.exercise_id as string))], maxKg: Math.max(...data.filter((r) => r.kind !== 'e1rm').map((r) => Number(r.value_kg))) };
+}
+
+t('a free swap: sets ticked before it are a record for neither exercise, sets after it count for the new one', async () => {
+  const { ws, exerciseId: a } = await makeWorkspace();
+  const b = await secondExercise(ws);
+  const client = await addClient(ws);
+  await logAndAward(client, b, [{ tick: 0, kg: 60 }], 60);
+  const { logId, award } = await logAndAward(client, a, [{ tick: 0, kg: 100 }, { swapTo: b }, { tick: 1, kg: 70 }, { tick: 2, kg: 65 }], 10);
+  assertEquals(award.prs.filter((p) => p.kind === 'heaviest').map((p) => [p.exerciseId, p.valueKg]), [[b, 70]], 'the new record is 70, not 100');
+  assertEquals(award.volumeKg, 1175, 'every set still counts in the volume: (100 + 70 + 65) x 5');
+  assertEquals(await savedBests(client.id), { heaviest: [[b, 70, logId]], exercises: [b], maxKg: 70 });
+});
+
+t('swapped there and back: the first exercise keeps its own sets, and not the one done on the other', async () => {
+  const { ws, exerciseId: a } = await makeWorkspace();
+  const b = await secondExercise(ws);
+  const client = await addClient(ws);
+  const { logId, award } = await logAndAward(
+    client,
+    a,
+    [{ tick: 0, kg: 100 }, { swapTo: b }, { tick: 1, kg: 120 }, { swapTo: a }, { tick: 2, kg: 90 }],
+    10,
+  );
+  assertEquals(award.volumeKg, 1550);
+  assertEquals(await savedBests(client.id), { heaviest: [[a, 100, logId]], exercises: [a], maxKg: 100 });
+});
+
+t('without a swap every set gives its record', async () => {
+  const { ws, exerciseId: a } = await makeWorkspace();
+  const client = await addClient(ws);
+  const { logId, award } = await logAndAward(client, a, [{ tick: 0, kg: 100 }, { tick: 1, kg: 110 }], 10);
+  assertEquals(award.volumeKg, 1050);
+  assertEquals(await savedBests(client.id), { heaviest: [[a, 110, logId]], exercises: [a], maxKg: 110 });
+});
+
+t('a swap saved by an older app build, without marks, counts every set for the new exercise as before', async () => {
+  const { ws, exerciseId: a } = await makeWorkspace();
+  const b = await secondExercise(ws);
+  const client = await addClient(ws);
+  const { logId } = await logAndAward(client, a, [{ tick: 0, kg: 100 }, { swapTo: b }, { dropMarks: true }, { tick: 1, kg: 70 }], 10);
+  assertEquals(await savedBests(client.id), { heaviest: [[b, 100, logId]], exercises: [b], maxKg: 100 });
+});
