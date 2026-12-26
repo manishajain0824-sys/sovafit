@@ -101,6 +101,25 @@ describe('training / rest', () => {
     expect(dayTargets(base, o, MON, false)).toMatchObject({ kind: 'rest', calories: 1700, protein: 140 });
     expect(dayTargets(base, o, MON, true).calories).toBe(2200);
   });
+  it('gramsKcal rounds an exact half up, as the database does (38.4 P + 13.7 C + 2.9 F = 234.5)', () => {
+    expect(gramsKcal({ protein: 38.4, carbs: 13.7, fat: 2.9 })).toBe(235);
+  });
+  it('gramsKcal equals the exact sum in tenths of a gram, rounded half up, also below zero', () => {
+    let seed = 42;
+    const next = (min: number, max: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return min + (seed % (max - min + 1));
+    };
+    let halves = 0;
+    for (let i = 0; i < 20000; i++) {
+      const [p, c, f] = [next(-2000, 6000), next(-2000, 6000), next(-1000, 3000)];
+      const tenthsKcal = p * 4 + c * 4 + f * 9; // whole numbers: no floating-point error
+      if (Math.abs(tenthsKcal % 10) === 5) halves++;
+      const got = gramsKcal({ protein: p / 10, carbs: c / 10, fat: f / 10 });
+      if (got - Math.floor((tenthsKcal + 5) / 10) !== 0) expect.fail(`${p / 10} P, ${c / 10} C, ${f / 10} F gave ${got}`);
+    }
+    expect(halves).toBeGreaterThan(1000);
+  });
   it('gramsKcal is 4/4/9 rounded', () => {
     expect(gramsKcal({ protein: 10, carbs: 10, fat: 1.5 })).toBe(94);
   });

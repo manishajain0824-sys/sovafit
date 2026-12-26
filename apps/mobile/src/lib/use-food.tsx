@@ -30,8 +30,8 @@ import { sendAsOutbox } from './send-as';
 import { tidyNow } from './food-send';
 import { useSession } from './session';
 import { useCoachProfile } from './use-coach-profile';
-import { fetchFeedbackState, fetchTrainingWeek, fetchWeekPlans, readPlanCache, writePlanCache } from './week-plan-api';
-import { EMPTY_PLAN_STATE, feedbackFor, foodDayTarget, foodWeekOf, needsCalendar, weekFeedbackOf, withTrainingWeek, type PlanState } from './week-plan-logic';
+import { fetchFeedbackState, fetchTempGoals, fetchTrainingWeek, fetchWeekPlans, readPlanCache, writePlanCache } from './week-plan-api';
+import { EMPTY_PLAN_STATE, feedbackFor, foodDayTarget, foodOffline, foodWeekOf, needsCalendar, weekFeedbackOf, withPlanRead, withTrainingWeek, type PlanState } from './week-plan-logic';
 
 
 type DayState = FoodDay;
@@ -58,6 +58,8 @@ type FoodState = {
   /** Shown meals of a day (server + queue), earliest first. Empty until loaded. */
   mealsOn: (day: IsoDate) => ShownMeal[];
   statusOf: (day: IsoDate) => DayState['status'];
+  /** The offline mark: the day's meals or the temporary calorie weeks could not be read. */
+  offlineOn: (day: IsoDate) => boolean;
   /** Loads a day (and the targets) from the server; the saved copy shows meanwhile. */
   loadDay: (day: IsoDate) => Promise<void>;
   /**
@@ -128,6 +130,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   const [goalSource, setGoalSource] = useState<GoalSource | null>(null);
   const [plan, setPlan] = useState<PlanState>(EMPTY_PLAN_STATE);
   const planRef = useRef<PlanState>(EMPTY_PLAN_STATE);
+  const [tempsFailed, setTempsFailed] = useState(false);
   const [goalNotice, setGoalNotice] = useState<string | null>(null);
   const [ops, setOps] = useState<FoodOp[]>([]);
   const [deleted, setDeleted] = useState<ReadonlySet<string>>(() => new Set());
@@ -215,22 +218,31 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     },
     [me, workspaceId],
   );
-  useEffect(() => {
-    let alive = true;
-    void readPlanCache(me, workspaceId).then((c) => {
-      if (!alive || planRef.current !== EMPTY_PLAN_STATE) return;
-      planRef.current = c;
-      setPlan(c);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [me, workspaceId]);
+  // Read once, by whichever asks first (a screen's loadDay can run before the effect below). Nothing is written before it
+  // is in, so a failed read at launch can't save an empty plan over the copy.
+  const savedPlan = useRef<Promise<void> | null>(null);
+  const loadSavedPlan = useCallback(
+    () =>
+      (savedPlan.current ??= readPlanCache(me, workspaceId).then((c) => {
+        planRef.current = c;
+        setPlan(c);
+      })),
+    [me, workspaceId],
+  );
+  useEffect(() => void loadSavedPlan(), [loadSavedPlan]);
   const refreshPlan = useCallback(
     async (day: IsoDate) => {
       try {
-        const got = await fetchWeekPlans(me, workspaceId);
-        putPlan((s) => ({ ...s, records: got.records, minCalories: got.minCalories }));
+        // Read together and shown together, so the day never flashes the normal goal. A failed read of either keeps its
+        // saved copy and the other still lands; failed temporary weeks also show the offline mark.
+        const [got, temps] = await Promise.all([
+          fetchWeekPlans(me, workspaceId).catch(() => null),
+          fetchTempGoals(me, workspaceId, historySince(localToday())).catch(() => null),
+          loadSavedPlan(),
+        ]);
+        if (got || temps) putPlan((s) => withPlanRead(s, got, temps));
+        setTempsFailed(temps === null);
+        if (!got) return; // offline: the saved copy stays
         // Messages are independent of the plan: a failure here leaves the saved copy (and the plan above) alone.
         await fetchFeedbackState(me, workspaceId).then((feedback) => putPlan((s) => ({ ...s, feedback })), () => undefined);
         if (!needsCalendar(planRef.current)) return;
@@ -241,7 +253,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
         // offline: the saved copy stays
       }
     },
-    [me, workspaceId, putPlan],
+    [me, workspaceId, putPlan, loadSavedPlan],
   );
 
   // The saved copy first, so the tab works with no signal.
@@ -351,6 +363,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       setGoalNotice,
       mealsOn: (day) => sortByTime(counted.filter((m) => m.eatenOn === day)),
       statusOf: (day) => days[day]?.status ?? 'loading',
+      offlineOn: (day) => foodOffline(days[day]?.status ?? 'loading', tempsFailed),
       loadDay,
       putAddedFood,
       findMeal: (id) => byId.get(id) ?? null,

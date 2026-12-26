@@ -27,6 +27,17 @@ describe('buildWeekView', () => {
     expect(v.energy).toEqual({ base: 4 * 2160, burn: 640, total: 4 * 2160 + 640, soFar: true, days: 4, through: '2026-12-17', missingBmrDays: 0 });
   });
 
+  it('a temporary calorie week: its days have its own numbers, the other days of the week the normal ones', () => {
+    const temp = { id: 't1', startsOn: d('2026-12-16'), endsOn: d('2026-12-19'), label: 'Holiday', targets: { calories: 1100, protein: 150, carbs: 250, fat: 70 }, plan: { pattern: 'zigzag' as const, highDays: [6], extra: { protein: 0, carbs: 60, fat: 0 } } };
+    const v = buildWeekView(fixture({ temps: [temp] }), THIS);
+    // +240 on Saturday, 40 less on the six others; 1,060 is not lifted to 1,200: the coach saved it.
+    expect(v.days.map((x) => x.targetKcal)).toEqual([2400, 2400, 1060, 1060, 1060, 1340, 2400]);
+    expect(day(v, '2026-12-19').kind).toBe('higher');
+    expect(v.targetKcal).toBe(2 * 2400 + 2 * 1060);
+    expect(v.balanceKcal).toBe(v.targetKcal! - v.energy.total);
+    expect(buildWeekView(fixture({ temps: [temp] }), d('2026-12-07'))).toEqual(buildWeekView(fixture(), d('2026-12-07')));
+  });
+
   it('flags a missing effort rating and a time that was estimated (auto-finished)', () => {
     const v = buildWeekView(
       fixture({
@@ -84,9 +95,27 @@ describe('buildWeekView', () => {
 
   it('shows no target when there is no daily goal', () => {
     const v = buildWeekView(fixture({ base: null }), THIS);
-    expect(v.hasBase).toBe(false);
+    expect(v.hasTarget).toBe(false);
     expect(v.targetKcal).toBeNull();
     expect(day(v, '2026-12-14').targetKcal).toBeNull();
+  });
+
+  it('calories without grams (no daily goal here) and a Linear stretch: the stretch days have a target, and the week says so', () => {
+    const temp = { id: 't1', startsOn: d('2026-12-14'), endsOn: d('2026-12-20'), label: null, targets: { calories: 2300, protein: null, carbs: null, fat: null }, plan: { pattern: 'linear' as const } };
+    const all = buildWeekView(fixture({ base: null, temps: [temp] }), THIS);
+    expect(all).toMatchObject({ hasTarget: true, targetKcal: 4 * 2300 });
+    const some = buildWeekView(fixture({ base: null, temps: [{ ...temp, startsOn: d('2026-12-16') }] }), THIS);
+    expect(some).toMatchObject({ hasTarget: true, targetKcal: null });
+    expect(buildWeekView(fixture({ base: null, temps: [temp] }), d('2026-12-07')).hasTarget).toBe(false);
+  });
+
+  it('the weekly plan is not named for a week that stretches cover whole', () => {
+    const plans = [{ effectiveFrom: d('2026-12-01'), plan: { pattern: 'zigzag' as const, highDays: [6, 7], extra: { protein: 0, carbs: 50, fat: 0 } } }] as unknown as ReturnType<typeof fixture>['plans'];
+    const temp = { id: 't1', startsOn: d('2026-12-14'), endsOn: d('2026-12-20'), label: null, targets: { calories: 2300, protein: 150, carbs: 200, fat: 60 }, plan: { pattern: 'linear' as const } };
+    expect(buildWeekView(fixture({ plans }), THIS).pattern).toBe('zigzag');
+    expect(buildWeekView(fixture({ plans, temps: [temp] }), THIS).pattern).toBeNull();
+    expect(buildWeekView(fixture({ plans, temps: [{ ...temp, endsOn: d('2026-12-16') }, { ...temp, id: 't2', startsOn: d('2026-12-17') }] }), THIS).pattern).toBeNull();
+    expect(buildWeekView(fixture({ plans, temps: [{ ...temp, endsOn: d('2026-12-19') }] }), THIS).pattern).toBe('zigzag');
   });
 
   it('a past week is whole: no "so far", all seven days counted', () => {
@@ -157,6 +186,7 @@ describe('loadEnergy', () => {
     client_energy_settings: ok({ base_factor: '1.35' }),
     nutrition_targets: ok({ calories: 2400, protein_g: 150, carbs_g: 250, fat_g: 70 }),
     nutrition_week_plans: ok([]),
+    nutrition_temp_goals: ok([{ id: 't1', starts_on: '2026-12-14', ends_on: '2026-12-20', label: 'Holiday', calories: '2300', protein_g: null, carbs_g: null, fat_g: null, pattern: 'linear', high_days: null, high_days_from: 'weekdays', extra_protein_g: null, extra_carbs_g: null, extra_fat_g: null }]),
     workouts: ok([{ scheduled_on: '2026-12-14', name: 'Lower body' }, { scheduled_on: null, name: 'Loose' }]),
     workout_logs: ok([{ id: 'l1', name: 'Lower body', started_at: '2026-12-14T23:30:00Z', finished_at: '2026-12-15T00:30:00Z', auto_finished: false, feel: 3, log_blocks: [] }]),
     body_measurements: ok([{ measured_on: '2026-12-10', body_measurement_values: [{ metric_key: 'weight_kg', value: 80 }, { metric_key: 'bmr_kcal', value: 1800 }, { metric_key: 'body_fat_pct', value: 18 }] }]),
@@ -172,12 +202,20 @@ describe('loadEnergy', () => {
     expect(e.weighIns).toEqual([{ date: '2026-12-10', weightKg: 80 }]);
     expect(e.profile).toEqual({ heightCm: 170, age: 31, sex: 'female', bodyFatPct: 18, leanMassKg: null });
     expect(e.logs[0]?.finishedOn).toBe('2026-12-15'); // 00:30 UTC
+    expect(e.temps).toMatchObject([{ id: 't1', startsOn: '2026-12-14', endsOn: '2026-12-20', label: 'Holiday', targets: { calories: 2300 } }]);
   });
 
   it('uses the default factor when nothing is saved, and kg when the client has kg', async () => {
     const t = { ...tables(), client_energy_settings: ok(null), profiles: ok({ time_zone: 'UTC', units: 'kg' }) };
     const e = await loadEnergy(stub(t) as never, 'w', 'c');
     expect(e).toMatchObject({ baseFactor: 1.2, factorIsDefault: true, units: 'kg' });
+  });
+
+  it('temporary weeks: a table that is not there yet is none; any other error fails loudly', async () => {
+    const missing = { ...tables(), nutrition_temp_goals: { data: null, error: { code: 'PGRST205', message: 'no table' } } };
+    expect((await loadEnergy(stub(missing) as never, 'w', 'c')).temps).toEqual([]);
+    const broken = { ...tables(), nutrition_temp_goals: { data: null, error: { message: 'boom' } } };
+    await expect(loadEnergy(stub(broken) as never, 'w', 'c')).rejects.toThrow('Could not load the energy temporary goals: boom');
   });
 
   it('fails loudly on a read error instead of showing partial numbers', async () => {

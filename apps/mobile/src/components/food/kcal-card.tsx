@@ -29,6 +29,7 @@ export function KcalCard({
   card,
   source = null,
   kind = null,
+  tag = null,
   eaten = 0,
   kcalTarget = null,
   loading = false,
@@ -39,6 +40,8 @@ export function KcalCard({
   source?: GoalSource | null;
   /** N3: the day's kind in the coach's weekly plan (null = no plan: no chip). */
   kind?: DayKind | null;
+  /** A day of a temporary calorie week: "Holiday · until 6 Jan" (null = a normal day: nothing is drawn). */
+  tag?: string | null;
   /** Kcal eaten and the day's kcal target (null = none set): the ring and the number. */
   eaten?: number;
   kcalTarget?: number | null;
@@ -64,6 +67,11 @@ export function KcalCard({
   // Light: a plain card like the week strip, no outline (mockup v19); Dark keeps the charcoal card.
   return (
     <Hero style={[styles.card, restyled && [styles.feature, lift('feature')], lt && [painterCardStyle('tile', 'light'), styles.card, styles.plain]]} testID="food-kcal-card">
+      {tag ? (
+        <View style={[styles.chip, styles.tag]} testID="food-stretch-tag">
+          <Text style={[font(800, 12), on]}>{tag}</Text>
+        </View>
+      ) : null}
       <View style={styles.headRow}>
         <Ring size={RING_FIXED} stroke={RING_STROKE} track={lt?.track} color={lt?.ring} fraction={!loading && kcalTarget ? Math.min(1, eaten / kcalTarget) : 0} label={loading ? 'Loading' : `${line.headline} ${line.caption}`} />
         {loading ? (
@@ -168,6 +176,7 @@ const styles = StyleSheet.create({
   plain: { borderRadius: 18 },
   // The day kind (mockup v19): a plain neutral chip, no icon, no outline.
   chip: { minHeight: 24, paddingHorizontal: 10, borderRadius: 99, justifyContent: 'center', backgroundColor: palette.fill },
+  tag: { alignSelf: 'flex-end', maxWidth: '100%', paddingVertical: 4 },
   ring: { alignItems: 'center', justifyContent: 'center' },
   headRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 6 },
   headLoading: { gap: 6 },

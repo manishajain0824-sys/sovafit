@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatIntakeProjection, intakeProjection } from '../../src/nutrition/intake-projection';
+import { formatIntakeProjection, intakeChangeOver, intakeProjection } from '../../src/nutrition/intake-projection';
 
 const base = { goalKcal: 2000, maintenanceKcal: 2500 as number | null, weightKg: 80 as number | null, unit: 'lb' as 'lb' | 'kg' };
 
@@ -108,5 +108,13 @@ describe('formatIntakeProjection', () => {
     expect(formatIntakeProjection(p, { weightKg: null, unit: 'lb', verb: 'send it' }).warnings).toEqual([
       'Below the 1,200 kcal minimum. You can still send it.',
     ]);
+  });
+});
+
+describe('intakeChangeOver', () => {
+  it('scales the change to the days (frame 2: 150 over for 14 days = 0.6 lb)', () => {
+    expect(intakeChangeOver({ goalKcal: 2300, maintenanceKcal: 2150, days: 14, unit: 'lb' })).toBe(0.6);
+    expect(intakeChangeOver({ goalKcal: 1100, maintenanceKcal: 2150, days: 14, unit: 'lb' })).toBe(4.2);
+    expect(intakeChangeOver({ goalKcal: 2300, maintenanceKcal: 2150, days: 14, unit: 'kg' })).toBe(0.3);
   });
 });

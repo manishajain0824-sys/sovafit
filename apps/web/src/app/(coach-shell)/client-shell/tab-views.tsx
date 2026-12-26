@@ -140,6 +140,8 @@ export function FoodTab({ client, data, serverZone, pickedWeek }: { client: Clie
       firstName={client.firstName}
       monday={data.monday}
       targets={data.week.targets}
+      dayTargets={data.week.dayTargets}
+      stretches={data.week.stretches}
       meals={data.week.meals}
       everLogged={data.week.everLogged}
       readOnly={readOnlyOf(client)}
