@@ -54,7 +54,7 @@
 //   seed-rest-day client@demo.local   rest day + a finished "E2E Past Squat"; log-sets <email> <n> counts done sets
 // `serve <port>` exposes the same actions over http://127.0.0.1 for Maestro (see run-e2e.sh). With E2E_PROXY_PORT set
 // it also relays that port to local Supabase, switched by net-down / net-up (scripts/mobile-e2e.sh).
-import { execFileSync, execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -1574,13 +1574,16 @@ export async function cleanupForm(email: string): Promise<void> {
   await cleanup(FORM_COACH);
 }
 
+/** The run's own simulator, so a second one can be on beside it; without it the only one that is on. */
+const SIM: string = (process.env.E2E_SIM_UDID as string | undefined) ?? 'booted';
+
 /**
  * Delivers a coach-message push to the booted simulator (xcrun simctl push), as the server would send it: title, body and
  * data { type: 'message', route: '/coach' }. `body` is the message text. Local only.
  */
 function simPush(body: string): void {
   const payload = JSON.stringify({ aps: { alert: { title: 'Demo', body }, sound: 'default' }, type: 'message', route: '/coach' });
-  execSync('xcrun simctl push booted app.sovafit.client -', { input: payload });
+  execFileSync('xcrun', ['simctl', 'push', SIM, 'app.sovafit.client', '-'], { input: payload });
 }
 
 /** Join consent (24 Dec 2026): the switch every phone reads. Local only; the flows put it back to off. */
@@ -1626,8 +1629,8 @@ async function agreements(email: string, expected: string): Promise<string> {
 function simLook(look: string, size: string): void {
   if (look !== 'light' && look !== 'dark') throw new Error('sim-look takes light or dark');
   if (!/^[a-z-]+$/.test(size)) throw new Error('sim-look: not a text size');
-  execFileSync('xcrun', ['simctl', 'ui', 'booted', 'appearance', look]);
-  execFileSync('xcrun', ['simctl', 'ui', 'booted', 'content_size', size]);
+  execFileSync('xcrun', ['simctl', 'ui', SIM, 'appearance', look]);
+  execFileSync('xcrun', ['simctl', 'ui', SIM, 'content_size', size]);
 }
 
 async function run(action: string, email: string, name: string): Promise<string | void> {

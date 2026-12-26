@@ -150,7 +150,7 @@ for port in "$HELPER_PORT" "$PROXY_PORT"; do
   if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then fail "port $port is in use."; fi
 done
 cd "$MOBILE"
-E2E_PROXY_PORT="$PROXY_PORT" pnpm exec tsx scripts/e2e-helper.ts serve "$HELPER_PORT" &
+E2E_SIM_UDID="$UDID" E2E_PROXY_PORT="$PROXY_PORT" pnpm exec tsx scripts/e2e-helper.ts serve "$HELPER_PORT" &
 PIDS+=($!)
 # The app's only env: the local stack through the relay. No .env files (a stray .env.local could hold another
 # project or an analytics key), no analytics. e2e-no-devtools.js: a tap on the app's "Open debugger" bar must not
