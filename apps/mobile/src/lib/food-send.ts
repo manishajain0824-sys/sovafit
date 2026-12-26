@@ -50,6 +50,7 @@ export type FoodBackend = {
 };
 
 export const SAVE_REFUSED = "Couldn't save this meal. Please try again.";
+const WRITER_AWAY = 'Waiting for its writer to be signed in.';
 export const GONE = "This meal can't be changed any more. Discard it, or log it again.";
 
 /**
@@ -99,7 +100,7 @@ export function mealFields(op: FoodOp & { kind: 'save' }): MealFields {
 }
 
 /** Sends one queued operation. Safe to repeat. Throws OutboxSendError. */
-export async function sendFoodOpWith(db: FoodBackend, op: FoodOp): Promise<void> {
+export async function sendFoodOpWith(db: FoodBackend, op: FoodOp, writerHere: () => boolean = () => true): Promise<void> {
   if (op.kind === 'delete') {
     const error = await db.deleteMeal(op.mealId);
     if (error) throw fail(error, "Couldn't delete this meal. Please try again.");
@@ -121,13 +122,16 @@ export async function sendFoodOpWith(db: FoodBackend, op: FoodOp): Promise<void>
     await db.upload(m.photo.path, op.localPhoto.fullUri, type);
     await db.upload(m.photo.thumbPath, op.localPhoto.thumbUri, type);
   }
+  // The upload can take seconds: if someone else is signed in by now, nothing is saved as them. It waits for its writer.
+  if (!writerHere()) throw new OutboxSendError('network', WRITER_AWAY);
 
   const fields = mealFields(op);
   const inserted = await db.insertMeal({ id: m.id, workspace_id: m.workspaceId, ...fields });
   if (inserted?.code === '23505') {
     const updated = await db.updateMeal(m.id, fields);
     if (updated.error) throw fail(updated.error, SAVE_REFUSED);
-    if (updated.rows === 0) throw new OutboxSendError('refused', GONE);
+    // Nothing changed because the request went out as someone else: that is not a gone meal, it waits.
+    if (updated.rows === 0) throw writerHere() ? new OutboxSendError('refused', GONE) : new OutboxSendError('network', WRITER_AWAY);
   } else if (inserted) {
     if (inserted.code === '42501' && !isSignedOutAnswer(inserted.status)) throw new OutboxSendError('refused', "You can't log meals with this coach any more.");
     throw fail(inserted, SAVE_REFUSED);

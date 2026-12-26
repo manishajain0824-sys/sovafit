@@ -9,10 +9,12 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
  * The real queues and the real send functions run here; only the server and the phone's storage are stand-ins.
  */
 type Reply = { error: { code?: string; message: string } | null; status: number; data?: unknown };
-const server: { signedIn: boolean; calls: number; /** What a read answers; left out: one row. */ data?: unknown } = { signedIn: true, calls: 0 };
+const server: { signedIn: boolean; calls: number; /** What a read answers; left out: one row. */ data?: unknown; /** Its own answer to call number n, when it gives one. */ reply?: (n: number) => Reply | undefined } = { signedIn: true, calls: 0 };
 const sessionBox: { current: { user: { id: string } } | null } = { current: { user: { id: 'me' } } };
 const answer = (): Reply => {
   server.calls += 1;
+  const own = server.reply?.(server.calls);
+  if (own) return own;
   return server.signedIn ? { error: null, status: 200, data: 'data' in server ? server.data : [{ id: 'row' }] } : { error: { code: 'PGRST301', message: 'JWT expired' }, status: 401 };
 };
 
@@ -46,10 +48,13 @@ let lib: {
   sendGroupEntry: typeof import('./groups-api').sendGroupEntry;
   sendFoodOp: typeof import('./food-api').sendFoodOp;
   sendFormOp: typeof import('./forms-api').sendFormOp;
+  FormRefusedError: typeof import('./form-queue').FormRefusedError;
   sendAsOutbox: typeof import('./send-as').sendAsOutbox;
   sendAsForm: typeof import('./send-as').sendAsForm;
   tidyNow: typeof import('./food-send').tidyNow;
+  sendFoodOpWith: typeof import('./food-send').sendFoodOpWith;
   noteSession: typeof import('./me').noteSession;
+  OutboxSendError: typeof import('./outbox').OutboxSendError;
 };
 beforeAll(async () => {
   lib = {
@@ -60,10 +65,13 @@ beforeAll(async () => {
     sendGroupEntry: (await import('./groups-api')).sendGroupEntry,
     sendFoodOp: (await import('./food-api')).sendFoodOp,
     sendFormOp: (await import('./forms-api')).sendFormOp,
+    FormRefusedError: (await import('./form-queue')).FormRefusedError,
     sendAsOutbox: (await import('./send-as')).sendAsOutbox,
     sendAsForm: (await import('./send-as')).sendAsForm,
     tidyNow: (await import('./food-send')).tidyNow,
+    sendFoodOpWith: (await import('./food-send')).sendFoodOpWith,
     noteSession: (await import('./me')).noteSession,
+    OutboxSendError: (await import('./outbox')).OutboxSendError,
   };
 });
 
@@ -128,6 +136,7 @@ beforeEach(() => {
   server.signedIn = true;
   server.calls = 0;
   delete server.data;
+  delete server.reply;
   sessionBox.current = { user: { id: 'me' } };
 });
 
@@ -242,5 +251,233 @@ describe('the four queues are wired that way', () => {
     ['use-food.tsx', 'send: sendAsOutbox(me, sendFoodOp),'],
   ])('%s', (file, wiring) => {
     expect(readFileSync(new URL(`./${file}`, import.meta.url), 'utf8')).toContain(wiring);
+  });
+});
+
+// The writer can change while a send is already running (a photo upload takes seconds): the answer to a request made
+// as someone else must never fail the writer's item, and no save may be made as the other person.
+describe('the writer is swapped while a send is running', () => {
+  const user = (id: string) => ({ user: { id } }) as unknown as Parameters<typeof lib.noteSession>[0];
+  const photoMeal = (): FoodOp => {
+    const m = meal() as FoodOp & { kind: 'save' };
+    return { ...m, localPhoto: { id: 'p', fullUri: 'p.webp', thumbUri: 'p-t.webp', ext: 'webp' }, meal: { ...m.meal, photo: { path: 'ws/me/p.webp', thumbPath: 'ws/me/p-t.webp', width: 1, height: 1 } } };
+  };
+  const backend = (calls: string[], onUpload: () => void) => ({
+    deleteMeal: () => Promise.resolve(null),
+    deleteMealIfEmpty: () => Promise.resolve(null),
+    insertMeal: () => (calls.push('insert'), Promise.resolve(null)),
+    updateMeal: () => (calls.push('update'), Promise.resolve({ error: null, rows: 1 })),
+    upload: () => (onUpload(), Promise.resolve()),
+    removeQuietly: () => Promise.resolve(),
+  });
+
+  it('a meal whose photo is uploading is not saved as the other person; it stays sending and goes once, when the writer is back', async () => {
+    const calls: string[] = [];
+    const sent: string[] = [];
+    lib.noteSession(user('me'));
+    let swap = true;
+    const db = backend(calls, () => {
+      if (swap) lib.noteSession(user('someone-else'));
+    });
+    const q = lib.createFoodQueue({ storage: phoneStorage(), userId: 'me', workspaceId: 'ws', send: lib.sendAsOutbox('me', (op, here) => lib.sendFoodOpWith(db, op, here)), schedule: noTimer, onSent: (op) => sent.push(op.opId) });
+    await q.load();
+    await q.enqueue(photoMeal());
+    await q.flush();
+    expect(calls).toEqual([]);
+    expect([q.items().filter((o) => o.state === 'sending').length, q.items().filter((o) => o.state === 'failed').length, sent.length]).toEqual([1, 0, 0]);
+
+    swap = false;
+    lib.noteSession(user('me'));
+    await q.flush();
+    expect(calls).toEqual(['insert']);
+    expect([q.items().length, sent]).toEqual([0, ['o1']]);
+    q.stop();
+  });
+
+  it.each([['refused'], ['photo']] as const)('a "%s" failure that arrives after the swap is a wait, for a queue and for a form', async (kind) => {
+    lib.noteSession(user('me'));
+    const failing = () => {
+      lib.noteSession(user('someone-else'));
+      return Promise.reject(new lib.OutboxSendError(kind, 'refused as the other person'));
+    };
+    const e1 = await lib.sendAsOutbox('me', failing)('x').catch((e: unknown) => e);
+    expect(e1).toBeInstanceOf(lib.OutboxSendError);
+    expect((e1 as { kind: string }).kind).toBe('network');
+    lib.noteSession(user('me'));
+    const e2 = await lib.sendAsForm('me', failing)('x').catch((e: unknown) => e);
+    expect((e2 as Error).message).toBe('Waiting for its writer to be signed in.');
+    expect(e2).not.toBeInstanceOf(lib.OutboxSendError);
+    lib.noteSession(user('me'));
+    const e3 = await lib.sendAsForm('me', () => (lib.noteSession(user('someone-else')), Promise.reject(new Error('boom'))))('x').catch((e: unknown) => e);
+    expect((e3 as Error).message).toBe('Waiting for its writer to be signed in.');
+  });
+
+  it('a real refusal with the writer still signed in fails exactly as before, and a sent item is returned as is', async () => {
+    lib.noteSession(user('me'));
+    const refusal = new lib.OutboxSendError('refused', 'no');
+    await expect(lib.sendAsOutbox('me', () => Promise.reject(refusal))('x')).rejects.toBe(refusal);
+    const boom = new Error('boom');
+    await expect(lib.sendAsForm('me', () => Promise.reject(boom))('x')).rejects.toBe(boom);
+    await expect(lib.sendAsOutbox('me', () => Promise.resolve(7))('x')).resolves.toBe(7);
+    const net = new lib.OutboxSendError('network', 'offline');
+    await expect(lib.sendAsOutbox('me', () => (lib.noteSession(user('someone-else')), Promise.reject(net)))('x')).rejects.toBe(net);
+  });
+
+  it("an item waiting for its writer never holds back the sends of the person signed in now (each queue is its own user's)", async () => {
+    const storage = phoneStorage();
+    const sentA: string[] = [];
+    const sentB: string[] = [];
+    lib.noteSession(user('a'));
+    const qa = lib.createFoodQueue({ storage, userId: 'a', workspaceId: 'ws', send: lib.sendAsOutbox('a', lib.sendFoodOp), schedule: noTimer, onSent: (op) => sentA.push(op.opId) });
+    await qa.load();
+    await qa.enqueue(meal());
+    // A is replaced by B on this phone; A's provider is still alive and keeps its item waiting.
+    lib.noteSession(user('b'));
+    sessionBox.current = { user: { id: 'b' } };
+    const qb = lib.createFoodQueue({ storage, userId: 'b', workspaceId: 'ws', send: lib.sendAsOutbox('b', lib.sendFoodOp), schedule: noTimer, onSent: (op) => sentB.push(op.opId) });
+    await qb.load();
+    await qa.flush();
+    expect([qa.items().length, sentA.length]).toEqual([1, 0]);
+    await qb.enqueue({ ...meal(), opId: 'b1' });
+    await qb.flush();
+    expect([sentB, qb.items().length]).toEqual([['b1'], 0]);
+    expect(sentA.length).toBe(0);
+    qa.stop();
+    qb.stop();
+  });
+});
+
+// Review follow-ups (#906, 26 Dec). Some requests "succeed" when they go out as someone else: the database lets the
+// other person change nothing and reports no error (a delete or an update of a row that is not theirs). So a success is
+// only believed while the writer is still the one signed in; otherwise the item stays and is sent again as its writer.
+describe('a success that arrives after the writer was swapped is not believed', () => {
+  const user = (id: string) => ({ user: { id } }) as unknown as Parameters<typeof lib.noteSession>[0];
+  const swapTo = (id: string) => {
+    lib.noteSession(user(id));
+    sessionBox.current = { user: { id } };
+  };
+
+  it("a meal's delete answered to the other person (nothing deleted, no error) stays queued and goes again as its writer", async () => {
+    const calls: string[] = [];
+    const sent: string[] = [];
+    swapTo('me');
+    let swap = true;
+    const db = {
+      deleteMeal: () => {
+        calls.push('delete');
+        if (swap) swapTo('someone-else');
+        return Promise.resolve(null);
+      },
+      deleteMealIfEmpty: () => Promise.resolve(null),
+      insertMeal: () => Promise.resolve(null),
+      updateMeal: () => Promise.resolve({ error: null, rows: 1 }),
+      upload: () => Promise.resolve(),
+      removeQuietly: () => (calls.push('remove'), Promise.resolve()),
+    };
+    const q = lib.createFoodQueue({ storage: phoneStorage(), userId: 'me', workspaceId: 'ws', send: lib.sendAsOutbox('me', (op, here) => lib.sendFoodOpWith(db, op, here)), schedule: noTimer, onSent: (op) => sent.push(op.opId) });
+    await q.load();
+    await q.enqueue({ opId: 'd1', createdAt: '2026-12-26T10:00:00Z', state: 'sending', kind: 'delete', mealId: 'meal1', dropPaths: ['ws/me/p.webp'] });
+    await q.flush();
+    expect([q.items().filter((o) => o.state === 'sending').length, q.items().filter((o) => o.state === 'failed').length, sent.length]).toEqual([1, 0, 0]);
+
+    swap = false;
+    swapTo('me');
+    await q.flush();
+    expect(calls.filter((c) => c === 'delete').length).toBe(2);
+    expect([q.items().length, sent]).toEqual([0, ['d1']]);
+    q.stop();
+  });
+
+  it("a form's progress answered to the other person (nothing changed, no error) stays queued and goes again as its writer", async () => {
+    const storage = phoneStorage();
+    const sent: string[] = [];
+    const refused: string[] = [];
+    swapTo('me');
+    // The real send: the server answers 200 to an update that changed no row, and by then someone else is signed in.
+    server.reply = () => (swapTo('someone-else'), { error: null, status: 200, data: [] });
+    const q = lib.createFormQueue({ storage, userId: 'me', send: lib.sendAsForm('me', lib.sendFormOp), schedule: noTimer, onSent: (op) => sent.push(op.opId), onRefused: (op) => refused.push(op.opId) });
+    await q.load();
+    await q.answer('f1', 'q1', { n: 7 });
+    await q.flush();
+    expect(server.calls).toBeGreaterThan(0);
+    expect([q.items().length > 0, sent.length, refused.length]).toEqual([true, 0, 0]);
+
+    delete server.reply;
+    swapTo('me');
+    await q.flush();
+    expect([q.items().length, refused.length]).toEqual([0, 0]);
+    expect(sent.length).toBeGreaterThan(0);
+    q.stop();
+  });
+
+  it('a send that finished while its writer is still signed in is believed as before, with what it returned', async () => {
+    swapTo('me');
+    await expect(lib.sendAsOutbox('me', () => Promise.resolve(7))('x')).resolves.toBe(7);
+    await expect(lib.sendAsForm('me', () => Promise.resolve('ok'))('x')).resolves.toBe('ok');
+    const late = await lib.sendAsOutbox('me', () => (swapTo('someone-else'), Promise.resolve(7)))('x').catch((e: unknown) => e);
+    expect(late).toBeInstanceOf(lib.OutboxSendError);
+    expect((late as { kind: string }).kind).toBe('network');
+  });
+});
+
+describe('review follow-ups (#906): the two missing tests', () => {
+  const user = (id: string) => ({ user: { id } }) as unknown as Parameters<typeof lib.noteSession>[0];
+
+  it("the app's own sendFoodOp hands the writer check on: an edit that changed nothing as someone else waits, it is not \"gone\"", async () => {
+    // The real send over the stand-in server: the insert finds the meal (23505), the update changes no row.
+    const edit = () => {
+      server.calls = 0;
+      server.reply = (n) => (n === 1 ? { error: { code: '23505', message: 'duplicate key' }, status: 409 } : { error: null, status: 200, data: [] });
+    };
+    edit();
+    const away = await lib.sendFoodOp(meal(), () => false).catch((e: unknown) => e);
+    expect((away as { kind: string }).kind).toBe('network');
+    edit();
+    const here = await lib.sendFoodOp(meal(), () => true).catch((e: unknown) => e);
+    expect((here as { kind: string }).kind).toBe('refused');
+    // Through the queue's guard, as use-food.tsx wires it: it waits either way.
+    lib.noteSession(user('me'));
+    edit();
+    server.reply = (n) => (n === 1 ? { error: { code: '23505', message: 'duplicate key' }, status: 409 } : (lib.noteSession(user('someone-else')), { error: null, status: 200, data: [] }));
+    const guarded = await lib.sendAsOutbox('me', lib.sendFoodOp)(meal()).catch((e: unknown) => e);
+    expect((guarded as { kind: string }).kind).toBe('network');
+  });
+
+  it('a real refusal of a form answer (FormRefusedError) that was answered to someone else keeps the answer; answered to its writer it is dropped as before', async () => {
+    const refusal = () => ({ error: { code: '42501', message: 'new row violates row-level security policy' }, status: 403 });
+    // The real sendFormOp turns this answer into a FormRefusedError.
+    lib.noteSession(user('me'));
+    server.reply = refusal;
+    await expect(lib.sendFormOp({ opId: 'x', kind: 'progress', formId: 'f1', progress: 1 })).rejects.toBeInstanceOf(lib.FormRefusedError);
+
+    const open = (storage: Storage, sent: string[], refused: string[]) =>
+      lib.createFormQueue({ storage, userId: 'me', send: lib.sendAsForm('me', lib.sendFormOp), schedule: noTimer, onSent: (op) => sent.push(op.opId), onRefused: (op) => refused.push(op.opId) });
+
+    // Answered to someone else: kept, not refused, and sent once the writer is back.
+    const sent: string[] = [];
+    const refused: string[] = [];
+    server.reply = () => (lib.noteSession(user('someone-else')), refusal());
+    const q = open(phoneStorage(), sent, refused);
+    await q.load();
+    await q.answer('f1', 'q1', { n: 7 });
+    await q.flush();
+    expect([q.items().length > 0, sent.length, refused.length]).toEqual([true, 0, 0]);
+    delete server.reply;
+    lib.noteSession(user('me'));
+    await q.flush();
+    expect([q.items().length, refused.length]).toEqual([0, 0]);
+    expect(sent.length).toBeGreaterThan(0);
+    q.stop();
+
+    // Answered to its writer: a real refusal, dropped as before.
+    const sent2: string[] = [];
+    const refused2: string[] = [];
+    server.reply = refusal;
+    const q2 = open(phoneStorage(), sent2, refused2);
+    await q2.load();
+    await q2.answer('f1', 'q1', { n: 7 });
+    await q2.flush();
+    expect([sent2.length, refused2.length > 0]).toEqual([0, true]);
+    q2.stop();
   });
 });

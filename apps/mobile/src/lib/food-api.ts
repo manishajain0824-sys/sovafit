@@ -190,7 +190,7 @@ const backend: FoodBackend = {
 };
 
 /** Sends one queued operation (see food-send.ts). Safe to repeat. Throws OutboxSendError. */
-export const sendFoodOp = (op: FoodOp): Promise<void> => sendFoodOpWith(backend, op);
+export const sendFoodOp = (op: FoodOp, writerHere?: () => boolean): Promise<void> => sendFoodOpWith(backend, op, writerHere);
 
 /** The client's active goal, the floor the coach set, and the coach's own last numbers (for "Coach: 202 g"). */
 export type MyGoal = {
