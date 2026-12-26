@@ -6,6 +6,7 @@ import { confirmPaused } from './access-check';
 import { isSignedOutAnswer, isStorageSignedOut, isNetworkFailure } from './network-failure';
 import { photoUri } from './outbox-files';
 import { OutboxSendError, type OutboxEntry } from './outbox';
+import { waitForWriter } from './writer-name';
 import { hasSession } from './has-session';
 import { requireMyId } from './me';
 import { supabase } from './supabase';
@@ -152,8 +153,11 @@ export async function insertMessage(row: NewMessage, me: string): Promise<Messag
   throw new OutboxSendError('refused', "Couldn't send. Please try again.");
 }
 
-/** Uploads an entry's photos (full + thumbnail), then inserts the message. Safe to repeat. */
-export async function sendEntry(entry: OutboxEntry, workspaceId: string): Promise<MessageRowLite> {
+/**
+ * Uploads an entry's photos (full + thumbnail), then inserts the message. Safe to repeat. `writerHere`: the queue's
+ * check that its writer is still the one signed in (send-as.ts), asked again before every file.
+ */
+export async function sendEntry(entry: OutboxEntry, workspaceId: string, writerHere: () => boolean = () => true): Promise<MessageRowLite> {
   const me = await myId().catch(() => {
     // A failed refresh leaves no user: nothing was refused yet, so it waits like no signal (a real sign-out is handled by the screens).
     throw new OutboxSendError('network', 'You are signed out. Sign in again.');
@@ -163,7 +167,10 @@ export async function sendEntry(entry: OutboxEntry, workspaceId: string): Promis
     const target = photoPaths(workspaceId, entry.conversationId, p.id, p.ext);
     const type = p.ext === 'webp' ? 'image/webp' : 'image/jpeg';
     try {
+      // One file can take a minute on a slow line: nothing is even tried as someone else who signed in meanwhile.
+      if (!writerHere()) throw waitForWriter();
       await uploadPhoto(target.full, photoUri(p.fullUri), type);
+      if (!writerHere()) throw waitForWriter();
       await uploadPhoto(target.thumb, photoUri(p.thumbUri), type);
     } catch (e) {
       // A dropped connection stays 'network' (still Sending…); only a photo that will not upload becomes Didn't send.
@@ -171,6 +178,9 @@ export async function sendEntry(entry: OutboxEntry, workspaceId: string): Promis
     }
     imagePaths.push(target.full);
   }
+  // The message row names no sender (the database fills in the caller): after a slow upload it must not go out as
+  // someone else who signed in meanwhile, e.g. a coach of the same workspace. It waits for its writer.
+  if (!writerHere()) throw waitForWriter();
   return insertMessage(
     { conversation_id: entry.conversationId, body: entry.body, image_paths: imagePaths, client_msg_id: entry.clientMsgId },
     me,
