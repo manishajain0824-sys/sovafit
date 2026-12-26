@@ -65,11 +65,21 @@ export type OwnerPayments = {
   /** open: asked just now. unconfirmed: no proof yet, checked daily. failed: it still may charge, the coach can ask again. */
   cancelRequest: 'none' | 'open' | 'unconfirmed' | 'confirmed' | 'failed';
   cancelRequestedAt: string | null;
-  /** The payment company's own time; null when it gave none. */
+  /** The payment company's own time. Null with confirmed and nothing that may still charge: stopped, date unknown. */
   paymentsStoppedAt: string | null;
   mayStillCharge: boolean;
   /** Why a new plan is refused: comped, already_subscribed, subscription_pending, old_plan_not_ended. Null: not refused. */
   newPlanBlocked: string | null;
+  /** The paid plan that ended, while nothing replaced it. Null when there is none or it isn't known. */
+  endedPlan: EndedPlan | null;
+};
+
+export type EndedPlan = {
+  tier: 'solo' | 'pro' | 'studio';
+  /** When the plan stopped here, not when the payments stopped (paymentsStoppedAt). */
+  endedAt: string;
+  /** Only payments_failed may be shown as "your payments didn't go through". Null: not known. */
+  reason: 'payments_failed' | 'refunded' | 'other' | null;
 };
 
 const CANCEL_REQUESTS: readonly OwnerPayments['cancelRequest'][] = ['none', 'open', 'unconfirmed', 'confirmed', 'failed'];
@@ -77,6 +87,18 @@ const CANCEL_REQUESTS: readonly OwnerPayments['cancelRequest'][] = ['none', 'ope
 const STATUSES: readonly BillingStatus[] = ['trialing', 'free', 'active', 'past_due', 'lapsed', 'cancelled', 'comped'];
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+const PAID_TIERS: readonly EndedPlan['tier'][] = ['solo', 'pro', 'studio'];
+const END_REASONS: readonly NonNullable<EndedPlan['reason']>[] = ['payments_failed', 'refunded', 'other'];
+
+function parseEndedPlan(raw: unknown): EndedPlan | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const tier = PAID_TIERS.find((t) => t === r.tier);
+  const endedAt = strOrNull(r.ended_at);
+  if (!tier || !endedAt) return null;
+  return { tier, endedAt, reason: END_REASONS.find((x) => x === r.reason) ?? null };
+}
 
 function parseOwnerPayments(raw: unknown): OwnerPayments | null {
   if (typeof raw !== 'object' || raw === null) return null;
@@ -89,6 +111,7 @@ function parseOwnerPayments(raw: unknown): OwnerPayments | null {
     paymentsStoppedAt: strOrNull(r.payments_stopped_at),
     mayStillCharge: r.may_still_charge,
     newPlanBlocked: strOrNull(r.new_plan_blocked),
+    endedPlan: parseEndedPlan(r.ended_plan),
   };
 }
 

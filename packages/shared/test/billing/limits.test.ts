@@ -162,11 +162,24 @@ describe('parseBillingState', () => {
 
 describe('parseBillingState payments (the owner only)', () => {
   const raw = { enforced: true, status: 'lapsed', tier: 'free', limit: 5, active: 1, paused: 0, open_invites: 0, seats_in_use: 1 };
-  const payments = { cancel_request: 'failed', cancel_requested_at: '2026-12-01T00:00:00Z', payments_stopped_at: null, may_still_charge: true, new_plan_blocked: 'old_plan_not_ended' };
+  const payments = { cancel_request: 'failed', cancel_requested_at: '2026-12-01T00:00:00Z', payments_stopped_at: null, may_still_charge: true, new_plan_blocked: 'old_plan_not_ended',
+    ended_plan: { tier: 'pro', ended_at: '2026-12-23T00:00:00Z', reason: 'payments_failed' } };
   it('reads them', () => {
     expect(parseBillingState({ ...raw, payments })?.payments).toEqual({
       cancelRequest: 'failed', cancelRequestedAt: '2026-12-01T00:00:00Z', paymentsStoppedAt: null, mayStillCharge: true, newPlanBlocked: 'old_plan_not_ended',
+      endedPlan: { tier: 'pro', endedAt: '2026-12-23T00:00:00Z', reason: 'payments_failed' },
     });
+  });
+  it('ended plan: null when unknown, and an unknown reason is no reason', () => {
+    const ended = (v: unknown) => parseBillingState({ ...raw, payments: { ...payments, ended_plan: v } })?.payments?.endedPlan;
+    for (const v of [undefined, null, 'x', {}, { tier: 'gold', ended_at: '2026-12-23T00:00:00Z' }, { tier: 'free', ended_at: '2026-12-23T00:00:00Z' }, { tier: 'pro' }]) expect(ended(v)).toBeNull();
+    for (const reason of ['refunded', 'other']) expect(ended({ tier: 'solo', ended_at: '2026-12-23T00:00:00Z', reason })?.reason).toBe(reason);
+    for (const reason of [undefined, null, 'weird']) expect(ended({ tier: 'solo', ended_at: '2026-12-23T00:00:00Z', reason })?.reason).toBeNull();
+  });
+  it('stopped at an unknown date is not the same as not known to be stopped', () => {
+    const read = (over: object) => parseBillingState({ ...raw, payments: { ...payments, ...over } })?.payments;
+    expect(read({ cancel_request: 'confirmed', may_still_charge: false })).toMatchObject({ cancelRequest: 'confirmed', paymentsStoppedAt: null, mayStillCharge: false });
+    expect(read({ cancel_request: 'unconfirmed' })).toMatchObject({ cancelRequest: 'unconfirmed', paymentsStoppedAt: null, mayStillCharge: true });
   });
   it('is null for staff, for an older database and for anything it does not know: never "nothing to worry about"', () => {
     for (const p of [undefined, null, 'x', {}, { ...payments, cancel_request: 'weird' }, { ...payments, may_still_charge: undefined }]) {

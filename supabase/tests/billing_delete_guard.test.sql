@@ -73,13 +73,15 @@ select tests.dg_pay('l');
 select tests.dg('l', 'halted', tests.dg_sub('sub_l'), 'l_halted');
 select is((select status::text from public.workspace_billing where workspace_id = tests.dg_ws('l')), 'lapsed', 'setup: payment failed for good');
 select ok(tests.dg_blocked('l'), 'payment failed for good: blocked');
-select ok(tests.dg_blocker('l') like '%Stop the payments first%' and tests.dg_blocker('l') like '%sub_l%', 'it says what to do, and for which subscription');
+select is(tests.dg_blocker('l'), 'You can’t delete this coach'||chr(160)||'yet. Razorpay may still charge this coach. Stop the payments first: '
+  || 'Ask the coach to open Settings › Subscription and choose “Cancel plan” or “Stop the payments”. Or cancel the subscription in the '
+  || 'Razorpay dashboard. Then come back and delete.', 'the approved words, nothing else');
 update public.workspace_billing set status = 'comped' where workspace_id = tests.dg_ws('l');
 select ok(tests.dg_blocked('l'), 'comped: blocked too');
 update public.workspace_billing set status = 'cancelled' where workspace_id = tests.dg_ws('l');
 select ok(tests.dg_blocked('l'), 'marked cancelled, but not proven at Razorpay: blocked');
 update public.workspace_billing set status = 'lapsed', replacement_subscription_id = 'sub_l2' where workspace_id = tests.dg_ws('l');
-select ok(tests.dg_blocker('l') like '%sub_l, sub_l2%', 'a replacement counts');
+select results_eq($$select u.sub from private.billing_unended_subscriptions(tests.dg_ws('l')) u order by 1$$, $$values ('sub_l'::text), ('sub_l2')$$, 'a replacement counts');
 update public.workspace_billing set replacement_subscription_id = null where workspace_id = tests.dg_ws('l');
 select results_eq($$select u.sub from private.billing_unended_subscriptions(tests.dg_ws('l')) u$$, $$values ('sub_l'::text)$$,
   'a subscription that is linked and has its checkout is listed once');

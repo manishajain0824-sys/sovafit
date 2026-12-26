@@ -33,7 +33,7 @@ update public.workspace_billing set razorpay_subscription_id = 'sub_other', stat
 update public.workspace_billing set status = 'cancelled' where workspace_id = :'ws';
 insert into public.billing_cancel_requests (workspace_id, razorpay_subscription_id, source, status, closed_at) values
   (:'ws', 'sub_dd', 'razorpay', 'confirmed', now());
-select ok(private.admin_delete_coach_blocker(:'adm', :'ws') like '%sub_new%', 'one of two proven ended: the other still blocks');
+select ok(private.admin_delete_coach_blocker(:'adm', :'ws') like '%Razorpay may still charge%', 'one of two proven ended: the other still blocks');
 insert into public.billing_cancel_requests (workspace_id, razorpay_subscription_id, source, status, closed_at) values
   (:'ws', 'sub_new', 'razorpay', 'confirmed', now());
 select is(private.admin_delete_coach_blocker(:'adm', :'ws'), '', 'cancelled and proven: can be deleted; another workspace''s live subscription does not block');
