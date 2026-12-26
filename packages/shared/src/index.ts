@@ -2,6 +2,7 @@ export type { Database } from './database.types';
 export { NAME_MAX_LENGTH, compareByLastName, formatFullName, splitFullName } from './names';
 export type { PersonName } from './names';
 export {
+  INVITE_CHANGED_MESSAGE,
   INVITE_RESULT_STATUSES,
   INVITE_CHUNK_SIZE,
   FirstName,

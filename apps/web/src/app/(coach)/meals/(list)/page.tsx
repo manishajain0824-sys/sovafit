@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { requireCoach } from '@/lib/auth';
 import { listCoachMeals } from '@/lib/coach-meals';
-import { MealsShell, queryFrom } from './meals-shell';
-import styles from './meals.module.css';
+import { MealsShell, queryFrom } from '../meals-shell';
+import styles from '../meals.module.css';
 
 export const metadata: Metadata = { title: 'Meals' };
 
