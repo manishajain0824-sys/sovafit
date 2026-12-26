@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
+  INVITE_CHANGED_MESSAGE,
   SendInvitesRequest,
   type SendInvitesResponse,
   selfInviteMessage,
@@ -40,8 +41,6 @@ const DEFAULT_RESEND_COOLDOWN_MS = 2 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Shown for rows that were never written (no Pending row exists, so there is no Resend button). */
 const NOT_SENT_MESSAGE = 'Not sent — add this client again';
-/** A resend whose invite is no longer open for that email (the same words whatever the reason). */
-const INVITE_CHANGED_MESSAGE = 'This invite was changed or cancelled, so nothing was sent.';
 const ANOTHER_COACH_MESSAGE =
   "This person already trains with another coach on Sovafit. They'll need to leave that coach first.";
 /**
@@ -314,8 +313,10 @@ export function createHandler(deps: HandlerDeps) {
           if (existing) {
             const { data: now, error } = await admin.from('client_invites').select('email, accepted_at').eq('id', existing.id).maybeSingle();
             if (now?.accepted_at) return { email, status: 'already_member' };
-            // Changed or cancelled since it was read above: no email went out to this address a moment ago.
-            if (inviteId && !error && now?.email !== email) return inviteChanged();
+            // A resend that names its invite: changed or cancelled since it was read above, so no email went out to this
+            // address a moment ago. If that can't be read, the normal error.
+            if (inviteId && error) throw error;
+            if (inviteId && now?.email !== email) return inviteChanged();
           }
           return sentMomentAgo();
         }

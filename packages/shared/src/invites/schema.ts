@@ -49,3 +49,6 @@ export const SendInvitesResponse = z.object({
   ),
 });
 export type SendInvitesResponse = z.infer<typeof SendInvitesResponse>;
+
+/** send-invite's answer to a resend whose invite is no longer open for that email (the same words whatever the reason). */
+export const INVITE_CHANGED_MESSAGE = 'This invite was changed or cancelled, so nothing was sent.';
