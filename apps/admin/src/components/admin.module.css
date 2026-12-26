@@ -391,3 +391,41 @@ li.searchResult { cursor: pointer; }
   .coachCards .coachCard:nth-child(n + 6) { display: none; }
   .seeAll { display: inline-flex; align-items: center; min-height: 44px; }
 }
+
+/* "Needs attention" on the Billing log page and in the Delete coach window (drawn 26 Dec 2026). */
+.attHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.attRow { border-top: 1px solid var(--ct-divider); }
+.attSum { display: flex; align-items: flex-start; gap: 12px; padding: 14px 0; min-height: 44px; cursor: pointer; list-style: none; }
+.attSum::-webkit-details-marker { display: none; }
+.attSum > svg { flex: none; margin-top: 3px; color: var(--ct-ink-muted); }
+.attRow[open] > .attSum > svg { transform: rotate(90deg); }
+.attMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.attTop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.attTop b { font-weight: 800; }
+.attWhen { margin-left: auto; font-size: 0.8125rem; color: var(--ct-ink-muted); white-space: nowrap; }
+.attSay { margin: 0; font-size: 0.9375rem; font-weight: 500; max-width: 72ch; }
+.attLast { font-size: 0.8125rem; font-weight: 500; color: var(--ct-ink-muted); }
+.attOpen { display: flex; flex-direction: column; gap: 12px; padding: 0 0 18px 32px; }
+.attOpen dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 20px; align-items: center; font-size: 0.9375rem; }
+.attOpen dl > div { display: contents; }
+.attOpen dt { color: var(--ct-ink-muted); font-weight: 500; }
+.attOpen dd { margin: 0; font-weight: 700; min-height: 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; overflow-wrap: anywhere; }
+.attId { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.875rem; font-weight: 500; }
+.attCopy { min-height: 44px; padding: 0 4px; border: 0; background: none; font: inherit; font-weight: 800; font-size: 0.875rem; color: var(--ct-ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.attDo { margin: 0; font-size: 0.9375rem; font-weight: 700; max-width: 72ch; }
+.attOff.attOff:disabled { background: var(--ct-track); color: var(--ct-ink-muted); box-shadow: inset 0 0 0 1px var(--ct-divider); border-color: transparent; opacity: 1; }
+.attActs { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.attBad { display: flex; gap: 8px; margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--ct-danger-bg); font-weight: 600; font-size: 0.9375rem; }
+.attBad i { font-style: normal; color: var(--ct-danger); font-weight: 800; }
+.attBox { padding: 0 14px; border: 1px solid var(--ct-divider); border-radius: 16px; }
+.attBox .attRow { border: 0; }
+.attRow[open] > .attSum .attLast { display: none; } /* it is in the list below */
+@media (max-width: 599.98px) {
+  .attOpen { padding-left: 0; }
+  .attDo { padding-left: 30px; }
+  .attOpen dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .attOpen dd { margin-bottom: 8px; }
+  .attOpen dd:not(:has(button)) { min-height: 0; }
+  .attWhen { margin-left: 0; flex-basis: 100%; }
+  .attBtn { width: 100%; }
+}

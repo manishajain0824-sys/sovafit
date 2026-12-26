@@ -149,6 +149,9 @@ select is(
 
 -- User ids kept without a foreign key. The client_id copies on workout and log children go with their parent row;
 -- the admin audit log is append-only and is kept on purpose (it records what support staff did).
+-- billing_email_outbox.handled_by and billing_events.handled_by: the Sovafit admin who marked a billing row as handled,
+-- kept like the audit log, which has the same id for the same press. Only admin_billing_mark_handled writes them, with the
+-- caller's own id after the owner admin check: never the id of the coach or client the row is about.
 select is(
   (select array_agg(c.table_name || '.' || c.column_name order by c.table_name || '.' || c.column_name collate "C")
    from information_schema.columns c
@@ -161,6 +164,7 @@ select is(
          and a.attname = c.column_name)),
   array[
     'admin_audit_log.admin_id', 'admin_audit_log.target_user_id',
+    'billing_email_outbox.handled_by', 'billing_events.handled_by',
     'log_blocks.client_id', 'log_exercises.client_id', 'log_sets.client_id',
     'workout_blocks.client_id', 'workout_exercises.client_id', 'workout_log_comments.client_id',
     'workout_sets.client_id', 'workout_substitutes.client_id'

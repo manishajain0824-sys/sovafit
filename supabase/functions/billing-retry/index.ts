@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createHandler as createWebhookHandler, supabaseStore } from '../billing-webhook/index.ts';
 import { withErrorReporting } from '../_shared/report-error.ts';
 import { secretKey } from '../_shared/keys.ts';
-import { createRazorpayApi, keyModeProblem, subscriptionEnded } from '../_shared/razorpay.ts';
+import { createRazorpayApi, keyModeProblem, RazorpayNotFound, subscriptionEnded, type SubscriptionAnswer } from '../_shared/razorpay.ts';
 
 // The webhook event retry job (billing plan §1.3 steps 3-5, billing PR 6a). Called every 5 minutes by pg_cron
 // (public.billing_retry_dispatch, migration 20261221300000) with the x-billing-secret header (BILLING_RETRY_SECRET).
@@ -48,6 +48,10 @@ export interface RetryDeps {
     cancelFailed: (requestId: string, reason: string) => Promise<void>;
     /** Subscriptions not proven ended that no other check covers (claim_billing_unended). */
     unendedSubscriptions: () => Promise<UnendedSubscription[]>;
+    /** Running plans not read for about a week (claim_billing_running): an end whose message got lost. */
+    runningSubscriptions?: () => Promise<UnendedSubscription[]>;
+    /** Saves what Razorpay answered, for the admin list. It never proves "not found": only billing-check does. */
+    saveAnswer?: (subscriptionId: string, answer: SubscriptionAnswer['answer'], status: string | null) => Promise<void>;
   };
 }
 
@@ -196,10 +200,23 @@ export function createHandler({ supabaseAdmin: admin, cronSecret, process, markF
         failed++;
         console.error('billing-reconcile: could not list subscriptions not proven ended', err instanceof Error ? err.message : String(err));
       }
+      try {
+        unended = [...unended, ...((await reconcile.runningSubscriptions?.()) ?? [])];
+      } catch (err) {
+        failed++;
+        console.error('billing-reconcile: could not list running plans', err instanceof Error ? err.message : String(err));
+      }
+      const saveAnswer = async (id: string, answer: SubscriptionAnswer['answer'], status: string | null) => {
+        await reconcile.saveAnswer?.(id, answer, status).catch((err) => console.error('billing-reconcile: could not save an answer', err instanceof Error ? err.message : String(err)));
+      };
       for (const u of unended) {
         try {
-          const sub = await reconcile.getSubscription(u.subscription_id);
+          const sub = await reconcile.getSubscription(u.subscription_id).catch(async (err) => {
+            await saveAnswer(u.subscription_id, err instanceof RazorpayNotFound ? 'not_found' : 'unreadable', null);
+            throw err;
+          });
           if (sub.id !== u.subscription_id) throw new Error('razorpay answered with another subscription');
+          await saveAnswer(u.subscription_id, subscriptionEnded(sub) ? 'ended' : STILL_THERE.has(sub.status ?? '') ? 'there' : 'unreadable', sub.status ?? null);
           if (subscriptionEnded(sub)) await applyEnd(`reconcile_ended_${u.subscription_id}_${sub.status}_${day}`, END_EVENT[sub.status!]!, u.subscription_id);
         } catch (err) {
           failed++;
@@ -265,6 +282,13 @@ if (import.meta.main) {
           const { data, error } = await admin.rpc('claim_billing_unended', { p_limit: 25 });
           if (error) throw new Error(`claim_billing_unended: ${error.code ?? ''} ${error.message}`.trim());
           return (data ?? []) as UnendedSubscription[];
+        }, runningSubscriptions: async () => {
+          const { data, error } = await admin.rpc('claim_billing_running', { p_limit: 25 });
+          if (error) throw new Error(`claim_billing_running: ${error.code ?? ''} ${error.message}`.trim());
+          return (data ?? []) as UnendedSubscription[];
+        }, saveAnswer: async (subscriptionId, answer, status) => {
+          const { error } = await admin.rpc('billing_check_save', { p_admin: null, p_subscription_id: subscriptionId, p_answer: answer, p_status: status, p_plan_id: null });
+          if (error) throw new Error(`billing_check_save: ${error.code ?? ''}`);
         }, cancelFailed: async (requestId, reason) => {
           const { error } = await admin.rpc('billing_cancel_failed', { p_request: requestId, p_reason: reason });
           if (error) throw new Error(`billing_cancel_failed: ${error.code ?? ''} ${error.message}`.trim());

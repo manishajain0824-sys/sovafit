@@ -51,7 +51,7 @@ limited, pause rows stay (and mean nothing) until it is switched on again. Nothi
 
 USD is not launched: the six USD plans do not exist and `billing_tiers.razorpay_plan_id` stays empty for them, so a USD coach is refused ("unavailable"). `billing_usd_checkout` stays off.
 
-Before: `billing-webhook`, `billing-checkout`, `billing-cancel` and `billing-retry` deployed with `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` (live `rzp_live_` pair) and `RAZORPAY_WEBHOOK_SECRET` set on production, and the webhook URL registered in the Razorpay LIVE dashboard (events: subscription.*, payment.*, invoice.*, refund.*, payment.dispute.*). The key-mode guard refuses a test key on production.
+Before: `billing-webhook`, `billing-checkout`, `billing-cancel`, `billing-check` and `billing-retry` deployed with `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` (live `rzp_live_` pair) and `RAZORPAY_WEBHOOK_SECRET` set on production, and the webhook URL registered in the Razorpay LIVE dashboard (events: subscription.*, payment.*, invoice.*, refund.*, payment.dispute.*). The key-mode guard refuses a test key on production.
 
 1. **Plan ids.** Check the live rows, then fill the six INR rows from `~/sovafit-ops/razorpay-live-plan-ids.md` (do not use the two marked UNUSED). Data-only, prod SQL editor, one transaction:
    ```sql

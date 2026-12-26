@@ -995,6 +995,7 @@ export type Database = {
           id: string
           interval: Database["public"]["Enums"]["billing_interval"]
           market: Database["public"]["Enums"]["billing_market"]
+          razorpay_plan_id: string | null
           razorpay_subscription_id: string
           status: string
           tier_code: Database["public"]["Enums"]["billing_tier"]
@@ -1007,6 +1008,7 @@ export type Database = {
           id?: string
           interval: Database["public"]["Enums"]["billing_interval"]
           market: Database["public"]["Enums"]["billing_market"]
+          razorpay_plan_id?: string | null
           razorpay_subscription_id: string
           status?: string
           tier_code: Database["public"]["Enums"]["billing_tier"]
@@ -1019,6 +1021,7 @@ export type Database = {
           id?: string
           interval?: Database["public"]["Enums"]["billing_interval"]
           market?: Database["public"]["Enums"]["billing_market"]
+          razorpay_plan_id?: string | null
           razorpay_subscription_id?: string
           status?: string
           tier_code?: Database["public"]["Enums"]["billing_tier"]
@@ -1088,6 +1091,9 @@ export type Database = {
           created_at: string
           email_key: string
           first_claimed_at: string | null
+          handled_at: string | null
+          handled_by: string | null
+          handled_note: string | null
           id: string
           kind: string
           payment_id: string | null
@@ -1106,6 +1112,9 @@ export type Database = {
           created_at?: string
           email_key: string
           first_claimed_at?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          handled_note?: string | null
           id?: string
           kind: string
           payment_id?: string | null
@@ -1124,6 +1133,9 @@ export type Database = {
           created_at?: string
           email_key?: string
           first_claimed_at?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          handled_note?: string | null
           id?: string
           kind?: string
           payment_id?: string | null
@@ -1159,6 +1171,9 @@ export type Database = {
           error: string | null
           event_type: string
           flag: string | null
+          handled_at: string | null
+          handled_by: string | null
+          handled_note: string | null
           id: string
           next_retry_at: string | null
           payload: Json
@@ -1173,6 +1188,9 @@ export type Database = {
           error?: string | null
           event_type: string
           flag?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          handled_note?: string | null
           id?: string
           next_retry_at?: string | null
           payload: Json
@@ -1187,6 +1205,9 @@ export type Database = {
           error?: string | null
           event_type?: string
           flag?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          handled_note?: string | null
           id?: string
           next_retry_at?: string | null
           payload?: Json
@@ -9013,6 +9034,40 @@ export type Database = {
           workspace_name: string
         }[]
       }
+      admin_billing_list: {
+        Args: { p_limit?: number; p_ws?: string }
+        Returns: {
+          amount_minor: number
+          can_check: boolean
+          currency: string
+          delete_allowed_until: string
+          ends_with_trial: boolean
+          event_type: string
+          handle_id: string
+          handle_kind: string
+          happened_at: string
+          kind: string
+          last_answer: string
+          last_answered_at: string
+          last_status: string
+          other_paid_at: string
+          other_payment_id: string
+          paid_at: string
+          paid_twice_listed: boolean
+          payment_id: string
+          plan_running: boolean
+          reason: string
+          right_account: boolean
+          subscription_ended: boolean
+          subscription_id: string
+          workspace_id: string
+          workspace_name: string
+        }[]
+      }
+      admin_billing_mark_handled: {
+        Args: { p_id: string; p_kind: string; p_note: string }
+        Returns: undefined
+      }
       admin_billing_paused: {
         Args: { p_ws: string }
         Returns: {
@@ -9285,6 +9340,24 @@ export type Database = {
         Args: { p_user: string; p_ws: string }
         Returns: Json
       }
+      billing_check_save: {
+        Args: {
+          p_admin: string
+          p_answer: string
+          p_plan_id?: string
+          p_status?: string
+          p_subscription_id: string
+        }
+        Returns: Json
+      }
+      billing_check_target: {
+        Args: { p_admin: string; p_subscription_id: string }
+        Returns: Json
+      }
+      billing_checkout_plan: {
+        Args: { p_plan_id: string; p_subscription_id: string }
+        Returns: undefined
+      }
       billing_checkout_prepare: {
         Args: {
           p_interval: Database["public"]["Enums"]["billing_interval"]
@@ -9455,6 +9528,13 @@ export type Database = {
         Returns: {
           current_period_end: string
           status: string
+          subscription_id: string
+          workspace_id: string
+        }[]
+      }
+      claim_billing_running: {
+        Args: { p_limit?: number }
+        Returns: {
           subscription_id: string
           workspace_id: string
         }[]

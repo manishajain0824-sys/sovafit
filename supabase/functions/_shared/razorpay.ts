@@ -106,6 +106,51 @@ export function subscriptionEnded(sub: RzpSubscription): boolean {
   return sub.status === 'cancelled' || sub.status === 'completed' || sub.status === 'expired';
 }
 
+/**
+ * Razorpay answered, and said that this id doesn't exist for this key. On its own that proves nothing: a test id asked
+ * with a live key, or another account's key, gets the same answer. readSubscription does the proof.
+ */
+export class RazorpayNotFound extends Error {}
+
+/** Razorpay's answer to an unknown id: 400, BAD_REQUEST_ERROR, "The id provided does not exist". Anything else is a failed call. */
+function saysNotFound(status: number, body: unknown): boolean {
+  const error = (body as { error?: { code?: unknown; description?: unknown } } | null)?.error;
+  return status === 400 && error?.code === 'BAD_REQUEST_ERROR' && typeof error.description === 'string' && /^the id provided does not exist\.?$/i.test(error.description.trim());
+}
+
+/** What one fresh look at a subscription says. Only 'ended' and 'not_found' with a planId can prove anything. */
+export type SubscriptionAnswer =
+  | { answer: 'ended' | 'there'; status: string }
+  /** planId: the subscription's own plan, which the same key could read in between two "not found" answers. Null: not proven. */
+  | { answer: 'not_found'; status: null; planId: string | null }
+  | { answer: 'unreadable'; status: string | null };
+
+/** Every status that means "still there". Another or no status proves nothing. */
+const THERE = new Set(['created', 'authenticated', 'active', 'pending', 'halted', 'paused']);
+
+/**
+ * Reads a subscription, never changes it. planId is the plan it was made on, saved when it was made. A subscription only
+ * exists in the account and mode (test or live) of its plan, so a key that reads that plan is the right one to ask.
+ */
+export async function readSubscription(api: Pick<RazorpayApi, 'getSubscription' | 'getPlan'>, id: string, planId: string | null): Promise<SubscriptionAnswer> {
+  const read = async (): Promise<SubscriptionAnswer> => {
+    try {
+      const sub = await api.getSubscription(id);
+      if (sub.id !== id) return { answer: 'unreadable', status: null };
+      if (subscriptionEnded(sub)) return { answer: 'ended', status: sub.status! };
+      return THERE.has(sub.status ?? '') ? { answer: 'there', status: sub.status! } : { answer: 'unreadable', status: sub.status ?? null };
+    } catch (err) {
+      return err instanceof RazorpayNotFound ? { answer: 'not_found', status: null, planId: null } : { answer: 'unreadable', status: null };
+    }
+  };
+  const first = await read();
+  if (first.answer !== 'not_found' || !planId) return first;
+  const plan = await api.getPlan(planId).catch(() => null);
+  if (plan?.id !== planId) return first;
+  const second = await read();
+  return second.answer === 'not_found' ? { ...second, planId } : second;
+}
+
 /** One page of invoices. A full page may not be the whole list. */
 export const INVOICE_PAGE = 100;
 
@@ -146,8 +191,11 @@ export function createRazorpayApi(keyId: string, keySecret: string, fetchFn: typ
   const auth = `Basic ${btoa(`${keyId}:${keySecret}`)}`;
   const call = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
     const res = await fetchFn(`https://api.razorpay.com/v1/${path}`, { ...init, headers: { ...init.headers, authorization: auth }, signal: AbortSignal.timeout(API_TIMEOUT_MS) });
-    // Status only: never the body (it can carry customer details) and never the key.
-    if (!res.ok) throw new Error(`razorpay ${path.split(/[/?]/)[0]} call failed (${res.status})`);
+    // The message has the status only: never the body (it can carry customer details) and never the key.
+    if (!res.ok) {
+      const message = `razorpay ${path.split(/[/?]/)[0]} call failed (${res.status})`;
+      throw saysNotFound(res.status, await res.json().catch(() => null)) ? new RazorpayNotFound(message) : new Error(message);
+    }
     return (await res.json()) as T;
   };
   const get = <T>(path: string) => call<T>(path);
