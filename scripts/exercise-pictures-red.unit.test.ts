@@ -11,6 +11,10 @@ const NONE = { waiting: {}, recheck: [] };
 const row = (slug: string, picture: string, result = 'pass'): StatusRow => ({ slug, name: slug, picture, result });
 const both = (slug: string, result = 'pass') => [row(slug, 'start', result), row(slug, 'end', result)];
 
+// These tests encode real 1600 px and 320 px pictures. Measured 25 Dec 2026: 0.3 s on a Mac, but 2.2 to 3.9 s on GitHub's
+// runners and once 5.03 s, over vitest's 5 s limit. Nothing hangs; the runner is just slower at encoding.
+const PICTURES = { timeout: 20_000 };
+
 describe('parseCsv', () => {
   it('handles quotes, commas inside quotes and a missing final newline', () => {
     expect(parseCsv('a,b\n1,"x, ""y"""\n2,z')).toEqual([['a', 'b'], ['1', 'x, "y"'], ['2', 'z']]);
@@ -72,7 +76,7 @@ describe('manifest', () => {
   });
 });
 
-describe('build', () => {
+describe('build', PICTURES, () => {
   async function library() {
     const lib = await mkdtemp(path.join(os.tmpdir(), 'red-lib-'));
     await mkdir(path.join(lib, 'out'));
@@ -128,7 +132,7 @@ describe('keepRedPictures', () => {
   });
 });
 
-describe('holds, shared pictures and Fable check', () => {
+describe('holds, shared pictures and Fable check', PICTURES, () => {
   const base = { builtIn: new Set(['H', 'A', 'S', 'P']), waiting: new Map<string, string>(), hasSource: () => true };
   it('takes a single hold picture, but never guesses a lone start picture is a hold', () => {
     const r = selectExercises({ ...base, status: [row('H', 'hold'), row('P', 'start')] });
@@ -177,7 +181,7 @@ describe('holds, shared pictures and Fable check', () => {
   });
 });
 
-describe('batches', () => {
+describe('batches', PICTURES, () => {
   it('only takes the listed batches', async () => {
     const lib = await mkdtemp(path.join(os.tmpdir(), 'red-lib-'));
     await mkdir(path.join(lib, 'out'));
@@ -192,7 +196,7 @@ describe('batches', () => {
   });
 });
 
-describe('the one waiting list', () => {
+describe('the one waiting list', PICTURES, () => {
   it('stops on a name that is not in status.csv, and reads both spellings of our own extras', () => {
     const f = parseWaiting('{"waiting":{"caltracker:jj":"why"},"recheck":["caltracker:twist"]}');
     expect(f).toEqual({ waiting: { jj: 'why' }, recheck: ['twist'] });

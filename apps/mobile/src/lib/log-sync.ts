@@ -72,6 +72,12 @@ export type LogSyncDeps = {
   save: (doc: WorkoutLogDoc) => Promise<SaveLogResult>;
   fetchLog: (id: string) => Promise<WorkoutLogDoc | null>;
   store: LogStore;
+  /**
+   * Is the person these logs belong to the one signed in on this phone right now? Asked before every save and
+   * every read (never remembered): the server saves a log under whoever sends it, so while the answer is no,
+   * nothing is sent, read, dropped or counted as a failure, and the logs wait on the phone. Left out: always yes.
+   */
+  writerSignedIn?: () => boolean;
   now?: () => number;
   /** Runs fn after ms and returns a cancel function. Defaults to setTimeout. */
   schedule?: (fn: () => void, ms: number) => () => void;
@@ -235,8 +241,21 @@ const defaultSchedule = (fn: () => void, ms: number) => {
   return () => clearTimeout(t);
 };
 
+/** The logs' writer is not the one signed in (LogSyncDeps.writerSignedIn): nothing was sent, and the logs wait. */
+class WriterAway extends Error {
+  constructor() {
+    super('log sync: waiting for the writer to be signed in');
+    this.name = 'WriterAway';
+  }
+}
+
 export function createLogSync(deps: LogSyncDeps): LogSync {
-  const { save, fetchLog, store } = deps;
+  const { store } = deps;
+  // The only two ways to the server. Checked at the call, so a sign-in that changes during a run stops the rest of it.
+  const asWriter = <A, R>(call: (arg: A) => Promise<R>) => (arg: A): Promise<R> =>
+    deps.writerSignedIn?.() === false ? Promise.reject(new WriterAway()) : call(arg);
+  const save = asWriter(deps.save);
+  const fetchLog = asWriter(deps.fetchLog);
   const now = deps.now ?? Date.now;
   const schedule = deps.schedule ?? defaultSchedule;
 
@@ -387,7 +406,7 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
         // Refused and its server copy can't settle it (none, or not one to adopt): kept, tried again later.
         refused(p.log, null);
       } catch (e) {
-        if (stopped || isNetworkError(e)) throw e;
+        if (stopped || isNetworkError(e) || e instanceof WriterAway) throw e;
         networkFailures = 0; // the server answered
         if (refused(p.log, e)) report(e); // once per streak, not on every retry
       }
@@ -539,6 +558,11 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
       scheduleRetry();
       return finish('pending');
     } catch (e) {
+      if (e instanceof WriterAway) {
+        // Not a failure and not the connection: nothing left the phone. Looked at again later, and at the next sign-in.
+        scheduleRetry();
+        return finish('pending');
+      }
       console.warn(`[log-sync] save failed: ${e instanceof Error ? e.message : String(e)}`);
       if (isNetworkError(e)) networkFailures += 1;
       else {

@@ -328,6 +328,10 @@ test.describe('signed-in coach', () => {
     const page = await context.newPage();
     await page.goto(SHELL_PAGE);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+    // Leave the page before expiring its session. While it is open it can still be loading, and it then refreshes the
+    // expired session itself a moment before the reload: the new page has nothing left to refresh and the wait below
+    // runs out (two live deploys, 25 Dec 2026).
+    await page.goto('about:blank');
     const expired = await expireSession(context);
 
     // From here: every answer from the site itself, to prove none of them wrote the session cookie (no proxy).
@@ -341,7 +345,7 @@ test.describe('signed-in coach', () => {
     const trouble = watchTrouble(page);
 
     try {
-      const res = await page.reload();
+      const res = await page.goto(SHELL_PAGE);
       // The Worker served it (not Next.js), and it is this deploy's build.
       expect(res?.headers()['x-sovafit-router'], 'the shell page came from the Worker').toBe('worker');
       const build = res?.headers()['x-sovafit-build'];

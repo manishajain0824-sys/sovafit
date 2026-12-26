@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, ErrorText } from '@/components/ui';
 import { MAX_PHOTOS, type ErrorCode } from '@caltracker/shared';
 import { canSendDraft } from './model';
+import { isTouchDevice } from '@/lib/touch-device';
 import styles from './messages.module.css';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
 import { readMessageDraft, writeMessageDraft } from '@/lib/message-draft';
@@ -14,7 +15,7 @@ type Photo = { file: File; url: string };
 const BODY_MAX = 4000;
 
 /**
- * The reply box: Enter sends, Shift+Enter adds a line, 📎 adds up to 4 photos (2 in a group) shown as removable thumbnails.
+ * The reply box: Enter sends and Shift+Enter adds a line on a computer; on a phone or iPad Return adds a line and Send sends; 📎 adds up to 4 photos (2 in a group) shown as removable thumbnails.
  * `initialBody` starts the box with text (and focuses it at the end), e.g. "Reply about this meal" from the Food tab.
  * `draftKey` names this conversation's unsent text in sessionStorage (lib/message-draft): it comes back after Back,
  * switching conversations or a reload, and goes once sent (or on sign-out). Nothing is lost, so leaving never asks.
@@ -160,7 +161,8 @@ export function Composer({
             grow();
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            // A phone or iPad (with a keyboard too): Return is a new line, Send sends. A computer: Enter sends.
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !isTouchDevice()) {
               e.preventDefault();
               submit();
             }

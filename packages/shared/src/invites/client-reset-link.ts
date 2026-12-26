@@ -1,4 +1,4 @@
-import { APP_LINK_HOST, appleAppSiteAssociation } from './universal-links';
+import { APP_LINK_HOST, appleAppId, appleAppSiteAssociation } from './universal-links';
 
 // The client "Reset password" link. Kept out of universal-links.ts on purpose: apps/mobile/app.config.ts imports that
 // file, so Expo hashes it into the iOS native fingerprint, and any edit there would cut every iPhone build off from OTA
@@ -16,12 +16,19 @@ export function clientResetRedirect(host: string = APP_LINK_HOST): string {
   return `https://${host}${CLIENT_RESET_PATH}`;
 }
 
-/** The AASA file: the invite paths plus the client reset path. */
+/**
+ * The only app that may fill in saved passwords for the website (webcredentials): the new app on the new Apple team.
+ * The old app (app.caltracker.client) must never be listed. The Team ID is public (it is in every app id Apple serves).
+ */
+export const WEBCREDENTIALS_APP_ID = appleAppId('2FLKGUL793');
+
+/** The AASA file: the invite paths plus the client reset path, plus webcredentials for the new app. */
 export function clientAppSiteAssociation(appIds: readonly string[]) {
   const base = appleAppSiteAssociation(appIds);
   const [details] = base.applinks.details;
   return {
     ...base,
+    webcredentials: { apps: [WEBCREDENTIALS_APP_ID] },
     applinks: {
       ...base.applinks,
       details: [

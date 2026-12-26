@@ -371,7 +371,12 @@ describe('New meal plan page flows', () => {
 
   const T = localToday(Intl.DateTimeFormat().resolvedOptions().timeZone);
   const runOf = (planId: string, name: string, from: number, to: number) => ({ planId, name, startsOn: addDays(T, from), endsOn: addDays(T, to) });
-  const withRuns = (id: string, first: string, runs: ReturnType<typeof runOf>[]) => ({ ...her(id, first), runs });
+  // The runs are dated from the real day, so the client's own "today" must be that day too. With her()'s fixed 22 Dec, a
+  // plan that began 3 days ago counted as coming up from 26 Dec on.
+  const withRuns = (id: string, first: string, runs: ReturnType<typeof runOf>[]) => {
+    const c = her(id, first);
+    return { ...c, hers: { ...c.hers, today: T }, runs };
+  };
   const pickByName = async (text: string) => { await type(q('plan-for')!, text); await click(q('plan-for-match')!); };
 
   it('f1/f2/f3: running other plans, for 1, 2 and 3 clients (this plan never counts)', async () => {
