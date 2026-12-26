@@ -98,6 +98,7 @@ select is(
     'hidden_food_items(user_id)>auth.users:c',
     'meal_items(client_id)>auth.users:c', 'meal_plan_versions(created_by)>auth.users:n',
     'meal_plans(created_by)>auth.users:n', 'meals(client_id)>auth.users:c',
+    'message_reactions(user_id)>auth.users:c',
     'messages(sender_id)>auth.users:c',
     'metric_layouts(client_id)>auth.users:c', 'metric_layouts(updated_by)>auth.users:n',
     'notification_prefs(user_id)>auth.users:c',

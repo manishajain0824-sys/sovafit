@@ -52,6 +52,7 @@ select is(
     'delete_own_group_message',    -- own message only; same gate as edit_group_message (private.group_message_locked: can_read_group)
     'delete_progress_photo',       -- deletes only the caller's own progress photo (as the client)
     'edit_group_message',          -- own message only; can_read_group / can_post_group (is_coach_of: two-step built in) gate every caller
+    'edit_message',                -- own message only; can_see_message / can_post_to_conversation (is_coach_of: two-step built in) gate every caller
     'exercise_usable_in',          -- yes/no: a built-in or this workspace's exercise (policies; tables are restricted)
     'get_invite_preview',          -- by invite token, for the invite page; no account involved
     'get_my_coach',                -- a client's own coach
@@ -75,6 +76,7 @@ select is(
     'search_ref_foods',            -- global reference foods only (kind ref); no workspace data
     'set_group_mute',              -- the caller's own group membership (as the client)
     'set_group_reaction',          -- same gate as edit_group_message: can_read_group / can_post_group (two-step built in)
+    'set_message_reaction',        -- same gate as edit_message: can_see_message / can_post_to_conversation (two-step built in)
     'set_share_usage',             -- the caller's own usage-statistics switch
     'swap_planned_item',           -- the caller swapping a meal in their own plan assignment (as the client)
     'unregister_push_device'       -- the caller's own device
