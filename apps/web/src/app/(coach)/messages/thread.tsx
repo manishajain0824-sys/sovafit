@@ -669,7 +669,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
   }, [liftedId, remeasure]);
 
   // Per message: the newest tap, the last row the server accepted (what an undo goes back to) and its tap number.
-  const reactTaps = useRef(new Map<string, { latest: number; settled: MessageReactionRow | undefined; settledAt: number; started: boolean }>());
+  const reactTaps = useRef(new Map<string, { latest: number; settled: MessageReactionRow | undefined; settledAt: number; inFlight: number }>());
   async function react(messageId: string, key: ReactionKey | null) {
     if (!actions) return;
     const mine = (list: MessageReactionRow[] | undefined) => (list ?? []).find((r) => r.userId === me);
@@ -677,9 +677,12 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
       setReactions((prev) => ({ ...prev, [messageId]: [...(prev[messageId] ?? []).filter((r) => r.userId !== me), ...(row ? [row] : [])] }));
     let taps = reactTaps.current.get(messageId);
     if (!taps) {
-      taps = { latest: 0, settled: mine(reactions[messageId]), settledAt: 0, started: false };
+      taps = { latest: 0, settled: mine(reactions[messageId]), settledAt: 0, inFlight: 0 };
       reactTaps.current.set(messageId, taps);
     }
+    // Nothing on its way: what shows now is real, including a change made on another device since the last tap.
+    if (taps.inFlight === 0) taps.settled = mine(reactions[messageId]);
+    taps.inFlight += 1;
     const tap = ++taps.latest;
     const before = mine(reactions[messageId]);
     // The guess uses the oldest possible time: any change that arrives live (including the server's copy of this one) is newer.
@@ -704,6 +707,8 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
       if (tap === taps.latest && r.row !== undefined) put(r.row ? { userId: me, reaction: r.row.reaction, updatedAt: r.row.updatedAt, name: actions.meName } : undefined);
     } catch (e) {
       undo(failureCode(e, 'message_react_failed'));
+    } finally {
+      taps.inFlight -= 1;
     }
   }
 

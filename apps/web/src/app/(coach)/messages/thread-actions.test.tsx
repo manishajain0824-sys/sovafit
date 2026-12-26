@@ -360,6 +360,21 @@ describe('group thread actions', () => {
     expect(host.querySelector('[data-reaction-pill]')!.textContent).toBe('👏');
   });
 
+  it('a failed tap goes back to what shows now, not to an older reaction changed on another device since', async () => {
+    fromChange = (table, row) => (table === 'group_message_reactions' ? { reaction: row as never } : {});
+    let answer: unknown = { ok: true, row: { reaction: 'fire', updatedAt: ago(3) } };
+    await mount([msg({ id: 'm1' })], actions({ react: vi.fn(async () => answer) as never }));
+    const tap = async (key: string) => {
+      click(tool('m1', 'react'));
+      await act(async () => void document.querySelector(`[aria-label="React with ${key}"]`)!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    };
+    await tap('fire');
+    act(() => live.onChange?.('group_message_reactions', { messageId: 'm1', userId: ME, reaction: 'clap', updatedAt: ago(1), name: 'Sam Mercer' }));
+    answer = { ok: false, code: 'message_react_failed' };
+    await tap('muscle');
+    expect(host.querySelector('[data-reaction-pill]')!.textContent).toBe('👏');
+  });
+
   it('keeps the write box mounted but hidden and unreachable while editing, and its hint in a group is "Message the group"', async () => {
     await mount([msg({ id: 'm1', senderId: ME, createdAt: ago(1) })], actions());
     const box = host.querySelector('[data-testid="composer"]')!;
