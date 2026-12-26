@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { HistoryMeal, LoggedItem, MealSearchItem } from '@caltracker/shared';
+import { hiddenKey, mealSignature, mealsYouLogged, type HistoryMeal, type LoggedItem, type MealSearchItem } from '@caltracker/shared';
 import { addButtonTitle, isWholeMeal, loggedMealBox, mealBoxAt, mealNumbersAt, pastMealBox, servingsText, stepServings } from './serving-sheet';
 
 const today = '2026-12-24';
@@ -14,6 +14,12 @@ describe('servings of the meal box', () => {
     expect(stepServings('1', -1)).toBe('0.5');
     expect(stepServings('0.5', -1)).toBe('0.5');
     expect(stepServings('', 1)).toBe('0.5');
+  });
+  it('from between halves goes to the next half, and - never raises a typed quarter', () => {
+    expect(stepServings('2.25', 1)).toBe('2.5');
+    expect(stepServings('2.25', -1)).toBe('2');
+    expect(stepServings('0.25', -1)).toBe('0.25');
+    expect(stepServings('0.25', 1)).toBe('0.5');
   });
   it('stops at the most the box takes, and says so instead of asking for more than 0', () => {
     expect(stepServings('10000', 1)).toBe('10000');
@@ -34,6 +40,14 @@ describe('mealBoxAt: foods', () => {
   it('lists the foods in meal order, with the slot and day', () => {
     expect(box.sub).toBe('Lunch · Yesterday');
     expect(box.items.map((i) => i.name)).toEqual(['Kadhi (no pakora)', 'Rice']);
+  });
+  it("carries the same hide key and logged time as the meal's row in Meals you logged", () => {
+    const later = { ...rice, loggedAt: '2026-12-24T09:00:00Z' };
+    const row = mealsYouLogged([kadhi, later], today)[0];
+    const card = loggedMealBox(meal(), 'x', [later, kadhi], today).card!;
+    expect(card.hideKey).toBe(hiddenKey(mealSignature([kadhi, later])));
+    expect({ hideKey: card.hideKey, lastLoggedAt: card.lastLoggedAt }).toEqual({ hideKey: row.hideKey, lastLoggedAt: '2026-12-24T09:00:00Z' });
+    expect(row.lastLoggedAt).toBe('2026-12-24T09:00:00Z');
   });
   it('scales each food and the kcal together, so what is shown is what is added', () => {
     expect(mealBoxAt(box, '2')).toEqual({ servings: 2, kcal: 822, problem: null, foods: [{ versionId: 'vk', servingLabel: 'g', quantity: 400 }, { versionId: 'v', servingLabel: 'g', quantity: 400 }] });
@@ -61,7 +75,7 @@ describe('only part of the meal could be read (a recipe, a deleted food, past 40
     expect(box).toMatchObject({ items: [], card: null });
     expect(mealBoxAt(box, '1')).toEqual({ servings: 1, kcal: 800, problem: null, foods: [], macros: big });
   });
-  const card = { mealId: 'm1', slot: 'Lunch' as const, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', items: [kadhi, rice], contents: 'Kadhi (no pakora), Rice', kcal: 411 };
+  const card = { hideKey: 'k1', lastLoggedAt: '2026-12-23T13:05:00Z', mealId: 'm1', slot: 'Lunch' as const, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', items: [kadhi, rice], contents: 'Kadhi (no pakora), Rice', kcal: 411 };
   const saved = (o: Partial<HistoryMeal> = {}): HistoryMeal => ({ id: 'm1', eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', name: null, macros: { ...big, calories: 411 }, hasPhoto: false, coachMealId: null, ...o });
   it('"Add all N" does the same', () => {
     const box = pastMealBox(card, today, saved({ macros: big }))!;
@@ -116,7 +130,7 @@ describe('mealBoxAt: a meal with typed calories only', () => {
 });
 
 describe('pastMealBox and the button', () => {
-  const card = { mealId: 'm1', slot: 'Lunch' as const, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', items: [kadhi, rice], contents: 'Kadhi (no pakora), Rice', kcal: 411 };
+  const card = { hideKey: 'k1', lastLoggedAt: '2026-12-23T13:05:00Z', mealId: 'm1', slot: 'Lunch' as const, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', items: [kadhi, rice], contents: 'Kadhi (no pakora), Rice', kcal: 411 };
   it('Meals you logged opens the same box, with the card for "one by one"', () => {
     const b = pastMealBox(card, today, { id: 'm1', eatenOn: '2026-12-23', eatenAt: card.eatenAt, name: null, macros: { calories: 411, protein: null, carbs: null, fat: null }, hasPhoto: false, coachMealId: null })!;
     expect(b).toMatchObject({ key: 'meal:m1', title: 'Kadhi (no pakora), Rice', sub: 'Lunch · Yesterday' });
@@ -166,7 +180,7 @@ describe('a size that 2 decimals cannot hold: "1" is the first log exactly', () 
     expect(mealNumbersAt(box, 0.33)?.macros.calories).toBe(100);
   });
   it('"Add all N" too', () => {
-    const card = { mealId: 'm1', mealIds: ['m1'], slot: 'Lunch' as const, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', items: [food({ quantity: 1, kcal: 1 })], contents: 'Egg', kcal: 1 };
+    const card = { hideKey: 'k1', lastLoggedAt: '2026-12-23T13:05:00Z', mealId: 'm1', mealIds: ['m1'], slot: 'Lunch' as const, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', items: [food({ quantity: 1, kcal: 1 })], contents: 'Egg', kcal: 1 };
     const box = pastMealBox(card, today, { id: 'm1', name: null, macros: { calories: 1, protein: 0, carbs: 0, fat: 0 } } as HistoryMeal, { servings: 0.33, exact: 1 / 3 })!;
     expect(mealBoxAt(box, '1').foods[0]?.quantity).toBe(3);
   });
@@ -175,7 +189,7 @@ describe('a size that 2 decimals cannot hold: "1" is the first log exactly', () 
 describe('the names a row is known by', () => {
   it('a merged row keeps every size\'s key and meal, so its tick and a lost reply are found after it changes', () => {
     expect(loggedMealBox(meal({ key: 'new', lastMealId: 'm2' }), 'x', [], today, { servings: 2, keys: ['new', 'old'] }).keys).toEqual(['logged:new', 'logged:old']);
-    const card = { mealId: 'm2', mealIds: ['m2', 'm1'], slot: 'Lunch' as const, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', items: [rice], contents: 'Rice', kcal: 243 };
+    const card = { hideKey: 'k1', lastLoggedAt: '2026-12-23T13:05:00Z', mealId: 'm2', mealIds: ['m2', 'm1'], slot: 'Lunch' as const, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', items: [rice], contents: 'Rice', kcal: 243 };
     expect(pastMealBox(card, today, { id: 'm2', name: null, macros: { calories: 243, protein: 0, carbs: 0, fat: 0 } } as HistoryMeal)?.keys).toEqual(['meal:m2', 'meal:m1']);
   });
 });

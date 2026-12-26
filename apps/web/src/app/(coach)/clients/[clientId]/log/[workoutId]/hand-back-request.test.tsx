@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { HandBackRequest } from './hand-back-request';
 import { handBackBannerText, requestedAtOf, showHandBackBanner } from './hand-back-request-model';
 
 vi.mock('../../../../messages/use-realtime', () => ({
@@ -31,8 +32,7 @@ describe('hand back request banner model', () => {
 });
 
 describe('HandBackRequest', () => {
-  it('renders nothing until an ask arrives', async () => {
-    const { HandBackRequest } = await import('./hand-back-request');
+  it('renders nothing until an ask arrives', () => {
     expect(renderToStaticMarkup(<HandBackRequest logId="l1" clientFirstName="Parv" active busy={false} onHandBack={() => undefined} />)).toBe('');
   });
 });

@@ -9,6 +9,7 @@ import { useLive } from './community-live';
 import { createFormQueue, pendingAnswers, pendingForm, saveState, type FormOp, type FormQueue, type SaveState } from './form-queue';
 import { fetchForm, fetchMyForms, sendFormOp, type FormWithAnswers } from './forms-api';
 import { formTile, mergeAnswers, type FormRow, type FormTile } from './forms-logic';
+import { sendAsForm } from './send-as';
 import { useCachedLoad } from './use-cached-load';
 import { useSession } from './session';
 
@@ -74,7 +75,7 @@ function Loaded({ userId, children }: { userId: string; children: ReactNode }) {
     const q = createFormQueue({
       storage: AsyncStorage,
       userId,
-      send: sendFormOp,
+      send: sendAsForm(userId, sendFormOp),
       onChange: (list, off) => {
         setItems(list);
         setOffline(off);

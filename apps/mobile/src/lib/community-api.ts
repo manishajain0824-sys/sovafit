@@ -21,7 +21,8 @@ import {
   type ReportReason,
 } from '@caltracker/shared';
 import { reportPausedRefusal } from './access';
-import { POST_SELECT, PREVIEW_COMMENTS, feedQuery } from './community-feed-query';
+import { POST_SELECT, PREVIEW_COMMENTS, feedIdsQuery, feedPageQuery, feedPinnedQuery, feedPostQuery, type FeedCursor, type FeedOnly } from './community-feed-query';
+import { ID_CHECK_MAX, cursorOf, type StillThere } from './community-pages';
 import { postErrorMessage } from './community-share';
 import { reportError } from './error-reporting';
 import { requireMyId } from './me';
@@ -30,7 +31,6 @@ import { supabase } from './supabase';
 import type { PreparedPhoto } from './community-photo';
 
 type Tables = Database['public']['Tables'];
-export const FEED_SIZE = 50;
 const SIGNED_URL_SECONDS = 60 * 60;
 
 export type CommunityInfo = { id: string; workspaceId: string; name: string };
@@ -175,17 +175,46 @@ export function toFeedPost(p: PostRow): FeedPost {
 }
 
 
-/** The newest posts plus every pinned one, each with its newest comments. */
-export async function loadFeed(communityId: string): Promise<FeedPost[]> {
-  const [latest, pinned] = await Promise.all([
-    feedQuery(supabase, communityId).order('created_at', { ascending: false }).limit(FEED_SIZE),
-    feedQuery(supabase, communityId).not('pinned_at', 'is', null),
+const LOAD_FAILED = 'Couldn’t load the community.';
+const feedRows = (res: { data: unknown; error: { message?: string; code?: string; hint?: string } | null }): FeedPost[] => {
+  if (res.error) fail(res.error, LOAD_FAILED);
+  return ((res.data ?? []) as PostRow[]).map(toFeedPost);
+};
+
+/**
+ * The top of the feed: the newest `limit` posts (one extra row says more exist) plus every pinned one, each with its
+ * newest comments. With `check`, also which posts still exist from the newest down to that one (ids only), so a post
+ * deleted further down the loaded pages goes away too.
+ */
+export async function loadFeedHead(communityId: string, limit: number, check: FeedCursor | null): Promise<{ pinned: FeedPost[]; rows: FeedPost[]; still: StillThere | null }> {
+  const [latest, pinned, ids] = await Promise.all([
+    feedPageQuery(supabase, communityId, { before: null, limit }),
+    feedPinnedQuery(supabase, communityId),
+    check ? feedIdsQuery(supabase, communityId, check, ID_CHECK_MAX) : null,
   ]);
-  if (latest.error) fail(latest.error, 'Couldn’t load the community.');
-  if (pinned.error) fail(pinned.error, 'Couldn’t load the community.');
-  const rows = new Map<string, PostRow>();
-  for (const r of [...(latest.data ?? []), ...(pinned.data ?? [])] as unknown as PostRow[]) rows.set(r.id, r);
-  return [...rows.values()].map(toFeedPost);
+  let still: StillThere | null = null;
+  if (check && ids) {
+    if (ids.error) fail(ids.error, LOAD_FAILED);
+    const rows = ids.data ?? [];
+    const found = rows.map((r) => ({ id: r.id, createdAt: r.created_at }));
+    // A full answer may have stopped early: only what it reached was checked.
+    still = {
+      ids: new Set(found.map((r) => r.id)),
+      to: found.length < ID_CHECK_MAX ? check : (cursorOf(found) ?? check),
+      comments: new Map(rows.map((r) => [r.id, (r.recent ?? []).map((c) => c.id)])),
+    };
+  }
+  return { pinned: feedRows(pinned), rows: feedRows(latest), still };
+}
+
+/** The `limit` posts after `before` (one extra row says more exist), of one filter when `only` is given. */
+export async function loadOlderPosts(communityId: string, before: FeedCursor | null, limit: number, only: FeedOnly | null): Promise<FeedPost[]> {
+  return feedRows(await feedPageQuery(supabase, communityId, { before, limit, only }));
+}
+
+/** One post as the feed shows it, or null when it is gone or hidden from this reader. */
+export async function loadFeedPost(communityId: string, id: string): Promise<FeedPost | null> {
+  return feedRows(await feedPostQuery(supabase, communityId, id))[0] ?? null;
 }
 
 /** The newest few posts by time (pinned ones included, in their place), for the Today tab's community card. */

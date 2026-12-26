@@ -807,7 +807,8 @@ export default function AddMealScreen() {
               const f = r.food;
               const k = `sfood:${r.id}`;
               const add = r.add;
-              const amount = r.atAmount ? favoriteMeta(r.atAmount) : null;
+              const atAmount = r.atAmount;
+              const amount = atAmount ? favoriteMeta(atAmount) : null;
               const remove = () => removeRow('saved_food', r.id, laterOf(r.food.addedAt, loggedAt.get(r.id)), titleCaseIfShouting(f.snapshot.name));
               const meta = rowMeta(r.tag === 'Created' && !f.snapshot.brand ? 'Created by you' : tidyBrand(f.snapshot.brand), amount);
               return (
@@ -831,11 +832,11 @@ export default function AddMealScreen() {
                       </View>
                     </View>
                   </Pressable>
-                  {r.atAmount ? (
+                  {add && atAmount ? (
                     isAdded(k) ? (
                       addedTag(`saved-food-added-${f.snapshot.name}`)
                     ) : (
-                      <FoodSmallPlusButton onPress={() => openBox({ kind: 'food', key: k, name: titleCaseIfShouting(f.snapshot.name), food: r.atAmount, loadError: null })} disabled={quickBusy} busy={addingKey === k} label={`Add ${f.snapshot.name} to the meal`} testID={`saved-food-add-${f.snapshot.name}`} />
+                      <FoodSmallPlusButton onPress={() => openBox({ kind: 'food', key: k, name: titleCaseIfShouting(f.snapshot.name), food: atAmount, loadError: null })} disabled={quickBusy} busy={addingKey === k} label={`Add ${f.snapshot.name} to the meal`} testID={`saved-food-add-${f.snapshot.name}`} />
                     )
                   ) : null}
                 </View>

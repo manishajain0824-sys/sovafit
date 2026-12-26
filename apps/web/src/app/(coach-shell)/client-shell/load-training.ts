@@ -63,17 +63,14 @@ type CalendarRow = WorkoutTreeRow & {
 export type TrainingQuery = {
   view: CalendarView | null;
   from: IsoDate | null;
-  viewInAddress: boolean;
-  calendarOpen: boolean | null;
   openOnLoad: 'workout' | 'program' | null;
 };
 
 /**
  * ?view=&from= pick the days on screen. An older ?month=YYYY-MM link opens that month. Without ?view= the view is the
- * one the coach last picked (a cookie). On a phone the calendar opens compact unless the coach left it open, or the
- * address comes from the calendar's own navigation (?view=, or an old ?month= link).
+ * one the coach last picked (a cookie).
  */
-export function trainingQuery(params: URLSearchParams, remembered: CalendarView | null, rememberedOpen: boolean | null): TrainingQuery {
+export function trainingQuery(params: URLSearchParams, remembered: CalendarView | null): TrainingQuery {
   const month = params.get('month');
   const legacyMonth = isMonth(month ?? undefined) ? month : null;
   const rawView = params.get('view');
@@ -82,8 +79,6 @@ export function trainingQuery(params: URLSearchParams, remembered: CalendarView 
   return {
     view: isCalendarView(rawView) ? rawView : legacyMonth ? 'month' : remembered,
     from: parsedFrom.success ? parsedFrom.data : legacyMonth ? `${legacyMonth}-01` : null,
-    viewInAddress: isCalendarView(rawView) || legacyMonth !== null,
-    calendarOpen: rememberedOpen,
     openOnLoad: add === 'workout' || add === 'program' ? add : null,
   };
 }

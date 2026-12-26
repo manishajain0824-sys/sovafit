@@ -1,18 +1,24 @@
 import { cardLinesShown } from '@/lib/community-share';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState, type ColorValue, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
-import { cardText, shareSummaryView, splitLinks, summaryOnly, type CommunityCard, type Units } from '@caltracker/shared';
+import Svg, { Path } from 'react-native-svg';
+import { cardText, photoDisplaySize, shareSummaryView, splitLinks, summaryOnly, type CommunityCard, type Units } from '@caltracker/shared';
 import { CompareCard, ExerciseList, StatsStrip, SummaryHeroCard } from '@/components/log/summary-cards';
 import { FeedStickerCard } from '@/components/stickers/feed-sticker-card';
-import { Button } from '@/components/ui';
+import { SharpPhoto } from '@/components/photo/sharp-photo';
+import { Button, Card } from '@/components/ui';
+import { ChevronIcon } from '@/components/ui/icons';
 import { Sticker } from '@/components/stickers/sticker';
 import { signedUrls } from '@/lib/community-api';
 import { infoSheetNext } from '@/lib/photo-carousel';
+import { galleryPlan, listWasCut, seeAllExercises } from '@/lib/post-gallery';
 import { cardInfoSheet, feedStickerCard } from '@/lib/sticker-card-logic';
 import { loadSaved, remember, signedNow } from '@/lib/signed-url-cache';
-import { palette, stickerCardColors } from '@/theme/theme';
+import { fontFamilyFor } from '@/theme/fonts';
+import { palette, pressedOpacity, stickerCardColors } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { PostGallery, type GalleryPage } from './post-gallery';
 
 const CARD_STICKER_SIZE = 96;
 
@@ -81,8 +87,7 @@ export function LinkedText({ text, testID }: { text: string; testID?: string }) 
  * is the sticker card, feed size (FeedStickerCard), unless it was posted before the card carried the numbers it needs: then this older card.
  */
 export function CardView({ card, units, authorName, bare }: { card: CommunityCard; units: Units; authorName: string; bare?: boolean }) {
-  const sticker = feedStickerCard(card, units, authorName);
-  const top = sticker ? <StickerWithInfo data={sticker} bare={bare} /> : <OlderCardView card={card} units={units} authorName={authorName} bare={bare} />;
+  const top = <CardTop card={card} units={units} authorName={authorName} bare={bare} />;
   // A workout card whose award carried the Workout Summary: the post looks like the summary the author saw (below the
   // sticker or the older card, which keep the workout's name and date). Cards posted before have none.
   if (card.kind !== 'workout' || !card.summary) return top;
@@ -96,15 +101,116 @@ export function CardView({ card, units, authorName, bare }: { card: CommunityCar
   );
 }
 
+/** The sticker card, or the older card for a post that cannot draw one: the card without its Workout Summary. */
+function CardTop({ card, units, authorName, bare }: { card: CommunityCard; units: Units; authorName: string; bare?: boolean | undefined }) {
+  const sticker = feedStickerCard(card, units, authorName);
+  return sticker ? <StickerWithInfo data={sticker} bare={bare} /> : <OlderCardView card={card} units={units} authorName={authorName} bare={bare} />;
+}
+
+type WorkoutCard = Extract<CommunityCard, { kind: 'workout' }>;
+type Img = { id: string; path: string; thumbPath: string; width: number; height: number };
+
+/**
+ * A shared workout in the feed and on its own page: the sticker card, the Workout Summary, then each photo, one swipe
+ * each (approved drawing v6 + v7). In the feed the exercises are a row that opens the post; on the post's own page
+ * (no `onOpenPost`) the full list is under the dots instead.
+ */
+export function WorkoutGallery({ card, images, units, authorName, width, maxPhotoHeight, bleed, photoUrls, onOpenPhoto, onOpenPost }: {
+  card: WorkoutCard;
+  images: Img[];
+  units: Units;
+  authorName: string;
+  width: number;
+  maxPhotoHeight: number;
+  bleed: number;
+  photoUrls: Record<string, string>;
+  onOpenPhoto: (img: Img) => void;
+  onOpenPost?: (() => void) | undefined;
+}) {
+  const { space, radius } = useTheme();
+  // The feed passes new callbacks on every render; the pages must not be drawn again for that (a swipe stays smooth).
+  const calls = useRef({ onOpenPhoto, onOpenPost });
+  useEffect(() => {
+    calls.current = { onOpenPhoto, onOpenPost };
+  });
+  const inFeed = !!onOpenPost;
+  const view = useMemo(() => (card.summary ? shareSummaryView(card.summary, card.summaryExercises ?? null, units) : null), [card, units]);
+  const plan = useMemo(() => galleryPlan(card, view, images.length, inFeed), [card, view, images.length, inFeed]);
+  const pages = useMemo(() => {
+    const open = inFeed ? () => calls.current.onOpenPost?.() : undefined;
+    return plan.pages.flatMap((p): GalleryPage[] => {
+      if (p.kind === 'card') return [{ key: 'card', node: <CardTop card={card} units={units} authorName={authorName} />, onPress: open }];
+      if (p.kind === 'summary') {
+        if (!view) return [];
+        return [{ key: 'summary', onPress: open, node: <SummaryCards view={view}>{plan.seeAll && open ? <SeeAllRow label={seeAllExercises(view.rows.length, listWasCut(view.rows.length, card.summary))} onPress={open} /> : null}</SummaryCards> }];
+      }
+      const img = images[p.photo];
+      return [
+        {
+          key: img.id,
+          photoLabel: `Photo ${p.photo + 1} of ${images.length}. Opens full size.`,
+          onPress: () => calls.current.onOpenPhoto(img),
+          node: (
+            <SharpPhoto
+              full={photoUrls[img.path]}
+              thumb={photoUrls[img.thumbPath]}
+              size={photoDisplaySize(img, { maxWidth: width, maxHeight: maxPhotoHeight })}
+              radius={radius.input}
+              style={styles.photo}
+              testID={`post-photo-${p.photo}-image`}
+            />
+          ),
+        },
+      ];
+    });
+  }, [plan, card, units, authorName, view, images, photoUrls, width, maxPhotoHeight, radius.input, inFeed]);
+  return (
+    <View style={{ gap: space[2.5] }}>
+      <PostGallery pages={pages} width={width} bleed={bleed} label={images.length > 0 ? 'Shared workout and photos' : 'Shared workout'} />
+      {plan.list && view ? <ExerciseList rows={view.rows} inPost /> : null}
+    </View>
+  );
+}
+
+/** "See all 8 exercises" ("See exercises" for a cut list) under Total load: opens the post, where the full list is. */
+function SeeAllRow({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}. Exercise progress`}
+      accessibilityHint="Opens the post"
+      testID="post-see-all-exercises"
+      style={({ pressed }) => pressed && { opacity: pressedOpacity }}
+    >
+      <Card variant="l1" style={styles.seeAll}>
+        <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={palette.text} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
+          <Path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />
+        </Svg>
+        <View style={styles.cardText}>
+          <Text style={styles.seeAllTitle}>{label}</Text>
+          <Text style={styles.seeAllSmall}>Exercise progress</Text>
+        </View>
+        <ChevronIcon size={18} color={palette.text2} />
+      </Card>
+    </Pressable>
+  );
+}
+
 function SharedSummary({ card, units }: { card: Extract<CommunityCard, { kind: 'workout' }>; units: Units }) {
   const view = useMemo(() => (card.summary ? shareSummaryView(card.summary, card.summaryExercises ?? null, units) : null), [card, units]);
   if (!view) return null;
+  return <SummaryCards view={view}>{view.rows.length > 0 ? <ExerciseList rows={view.rows} /> : null}</SummaryCards>;
+}
+
+/** Today's Workout Summary cards; what follows Total load is the caller's (the list, or the row that opens it). */
+function SummaryCards({ view, children }: { view: ReturnType<typeof shareSummaryView>; children?: ReactNode }) {
   return (
     <View style={{ gap: 12 }} testID="community-card-summary">
       {view.hero ? <SummaryHeroCard hero={view.hero} /> : null}
       {view.stats ? <StatsStrip stats={view.stats} /> : null}
       {view.compare ? <CompareCard card={view.compare} /> : null}
-      {view.rows.length > 0 ? <ExerciseList rows={view.rows} /> : null}
+      {children}
     </View>
   );
 }
@@ -173,6 +279,10 @@ const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', backgroundColor: palette.brand, borderWidth: 2, borderColor: palette.line },
   sticker: { flexShrink: 0, transform: [{ rotate: '-4deg' }] },
   cardText: { flex: 1 },
+  photo: { alignSelf: 'center' },
+  seeAll: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingVertical: 6, paddingHorizontal: 14 },
+  seeAllTitle: { fontFamily: fontFamilyFor('sans', 700), fontSize: 14, lineHeight: 18, color: palette.text },
+  seeAllSmall: { fontFamily: fontFamilyFor('sans', 500), fontSize: 12, lineHeight: 15, color: palette.text2 },
   // Dark text on copper in both themes (RB4 fix A: #171717 on #B8734F, 4.78 : 1; ivory was 3.13 : 1 in dark).
   ink: { color: palette.onBrand },
 });

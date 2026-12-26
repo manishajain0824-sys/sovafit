@@ -25,9 +25,11 @@ export function useCardPhoto<T>(photo: T | null): T | null {
 /**
  * A workout photo across the whole card (cover, its subject placed by workout-photos.ts photoFrame) under the subtle
  * left-to-right shade (theme.ts, photoShade). Decorative: hidden from VoiceOver and never catches taps. The card clips
- * it (overflow: 'hidden') and draws its content on top. Only for a photo from useCardPhoto.
+ * it (overflow: 'hidden') and draws its content on top. It also clips itself: the photo is larger than the card, and
+ * without that it showed unshaded in a bordered card's 1 pt border rows (a bright line at the top and bottom edge). Only for a photo from useCardPhoto. `wide`: the words run across
+ * the whole card (Today's done card), so the shade is stronger at the right.
  */
-export function CardPhoto({ photo, testID }: { photo: WorkoutPhoto; testID?: string }) {
+export function CardPhoto({ photo, testID, wide = false }: { photo: WorkoutPhoto; testID?: string; wide?: boolean }) {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const { scheme } = useTheme();
   return (
@@ -37,7 +39,7 @@ export function CardPhoto({ photo, testID }: { photo: WorkoutPhoto; testID?: str
       accessible={false}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={StyleSheet.absoluteFill}
+      style={[StyleSheet.absoluteFill, styles.clip]}
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout;
         if (!size || size.w !== width || size.h !== height) setSize({ w: width, h: height });
@@ -46,11 +48,12 @@ export function CardPhoto({ photo, testID }: { photo: WorkoutPhoto; testID?: str
       {size ? (
         <Image source={photo.source} style={[styles.photo, photoFrame(photo, size.w, size.h)]} resizeMode="cover" accessibilityIgnoresInvertColors />
       ) : null}
-      <View style={[StyleSheet.absoluteFill, { backgroundImage: photoShade(scheme) }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundImage: photoShade(scheme, wide) }]} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   photo: { position: 'absolute' },
+  clip: { overflow: 'hidden' },
 });

@@ -16,8 +16,11 @@ type Api = ReturnType<typeof useWorkoutDraft<typeof saved>>;
 const seen: { api: Api | null } = { api: null };
 const get = (): Api => seen.api as Api;
 
+let restored: typeof saved | null = null;
+let page = { dirty: false, doc: saved };
+
 function Probe() {
-  const draft = useWorkoutDraft({ workoutId: 'w1', savedJson: JSON.stringify(saved), dirty: false, doc: saved, parse: (r) => (r as typeof saved) });
+  const draft = useWorkoutDraft({ workoutId: 'w1', savedJson: JSON.stringify(saved), ...page, restored, parse: (r) => (r as typeof saved) });
   useEffect(() => {
     seen.api = draft;
   });
@@ -30,6 +33,8 @@ const mount = () => {
 };
 
 beforeEach(() => {
+  restored = null;
+  page = { dirty: false, doc: saved };
   localStorage.clear();
   localStorage.setItem(key, JSON.stringify({ userId: 'u1', savedAt: Date.now() - 1000, base: 'x', doc: { blocks: [], name: 'Edited' } }));
 });
@@ -61,5 +66,86 @@ describe('useWorkoutDraft', () => {
     mount();
     act(() => get().saved('w0'));
     expect(readWorkoutDraft(other)).toBeNull();
+  });
+
+  it('the page already put the same changes back: no offer, and later edits are kept again', () => {
+    vi.useFakeTimers();
+    try {
+      restored = { blocks: [], name: 'Edited' };
+      page = { dirty: true, doc: restored };
+      mount();
+      expect(get().offer).toBeNull();
+      expect(readWorkoutDraft(key)).not.toBeNull();
+      page = { dirty: true, doc: { blocks: [], name: 'Edited more' } };
+      act(() => root!.render(createElement(DraftOwner as FC<{ userId: string }>, { userId: 'u1' }, createElement(Probe))));
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(readWorkoutDraft(key)).toContain('Edited more');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('after a reload put the changes back, nothing is written until the coach edits: another window\'s copy stays', () => {
+    vi.useFakeTimers();
+    try {
+      // As on the page: the stored copy is read first, and the page's own changes are back a render later.
+      restored = null;
+      page = { dirty: false, doc: saved };
+      mount();
+      restored = { blocks: [], name: 'Edited' };
+      page = { dirty: true, doc: restored };
+      const rerender = () => act(() => root!.render(createElement(DraftOwner as FC<{ userId: string }>, { userId: 'u1' }, createElement(Probe))));
+      rerender();
+      expect(get().offer).toBeNull();
+      const other = JSON.stringify({ userId: 'u1', savedAt: Date.now(), base: 'x', doc: { blocks: [], name: 'Other window' } });
+      localStorage.setItem(key, other);
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(readWorkoutDraft(key)).toBe(other);
+      // An edit is kept as always, and so is going back to what the reload put back.
+      page = { dirty: true, doc: { blocks: [], name: 'Edited more' } };
+      rerender();
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(readWorkoutDraft(key)).toContain('Edited more');
+      page = { dirty: true, doc: { blocks: [], name: 'Edited' } };
+      rerender();
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(readWorkoutDraft(key)).toContain('"Edited"');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('changes put back by a reload, then discarded, then typed again are kept', () => {
+    vi.useFakeTimers();
+    try {
+      const rerender = () => act(() => root!.render(createElement(DraftOwner as FC<{ userId: string }>, { userId: 'u1' }, createElement(Probe))));
+      mount();
+      restored = { blocks: [], name: 'Edited' };
+      page = { dirty: true, doc: restored };
+      rerender();
+      page = { dirty: false, doc: saved };
+      rerender();
+      expect(readWorkoutDraft(key)).toBeNull();
+      page = { dirty: true, doc: { blocks: [], name: 'Edited' } };
+      rerender();
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(readWorkoutDraft(key)).toContain('"Edited"');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the stored copy holds other changes than the page put back: still offered, not overwritten', () => {
+    vi.useFakeTimers();
+    try {
+      restored = { blocks: [], name: 'From this tab' };
+      page = { dirty: true, doc: restored };
+      mount();
+      expect(get().offer?.doc.name).toBe('Edited');
+      act(() => void vi.advanceTimersByTime(60_000));
+      expect(readWorkoutDraft(key)).toContain('"Edited"');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

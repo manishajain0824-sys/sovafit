@@ -15,7 +15,7 @@ export function calendarSwipeStep({ dx, dy }: { dx: number; dy: number }): -1 | 
 }
 
 /**
- * The day whose workouts a phone shows under the calendar's dots: the day the coach picked while it is still on
+ * The day a calendar shows the workouts of (Training's Selected day): the day the coach picked while it is still on
  * screen, else today when it is in the month (or weeks) on screen, else the month's 1st (or the first day shown).
  */
 export function phoneCalendarDay(range: Pick<CalendarRange, 'start' | 'end' | 'month'>, today: IsoDate, picked: IsoDate | null): IsoDate {

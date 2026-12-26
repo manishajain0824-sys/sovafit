@@ -1,4 +1,4 @@
-import { breakpoints, colors, copper, edge, elevation, glow, radius, space, status, surface, type ColorToken } from '@caltracker/design-tokens';
+import { breakpoints, colors, copper, edge, elevation, glow, radius, shadow, space, status, surface, type ColorToken } from '@caltracker/design-tokens';
 import type { ColorValue } from 'react-native';
 import { dynamicColor } from './dynamic-color';
 import { MACRO_COLORS } from './macro-colors';
@@ -26,6 +26,8 @@ export const elevatedFill = dynamicColor(colors.light.card, colors.dark.card, RE
 /** Look-check v21: the soft 1 pt edge of a no-photo meal tile, and of the Today's plan card in Dark. */
 export const tileEdge = dynamicColor('#E5E6E4', '#3E3E3F');
 export const planCardEdge = dynamicColor(colors.light.line, '#353637');
+/** A shared workout's gallery: the dots of the pages you are not on, as drawn (the divider grey is lost on the dark card). */
+export const galleryDotOff = dynamicColor('#C9CED3', '#4A4D50');
 export const nextRowFill = dynamicColor(colors.light.track, colors.dark.selectedTint, undefined, REFRESH_DARK.selectedTint);
 /** Bottom sheets and menus: the page colour; the card colour in the refresh, so chips and the close button read on it. */
 export const sheetFill = dynamicColor(colors.light.bg, colors.dark.bg, REFRESH_LIGHT.card, XD.elevated);
@@ -207,7 +209,8 @@ export const photoCard = {
   tagFill: 'rgba(0,0,0,0.35)',
   /** The Swap pill's edge: the muted text today and in the light refresh; the field edge in the dark refresh (1 px). */
   swapEdge: dynamicColor('#B5ABA1', '#B5ABA1', undefined, REFRESH_DARK.line),
-  meter: dynamicColor(colors.dark.meter, colors.dark.meter, REFRESH_LIGHT.primary),
+  /** The started card's progress bar: orange in every look (approved Swap drawing v8); the card is dark in both themes. */
+  meter: dynamicColor(colors.dark.meter, colors.dark.meter),
 } as const;
 
 // ---- Workout photos (v2, owner 4 Dec 2026: sovafit-ops/feedback/2026-12-04-workout-photos-v2) ---------------------
@@ -254,11 +257,20 @@ export const PHOTO_SHADE: ReadonlyArray<readonly [number, number]> = [[0, 0.8], 
  */
 export const PHOTO_SHADE_LIGHT: ReadonlyArray<readonly [number, number]> = [[0, 0.86], [50, 0.76], [80, 0.3], [100, 0.1]];
 
-/** The CSS gradient for PHOTO_SHADE (or PHOTO_SHADE_LIGHT for the Light theme's photos). */
-export function photoShade(scheme?: 'light' | 'dark'): string {
+/**
+ * Today's done card only (MJ 24 Dec 2026): its words and links run across the whole photo, so the shade stays stronger to
+ * the right. Contrast of every word on every photo: sovafit-ops/checks/b2-done-card/contrast.py.
+ */
+export const PHOTO_SHADE_WIDE: Record<'light' | 'dark', ReadonlyArray<readonly [number, number]>> = {
+  dark: [[0, 0.8], [50, 0.72], [80, 0.65], [100, 0.63]],
+  light: [[0, 0.86], [50, 0.8], [80, 0.75], [100, 0.74]],
+};
+
+/** The CSS gradient for PHOTO_SHADE (or PHOTO_SHADE_LIGHT for the Light theme's photos); `wide`: PHOTO_SHADE_WIDE. */
+export function photoShade(scheme?: 'light' | 'dark', wide = false): string {
   const n = parseInt(onPhoto.shade.slice(1), 16);
   const rgb = `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
-  const stops = scheme === 'light' ? PHOTO_SHADE_LIGHT : PHOTO_SHADE;
+  const stops = wide ? PHOTO_SHADE_WIDE[scheme ?? 'dark'] : scheme === 'light' ? PHOTO_SHADE_LIGHT : PHOTO_SHADE;
   return `linear-gradient(90deg, ${stops.map(([at, a]) => `rgba(${rgb}, ${a}) ${at}%`).join(', ')})`;
 }
 
@@ -475,3 +487,9 @@ export const mealShareText = [dynamicColor('#FFFFFF', '#14110F'), dynamicColor('
 export const mealTileEdge = dynamicColor('#E5E6E4', '#3E3E3F');
 export const mealCardEdge = dynamicColor('rgba(26, 29, 33, 0.08)', 'rgba(255, 255, 255, 0.08)');
 export const mealCardShadow = '0px 1px 3px rgba(0, 0, 0, 0.08)';
+
+/** A row lifted off the page by the finger (the Swap page's days): the large shadow, and one right under the row. */
+export const liftedShadow = {
+  light: `${shadow.lg.light}, 0px 10px 24px rgba(0, 0, 0, 0.28)`,
+  dark: `${shadow.lg.dark}, 0px 10px 24px rgba(0, 0, 0, 0.28)`,
+} as const;

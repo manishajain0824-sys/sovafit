@@ -7,6 +7,16 @@ import styles from './nav-progress.module.css';
 /** Gives up after this long, so a navigation that never lands (an error, a cancelled tap) can't leave the bar up. */
 const GIVE_UP_MS = 15_000;
 
+const START = 'sovafit:nav-start';
+
+/**
+ * Shows the bar for a page opened from code: call it right before `router.push(to)`. A link inside the app needs nothing.
+ * Nothing shows when `to` is the page already on screen.
+ */
+export function startNavProgress(to: string) {
+  window.dispatchEvent(new CustomEvent(START, { detail: to }));
+}
+
 /** The address a tap on this link would open inside the app, or null when it leaves the page some other way. */
 function inAppTarget(event: MouseEvent): string | null {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
@@ -20,7 +30,7 @@ function inAppTarget(event: MouseEvent): string | null {
 
 /**
  * A thin blue bar along the top of the screen from the moment a link inside the app is tapped until the new page is
- * on screen. Plain browser events and the router's own address; nothing host-specific.
+ * on screen, and for the pages opened from code that call startNavProgress. Plain browser events and the router's own address; nothing host-specific.
  */
 export function NavProgress() {
   const pathname = usePathname();
@@ -43,14 +53,24 @@ export function NavProgress() {
   }
 
   useEffect(() => {
+    const start = (target: string) => {
+      if (target !== window.location.pathname + window.location.search) setPendingFrom(hereRef.current);
+    };
     // Capture phase: next/link cancels the click's default before it bubbles, so listen on the way down instead.
     const onClick = (event: MouseEvent) => {
       const target = inAppTarget(event);
-      const current = window.location.pathname + window.location.search;
-      if (target && target !== current) setPendingFrom(hereRef.current);
+      if (target) start(target);
+    };
+    const onStart = (event: Event) => {
+      const url = new URL((event as CustomEvent<string>).detail, window.location.href);
+      start(url.pathname + url.search);
     };
     document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
+    window.addEventListener(START, onStart);
+    return () => {
+      document.removeEventListener('click', onClick, true);
+      window.removeEventListener(START, onStart);
+    };
   }, []);
 
   useEffect(() => {

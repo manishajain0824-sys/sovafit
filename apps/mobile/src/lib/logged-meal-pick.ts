@@ -1,8 +1,11 @@
 // The logged meal tapped on Add food › Recent, handed to its picker screen (route params carry only small strings).
 import type { LoggedMealCard } from '@caltracker/shared';
 
-/** A past meal as its picker needs it: the row's Remove key, time and servings are the list's own business. */
-export type PickedMeal = Omit<LoggedMealCard, 'hideKey' | 'lastLoggedAt' | 'mealIds' | 'servings' | 'exact'>;
+/**
+ * A past meal as its picker needs it: the row's other sizes and servings are the list's own business. It keeps the row's
+ * Remove key and time (main's #849).
+ */
+export type PickedMeal = Omit<LoggedMealCard, 'mealIds' | 'servings' | 'exact'>;
 
 let picked: PickedMeal | null = null;
 let sources: readonly string[] = [];

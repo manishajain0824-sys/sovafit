@@ -1,6 +1,6 @@
 // The serving box a "+" opens on Add food (MJ, 24 Dec): a meal at ½, 1, 2 or any number of servings. What the box shows is
 // worked out from the same amounts it adds. Unit tested in serving-sheet.test.ts.
-import { AMOUNT_MAX, amountText, contentsLine, gramsPerServingOf, itemTooLarge, parseAmount, parseFoodAmount, parseNutrient, recentDayLabel, scaleLabel, scaleLoggedItem, scaleMacros, servingCount, type HistoryMeal, type IsoDate, type LabelFields, type LoggedItem, type MealMacros, type MealSearchItem, type ServingCount } from '@caltracker/shared';
+import { AMOUNT_MAX, amountText, contentsLine, gramsPerServingOf, hiddenKey, itemTooLarge, laterOf, mealSignature, parseAmount, parseFoodAmount, parseNutrient, recentDayLabel, scaleLabel, scaleLoggedItem, scaleMacros, servingCount, stepAmount, type HistoryMeal, type IsoDate, type LabelFields, type LoggedItem, type MealMacros, type MealSearchItem, type ServingCount } from '@caltracker/shared';
 import { copyItem } from './food-logic';
 import { mealSlot } from './log-meal-logic';
 import type { PickedMeal } from './logged-meal-pick';
@@ -40,14 +40,12 @@ export const SERVING_CHIPS = [
   { text: '1', label: '1' },
   { text: '2', label: '2' },
 ] as const;
-const STEP = 0.5;
-
 const tooManyServings = (text: string) => (parseNutrient(text) ?? 0) > AMOUNT_MAX;
 
-/** One tap on − or +: never below a half, never above what the box takes. */
+/** One tap on − or +: the shared half step (stepAmount), never above what the box takes. */
 export function stepServings(text: string, direction: 1 | -1): string {
   const from = tooManyServings(text) ? AMOUNT_MAX : (parseAmount(text) ?? 0);
-  return amountText(Math.min(AMOUNT_MAX, Math.max(STEP, from + direction * STEP)));
+  return amountText(stepAmount(from, direction));
 }
 
 /** "½ serving", "1 serving", "1.5 servings" */
@@ -92,7 +90,7 @@ export function loggedMealBox(meal: MealSearchItem, title: string, foods: readon
   const first = items[0];
   const card: PickedMeal | null =
     first && slot
-      ? { mealId: first.mealId, slot, eatenOn: first.eatenOn, eatenAt: first.eatenAt, items, contents: contentsLine(items.map((i) => i.name.trim())), kcal: Math.round(items.reduce((s, i) => s + i.kcal, 0)) }
+      ? { hideKey: hiddenKey(mealSignature(items)), lastLoggedAt: items.reduce<string | null>((at, i) => laterOf(at, i.loggedAt ?? i.eatenAt), null) ?? first.eatenAt, mealId: first.mealId, slot, eatenOn: first.eatenOn, eatenAt: first.eatenAt, items, contents: contentsLine(items.map((i) => i.name.trim())), kcal: Math.round(items.reduce((s, i) => s + i.kcal, 0)) }
       : null;
   return { key: `logged:${meal.key}`, keys: loggedMealKeys(size.keys ?? [meal.key]), source: meal.lastMealId ?? meal.key, title, sub: [slot, meal.lastEatenOn ? dayWord(meal.lastEatenOn, today) : null].filter(Boolean).join(' · '), items, card, meal, ...servingCount(size) };
 }

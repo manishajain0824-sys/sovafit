@@ -1,15 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { formatPlainDay, formatPlainDayMonth } from '@caltracker/shared';
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
-import { clientPageSettled, openOptions, createProgram, createWorkout, seedLog, seedSectionedWorkout, serviceClient, setRow, signInAsCoach, dateField, moveButton, openProgramSettings } from './helpers';
+import { clientPageSettled, openOptions, createProgram, createWorkout, seedLog, seedSectionedWorkout, serviceClient, setRow, signInAsCoach, dateField, dayTile, moveButton, openDay, openProgramSettings } from './helpers';
 import { seedLibraryWorkout, seedProgram } from './assign-helpers';
 
-/** See program (#41): with more than one program it opens a picker (returned); with one it is a link (null). */
-async function openSeeProgram(page: Page): Promise<Locator | null> {
-  const button = page.getByRole('button', { name: 'See program', exact: true });
-  await expect(button.or(page.getByRole('link', { name: /^See program: / }))).toBeVisible();
-  if ((await button.count()) === 0) return null;
-  await button.click();
+/** Opens the Program button's list: every program on this client's calendar, with its dates and its ⋯. */
+async function openPrograms(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: /^Program: / }).click();
   return page.getByRole('list', { name: 'Programs on the calendar' });
 }
 
@@ -65,9 +62,9 @@ const nextMonth = (month: string) => addDays(`${month}-28`, 7).slice(0, 7);
 const browserToday = (page: Page) => page.evaluate(() => new Intl.DateTimeFormat('en-CA').format(new Date()));
 
 const calendarUrl = (month?: string, client = clientId) => `/clients/${client}/training${month ? `?month=${month}` : ''}`;
-const day = (page: Page, date: string): Locator => page.locator(`[data-date="${date}"]`);
-const item = (page: Page, date: string, name: string): Locator =>
-  day(page, date).getByRole('button', { name, exact: true });
+/** A workout that can be moved, on its day (which this opens): its name is a button, the keyboard's drag handle. */
+const item = async (page: Page, date: string, name: string): Promise<Locator> =>
+  (await openDay(page, date)).getByRole('button', { name, exact: true });
 
 /** How many items called `name` are on the given days, opening each day's own month. */
 async function countOnCalendar(page: Page, name: string, dates: string[], client = clientId): Promise<number> {
@@ -76,8 +73,8 @@ async function countOnCalendar(page: Page, name: string, dates: string[], client
     await page.goto(calendarUrl(month, client));
     // The client page reads its data in the browser (a coach shell page): count once the month is drawn.
     const shown = dates.filter((d) => monthOf(d) === month);
-    await expect(day(page, shown[0]!).first()).toBeVisible();
-    for (const date of shown) total += await item(page, date, name).count();
+    await expect(dayTile(page, shown[0]!)).toBeVisible();
+    for (const date of shown) total += await (await item(page, date, name)).count();
   }
   return total;
 }
@@ -151,16 +148,14 @@ test('assign a program from next Monday; a double click still copies it once', a
   await dialog.getByRole('button', { name: 'Assign', exact: true }).dblclick();
   await expect(dialog).toBeHidden();
 
-  // See program sits beside Assign program (#41): straight to the program with one, a picker with each and its dates
-  // with more.
-  const picker = await openSeeProgram(page);
-  if (picker) await expect(picker.getByText(`${program} · ${fmt(monday, false)} – ${fmt(end, false)}`)).toBeVisible();
-  else await expect(page.getByRole('link', { name: `See program: ${program}` })).toHaveAttribute('href', /\/programs\//);
+  // The Program button names it; its list has each program with its dates, and opens it.
+  const row = (await openPrograms(page)).getByRole('link', { name: `${program} · ${fmt(monday, false)} – ${fmt(end, false)}` });
+  await expect(row).toHaveAttribute('href', /\/programs\//);
 
   await page.goto(calendarUrl(monthOf(monday), me));
-  await expect(item(page, monday, workout)).toHaveCount(1);
+  await expect(await item(page, monday, workout)).toHaveCount(1);
   await page.goto(calendarUrl(monthOf(addDays(monday, 9)), me));
-  await expect(item(page, addDays(monday, 9), workout)).toHaveCount(1);
+  await expect(await item(page, addDays(monday, 9), workout)).toHaveCount(1);
   expect(await countOnCalendar(page, workout, [monday, addDays(monday, 9)], me)).toBe(2);
 
   const { count } = await admin.from('program_assignments').select('id', { count: 'exact', head: true }).eq('program_name', program);
@@ -250,8 +245,8 @@ test("editing the library workout leaves the client's copy alone, and the other 
 
   // The client's copy still says 60.
   await page.goto(calendarUrl(monthOf(monday), me));
-  await openOptions(day(page, monday).getByRole('button', { name: `Options for ${workout}`, exact: true }));
-  await day(page, monday).getByRole('menuitem', { name: 'Edit' }).click();
+  await openOptions((await openDay(page, monday)).getByRole('button', { name: `Options for ${workout}`, exact: true }));
+  await (await openDay(page, monday)).getByRole('menuitem', { name: 'Edit' }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${me}/workouts/[0-9a-f-]{36}$`));
   await expect(page.getByText(`${meName}'s workout for`, { exact: false })).toBeVisible();
   await expect(weight(page)).toHaveValue('60');
@@ -284,12 +279,12 @@ async function drag(page: Page, from: Locator, to: Locator) {
 
 async function addFromLibrary(page: Page, date: string, workout: string) {
   await clientPageSettled(page);
-  await day(page, date).getByRole('button', { name: `Add workout to ${fmt(date, true)}`, exact: true }).click();
+  await (await openDay(page, date)).getByRole('button', { name: `Add workout to ${fmt(date, true)}`, exact: true }).click();
   const picker = page.getByRole('dialog', { name: `Add a workout to ${fmt(date, true)}` });
   await picker.getByLabel('Search workouts').fill(workout);
   await picker.getByRole('button', { name: workout, exact: true }).click();
   await expect(picker).toBeHidden();
-  await expect(item(page, date, workout)).toBeVisible();
+  await expect(await item(page, date, workout)).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
 }
 
@@ -304,7 +299,7 @@ test('"+" on a day adds one library workout', async ({ page }) => {
   await page.goto(calendarUrl(month));
   await addFromLibrary(page, date, workout);
   await page.reload();
-  await expect(item(page, date, workout)).toHaveCount(1);
+  await expect(await item(page, date, workout)).toHaveCount(1);
 
   const { data } = await admin.from('workouts').select('assignment_id, source_workout_id, scheduled_on').eq('name', workout).eq('client_id', clientId);
   expect(data).toHaveLength(1);
@@ -329,8 +324,8 @@ test('move one item with "Move to…", drag another, then delete one', async ({ 
   await addFromLibrary(page, d(12), second);
 
   // Move to… (the keyboard path).
-  await openOptions(day(page, d(10)).getByRole('button', { name: `Options for ${first}`, exact: true }));
-  await day(page, d(10)).getByRole('menuitem', { name: 'Move to…' }).click();
+  await openOptions((await openDay(page, d(10))).getByRole('button', { name: `Options for ${first}`, exact: true }));
+  await (await openDay(page, d(10))).getByRole('menuitem', { name: 'Move to…' }).click();
   const move = page.getByRole('dialog', { name: `Move ${first}` });
   // Single workouts go on today or later.
   await (await dateField(move)).fill(addDays(await browserToday(page), -1));
@@ -340,33 +335,33 @@ test('move one item with "Move to…", drag another, then delete one', async ({ 
   await expect(move.getByText('Pick today or a later date.')).toHaveCount(0);
   await moveButton(move).click();
   await expect(move).toBeHidden();
-  await expect(item(page, d(15), first)).toBeVisible();
-  await expect(item(page, d(10), first)).toHaveCount(0);
+  await expect(await item(page, d(15), first)).toBeVisible();
+  await expect(await item(page, d(10), first)).toHaveCount(0);
 
   // Drag. A tall window keeps both days on screen, so dnd-kit doesn't auto-scroll mid-drag.
   await page.setViewportSize({ width: 1280, height: 1600 });
-  await drag(page, item(page, d(12), second), day(page, d(20)));
-  await expect(item(page, d(20), second)).toBeVisible();
-  await expect(item(page, d(12), second)).toHaveCount(0);
+  await drag(page, await item(page, d(12), second), dayTile(page, d(20)));
+  await expect(await item(page, d(20), second)).toBeVisible();
+  await expect(await item(page, d(12), second)).toHaveCount(0);
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
 
   await page.reload();
-  await expect(item(page, d(15), first)).toBeVisible();
-  await expect(item(page, d(20), second)).toBeVisible();
-  await expect(item(page, d(10), first)).toHaveCount(0);
-  await expect(item(page, d(12), second)).toHaveCount(0);
+  await expect(await item(page, d(15), first)).toBeVisible();
+  await expect(await item(page, d(20), second)).toBeVisible();
+  await expect(await item(page, d(10), first)).toHaveCount(0);
+  await expect(await item(page, d(12), second)).toHaveCount(0);
 
   // Delete (asks first).
-  await openOptions(day(page, d(15)).getByRole('button', { name: `Options for ${first}`, exact: true }));
-  await day(page, d(15)).getByRole('menuitem', { name: 'Delete' }).click();
+  await openOptions((await openDay(page, d(15))).getByRole('button', { name: `Options for ${first}`, exact: true }));
+  await (await openDay(page, d(15))).getByRole('menuitem', { name: 'Delete' }).click();
   const confirm = page.getByRole('alertdialog', { name: `Delete ${first}?` });
   await confirm.getByRole('button', { name: 'Delete workout' }).click();
   await expect(confirm).toBeHidden();
-  await expect(item(page, d(15), first)).toHaveCount(0);
+  await expect(await item(page, d(15), first)).toHaveCount(0);
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
   await page.reload();
-  await expect(item(page, d(15), first)).toHaveCount(0);
-  await expect(item(page, d(20), second)).toBeVisible();
+  await expect(await item(page, d(15), first)).toHaveCount(0);
+  await expect(await item(page, d(20), second)).toBeVisible();
 });
 
 test('remove a program from the calendar from today on', async ({ page }) => {
@@ -401,8 +396,8 @@ test('remove a program from the calendar from today on', async ({ page }) => {
   if (seeded.error) throw seeded.error;
   await page.reload();
 
-  // Remove from calendar is in the program's ⋯: beside See program (one program) or in its picker (more).
-  const panel = (await openSeeProgram(page)) ?? page.locator('main');
+  // Remove from calendar is in the program's ⋯, in the Program button's list.
+  const panel = await openPrograms(page);
   await openOptions(panel.getByRole('button', { name: `Options for ${program}`, exact: true }));
   await panel.getByRole('menuitem', { name: 'Remove from calendar' }).click();
   const confirm = page.getByRole('dialog', { name: `Remove ${program} from the calendar?` });
@@ -413,14 +408,14 @@ test('remove a program from the calendar from today on', async ({ page }) => {
   // The program is gone from the programs list. Not a text search of the whole page: the past workout that stays
   // shows its program's name on its calendar item whenever that day is on screen (which depends on today's weekday).
   await expect(page.getByRole('button', { name: `Options for ${program}`, exact: true })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: `See program: ${program}`, exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: `Program: ${program}`, exact: true })).toHaveCount(0);
 
   expect(await countOnCalendar(page, workout, [monday, addDays(monday, 2)], me)).toBe(0);
   // The past workout stays, and the assignment records when it was stopped.
   await page.goto(calendarUrl(monthOf(pastDate), me));
-  await expect(day(page, pastDate).getByText(workout, { exact: true })).toHaveCount(1);
-  // Past days are read-only apart from Delete: the name can't be dragged.
-  await expect(item(page, pastDate, workout)).toHaveCount(0);
+  await expect((await openDay(page, pastDate)).getByText(workout, { exact: true })).toHaveCount(1);
+  // A past day's workout can't be dragged: its name is plain text.
+  await expect(await item(page, pastDate, workout)).toHaveCount(0);
   const left = await admin.from('workouts').select('scheduled_on').eq('name', workout).eq('client_id', me);
   expect(left.data).toEqual([{ scheduled_on: pastDate }]);
   const after = await admin.from('program_assignments').select('cancelled_on').eq('id', assignment.data.id).single();
@@ -493,15 +488,17 @@ test('a past client opens read-only from Past clients; their workout editor is a
   await page.goto(`/clients/${pastId}?month=${month}`);
   await expect(page).toHaveURL(new RegExp(`/clients/${pastId}/training\\?month=${month}$`));
   await expect(page.getByText(/^Past client · removed /)).toBeVisible();
-  await expect(day(page, date).getByText(workout, { exact: true })).toBeVisible();
+  // The day opens to read; its workout (not done, so no log to view) has no buttons.
+  const shown = await openDay(page, date);
+  await expect(shown.getByText(workout, { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Assign program' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Add workout to / })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '+ Add workout' })).toHaveCount(0);
   await expect(page.getByText('Assign a program to plan weeks at once', { exact: false })).toHaveCount(0);
   await expect(page.getByText(/^Nothing on .*'s calendar yet$/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: `Options for ${workout}` })).toHaveCount(0);
-  await expect(day(page, date).getByRole('button', { name: workout })).toHaveCount(0);
-  await expect(day(page, date).getByRole('link', { name: workout })).toHaveCount(0);
+  await expect(shown.getByRole('button')).toHaveCount(0);
+  await expect(shown.getByRole('link')).toHaveCount(0);
 
   const res = await page.goto(`/clients/${pastId}/workouts/${copy.data.id}`);
   expect(res?.status()).toBe(404);
@@ -543,6 +540,25 @@ test('the header has Assign program and + Add workout, with a hint', async ({ pa
   await expect(page.getByText('Assign a program to plan weeks at once, or add a single workout to any day.')).toBeVisible();
 });
 
+test('+ Add workout is the copper button until a workout is planned, then an outline', async ({ page }) => {
+  const freshId = await freshClient('Copper', `Button${unique()}`);
+  try {
+    await signInAsCoach(page);
+    await page.goto(calendarUrl(undefined, freshId));
+    const today = await browserToday(page);
+    const colour = (name: string) => page.getByRole('button', { name, exact: true }).evaluate((el) => getComputedStyle(el).backgroundColor);
+    await expect(page.getByRole('button', { name: '+ Add workout', exact: true })).toBeVisible();
+    expect(await colour('+ Add workout')).not.toBe(await colour('Assign program'));
+    const planned = await admin.from('workouts').insert({ workspace_id: workspaceId, client_id: freshId, scheduled_on: addDays(today, 1), name: `Next ${unique()}` });
+    if (planned.error) throw planned.error;
+    await page.reload();
+    await expect(page.getByRole('button', { name: '+ Add workout', exact: true })).toBeVisible();
+    await expect.poll(async () => (await colour('+ Add workout')) === (await colour('Assign program'))).toBe(true);
+  } finally {
+    await admin.auth.admin.deleteUser(freshId);
+  }
+});
+
 test('+ Add workout: set the date, then one tap on a workout adds it (no confirm step)', async ({ page }) => {
   const workout = `Header add ${unique()}`;
   created.workouts.push(workout);
@@ -572,7 +588,7 @@ test('+ Add workout: set the date, then one tap on a workout adds it (no confirm
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
 
   await page.goto(calendarUrl(monthOf(date)));
-  await expect(item(page, date, workout)).toHaveCount(1);
+  await expect(await item(page, date, workout)).toHaveCount(1);
   const { data } = await admin.from('workouts').select('scheduled_on, assignment_id').eq('name', workout).eq('client_id', clientId);
   expect(data).toEqual([{ scheduled_on: date, assignment_id: null }]);
 });
@@ -622,28 +638,42 @@ test('a client with nothing scheduled sees the two choice tiles, and each opens 
   await expect(page.getByText(/^Nothing on .*'s calendar yet$/)).toHaveCount(0);
 });
 
-test('each day\'s "+" says which day it adds to; past days have none', async ({ page }) => {
+test('the selected day\'s "+" says which day it adds to; a past day has none', async ({ page }) => {
   await signInAsCoach(page);
   await page.goto(calendarUrl());
   const today = await browserToday(page);
   const yesterday = addDays(today, -1);
   const tomorrow = addDays(today, 1);
 
+  // The same "+" in the card's corner with or without a workout on the day, and it names its day.
   await page.goto(calendarUrl(monthOf(today)));
-  const todayPlus = day(page, today).getByRole('button', { name: `Add workout to ${fmt(today, true)}`, exact: true });
-  await expect(todayPlus).toBeVisible();
-  await expect(todayPlus).toHaveAttribute('title', `Add workout to ${fmt(today, true)}`);
-  // Keyboard users see the same words when it has focus.
-  const tip = day(page, today).getByText(`Add workout to ${fmt(today, true)}`, { exact: true });
-  await expect(tip).toBeHidden();
-  await todayPlus.focus();
-  await expect(tip).toBeVisible();
+  const add = (await openDay(page, today)).getByRole('button', { name: `Add workout to ${fmt(today, true)}`, exact: true });
+  await expect(add).toHaveText('');
+  const name = `Plus ${unique()}`;
+  created.workouts.push(name);
+  const w = await admin.from('workouts').insert({ workspace_id: workspaceId, client_id: clientId, scheduled_on: today, name });
+  if (w.error) throw w.error;
+  await page.reload();
+  await expect(await item(page, today, name)).toBeVisible();
+  await expect(add).toHaveAttribute('title', `Add workout to ${fmt(today, true)}`);
+  await expect(add).toHaveText('');
+  const box = (await add.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+
+  // From the keyboard it has the same name and opens that day's picker.
+  await add.focus();
+  await page.keyboard.press('Enter');
+  const picker = page.getByRole('dialog', { name: fmt(today, true) });
+  await expect(picker).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeHidden();
+  await expect(add).toBeFocused();
 
   await page.goto(calendarUrl(monthOf(tomorrow)));
-  await expect(day(page, tomorrow).getByRole('button', { name: `Add workout to ${fmt(tomorrow, true)}`, exact: true })).toHaveCount(1);
+  await expect((await openDay(page, tomorrow)).getByRole('button', { name: `Add workout to ${fmt(tomorrow, true)}`, exact: true })).toHaveCount(1);
 
   await page.goto(calendarUrl(monthOf(yesterday)));
-  await expect(day(page, yesterday).getByRole('button', { name: /^Add workout to / })).toHaveCount(0);
+  await expect((await openDay(page, yesterday)).getByRole('button', { name: /^Add workout to / })).toHaveCount(0);
 });
 
 test('a program can start up to 7 days ago: 8 days is refused, 3 days is assigned with a note', async ({ page }) => {
@@ -691,9 +721,9 @@ test('a missed past workout can be edited, moved to another day or deleted, but 
   if (seeded.error) throw seeded.error;
 
   await page.goto(calendarUrl(monthOf(pastDate)));
-  const cell = day(page, pastDate);
+  const cell = await openDay(page, pastDate);
   await expect(cell.getByText(workout, { exact: true })).toBeVisible();
-  await expect(item(page, pastDate, workout)).toHaveCount(0);
+  await expect(await item(page, pastDate, workout)).toHaveCount(0);
   await openOptions(cell.getByRole('button', { name: `Options for ${workout}`, exact: true }));
   const menu = cell.getByRole('menu', { name: `Options for ${workout}` });
   // A missed workout can still be logged with the client (coach session logging), or edited.
@@ -709,7 +739,7 @@ test('a missed past workout can be edited, moved to another day or deleted, but 
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
 
   await page.reload();
-  await expect(day(page, pastDate).getByText(workout, { exact: true })).toHaveCount(0);
+  await expect((await openDay(page, pastDate)).getByText(workout, { exact: true })).toHaveCount(0);
   const left = await admin.from('workouts').select('id').eq('id', seeded.data.id);
   expect(left.data).toEqual([]);
 });
@@ -735,7 +765,7 @@ test('+ Add workout: a failed save is undone on the calendar with a message', as
   await dialog.getByRole('button', { name: workout, exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("Couldn't save that change, so it was undone. Please try again.")).toBeVisible();
-  await expect(item(page, today, workout)).toHaveCount(0);
+  await expect(await item(page, today, workout)).toHaveCount(0);
   await page.unroute(pageUrl);
   const { data } = await admin.from('workouts').select('id').eq('name', workout).eq('client_id', clientId);
   expect(data).toEqual([]);
@@ -772,7 +802,7 @@ test('+ Add workout: a save whose answer is lost but that landed is kept, not un
   // The calendar asks the server, finds it, and keeps it.
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
   await expect(page.getByText(SAVE_UNDONE)).toHaveCount(0);
-  await expect(item(page, today, workout)).toHaveCount(1);
+  await expect(await item(page, today, workout)).toHaveCount(1);
   await page.unroute(pageUrl);
   const { data } = await admin.from('workouts').select('id').eq('name', workout).eq('client_id', clientId);
   expect(data).toHaveLength(1);
@@ -816,7 +846,7 @@ test('+ Add workout: when even the check fails, picking the same again reuses th
   await dialog.getByRole('button', { name: workout, exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
   await page.reload();
-  await expect(item(page, today, workout)).toHaveCount(1);
+  await expect(await item(page, today, workout)).toHaveCount(1);
   const { data } = await admin.from('workouts').select('id').eq('name', workout).eq('client_id', clientId);
   expect(data).toHaveLength(1);
 });
@@ -831,12 +861,12 @@ test('Undo after moving the added workout: if the delete fails, it stays on the 
   const second = `${month}-12`;
   await page.goto(calendarUrl(month));
   await addFromLibrary(page, first, workout);
-  await openOptions(day(page, first).getByRole('button', { name: `Options for ${workout}`, exact: true }));
-  await day(page, first).getByRole('menuitem', { name: 'Move to…' }).click();
+  await openOptions((await openDay(page, first)).getByRole('button', { name: `Options for ${workout}`, exact: true }));
+  await (await openDay(page, first)).getByRole('menuitem', { name: 'Move to…' }).click();
   const move = page.getByRole('dialog', { name: `Move ${workout}` });
   await (await dateField(move)).fill(second);
   await moveButton(move).click();
-  await expect(item(page, second, workout)).toBeVisible();
+  await expect(await item(page, second, workout)).toBeVisible();
   // The pop-up's history step is gone and the move has landed, so nothing still in flight can answer after Undo.
   await expect(page).not.toHaveURL(/[?&]sheet=/);
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
@@ -849,8 +879,8 @@ test('Undo after moving the added workout: if the delete fails, it stays on the 
   );
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByText(SAVE_UNDONE)).toBeVisible();
-  await expect(item(page, second, workout)).toBeVisible();
-  await expect(item(page, first, workout)).toHaveCount(0);
+  await expect(await item(page, second, workout)).toBeVisible();
+  await expect(await item(page, first, workout)).toHaveCount(0);
   await page.unroute(pageUrl);
 });
 
@@ -875,8 +905,8 @@ test('a sectioned workout opened from the calendar shows its section headings', 
   });
   seededIds.push(id);
   await page.goto(calendarUrl(monthOf(today)));
-  await openOptions(day(page, today).getByRole('button', { name: `Options for ${name}`, exact: true }));
-  await day(page, today).getByRole('menuitem', { name: 'Edit' }).click();
+  await openOptions((await openDay(page, today)).getByRole('button', { name: `Options for ${name}`, exact: true }));
+  await (await openDay(page, today)).getByRole('menuitem', { name: 'Edit' }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/workouts/${id}$`));
   // In the builder each section heading is its name box.
   const boxes = page.getByRole('textbox', { name: 'Section name', exact: true });
@@ -973,7 +1003,7 @@ test('a missed workout is rescheduled with "Move to another day"; a done one off
   try {
     await page.goto(calendarUrl(monthOf(pastDate)));
     await clientPageSettled(page);
-    const cell = day(page, pastDate);
+    const cell = await openDay(page, pastDate);
     await expect(cell.getByRole('listitem').filter({ hasText: missed }).getByText('Missed')).toBeVisible();
     await expect(cell.getByRole('listitem').filter({ hasText: done }).getByText('Missed')).toHaveCount(0);
     await openOptions(cell.getByRole('button', { name: `Options for ${missed}`, exact: true }));
@@ -990,13 +1020,13 @@ test('a missed workout is rescheduled with "Move to another day"; a done one off
     const moved = await admin.from('workouts').select('scheduled_on').eq('name', missed).single();
     expect(moved.data?.scheduled_on).toBe(target);
     await page.goto(calendarUrl(monthOf(target)));
-    await expect(item(page, target, missed)).toBeVisible();
-    await expect(day(page, target).getByRole('listitem').filter({ hasText: missed }).getByText('Missed')).toHaveCount(0);
+    await expect(await item(page, target, missed)).toBeVisible();
+    await expect((await openDay(page, target)).getByRole('listitem').filter({ hasText: missed }).getByText('Missed')).toHaveCount(0);
 
     // The done one: View log, Edit results (its logged numbers), Delete; no move, and no editing its plan.
     await page.goto(calendarUrl(monthOf(pastDate)));
-    await openOptions(day(page, pastDate).getByRole('button', { name: `Options for ${done}`, exact: true }));
-    const menu = day(page, pastDate).getByRole('menu', { name: `Options for ${done}` });
+    await openOptions((await openDay(page, pastDate)).getByRole('button', { name: `Options for ${done}`, exact: true }));
+    const menu = (await openDay(page, pastDate)).getByRole('menu', { name: `Options for ${done}` });
     await expect(menu.getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Copy to…', 'Save plan to Library', 'Save as done to Library', 'Delete']);
     await menu.getByRole('menuitem', { name: 'View log' }).click();
     await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/logs/${logId}$`));
@@ -1018,11 +1048,11 @@ test('a done workout on today or later has no Move and is not draggable; the ser
   try {
     await page.goto(calendarUrl(monthOf(today), me));
     await clientPageSettled(page);
-    const cell = day(page, today);
-    await expect(cell.getByRole('link', { name: `Done: view the ${name} log` })).toBeVisible();
+    const cell = await openDay(page, today);
+    await expect(cell.getByRole('link', { name: `View: ${name}`, exact: true })).toBeVisible();
     // The name is plain text (nothing to drag), and the menu offers View log, Edit results and Delete: no Move, and
     // its plan isn't edited (the log was done against it).
-    await expect(item(page, today, name)).toHaveCount(0);
+    await expect(await item(page, today, name)).toHaveCount(0);
     await openOptions(cell.getByRole('button', { name: `Options for ${name}`, exact: true }));
     await expect(cell.getByRole('menu', { name: `Options for ${name}` }).getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Copy to…', 'Save plan to Library', 'Save as done to Library', 'Delete']);
   } finally {
@@ -1047,14 +1077,18 @@ test('a month with only workouts the client added is not shown as an empty calen
   const logId = await seedLog(admin, { workspaceId, clientId: me, name, startedAt, finishedAt });
   try {
     await page.goto(calendarUrl(monthOf(today), me));
-    await expect(page.getByRole('link', { name: `${name}, added by client: view the log` })).toBeVisible();
+    const own = (await openDay(page, today)).getByRole('listitem').filter({ hasText: name });
+    await expect(own.getByText('Added by client', { exact: true })).toBeVisible();
+    await expect(own.getByRole('link', { name: `View: ${name}`, exact: true })).toHaveAttribute('href', `/clients/${me}/logs/${logId}`);
+    // It was never planned, so the week's numbers leave it out.
+    await expect(page.getByTestId('week-summary')).toContainText('Nothing planned this week');
     await expect(page.getByRole('region', { name: "Nothing on Sam's calendar yet" })).toHaveCount(0);
   } finally {
     await admin.from('workout_logs').delete().eq('id', logId);
   }
 });
 
-test('clicking anywhere on a calendar card opens the workout; dragging it does not', async ({ page }) => {
+test('clicking anywhere on a workout of the selected day opens it; dragging it does not', async ({ page }) => {
   const workout = `Clickable ${unique()}`;
   created.workouts.push(workout);
   await signInAsCoach(page);
@@ -1064,17 +1098,17 @@ test('clicking anywhere on a calendar card opens the workout; dragging it does n
   // adding it through the UI took most of the 30 s on a slow CI runner, before the click this test is about.
   await seedSectionedWorkout(admin, { workspaceId, clientId, name: workout, scheduledOn: date, sections: [], blocks: [{ exercises: ['Barbell Squat'] }] });
   await page.goto(calendarUrl(month));
-  await expect(item(page, date, workout)).toHaveCount(1);
-  const card = day(page, date).getByRole('listitem').filter({ hasText: workout });
-  // The mouse clicks at a point on the screen: on a 720 px window the 12th's row can sit below the fold.
+  await expect(await item(page, date, workout)).toHaveCount(1);
+  const card = (await openDay(page, date)).getByRole('listitem').filter({ hasText: workout });
+  // The mouse clicks at a point on the screen: on a 720 px window the selected day can sit below the fold.
   await card.scrollIntoViewIfNeeded();
-  // Click the card's empty lower part, away from the name and the "⋯" menu.
+  // Click the card's bottom edge, under its buttons.
   const box = (await card.boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 6);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 4);
   await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/workouts/[0-9a-f-]{36}$`));
 });
 
-test('in the month view a workout can be dragged by its card body, not just its name', async ({ page }) => {
+test('from the month view a workout can be dragged by its card body, not just its name', async ({ page }) => {
   const program = `Card drag plan ${unique()}`;
   const name = `Card drag ${unique()}`;
   created.programs.push(program);
@@ -1090,18 +1124,18 @@ test('in the month view a workout can be dragged by its card body, not just its 
   // A tall window keeps both days on screen, so dnd-kit doesn't auto-scroll mid-drag.
   await page.setViewportSize({ width: 1280, height: 1600 });
   await page.goto(calendarUrl(month));
-  await expect(item(page, d(10), name)).toBeVisible();
+  await expect(await item(page, d(10), name)).toBeVisible();
   // Grab the card by its program line, below the name button.
-  const body = day(page, d(10)).getByRole('listitem').filter({ hasText: name }).getByText(program);
-  await drag(page, body, day(page, d(13)));
-  await expect(item(page, d(13), name)).toBeVisible();
-  await expect(item(page, d(10), name)).toHaveCount(0);
+  const body = (await openDay(page, d(10))).getByRole('listitem').filter({ hasText: name }).getByText(program);
+  await drag(page, body, dayTile(page, d(13)));
+  await expect(await item(page, d(13), name)).toBeVisible();
+  await expect(await item(page, d(10), name)).toHaveCount(0);
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
   // It didn't open the workout either.
   await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/training`));
 
   await page.reload();
-  await expect(item(page, d(13), name)).toBeVisible();
+  await expect(await item(page, d(13), name)).toBeVisible();
   const moved = await admin.from('workouts').select('scheduled_on').eq('id', w.data.id).single();
   expect(moved.data?.scheduled_on).toBe(d(13));
 });

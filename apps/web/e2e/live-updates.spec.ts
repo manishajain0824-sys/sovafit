@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { REALTIME_SUBSCRIBE_STATES, createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
-import { serviceClient, signInAsCoach, vouchForSession } from './helpers';
+import { openDay, serviceClient, signInAsCoach, vouchForSession } from './helpers';
 
 // Live updates for the coach: the phone saves through save_workout_log (as the signed-in client), and the coach's open
 // page updates by itself, without a reload. Each test seeds its own client in the demo workspace.
@@ -213,16 +213,14 @@ test('a finished workout appears on Activity and turns Done on the client calend
   created.workouts.push(w2.data.id);
   const today = isoDay(new Date());
   await page.goto(`/clients/${client.id}?month=${today.slice(0, 7)}`);
-  // Hidden ones too: once both are done, this card folds behind its day's "+1 more".
-  const item = page.locator(`[data-date="${today}"]`).getByRole('listitem', { includeHidden: true }).filter({ hasText: `${name} two` });
+  const item = (await openDay(page, today)).getByRole('listitem').filter({ hasText: `${name} two` });
   await expect(item).toBeVisible();
-  await expect(item.getByRole('link', { name: /Done/ })).toHaveCount(0);
+  await expect(item.getByRole('link', { name: /^View: / })).toHaveCount(0);
   await waitUntilLive(page);
   const log2 = makeLog(w2.data.id, `${name} two`, 1);
   await log2.save(client.phone, 1, 'completed');
-  // Both done now: the day shows its first card and folds this one behind "+1 more", so look for its Done link in the
-  // DOM rather than on screen.
-  await expect(item.getByRole('link', { name: /Done/, includeHidden: true })).toHaveCount(1, LIVE);
+  await expect(item.getByRole('link', { name: `View: ${name} two`, exact: true })).toBeVisible(LIVE);
+  await expect(item.getByText('Done', { exact: true })).toBeVisible();
   await expectNoReload(page);
 });
 

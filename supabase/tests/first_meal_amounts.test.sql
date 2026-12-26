@@ -1,7 +1,7 @@
 begin;
 select plan(27);
 
--- first_meal_amounts (20261224110000): how much of a meal was logged the first time, for the caller's own meals only.
+-- first_meal_amounts (20261224191000): how much of a meal was logged the first time, for the caller's own meals only.
 select tests.create_user('fm-coach@t.local', 'Coach') as coach \gset
 select tests.create_user('fm-a@t.local', 'Client A') as a \gset
 select tests.create_user('fm-b@t.local', 'Client B') as b \gset

@@ -47,7 +47,7 @@ import { useFood } from '@/lib/use-food';
 import { palette, pressedOpacity } from '@/theme/theme';
 
 /**
- * One food: serving chips, amount (0.25 steps) and the numbers for that amount as they change. Opened from Add a meal, the
+ * One food: serving chips, amount (half steps; 10 for g and ml) and the numbers for that amount as they change. Opened from Add a meal, the
  * button reads "Add to Lunch" (the meal and day chosen there) and adds at once; otherwise "Add to" opens the Breakfast / Lunch /
  * Dinner / Snack card (time of day preselected). Recents start at the serving and amount last used. A failed add says so
  * and offers Try again; a repeat can't add the food twice (the add carries a key).

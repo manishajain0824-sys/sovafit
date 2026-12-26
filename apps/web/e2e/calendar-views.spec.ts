@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { formatPlainDayMonth, formatPlainDayMonthYear, formatPlainMonth } from '@caltracker/shared';
 import { demoWorkspace, freshClient } from './assign-helpers';
-import { COACH_EMAIL, seedLog, seedSectionedWorkout, serviceClient, setRow, signInAsCoach } from './helpers';
+import { COACH_EMAIL, dayTile, openDay, seedLog, seedSectionedWorkout, serviceClient, setRow, signInAsCoach } from './helpers';
 
 // The client calendar's 1, 2 and 4-week views (and the month view beside them), stepping, the remembered view,
 // editing a past workout and dragging in a week view. Each test seeds its own uniquely named workouts on its own
@@ -45,13 +45,16 @@ const weekday = (d: string) => new Date(toMs(d)).getUTCDay() || 7; // Monday 1 .
 const mondayOf = (d: string) => addDays(d, 1 - weekday(d));
 const dm = (d: string, year: boolean) => (year ? formatPlainDayMonthYear(d) : formatPlainDayMonth(d));
 const monthName = (d: string) => formatPlainMonth(d.slice(0, 7));
-/** The range label the app shows: "26 Oct – 8 Nov 2026", or both years across a new year. */
-const rangeLabel = (start: string, end: string) => `${dm(start, start.slice(0, 4) !== end.slice(0, 4))} – ${dm(end, true)}`;
+/** The range label the app shows: "21 – 27 Dec 2026", "26 Oct – 8 Nov 2026", or both years across a new year. */
+const rangeLabel = (start: string, end: string) =>
+  `${start.slice(0, 7) === end.slice(0, 7) ? Number(start.slice(8)) : dm(start, start.slice(0, 4) !== end.slice(0, 4))} – ${dm(end, true)}`;
 
 const browserToday = (page: Page) => page.evaluate(() => new Intl.DateTimeFormat('en-CA').format(new Date()));
 const cells = (page: Page) => page.locator('[data-date]');
-const day = (page: Page, date: string): Locator => page.locator(`[data-date="${date}"]`);
-const card = (page: Page, date: string, name: string) => day(page, date).getByRole('listitem').filter({ hasText: name });
+/** A workout on its day, which this opens. */
+const card = async (page: Page, date: string, name: string) => (await openDay(page, date)).getByRole('listitem').filter({ hasText: name });
+/** Its name, when it can be moved: the keyboard's drag handle. */
+const handleOf = async (page: Page, date: string, name: string) => (await openDay(page, date)).getByRole('button', { name, exact: true });
 const viewLink = (page: Page, label: string) => page.getByRole('navigation', { name: 'Calendar view' }).getByRole('link', { name: label, exact: true });
 
 async function expectWeeks(page: Page, start: string, weeks: number) {
@@ -92,7 +95,7 @@ async function seedWorkout(name: string, date: string, exercises: string[] = ['B
   return id;
 }
 
-test('2 weeks by default; ‹ › step by the view; Today comes back; the picked view is remembered and in the address', async ({ page }) => {
+test('1 week by default, on today; ‹ › step by the view; Today comes back; the picked view is remembered and in the address', async ({ page }) => {
   // It walks every view and reloads several times: about 30 s on a busy CI shard, so it gets triple time.
   test.slow();
   await signInAsCoach(page);
@@ -100,9 +103,13 @@ test('2 weeks by default; ‹ › step by the view; Today comes back; the picked
   const today = await browserToday(page);
   const monday = mondayOf(today);
 
-  await expect(viewLink(page, '2 weeks')).toHaveAttribute('aria-current', 'page');
-  await expectWeeks(page, monday, 2);
+  await expect(viewLink(page, '1 week')).toHaveAttribute('aria-current', 'page');
+  await expectWeeks(page, monday, 1);
   await expect(page.locator('[aria-current="date"]')).toHaveAttribute('data-date', today);
+  await expect(dayTile(page, today)).toHaveAttribute('aria-pressed', 'true');
+
+  await viewLink(page, '2 weeks').click();
+  await expectWeeks(page, monday, 2);
 
   await page.getByRole('link', { name: 'Next 2 weeks' }).click();
   await expect(page).toHaveURL(new RegExp(`\\?view=2w&from=${addDays(monday, 14)}$`));
@@ -127,7 +134,7 @@ test('2 weeks by default; ‹ › step by the view; Today comes back; the picked
   await page.goto(`/clients/${clientId}/training`);
   await expect(viewLink(page, '4 weeks')).toHaveAttribute('aria-current', 'page');
   await expectWeeks(page, monday, 4);
-  // The remembered view is the first one drawn (no flash of 2 weeks first): the page reads the cookie before it draws
+  // The remembered view is the first one drawn (no flash of 1 week first): the page reads the cookie before it draws
   // the calendar (the client page is a prebuilt shell, filled in the browser), so the first days on screen are 4 weeks.
   await page.reload();
   await expect(cells(page).first()).toBeAttached();
@@ -143,17 +150,17 @@ test('2 weeks by default; ‹ › step by the view; Today comes back; the picked
   await page.getByRole('link', { name: 'Today', exact: true }).click();
   await expectWeeks(page, monday, 1);
   await viewLink(page, 'Month').click();
-  await expect(page.getByRole('table', { name: monthName(today) })).toBeVisible();
+  await expect(page.getByRole('group', { name: monthName(today) })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: monthName(today) })).toBeVisible();
   await page.getByRole('link', { name: 'Next month' }).click();
   const nextMonth = addDays(`${today.slice(0, 7)}-28`, 7).slice(0, 7);
-  await expect(page.getByRole('table', { name: monthName(`${nextMonth}-01`) })).toBeVisible();
+  await expect(page.getByRole('group', { name: monthName(`${nextMonth}-01`) })).toBeVisible();
   await page.goto(`/clients/${clientId}/training?month=${today.slice(0, 7)}`);
-  await expect(page.getByRole('table', { name: monthName(today) })).toBeVisible();
+  await expect(page.getByRole('group', { name: monthName(today) })).toBeVisible();
   await expect(viewLink(page, 'Month')).toHaveAttribute('aria-current', 'page');
 });
 
-test('week cards sum up their exercises on one line, ✓ done and "Logged by coach"', async ({ page }) => {
+test('the selected day sums up a workout\'s exercises on one line, says Done and "Logged by coach"', async ({ page }) => {
   await signInAsCoach(page);
   const today = await browserToday(page);
   // Tomorrow: never missed, and on screen with yesterday in a 2-week view from yesterday's week.
@@ -176,20 +183,22 @@ test('week cards sum up their exercises on one line, ✓ done and "Logged by coa
   logs.push(log.data.id);
 
   await page.goto(`/clients/${clientId}/training?view=2w&from=${doneDate}`);
-  const preview = card(page, date, big);
+  const preview = await card(page, date, big);
   // One line: how many exercises and their names, not every set (the sets are read out to screen readers).
   await expect(preview.getByText('5 exercises · Barbell Deadlift, Barbell Squat, Cable Crossover, …', { exact: true })).toBeVisible();
   await expect(preview.getByText(/Barbell Deadlift, 2 sets/)).toBeAttached();
 
-  const done = card(page, doneDate, coachDone);
-  await expect(done.getByRole('link', { name: `Done: view the ${coachDone} log` })).toBeVisible();
+  const done = await card(page, doneDate, coachDone);
+  await expect(done.getByRole('link', { name: `View: ${coachDone}`, exact: true })).toHaveAttribute('href', `/clients/${clientId}/logs/${log.data.id}`);
+  await expect(done.getByText('Done', { exact: true })).toBeVisible();
+  await expect(dayTile(page, doneDate)).toHaveAccessibleName(/, Done$/);
   await expect(done.getByText('Logged by coach', { exact: true })).toBeVisible();
   await expect(done.getByText('Missed', { exact: true })).toHaveCount(0);
 
-  // The month view stays compact: names only.
+  // The month's own days stay compact: names only.
   await page.goto(`/clients/${clientId}/training?view=month&from=${date}`);
-  await expect(card(page, date, big)).toBeVisible();
-  await expect(card(page, date, big).getByText(/^5 exercises/)).toHaveCount(0);
+  await expect(dayTile(page, date).getByText(big, { exact: true })).toBeVisible();
+  await expect(dayTile(page, date).getByText(/^5 exercises/)).toHaveCount(0);
 });
 
 test('a missed past workout can be edited: its card opens the editor and the change is saved', async ({ page }) => {
@@ -200,12 +209,12 @@ test('a missed past workout can be edited: its card opens the editor and the cha
   const id = await seedWorkout(name, pastDate);
 
   await page.goto(`/clients/${clientId}/training?view=1w&from=${pastDate}`);
-  const missed = card(page, pastDate, name);
+  const missed = await card(page, pastDate, name);
   await expect(missed.getByText('Missed', { exact: true })).toBeVisible();
   // Past days still can't take a drop, so the name isn't a drag handle; the menu offers Edit (and Log session).
-  await expect(day(page, pastDate).getByRole('button', { name, exact: true })).toHaveCount(0);
+  await expect(await handleOf(page, pastDate, name)).toHaveCount(0);
   await missed.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
-  await expect(day(page, pastDate).getByRole('menu', { name: `Options for ${name}` }).getByRole('menuitem')).toHaveText([
+  await expect(missed.getByRole('menu', { name: `Options for ${name}` }).getByRole('menuitem')).toHaveText([
     'Log session',
     'Edit',
     'Move to another day',
@@ -229,7 +238,7 @@ test('a missed past workout can be edited: its card opens the editor and the cha
   // Back goes to the days around it, in the coach's own view.
   await page.getByRole('link', { name: /'s calendar$/ }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/training\\?from=${pastDate}$`));
-  await expect(card(page, pastDate, name).locator('[title*=" exercise"]')).toBeVisible();
+  await expect((await card(page, pastDate, name)).locator('[title*=" exercise"]')).toBeVisible();
 });
 
 test('a done workout: Edit results opens the correction form; its plan stays read-only', async ({ page }) => {
@@ -244,9 +253,9 @@ test('a done workout: Edit results opens the correction form; its plan stays rea
   logs.push(logId);
 
   await page.goto(`/clients/${clientId}/training?view=1w&from=${pastDate}`);
-  const done = card(page, pastDate, name);
+  const done = await card(page, pastDate, name);
   await done.getByRole('button', { name: `Options for ${name}`, exact: true }).click();
-  const menu = day(page, pastDate).getByRole('menu', { name: `Options for ${name}` });
+  const menu = done.getByRole('menu', { name: `Options for ${name}` });
   await expect(menu.getByRole('menuitem')).toHaveText(['View log', 'Edit results', 'Copy to…', 'Save plan to Library', 'Save as done to Library', 'Delete']);
   await menu.getByRole('menuitem', { name: 'Edit results' }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/logs/${logId}$`));
@@ -262,14 +271,16 @@ test('drag a workout by its card body in the 2-week view; a done one stays put a
   await signInAsCoach(page);
   const today = await browserToday(page);
   const next = addDays(mondayOf(today), 7);
+  // A tall window keeps the days and the selected day under them on screen, so nothing scrolls mid-drag.
+  await page.setViewportSize({ width: 1280, height: 1400 });
   const name = `Week drag ${unique()}`;
   const id = await seedWorkout(name, next);
 
   await page.goto(`/clients/${clientId}/training?view=2w&from=${today}`);
-  await expect(day(page, next).getByRole('button', { name, exact: true })).toBeVisible();
+  await expect(await handleOf(page, next, name)).toBeVisible();
   // Grab the card by its exercise preview, not its name.
-  const body = card(page, next, name).locator('[title*=" exercise"]');
-  const target = day(page, addDays(next, 2));
+  const body = (await card(page, next, name)).locator('[title*=" exercise"]');
+  const target = dayTile(page, addDays(next, 2));
   await centre(target);
   const a = (await body.boundingBox())!;
   const b = (await target.boundingBox())!;
@@ -278,49 +289,51 @@ test('drag a workout by its card body in the 2-week view; a done one stays put a
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 10 });
   // Mid-drag: days that take the drop are marked open, days before today locked.
   await expect(target).toHaveAttribute('data-drop', 'open');
-  await expect(day(page, today)).toHaveAttribute('data-drop', 'open');
-  if (mondayOf(today) < today) await expect(day(page, mondayOf(today))).toHaveAttribute('data-drop', 'locked');
+  await expect(dayTile(page, today)).toHaveAttribute('data-drop', 'open');
+  if (mondayOf(today) < today) await expect(dayTile(page, mondayOf(today))).toHaveAttribute('data-drop', 'locked');
   await page.mouse.up();
-  await expect(target.getByRole('button', { name, exact: true })).toBeVisible();
   await expect(page.locator('[data-drop]')).toHaveCount(0);
+  // The day it left stays the selected one; the day it went to has it.
+  await expect(dayTile(page, next)).toHaveAttribute('aria-pressed', 'true');
+  await expect(await handleOf(page, addDays(next, 2), name)).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
   const moved = await admin.from('workouts').select('scheduled_on').eq('id', id).single();
   expect(moved.data?.scheduled_on).toBe(addDays(next, 2));
   await page.reload();
-  await expect(day(page, addDays(next, 2)).getByRole('button', { name, exact: true })).toBeVisible();
+  await expect(await handleOf(page, addDays(next, 2), name)).toBeVisible();
 
   const doneName = `Week done ${unique()}`;
   const doneId = await seedWorkout(doneName, next);
   const logId = await seedLog(admin, { workspaceId, clientId, name: doneName, plannedWorkoutId: doneId, startedAt: new Date(Date.now() - 3_600_000).toISOString(), finishedAt: new Date().toISOString() });
   logs.push(logId);
   await page.reload();
-  const done = card(page, next, doneName);
+  const done = await card(page, next, doneName);
   await expect(done).toBeVisible();
-  await expect(day(page, next).getByRole('button', { name: doneName, exact: true })).toHaveCount(0);
+  await expect(await handleOf(page, next, doneName)).toHaveCount(0);
   await expect(done).toHaveAttribute('title', 'Done workouts stay on the day they were done');
-  await expect(done).toHaveCSS('cursor', 'default');
   // Trying to drag it shows why, leaves it where it is, and doesn't open its log.
-  await centre(day(page, addDays(next, 2)));
-  await drag(page, done.locator('[title*=" exercise"]'), day(page, addDays(next, 2)));
+  await drag(page, done.locator('[title*=" exercise"]'), dayTile(page, addDays(next, 2)));
   await expect(done.getByRole('status')).toHaveText('Done workouts stay on the day they were done');
   await expect(page).toHaveURL(/view=2w/);
-  await expect(card(page, next, doneName)).toBeVisible();
+  await expect(done).toBeVisible();
   const stayed = await admin.from('workouts').select('scheduled_on').eq('id', doneId).single();
   expect(stayed.data?.scheduled_on).toBe(next);
 });
 
-test('on a narrow screen the week view is a list of days', async ({ page }) => {
-  await page.setViewportSize({ width: 420, height: 900 });
+test('on a phone the week is one row of seven days, each a full tap target, with today picked', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await signInAsCoach(page);
   const today = await browserToday(page);
-  const monday = mondayOf(today);
   await page.goto(`/clients/${clientId}/training?view=1w&from=${today}`);
   await expect(cells(page)).toHaveCount(7);
-  // One column: every day starts at the same left edge, each below the one before, and says its weekday.
-  const boxes = await cells(page).evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: Math.round(r.x), y: r.y })));
-  expect(new Set(boxes.map((b) => b.x)).size).toBe(1);
-  boxes.slice(1).forEach((b, i) => expect(b.y).toBeGreaterThan(boxes[i]!.y));
-  await expect(day(page, monday).getByText('Mon', { exact: false }).first()).toBeVisible();
+  const boxes = await cells(page).evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((b) => ({ x: b.x, y: Math.round(b.y), right: b.right, width: b.width, height: b.height })));
+  expect(new Set(boxes.map((b) => b.y)).size).toBe(1);
+  boxes.slice(1).forEach((b, i) => expect(b.x).toBeGreaterThanOrEqual(boxes[i]!.right - 1));
+  // Seven across 390 px are a little under 44 px wide each; they are well over it in height.
+  for (const b of boxes) expect(b.height).toBeGreaterThanOrEqual(44);
+  expect(boxes.at(-1)!.right).toBeLessThanOrEqual(390);
+  await expect(dayTile(page, today)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator(`[data-selected-day="${today}"]`)).toBeVisible();
 });
 
 test('after dragging a card back onto its own day, the next click still opens it', async ({ page }) => {
@@ -331,7 +344,7 @@ test('after dragging a card back onto its own day, the next click still opens it
   const id = await seedWorkout(name, date);
 
   await page.goto(`/clients/${clientId}/training?view=1w&from=${date}`);
-  const handle = day(page, date).getByRole('button', { name, exact: true });
+  const handle = await handleOf(page, date, name);
   await handle.scrollIntoViewIfNeeded();
   const box = (await handle.boundingBox())!;
   // Pick it up, move well past the 4 px start distance, and put it down on its own day.
@@ -347,7 +360,7 @@ test('after dragging a card back onto its own day, the next click still opens it
   // A real click on the card now opens the editor. (dnd-kit ignores clicks for 50 ms after a drag ends, and a
   // person can't click that fast; before the fix, every later click was ignored too.)
   await page.waitForTimeout(300);
-  await card(page, date, name).locator('[title*=" exercise"]').click();
+  await (await card(page, date, name)).locator('[title*=" exercise"]').click();
   await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/workouts/${id}$`));
 });
 
@@ -373,21 +386,21 @@ test.describe('on a touch screen (iPad, phone)', () => {
   }
   const centre = (b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 
-  test('a swipe across a card scrolls the calendar and leaves the card where it is', async ({ page }) => {
+  test('a swipe down across a workout scrolls the page and leaves the workout where it is', async ({ page }) => {
     await signInAsCoach(page);
     const today = await browserToday(page);
-    // The last day on screen: always today or later, and with plenty of calendar above it to scroll back to.
+    // The last day on screen: always today or later, and with the whole calendar above it to scroll back to.
     const date = addDays(mondayOf(today), 13);
     const name = `Swipe ${unique()}`;
     const id = await seedWorkout(name, date);
 
     await page.goto(`/clients/${clientId}/training?view=2w&from=${today}`);
-    const body = card(page, date, name).locator('[title*=" exercise"]');
+    const body = (await card(page, date, name)).locator('[title*=" exercise"]');
     await expect(body).toBeVisible();
     await body.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const before = (await body.boundingBox())!;
     const touch = await touchInput(page);
-    // Finger down on the card and straight down the screen, without holding: the calendar scrolls back up.
+    // Finger down on the card and straight down the screen, without holding: the page scrolls back up.
     await touch.gesture(centre(before), { x: centre(before).x, y: centre(before).y + 200 }, 0);
     await page.waitForTimeout(500);
     const after = (await body.boundingBox())!;
@@ -403,23 +416,25 @@ test.describe('on a touch screen (iPad, phone)', () => {
     const today = await browserToday(page);
     const date = addDays(mondayOf(today), 13);
     const target = addDays(date, -1);
+    // Tall enough for the days and the selected day under them.
+    await page.setViewportSize({ width: 420, height: 1100 });
     const name = `Long press ${unique()}`;
     const id = await seedWorkout(name, date);
 
     await page.goto(`/clients/${clientId}/training?view=2w&from=${today}`);
-    const body = card(page, date, name).locator('[title*=" exercise"]');
+    const body = (await card(page, date, name)).locator('[title*=" exercise"]');
     await expect(body).toBeVisible();
     await body.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const from = centre((await body.boundingBox())!);
-    const to = centre((await day(page, target).boundingBox())!);
+    const to = centre((await dayTile(page, target).boundingBox())!);
     const touch = await touchInput(page);
     // Hold past the 250 ms long press, then move onto the day before and let go. A gesture made before the page has
     // hydrated (the drag sensors aren't listening yet) does nothing: try again while the card is still on its day.
-    const dropped = day(page, target).getByRole('button', { name, exact: true });
     await expect(async () => {
-      if ((await dropped.count()) === 0) await touch.gesture(from, to, 450);
-      await expect(dropped).toBeVisible({ timeout: 2_000 });
+      if ((await body.count()) > 0) await touch.gesture(from, to, 450);
+      await expect(body).toHaveCount(0, { timeout: 2_000 });
     }).toPass({ timeout: 15_000 });
+    await expect(await handleOf(page, target, name)).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
     const moved = await admin.from('workouts').select('scheduled_on').eq('id', id).single();
     expect(moved.data?.scheduled_on).toBe(target);

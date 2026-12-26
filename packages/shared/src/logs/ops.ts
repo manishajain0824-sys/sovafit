@@ -305,7 +305,8 @@ function usedFields(trackingType: LogExerciseDoc['trackingType']) {
  * swappedFromExerciseId pointing at the planned exercise and drops the coach's substitutes for this exercise. Allowed
  * before and after ticks: ticked sets stay ticked with their numbers, and numbers (and targets) the new exercise doesn't
  * use are cleared. The exercise as it was before its first swap is kept in `swappedFrom`, for Undo; swapping back to
- * that exercise is an Undo (undoSwapLogExercise), so its targets and numbers come back too.
+ * that exercise is an Undo (undoSwapLogExercise), so its targets and numbers come back too. Picking the exercise it
+ * already is changes nothing (same object back).
  */
 export function swapLogExercise(
   log: WorkoutLogDoc,
@@ -314,6 +315,9 @@ export function swapLogExercise(
   nowIso: string,
 ): WorkoutLogDoc {
   const current = log.blocks.flatMap((b) => b.exercises).find((e) => e.id === logExerciseId);
+  // Already that exercise (a swap back applied again after a lost reply, or made in two tabs): swapping it for itself
+  // would only throw away the coach's options, Each side and Tempo.
+  if (current?.exerciseId === ex.id) return log;
   if (current && activeSwap(current)?.exerciseId === ex.id) return undoSwapLogExercise(log, logExerciseId, nowIso);
   const { reps, weight, duration, distance, incline, level } = usedFields(ex.trackingType);
   return mapExercise(

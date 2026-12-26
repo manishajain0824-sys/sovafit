@@ -3,15 +3,15 @@
 import { planBarsForRange } from '@/lib/meal-plan-view';
 import type { PlanSpan } from '@/lib/meal-plan-client';
 import { movableEntry, withoutDeleted } from './calendar-merge';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { navigate } from '@/lib/client-shell-nav';
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { DEFAULT_CALENDAR_VIEW, calendarRange, lastAndNextWorkout, localDateOf, stepCalendar, switchAnchor, type UnitsLike } from '@caltracker/shared';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { DEFAULT_CALENDAR_VIEW, IsoDateSchema, calendarRange, lastAndNextWorkout, localDateOf, phoneCalendarDay, stepCalendar, switchAnchor, type UnitsLike } from '@caltracker/shared';
 import { errorMessage, type CalendarView, type ExercisePrefs, type IsoDate } from '@caltracker/shared';
-import { CalendarToolbar } from '@/components/calendar/calendar-toolbar';
-import { MonthCalendar, type CalendarItem } from '@/components/calendar/month-calendar';
-import { formatMonth, formatRange, formatShortDay } from '@/components/calendar/format';
-import { storeCalendarOpen, storeCalendarView, useStoredCalendarOpen, useStoredCalendarView } from '@/components/calendar/stored-view';
+import { calendarAddDomId, type CalendarItem } from '@/components/calendar/calendar-item';
+import { formatShortDay } from '@/components/calendar/format';
+import { storeCalendarView, useStoredCalendarView } from '@/components/calendar/stored-view';
+import { startNavProgress } from '@/components/nav-progress';
 import { ReloadButton } from '@/components/reload-button';
 import { Button } from '@/components/ui';
 import { BlankExercisesDialog } from '@/components/workout-builder/blank-exercises-prompt';
@@ -29,16 +29,16 @@ import { LocalDate } from '../../workouts/local-date';
 import { AssignToClientsDialog } from '@/components/assign/assign-to-clients';
 import { AddWorkoutDialog } from './add-workout-dialog';
 import { AssignDialog, type ExistingWorkout } from './assign-dialog';
-import { SeeProgram } from './assignments-panel';
+import { ProgramButton } from './assignments-panel';
 import { CalendarEmptyState } from './calendar-empty-state';
-import { CalendarBar, LastNextCards } from './last-next-cards';
-import { workoutLink } from '@/lib/workout-link';
+import { TrainingCalendar } from './training-calendar/training-calendar';
 import type { ClientRef } from './client';
 import { DeleteDialog, ItemMenu, LibraryNameDialog, MoveDialog } from './item-menu';
 import Link from 'next/link';
 import { failureCode } from '@/lib/action-errors';
 import { useSheetOnLoad } from '@/lib/use-sheet-on-load';
 import { takeFlash } from '@/lib/flash';
+import { replaceParam } from '@/lib/url-state';
 import { cx } from '@/components/ui/cx';
 import styles from '@/components/calendar/calendar.module.css';
 import pageStyles from './client-page.module.css';
@@ -79,9 +79,9 @@ const noSubscribe = () => () => {};
 /** The browser's time zone, or UTC on the server and during hydration (like useLocalToday). */
 const useTimeZone = () => useSyncExternalStore(noSubscribe, () => Intl.DateTimeFormat().resolvedOptions().timeZone, () => 'UTC');
 
-/** The phone width (UI rules §1), where the calendar can be closed. */
-const PHONE_MEDIA = '(max-width: 599.98px)';
 const SAVE_ERROR = "Couldn't save that change, so it was undone. Please try again.";
+/** How long a tap on Today, ‹ ›, a view or another week waits for a save that doesn't answer. */
+const HOLD_MS = 10_000;
 const workoutsText = (n: number) => `${n} ${n === 1 ? 'workout' : 'workouts'}`;
 /** What the toast's Undo takes back: an add (removes it) or a "Move to…" (moves it back to its old day). */
 type Undoable = { kind: 'add'; entry: CalendarEntry } | { kind: 'move'; entry: CalendarEntry; from: IsoDate; to: IsoDate };
@@ -91,7 +91,7 @@ const forCoach = (e: unknown): e is ActionRefusedError => e instanceof ActionRef
 
 /**
  * One client's calendar, 1, 2 or 4 weeks or a month at a time (?view=&from=; without ?view= the coach's last pick in
- * this browser, else 2 weeks): assign a program, add single library workouts ("+ Add workout" or a day's "+"), and
+ * this browser, else 1 week): assign a program, add single library workouts ("+ Add workout" or a day's "+"), and
  * move (drag or "Move to…"), edit or delete workouts. Single workouts go on today or later, so past days are not drag
  * targets. A workout not yet done can be edited on any day, past ones included (a missed one can also be moved to
  * today or later with "Move to another day"). A done one opens its log; its results are edited there ("Edit
@@ -115,8 +115,6 @@ export function ClientCalendar({
   nearby = [],
   nearbyClientLogs = [],
   mealPlanSpans = [],
-  calendarOpen = null,
-  viewInAddress = false,
   units,
   workspaceId,
 }: {
@@ -142,16 +140,12 @@ export function ClientCalendar({
   hints?: PickerHints;
   /** From ?add= (the Clients list's "+ Workout" and "+ Program"): open that dialog straight away. */
   openOnLoad?: 'workout' | 'program' | null;
-  /** The workouts around today (whatever the days on screen), for the last and next workout cards. */
+  /** The workouts around today (whatever the days on screen), for the next workout. */
   nearby?: readonly CalendarEntry[];
-  /** Whether this coach left the phone calendar open (from the cookie), or null when not known. */
-  calendarOpen?: boolean | null;
   /** N4: the client's meal plan spans, for the thin plan bar over the days on screen. */
   mealPlanSpans?: readonly PlanSpan[];
-  /** The client's own latest workouts (whatever the days on screen), for the Last workout card. */
+  /** The client's own latest workouts (whatever the days on screen): with none at all the page says how to start. */
   nearbyClientLogs?: readonly ClientLogEntry[];
-  /** The address comes from the calendar's own navigation (?view=): the phone calendar opens on it. */
-  viewInAddress?: boolean;
 }) {
   const today = useLocalToday();
   const timeZone = useTimeZone();
@@ -271,6 +265,7 @@ export function ClientCalendar({
   const savedToLibrary = (saved: { id: string }) => say('Saved to Library', null, { href: `/workouts/${saved.id}`, label: 'Open' });
   // `asDone`: what the client did (from its log), not the plan.
   async function saveItemToLibrary(entry: CalendarEntry, asDone = false) {
+    setInFlight((n) => n + 1);
     try {
       const outcome = asDone && entry.logId ? await saveLoggedToLibrary({ logId: entry.logId }) : await saveToLibrary({ workoutId: entry.id });
       if (outcome.ok) savedToLibrary(outcome);
@@ -279,6 +274,8 @@ export function ClientCalendar({
     } catch (e) {
       const code = failureCode(e, 'library_save_failed');
       say(code === 'stale_deploy' ? STALE_DEPLOY_MESSAGE : errorMessage(code));
+    } finally {
+      setInFlight((n) => n - 1);
     }
   }
 
@@ -290,9 +287,9 @@ export function ClientCalendar({
     if (flash) say(flash);
   }, [client.id]);
 
-  // A Last/Next card's ⋯ menu opened the dialog: focus goes back to that ⋯ once the dialog is gone (after the dialog's
-  // own focus step, which looks for the calendar's card). When the workout has left the card (deleted, or moved past
-  // another one), focus goes to the cards' first ⋯ (the new Last/Next workout), else to "+ Add workout".
+  // A workout's ⋯ menu opened the dialog: focus goes back to that ⋯ once the dialog is gone (after the dialog's own
+  // focus step). When the workout has left the selected day (deleted or moved), focus goes to the day's first ⋯, else to
+  // its "+", else to "+ Add workout".
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const dialogOpen = moving !== null || deleting !== null || copying !== null || naming !== null || swapping !== null;
   useEffect(() => {
@@ -302,7 +299,8 @@ export function ClientCalendar({
       const shown = (el: Element | null | undefined): el is HTMLElement => el instanceof HTMLElement && el.getClientRects().length > 0;
       const target = [
         document.getElementById(id),
-        document.querySelector('[id^="last-next-menu-"]'),
+        document.querySelector('[data-selected-day] [id^="calendar-menu-"]'),
+        document.querySelector(`[data-selected-day] [id^="${calendarAddDomId('')}"]`),
         ...document.querySelectorAll('[data-add-workout]'),
       ].find(shown);
       target?.focus();
@@ -361,8 +359,7 @@ export function ClientCalendar({
     // After the workout's previous add or move has landed, so an Undo straight after a move can't overtake it.
     const before = saves.current.get(itemId) ?? Promise.resolve();
     optimistic(
-      // One that isn't in the days on screen (a Last/Next card's, or Undo of a move off them) joins the list, so the
-      // cards show the move at once; the server's refresh replaces the list.
+      // One that isn't in the days on screen (Undo of a move off them) joins the list, so it shows at once; the server's refresh replaces the list.
       (s) => (s.some((x) => x.id === itemId) ? s.map((x) => (x.id === itemId ? { ...x, date } : x)) : [...s, { ...entry, date }]),
       () => {
         const save = before
@@ -479,23 +476,29 @@ export function ClientCalendar({
   // builder, "Client picks" marks them); blank sets under a filled one fill themselves.
   const [blankAsk, setBlankAsk] = useState<{ workout: LibraryWorkout; date: IsoDate; blanks: AssignBlank[] } | null>(null);
   async function schedule(workout: LibraryWorkout, date: IsoDate, clientPicks: readonly string[] | null = null) {
-    let prep: Awaited<ReturnType<typeof prepareAssignSource>>;
+    // Part of the save: what the coach taps next waits for this too.
+    setInFlight((n) => n + 1);
     try {
-      prep = await prepareAssignSource({ kind: 'workout', id: workout.id }, clientPicks);
-    } catch (e) {
-      if (isStaleDeployError(e)) say(STALE_DEPLOY_MESSAGE);
-      else say(errorMessage('assign_offline'));
-      return;
+      let prep: Awaited<ReturnType<typeof prepareAssignSource>>;
+      try {
+        prep = await prepareAssignSource({ kind: 'workout', id: workout.id }, clientPicks);
+      } catch (e) {
+        if (isStaleDeployError(e)) say(STALE_DEPLOY_MESSAGE);
+        else say(errorMessage('assign_offline'));
+        return;
+      }
+      if (!prep.ok) {
+        say(errorMessage(prep.code));
+        return;
+      }
+      if (prep.ask) {
+        setBlankAsk({ workout, date, blanks: prep.ask });
+        return;
+      }
+      scheduleNow(workout, date, prep.note);
+    } finally {
+      setInFlight((n) => n - 1);
     }
-    if (!prep.ok) {
-      say(errorMessage(prep.code));
-      return;
-    }
-    if (prep.ask) {
-      setBlankAsk({ workout, date, blanks: prep.ask });
-      return;
-    }
-    scheduleNow(workout, date, prep.note);
   }
 
   // The last and next workout: from the days on screen as they are now (moves, adds and deletes show at once) and the
@@ -504,7 +507,7 @@ export function ClientCalendar({
   const { last, next } = useMemo(() => {
     const onServer = new Set(entries.map((e) => e.id));
     const byId = new Map<string, CalendarEntry>();
-    // Not one deleted here (from a card's ⋯ menu, outside the days on screen) while the server's refresh is on its way.
+    // Not one deleted here while the server's refresh is on its way.
     for (const e of nearby) if (!onServer.has(e.id) && !deletedIds.has(e.id)) byId.set(e.id, e);
     for (const i of items) byId.set(i.id, i);
     // Workouts the client added themselves count too (done, on the day they finished in the coach's zone).
@@ -524,48 +527,22 @@ export function ClientCalendar({
     const all = [...byId.values()].map((w) => ({ ...w, done: Boolean(w.logId) || Boolean(w.swapped) })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     return lastAndNextWorkout(all, today);
   }, [entries, nearby, nearbyClientLogs, clientLogs, items, today, timeZone, deletedIds]);
-  // No workouts at all (and a past client's read-only page): the calendar as before, no cards and no date bar.
-  const showCards = !readOnly && (last !== null || next !== null);
-  const storedOpen = useStoredCalendarOpen(coachId);
-  // Set by the bar, so it opens and closes even where nothing can be remembered (private windows).
-  const [openNow, setOpenNow] = useState<boolean | null>(null);
-  // The first workout added while the calendar shows (no cards yet) keeps it showing: the page never folds itself
-  // up mid-task. It stays open until the coach taps the bar.
-  const [hadCards, setHadCards] = useState(showCards);
-  if (hadCards !== showCards) {
-    setHadCards(showCards);
-    if (showCards && openNow === null) setOpenNow(true);
-  }
-  // Phones only (CSS): compact unless the coach left it open, or came through the calendar's own navigation.
-  const phoneOpen = openNow ?? (viewInAddress ? true : (storedOpen ?? calendarOpen ?? false));
-  const collapsed = showCards && !phoneOpen;
-  const calendarId = useId();
-  function togglePhoneCalendar() {
-    const open = !phoneOpen;
-    setOpenNow(open);
-    storeCalendarOpen(coachId, open);
-    if (!open) {
-      // Closed: drop the days from the address, so a reload opens compact again.
-      const url = new URL(window.location.href);
-      url.searchParams.delete('view');
-      url.searchParams.delete('from');
-      url.searchParams.delete('month');
-      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
-    }
-  }
-  // "+ Add workout" is copper unless the cards' Open is on screen (one copper button per view): an outline beside
-  // Open; copper again on a phone with the calendar open (the cards are hidden there).
-  const addVariant = showCards && next ? (phoneOpen ? 'split' : 'secondary') : 'create';
+  // No workouts at all (and a past client's read-only page): no next workout to offer.
+  const hasWorkouts = !readOnly && (last !== null || next !== null);
+  // "+ Add workout" is copper only when there is no workout to open or log: else an outline, beside the selected day's.
+  const addVariant = hasWorkouts && next ? 'secondary' : 'create';
 
   const logHref = (logId: string) => `/clients/${client.id}/logs/${logId}`;
   const sessionHref = (workoutId: string) => `/clients/${client.id}/log/${workoutId}`;
 
-  /**
-   * A workout's ⋯ menu: the calendar card's, and the same on the Last and Next workout cards. `via` wraps the options
-   * that open a dialog (a day's "+N more" pop-up closes first; a card remembers where focus goes back to).
-   */
-  const itemMenu = (item: CalendarItem, date: IsoDate, editable: boolean, via: (open: () => void) => () => void, buttonId?: string) =>
-    item.logId ? (
+  /** A selected day's workout's ⋯ menu. Options that open a dialog remember where focus goes back to. */
+  const itemMenu = (item: CalendarItem, date: IsoDate) => {
+    const buttonId = `calendar-menu-${item.id}`;
+    const via = (open: () => void) => () => {
+      setReturnTo(buttonId);
+      open();
+    };
+    return item.logId ? (
       // Done, on any day: open its log or edit its results there, or clear it from the calendar (the log
       // stays). Its plan isn't edited and it isn't moved: the log was done against it, on its day.
       <ItemMenu
@@ -589,7 +566,7 @@ export function ClientCalendar({
         sessionHref={date <= today ? sessionHref(item.id) : undefined}
         editHref={`/clients/${client.id}/workouts/${item.id}`}
         onMove={via(() => setMoving({ ...item, date }))}
-        {...(editable ? {} : { moveLabel: 'Move to another day' })}
+        {...(date >= today ? {} : { moveLabel: 'Move to another day' })}
         onSwap={canSwap(item) ? via(() => setSwapping({ ...item, date })) : undefined}
         onCopy={via(() => setCopying({ ...item, date }))}
         onSaveToLibrary={() => void saveItemToLibrary({ ...item, date })}
@@ -597,14 +574,6 @@ export function ClientCalendar({
         onDelete={via(() => setDeleting({ ...item, date }))}
       />
     );
-  /** A Last/Next card's ⋯ menu (not for a workout the client added themselves: it has no plan to act on). */
-  const cardMenu = (w: CalendarEntry) => {
-    if (w.addedByClient) return null;
-    const buttonId = `last-next-menu-${w.id}`;
-    return itemMenu(w, w.date, w.date >= today, (open) => () => {
-      setReturnTo(buttonId);
-      open();
-    }, buttonId);
   };
   const days: Record<IsoDate, CalendarItem[]> = {};
   for (const { date, ...item } of items) (days[date] ??= []).push(item);
@@ -625,33 +594,80 @@ export function ClientCalendar({
     !items.some((x) => onScreen(x.date)) &&
     !clientLogs.some((l) => onScreen(localDateOf(l.finishedAt, timeZone))) &&
     !assignments.some((a) => a.endDate >= today);
+  // While a save is on its way the address waits: Next's router answers a save by loading the address again, and one
+  // that changed meanwhile makes it reload the whole page (losing the message and its Undo). So does a pop-up the save
+  // ended with ("Save to Library" asking for another name). A save that doesn't answer stops holding it after HOLD_MS.
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    if (inFlight === 0) return;
+    const timer = setTimeout(() => setStuck(true), HOLD_MS);
+    return () => {
+      clearTimeout(timer);
+      setStuck(false);
+    };
+  }, [inFlight]);
+  const held = (inFlight > 0 && !stuck) || dialogOpen || blankAsk !== null;
+  // Where the coach asked to go meanwhile. Each tap starts from the one before, so two taps on › are two steps.
+  const [waiting, setWaiting] = useState<{ view: CalendarView; from: IsoDate; day?: IsoDate } | null>(null);
+  const aimView = waiting?.view ?? view;
+  const aimRange = waiting ? calendarRange(waiting.view, waiting.from) : range;
   // The month view's padding days belong to other months: it steps from its own 1st.
-  const shownFrom = range.month ? `${range.month}-01` : range.start;
-  const title = range.month ? formatMonth(range.month) : formatRange(range.start, range.end);
-  const prevHref = viewHref(view, stepCalendar(view, shownFrom, -1));
-  const nextHref = viewHref(view, stepCalendar(view, shownFrom, 1));
-  const grid = {
-    weeks: range.weeks,
-    month: range.month,
-    label: title,
-    layout: range.month ? ('month' as const) : ('week' as const),
-    days,
-    today,
-    logHref,
-    toolbar: (
-      <CalendarToolbar
-        view={view}
-        title={title}
-        todayHref={viewHref(view, today)}
-        prevHref={prevHref}
-        nextHref={nextHref}
-        viewHref={(v) => viewHref(v, switchAnchor(range, today))}
-        onPickView={(v) => storeCalendarView(coachId, v)}
-      />
-    ),
-    // A sideways swipe steps like ‹ and ›, keeping the page where it is.
-    onSwipe: (step: -1 | 1) => navigate(router, step < 0 ? prevHref : nextHref, { scroll: false }),
+  const aimFrom = aimRange.month ? `${aimRange.month}-01` : aimRange.start;
+  const targets = {
+    today: { view: aimView, from: today },
+    prev: { view: aimView, from: stepCalendar(aimView, aimFrom, -1) },
+    next: { view: aimView, from: stepCalendar(aimView, aimFrom, 1) },
+    view: (v: CalendarView) => ({ view: v, from: switchAnchor(aimRange, today) }),
   };
+  const hrefOf = (to: { view: CalendarView; from: IsoDate; day?: IsoDate }) => `${viewHref(to.view, to.from)}${to.day ? `&day=${to.day}` : ''}`;
+  const hrefs = {
+    today: hrefOf(targets.today),
+    prev: hrefOf(targets.prev),
+    next: hrefOf(targets.next),
+    view: (v: CalendarView) => hrefOf(targets.view(v)),
+  };
+  // The picked day stays in the address (?day=), so a reload or Back shows it again.
+  const addressDay = useSearchParams().get('day');
+  const [picked, setPicked] = useState<IsoDate | null>(null);
+  const place = `${view}|${range.start}|${addressDay ?? ''}`;
+  const [pickedAt, setPickedAt] = useState(place);
+  if (pickedAt !== place) {
+    // The address caught up, or other days are shown: it says which day is picked again.
+    setPickedAt(place);
+    setPicked(null);
+    // Back during a save goes where it says: a step still waiting from the days left behind must not undo it.
+    setWaiting(null);
+  }
+  const selected = phoneCalendarDay(range, today, picked ?? IsoDateSchema.safeParse(addressDay).data ?? null);
+  const waitingHref = waiting ? hrefOf(waiting) : null;
+  useEffect(() => {
+    if (held) return;
+    if (picked) replaceParam('day', picked, '');
+    if (!waitingHref) return;
+    // What waited goes once, then the address is in charge again.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setWaiting(null);
+    setPicked(null);
+    navigate(router, waitingHref, { scroll: false });
+  }, [picked, held, waitingHref, router]);
+  const go = (to: { view: CalendarView; from: IsoDate; day?: IsoDate }) => {
+    if (held) setWaiting(to);
+    else navigate(router, hrefOf(to), { scroll: false });
+  };
+  const showDay = (date: IsoDate) => {
+    if (date >= range.start && date <= range.end) {
+      // The latest tap counts: staying on these days drops a step that was still waiting.
+      setWaiting(null);
+      setPicked(date);
+    } else go({ view, from: date, day: date });
+  };
+  /** Today, ‹ › or a view tapped. */
+  const onNavigate = (to: 'today' | 'prev' | 'next' | CalendarView) => {
+    // Today shows today at once, whatever day was picked before.
+    if (to === 'today') setPicked(held && today >= range.start && today <= range.end ? today : null);
+    go(to === 'today' || to === 'prev' || to === 'next' ? targets[to] : targets.view(to));
+  };
+  const planBars = planBarsForRange(mealPlanSpans, range.start, range.end);
 
   return (
     <>
@@ -672,45 +688,22 @@ export function ClientCalendar({
         {readOnly ? (
           assignments.length > 0 ? (
             <div className={cx(styles.titleActions, pageStyles.trainingActions)}>
-              <SeeProgram assignments={assignments} today={today} readOnly onMessage={(m) => say(m)} />
+              <ProgramButton assignments={assignments} today={today} readOnly onMessage={(m) => say(m)} />
             </div>
           ) : null
         ) : (
           <div className={cx(styles.titleActions, pageStyles.trainingActions)}>
-            {/* The client's program(s), small, beside Assign program (#41): it replaced the wide programs row. */}
-            <SeeProgram assignments={assignments} today={today} readOnly={false} onMessage={(m) => say(m)} />
+            <ProgramButton assignments={assignments} today={today} readOnly={false} onMessage={(m) => say(m)} />
             <Button variant="secondary" onClick={() => setAssigning(true)} data-ph-capture-attribute-label="assign_open" data-ph-safe="">
               Assign program
             </Button>
-            {addVariant === 'split' ? (
-              <>
-                <Button variant="create" className={pageStyles.phoneOnly} onClick={() => setAdding(true)} data-add-workout="">+ Add workout</Button>
-                <Button variant="secondary" className={pageStyles.wideOnly} onClick={() => setAdding(true)} data-add-workout="">+ Add workout</Button>
-              </>
-            ) : (
-              <Button variant={addVariant} onClick={() => setAdding(true)} data-add-workout="">+ Add workout</Button>
-            )}
+            <Button variant={addVariant} onClick={() => setAdding(true)} data-add-workout="">+ Add workout</Button>
           </div>
         )}
       </header>
 
-      {showCards ? (
-        <>
-          <CalendarBar today={today} open={phoneOpen} controls={calendarId} onToggle={togglePhoneCalendar} />
-          <LastNextCards
-            last={last}
-            next={next}
-            today={today}
-            clientId={client.id}
-            // The calendar card's ⋯ options, on the cards too (Log session, Edit, Move, Copy, Save to Library, Delete).
-            menuOf={cardMenu}
-            className={phoneOpen ? pageStyles.phoneHidden : undefined}
-          />
-        </>
-      ) : null}
-
-      {/* Only with no cards: beside a Last or Next workout card it would say the opposite. */}
-      {empty && !showCards ? (
+      {/* Only with no workouts anywhere near: with one last week or next week it would say the opposite. */}
+      {empty && !hasWorkouts ? (
         <CalendarEmptyState
           firstName={client.firstName}
           onAssign={() => setAssigning(true)}
@@ -718,36 +711,35 @@ export function ClientCalendar({
         />
       ) : null}
 
-      {planBarsForRange(mealPlanSpans, range.start, range.end).map((bar) => (
-        <p key={bar.name} className={pageStyles.planBar} data-testid="calendar-plan-bar">
-          Meal plan: <strong>{bar.name}</strong>{bar.cycleLabel ? ` · ${bar.cycleLabel}` : ''}
-        </p>
-      ))}
-
-      <p role="status" className={cx(styles.status, pageStyles.trainingStatus)}>
-        {status}
-      </p>
-
-      <div id={calendarId} className={cx(pageStyles.calendarArea, collapsed && pageStyles.phoneHidden)}>
-        {readOnly ? (
-          <MonthCalendar {...grid} itemHref={(item) => (item.logId ? logHref(item.logId) : null)} renderItem={() => null} />
-        ) : (
-          <MonthCalendar
-            {...grid}
-            // Clicking a card: a done workout opens its log; one in progress its live log (#43); any other opens it for
-            // editing, on a past day too.
-            itemHref={(item) => workoutLink(client.id, item).href}
-            editableFrom={today}
-            onDropItem={move}
-            onAddToDay={(date) => setPicker({ date })}
-            renderItem={(item, date, editable, inDayDetails) => {
-              // In a day's "+N more" pop-up, options that open a dialog close the pop-up first (one pop-up at a time).
-              const viaDetails = (open: () => void) => (inDayDetails ? () => inDayDetails.closeFirst(open) : open);
-              return itemMenu(item, date, editable, viaDetails);
-            }}
-          />
-        )}
-      </div>
+      <TrainingCalendar
+        clientId={client.id}
+        view={view}
+        range={range}
+        days={days}
+        today={today}
+        selected={selected}
+        readOnly={readOnly}
+        next={next}
+        info={
+          planBars.length > 0
+            ? planBars.map((bar) => (
+                <p key={bar.name} data-testid="calendar-plan-bar">
+                  Meal plan: <strong>{bar.name}</strong>{bar.cycleLabel ? ` · ${bar.cycleLabel}` : ''}
+                </p>
+              ))
+            : null
+        }
+        status={status}
+        hrefs={hrefs}
+        onPickView={(v) => storeCalendarView(coachId, v)}
+        // A sideways swipe steps like ‹ and ›, keeping the page where it is.
+        onStep={(step) => go(step < 0 ? targets.prev : targets.next)}
+        onNavigate={onNavigate}
+        onShowDay={showDay}
+        onDropItem={move}
+        onAddToDay={(date) => setPicker({ date })}
+        menuOf={itemMenu}
+      />
 
       {assigning ? (
         <AssignDialog
@@ -799,8 +791,7 @@ export function ClientCalendar({
             setSavedOnce(true);
             say(`Added ${saved.name} to ${formatShortDay(saved.date)}${saved.library ? ' and saved it to your Library' : ''}.`);
             // Show the day it went on, if it's outside the days on screen.
-            // Not while the phone calendar is closed: the address would open it.
-            if (!onScreen(saved.date) && !(collapsed && window.matchMedia(PHONE_MEDIA).matches)) navigate(router, viewHref(view, saved.date), { scroll: false });
+            if (!onScreen(saved.date)) showDay(saved.date);
           }}
           onClose={() => setBuilding(null)}
         />
@@ -813,6 +804,7 @@ export function ClientCalendar({
           onAddValues={() => {
             const id = blankAsk.workout.id;
             setBlankAsk(null);
+            startNavProgress(`/workouts/${id}`);
             router.push(`/workouts/${id}`);
           }}
           onClientPicks={() => {

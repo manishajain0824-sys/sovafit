@@ -69,11 +69,43 @@ async function startInitial(page: Page, tests: string[], size: string) {
   await expect(page).toHaveURL(/\/assessments\/[0-9a-f-]{36}$/);
 }
 
-/** After the last test: Findings (step 2), then Exercises, then "Finish without a workout" → the summary. */
-async function finishWithoutWorkout(page: Page) {
+/** The client's one assessment in the database: its status and how many exercises are saved with it. */
+async function savedWorkout(clientId: string): Promise<{ status: string; picks: number }> {
+  const a = await admin.from('assessments').select('id, status').eq('client_id', clientId).single();
+  if (a.error) throw a.error;
+  const picks = await admin.from('assessment_exercise_picks').select('exercise_id').eq('assessment_id', a.data.id);
+  if (picks.error) throw picks.error;
+  return { status: a.data.status, picks: picks.data.length };
+}
+
+/** After the last test: Findings (step 2), then Suggested workout, then "Finish without a workout" → the summary. */
+async function finishWithoutWorkout(page: Page, confirmedFor?: string) {
   await expect(page.getByTestId('assessment-findings')).toBeVisible();
+  // With a confirmed muscle there is a workout, saved once the coach changes it: finishing without one must take it away.
+  if (confirmedFor) await page.getByTestId('mark-glute_medius-under').getByRole('button', { name: 'Confirm left Glute medius' }).click();
   await page.getByTestId('pick-exercises').click();
   await expect(page.getByTestId('assessment-exercises')).toBeVisible();
+  if (confirmedFor) {
+    expect((await savedWorkout(confirmedFor)).picks).toBe(0);
+    await page.getByTestId('add-exercise-under').click();
+    await page.getByRole('dialog', { name: /^Add · Strengthen/ }).getByTestId('ex-option').first().click();
+    await expect.poll(async () => (await savedWorkout(confirmedFor)).picks, { timeout: 15_000 }).toBeGreaterThan(0);
+    // Every exercise removed: opened again, it is still empty.
+    const rows = page.getByTestId('workout-row');
+    for (let n = await rows.count(); n > 0; n -= 1) {
+      await rows.first().getByTestId('swap-exercise').click();
+      await page.getByTestId('remove-from-workout').click();
+      await expect(rows).toHaveCount(n - 1);
+      await expect(page.getByRole('dialog', { name: /^Swap · / })).toBeHidden();
+    }
+    await expect.poll(async () => (await savedWorkout(confirmedFor)).picks, { timeout: 15_000 }).toBe(0);
+    await page.reload();
+    await expect(page.getByText('Pick at least one exercise to make the workout.')).toBeVisible();
+    await expect(rows).toHaveCount(0);
+    await page.getByTestId('add-exercise-under').click();
+    await page.getByRole('dialog', { name: /^Add · Strengthen/ }).getByTestId('ex-option').first().click();
+    await expect.poll(async () => (await savedWorkout(confirmedFor)).picks, { timeout: 15_000 }).toBe(1);
+  }
   await page.getByTestId('finish-without-workout').click();
 }
 
@@ -160,10 +192,11 @@ for (const { size, use } of SIZES) {
       await page.getByRole('button', { name: 'Next: Limitations & injuries' }).click();
       await expect(page.getByTestId('assessment-limitations-step')).toBeVisible();
       await page.getByRole('button', { name: 'Next: Summary' }).click();
-      await finishWithoutWorkout(page);
+      await finishWithoutWorkout(page, client.id);
 
       // The summary: 30 − 6 = 24 of 30 on the squat (80), 3 of 4 on the shoulders (75), 27 of 34 overall (79, Good).
       await expect(page.getByTestId('assessment-summary')).toBeVisible();
+      expect(await savedWorkout(client.id)).toEqual({ status: 'done', picks: 0 });
       await expect(page.getByTestId('movement-score')).toHaveText('79');
       const score = page.getByTestId('score-card');
       await expect(score.getByText('Good')).toBeVisible();
