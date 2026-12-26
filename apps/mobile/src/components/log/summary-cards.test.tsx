@@ -86,7 +86,7 @@ describe('the exercise rows', () => {
     }
   });
   it('an assisted exercise says Least help yet, on screen and aloud, side by side and stacked', () => {
-    const assisted = [{ ...rows[0]!, name: 'Assisted pull-up', yetText: 'Least help yet' }] as typeof rows;
+    const assisted = [{ ...rows[0], name: 'Assisted pull-up', yetText: 'Least help yet' }] as typeof rows;
     for (const s of [1, 1.1]) {
       const drawn = at(s, () => walk(ExerciseList({ rows: assisted })));
       expect(drawn.some((e) => e.props.children === 'Least help yet')).toBe(true);
