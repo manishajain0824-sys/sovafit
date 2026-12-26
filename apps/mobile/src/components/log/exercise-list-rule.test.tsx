@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // Called as functions (no renderer): React Native's primitives are plain tags. kit-parts is the real one.
-vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s, absoluteFill: {} }, Pressable: 'Pressable', Text: 'Text', View: 'View' }));
+vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s, absoluteFill: {} }, Pressable: 'Pressable', Text: 'Text', View: 'View', useWindowDimensions: () => ({ fontScale: 1 }) }));
 vi.mock('react-native-svg', () => ({ default: 'Svg', Circle: 'Circle', Path: 'Path', Rect: 'Rect' }));
 vi.mock('@/components/ui', () => ({ Card: 'Card' }));
 vi.mock('@/components/today/icons', () => ({ PlusIcon: 'PlusIcon' }));

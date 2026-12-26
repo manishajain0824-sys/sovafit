@@ -4,8 +4,8 @@ import { type PillVariant } from '@caltracker/design-tokens';
 import { PlusIcon } from '@/components/today/icons';
 import { pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
-import { useLargeText } from '@/lib/use-large-text';
-import { addPillLargeStyle } from '@/lib/large-text';
+import { useLargeText } from '../../lib/use-large-text';
+import { addPillLargeStyle } from '../../lib/large-text';
 import { addPillStyle, chipStyle, iconButtonStyle, iconTileStyle, ladderText, pillStyle, sectionLabelSpacing, sectionRuleStyle, segmentStyle, segmentTrackStyle } from './painter-style';
 
 /** The hairline after a section label (rule 29): decorative, reaches the card edge. */
