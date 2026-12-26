@@ -31,6 +31,7 @@ vi.mock('./session', () => ({ useSession: () => ({ session: { user: { id: 'u' } 
 vi.mock('./use-coach-profile', () => ({ useCoachProfile: () => null }));
 vi.mock('./outbox-files', () => ({ deletePhotoFiles: () => undefined, persistPhoto: () => undefined }));
 vi.mock('./food-queue', () => ({ createFoodQueue: () => ({ load: () => Promise.resolve(), flush: () => Promise.resolve(), stop: () => undefined }) }));
+vi.mock('./send-as', () => ({ sendAsOutbox: (_me: string, send: unknown) => send }));
 vi.mock('./food-api', () => {
   const offline = () => Promise.reject(new Error('offline'));
   return { fetchCoachMealsCached: offline, fetchGoalSource: offline, fetchMealHistory: offline, fetchMealsOn: offline, fetchTargets: offline, keepDayCopy: () => Promise.resolve(), readFoodCache: () => new Promise(() => undefined), sendFoodOp: offline };
