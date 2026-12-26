@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { CardRequest, cardText, type AwardResult, type CommunityCard } from '@caltracker/shared';
 import type { AlbumItem } from './album-logic';
-import { cardLinesShown, postErrorMessage, prShareCard, shareHref, shareTapStep, stickerShareCard, workoutShareCard } from './community-share';
+import {
+  cardLinesShown,
+  postErrorMessage,
+  prShareCard,
+  shareHref,
+  shareStillWaiting,
+  shareTapStep,
+  stickerShareCard,
+  waitingShareStep,
+  workoutShareCard,
+} from './community-share';
 import { sampleLog } from './log-fixtures';
 
 const completedLog = () => sampleLog({ status: 'completed', finishedAt: '2026-11-05T10:00:00.000Z' });
@@ -97,5 +107,42 @@ describe('a tap on the summary\'s Share (owner, 26 Dec 2026)', () => {
 
   it('says it is not ready when no award is coming (an older workout without one)', () => {
     expect(shareTapStep(false, false)).toBe('not_ready');
+  });
+});
+
+describe('a Share tap that waits for the award (review, 26 Dec 2026)', () => {
+  const waiting = { waiting: true, hasCard: false, hasPrCard: false, awardGone: false };
+
+  it('does nothing while the award is still on its way, or when nobody tapped Share', () => {
+    expect(waitingShareStep(waiting)).toBe('none');
+    expect(waitingShareStep({ waiting: false, hasCard: true, hasPrCard: true, awardGone: false })).toBe('none');
+    expect(waitingShareStep({ waiting: false, hasCard: false, hasPrCard: false, awardGone: true })).toBe('none');
+  });
+
+  it('opens the workout card once the award is there, or the choice when it set PRs', () => {
+    expect(waitingShareStep({ ...waiting, hasCard: true })).toBe('card');
+    expect(waitingShareStep({ ...waiting, hasCard: true, hasPrCard: true })).toBe('menu');
+  });
+
+  it('says not ready when no award will come', () => {
+    expect(waitingShareStep({ ...waiting, awardGone: true })).toBe('refuse');
+  });
+
+  it('only the tap starts the wait; opening or refusing ends it', () => {
+    expect(shareStillWaiting('wait')).toBe(true);
+    expect(shareStillWaiting('opened')).toBe(false);
+    expect(shareStillWaiting('refused')).toBe(false);
+  });
+
+  it('is given up when another screen opens over the summary: the award arriving later opens nothing', () => {
+    // Share tapped, then a message push tapped (blur); the award arrives while the chat is on top.
+    const afterBlur = shareStillWaiting('blur');
+    expect(afterBlur).toBe(false);
+    expect(waitingShareStep({ waiting: afterBlur, hasCard: true, hasPrCard: false, awardGone: false })).toBe('none');
+  });
+
+  it('is given up on "Add missed sets": the reopened workout is never covered by the composer', () => {
+    const afterReopen = shareStillWaiting('reopen');
+    expect(waitingShareStep({ waiting: afterReopen, hasCard: true, hasPrCard: true, awardGone: false })).toBe('none');
   });
 });

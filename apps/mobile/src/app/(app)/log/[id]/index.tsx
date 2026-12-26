@@ -1,5 +1,5 @@
 import { randomUUID } from 'expo-crypto';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
@@ -99,7 +99,15 @@ import { coachWatchSource, followCoach, latestTickedSetId, logControls, revealAf
 import { ignoreTick, repeatTap, tickWithTap, type LastDone } from '@/lib/done-guard';
 import { tickLine } from '@/lib/superset-table';
 import { fetchLog, readCachedDetail, type LastResults } from '@/lib/log-api';
-import { missingLogStep, shouldLookUpMissingLog, type MissingLogLookup } from '@/lib/missing-log';
+import { within } from '@/lib/active-log-logic';
+import {
+  MISSING_LOG_LOOKUP_MS,
+  actOnMissingLog,
+  endedHere,
+  missingLogStep,
+  shouldLookUpMissingLog,
+  type MissingLogLookup,
+} from '@/lib/missing-log';
 import { lastResultsFor, progressionFor } from '@/lib/prefill-cache';
 import { fetchWorkoutDetail } from '@/lib/workouts-api';
 import { useCoachProfile } from '@/lib/use-coach-profile';
@@ -214,63 +222,62 @@ const DELETE_UNDO_MS = 8000;
 /** The last set delete, for its Undo toast. A newer delete replaces it. */
 type DeletedUndo = { id: number; message: string; removed: RemovedSets[] };
 
+/** The words of a workout that is open somewhere else, not here (mockup L "ended"). */
+const NOT_OPEN_HERE = 'This workout isn’t open on this phone any more.';
+
 /**
  * The logging screen for a workout this phone holds no open copy of (missing-log.ts; owner, 26 Dec 2026: it used to
  * stop at "This workout isn't open on this phone any more."). Asks the server what became of it: finished opens its
- * summary, still going elsewhere is taken over as Continue does, discarded or unknown leaves. Only "no signal" stays
- * on screen, in the words Continue uses, with Try again.
+ * summary, still going elsewhere is taken over as Continue does (when the client just opened this screen for it),
+ * discarded or unknown leaves. What stays on screen: "no signal", in the words Continue uses, with Try again; and a
+ * workout another phone took from this open screen, in the words it always had.
  */
-function MissingLog({ id, back }: { id: string | undefined; back: () => void }) {
+function MissingLog({ id, back, local, hadCopyHere }: { id: string | undefined; back: () => void; local: WorkoutLogDoc | null; hadCopyHere: boolean }) {
   const router = useRouter();
   const { text, space, scheme } = useTheme();
   const { finishedLog, pending, takeOver } = useActiveLog();
-  const finishedHere = finishedLog?.id === id || pending.some((p) => p.id === id && p.status === 'completed');
+  const ended = endedHere(id, { local, finishedLog, pending });
   const [lookup, setLookup] = useState<MissingLogLookup>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  // Under another screen it neither asks nor navigates; back on it, it asks afresh (the answer may be hours old).
+  const focused = useIsFocused();
   useEffect(() => {
-    if (finishedHere || !id) return;
+    if (ended || !id || !focused) return;
     let alive = true;
     setLookup({ kind: 'loading' });
-    fetchLog(id)
-      .then((found) => alive && setLookup({ kind: 'found', status: found?.status ?? null }))
-      .catch(() => alive && setLookup({ kind: 'failed' }));
+    // within: a request that hangs on poor signal ends as "no signal" (null) instead of a spinner with no way out.
+    void within(
+      fetchLog(id).then((found): MissingLogLookup => ({ kind: 'found', status: found?.status ?? null })),
+      MISSING_LOG_LOOKUP_MS,
+    ).then((answer) => alive && setLookup(answer ?? { kind: 'failed' }));
     return () => {
       alive = false;
     };
-  }, [id, finishedHere, attempt]);
+  }, [id, ended, attempt, focused]);
 
-  const step = id ? missingLogStep(finishedHere, lookup) : 'leave';
+  const step = id ? missingLogStep({ ended, hadCopyHere, focused }, lookup) : focused ? 'leave' : 'wait';
   // One navigation per answer (the effect runs again when its callbacks change).
   const acted = useRef<string | null>(null);
   useEffect(() => {
-    if (step === 'wait' || step === 'offline') {
+    if (step === 'wait' || step === 'offline' || step === 'elsewhere') {
       acted.current = null;
       return;
     }
     if (acted.current === step) return;
     acted.current = step;
-    if (step === 'leave' || !id) return back();
-    const summary = () => router.replace({ pathname: '/log/[id]/summary', params: { id } });
-    if (step === 'summary') return summary();
-    // Still going elsewhere: the same take-over as Continue. This phone then holds it and its pages show by themselves.
-    let alive = true;
-    takeOver()
-      .then((open) => {
-        if (alive && open.id !== id) router.replace({ pathname: '/log/[id]', params: { id: open.id } });
-      })
-      .catch((e: unknown) => {
-        if (!alive) return;
-        // The take-over itself just finished it (forgotten for too long): its summary.
-        if (e instanceof NothingToResume && e.finishedId === id) summary();
-        // No signal, or it ended elsewhere meanwhile: say so; Try again asks afresh.
-        else setLookup({ kind: 'failed' });
-      });
-    return () => {
-      alive = false;
-    };
+    return actOnMissingLog(step, id, {
+      back,
+      toSummary: () => id && router.replace({ pathname: '/log/[id]/summary', params: { id } }),
+      // dismissTo: back to that workout's logging screen when it is already open under this one (one per workout),
+      // else it takes this screen's place.
+      toLogger: (other) => router.dismissTo({ pathname: '/log/[id]', params: { id: other } }),
+      takeOver,
+      finishedBy: (e) => (e instanceof NothingToResume ? e.finishedId : null),
+      failed: () => setLookup({ kind: 'failed' }),
+    });
   }, [step, id, back, router, takeOver]);
 
-  if (step !== 'offline') {
+  if (step !== 'offline' && step !== 'elsewhere') {
     return (
       <Screen>
         <ActivityIndicator color={painterSpinnerColor(scheme)} accessibilityLabel="Loading" />
@@ -288,9 +295,9 @@ function MissingLog({ id, back }: { id: string | undefined; back: () => void }) 
             accessibilityElementsHidden
             importantForAccessibility="no"
           />
-          <Text style={[text('sectionHeading'), styles.flexText]}>{PAST_FAILED}</Text>
+          <Text style={[text('sectionHeading'), styles.flexText]}>{step === 'offline' ? PAST_FAILED : NOT_OPEN_HERE}</Text>
         </View>
-        <Button title="Try again" testID="missing-log-retry" onPress={() => setAttempt((n) => n + 1)} />
+        {step === 'offline' ? <Button title="Try again" testID="missing-log-retry" onPress={() => setAttempt((n) => n + 1)} /> : null}
         <Button variant="secondary" title="Back to Today" testID="back" onPress={back} />
       </Card>
     </Screen>
@@ -315,20 +322,14 @@ export default function LogScreen() {
   const log = source === 'server' && server.kind === 'ok' ? server.log : local;
 
   const back = useCallback(() => (router.canGoBack() ? router.back() : router.replace('/today')), [router]);
-  // Whether this screen ever had the workout open, and whether the client came back to it after leaving it for another
-  // screen: decides if a screen without a copy asks the server what became of the workout (missing-log.ts).
+  // Whether this screen ever had the workout open (it then never takes it back from another phone by itself), and
+  // whether its own Finish or Discard is leaving right now (they navigate themselves): missing-log.ts.
   const hadCopy = useRef(false);
   if (local) hadCopy.current = true;
-  const blurred = useRef(false);
-  const [cameBack, setCameBack] = useState(false);
-  useFocusEffect(
-    useCallback(() => {
-      if (blurred.current) setCameBack(true);
-      return () => {
-        blurred.current = true;
-      };
-    }, []),
-  );
+  const leaving = useRef(false);
+  const setLeaving = useCallback((on: boolean) => {
+    leaving.current = on;
+  }, []);
   const view = source === 'local' || source === 'server' ? 'watch' : source;
   // Watching when the coach finishes: straight to the sticker reveal, then the summary ("Logged by Luca").
   const watched = useRef(false);
@@ -353,11 +354,14 @@ export default function LogScreen() {
     );
   }
 
-  // No copy on this phone (a reminder or lock-screen card tapped after the workout ended, or it ended while the client
-  // was on another screen): never a dead end. A screen whose own Finish or Discard is leaving stays as it was.
-  if (!log && shouldLookUpMissingLog({ hadCopyHere: hadCopy.current, cameBack })) return <MissingLog id={id} back={back} />;
-
-  if (!log || log.status !== 'in_progress') {
+  // No open copy on this phone (a reminder or lock-screen card tapped after the workout ended; left open for 3 hours
+  // and finished by the app itself; finished on another phone): never a dead end. A screen whose own Finish or Discard
+  // is leaving shows what it always did for that moment (its handler navigates).
+  const open = log && log.status === 'in_progress' ? log : null;
+  if (!open) {
+    if (shouldLookUpMissingLog({ leavingHere: leaving.current })) {
+      return <MissingLog id={id} back={back} local={local} hadCopyHere={hadCopy.current} />;
+    }
     return (
       <Screen>
         <Card variant={log ? 'hero' : 'l1'}>
@@ -370,9 +374,7 @@ export default function LogScreen() {
               accessibilityElementsHidden
               importantForAccessibility="no"
             />
-            <Text style={[text('sectionHeading'), styles.flexText]}>
-              {log ? 'This workout is finished.' : 'This workout isn’t open on this phone any more.'}
-            </Text>
+            <Text style={[text('sectionHeading'), styles.flexText]}>{log ? 'This workout is finished.' : NOT_OPEN_HERE}</Text>
           </View>
           <Button variant="secondary" title="Back to Today" testID="back" onPress={back} />
         </Card>
@@ -385,7 +387,7 @@ export default function LogScreen() {
   return (
     <LogLayoutProvider>
       <CoachWatchFrame coach={watching ? { ...coach, live: coach.live && !stale } : null}>
-        <OpenLog log={log} units={units} back={back} readOnly={watching} />
+        <OpenLog log={open} units={units} back={back} readOnly={watching} setLeaving={setLeaving} />
       </CoachWatchFrame>
     </LogLayoutProvider>
   );
@@ -438,7 +440,20 @@ function usePlanNote(workoutId: string | null): PlanNotes {
   return note;
 }
 
-function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: UnitsLike; back: () => void; readOnly: boolean }) {
+function OpenLog({
+  log,
+  units,
+  back,
+  readOnly,
+  setLeaving,
+}: {
+  log: WorkoutLogDoc;
+  units: UnitsLike;
+  back: () => void;
+  readOnly: boolean;
+  /** This screen's own Finish or Discard is under way (true) or didn't go through (false): see missing-log.ts. */
+  setLeaving: (on: boolean) => void;
+}) {
   const router = useRouter();
   const { syncStatus, op: edit, tick: toggle, markDone: tickAll, undoTicks, finish, discard } = useActiveLog();
   // Read only (the coach logs it): every edit stops here too, not only in the hidden controls. The store refuses
@@ -1292,7 +1307,12 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   // Read only: the coach may have taken over while the alert was open. iOS can't close an open Alert from code, so
   // its buttons do nothing then (the edits below are gated too).
   const discardNow = () => {
-    if (canRef.current.discard) void discard().then(back);
+    if (!canRef.current.discard) return;
+    setLeaving(true);
+    void discard().then(back, (e: unknown) => {
+      setLeaving(false);
+      throw e;
+    });
   };
   const confirmDiscard = () =>
     Alert.alert('Discard this workout?', 'Your ticked sets won’t be saved.', [
@@ -1357,11 +1377,17 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     try {
       await op((l) => setLogNotes(l, composeFinishNotes(feel, note), nowIso()));
       // Finish, then the sticker reveal, then the summary. Each replaces this screen.
+      setLeaving(true);
       if (await finish()) {
         lastScreen.delete(log.id);
         setFinishOpen(false);
         router.replace({ pathname: '/log/[id]/reveal', params: { id: log.id } });
+      } else {
+        setLeaving(false);
       }
+    } catch (e) {
+      setLeaving(false);
+      throw e;
     } finally {
       setFinishing(false);
     }

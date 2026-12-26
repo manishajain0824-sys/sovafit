@@ -92,6 +92,39 @@ describe('one logging screen per workout', () => {
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
+describe('a take-over that finds another workout open (review, 26 Dec 2026)', () => {
+  // A link to workout L2 opens a second logging screen (no copy of L2 here); the take-over finds L1 still open, whose
+  // own screen is already underneath. A plain replace would stack two L1 screens; dismissTo (POP_TO) keeps one.
+  const stack = (action: (name: string, params: object) => Action) => {
+    const router = StackRouter({ initialRouteName: '(tabs)' });
+    const options: Options = { routeNames: names, routeParamList: {}, routeGetIdList: { [LOGGER]: (o) => getSingularId(LOGGER, o) } };
+    let state = {
+      type: 'stack',
+      key: 'stack-1',
+      index: 0,
+      routeNames: names,
+      routes: [{ key: 'tabs-1', name: '(tabs)' }],
+      preloadedRoutes: [],
+      stale: false,
+      routeKeySeq: 1,
+    } as State;
+    for (const a of [StackActions.push(LOGGER, { id: 'L1' }), StackActions.push(LOGGER, { id: 'L2' }), action(LOGGER, { id: 'L1' })]) {
+      const next = router.getStateForAction(state, a, options);
+      if (!next) throw new Error(`the stack refused ${a.type}`);
+      state = 'state' in next ? next.state : next;
+    }
+    return state.routes.map((r) => `${r.name}:${typeof r.params?.id === 'string' ? r.params.id : ''}`);
+  };
+
+  it('a plain replace would leave two screens of the same workout', () => {
+    expect(stack(StackActions.replace)).toEqual(['(tabs):', `${LOGGER}:L1`, `${LOGGER}:L1`]);
+  });
+
+  it('dismissTo goes back to the one screen that workout already has', () => {
+    expect(stack((name, params) => ({ type: 'POP_TO', payload: { name, params } }))).toEqual(['(tabs):', `${LOGGER}:L1`]);
+  });
+});
+
 describe('the screens are wired to it', () => {
   it('the logging screen is declared one per workout', () => {
     const layout = read('../app/(app)/_layout.tsx');
@@ -101,7 +134,13 @@ describe('the screens are wired to it', () => {
   it('without a copy on this phone it asks the server instead of stopping', () => {
     const logger = read('../app/(app)/log/[id]/index.tsx');
     expect(logger).toContain('missingLogStep(');
-    expect(logger).toContain('shouldLookUpMissingLog(');
+    expect(logger).toContain('actOnMissingLog(');
+    // Only the screen's own Finish or Discard keeps it from looking (not "it had the workout open").
+    expect(logger).toContain('shouldLookUpMissingLog({ leavingHere: leaving.current })');
+    expect(logger.match(/setLeaving\(true\)/g)?.length).toBe(2);
+    // The server is asked with a time limit, and another workout's screen is reached with dismissTo.
+    expect(logger).toMatch(/within\(\s*fetchLog\(id\)/);
+    expect(logger).toContain("router.dismissTo({ pathname: '/log/[id]'");
   });
 
   it('the summary asks for the award itself, and Share waits for it', () => {
@@ -109,5 +148,9 @@ describe('the screens are wired to it', () => {
     expect(summary).toContain('awardNow(id)');
     expect(summary).toContain('shareTapStep(');
     expect(summary).toMatch(/testID="summary-share"[^>]*busy=\{shareWaiting\}/);
+    // A waiting Share is given up when another screen opens over the summary, and on "Add missed sets".
+    expect(summary).toContain("setShareWaiting(shareStillWaiting('blur'))");
+    expect(summary).toContain("setShareWaiting(shareStillWaiting('reopen'))");
+    expect(summary).toContain('waitingShareStep(');
   });
 });

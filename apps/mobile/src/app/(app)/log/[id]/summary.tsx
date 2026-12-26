@@ -18,7 +18,15 @@ import { FitStickerCard } from '@/components/stickers/sticker-card';
 import { useStickerSet2 } from '@/lib/use-new-stickers';
 import { Button, Card, ErrorText, Screen, TextButton, Toast } from '@/components/ui';
 import { awardNow, fetchAward } from '@/lib/awards';
-import { SHARE_NOT_READY, prShareCard, shareHref, shareTapStep, workoutShareCard } from '@/lib/community-share';
+import {
+  SHARE_NOT_READY,
+  prShareCard,
+  shareHref,
+  shareStillWaiting,
+  shareTapStep,
+  waitingShareStep,
+  workoutShareCard,
+} from '@/lib/community-share';
 import { ActionMenu } from '@/components/log/action-menu';
 import { useSaveCard } from '@/lib/use-save-card';
 import { milestoneLine, summaryHero } from '@/lib/awards-logic';
@@ -187,6 +195,9 @@ export default function SummaryScreen() {
       return () => {
         back.remove();
         leave.cancel();
+        // Another screen opened over the summary: a Share tap still waiting for the award is given up, or the
+        // composer would open over that screen later.
+        setShareWaiting(shareStillWaiting('blur'));
       };
     }, [leave]),
   );
@@ -197,16 +208,14 @@ export default function SummaryScreen() {
   // Share was tapped while the award was on its way: it opens by itself now that the award is here (the workout card,
   // or the choice of workout or PRs), and says "not ready" if it turns out none will come.
   useEffect(() => {
-    if (!shareWaiting) return;
     const card = finished ? workoutShareCard(finished, award) : null;
-    if (card) {
-      setShareWaiting(false);
-      if (finished && prShareCard(finished, award)) setShareMenu(true);
-      else router.push(shareHref(card));
-    } else if (awardGone) {
-      setShareWaiting(false);
-      Alert.alert(SHARE_NOT_READY);
-    }
+    const hasPrCard = finished !== null && prShareCard(finished, award) !== null;
+    const step = waitingShareStep({ waiting: shareWaiting, hasCard: card !== null, hasPrCard, awardGone });
+    if (step === 'none') return;
+    setShareWaiting(shareStillWaiting(step === 'refuse' ? 'refused' : 'opened'));
+    if (step === 'refuse') Alert.alert(SHARE_NOT_READY);
+    else if (step === 'menu') setShareMenu(true);
+    else if (card) router.push(shareHref(card));
   }, [shareWaiting, finished, award, awardGone, router]);
   // Earlier workouts for the recap (once per log and per Try again). Without them the recap still shows this workout.
   useEffect(() => {
@@ -307,6 +316,7 @@ export default function SummaryScreen() {
   const theirComments = comments.kind === 'ok' ? comments.comments : [];
 
   const addMissedSets = async () => {
+    setShareWaiting(shareStillWaiting('reopen'));
     setReopening(true);
     try {
       const open = await reopen(log.id);
@@ -325,7 +335,7 @@ export default function SummaryScreen() {
   const awardComing = hasLocal && !awardGone;
   const share = () => {
     const step = shareTapStep(workoutCard !== null, awardComing);
-    if (step === 'wait') return setShareWaiting(true);
+    if (step === 'wait') return setShareWaiting(shareStillWaiting('wait'));
     if (step === 'not_ready' || !workoutCard) return Alert.alert(SHARE_NOT_READY);
     if (!prCard) return router.push(shareHref(workoutCard));
     setShareMenu(true);

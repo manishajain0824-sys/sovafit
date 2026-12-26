@@ -30,6 +30,26 @@ export function shareTapStep(ready: boolean, awardComing: boolean): 'open' | 'wa
   return awardComing ? 'wait' : 'not_ready';
 }
 
+/**
+ * Whether a Share tap is still waiting for the award after `event`: only the tap itself starts the wait (`wait`).
+ * It ends when Share has opened or was refused, and is given up when the client moves on: another screen opens
+ * over the summary (`blur`: a tapped message, a link) or "Add missed sets" (`reopen`). Share must never open by
+ * itself over something else.
+ */
+export function shareStillWaiting(event: 'wait' | 'opened' | 'refused' | 'blur' | 'reopen'): boolean {
+  return event === 'wait';
+}
+
+/**
+ * What a waiting Share does now: open the workout `card`, offer the `menu` (workout or PRs), `refuse` (no award
+ * will come), or nothing yet (`none`: not waiting, or the award is still on its way).
+ */
+export function waitingShareStep(o: { waiting: boolean; hasCard: boolean; hasPrCard: boolean; awardGone: boolean }): 'none' | 'card' | 'menu' | 'refuse' {
+  if (!o.waiting) return 'none';
+  if (o.hasCard) return o.hasPrCard ? 'menu' : 'card';
+  return o.awardGone ? 'refuse' : 'none';
+}
+
 /** The personal bests a finished workout set, when the stored award has any. */
 export function prShareCard(log: WorkoutLogDoc, award: AwardResult | null): CardRequest | null {
   if (log.status !== 'completed' || !award || award.prs.length === 0) return null;
