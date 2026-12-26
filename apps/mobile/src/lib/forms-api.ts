@@ -2,6 +2,7 @@ import type { Database, FormAnswer } from '@caltracker/shared';
 import { isPausedRefusal, reportPausedRefusal } from './access';
 import { FormRefusedError, type FormOp } from './form-queue';
 import type { FormRow } from './forms-logic';
+import { isDefiniteRefusal } from './form-send-error';
 import { isNetworkFailure } from './network-failure';
 import { supabase } from './supabase';
 
@@ -70,46 +71,50 @@ export async function fetchForm(formId: string): Promise<FormWithAnswers | null>
 }
 
 /**
- * No signal stays a plain error (the queue retries); any other answer from the server is a refusal (dropped), except
+ * Only a definite refusal (form-send-error.ts: permission, constraint, not found) is dropped. No signal, timeouts, 5xx,
+ * 429, an expired or lost sign-in (HTTP 401, whatever the code) and anything unknown stay a plain error, so the queue
+ * keeps the answer and retries. `status` is the response's HTTP status. Also
  * client_paused (coach billing): the coach paused this account, so the answer waits and is sent once they are active.
  */
-function sendError(error: { code?: string; message: string; hint?: string }): Error {
+function sendError(error: { code?: string; message: string; hint?: string }, status: number): Error {
   if (isNetworkFailure(error)) return new Error('network');
   if (isPausedRefusal(error)) {
     reportPausedRefusal();
     return new Error('client_paused');
   }
-  return new FormRefusedError(error.code || 'refused');
+  if (isDefiniteRefusal(error, status)) return new FormRefusedError(error.code || 'refused');
+  return new Error('temporary');
 }
 
 async function saveAnswer(formId: string, questionId: string, value: FormAnswer): Promise<void> {
   // workspace_id comes from the form (a database trigger); the client may not set it, though the generated types list
   // it as required.
   const row = { form_id: formId, question_id: questionId, value } as unknown as Database['public']['Tables']['client_form_answers']['Insert'];
-  const { error } = await supabase
+  const { error, status } = await supabase
     .from('client_form_answers')
     .upsert(row, { onConflict: 'form_id,question_id' });
-  if (error) throw sendError(error);
+  if (error) throw sendError(error, status);
 }
 
 async function saveProgress(formId: string, progress: number): Promise<void> {
-  const { error } = await supabase.from('client_forms').update({ progress }).eq('id', formId);
-  if (error) throw sendError(error);
+  const { error, status } = await supabase.from('client_forms').update({ progress }).eq('id', formId);
+  if (error) throw sendError(error, status);
 }
 
 async function submitForm(formId: string): Promise<void> {
-  const { data, error } = await supabase.from('client_forms').update({ status: 'submitted' }).eq('id', formId).neq('status', 'submitted').select('id');
+  const { data, error, status } = await supabase.from('client_forms').update({ status: 'submitted' }).eq('id', formId).neq('status', 'submitted').select('id');
   if (error) {
     // Already submitted (an earlier try that never heard back): the lock refuses the update, but the form is sent.
-    if (error.code === '42501' && (await isSubmitted(formId))) return;
-    throw sendError(error);
+    // Not on a 401: that "no permission" is a lost sign-in, and the look-up would be signed out too.
+    if (error.code === '42501' && status !== 401 && (await isSubmitted(formId))) return;
+    throw sendError(error, status);
   }
   if (data.length === 0 && !(await isSubmitted(formId))) throw new FormRefusedError('gone');
 }
 
 async function isSubmitted(formId: string): Promise<boolean> {
-  const { data, error } = await supabase.from('client_forms').select('status').eq('id', formId).maybeSingle();
-  if (error) throw sendError(error);
+  const { data, error, status } = await supabase.from('client_forms').select('status').eq('id', formId).maybeSingle();
+  if (error) throw sendError(error, status);
   return data?.status === 'submitted';
 }
 

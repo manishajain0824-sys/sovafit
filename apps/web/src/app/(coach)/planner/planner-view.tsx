@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useId, useMemo, useReducer, useRef, useState, useTransition } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   errorMessage,
@@ -33,7 +32,7 @@ import {
   type UnitsLike,
   type WorkoutDoc,
 } from '@caltracker/shared';
-import { AdaptiveDialog, Button, ButtonLink } from '@/components/ui';
+import { AdaptiveDialog, Button } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { ExercisePicker } from '@/components/workout-builder/exercise-picker';
@@ -45,7 +44,7 @@ import { DaySwapDialog } from './day-swap-dialog';
 import { ActionMenu } from './action-menu';
 import { MusclesDialog } from './muscles-dialog';
 import { MuscleCoverage, useAnatomyPref } from './muscle-coverage';
-import { ProgressRing } from '@/components/program-progression/ring';
+import { PlannerTop, href, type PlannerProgram } from './planner-top';
 import { ProgramOverview } from './program-overview';
 import { OptionsMenu, jumpToOverview, nextToAsk, saveAllMessage } from './planner-toolbar';
 import { NO_DRAFTS, draftsReducer, isSaving } from './drafts';
@@ -55,7 +54,7 @@ import { slotOccurrences, type ProgramScope } from './scope';
 /** Exercises a day card shows before "+N more exercises". */
 const ROWS_SHOWN = 6;
 
-export type PlannerProgram = { id: string; name: string; weeks: number };
+export type { PlannerProgram };
 export type PlannerSlot = { id: string; week: number; day: number; position: number; workoutId: string; workoutName: string };
 
 type Props = {
@@ -86,8 +85,6 @@ type Scope = 'library' | 'program';
 /** The card whose "Swap Day N workout" picker is open. */
 type DayPick = { day: number; slotId: string; workoutId: string };
 
-const href = (q: Record<string, string>) => `/planner?${new URLSearchParams(q).toString()}`;
-const scopeQuery = (scope: ProgramScope): Record<string, string> => (scope === 'full' ? { scope: 'full' } : {});
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /**
@@ -432,69 +429,28 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
 
   return (
     <div className={styles.view} aria-busy={navigating || undefined}>
-      <section className={styles.programCard} aria-label={mode === 'program' ? 'Program' : 'Picked workouts setup'}>
-        {mode === 'program' ? (
-          <ProgramControls programs={programs} program={program} week={week} scope={programScope} onGo={go} />
-        ) : (
-          <div className={styles.pickedHead}>
-            <div className={styles.programText}>
-              <span className={styles.cardEyebrow}>Compare</span>
-              <b className={styles.programName}>Picked workouts</b>
-            </div>
-            <AddWorkout
-              library={library.filter((w) => !pickedSet.has(w.id))}
-              full={picked.length >= pickedMax}
-              fullHint={`Up to ${pickedMax} workouts. Remove one to add another.`}
-              onAdd={(id) => go(href({ w: [...picked, id].join(',') }))}
-            />
-          </div>
-        )}
-      </section>
-      <div role="group" aria-label={mode === 'program' && program ? 'Analytics scope' : 'Planner sections'} className={cx(styles.seg, styles.tabs)}>
-        {mode === 'program' && program ? (
-          <>
-            <Link
-              href={href({ program: program.id, week: String(week) })}
-              className={cx(styles.segItem, styles.tabItem)}
-              aria-current={programScope === 'week' ? 'page' : undefined}
-              data-ph-capture-attribute-label="planner_scope_week"
-            >
-              This Week
-            </Link>
-            <Link
-              href={href({ program: program.id, week: String(week), scope: 'full' })}
-              className={cx(styles.segItem, styles.tabItem)}
-              aria-current={programScope === 'full' ? 'page' : undefined}
-              data-ph-capture-attribute-label="planner_scope_full"
-            >
-              Full Program
-            </Link>
-          </>
-        ) : null}
-        <button type="button" className={cx(styles.segItem, styles.tabItem, styles.tabButton)} onClick={jumpToOverview} data-ph-capture-attribute-label="planner_analytics">
-          Analytics
-        </button>
-      </div>
+      <PlannerTop
+        mode={mode}
+        programs={programs}
+        program={program}
+        week={week}
+        scope={programScope}
+        workoutCount={columns.filter((c) => c.workoutId !== null).length}
+        pickedIds={picked}
+        onGo={go}
+        onJump={jumpToOverview}
+        addWorkout={
+          <AddWorkout
+            library={library.filter((w) => !pickedSet.has(w.id))}
+            full={picked.length >= pickedMax}
+            fullHint={`Up to ${pickedMax} workouts. Remove one to add another.`}
+            icon
+            onAdd={(id) => go(href({ w: [...picked, id].join(',') }))}
+          />
+        }
+      />
       <div className={styles.toolbar}>
-        <span className={styles.count}>{plural(columns.filter((c) => c.workoutId !== null).length, 'workout')}</span>
-        <div role="group" aria-label="Planner view" className={styles.seg}>
-          <Link
-            href={href(picked.length ? { w: picked.join(',') } : {})}
-            className={styles.segItem}
-            aria-current={mode === 'picked' ? 'page' : undefined}
-            data-ph-capture-attribute-label="planner_mode_picked"
-          >
-            Picked
-          </Link>
-          <Link
-            href={href(program ? { program: program.id, week: String(week) } : { mode: 'program' })}
-            className={styles.segItem}
-            aria-current={mode === 'program' ? 'page' : undefined}
-            data-ph-capture-attribute-label="planner_mode_program"
-          >
-            Program
-          </Link>
-        </div>
+        <span className={cx(styles.saveState, unsavedCount > 0 && styles.unsaved)}>{unsavedCount > 0 ? 'Unsaved' : 'Saved'}</span>
         <div className={styles.toggles}>
           <OptionsMenu
             options={[
@@ -504,15 +460,9 @@ export function PlannerView({ mode, library, programs, program, week, scope: pro
               ...(mode === 'program' ? [{ key: 'rest', label: 'Show rest days', on: showRest, toggle: () => setShowRest((v) => !v) }] : []),
             ]}
           />
-          {mode === 'picked' && picked.length > 0 ? (
-            <Button variant="secondary" size="compact" onClick={() => go('/planner')}>
-              Clear all
-            </Button>
-          ) : null}
           <Button size="compact" disabled={unsavedCount === 0 || savingAny} onClick={onSaveAll} data-ph-capture-attribute-label="planner_save_all">
             {savingAny ? 'Saving…' : 'Save Changes'}
           </Button>
-          <span className={cx(styles.saveState, unsavedCount > 0 && styles.unsaved)}>{unsavedCount > 0 ? 'Unsaved' : 'Saved'}</span>
         </div>
       </div>
       <p role="status" className={styles.status}>
@@ -755,6 +705,7 @@ function AddWorkout({
   fullHint,
   label = 'Add a workout',
   autoFocus = false,
+  icon = false,
   onAdd,
   onCancel,
 }: {
@@ -763,6 +714,8 @@ function AddWorkout({
   fullHint?: string;
   label?: string;
   autoFocus?: boolean;
+  /** A magnifier inside the box (the planner's top card). */
+  icon?: boolean;
   onAdd: (id: string) => void;
   onCancel?: () => void;
 }) {
@@ -786,10 +739,16 @@ function AddWorkout({
   }, [open]);
   return (
     <div ref={wrapRef} className={styles.add}>
+      {icon ? (
+        <svg className={styles.addIcon} aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-4-4" />
+        </svg>
+      ) : null}
       <input
         ref={inputRef}
         type="search"
-        className={styles.search}
+        className={cx(styles.search, icon && styles.searchIcon)}
         placeholder={`${label}…`}
         aria-label={label}
         aria-controls={listId}
@@ -833,69 +792,6 @@ function AddWorkout({
             </li>
           ))}
         </ul>
-      ) : null}
-    </div>
-  );
-}
-
-/** The Program header card: which program, ‹ Week N of M › with the progress bar, and back to the program page. */
-function ProgramControls({ programs, program, week, scope, onGo }: { programs: PlannerProgram[]; program: PlannerProgram | null; week: number; scope: ProgramScope; onGo: (to: string) => void }) {
-  const pickId = useId();
-  const pct = program ? Number(((week / program.weeks) * 100).toFixed(1)) : 0;
-  return (
-    <div className={styles.programControls}>
-      <div className={styles.programText}>
-        <label htmlFor={pickId} className={styles.cardEyebrow}>
-          Program
-        </label>
-        <select
-          id={pickId}
-          className={styles.select}
-          value={program?.id ?? ''}
-          onChange={(e) => onGo(e.target.value ? href({ program: e.target.value, week: '1' }) : href({ mode: 'program' }))}
-        >
-          <option value="">Pick a program…</option>
-          {programs.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      {program ? (
-        <>
-          <div className={styles.weekStep}>
-            <Button
-              variant="secondary"
-              size="compact"
-              aria-label="Previous week"
-              aria-disabled={week <= 1 || undefined}
-              onClick={() => week > 1 && onGo(href({ program: program.id, week: String(week - 1), ...scopeQuery(scope) }))}
-            >
-              ‹
-            </Button>
-            <span className={styles.weekText}>
-              <b className={styles.weekLabel}>
-                Week {week} of {program.weeks}
-              </b>
-            </span>
-            <Button
-              variant="secondary"
-              size="compact"
-              aria-label="Next week"
-              aria-disabled={week >= program.weeks || undefined}
-              onClick={() => week < program.weeks && onGo(href({ program: program.id, week: String(week + 1), ...scopeQuery(scope) }))}
-            >
-              ›
-            </Button>
-          </div>
-          <ProgressRing percent={pct} size={56} label={`${pct}% complete`}>
-            <span className={styles.ringPct}>{Math.round(pct)}%</span>
-          </ProgressRing>
-          <ButtonLink href={`/programs/${program.id}?week=${week}`} variant="quiet" size="compact" className={styles.backLink}>
-            Back to program
-          </ButtonLink>
-        </>
       ) : null}
     </div>
   );

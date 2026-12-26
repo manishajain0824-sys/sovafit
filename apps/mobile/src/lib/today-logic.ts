@@ -276,7 +276,7 @@ export type TodayCard =
   | { kind: 'in-progress'; id: string }
   | { kind: 'done'; id: string }
   | { kind: 'coach'; id: string }
-  /** `compact`: under today's extra workouts, only the rest day's "Next: …" or "+ Log a workout anyway" (no "Rest day"). */
+  /** `compact`: under today's extra workouts, only the rest day's "Next: …" or "+ Add a workout" (no "Rest day"). */
   | { kind: 'rest-next'; compact?: true }
   | { kind: 'rest-none'; compact?: true }
   /** An extra workout logged today (not on the plan): done, or still going. */
@@ -292,7 +292,7 @@ export function todayCards(s: {
   hasNext: boolean;
   /**
    * Today's extra workouts (extra-logs.ts), oldest first: a card each after the planned ones. The rest day shows only
-   * when nothing at all was logged today; with extra workouts its "Next: …" or "+ Log a workout anyway" stays under them
+   * when nothing at all was logged today; with extra workouts its "Next: …" or "+ Add a workout" stays under them
    * (compact), so another one can still be started from Today.
    */
   extras?: readonly { id: string; status: 'in_progress' | 'completed' }[];

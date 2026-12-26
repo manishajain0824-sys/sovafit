@@ -36,4 +36,17 @@ describe('GET /.well-known/apple-app-site-association', () => {
     vi.stubEnv('APPLE_TEAM_ID_NEW', 'nope');
     expect(GET().status).toBe(404);
   });
+
+  it('adds webcredentials for the new app only, and leaves applinks as they were', async () => {
+    vi.stubEnv('APPLE_TEAM_ID', 'ABCDE12345');
+    vi.stubEnv('APPLE_TEAM_ID_NEW', '2FLKGUL793');
+    const res = GET();
+    expect(res.headers.get('content-type')).toBe('application/json');
+    const text = await res.text();
+    const body = JSON.parse(text) as { webcredentials: unknown; applinks: { details: { appIDs: string[]; components: unknown[] }[] } };
+    expect(body.webcredentials).toEqual({ apps: ['2FLKGUL793.app.sovafit.client'] });
+    expect(JSON.stringify(body.webcredentials)).not.toContain('caltracker');
+    expect(body.applinks.details[0]?.appIDs).toEqual(['ABCDE12345.app.caltracker.client', '2FLKGUL793.app.sovafit.client']);
+    expect(body.applinks.details[0]?.components).toHaveLength(2);
+  });
 });

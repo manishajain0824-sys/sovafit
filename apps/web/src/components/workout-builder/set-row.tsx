@@ -27,6 +27,7 @@ import {
 import type { SetKind } from '@caltracker/shared';
 import type { TrackingType, WorkoutSetDoc } from '@caltracker/shared';
 import { ErrorText } from '@/components/ui';
+import { selectAll, useSelectOnFocus } from './select-on-focus';
 import { cx } from '@/components/ui/cx';
 import { ClockWheel } from './clock-wheel';
 import { Icon } from './icons';
@@ -59,11 +60,6 @@ type NumberInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'o
   resetKey?: number;
 };
 
-/** Selects the whole box, so the next key replaces the number (10 → 8, not 108). */
-function selectAll(el: HTMLInputElement) {
-  if (document.activeElement === el) el.setSelectionRange(0, el.value.length);
-}
-
 /**
  * A text box for a number. While the coach types, the box shows exactly what they typed (so "61." or "1:" are not
  * rewritten mid-entry); each readable value is saved to the doc at once. While the text can't be read (say "190"
@@ -78,8 +74,7 @@ export function NumberInput({ label, value, format, parse, onCommit, resetKey = 
     setShownKey(resetKey);
     setDraft(null);
   }
-  // True during a tap that focuses the box: Safari places the caret when that tap ends, undoing the selection.
-  const focusingTap = useRef(false);
+  const selecting = useSelectOnFocus({ onFocus, onPointerDown, onPointerUp });
   // The doc's value when the box got focus: what an unreadable draft falls back to.
   const atFocus = useRef<number | null>(value);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -96,25 +91,11 @@ export function NumberInput({ label, value, format, parse, onCommit, resetKey = 
     <input
       {...rest}
       ref={inputRef}
+      {...selecting}
       onFocus={(e) => {
-        onFocus?.(e);
         // An invalid draft kept from the last blur was never saved, so the doc value is still the one to restore.
         atFocus.current = value;
-        const el = e.currentTarget;
-        // iOS ignores a selection made inside the focus event, so select once it has settled.
-        setTimeout(() => selectAll(el), 0);
-      }}
-      onPointerDown={(e) => {
-        onPointerDown?.(e);
-        focusingTap.current = document.activeElement !== e.currentTarget;
-      }}
-      onPointerUp={(e) => {
-        onPointerUp?.(e);
-        if (!focusingTap.current) return;
-        // A second tap in a box that already has focus still places the caret, as usual.
-        focusingTap.current = false;
-        const el = e.currentTarget;
-        requestAnimationFrame(() => selectAll(el));
+        selecting.onFocus(e);
       }}
       type="text"
       aria-label={label}

@@ -2,9 +2,11 @@
 // built-in exercises and their own workspace's custom ones, and their own workspace's pinned demo links.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'react-native';
-import { ownExerciseImages } from '@caltracker/shared';
+import { EXERCISE_OVERRIDE_PHOTO_BUCKET, OVERRIDE_PICTURE_COLUMNS, ownExerciseImages } from '@caltracker/shared';
+import { COACH_PICTURE_LINK_SECONDS, createCoachPictures, type CoachPictures } from './coach-pictures';
 import { demoUrl } from './demo-link';
 import { createDetailCache, type DetailCache, type ExerciseDetail } from './exercise-detail';
+import { isSignedInAs } from './me';
 import { supabase } from './supabase';
 
 const BUCKET = 'exercise-images';
@@ -55,4 +57,42 @@ let current: { userId: string; cache: DetailCache } | null = null;
 export function exerciseDetailsFor(userId: string): DetailCache {
   if (current?.userId !== userId) current = { userId, cache: createDetailCache(AsyncStorage, fetchRemote, userId) };
   return current.cache;
+}
+
+let currentPictures: { key: string; pictures: CoachPictures } | null = null;
+
+/**
+ * The coach's own exercise pictures for this user in this workspace (a client of two coaches gets each one's own).
+ * Reads go through RLS as the client; the private bucket is shown through signed links made in one request.
+ */
+export function coachPicturesFor(userId: string, workspaceId: string): CoachPictures {
+  const key = `${userId}/${workspaceId}`;
+  if (currentPictures?.key !== key) {
+    currentPictures = {
+      key,
+      pictures: createCoachPictures({
+        storage: AsyncStorage,
+        userId,
+        workspaceId,
+        isSignedInAs,
+        async fetchRows(ids) {
+          let q = supabase
+            .from('exercise_overrides')
+            .select(`exercise_id, ${OVERRIDE_PICTURE_COLUMNS}` as const)
+            .eq('workspace_id', workspaceId)
+            .not('start_photo_path', 'is', null);
+          if (ids) q = q.in('exercise_id', [...ids]);
+          const { data, error } = await q;
+          if (error || !data) throw new Error('Could not read coach pictures'); // no message: it could name a path
+          return data;
+        },
+        async signPaths(paths) {
+          const { data, error } = await supabase.storage.from(EXERCISE_OVERRIDE_PHOTO_BUCKET).createSignedUrls(paths, COACH_PICTURE_LINK_SECONDS);
+          if (error || !data) return new Map();
+          return new Map(data.flatMap((d) => (d.path && d.signedUrl && !d.error ? [[d.path, d.signedUrl] as const] : [])));
+        },
+      }),
+    };
+  }
+  return currentPictures.pictures;
 }

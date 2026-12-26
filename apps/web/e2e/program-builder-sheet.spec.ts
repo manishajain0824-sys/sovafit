@@ -81,6 +81,9 @@ test('a new workout made from a day lands on that day and in Workouts', async ({
 });
 
 test('tapping a placed workout shows its summary', async ({ page }) => {
+  // Not stuck, just long: 18-25 s on the CI runner. On a slow one (24 Dec 2026, run 51638139179) it was at its last steps
+  // at 30 s on both tries, with every step moving in the trace; page loads and saves took about 20 s of it.
+  test.slow();
   const { workout } = await programWith(page, [1, 3]);
   await admin.from('workouts').update({ notes: 'Heavy, low volume.' }).eq('name', workout).is('client_id', null);
   await page.reload();

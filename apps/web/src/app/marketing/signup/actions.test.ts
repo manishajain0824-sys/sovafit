@@ -35,7 +35,7 @@ const db = vi.hoisted(() => ({
   startSignupRow: vi.fn<(...a: unknown[]) => Promise<string>>(),
   checkSignupCode: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
   createCoachAccount: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
-  deleteAccount: vi.fn<(...a: unknown[]) => Promise<void>>(() => Promise.resolve()),
+  deleteAccount: vi.fn<(...a: unknown[]) => Promise<boolean>>(() => Promise.resolve(true)),
   completeSignup: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
   findCompletedSignup: vi.fn<(...a: unknown[]) => Promise<unknown>>(),
 }));
@@ -67,7 +67,8 @@ vi.mock('@/lib/marketing/mailer', () => ({
     return send(m);
   },
 }));
-vi.mock('@/lib/analytics/server', () => ({ reportServerError: () => {} }));
+const report = vi.hoisted(() => vi.fn<(e: { code: string }) => void>());
+vi.mock('@/lib/analytics/server', () => ({ reportServerError: report }));
 
 import { finishSignup, startSignup, type SignupState } from './actions';
 
@@ -274,6 +275,29 @@ describe('finishSignup', () => {
     expect((await finishSignup(AT_CODE, code())).message).toMatch(/already had a free trial/);
     expect(db.findCompletedSignup).not.toHaveBeenCalled();
     expect(db.deleteAccount).toHaveBeenCalledWith('user-1');
+  });
+
+  it('an account that can’t be removed again: the coach is asked to write to support, never told to try again', async () => {
+    db.deleteAccount.mockResolvedValue(false);
+    for (const reason of ['unavailable', 'not_verified', 'closed']) {
+      db.completeSignup.mockResolvedValue({ ok: false, reason });
+      const { message } = await finishSignup(AT_CODE, code());
+      expect(message, reason).toMatch(/couldn’t finish creating your account. Email support@sovafit.app/);
+      expect(message, reason).not.toMatch(/try again/i);
+    }
+    db.createCoachAccount.mockResolvedValue({ ok: false, reason: 'not_undone' });
+    expect((await finishSignup(AT_CODE, code())).message).toMatch(/couldn’t finish creating your account/);
+    db.deleteAccount.mockResolvedValue(true);
+  });
+
+  it('under 18 and the account can’t be removed again: the same answer, and it is reported', async () => {
+    report.mockClear();
+    db.createCoachAccount.mockResolvedValue({ ok: false, reason: 'under_18' });
+    const answer = await finishSignup(AT_CODE, code());
+    expect(report).not.toHaveBeenCalled();
+    db.createCoachAccount.mockResolvedValue({ ok: false, reason: 'under_18', accountStays: true });
+    expect((await finishSignup(AT_CODE, code())).message).toBe(answer.message);
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({ code: 'signup_undo_failed' }));
   });
 
   it('an email that got an account meanwhile is sent to sign in', async () => {

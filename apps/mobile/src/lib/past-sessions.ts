@@ -1,7 +1,7 @@
 // Logger v2's Last time sheet (who sees it: lib/logger-v2-flag.ts): an exercise's last few sessions, read from the client's own
 // finished logs (RLS: their own only), each shown in the Sets card style with its best set, total, trend and notes.
 // Pure: the query is in past-sessions-api.ts, the sheet only draws this.
-import { pastSummary, readFinishNotes, topSetTrend, type LogExerciseDoc, type PastSummary, type SetType, weightUnitOf, type UnitsLike } from '@caltracker/shared';
+import { doneBeforeSwapSetIds, parseLogSwapSnapshotLenient, pastSummary, readFinishNotes, topSetTrend, type LogExerciseDoc, type PastSummary, type SetType, weightUnitOf, type UnitsLike } from '@caltracker/shared';
 import type { LastResultSet, LastResults } from './log-api';
 
 /** How many sessions the sheet swipes through. */
@@ -12,7 +12,8 @@ export type PastSession = {
   finishedAt: string;
   /** The workout's name ("Full Body A"); null when unknown (the offline copy of last time). */
   workoutName: string | null;
-  sets: LastResultSet[];
+  /** `beforeSwap`: done on another exercise before a swap to this one, so never its best set. */
+  sets: (LastResultSet & { beforeSwap?: true })[];
   /** The client's note on the exercise that day, else their note on the workout. */
   myNote: string | null;
   /** The coach's comments on that workout, oldest first. */
@@ -27,6 +28,14 @@ type Row = Record<string, unknown>;
 const rows = (v: unknown): Row[] => (Array.isArray(v) ? v.filter((x): x is Row => typeof x === 'object' && x !== null) : []);
 const byPosition = (a: Row, b: Row) => (num(a.position) ?? 0) - (num(b.position) ?? 0);
 
+/** The sets of one row done on another exercise before a swap to this one (shared doneBeforeSwapSetIds). */
+function beforeSwap(e: Row): ReadonlySet<unknown> {
+  const swappedFrom = parseLogSwapSnapshotLenient(e.swapped_from);
+  if (!swappedFrom || typeof e.exercise_id !== 'string') return new Set();
+  const sets = rows(e.log_sets).flatMap((s) => (typeof s.id === 'string' ? [{ id: s.id, completedAt: str(s.completed_at) }] : []));
+  return doneBeforeSwapSetIds({ exerciseId: e.exercise_id, swappedFrom, sets });
+}
+
 /**
  * The query's rows (finished logs, newest first, each with only this exercise's blocks and exercises embedded) as
  * sessions: done sets only, in order; an exercise done twice in one workout reads as one session, in page order.
@@ -40,8 +49,9 @@ export function parsePastSessions(data: unknown, comments: ReadonlyArray<{ logId
     const exercises = rows(log.log_blocks)
       .sort(byPosition)
       .flatMap((b) => rows(b.log_exercises).sort(byPosition));
-    const sets: LastResultSet[] = exercises.flatMap((e) =>
-      rows(e.log_sets)
+    const sets: PastSession['sets'] = exercises.flatMap((e) => {
+      const other = beforeSwap(e);
+      return rows(e.log_sets)
         .sort(byPosition)
         .filter((s) => s.completed_at !== null && s.completed_at !== undefined && SET_TYPES.includes(s.set_type as SetType))
         .map((s) => ({
@@ -52,8 +62,9 @@ export function parsePastSessions(data: unknown, comments: ReadonlyArray<{ logId
           actualDistanceM: num(s.actual_distance_m),
           ...(s.actual_incline_pct !== undefined ? { actualInclinePct: num(s.actual_incline_pct) } : {}),
           ...(s.actual_level !== undefined ? { actualLevel: num(s.actual_level) } : {}),
-        })),
-    );
+          ...(other.has(s.id) ? { beforeSwap: true as const } : {}),
+        }));
+    });
     if (sets.length === 0) return [];
     const exerciseNote = exercises.map((e) => str(e.note)).find((n) => n !== null) ?? null;
     const workoutNote = str(readFinishNotes(str(log.notes)).note);
@@ -109,7 +120,8 @@ export type SheetPage = {
   /** "Top set ↑ 5 lb vs 22 Nov"; null without a session before it to compare with. */
   trend: { text: string; dir: 'up' | 'down' | 'same' } | null;
   notes: Array<{ who: string; text: string }>;
-  sets: LastResultSet[];
+  /** As in the session, `beforeSwap` included: "Use these numbers" leaves those out. */
+  sets: PastSession['sets'];
 };
 
 /** The phone's calendar day of a time ("2026-11-30"). */
@@ -169,4 +181,12 @@ export function sheetPages(
 export function pastNotes(pages: readonly SheetPage[]): Array<{ who: string; text: string }> {
   const page = pages.find((p) => p.notes.length > 0);
   return page ? page.notes.map((n) => ({ who: `${n.who} · ${page.when}`, text: n.text })) : [];
+}
+
+/** The line on the Last time sheet when "Use these numbers" has nothing to fill. */
+export function nothingToFillNote(sets: PastSession['sets']): string {
+  if (sets.length > 0 && sets.every((s) => s.beforeSwap === true)) return 'Those sets were for a different exercise.';
+  // Some were for another exercise, the rest are filled already: nothing is left, whichever the reason.
+  if (sets.some((s) => s.beforeSwap === true)) return 'Nothing left to fill in.';
+  return 'Nothing to fill: every set is ticked already, or already has these numbers.';
 }

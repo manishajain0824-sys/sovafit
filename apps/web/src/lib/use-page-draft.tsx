@@ -184,7 +184,7 @@ export function RestoredNote({ draft, onDiscard, inline = false }: { draft: Pick
     );
   }
   return (
-    <div className={calendar.toastRegion} role="status" data-testid="draft-restored">
+    <div className={calendar.toastRegion} data-above-action-bar="" role="status" data-testid="draft-restored">
       <div className={calendar.toast}>{body}</div>
     </div>
   );

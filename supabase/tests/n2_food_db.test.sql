@@ -226,7 +226,7 @@ select ok(not has_function_privilege('anon', 'public.add_food_to_new_meal(uuid, 
   'anon cannot call add_food_to_new_meal, signed-in users can');
 select ok((select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid = 'public.add_food_to_new_meal(uuid, uuid, timestamptz, date, jsonb)'::regprocedure),
   'add_food_to_new_meal is security definer with an empty search_path');
--- Blank micros stay unknown (null); a typed 0 stays 0; logging such a food counts its fiber as 0.
+-- Blank micros stay unknown (null); a typed 0 stays 0; logging such a food keeps its fiber unknown.
 select tests.act_as(:'a1');
 select gen_random_uuid() as m_blank \gset
 insert into public.meals (id, workspace_id, eaten_at, eaten_on, name, calories) values (:'m_blank', :'ws_a', now(), current_date, 'Blank', 0);
@@ -237,7 +237,7 @@ select ok((select fiber_g is null and sat_fat_g is null and sodium_mg is null fr
 select is((select sugar_g from public.food_versions where id = :'v_blank'), 0.00, 'a typed 0 is stored as 0');
 select lives_ok(format($$select public.add_meal_items(%L, jsonb_build_array(jsonb_build_object('food_version_id', %L, 'serving_label', '100 g', 'quantity', 1)))$$,
   :'m_blank', :'v_blank'), 'a food with unknown fiber can be logged');
-select is((select fiber_g from public.meal_items where food_version_id = :'v_blank'), 0.0, 'its item counts 0 fiber');
+select is((select fiber_g from public.meal_items where food_version_id = :'v_blank'), null, 'its item keeps an unknown fiber');
 
 -- Account deletion: users who own versions can be deleted; the snapshots keep their content.
 reset role;

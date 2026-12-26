@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+// Loaded here, not first inside a test: reading its ~300 files on a busy computer used up the test's 5 seconds.
+import '@caltracker/shared';
 
 afterEach(() => {
   vi.unstubAllEnvs();

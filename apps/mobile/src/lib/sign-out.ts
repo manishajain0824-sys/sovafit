@@ -5,9 +5,11 @@
 // queues, form answers and workouts), the queued photo files and the scheduled local notifications. A sign-out that
 // didn't take wipes nothing and returns false, so the screen can say "Couldn't sign out. Try again."
 // Only this explicit action wipes: a failed offline token refresh must keep the saved data usable.
+import { clearPhotoCaches } from './clear-photo-cache';
 import { clearRecipeMediaCache } from './recipe-media-cache';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { keysToForget, unsentCount } from './device-cache-keys';
+import { forgetFoodLines } from './food-added-line';
 import { clearAllLocalNotifications } from './log-notifications';
 import { deleteAllLocalPhotos } from './outbox-files';
 import { resetAnalytics } from './analytics/client';
@@ -16,6 +18,7 @@ import { largeSecureStore } from './secure-storage';
 import { supabase } from './supabase';
 
 const UNREGISTER_TIMEOUT_MS = 3000;
+const CLEAR_CACHES_TIMEOUT_MS = 3000;
 /** A screen still closing may save its queue once more after sign-out: sweep again after this. */
 const LATE_SWEEP_MS = 1500;
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -35,6 +38,9 @@ export async function forgetThisPhone(): Promise<void> {
   } catch {
     // already gone
   }
+  // The image cache keeps pictures on disk (coach exercise pictures among them). Last and with a limit: it never throws,
+  // and a phone that is slow to empty it still finishes signing out.
+  await Promise.race([clearPhotoCaches().catch(() => undefined), delay(CLEAR_CACHES_TIMEOUT_MS)]);
 }
 
 async function signedOut(): Promise<boolean> {
@@ -58,6 +64,7 @@ export async function signOutAndForget(): Promise<boolean> {
   // supabase signOut already removed the session (and its memory copy); drop any other remembered value too.
   largeSecureStore.forgetMemory();
   clearRecipeMediaCache();
+  forgetFoodLines(); // Food's "Added …" or "Couldn't add …" line, also from an add still on its way
   setBadge(0);
   resetAnalytics();
   await clearAllLocalNotifications();

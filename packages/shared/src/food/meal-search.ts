@@ -4,7 +4,8 @@
 import { addDays, diffDays, type IsoDate } from '../dates/dates';
 import { buildSmartIndex, normalizeSearchText, smartMatch } from '../search/smart-search';
 import { compactMacroLine } from './coach-meals';
-import { hasAnyMacro, MACRO_KEYS, shortDayLabel, type MealMacros } from './food';
+import { hasAnyMacro, MACRO_KEYS, shortDayLabel, type LabelFields, type MealMacros } from './food';
+import { laterOf } from './hidden-items';
 import { mealTitle } from './meal-type';
 
 /** One of the client's own past meals, as the phone keeps it for search and "log again". */
@@ -12,6 +13,8 @@ export type HistoryMeal = {
   id: string;
   eatenOn: IsoDate;
   eatenAt: string;
+  /** When it was logged (meals.created_at; the phone's time while it waits to be sent); missing on an older copy = read as eatenAt. */
+  loggedAt?: string;
   /** meals.meal_type as saved; missing = read from the time. */
   mealType?: string | null;
   name: string | null;
@@ -22,6 +25,8 @@ export type HistoryMeal = {
   thumbPath?: string | null;
   /** Nothing in it (shared isEmptyMeal); missing when read without its foods or on an older copy = not known to be empty. */
   empty?: boolean;
+  /** Label numbers: typed on Type calories, or the ones every food of the meal knows; missing without any. */
+  label?: LabelFields;
 };
 
 export type CoachMealPhoto = { path: string; thumbPath: string; width: number; height: number };
@@ -50,6 +55,8 @@ export type MealSearchItem = {
   unnamed?: boolean;
   lastEatenAt: string | null;
   lastEatenOn: IsoDate | null;
+  /** Own meals: when one of this kind was last logged (not eaten): what a removed row comes back by. */
+  lastLoggedAt?: string | null;
   /** Own meals: the id of the latest meal of this kind (its foods are listed by it). */
   lastMealId?: string | null;
   /** Own meals: the type the latest meal of this kind was saved with (meals.meal_type); missing = read from the time. */
@@ -59,6 +66,8 @@ export type MealSearchItem = {
    * meal's photo (coach-meal-photos bucket, as `source` says). Null without one.
    */
   thumbPath?: string | null;
+  /** Own meals: the label numbers typed with the latest meal of this kind, so logging it again keeps them. */
+  label?: LabelFields;
 };
 
 const WINDOW_LOG_AGAIN = 28;
@@ -93,14 +102,17 @@ function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number
         count: 1,
         lastEatenAt: m.eatenAt,
         lastEatenOn: m.eatenOn,
+        lastLoggedAt: m.loggedAt ?? m.eatenAt,
         lastMealId: m.id,
         lastMealType: m.mealType ?? null,
+        ...(m.label ? { label: m.label } : {}),
         thumbPath: m.thumbPath ?? null,
         thumbAt: m.thumbPath ? m.eatenAt : null,
       });
       continue;
     }
     g.count += 1;
+    g.lastLoggedAt = laterOf(g.lastLoggedAt, m.loggedAt ?? m.eatenAt);
     if (m.thumbPath && (g.thumbAt === null || Date.parse(m.eatenAt) > Date.parse(g.thumbAt))) {
       g.thumbPath = m.thumbPath;
       g.thumbAt = m.eatenAt;
@@ -113,6 +125,8 @@ function ownGroups(history: readonly HistoryMeal[], today: IsoDate, days: number
       g.lastEatenOn = m.eatenOn;
       g.lastMealId = m.id;
       g.lastMealType = m.mealType ?? null;
+      if (m.label) g.label = m.label;
+      else delete g.label;
     }
   }
   return [...groups.values()].map((g): MealSearchItem => {
@@ -191,11 +205,14 @@ export function recentAndFrequentMeals(
   today: IsoDate,
   limit = 8,
 ): MealSearchItem[] {
-  return mealSearchItems(history, coach, today).sort(compareItems).slice(0, limit);
+  return mostLoggedFirst(mealSearchItems(history, coach, today)).slice(0, limit);
 }
 
+/** The order of that list, uncut. */
+export const mostLoggedFirst = (items: readonly MealSearchItem[]): MealSearchItem[] => [...items].sort(compareItems);
+
 /** Log a meal's results: nothing until something is typed, best match tier first, then compareItems. */
-export function searchMeals(items: readonly MealSearchItem[], query: string, limit = 8): MealSearchItem[] {
+export function searchMeals<T extends MealSearchItem>(items: readonly T[], query: string, limit = 8): T[] {
   const index = buildSmartIndex(items, (i) => ({ name: i.name }));
   return smartMatch(index, query)
     .sort((a, b) => a.tier - b.tier || compareItems(a.item, b.item))

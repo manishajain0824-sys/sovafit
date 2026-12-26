@@ -12,7 +12,7 @@ import {
   type WorkoutLogDoc,
 } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
-import { cellPlaceholder, markAll, newlyTicked, prefillSets, undoMarkAllStack, stackMarkAllUndo, markAllPlan } from './log-flow-model';
+import { boxPlaceholder, cellPlaceholder, markAll, newlyTicked, prefillSets, undoMarkAllStack, stackMarkAllUndo, markAllPlan } from './log-flow-model';
 import { setsCard } from './logger-v2-rows';
 
 let n = 0;
@@ -167,5 +167,14 @@ describe('logger v2: BW in a ticked bodyweight set (ota-4 finding 2)', () => {
   it('other ticked boxes still show only what was saved (no faint plan)', () => {
     expect(cellPlaceholder({ placeholder: '45' }, true)).toBe('');
     expect(cellPlaceholder({ placeholder: '45' }, false)).toBe('45');
+  });
+  it('an empty box reads \u201c\u2013\u201d, ticked or not (a set ticked with help, back on the squat, is not a blank box)', () => {
+    expect(boxPlaceholder({ placeholder: '' }, true)).toBe('\u2013');
+    expect(boxPlaceholder({ placeholder: '' }, false)).toBe('\u2013');
+    expect(boxPlaceholder({ placeholder: '45' }, false)).toBe('45');
+    // A ticked set shows only what was saved: no suggestion in an empty box.
+    expect(boxPlaceholder({ placeholder: '45' }, true)).toBe('\u2013');
+    // The added-weight box keeps its "BW".
+    expect(boxPlaceholder({ placeholder: 'BW', prefix: '+' }, true)).toBe('BW');
   });
 });

@@ -8,9 +8,12 @@ export type PainterCardVariant = 'l1' | 'hero' | 'row' | 'tile' | 'nested';
 
 const TILE_RADIUS = 18;
 
-/** The hero's corner glow (rule 27): a radial gradient from the top-left, drawn by an overlay with pointerEvents none. */
+/**
+ * The hero's corner glow (rule 27): a radial gradient from the top-left, drawn by an overlay with pointerEvents none.
+ * The corner is written "0px 0px": React Native reads a position only with px or %, and drops the whole glow for a bare 0.
+ */
 export function heroGlowImage(scheme: ThemeName): string {
-  return `radial-gradient(${heroGlowShape.width}px ${heroGlowShape.height}px at 0 0, ${cardLevels[scheme].heroGlow}, transparent ${Math.round(heroGlowShape.stop * 100)}%)`;
+  return `radial-gradient(${heroGlowShape.width}px ${heroGlowShape.height}px at 0px 0px, ${cardLevels[scheme].heroGlow}, transparent ${Math.round(heroGlowShape.stop * 100)}%)`;
 }
 
 /** The small card's upward wash (rule 26): primary 10%, gone by 55%. */

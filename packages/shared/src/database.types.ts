@@ -5322,13 +5322,14 @@ export type Database = {
       }
       meal_items: {
         Row: {
+          added_sugar_g: number | null
           brand: string | null
           carbs_g: number
           client_id: string
           client_key: string | null
           created_at: string
           fat_g: number
-          fiber_g: number
+          fiber_g: number | null
           food_version_id: string | null
           grams: number
           id: string
@@ -5346,13 +5347,14 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          added_sugar_g?: number | null
           brand?: string | null
           carbs_g: number
           client_id: string
           client_key?: string | null
           created_at?: string
           fat_g: number
-          fiber_g: number
+          fiber_g?: number | null
           food_version_id?: string | null
           grams: number
           id?: string
@@ -5370,13 +5372,14 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          added_sugar_g?: number | null
           brand?: string | null
           carbs_g?: number
           client_id?: string
           client_key?: string | null
           created_at?: string
           fat_g?: number
-          fiber_g?: number
+          fiber_g?: number | null
           food_version_id?: string | null
           grams?: number
           id?: string
@@ -6144,6 +6147,90 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "nutrition_targets_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      nutrition_temp_goals: {
+        Row: {
+          calories: number
+          carbs_g: number | null
+          client_id: string
+          created_at: string
+          created_by: string | null
+          ends_on: string
+          extra_carbs_g: number | null
+          extra_fat_g: number | null
+          extra_protein_g: number | null
+          fat_g: number | null
+          high_days: number[] | null
+          high_days_from: string
+          id: string
+          label: string | null
+          pattern: string
+          protein_g: number | null
+          starts_on: string
+          updated_at: string
+          updated_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          calories: number
+          carbs_g?: number | null
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          ends_on: string
+          extra_carbs_g?: number | null
+          extra_fat_g?: number | null
+          extra_protein_g?: number | null
+          fat_g?: number | null
+          high_days?: number[] | null
+          high_days_from?: string
+          id?: string
+          label?: string | null
+          pattern?: string
+          protein_g?: number | null
+          starts_on: string
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          calories?: number
+          carbs_g?: number | null
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          ends_on?: string
+          extra_carbs_g?: number | null
+          extra_fat_g?: number | null
+          extra_protein_g?: number | null
+          fat_g?: number | null
+          high_days?: number[] | null
+          high_days_from?: string
+          id?: string
+          label?: string | null
+          pattern?: string
+          protein_g?: number | null
+          starts_on?: string
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nutrition_temp_goals_base_fk"
+            columns: ["workspace_id", "client_id"]
+            isOneToOne: false
+            referencedRelation: "nutrition_targets"
+            referencedColumns: ["workspace_id", "client_id"]
+          },
+          {
+            foreignKeyName: "nutrition_temp_goals_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -7255,6 +7342,7 @@ export type Database = {
           sugar_100g: number
           sugar_g: number
           total_grams: number
+          unknown_nutrients: string[] | null
           yield_servings: number
         }
         Insert: {
@@ -7283,6 +7371,7 @@ export type Database = {
           sugar_100g: number
           sugar_g: number
           total_grams: number
+          unknown_nutrients?: string[] | null
           yield_servings: number
         }
         Update: {
@@ -7311,6 +7400,7 @@ export type Database = {
           sugar_100g?: number
           sugar_g?: number
           total_grams?: number
+          unknown_nutrients?: string[] | null
           yield_servings?: number
         }
         Relationships: [
@@ -8241,6 +8331,7 @@ export type Database = {
           scheduled_on: string | null
           source_hash: string | null
           source_workout_id: string | null
+          swapped_from_on: string | null
           taken_back_at: string | null
           updated_at: string
           workspace_id: string
@@ -8260,6 +8351,7 @@ export type Database = {
           scheduled_on?: string | null
           source_hash?: string | null
           source_workout_id?: string | null
+          swapped_from_on?: string | null
           taken_back_at?: string | null
           updated_at?: string
           workspace_id: string
@@ -8279,6 +8371,7 @@ export type Database = {
           scheduled_on?: string | null
           source_hash?: string | null
           source_workout_id?: string | null
+          swapped_from_on?: string | null
           taken_back_at?: string | null
           updated_at?: string
           workspace_id?: string
@@ -9284,6 +9377,10 @@ export type Database = {
         Args: { p_assignment_id: string; p_last_day: string }
         Returns: undefined
       }
+      end_nutrition_temp_goal: {
+        Args: { p_ends_on?: string; p_id: string }
+        Returns: undefined
+      }
       exercise_usable_in: { Args: { ex: string; ws: string }; Returns: boolean }
       finish_assessment: {
         Args: { p_assessment_id: string; p_overall: number; p_scores: Json }
@@ -9293,6 +9390,7 @@ export type Database = {
         Args: { p_dead_tokens: string[]; p_results: Json }
         Returns: undefined
       }
+      first_meal_amounts: { Args: { p_meal_ids: string[] }; Returns: Json }
       form_doc_ok: { Args: { p_doc: Json }; Returns: boolean }
       get_food_search_cache: {
         Args: { p_page: number; p_q: string }
@@ -9472,6 +9570,15 @@ export type Database = {
           p_slot?: string
         }
         Returns: string
+      }
+      log_set_on_other_exercise: {
+        Args: {
+          p_completed_at: string
+          p_exercise_id: string
+          p_set_id: string
+          p_swapped_from: Json
+        }
+        Returns: boolean
       }
       lookup_members_by_email: {
         Args: { emails: string[] }
@@ -9969,6 +10076,20 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: string
+      }
+      save_nutrition_temp_goal: {
+        Args: {
+          p_calories: number
+          p_client_id: string
+          p_ends_on: string
+          p_high_days_from?: string
+          p_id?: string
+          p_label?: string
+          p_plan?: Json
+          p_starts_on: string
+          p_workspace_id: string
+        }
+        Returns: Json
       }
       save_nutrition_week_plan: {
         Args: {

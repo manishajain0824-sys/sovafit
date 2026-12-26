@@ -3,6 +3,7 @@
 // (the coach sees the workspace's, a client sees the coach pantry and their own). Pure rules only: no I/O here.
 import type { FoodSource } from './food-nutrients';
 import { emptyCustomFoodForm, foodFromVersionRow, isValidBarcode, perValueText, type CustomFoodField, type CustomFoodForm, type FoodVersionRow, type LoggableFood, type PerUnit } from './food-client';
+import { pieceFromServing } from './piece-word';
 
 export { BARCODE_PATTERN, isValidBarcode } from './food-client';
 
@@ -68,6 +69,8 @@ export function customFoodFormFrom(food: LoggableFood): CustomFoodForm {
   const perUnit: PerUnit = made?.[2] === 'ml' ? 'ml' : 'g';
   // An older food's own name ("1 bar") is kept; the old plain "1 serving" and a made label are rebuilt on save.
   const kept = serving && !made && serving.label.trim().toLowerCase() !== '1 serving' ? serving.label.trim() : '';
+  // A named serving in g reopens as "1 piece", with its word and weight.
+  const piece = serving && kept && serving.grams >= 1 ? pieceFromServing(serving) : null;
   // The fewest decimals that save back to the same stored number (no 110 -> 110.01 drift from the server's rounding).
   const v = (n: number, key: CustomFoodField) => perValueText(n, per, key);
   const opt = (k: 'fiber' | 'sugar' | 'satFat' | 'sodium') => (unknown.has(k) ? '' : v(p[k], k));
@@ -88,6 +91,7 @@ export function customFoodFormFrom(food: LoggableFood): CustomFoodForm {
     perUnit,
     servingLabel: kept,
     servingFor: kept ? text(per) : '',
+    ...(piece ? { mode: 'piece' as const, ...piece, weight: text(per) } : {}),
   };
 }
 

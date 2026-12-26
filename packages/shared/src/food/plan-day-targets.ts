@@ -3,7 +3,7 @@
 // weekTargets, fitCheck); nothing is copied here. The words are the ones drawn in the picture. In words a user reads
 // the 1,200 kcal rule is the "minimum", never the "floor".
 
-import type { IsoDate } from '../dates/dates';
+import { addDays, type IsoDate } from '../dates/dates';
 import type { NutritionGoal } from '../nutrition/macro-calculator';
 import { group } from './food';
 import { fitCheck } from './meal-plan';
@@ -13,6 +13,7 @@ import {
   ZIGZAG_MAX_HIGH_DAYS,
   gramsKcal,
   normalizeHighDays,
+  resolveWeekPlan,
   validateWeekPlan,
   weekTargets,
   zigzagSplit,
@@ -63,7 +64,8 @@ export function planDayTargets(o: {
     fat: grams ? g.fat : null,
     higher,
   });
-  const plan = o.plan;
+  // Higher days that follow her scheduled workouts or hand picks become that week's real weekdays (no workout = Linear).
+  const plan = o.weekOf ? resolveWeekPlan(o.plan, o.weekOf, o.trainingDays ?? new Set()) : o.plan;
   // Frame 17b: a goal under the 1,200 minimum turns Zigzag off, so the week is Linear (the goal every day).
   if (plan.pattern === 'zigzag' && full.calories >= DAY_FLOOR_KCAL) {
     const high = normalizeHighDays(plan.highDays);
@@ -160,8 +162,9 @@ export function planIssueWords(base: PlanBase, plan: WeekPlan, o: { clientName?:
     }
     else if (e.code === 'bad_number') out.errors.push('0 to 300 g'); // anything but a whole number 0-300 in an extra field
   }
-  // Zigzag off (goal under the minimum) keeps Save on: the plan is saved as Linear.
-  out.blocksSave = v.errors.some((e) => e.code !== 'floor_week_total' && !(e.code === 'floor_day' && out.zigzagOff));
+  // Zigzag off (goal under the minimum) keeps Save on: the plan is saved as Linear. A template has no base grams, so the
+  // below 0 g check says nothing about it (skipped above) and must not block Save either.
+  out.blocksSave = v.errors.some((e) => e.code !== 'floor_week_total' && !(e.code === 'floor_day' && out.zigzagOff) && !(e.code === 'macro_below_zero' && !grams));
   for (const w of v.warnings) {
     if (w.code === 'higher_day_large') {
       out.warnings.push(`The higher day is ${group(w.kcal)} kcal, more than ${Math.round(HIGHER_DAY_WARN_SHARE * 100)}% above the goal. You can still save.`);
@@ -218,6 +221,40 @@ export function planFooterLine(o: { clients: readonly string[] }): string {
   return `Saving does not change any client${APOS}s goal.`;
 }
 
+/**
+ * Under the For field: who has another plan that assigning this one would end (Addendum 3, f1 to f3 and the "coming up" words).
+ * `startsOn` null = that plan is running now; a date = it has not started yet. null when nobody is affected.
+ */
+export function onOtherPlanLine(clients: readonly { firstName: string; planName: string; startsOn: IsoDate | null; both?: boolean }[]): string | null {
+  const [a, b] = clients;
+  if (!a) return null;
+  const allNow = clients.every((c) => c.startsOn === null && !c.both);
+  if (!b && a.both) return `${a.firstName} has other plans, now or coming up. Assigning replaces them.`;
+  if (!b) return a.startsOn === null ? `${a.firstName} is on ${a.planName} now. Assigning ends it.` : `${a.firstName} starts ${a.planName} on ${dayMonth(a.startsOn)}. Assigning replaces it.`;
+  if (clients.length === 2) return allNow ? `${a.firstName} and ${b.firstName} are on other plans now. Assigning ends them.` : `${a.firstName} and ${b.firstName} have other plans, now or coming up. Assigning replaces them.`;
+  return allNow ? `${clients.length} clients are on other plans now. Assigning ends them.` : `${clients.length} clients have other plans, now or coming up. Assigning replaces them.`;
+}
+
+/**
+ * The other plan assigning would end for one client, or null. Same rule as assign_meal_plan: a run of another plan is ended when
+ * it ends on or after Starts and starts on or before the new run's last day (Starts + weeks x 7 - 1). A plan that is running
+ * wins over one that has not started; `startsOn` is null for a running plan, its start date otherwise.
+ */
+export function otherPlanEntry(
+  runs: readonly { planId: string; name: string; startsOn: IsoDate; endsOn: IsoDate }[],
+  o: { thisPlanId: string | null; starts: IsoDate; weeks: number; today: IsoDate },
+): { planName: string; startsOn: IsoDate | null; both?: true } | null {
+  const last = addDays(o.starts, o.weeks * 7 - 1);
+  const hit = runs
+    .filter((r) => r.planId !== o.thisPlanId && r.endsOn >= o.starts && r.startsOn <= last)
+    .sort((x, y) => x.startsOn.localeCompare(y.startsOn));
+  const running = hit.find((r) => r.startsOn <= o.today);
+  const r = running ?? hit[0];
+  // A running plan AND one that has not started: both are replaced, so the line must say so (both: true).
+  const upcoming = hit.some((x) => x.startsOn > o.today);
+  return r ? { planName: r.name, startsOn: running ? null : r.startsOn, ...(running && upcoming ? { both: true as const } : {}) } : null;
+}
+
 const dayMonth = (d: IsoDate) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
 
 /** Fixed lines of the New meal plan, quoted from the picture. `today` is always today, never the Starts date. */
@@ -230,5 +267,11 @@ export const PLAN_DAY_WORDS = {
   infoPhone: 'Open a day and switch on Higher day.',
   drawerRecalc: (name: string) => `Changing the goal recalculates every day of ${name}${APOS}s week from the new goal. Her higher days stay.`,
   goalSaved: (kcal: number) => `Goal saved: ${group(kcal)} kcal. Every day was recalculated. Higher days stay.`,
+  /** The goal fell below what zigzag needs and her own weekly plan went back to Linear (item 12), confirmed by reading it again. */
+  goalSavedReset: (kcal: number, name: string) => `Goal saved: ${group(kcal)} kcal. Every day was recalculated. ${name}${APOS}s own weekly plan is back to Linear.`,
+  /** The saved goal's line when we could not check what happened to her weekly plan: it claims nothing about it. */
+  goalSavedPlain: (kcal: number) => `Goal saved: ${group(kcal)} kcal. Every day was recalculated.`,
+  followsSchedule: (name: string) => `Read only · ${name}${APOS}s higher days follow her scheduled workouts. Change it on the Nutrition tab`,
+  followsManual: (name: string) => `Read only · ${name}${APOS}s higher days are picked week by week. Change it on the Nutrition tab`,
   savingChangesHers: (name: string, today: IsoDate) => `Saving also changes ${name}${APOS}s weekly plan in her app from today (${dayMonth(today)}).`,
 } as const;

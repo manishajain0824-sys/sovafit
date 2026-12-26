@@ -25,6 +25,10 @@ export const FORM_TYPE_LABELS: Record<FormQuestionType, string> = {
 export const FORM_NAME_MAX = 80;
 export const FORM_SECTION_TITLE_MAX = 80;
 export const FORM_QUESTION_TITLE_MAX = 200;
+/** The optional grey help line under a question ("Tell us what's driving you to get support right now."). */
+export const FORM_QUESTION_HELP_MAX = 200;
+/** The optional help line under a section title ("Help us understand what you want to achieve and what drives you."). */
+export const FORM_SECTION_HELP_MAX = 200;
 export const FORM_OPTION_MAX = 60;
 export const FORM_MAX_SECTIONS = 12;
 export const FORM_MAX_QUESTIONS = 80;
@@ -35,6 +39,18 @@ export const FORM_TEXT_ANSWER_MAX = 500;
 
 const Id = z.string().regex(/^[a-z0-9_-]{1,40}$/i);
 const Label = (max: number) => z.string().trim().min(1).max(max);
+/**
+ * An optional help line: trimmed, empty means none. A bad one (too long, not text) is dropped instead of refusing the
+ * whole form, so one odd line never stops a client from opening it.
+ */
+const HelpLine = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((s) => (s === '' ? undefined : s))
+    .optional()
+    .catch(undefined);
 
 export const FormOptionSchema = z.object({ id: Id, label: Label(FORM_OPTION_MAX) });
 export type FormOption = z.infer<typeof FormOptionSchema>;
@@ -51,6 +67,8 @@ export const FormQuestionSchema = z.object({
   title: Label(FORM_QUESTION_TITLE_MAX),
   /** Shorter name on the coach's answers page ("Medication" for "Taking any medication?"). Cleared on rename. */
   short: z.string().trim().min(1).max(40).optional(),
+  /** A help line under the question on the client's screen. Trimmed; empty means none. */
+  help: HelpLine(FORM_QUESTION_HELP_MAX),
   type: z.enum(FORM_QUESTION_TYPES),
   required: z.boolean(),
   /** single / multi: the answer chips. */
@@ -76,6 +94,8 @@ export const FormSectionSchema = z.object({
   title: Label(FORM_SECTION_TITLE_MAX),
   /** Short chip name in the builder ("Goals"); falls back to the first word of the title. */
   short: z.string().trim().min(1).max(20).optional(),
+  /** A help line under the section title on the client's screen. Trimmed; empty means none. */
+  help: HelpLine(FORM_SECTION_HELP_MAX),
   questions: z.array(FormQuestionSchema).max(FORM_MAX_QUESTIONS),
 });
 export type FormSection = z.infer<typeof FormSectionSchema>;
@@ -103,6 +123,24 @@ export const FormDocSchema = z
     if (total > FORM_MAX_QUESTIONS) ctx.addIssue({ code: 'custom', message: 'too many questions' });
   });
 export type FormDoc = z.infer<typeof FormDocSchema>;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const helpLost = (o: unknown, max: number): boolean =>
+  isRecord(o) && 'help' in o && o.help !== undefined && (typeof o.help !== 'string' || o.help.trim().length > max);
+
+/**
+ * True when a document has a help line that parseFormDoc would drop (too long once trimmed, or not text). Reading stays
+ * lenient so one odd line never stops a client opening a form; a save checks this and refuses instead of quietly
+ * losing what the coach typed. Blank help is fine (it means none). Other shapes are left to the schema.
+ */
+export function helpLinesLost(value: unknown): boolean {
+  if (!isRecord(value) || !Array.isArray(value.sections)) return false;
+  return value.sections.some(
+    (s) =>
+      helpLost(s, FORM_SECTION_HELP_MAX) ||
+      (isRecord(s) && Array.isArray(s.questions) && s.questions.some((q) => helpLost(q, FORM_QUESTION_HELP_MAX))),
+  );
+}
 
 /** A stored form document, or null when it is not one (an older or damaged row: the screen says so, nothing crashes). */
 export function parseFormDoc(value: unknown): FormDoc | null {

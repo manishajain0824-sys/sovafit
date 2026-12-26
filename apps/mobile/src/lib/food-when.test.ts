@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoryMeal } from '@caltracker/shared';
 import type { FoodOp, MealRecord } from './food-queue';
-import { addStartWhen, copyItem, copyLabel, logAgainOp, logNowLabel, historyWithOps, mealsToCopy, msUntilMidnight, rolledToday, pickWhen, pickerDays, whenFor, whenFromParams, whenInstant, whenLabel, whenNow, whenParams, whenType, shownMealType } from './food-logic';
+import { addStartWhen, copyItem, copyLabel, logAgainOp, historyWithOps, mealsToCopy, msUntilMidnight, rolledToday, pickWhen, pickerDays, whenFor, whenFromParams, whenInstant, whenLabel, whenNow, whenParams, whenType, shownMealType } from './food-logic';
 
 const local = (y: number, mo: number, d: number, h: number, mi = 0) => new Date(y, mo - 1, d, h, mi);
 const TODAY = '2026-11-19';
@@ -154,14 +154,6 @@ describe('whenParams / whenFromParams', () => {
     expect(whenFromParams({ day: '2026-11-20', minutes: '30' }, TODAY)).toBeNull();
     expect(whenFromParams({ day: TODAY, minutes: '1440' }, TODAY)).toBeNull();
     expect(whenFromParams({ day: TODAY }, TODAY)).toBeNull();
-  });
-});
-
-describe('logNowLabel', () => {
-  it('says the meal type and the day', () => {
-    expect(logNowLabel('Tuna wrap', { day: TODAY, minutes: 795 }, TODAY)).toBe('Log Tuna wrap for lunch today');
-    expect(logNowLabel('Oats', { day: '2026-11-18', minutes: 480 }, TODAY)).toBe('Log Oats for breakfast yesterday');
-    expect(logNowLabel('Pasta', { day: '2026-11-16', minutes: 1140 }, TODAY)).toBe('Log Pasta for dinner on Mon 16 Nov');
   });
 });
 

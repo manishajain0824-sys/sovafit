@@ -156,7 +156,9 @@ export function CorrectiveLibrary({
     replaceParam('muscle', m ?? '', '');
   };
   const open = (item: LibraryItem) => {
-    if (wide) setSelected(item.key);
+    // Ask the screen, not `wide`: while the page is still loading that is false on every screen, so a fast first click
+    // opened the pop-up on a wide one.
+    if (window.matchMedia(WIDE_QUERY).matches) setSelected(item.key);
     else setDialog({ step: 'view', item });
   };
 

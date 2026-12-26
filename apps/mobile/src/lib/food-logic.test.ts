@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, dayStrip } from '@caltracker/shared';
-import { PILL_COUNT, oldestDay, pillDays, stepDay, MAX_WEEKS_BACK, historySince, historyWithOps, logAgainOp, mealDaysOf, msUntilMidnight, savedTime, FOOD_CACHE_DAYS, emptyFoodCache, parseFoodCache, withDay, withTargets, applyFoodOps, buildDeleteOp, buildSaveOp, clampDay, mealsOutsidePlan, defaultMinutes, mealInstant, minutesOf, stepMinutes, timeLabel } from './food-logic';
+import { addDays, dayStrip, mealSearchItems, nutrientsOf } from '@caltracker/shared';
+import { PILL_COUNT, oldestDay, pillDays, stepDay, MAX_WEEKS_BACK, historySince, historyWithOps, logAgainOp, mealDaysOf, msUntilMidnight, savedTime, FOOD_CACHE_DAYS, emptyFoodCache, parseFoodCache, withDay, withoutDeleted, withTargets, applyFoodOps, buildDeleteOp, buildSaveOp, clampDay, copyItem, mealsOutsidePlan, defaultMinutes, mealInstant, minutesOf, stepMinutes, timeLabel } from './food-logic';
 import { asStoredMealType, type FoodOp, type MealRecord } from './food-queue';
 import { mealFields } from './food-send';
 
@@ -25,6 +25,16 @@ const save = (m: MealRecord, opId: string, state: 'sending' | 'failed' = 'sendin
   meal: m,
   localPhoto: null,
   dropPaths: [],
+});
+
+describe('withoutDeleted', () => {
+  const del: FoodOp = { opId: 'o1', createdAt: '', state: 'sending', kind: 'delete', mealId: 'a', dropPaths: [] };
+  it('hides a meal while its delete waits and after it was sent, and shows it again when the delete is dropped', () => {
+    const rows = [{ id: 'a' }, { id: 'b' }];
+    expect(withoutDeleted(rows, [del], new Set())).toEqual([{ id: 'b' }]);
+    expect(withoutDeleted(rows, [], new Set(['a']))).toEqual([{ id: 'b' }]);
+    expect(withoutDeleted(rows, [save(meal('a'), 'o2')], new Set())).toEqual(rows);
+  });
 });
 
 describe('applyFoodOps', () => {
@@ -69,6 +79,30 @@ describe('buildSaveOp', () => {
     expect(op.meal).toMatchObject({ id: 'm1', workspaceId: 'ws', eatenOn: '2026-11-07', name: 'Lunch', note: 'tasty', photo: null });
     expect(minutesOf(op.meal.eatenAt)).toBe(8 * 60 + 15);
     expect(op.dropPaths).toEqual([]);
+  });
+  it('carries the typed label numbers into the saved meal, and none when there are none', () => {
+    const withLabel = buildSaveOp(null, { ...draft, label: { fiber: 4 } }, { kind: 'none' }, ids);
+    expect(withLabel.kind === 'save' && withLabel.meal.label).toEqual({ fiber: 4 });
+    const without = buildSaveOp(null, draft, { kind: 'none' }, ids);
+    expect(without.kind === 'save' && 'label' in without.meal).toBe(false);
+    const empty = buildSaveOp(null, { ...draft, label: {} }, { kind: 'none' }, ids);
+    expect(empty.kind === 'save' && 'label' in empty.meal).toBe(false);
+  });
+  it('an edit that does not touch the label keeps the numbers the meal has', () => {
+    const before = meal('a', { label: { sugar: 18 } });
+    expect(buildSaveOp(before, draft, { kind: 'keep' }, ids).meal.label).toEqual({ sugar: 18 });
+    expect(buildSaveOp(before, { ...draft, label: { sugar: 5 } }, { kind: 'keep' }, ids).meal.label).toEqual({ sugar: 5 });
+  });
+  it('an edit saved without a number takes it off the day\'s numbers too, and says so until it is sent', () => {
+    const before = meal('a', { label: { sugar: 18, fiber: 3 }, nutrients: nutrientsOf({ sugar: 18, fiber: 3 }) });
+    const first = buildSaveOp(before, { ...draft, label: { fiber: 3 } }, { kind: 'keep' }, ids).meal;
+    expect(first).toMatchObject({ label: { fiber: 3 }, labelOff: ['sugar'], nutrients: nutrientsOf({ fiber: 3 }) });
+    // No signal: a second edit before the first was sent still clears it.
+    expect(buildSaveOp(first, draft, { kind: 'keep' }, ids).meal).toMatchObject({ label: { fiber: 3 }, labelOff: ['sugar'] });
+    const last = buildSaveOp(meal('a', { label: { sugar: 18 } }), { ...draft, label: {} }, { kind: 'keep' }, ids).meal;
+    expect(last.labelOff).toEqual(['sugar']);
+    expect('label' in last).toBe(false);
+    expect('labelOff' in buildSaveOp(before, draft, { kind: 'keep' }, ids).meal).toBe(false);
   });
   it('treats a blank name as no name', () => {
     const op = buildSaveOp(null, { ...draft, name: '   ' }, { kind: 'none' }, ids);
@@ -205,6 +239,38 @@ describe('coach meal link', () => {
     expect(op.meal.eatenAt).toBe(now.toISOString());
     expect(op.localPhoto).toBeNull();
     expect(op.dropPaths).toEqual([]);
+  });
+});
+
+describe('logging a typed meal again keeps its label numbers', () => {
+  const ids = { opId: 'o', mealId: 'new', userId: 'u', workspaceId: 'ws', now: '2026-11-09T12:00:00.000Z' };
+  const label = { sugar: 18, addedSugar: 6, fiber: 4, satFat: 2, sodium: 480 };
+  const typed = { id: 'm', eatenOn: '2026-11-08', eatenAt: '2026-11-08T12:00:00.000Z', name: 'Bar', macros: { ...none, calories: 200 }, hasPhoto: false, coachMealId: null, label };
+  const again = (item: Parameters<typeof logAgainOp>[0]) => logAgainOp(item, ids, '2026-11-09', new Date(2026, 10, 9, 8, 30)).meal;
+  it('from the search list, and from Copy', () => {
+    const found = mealSearchItems([typed], [], '2026-11-09')[0];
+    expect(found && again(found).label).toEqual(label);
+    expect(again(copyItem(typed)).label).toEqual(label);
+  });
+  it('takes the latest meal of the kind, and none when that one had none', () => {
+    const later = { ...typed, id: 'n', eatenOn: '2026-11-09', eatenAt: '2026-11-09T07:00:00.000Z' };
+    const newest = mealSearchItems([typed, { ...later, label: { fiber: 1 } }], [], '2026-11-09')[0];
+    expect(newest?.label).toEqual({ fiber: 1 });
+    const bare = { ...typed, id: 'n', eatenOn: later.eatenOn, eatenAt: later.eatenAt, label: undefined };
+    const noneLeft = mealSearchItems([typed, bare], [], '2026-11-09')[0];
+    expect(noneLeft && 'label' in again(noneLeft)).toBe(false);
+  });
+  it('from a meal still waiting to be sent, and after an edit that did not read them', () => {
+    expect(historyWithOps([], [save(meal('q', { label }), 'o1')])[0]?.label).toEqual(label);
+    expect(historyWithOps([typed], [save(meal('m'), 'o2')])[0]?.label).toEqual(label);
+  });
+  it('never the numbers an edit was saved without', () => {
+    const one = historyWithOps([typed], [save(meal('m', { labelOff: ['sugar', 'addedSugar'] }), 'o3')])[0];
+    expect(one?.label).toEqual({ fiber: 4, satFat: 2, sodium: 480 });
+    const all = historyWithOps([{ ...typed, label: { sugar: 18 } }], [save(meal('m', { labelOff: ['sugar'] }), 'o4')]);
+    expect(all[0] && 'label' in all[0]).toBe(false);
+    const found = mealSearchItems(all, [], '2026-11-09')[0];
+    expect(found && 'label' in again(found)).toBe(false);
   });
 });
 

@@ -13,6 +13,7 @@ import {
   planDay,
   planDayTotals,
   plannedVsEaten,
+  stepAmount,
   sumMacros,
   swapCompareChip,
   type DayComparison,
@@ -399,7 +400,8 @@ export function filterBook(book: readonly BookRecipe[], filters: RecipeFilters):
   return filterRecipes(rows, filters).map((x) => x.r);
 }
 
-export const PICK_LIMITS = { min: 0.25, max: 20, step: 0.25, perMeal: 5 } as const;
+/** min is the smallest amount a pick may hold (a saved or typed 0.25 stays); the − and + buttons move by the shared half step. */
+export const PICK_LIMITS = { min: 0.25, max: 20, perMeal: 5 } as const;
 export type Pick = { recipeId: string; servings: number };
 /** The picks per pick item (plan item id). */
 export type PickState = Record<string, Pick[]>;
@@ -426,7 +428,8 @@ export function setServings(state: PickState, itemId: string, recipeId: string, 
   return { ...state, [itemId]: list.map((p) => (p.recipeId === recipeId ? { ...p, servings: clampServings(servings) } : p)) };
 }
 
-export const stepServings = (current: number, dir: 1 | -1): number => clampServings(current + dir * PICK_LIMITS.step);
+/** One tap of − or +: the shared half step (1.75 goes to 2 or 1.5; stops at a half; − never raises a smaller pick), up to 20. */
+export const stepServings = (current: number, dir: 1 | -1): number => clampServings(stepAmount(current, dir));
 
 export function scaled(r: PlanMacros, servings: number): PlanMacros {
   return sumMacros([{ kcal: r.kcal * servings, protein: r.protein * servings, carbs: r.carbs * servings, fat: r.fat * servings }]);

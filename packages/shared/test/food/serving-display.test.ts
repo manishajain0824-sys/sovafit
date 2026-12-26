@@ -13,6 +13,11 @@ describe('servingDisplay', () => {
     expect(servingDisplay('100 g')).toBe('100 g');
     expect(servingDisplay('oz')).toBe('oz');
   });
+  it('says a weight already in the label once', () => {
+    expect(servingDisplay('1 pouch (26g) (26 g)')).toBe('1 pouch (26g)');
+    expect(servingDisplay('1 can (330 ml) (330 MLT)')).toBe('1 can (330 ml)');
+    expect(servingDisplay('1 pouch (26g) (30 g)')).toBe('1 pouch (26g) (30 g)');
+  });
   it('does not collapse different amounts', () => {
     expect(servingDisplay('2 GRM (74 g)')).toBe('2 g (74 g)');
   });
