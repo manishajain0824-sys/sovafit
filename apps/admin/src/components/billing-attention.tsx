@@ -48,8 +48,8 @@ function Rows({ rows, onDone }: { rows: BillingListRow[]; onDone: () => void }) 
           key={rowKey(row)}
           row={row}
           onStart={() => report?.('')}
-          onDone={(message) => {
-            report?.(message);
+          onDone={(message, tick) => {
+            report?.(message, tick);
             onDone();
             router.refresh();
           }}

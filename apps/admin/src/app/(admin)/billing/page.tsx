@@ -53,7 +53,7 @@ export default async function BillingLogPage({ searchParams }: { searchParams: P
 
   return (
     <>
-      <PageHeader title="Billing log" subtitle="Payment events from Razorpay, newest first. Empty until payments go live.">
+      <PageHeader title="Billing log" subtitle="Plans, payments and what needs you.">
         <div className={styles.headerTools}>
           <TestToggle on={showTest} href={testToggleHref('/billing', sp, showTest)} />
         </div>

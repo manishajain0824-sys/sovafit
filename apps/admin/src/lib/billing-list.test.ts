@@ -1,5 +1,7 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkedMessage, deleteUntil, keepPlaces, noteProblem, rowKey, rowView, type BillingListKind, type BillingListRow, type Words } from './billing-list';
+import { checkedMessage, deleteUntil, FLAG_WORDS, keepPlaces, noteProblem, rowKey, rowView, type BillingListKind, type BillingListRow, type Words } from './billing-list';
 
 const AT = '2026-12-24T18:05:00Z';
 const make = (kind: BillingListKind, o: Partial<BillingListRow> = {}): BillingListRow => ({
@@ -46,13 +48,39 @@ describe('billing list words', () => {
     expect(facts({ ...r, reason: 'date_unverified' })).toContain('Subscription: sub_1');
   });
 
-  it('flagged events have their own sentence; a flag without drawn words gets the general one', () => {
+  it('flagged events have their own sentence; a reason we don’t know gets the technical words', () => {
     const say = (reason: string, event_type: string) => rowView(make('flagged', { reason, event_type }));
     expect(text(say('charge_after_cancel', 'subscription.charged').say)).toBe('Razorpay told us it charged this coach after the plan was cancelled.');
     expect(text(say('cancel_failed', 'refund.processed').say)).toContain('was refunded, but the cancel didn’t work');
-    expect(text(say('cancel_failed', 'payment.dispute.lost').say)).toBe('Razorpay told us something a person must look at.');
-    expect(say('second_subscription', 'subscription.charged')).toMatchObject({ todo: null, action: 'handle', note: '“Mark handled” doesn’t refund or cancel anything.' });
+    expect(text(say('cancel_failed', 'payment.dispute.lost').say)).toBe('The coach’s bank took a payment back.');
+    for (const reason of ['brand_new_reason', 'other', 'toString']) {
+      expect(text(say(reason, 'subscription.charged').say)).toBe('What Razorpay told us doesn’t fit what we saved.');
+      expect(say(reason, 'subscription.charged').todo).toBe('Ask a developer before you press Mark handled.');
+    }
+    expect(say('charge_after_cancel_check_date', 'subscription.cancelled').todo).toBe('Compare both dates in the Razorpay dashboard. If the payment came after the cancel date, refund it there.');
+    expect(say('second_subscription', 'subscription.charged')).toMatchObject({ todo: 'Look in the Razorpay dashboard and cancel the one that isn’t needed.', action: 'handle', note: '“Mark handled” doesn’t refund or cancel anything.' });
     expect(rowView(make('flagged', { reason: 'unknown_payment', workspace_name: null })).coach).toBe('Coach not known');
+  });
+
+  it('every reason the database and the server functions write has its own entry', () => {
+    const root = join(__dirname, '../../../..');
+    const read = (path: string) => readFileSync(join(root, path), 'utf8');
+    const migrations = join(root, 'supabase/migrations');
+    // The newest billing_apply is the one in force.
+    const apply = readdirSync(migrations).filter((f) => f.endsWith('.sql')).sort().map((f) => read(`supabase/migrations/${f}`))
+      .filter((sql) => /create or replace function private\.billing_apply\(/.test(sql)).at(-1)!;
+    const functions = read('supabase/functions/billing-webhook/index.ts') + read('supabase/functions/billing-retry/index.ts');
+    const found = new Set<string>();
+    for (const [, reason] of apply.matchAll(/v_(?:reason|flag) := (?:coalesce\(v_flag, )?'([a-z_]+)'/g)) found.add(reason!);
+    for (const line of functions.split('\n').filter((l) => /markIgnored\(|flagEvent\(|mismatch = /.test(l))) {
+      for (const [, reason] of line.matchAll(/'([a-z]+(?:_[a-z]+)+)'/g)) found.add(reason!);
+    }
+    for (const intent of ['refund_full', 'refund_partial', 'dispute_lost']) {
+      for (const verdict of ['', '_not_current_payment', '_unverified']) found.add(intent + verdict);
+    }
+    expect(Object.keys(FLAG_WORDS).filter((reason) => !found.has(reason))).toEqual([]);
+    expect([...found].filter((reason) => !Object.hasOwn(FLAG_WORDS, reason))).toEqual([]);
+    for (const { say, todo } of Object.values(FLAG_WORDS)) expect(say && todo).toBeTruthy();
   });
 
   it('a second subscription beside a running plan: never "no running plan here"', () => {

@@ -7,6 +7,7 @@ vi.mock('@/lib/admin', () => ({ requireAdmin: m.requireAdmin }));
 vi.mock('@/lib/admin-security/verify', () => ({ ensureFreshCode: m.fresh }));
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve({ rpc: m.rpc, functions: { invoke: m.invoke } }) }));
 
+import { revalidatePath } from 'next/cache';
 import { checkSubscription, markHandled } from './actions';
 
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -41,7 +42,7 @@ it('a check passes the answer on; no answer changes nothing', async () => {
   m.invoke.mockResolvedValueOnce({ data: { answer: 'there', status: 'active', saved: false, deleteAllowedUntil: null }, error: null });
   expect(await checkSubscription('sub_1')).toEqual({ ok: true, answer: 'there', status: 'active', saved: false });
   m.invoke.mockResolvedValueOnce({ data: { answer: 'unreadable', status: null, saved: false, deleteAllowedUntil: null }, error: null });
-  expect(await checkSubscription('sub_1')).toEqual({ ok: false, error: 'Couldn’t check: Razorpay didn’t answer. Nothing changed. Try again in a few minutes.' });
+  expect(await checkSubscription('sub_1')).toEqual({ ok: false, error: 'Couldn’t check: Razorpay didn’t answer. Nothing changed. Try again in a few minutes.', noAnswer: true });
 });
 
 it.each([[428, true], [403, undefined], [404, undefined], [500, undefined]])('a refused check (%i) is an error; only 428 asks for a code', async (status, needsCode) => {
@@ -66,4 +67,10 @@ it('a handled row saves the trimmed note; a note with contact details is refused
   expect(m.rpc).toHaveBeenCalledWith('admin_billing_mark_handled', { p_kind: 'receipt', p_id: ID, p_note: 'Refunded it.' });
   m.rpc.mockResolvedValueOnce({ error: { code: '22023', message: 'note_private' } });
   expect(await markHandled({ kind: 'receipt', id: ID, note: 'ann@x.y' })).toEqual({ ok: false, error: 'No card or contact details.' });
+});
+
+it('a row somebody else just handled says so, and the list is read again', async () => {
+  m.rpc.mockResolvedValueOnce({ error: { code: '55000', message: 'not_on_the_list' } });
+  expect(await markHandled({ kind: 'event', id: ID, note: 'Refunded it.' })).toEqual({ ok: false, error: 'Someone already handled this.', gone: true });
+  expect(revalidatePath).toHaveBeenCalledWith('/billing');
 });

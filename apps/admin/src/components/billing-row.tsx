@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { checkSubscription, markHandled } from '@/app/(admin)/billing/actions';
-import { checkedMessage, NOTE_MAX, noteProblem, rowView, type BillingListRow, type RowView, type Words } from '@/lib/billing-list';
+import { checkedMessage, NO_ANSWER_DELETE, NOTE_MAX, noteProblem, rowView, type BillingListRow, type RowView, type Words } from '@/lib/billing-list';
 import styles from './admin.module.css';
 import { FreshCodeField } from './fresh-code-field';
 import { LocalTime } from './local-time';
@@ -30,15 +30,43 @@ function Said({ words }: { words: Words }) {
   return <>{words.map((w, i) => <Fragment key={i}>{typeof w === 'string' ? w : <LocalTime iso={w.at} kind={w.kind} />}</Fragment>)}</>;
 }
 
+/** "Copied" shows for a moment, and is read aloud. */
+function Copy({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopied(true);
+    } catch {
+      setCopied(false); // the browser refused: never say it's copied
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className={styles.attCopy} aria-label={`Copy ${id}`} onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</button>
+      <span className="visually-hidden" aria-live="polite">{copied ? 'Copied' : ''}</span>
+    </>
+  );
+}
+
 /**
  * One row of "Needs attention": closed, what happened; opened, the ids, what to do and at most one button. `onDone` gets the
- * ✓ line, and shows the list as it is now. In the Delete coach window (`inDelete`) it starts opened.
+ * ✓ line, and shows the list as it is now. In the Delete coach window (`inDelete`) it starts opened, and `onNoAnswer` reads
+ * again what may be deleted.
  */
-export function BillingRow({ row, inDelete = false, onDone, onStart }: {
+export function BillingRow({ row, inDelete = false, onDone, onStart, onNoAnswer }: {
   row: BillingListRow;
   inDelete?: boolean;
-  onDone: (message: string) => void;
+  onDone: (message: string, tick?: boolean) => void;
   onStart?: () => void;
+  onNoAnswer?: () => void;
 }) {
   const view = rowView(row, inDelete);
   return (
@@ -65,7 +93,7 @@ export function BillingRow({ row, inDelete = false, onDone, onStart }: {
                 {'id' in f ? (
                   <>
                     <span className={styles.attId}>{f.id}</span>
-                    <button type="button" className={styles.attCopy} aria-label={`Copy ${f.id}`} onClick={() => void navigator.clipboard.writeText(f.id)}>Copy</button>
+                    <Copy id={f.id} />
                   </>
                 ) : f.label === 'Our error' ? <span className={styles.attId}><Said words={f.words} /></span> : <Said words={f.words} />}
               </dd>
@@ -74,7 +102,7 @@ export function BillingRow({ row, inDelete = false, onDone, onStart }: {
           {view.last ? <div><dt>Razorpay’s last answer</dt><dd><span><Said words={view.last} /></span></dd></div> : null}
         </dl>
         {view.action === 'check' && row.subscription_id ? (
-          <Check view={view} subscriptionId={row.subscription_id} onDone={onDone} onStart={onStart} />
+          <Check view={view} subscriptionId={row.subscription_id} inDelete={inDelete} onDone={onDone} onStart={onStart} onNoAnswer={onNoAnswer} />
         ) : view.action === 'handle' && row.handle_kind && row.handle_id ? (
           <Handle view={view} kind={row.handle_kind} id={row.handle_id} onDone={onDone} />
         ) : view.note ? (
@@ -85,7 +113,14 @@ export function BillingRow({ row, inDelete = false, onDone, onStart }: {
   );
 }
 
-function Check({ view, subscriptionId, onDone, onStart }: { view: RowView; subscriptionId: string; onDone: (message: string) => void; onStart?: (() => void) | undefined }) {
+function Check({ view, subscriptionId, inDelete, onDone, onStart, onNoAnswer }: {
+  view: RowView;
+  subscriptionId: string;
+  inDelete: boolean;
+  onDone: (message: string) => void;
+  onStart?: (() => void) | undefined;
+  onNoAnswer?: (() => void) | undefined;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsCode, setNeedsCode] = useState(false);
@@ -105,7 +140,10 @@ function Check({ view, subscriptionId, onDone, onStart }: { view: RowView; subsc
     setCode('');
     if (!result?.ok) {
       setNeedsCode(Boolean(result?.needsCode));
-      setError(result?.error ?? 'Something went wrong. Please try again.');
+      // No result: the connection broke, so we don't know how far the check got.
+      const noAnswer = !result || Boolean(result.noAnswer);
+      setError(noAnswer && inDelete ? NO_ANSWER_DELETE : result?.error ?? 'Something went wrong. Please try again.');
+      if (noAnswer) onNoAnswer?.();
       return;
     }
     setNeedsCode(false);
@@ -129,7 +167,7 @@ function Check({ view, subscriptionId, onDone, onStart }: { view: RowView; subsc
   );
 }
 
-function Handle({ view, kind, id, onDone }: { view: RowView; kind: 'event' | 'receipt'; id: string; onDone: (message: string) => void }) {
+function Handle({ view, kind, id, onDone }: { view: RowView; kind: 'event' | 'receipt'; id: string; onDone: (message: string, tick?: boolean) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [note, setNote] = useState('');
@@ -157,6 +195,11 @@ function Handle({ view, kind, id, onDone }: { view: RowView; kind: 'event' | 're
     const result = await markHandled({ kind, id, note, code: needsCode ? code : undefined }).catch(() => null);
     setBusy(false);
     setCode('');
+    if (result && 'gone' in result) {
+      dialog.current?.close();
+      onDone(result.error, false);
+      return;
+    }
     if (!result?.ok) {
       if (result?.needsCode) setNeedsCode(true);
       setError(result?.error ?? 'Something went wrong. Please try again.');

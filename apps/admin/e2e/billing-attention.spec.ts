@@ -37,7 +37,8 @@ test('support and readonly admins get neither the page nor the list', async ({ p
   await expect(page.getByRole('heading', { name: 'Needs attention' })).toHaveCount(0);
 });
 
-test('a row shows its ids only when opened; marking it handled needs a note and is in Activity', async ({ page }) => {
+test('a row shows its ids only when opened; marking it handled needs a note and is in Activity', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const coach = await seedCoach('Fay', 'Flag', `Flag Gym ${tag()}`);
   const event = seedFlag(coach, 'charge_after_cancel');
   const owner = await createUser({ role: 'owner', enrolled: true });
@@ -52,6 +53,11 @@ test('a row shows its ids only when opened; marking it handled needs a note and 
   await expect(item.getByText(`pay_${sub(coach)}`, { exact: true })).toBeVisible();
   await expect(item.getByText(sub(coach), { exact: true })).toBeVisible();
   await expect(item).toContainText('“Mark handled” doesn’t refund or cancel anything.');
+  const copy = item.getByRole('button', { name: `Copy pay_${sub(coach)}` });
+  await copy.click();
+  await expect(copy).toHaveText('Copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`pay_${sub(coach)}`);
+  await expect(copy).toHaveText('Copy');
 
   await item.getByRole('button', { name: 'Mark handled' }).click();
   const dialog = page.getByRole('dialog', { name: 'Mark as handled?' });
@@ -69,6 +75,24 @@ test('a row shows its ids only when opened; marking it handled needs a note and 
   await expect(row(page, coach.workspaceName)).toHaveCount(0);
   expect(sql(`select handled_note || '|' || (handled_by = ${lit(owner.id)})::text from public.billing_events where id = ${lit(event)}`)).toBe('Refunded it in the dashboard|true');
   expect(auditActions({ adminId: owner.id })).toEqual(['handle_billing_item']);
+});
+
+test('a row somebody else just handled says so and leaves the list', async ({ page }) => {
+  const coach = await seedCoach('Two', 'Admins', `Two Admins ${tag()}`);
+  const event = seedFlag(coach, 'refund_partial');
+  const owner = await createUser({ role: 'owner', enrolled: true });
+  await signInAdmin(page, owner);
+  await page.goto('/billing');
+  const item = row(page, coach.workspaceName);
+  await item.locator('summary').click();
+  await item.getByRole('button', { name: 'Mark handled' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Mark as handled?' });
+  await dialog.getByLabel('What did you do?').fill('Checked it');
+  sql(`update public.billing_events set handled_at = now(), handled_note = 'the other admin' where id = ${lit(event)}`);
+  await dialog.getByRole('button', { name: 'Mark handled' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Someone already handled this\.$/ })).toBeVisible();
+  await expect(row(page, coach.workspaceName)).toHaveCount(0);
+  expect(sql(`select handled_note from public.billing_events where id = ${lit(event)}`)).toBe('the other admin');
 });
 
 test('both buttons ask for a new 6-digit code when the last one is over 10 minutes old', async ({ page }) => {
@@ -169,6 +193,15 @@ test('Delete coach works for an hour after Razorpay, asked with the right key, d
   dialog = await open();
   await expect(dialog.getByRole('status')).toContainText(/You can delete this coach until \d\d:\d\d\./);
   await expect(dialog.getByRole('alert')).toHaveCount(0);
+
+  // A check without an answer ends that hour, and the window says so.
+  await dialog.getByRole('button', { name: 'Check with Razorpay' }).click();
+  await expect(dialog.getByText('Couldn’t check. Nothing changed at Razorpay. Check again before you delete this coach.')).toBeVisible();
+  await expect(dialog.getByText(/You can delete this coach until/)).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Delete coach' })).toBeDisabled();
+
+  answer(1);
+  dialog = await open();
   await dialog.getByLabel(`Type ${coach.workspaceName} to confirm`).fill(coach.workspaceName);
   await dialog.getByRole('button', { name: 'Delete coach' }).click();
   await expect(page.getByRole('status')).toContainText(`${coach.workspaceName} deleted`);

@@ -6,13 +6,13 @@ import { requireAdmin } from '@/lib/admin';
 import { adminErrorMessage, GENERIC_ERROR, UUID, type ActionResult } from '@/lib/actions-shared';
 import { ensureFreshCode } from '@/lib/admin-security/verify';
 import { MESSAGES } from '@/lib/admin-security/fresh';
-import { NO_ANSWER, NOTE_MAX, noteProblem, type CheckAnswer } from '@/lib/billing-list';
+import { ALREADY_HANDLED, NO_ANSWER, NOTE_MAX, noteProblem, type CheckAnswer } from '@/lib/billing-list';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 // The two buttons of the "Needs attention" list. Owner admins only, with a 6-digit code from the last 10 minutes like the
 // other owner changes; the database and billing-check ask for both again. Neither changes anything at Razorpay.
 
-export type CheckResult = ({ ok: true } & CheckAnswer) | { ok: false; error: string; needsCode?: true };
+export type CheckResult = ({ ok: true } & CheckAnswer) | { ok: false; error: string; needsCode?: true; noAnswer?: true };
 
 /** billing-check's answer, or null when it isn't one we know. */
 function readAnswer(data: unknown): CheckAnswer | 'unreadable' | null {
@@ -39,13 +39,13 @@ export async function checkSubscription(subscriptionId: string, code?: string): 
   }
   const answer = readAnswer(reply.data);
   if (!answer) return { ok: false, error: GENERIC_ERROR };
-  if (answer === 'unreadable') return { ok: false, error: NO_ANSWER };
+  if (answer === 'unreadable') return { ok: false, error: NO_ANSWER, noAnswer: true };
   revalidatePath('/billing');
   return { ok: true, ...answer };
 }
 
 /** Takes a held receipt or a flagged event off the list, with a note. Can't be undone. */
-export async function markHandled(input: { kind: string; id: string; note: string; code?: string | undefined }): Promise<ActionResult> {
+export async function markHandled(input: { kind: string; id: string; note: string; code?: string | undefined }): Promise<ActionResult | { ok: false; error: string; gone: true }> {
   const admin = await requireAdmin('owner');
   const { kind, id, note, code } = input;
   if ((kind !== 'event' && kind !== 'receipt') || typeof id !== 'string' || !UUID.test(id) || typeof note !== 'string' || note.trim().length > NOTE_MAX) {
@@ -60,6 +60,10 @@ export async function markHandled(input: { kind: string; id: string; note: strin
   if (error) {
     if (error.message === 'note_private') return { ok: false, error: 'No card or contact details.' };
     if (error.message === 'admin: fresh code needed') return { ok: false, error: MESSAGES.freshNeeded, needsCode: true };
+    if (error.message === 'not_on_the_list') {
+      revalidatePath('/billing');
+      return { ok: false, error: ALREADY_HANDLED, gone: true };
+    }
     return { ok: false, error: adminErrorMessage(error) };
   }
   revalidatePath('/billing');

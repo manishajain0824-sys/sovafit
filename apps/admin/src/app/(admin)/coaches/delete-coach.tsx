@@ -129,6 +129,7 @@ export function DeleteCoachButton({ workspaceId, workspaceName }: { workspaceId:
                       row={row}
                       inDelete
                       onStart={() => setChecked(null)}
+                      onNoAnswer={() => void load()}
                       onDone={(message) => {
                         setChecked(message);
                         void load();

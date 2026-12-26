@@ -60,6 +60,9 @@ export type RowView = {
 
 export const CHECK_NOTE = 'Only asks Razorpay. It doesn’t refund or cancel anything.';
 export const NO_ANSWER = 'Couldn’t check: Razorpay didn’t answer. Nothing changed. Try again in a few minutes.';
+/** In the Delete coach window: the check may have ended the hour in which this coach could be deleted. */
+export const NO_ANSWER_DELETE = 'Couldn’t check. Nothing changed at Razorpay. Check again before you delete this coach.';
+export const ALREADY_HANDLED = 'Someone already handled this.';
 const HANDLE_RECEIPT = '“Mark handled” doesn’t send the receipt.';
 const HANDLE_EVENT = '“Mark handled” doesn’t refund or cancel anything.';
 const GOES_AWAY = 'This row goes away when the payment is refunded.';
@@ -134,27 +137,81 @@ const RECEIPT: Record<string, { say: string; todo: string }> = {
   },
 };
 
-function flagWords(row: BillingListRow): { say: string; todo: string | null } {
-  if (row.reason === 'charge_after_cancel') {
-    return {
-      say: 'Razorpay told us it charged this coach after the plan was cancelled.',
-      todo: 'Look at this payment in the Razorpay dashboard and refund it there if it’s wrong.',
-    };
-  }
+type FlagWords = { say: string; todo: string };
+const TECHNICAL: FlagWords = { say: 'What Razorpay told us doesn’t fit what we saved.', todo: 'Ask a developer before you press Mark handled.' };
+const SECOND: FlagWords = { say: 'The coach bought a second plan.', todo: 'Look in the Razorpay dashboard and cancel the one that isn’t needed.' };
+const WRONG_PRICE: FlagWords = {
+  say: 'Razorpay charged something that isn’t one of our prices.',
+  todo: 'Compare the payment in the Razorpay dashboard, and refund it there if it’s wrong.',
+};
+const REFUNDED: FlagWords = { say: 'A payment was refunded in Razorpay.', todo: 'Check that the plan should go on. If not, cancel the subscription there.' };
+const TAKEN_BACK: FlagWords = { say: 'The coach’s bank took a payment back.', todo: 'Check in the Razorpay dashboard that the subscription is cancelled.' };
+const NOT_EXPECTED: FlagWords = { say: 'Razorpay charged a subscription we don’t expect.', todo: 'Look it up in the Razorpay dashboard and cancel it there if nobody needs it.' };
+const NEAR_CANCEL: FlagWords = {
+  say: 'Razorpay charged near the cancel date. We can’t tell if it was after it.',
+  todo: 'Compare both dates in the Razorpay dashboard. If the payment came after the cancel date, refund it there.',
+};
+
+/** Every reason billing_events.flag can hold (billing_apply, billing-webhook, billing-retry); a test compares it with them. */
+export const FLAG_WORDS: Readonly<Record<string, FlagWords>> = {
+  charge_after_cancel: {
+    say: 'Razorpay told us it charged this coach after the plan was cancelled.',
+    todo: 'Look at this payment in the Razorpay dashboard and refund it there if it’s wrong.',
+  },
+  charge_after_cancel_unverified: NEAR_CANCEL,
+  charge_after_cancel_check_date: NEAR_CANCEL,
+  unknown_payment: {
+    say: 'Razorpay told us about a payment we don’t know.',
+    todo: 'Look it up in the Razorpay dashboard. If you can’t tell whose it is, ask a developer before refunding.',
+  },
+  second_subscription: SECOND,
+  second_subscription_cancelled: SECOND,
+  second_subscription_cancel_failed: SECOND,
+  // Not stopped yet, and the payment has to go back as well.
+  second_subscription_cancel_failed_refund_due: { say: SECOND.say, todo: `${SECOND.todo} Refund this payment there.` },
+  second_subscription_refund_due: { say: 'The coach was charged for a second plan we then stopped.', todo: 'Refund this payment in the Razorpay dashboard.' },
+  amount_mismatch: WRONG_PRICE,
+  currency_mismatch: WRONG_PRICE,
+  unknown_plan: WRONG_PRICE,
+  refund_full: REFUNDED,
+  refund_full_not_current_payment: REFUNDED,
+  refund_full_unverified: REFUNDED,
+  refund_partial: REFUNDED,
+  refund_partial_not_current_payment: REFUNDED,
+  refund_partial_unverified: REFUNDED,
+  payment_refunded: REFUNDED,
+  dispute_lost: TAKEN_BACK,
+  dispute_lost_not_current_payment: TAKEN_BACK,
+  dispute_lost_unverified: TAKEN_BACK,
+  unknown_subscription: NOT_EXPECTED,
+  comped_with_subscription: NOT_EXPECTED,
+  // The plan ended after a refund or a lost dispute, and stopping the subscription failed: flagWords says which.
+  cancel_failed: TECHNICAL,
+  stale: TECHNICAL,
+  invalid: TECHNICAL,
+  payment_of_another_workspace: TECHNICAL,
+  refetch_disagrees: TECHNICAL,
+  payment_not_captured: TECHNICAL,
+  payment_not_of_subscription: TECHNICAL,
+  subscription_mismatch: TECHNICAL,
+  no_subscription_id: TECHNICAL,
+  no_payment_id: TECHNICAL,
+  dispute_not_lost: TECHNICAL,
+  reconcile_period_behind: TECHNICAL,
+  reconcile_cancel_unclear: TECHNICAL,
+};
+
+function flagWords(row: BillingListRow): FlagWords {
   if (row.reason === 'cancel_failed' && row.event_type?.startsWith('refund.')) {
     return {
       say: 'Razorpay told us a payment was refunded, but the cancel didn’t work.',
       todo: 'Cancel the subscription in the Razorpay dashboard. The refund went through.',
     };
   }
-  if (row.reason === 'unknown_payment') {
-    return {
-      say: 'Razorpay told us about a payment we don’t know.',
-      todo: 'Look it up in the Razorpay dashboard. If you can’t tell whose it is, ask a developer before refunding.',
-    };
-  }
-  // Every other flag: no words were drawn for it yet.
-  return { say: 'Razorpay told us something a person must look at.', todo: null };
+  if (row.reason === 'cancel_failed' && row.event_type?.startsWith('payment.dispute.')) return TAKEN_BACK;
+  // A reason that is newer than this list: never an empty line.
+  const reason = row.reason ?? '';
+  return (Object.hasOwn(FLAG_WORDS, reason) ? FLAG_WORDS[reason] : undefined) ?? TECHNICAL;
 }
 
 /** "refund.processed" → "Refund". */
