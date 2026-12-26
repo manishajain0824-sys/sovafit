@@ -27,6 +27,7 @@ import type { TargetsRead } from './kcal-card-wait';
 import { createFoodQueue, type FoodOp, type FoodQueue, type LocalMealPhoto, type MealRecord } from './food-queue';
 import { deletePhotoFiles, persistPhoto } from './outbox-files';
 import { sendAsOutbox } from './send-as';
+import { tidyNow } from './food-send';
 import { useSession } from './session';
 import { useCoachProfile } from './use-coach-profile';
 import { fetchFeedbackState, fetchTrainingWeek, fetchWeekPlans, readPlanCache, writePlanCache } from './week-plan-api';
@@ -381,11 +382,8 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       },
       async tidyMeal(mealId) {
         const op: FoodOp = { opId: randomUUID(), createdAt: new Date().toISOString(), state: 'sending', kind: 'tidy', mealId, dropPaths: [] };
-        try {
-          await sendFoodOp(op); // straight away, not behind a photo that is still uploading
-        } catch {
-          await boxRef.current?.enqueue(op);
-        }
+        // Straight away, with the queue's own rule: only while this queue's writer is the one signed in.
+        await tidyNow({ send: sendAsOutbox(me, sendFoodOp), enqueue: (o) => boxRef.current?.enqueue(o) }, op);
       },
       retry: (opId) => void boxRef.current?.retry(opId),
       discard: (opId) => void boxRef.current?.remove(opId),
