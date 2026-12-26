@@ -29,7 +29,7 @@ function phone(start: { user?: string | null; saved?: Record<string, CachedPlan>
     },
     save: (userId, plan) => {
       state.saved[userId] = { ...plan, savedAt: state.now };
-      return Promise.resolve();
+      return Promise.resolve(true);
     },
     now: () => state.now,
   };

@@ -25,8 +25,8 @@ export type WeekWarmDeps = {
   readSaved: () => Promise<CachedPlan | null>;
   /** The whole week from the server, every part of it: it throws when any part can't be read (never a partial week). */
   fetchWeek: (weekStart: IsoDate, today: IsoDate) => Promise<Omit<CachedPlan, 'savedAt'>>;
-  /** Saves under that person's own key. */
-  save: (userId: string, plan: Omit<CachedPlan, 'savedAt'>) => Promise<void>;
+  /** Saves under that person's own key. False: not written, that person is no longer signed in. Throws when the phone refuses the write. */
+  save: (userId: string, plan: Omit<CachedPlan, 'savedAt'>) => Promise<boolean>;
   now: () => number;
 };
 
@@ -35,7 +35,7 @@ export type WeekWarmResult = 'saved' | 'fresh' | 'busy' | 'waiting' | 'signed_ou
 /**
  * One warmer for the app: `warm(today)` never throws and never shows anything. It saves nothing when
  *  - the saved copy is fresh ('fresh': no server read at all),
- *  - any part of the week could not be read ('failed': a partial week never replaces a saved one),
+ *  - any part of the week could not be read, or the phone refused the write ('failed', then a 5 minute wait),
  *  - someone else (or nobody) is signed in by the time the answer is here ('user_changed'), or
  *  - the Workouts tab saved its own copy while this one was being read ('newer_saved').
  */
@@ -59,7 +59,7 @@ export function createWeekWarmer(deps: WeekWarmDeps): (today: IsoDate) => Promis
       const saved = await deps.readSaved();
       if (deps.userId() !== uid) return 'user_changed';
       if (saved && saved.weekStart === weekStart && typeof saved.savedAt === 'number' && saved.savedAt >= startedAt) return 'newer_saved';
-      await deps.save(uid, { ...plan, weekStart });
+      if (!(await deps.save(uid, { ...plan, weekStart }))) return 'user_changed';
       failedAt = null;
       return 'saved';
     } catch {

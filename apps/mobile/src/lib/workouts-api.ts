@@ -6,7 +6,7 @@ import { WORKOUT_TREE_SELECT, workoutRowToDoc } from '@caltracker/shared';
 import type { DistanceUnit, IsoDate, Units, WorkoutDoc, WorkoutTreeRow } from '@caltracker/shared';
 import { todayCacheKey } from './device-cache-keys';
 import type { AnyTimeEntry } from './any-time-logic';
-import { parseCachedPlan, type CachedPlan } from './plan-cache';
+import { parseCachedPlan, planToSave, type CachedPlan } from './plan-cache';
 import { isSignedInAs, requireMyId } from './me';
 import { isPostgrestShapeError } from './network-failure';
 import { supabase } from './supabase';
@@ -268,23 +268,32 @@ export type { CachedPlan } from './plan-cache';
 // Under the Today prefix, so Sign out forgets it (device-cache-keys).
 const planKey = (userId: string) => todayCacheKey('workoutsPlan', userId);
 
-/** Saves this week's plan, Coming up and the week's logs (see plan-cache.ts), with the time it was saved. */
-export async function cachePlan(plan: Omit<CachedPlan, 'savedAt'>): Promise<void> {
-  try {
-    await AsyncStorage.setItem(planKey(await myId()), JSON.stringify({ ...plan, savedAt: Date.now() }));
-  } catch {
-    // the copy on the phone is a convenience
-  }
+/**
+ * Saves a whole week (plan, Coming up, logs, extras, Any time: plan-cache.ts) under `userId`'s own key, with the time.
+ * False, and nothing written, once that person has signed out or someone else has signed in (Sign out forgot the copy;
+ * it must stay forgotten). A write the phone refuses throws, so week-warm.ts can wait before it tries again.
+ */
+export async function cachePlanFor(userId: string, plan: Omit<CachedPlan, 'savedAt'>): Promise<boolean> {
+  if (!isSignedInAs(userId)) return false;
+  await AsyncStorage.setItem(planKey(userId), JSON.stringify({ ...plan, savedAt: Date.now() }));
+  return true;
 }
 
 /**
- * The same save for a week read in the background for `userId` (week-warm.ts): under that person's own key, and not
- * at all once they have signed out or someone else has signed in (Sign out forgot the copy; it must stay forgotten).
+ * The Workouts tab's own save after a load that began while `userId` was signed in. `whole`: every part was read from
+ * the server just now. A week with a part filled in from the saved copy is kept without a time and never replaces a
+ * whole one (planToSave). Never throws: the copy on the phone is a convenience.
  */
-export async function cachePlanFor(userId: string, plan: Omit<CachedPlan, 'savedAt'>): Promise<void> {
-  if (!isSignedInAs(userId)) return;
+export async function saveLoadedPlan(userId: string, plan: Omit<CachedPlan, 'savedAt'>, whole: boolean): Promise<void> {
   try {
-    await AsyncStorage.setItem(planKey(userId), JSON.stringify({ ...plan, savedAt: Date.now() }));
+    if (whole) {
+      await cachePlanFor(userId, plan);
+      return;
+    }
+    if (!isSignedInAs(userId)) return;
+    const next = planToSave(plan, false, parseCachedPlan(await AsyncStorage.getItem(planKey(userId))), Date.now());
+    if (!next || !isSignedInAs(userId)) return;
+    await AsyncStorage.setItem(planKey(userId), JSON.stringify(next));
   } catch {
     // the copy on the phone is a convenience
   }

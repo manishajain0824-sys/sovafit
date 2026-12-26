@@ -128,3 +128,14 @@ export function logsOfWorkout(cached: CachedPlan | null, workoutId: string): Log
 export function anyTimeFor(fresh: AnyTimeData | null, cached: CachedPlan | null): AnyTimeData | null {
   return fresh ?? cached?.anyTime ?? null;
 }
+
+/**
+ * What the Workouts tab writes after its own load, or null to leave the saved copy alone. A whole week (every part
+ * read just now) gets the time. A week with a part that could not be read gets none, so Today's background read
+ * (week-warm.ts) still repairs it at the next load, and it never replaces a whole copy of the same week.
+ */
+export function planToSave(plan: Omit<CachedPlan, 'savedAt'>, whole: boolean, saved: CachedPlan | null, now: number): CachedPlan | null {
+  if (whole) return { ...plan, savedAt: now };
+  if (saved && saved.weekStart === plan.weekStart && typeof saved.savedAt === 'number') return null;
+  return { ...plan };
+}
