@@ -20,7 +20,7 @@ export function photoImageSource(signedUrl: string, storagePath: string | undefi
 
 type Storage = { getItem: (k: string) => Promise<string | null>; setItem: (k: string, v: string) => Promise<void> };
 
-export function createPhotoCacheOwner({ storage, clear }: { storage: Storage; clear: () => Promise<void> }) {
+export function createPhotoCacheOwner({ storage, clear }: { storage: Storage; clear: () => Promise<boolean> }) {
   let current: { userId: string; done: Promise<void> } | null = null;
   let chain: Promise<void> = Promise.resolve();
 
@@ -32,11 +32,13 @@ export function createPhotoCacheOwner({ storage, clear }: { storage: Storage; cl
       // unreadable: treat as someone else's
     }
     if (remembered === userId) return;
+    let cleared = false;
     try {
-      await clear();
+      cleared = await clear();
     } catch {
       // best effort; never blocks sign-in
     }
+    if (!cleared) return; // nothing remembered: the next launch (or next sign-in) clears again
     try {
       await storage.setItem(PHOTO_CACHE_USER_KEY, userId);
     } catch {

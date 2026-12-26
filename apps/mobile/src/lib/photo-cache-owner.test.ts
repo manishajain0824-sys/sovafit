@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PHOTO_CACHE_USER_KEY, createPhotoCacheOwner, photoImageSource } from './photo-cache-owner';
 
 const store = new Map<string, string>();
-const clear = vi.fn<() => Promise<void>>();
+const clear = vi.fn<() => Promise<boolean>>();
 const storage = {
   getItem: (k: string) => Promise.resolve(store.get(k) ?? null),
   setItem: (k: string, v: string) => {
@@ -15,7 +15,7 @@ const make = () => createPhotoCacheOwner({ storage, clear });
 beforeEach(() => {
   store.clear();
   clear.mockReset();
-  clear.mockResolvedValue(undefined);
+  clear.mockResolvedValue(true);
 });
 
 describe('photoImageSource', () => {
@@ -67,10 +67,10 @@ describe('createPhotoCacheOwner', () => {
   });
   it('waits for the clear before it resolves, so photos show only after it', async () => {
     let done = false;
-    clear.mockImplementation(() => new Promise((r) =>
+    clear.mockImplementation(() => new Promise<boolean>((r) =>
         setTimeout(() => {
           done = true;
-          r();
+          r(true);
         }, 10),));
     await make().settle('B');
     expect(done).toBe(true);
@@ -86,6 +86,30 @@ describe('createPhotoCacheOwner', () => {
     const b = o.settle('B');
     await Promise.all([a, b]);
     expect(store.get(PHOTO_CACHE_USER_KEY)).toBe('B');
+    expect(clear).toHaveBeenCalledTimes(2);
+  });
+  it('a failed clear is not remembered: the next launch clears again', async () => {
+    clear.mockResolvedValue(false);
+    await make().settle('A');
+    expect(store.has(PHOTO_CACHE_USER_KEY)).toBe(false);
+    clear.mockResolvedValue(true);
+    await make().settle('A'); // next launch: a new owner
+    expect(clear).toHaveBeenCalledTimes(2);
+    expect(store.get(PHOTO_CACHE_USER_KEY)).toBe('A');
+  });
+  it('a failed clear is tried once per run per user, not on every call', async () => {
+    clear.mockResolvedValue(false);
+    const o = make();
+    await o.settle('A');
+    await o.settle('A');
+    expect(clear).toHaveBeenCalledOnce();
+  });
+  it('a failed clear is tried again after sign-out', async () => {
+    clear.mockResolvedValue(false);
+    const o = make();
+    await o.settle('A');
+    o.signedOut();
+    await o.settle('A');
     expect(clear).toHaveBeenCalledTimes(2);
   });
   it('nobody signed in: nothing to do', async () => {
