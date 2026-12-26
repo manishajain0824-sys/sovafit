@@ -1,7 +1,7 @@
 begin;
 select plan(213);
 
--- Deleting your own group message (migration 20261224180000). The words, photos, reactions and unreported earlier words
+-- Deleting your own group message (migration 20261224193000). The words, photos, reactions and unreported earlier words
 -- go for everyone; members keep an empty "deleted" line; a coach's removal stays hidden from members; a report keeps
 -- its words, also the last ones, for the coach only, no longer for the reporter; earlier words nobody reported go after
 -- 30 days, reported ones 90 days after the last report was closed; the photo files go with the next hourly prune.
