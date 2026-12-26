@@ -106,11 +106,59 @@ it("at the plan's client limit the invite keeps its id: the window still takes t
   expect(seen.dirty).toBe(true);
 });
 
-it("the row's Resend says which invite it means, and shows why nothing was sent", async () => {
-  const text = 'This invite was changed or cancelled, so nothing was sent.';
-  sendInvites.mockResolvedValue({ ok: true, results: [{ email: 'ana@example.com', status: 'error', message: text }] });
-  const row = host.querySelector<HTMLElement>('[data-invite-id="inv-1"]')!;
-  await click(row.querySelector<HTMLElement>('[aria-label="Resend invite to ana@example.com"]')!);
+const CHANGED = 'This invite was changed or cancelled, so nothing was sent.';
+const other = (n: number): Invite => ({ ...invite, id: `inv-o${n}`, name: `Ana Other${n}`, email: `ana.o${n}@example.com` });
+const rows = () => [...host.querySelectorAll<HTMLElement>('[data-invite-id]')].map((r) => r.dataset.inviteId);
+const row = (id = 'inv-1') => host.querySelector<HTMLElement>(`[data-invite-id="${id}"]`)!;
+const resendRow = () => click(row().querySelector<HTMLElement>('[aria-label="Resend invite to ana@example.com"]')!);
+const nothingSent = () => sendInvites.mockResolvedValue({ ok: true, results: [{ email: 'ana@example.com', status: 'error', message: CHANGED }] });
+
+it("the row's Resend says which invite it means; when nothing was sent, its row stays with the reason after the list reloads", async () => {
+  await show([other(1), invite, other(2)]);
+  nothingSent();
+  await resendRow();
   expect(sendInvites).toHaveBeenCalledWith([{ email: 'ana@example.com', firstName: 'Ana', lastName: 'Torres', inviteId: 'inv-1' }]);
-  expect(row.textContent).toContain(text);
+  expect(row().textContent).toContain(CHANGED);
+
+  // The invite is gone from the reloaded list: its row keeps its place and the reason, with nothing left to press.
+  await show([other(1), other(2)]);
+  expect(rows()).toEqual(['inv-o1', 'inv-1', 'inv-o2']);
+  expect(row().textContent).toContain(CHANGED);
+  expect(row().querySelectorAll('button')).toHaveLength(0);
+  expect(host.textContent).toContain('Invited · 2');
+
+  // It goes once the coach looks at something else.
+  await click(button('Active', host));
+  expect(rows()).toEqual(['inv-o1', 'inv-o2']);
+});
+
+it('the reason also stays when it was the only invite', async () => {
+  nothingSent();
+  await resendRow();
+  await show([]);
+  expect(rows()).toEqual(['inv-1']);
+  expect(row().textContent).toContain(CHANGED);
+});
+
+it('an invite moved to a new email in place keeps its row, with the new email, the reason and Resend', async () => {
+  nothingSent();
+  await resendRow();
+  await show([{ ...invite, email: 'ana.new@example.com' }]);
+  expect(rows()).toEqual(['inv-1']);
+  expect(row().textContent).toContain(CHANGED);
+  expect(row().querySelector('[aria-label="Resend invite to ana.new@example.com"]')).not.toBeNull();
+});
+
+it('an invite that was sent and then cancelled leaves the list as before', async () => {
+  sendInvites.mockResolvedValue({ ok: true, results: [{ email: 'ana@example.com', status: 'resent' }] });
+  await resendRow();
+  await show([]);
+  expect(rows()).toEqual([]);
+});
+
+it('in the open window the reason stays after the list reloads without the invite', async () => {
+  nothingSent();
+  await click(button('Resend invite'));
+  await show([]);
+  expect(dialog().textContent).toContain(CHANGED);
 });

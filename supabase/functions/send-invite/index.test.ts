@@ -1014,3 +1014,56 @@ t('without an id (older tabs, the phone app) everything is as before: a cancelle
   assertEquals(sent.map((m) => m.to), ['plain@x.com']);
   assertEquals((await openInvites(wsA)).map((r) => r.email), ['plain@x.com']);
 });
+
+t('an expired invite with its id is still sent again, with a new link', async () => {
+  const { wsA, jwt } = await setup();
+  const { mailer, sent } = fakeMailer();
+  const id = await sentInvite(wsA, jwt, 'late@x.com');
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const { error } = await admin.from('client_invites').update({ sent_at: ago(20), expires_at: ago(6) }).eq('id', id);
+  if (error) throw error;
+  const res = await call(handlerWith(mailer), resendOf(wsA, id, 'late@x.com'), jwt);
+  assertEquals((await res.json()).results, [{ email: 'late@x.com', status: 'resent' }]);
+  assertEquals(sent.map((m) => m.to), ['late@x.com']);
+  const [row] = await openInvites(wsA);
+  assertEquals(row.id, id);
+  assert(new Date(row.expires_at).getTime() > Date.now());
+});
+
+t("the invite changes while a resend is under way and can't be read again: with an id the normal error, without one as before", async () => {
+  const { wsA, jwt } = await setup();
+  const { mailer, sent } = fakeMailer();
+  const answers: unknown[] = [];
+  for (const withId of [true, false]) {
+    const email = `unread-${withId}@x.com`;
+    const id = await sentInvite(wsA, jwt, email);
+    await backdateInvite(wsA, 3);
+    let lost = false;
+    const racing = new Proxy(admin, {
+      get(target, prop, receiver) {
+        if (prop === 'from' && lost) {
+          const down = { select: () => down, eq: () => down, maybeSingle: () => Promise.resolve({ data: null, error: { message: 'down' } }) };
+          return () => down;
+        }
+        if (prop !== 'rpc') return Reflect.get(target, prop, receiver);
+        // deno-lint-ignore no-explicit-any
+        return async (fn: string, args?: any) => {
+          if (fn === 'reserve_invite_seat') {
+            const { error } = await admin.from('client_invites').delete().eq('id', id);
+            if (error) throw error;
+            lost = true;
+          }
+          return target.rpc(fn, args);
+        };
+      },
+    }) as SupabaseClient;
+    const h = createHandler({ mailer, supabaseAdmin: racing, supabaseUrl: URL_, anonKey: ANON, publicSiteUrl: 'http://site.test' });
+    const invite = { email, firstName: 'Ana', ...(withId ? { inviteId: id } : {}) };
+    answers.push((await (await call(h, { workspaceId: wsA, invites: [invite] }, jwt)).json()).results[0]);
+  }
+  assertEquals(answers, [
+    { email: 'unread-true@x.com', status: 'error', message: 'Something went wrong. Please try again.' },
+    { email: 'unread-false@x.com', status: 'resent', message: 'Already sent a moment ago. The link in that email still works.' },
+  ]);
+  assertEquals(sent.length, 0);
+});
