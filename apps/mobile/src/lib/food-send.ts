@@ -4,9 +4,9 @@
 //   inserts the meal; a meal already there (23505: an earlier try, or an edit) is updated instead, and an update that
 //   changes nothing (the meal is gone, or no longer the client's to change) is a refusal, never a silent success;
 // - old photo files the meal no longer uses, and a deleted meal's files, are removed afterwards, best effort.
-import { CLIENT_PAUSED_MESSAGE } from '@caltracker/shared';
+import { CLIENT_PAUSED_MESSAGE, LABEL_KEYS, type LabelKey } from '@caltracker/shared';
 import { isPausedRefusal, reportPausedRefusal } from './access';
-import type { FoodOp } from './food-queue';
+import type { FoodOp, MealRecord } from './food-queue';
 import { isSignedOutAnswer, isNetworkFailure } from './network-failure';
 import { OutboxSendError } from './outbox';
 
@@ -26,18 +26,20 @@ export type MealFields = {
   photo_width: number | null;
   photo_height: number | null;
   coach_meal_id: string | null;
-  /** Label numbers: left out (not null) when not typed, so an update never clears a stored value. */
-  sugar_g?: number | undefined;
-  added_sugar_g?: number | undefined;
-  fiber_g?: number | undefined;
-  sat_fat_g?: number | undefined;
-  sodium_mg?: number | undefined;
+  /** Label numbers: left out (not null) when not typed, so an update never clears a stored value. Null only for one the client chose to save without. */
+  sugar_g?: number | null | undefined;
+  added_sugar_g?: number | null | undefined;
+  fiber_g?: number | null | undefined;
+  sat_fat_g?: number | null | undefined;
+  sodium_mg?: number | null | undefined;
   /** Left out (not null) when unknown, so an update never clears a stored value. */
   meal_type?: string | null | undefined;
 };
 
 export type FoodBackend = {
   deleteMeal(id: string): Promise<DbError | null>;
+  /** Deletes a meal with no foods, name, note, photo or numbers; a meal with any of them stays. */
+  deleteMealIfEmpty(id: string): Promise<DbError | null>;
   insertMeal(row: MealFields & { id: string; workspace_id: string }): Promise<DbError | null>;
   /** The number of rows the update changed (RLS hides rows the caller may not change). */
   updateMeal(id: string, fields: MealFields): Promise<{ error: DbError | null; rows: number }>;
@@ -63,6 +65,18 @@ const fail = (error: DbError, refusal: string): OutboxSendError => {
   return new OutboxSendError('refused', refusal);
 };
 
+const LABEL_COLUMNS = { sugar: 'sugar_g', addedSugar: 'added_sugar_g', fiber: 'fiber_g', satFat: 'sat_fat_g', sodium: 'sodium_mg' } as const satisfies Record<LabelKey, keyof MealFields>;
+
+function labelColumns(m: Pick<MealRecord, 'label' | 'labelOff'>): Partial<Record<(typeof LABEL_COLUMNS)[LabelKey], number | null>> {
+  const out: Partial<Record<(typeof LABEL_COLUMNS)[LabelKey], number | null>> = {};
+  for (const k of LABEL_KEYS) {
+    const v = m.label?.[k];
+    if (v !== undefined) out[LABEL_COLUMNS[k]] = v;
+    else if (m.labelOff?.includes(k)) out[LABEL_COLUMNS[k]] = null;
+  }
+  return out;
+}
+
 export function mealFields(op: FoodOp & { kind: 'save' }): MealFields {
   const m = op.meal;
   return {
@@ -79,11 +93,7 @@ export function mealFields(op: FoodOp & { kind: 'save' }): MealFields {
     photo_width: m.photo?.width ?? null,
     photo_height: m.photo?.height ?? null,
     coach_meal_id: m.coachMealId ?? null,
-    ...(m.label?.sugar !== undefined ? { sugar_g: m.label.sugar } : {}),
-    ...(m.label?.addedSugar !== undefined ? { added_sugar_g: m.label.addedSugar } : {}),
-    ...(m.label?.fiber !== undefined ? { fiber_g: m.label.fiber } : {}),
-    ...(m.label?.satFat !== undefined ? { sat_fat_g: m.label.satFat } : {}),
-    ...(m.label?.sodium !== undefined ? { sodium_mg: m.label.sodium } : {}),
+    ...labelColumns(m),
     ...(m.mealType !== undefined ? { meal_type: m.mealType } : {}),
   };
 }
@@ -94,6 +104,14 @@ export async function sendFoodOpWith(db: FoodBackend, op: FoodOp): Promise<void>
     const error = await db.deleteMeal(op.mealId);
     if (error) throw fail(error, "Couldn't delete this meal. Please try again.");
     await db.removeQuietly(op.dropPaths);
+    return;
+  }
+
+  if (op.kind === 'tidy') {
+    const error = await db.deleteMealIfEmpty(op.mealId);
+    const failure = error && fail(error, '');
+    // A refusal is let go: nobody asked for this delete, so there is nothing to retry or discard.
+    if (failure?.kind === 'network') throw failure;
     return;
   }
 
@@ -115,4 +133,16 @@ export async function sendFoodOpWith(db: FoodBackend, op: FoodOp): Promise<void>
     throw fail(inserted, SAVE_REFUSED);
   }
   await db.removeQuietly(op.dropPaths);
+}
+
+/**
+ * A tidy sent straight away, not behind a photo that is still uploading; kept for the queue when that try fails, for any
+ * reason. `send` is the queue's own guarded send (sendAsOutbox): never as someone else who signed in on this phone.
+ */
+export async function tidyNow(deps: { send: (op: FoodOp) => Promise<unknown>; enqueue: (op: FoodOp) => Promise<unknown> | undefined }, op: FoodOp): Promise<void> {
+  try {
+    await deps.send(op);
+  } catch {
+    await deps.enqueue(op);
+  }
 }

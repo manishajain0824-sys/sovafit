@@ -12,3 +12,4 @@ export { Divider } from './divider';
 export { AddPill, Chip, IconButton, IconTile, Pill, SectionLabel, Segment } from './kit-parts';
 export { MountainHeader } from './mountain-header';
 export { Skeleton, UpdatingChip } from './skeleton';
+export { ChatListShapes, ChatThreadShapes, CommunityFeedShapes } from './loading-shapes';

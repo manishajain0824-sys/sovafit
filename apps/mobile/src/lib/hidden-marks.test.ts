@@ -210,3 +210,24 @@ describe('a row whose meal still waits to be sent', () => {
     expect(a.keys()).toEqual([]);
   });
 });
+
+describe('waiting for another page first', () => {
+  afterEach(() => vi.useRealTimers());
+  it('the 4 seconds for the read start after that wait, so a removed row does not show early', async () => {
+    vi.useFakeTimers();
+    let state: HiddenMarksState = { items: [], ready: false };
+    const marks = createHiddenMarks({
+      before: () => new Promise((r) => setTimeout(r, 3000)),
+      read: () => new Promise((r) => setTimeout(() => r([mark('rice')]), 3500)),
+      hide: () => Promise.resolve(),
+      show: () => Promise.resolve(),
+      onChange: (s) => (state = s),
+    });
+    void marks.load();
+    await vi.advanceTimersByTimeAsync(6400);
+    expect(state.ready).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(state.ready).toBe(true);
+    expect(state.items.map((i) => i.key)).toEqual(['rice']);
+  });
+});

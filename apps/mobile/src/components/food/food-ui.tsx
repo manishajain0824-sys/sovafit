@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
-import { Children, Fragment } from 'react';
+import { Children, Fragment, isValidElement } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { foodChipStyle, foodHeroStyle, groupListStyle } from '@/components/ui/painter-food';
-import { addPillStyle, pillStyle, sectionRuleStyle, skeletonStyle } from '@/components/ui/painter-style';
+import { addPillStyle, pillStyle, sectionRuleStyle } from '@/components/ui/painter-style';
+import { Skeleton } from '@/components/ui/skeleton';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
@@ -53,12 +54,13 @@ export function FoodSectionLabel({ children, style }: { children: ReactNode; sty
 
 /** A grouped list: one card, the rows inside it separated by hairlines (rules 14, 26). */
 /** `insetRight` stops the row dividers short of the card's right edge too (the add sheet, board 3). */
+/** A child with `noLineAbove` (the search steps) gets no separator above it. */
 export function FoodGroup({ children, style, testID, insetRight = false, clip = false }: { children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string; insetRight?: boolean; clip?: boolean }) {
   const { scheme } = useTheme();
   const g = groupListStyle(scheme);
   const rows = Children.toArray(children).map((r, i) => (
     <Fragment key={i}>
-      {i > 0 ? <View style={[g.separator, insetRight && { marginRight: g.separator.marginLeft }]} /> : null}
+      {i > 0 && !(isValidElement<{ noLineAbove?: boolean }>(r) && r.props.noLineAbove) ? <View style={[g.separator, insetRight && { marginRight: g.separator.marginLeft }]} /> : null}
       {r}
     </Fragment>
   ));
@@ -82,11 +84,10 @@ export function FoodHero({ children, style, testID }: { children: ReactNode; sty
 
 /** Loading skeleton (plan section 6): `rows` grey bars instead of a spinner. */
 export function FoodSkeleton({ rows = 3, testID }: { rows?: number; testID?: string }) {
-  const { scheme } = useTheme();
   return (
     <View style={styles.skeleton} accessible accessibilityLabel="Loading" testID={testID}>
       {Array.from({ length: rows }, (_, i) => (
-        <View key={i} style={skeletonStyle(scheme, i === rows - 1 ? '60%' : '100%', 16)} />
+        <Skeleton key={i} width={i === rows - 1 ? '60%' : '100%'} height={16} />
       ))}
     </View>
   );

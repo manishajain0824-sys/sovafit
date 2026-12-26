@@ -429,8 +429,9 @@ export function ClientDirectory({
   const inviteCount = inviteLimit.key === listKey ? inviteLimit.count : INVITE_PAGE;
 
   // The pending invite open in its window (by id). After its email changes it has a new id; until the list has
-  // reloaded with it, the window keeps showing the invite as it last was.
-  const [opened, setOpened] = useState<DirectoryInvite | null>(null);
+  // reloaded with it, the window keeps showing the invite as it last was. At the plan's client limit it keeps its id, so
+  // `movedFrom` is the list's row from before the move: it still has the old email and is passed over until it's replaced.
+  const [opened, setOpened] = useState<(DirectoryInvite & { movedFrom?: DirectoryInvite | undefined }) | null>(null);
   // A refresh or shared link with ?sheet=invite-<id> opens that invite's window again (UI rules §8.3).
   useSheetOnLoad((id) => {
     const found = id.startsWith('invite-') ? invites.find((i) => `invite-${i.id}` === id) : undefined;
@@ -438,7 +439,8 @@ export function ClientDirectory({
     setOpened(found);
     return true;
   });
-  const openInvite = opened ? (invites.find((i) => i.id === opened.id) ?? opened) : null;
+  const listed = opened ? invites.find((i) => i.id === opened.id) : undefined;
+  const openInvite = listed && listed !== opened?.movedFrom ? listed : opened;
   // "Cancel invite…" from the window: asked once the window has closed (one pop-up at a time).
   // Each ask is its own request (n), so asking again about the same invite after Cancel opens the question again.
   const [cancelling, setCancelling] = useState<{ invite: DirectoryInvite; n: number } | null>(null);
@@ -548,7 +550,7 @@ export function ClientDirectory({
           invite={openInvite}
           today={today}
           planOptions={planOptions}
-          onMoved={(id, email) => setOpened({ ...openInvite, id, email, sentAt: new Date().toISOString(), expired: false })}
+          onMoved={(id, email) => setOpened({ ...openInvite, id, email, sentAt: new Date().toISOString(), expired: false, movedFrom: listed })}
           onCancelInvite={() => setCancelling((c) => ({ invite: openInvite, n: (c?.n ?? 0) + 1 }))}
           onClose={() => setOpened(null)}
         />

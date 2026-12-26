@@ -29,7 +29,7 @@ export function RecipesLink() {
           Recipes
         </Text>
         <Text style={[font(700, 13), { color: colors.text2 }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-          {fresh > 0 ? newSharesLine(fresh) : 'From your coach, yours and your favourites'}
+          {fresh > 0 ? newSharesLine(fresh) : 'From your coach, yours and your favorites'}
         </Text>
       </View>
       <ChevronIcon color={colors.text} />

@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { heroMoreLinks, MEAL_PLAN_TEXT, mealFactsLine, slotGroupHead, type FitChip as FitChipData } from '@caltracker/shared';
@@ -267,6 +267,7 @@ export function PlanHero({
   onUndo,
   onElse,
   onViewRecipe,
+  onMenuOpen,
 }: {
   slot: SlotView;
   media: Record<string, RecipeMedia> | undefined;
@@ -281,9 +282,16 @@ export function PlanHero({
   onUndo: () => void;
   onElse: () => void;
   onViewRecipe: (recipeId: string) => void;
+  /** Told when the "more" menu opens and closes: Food does not change its day under it. Keep it stable. */
+  onMenuOpen?: (open: boolean) => void;
 }) {
   const { lift } = useTheme();
   const [moreOpen, setMoreOpen] = useState(false);
+  useEffect(() => {
+    if (!moreOpen) return;
+    onMenuOpen?.(true);
+    return () => onMenuOpen?.(false);
+  }, [moreOpen, onMenuOpen]);
   const item = slot.shown[0];
   if (!item) return null;
   const key = slot.slot.toLowerCase();

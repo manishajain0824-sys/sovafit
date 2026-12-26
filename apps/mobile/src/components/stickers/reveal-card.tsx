@@ -10,6 +10,7 @@ import { revealStage } from '@/components/ui/painter-logger';
 import { pressedOpacity, space as SPACE, stickerTheme } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { RevealStage, useRevealMotion } from './reveal-stage';
+import { SaveImageLabel } from './save-image-button';
 import { OffScreen, ShareCard } from './share-card';
 import { STICKER_CARD_ART, STICKER_CARD_WIDTH, StickerCard } from './sticker-card';
 
@@ -127,7 +128,7 @@ export function RevealCard({
                 { borderRadius: radius.pill, minHeight: buttonMinHeight[device], opacity: pressed || saving ? pressedOpacity : 1 },
               ]}
             >
-              <Text style={[text('button'), stage.words]}>Save image</Text>
+              <SaveImageLabel saving={saving} style={[text('button'), stage.words]} color={stage.words.color} testID="reveal-save-image" />
             </Pressable>
             {onShare ? (
               <Pressable

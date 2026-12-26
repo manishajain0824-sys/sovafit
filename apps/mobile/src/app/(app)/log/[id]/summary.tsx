@@ -12,6 +12,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Platform, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import { borderWidth, groupSpace } from '@caltracker/design-tokens';
+import { SaveImageButton } from '@/components/stickers/save-image-button';
 import { OffScreen, ShareCard } from '@/components/stickers/share-card';
 import { FitStickerCard } from '@/components/stickers/sticker-card';
 import { useStickerSet2 } from '@/lib/use-new-stickers';
@@ -27,6 +28,7 @@ import { makeLeaveAfterPress } from '@/lib/leave-after-press';
 import { useHub } from '@/lib/use-progress-data';
 import { coachFirstName } from '@/lib/workouts-plan';
 import { fontFamilyFor } from '@/theme/fonts';
+import { SummaryLoading } from '@/components/log/summary-loading';
 import { CompareCard, ExerciseList, StatsStrip, SummaryHeader, SummaryHeroCard } from '@/components/log/summary-cards';
 import { fetchWorkoutDetail } from '@/lib/workouts-api';
 import { IconButton, SectionLabel } from '@/components/ui/kit-parts';
@@ -86,7 +88,7 @@ export default function SummaryScreen() {
   const [attempt, setAttempt] = useState(0);
   const [reopening, setReopening] = useState(false);
   const card = useRef<HostInstance>(null);
-  const { save: saveImage, toast: saveToast, clearToast } = useSaveCard(card);
+  const { saving, save: saveImage, toast: saveToast, clearToast } = useSaveCard(card);
   const hasLocal = local !== null;
   const coach = useCoachLogging(id, false);
   const coachFirst = coachFirstName(useCoachProfile()?.name);
@@ -224,7 +226,13 @@ export default function SummaryScreen() {
   if (units === null || (log === null && remote.kind === 'loading')) {
     return (
       <Screen maxWidth={maxWidth}>
-        <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" />
+        <SummaryLoading
+          back={
+            <IconButton testID="summary-back" accessibilityLabel="Back" onPress={done}>
+              <ChevronIcon direction="left" size={20} color={palette.ink} />
+            </IconButton>
+          }
+        />
       </Screen>
     );
   }
@@ -337,7 +345,7 @@ export default function SummaryScreen() {
           <View testID="summary-sticker" style={{ gap: groupSpace.betweenCards }}>
             <SectionLabel>Stickers</SectionLabel>
             <FitStickerCard data={hero.card} labelPrefix={hero.heading} testID="summary-card" />
-            <Button variant="secondary" title="Save image" testID="summary-save-image" onPress={() => void saveImage()} />
+            <SaveImageButton testID="summary-save-image" saving={saving} onSave={() => void saveImage()} />
             <OffScreen>
               <ShareCard ref={card} data={hero.card} />
             </OffScreen>

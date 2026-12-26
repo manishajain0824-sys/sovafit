@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CLIENT_PAUSED_MESSAGE } from '@caltracker/shared';
 import { onPausedRefusal } from './access';
 import type { FoodOp } from './food-queue';
+import { applyFoodOps, applySentOp } from './food-logic';
 import { GONE, SAVE_REFUSED, mealFields, sendFoodOpWith, type FoodBackend } from './food-send';
 import { parseFoodQueue } from './food-queue';
 import { OutboxSendError } from './outbox';
@@ -32,6 +33,7 @@ function fakeDb(over: Partial<FoodBackend> = {}) {
   const calls: string[] = [];
   const db: FoodBackend = {
     deleteMeal: (id) => (calls.push(`delete ${id}`), Promise.resolve(null)),
+    deleteMealIfEmpty: (id) => (calls.push(`tidy ${id}`), Promise.resolve(null)),
     insertMeal: (row) => (calls.push(`insert ${row.id} ${row.photo_path}`), Promise.resolve(null)),
     updateMeal: (id) => (calls.push(`update ${id}`), Promise.resolve({ error: null, rows: 1 })),
     upload: (path) => (calls.push(`upload ${path}`), Promise.resolve()),
@@ -104,6 +106,34 @@ describe('sendFoodOpWith', () => {
   });
 });
 
+describe('tidy: the meal an Undo may have emptied', () => {
+  const tidy: FoodOp = { opId: 't', createdAt: '', state: 'sending', kind: 'tidy', mealId: 'm', dropPaths: [] };
+  it('only ever asks for the delete that keeps a meal with anything in it', async () => {
+    const { db, calls } = fakeDb();
+    await sendFoodOpWith(db, tidy);
+    expect(calls).toEqual(['tidy m']);
+  });
+  it('waits for signal, and for a paused account', async () => {
+    const offline = fakeDb({ deleteMealIfEmpty: () => Promise.resolve({ code: '', message: 'TypeError: Network request failed' }) });
+    await expect(sendFoodOpWith(offline.db, tidy)).rejects.toMatchObject({ kind: 'network' });
+    const paused = fakeDb({ deleteMealIfEmpty: () => Promise.resolve({ code: 'PT429', message: 'client_paused', hint: 'client_paused' }) });
+    await expect(sendFoodOpWith(paused.db, tidy)).rejects.toMatchObject({ kind: 'network' });
+  });
+  it('a refusal is let go: the person did not ask for a delete, so there is nothing to retry or discard', async () => {
+    const { db } = fakeDb({ deleteMealIfEmpty: () => Promise.resolve({ code: '42501', message: 'no' }) });
+    await expect(sendFoodOpWith(db, tidy)).resolves.toBeUndefined();
+  });
+  it('survives a restart of the app', () => {
+    expect(parseFoodQueue(JSON.stringify([tidy]))).toEqual([tidy]);
+  });
+  it('changes nothing on screen by itself: the day is read again', () => {
+    const meal = (save() as FoodOp & { kind: 'save' }).meal;
+    expect(applyFoodOps([meal], [tidy]).map((m) => m.id)).toEqual(['m']);
+    const days = { '2026-11-07': { meals: [meal], status: 'ready' as const } };
+    expect(applySentOp(days, tidy)).toEqual(days);
+  });
+});
+
 describe('mealFields', () => {
   it('sends the label numbers that were typed, under their columns, and nothing for the rest', () => {
     const op = save() as FoodOp & { kind: 'save' };
@@ -115,6 +145,12 @@ describe('mealFields', () => {
   it('sends no label columns for a meal without a label, so an update never clears stored ones', () => {
     const f = mealFields(save() as FoodOp & { kind: 'save' });
     expect(Object.keys(f).filter((k) => /sugar|fiber|sat_fat|sodium/.test(k))).toEqual([]);
+  });
+  it('clears a stored number only when the client saved the meal without it', () => {
+    const op = save() as FoodOp & { kind: 'save' };
+    const f = mealFields({ ...op, meal: { ...op.meal, label: { fiber: 3 }, labelOff: ['sugar'] } });
+    expect(f).toMatchObject({ fiber_g: 3, sugar_g: null });
+    expect('sodium_mg' in f).toBe(false);
   });
   it('sends the coach link', () => {
     const op = save() as FoodOp & { kind: 'save' };

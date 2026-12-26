@@ -132,3 +132,14 @@ describe('ServingSheet: a meal', () => {
     expect(by(els, 'serving-sheet-error')!.props.children).toBe('Not added.');
   });
 });
+
+describe('a meal last logged at 2 servings', () => {
+  it('opens at 2, with the kcal and foods of that log', () => {
+    const { on, els } = open({ kind: 'meal', box: { ...wholeBox, servings: 2 } });
+    expect(words(els)).toContain('411 kcal');
+    expect(words(els)).toContain('for 2 servings · Adding to Breakfast · Today');
+    expect(by(els, 'servings-2')!.props.selected).toBe(true);
+    by(els, 'serving-sheet-add')!.props.onPress!();
+    expect(on.onAddMeal.mock.calls[0]?.[0].foods.map((f) => f.quantity)).toEqual([200, 200]);
+  });
+});
