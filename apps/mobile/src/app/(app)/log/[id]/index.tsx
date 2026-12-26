@@ -274,6 +274,7 @@ function MissingLog({ id, back, local, hadCopyHere }: { id: string | undefined; 
       takeOver,
       finishedBy: (e) => (e instanceof NothingToResume ? e.finishedId : null),
       failed: () => setLookup({ kind: 'failed' }),
+      notOpened: () => setLookup({ kind: 'held' }),
     });
   }, [step, id, back, router, takeOver]);
 
@@ -326,10 +327,8 @@ export default function LogScreen() {
   // whether its own Finish or Discard is leaving right now (they navigate themselves): missing-log.ts.
   const hadCopy = useRef(false);
   if (local) hadCopy.current = true;
-  const leaving = useRef(false);
-  const setLeaving = useCallback((on: boolean) => {
-    leaving.current = on;
-  }, []);
+  // State, not a ref: a Finish that fails after the workout went away has to redraw to look it up.
+  const [leaving, setLeaving] = useState(false);
   const view = source === 'local' || source === 'server' ? 'watch' : source;
   // Watching when the coach finishes: straight to the sticker reveal, then the summary ("Logged by Luca").
   const watched = useRef(false);
@@ -359,7 +358,7 @@ export default function LogScreen() {
   // is leaving shows what it always did for that moment (its handler navigates).
   const open = log && log.status === 'in_progress' ? log : null;
   if (!open) {
-    if (shouldLookUpMissingLog({ leavingHere: leaving.current })) {
+    if (shouldLookUpMissingLog({ leavingHere: leaving })) {
       return <MissingLog id={id} back={back} local={local} hadCopyHere={hadCopy.current} />;
     }
     return (

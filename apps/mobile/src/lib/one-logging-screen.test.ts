@@ -136,7 +136,10 @@ describe('the screens are wired to it', () => {
     expect(logger).toContain('missingLogStep(');
     expect(logger).toContain('actOnMissingLog(');
     // Only the screen's own Finish or Discard keeps it from looking (not "it had the workout open").
-    expect(logger).toContain('shouldLookUpMissingLog({ leavingHere: leaving.current })');
+    // `leaving` is state, not a ref: a Finish that fails after the workout went away redraws and looks it up.
+    expect(logger).toContain('shouldLookUpMissingLog({ leavingHere: leaving })');
+    expect(logger).toContain('const [leaving, setLeaving] = useState(false);');
+    expect(logger).toContain("notOpened: () => setLookup({ kind: 'held' })");
     expect(logger.match(/setLeaving\(true\)/g)?.length).toBe(2);
     // The server is asked with a time limit, and another workout's screen is reached with dismissTo.
     expect(logger).toMatch(/within\(\s*fetchLog\(id\)/);

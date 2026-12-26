@@ -103,9 +103,9 @@ describe('the dead end is gone: a logging screen left open while its workout end
 });
 
 describe('carrying a step out', () => {
-  /** A fake screen: counts each navigation. `calls` = [back, toSummary, toLogger, failed]. */
+  /** A fake screen: counts each navigation. `calls` = [back, toSummary, toLogger, failed]; `count.notOpened` apart. */
   const nav = (over: Partial<Pick<MissingLogNav, 'takeOver' | 'finishedBy'>> = {}) => {
-    const count = { back: 0, toSummary: 0, failed: 0, takeOver: 0 };
+    const count = { back: 0, toSummary: 0, failed: 0, takeOver: 0, notOpened: 0 };
     const loggers: string[] = [];
     const run: MissingLogNav = {
       back: () => void count.back++,
@@ -117,6 +117,7 @@ describe('carrying a step out', () => {
       },
       finishedBy: over.finishedBy ?? (() => null),
       failed: () => void count.failed++,
+      notOpened: () => void count.notOpened++,
     };
     return { run, count, loggers };
   };
@@ -151,6 +152,21 @@ describe('carrying a step out', () => {
     await settle();
     expect(n.count.takeOver).toBe(1);
     expect(calls(n)).toEqual([0, 0, 0, 0]);
+  });
+
+  it('take-over answers with this workout but the screen is still waiting: it is told, so it can show a way out', async () => {
+    // The coach still holds it (one "who is logging" check failed): the take-over hands back the coach's log, the
+    // pages never show here, and without this the spinner would stay with no Back.
+    const n = nav();
+    actOnMissingLog('takeover', 'L1', n.run);
+    await settle();
+    expect(n.count.notOpened).toBe(1);
+    expect(missingLogStep({ ended: null, hadCopyHere: false, focused: true }, { kind: 'held' })).toBe('elsewhere');
+    // The pages did show (the screen stopped waiting first): told nothing.
+    const opened = nav();
+    actOnMissingLog('takeover', 'L1', opened.run)();
+    await settle();
+    expect(opened.count.notOpened).toBe(0);
   });
 
   it('take-over finds another workout open instead: goes to that workout’s screen', async () => {

@@ -6,8 +6,11 @@
 // answer is tested.
 import type { LogStatus } from '@caltracker/shared';
 
-/** What the server said about the workout: not asked yet, no answer (no signal), or its status (null: no such workout). */
-export type MissingLogLookup = { kind: 'loading' } | { kind: 'failed' } | { kind: 'found'; status: LogStatus | null };
+/**
+ * What the server said about the workout: not asked yet, no answer (no signal), its status (null: no such workout),
+ * or `held`: a take-over answered with this workout and it still isn't open here (someone else is logging it).
+ */
+export type MissingLogLookup = { kind: 'loading' } | { kind: 'failed' } | { kind: 'held' } | { kind: 'found'; status: LogStatus | null };
 
 /** How the workout ended on this phone, when it did: no need to ask the server then. */
 export type EndedHere = 'finished' | 'discarded' | null;
@@ -48,6 +51,7 @@ export function missingLogStep(here: { ended: EndedHere; hadCopyHere: boolean; f
   if (here.ended === 'discarded') return 'leave';
   if (lookup.kind === 'loading') return 'wait';
   if (lookup.kind === 'failed') return 'offline';
+  if (lookup.kind === 'held') return 'elsewhere';
   if (lookup.status === 'completed') return 'summary';
   if (lookup.status === 'in_progress') return here.hadCopyHere ? 'elsewhere' : 'takeover';
   return 'leave';
@@ -77,6 +81,11 @@ export type MissingLogNav = {
   finishedBy: (error: unknown) => string | null;
   /** No answer: show the "no signal" card. */
   failed: () => void;
+  /**
+   * The take-over answered with this very workout, and the screen is still waiting (it cancels as soon as the pages
+   * show): the coach still holds it. Show the "not open on this phone" card, never a spinner with no Back.
+   */
+  notOpened: () => void;
 };
 
 /**
@@ -96,8 +105,11 @@ export function actOnMissingLog(step: MissingLogStep, id: string | undefined, na
   let alive = true;
   nav.takeOver().then(
     (open) => {
-      // This phone holds it now: its pages show by themselves; another workout was open instead: its own screen.
-      if (alive && open.id !== id) nav.toLogger(open.id);
+      if (!alive) return;
+      // Another workout was open instead: its own screen. This one: its pages show by themselves when this phone
+      // holds it now (the screen has cancelled by then); still waiting means someone else holds it.
+      if (open.id !== id) nav.toLogger(open.id);
+      else nav.notOpened();
     },
     (e: unknown) => {
       if (!alive) return;
