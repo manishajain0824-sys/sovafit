@@ -10,8 +10,9 @@
 --               unless a report lets a coach read them. Then they stay, and the last words are kept with them, for a
 --               coach, through chat_report_earlier_words.
 --   nightly job unreported: earlier words go 30 days after the edit, and at once when the message is deleted. Reported:
---               every kept word, also the report's own copy, goes 90 days after the last report on the message was
---               closed; an open report holds them all, a new one starts it over. The report itself stays.
+--               every kept word, also the report's own copy and the reporter's note, goes 90 days after the last report
+--               on the message was closed; an open report holds them all, a new one starts it over. The report itself
+--               stays: who, when, reason and outcome.
 --   reports     the person who made a report can no longer read it back: it keeps the reported words, which are for the
 --               coach once the message is deleted. No app reads it as the reporter.
 --   photos      files are unreadable at once (links already issued work for up to 10 minutes more) and are deleted by the
@@ -42,7 +43,7 @@ end;
 $$;
 revoke execute on function private.group_message_locked(uuid) from public, anon, authenticated, service_role;
 
--- Same rules as in 20261224160000_group_reactions.sql; the first half moved to group_message_locked, which delete shares.
+-- Same rules as in 20261224192000_group_reactions.sql; the first half moved to group_message_locked, which delete shares.
 create or replace function private.group_message_for_action(p_id uuid) returns public.group_messages
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -107,7 +108,7 @@ revoke execute on function private.chat_report_opens_words(uuid, uuid), private.
   private.group_message_reports_hold(uuid), private.group_message_keeps_words(uuid)
   from public, anon, authenticated, service_role;
 
--- Same rules as in 20261224160000_group_reactions.sql; who opens the words moved to chat_report_opens_words.
+-- Same rules as in 20261224192000_group_reactions.sql; who opens the words moved to chat_report_opens_words.
 create or replace function public.chat_report_earlier_words(p_report_id uuid) returns table (body text, replaced_at timestamptz)
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -229,8 +230,8 @@ $$;
 -- ---------- Nightly: kept words whose time is over ----------
 
 -- Deletes earlier and last words that are not kept (group_message_keeps_words): 30 days after the edit, or at once when
--- the message is deleted. Empties the words in reports that no longer hold (90 days after the last one closed); the
--- report row and the message stay as they are. Up to 5,000 messages a night; the rest waits for the next. The messages
+-- the message is deleted. Empties the words and the reporter's note in reports that no longer hold (90 days after the
+-- last one closed); the report row and the message stay as they are. Up to 5,000 messages a night; the rest waits for the next. The messages
 -- are locked first and the reports checked again after that, so a report made at the same moment keeps its words; a
 -- message somebody is busy with is left for the next night. Returns how many versions went and reports were emptied.
 create function private.group_words_expire() returns integer
@@ -245,12 +246,12 @@ begin
     where gm.id in (select e.message_id from private.group_message_edits e
                     union
                     select r.group_message_id from public.chat_reports r
-                    where r.target_body <> '' and r.resolved_at is not null)
+                    where (r.target_body <> '' or r.note <> '') and r.resolved_at is not null)
       and ((exists (select 1 from private.group_message_edits e
                     where e.message_id = gm.id
                       and (gm.deleted_at is not null or e.replaced_at < now() - interval '30 days'))
           and not private.group_message_keeps_words(gm.id))
-        or (exists (select 1 from public.chat_reports r where r.group_message_id = gm.id and r.target_body <> '')
+        or (exists (select 1 from public.chat_reports r where r.group_message_id = gm.id and (r.target_body <> '' or r.note <> ''))
           and not private.group_message_reports_hold(gm.id)))
     limit 5000
     for update of gm skip locked
@@ -261,15 +262,15 @@ begin
     and (gm.deleted_at is not null or e.replaced_at < now() - interval '30 days')
     and not private.group_message_keeps_words(gm.id);
   get diagnostics v_n = row_count;
-  update public.chat_reports r set target_body = ''
-  where r.group_message_id = any (v_ids) and r.target_body <> ''
+  update public.chat_reports r set target_body = '', note = ''
+  where r.group_message_id = any (v_ids) and (r.target_body <> '' or r.note <> '')
     and not private.group_message_reports_hold(r.group_message_id);
   get diagnostics v_m = row_count;
   v_n := v_n + v_m;
   -- A report whose message row is gone can get no company any more: it counts by itself.
-  update public.chat_reports r set target_body = ''
+  update public.chat_reports r set target_body = '', note = ''
   where r.id in (select x.id from public.chat_reports x
-                 where x.group_message_id is null and x.target_body <> '' and not private.chat_report_holds(x.resolved_at)
+                 where x.group_message_id is null and (x.target_body <> '' or x.note <> '') and not private.chat_report_holds(x.resolved_at)
                  limit 5000);
   get diagnostics v_m = row_count;
   return v_n + v_m;

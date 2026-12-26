@@ -1,10 +1,10 @@
 begin;
-select plan(213);
+select plan(221);
 
 -- Deleting your own group message (migration 20261224193000). The words, photos, reactions and unreported earlier words
 -- go for everyone; members keep an empty "deleted" line; a coach's removal stays hidden from members; a report keeps
 -- its words, also the last ones, for the coach only, no longer for the reporter; earlier words nobody reported go after
--- 30 days, reported ones 90 days after the last report was closed; the photo files go with the next hourly prune.
+-- 30 days, reported ones and the reporters' notes 90 days after the last report was closed; the photo files go with the next hourly prune.
 
 -- 'ok', or '<sqlstate>:<hint>' of the error the statement raised (run as the current role).
 create function tests.gd_err(p_sql text) returns text language plpgsql as $$
@@ -467,6 +467,9 @@ create function tests.gd_kept(p_msg uuid) returns text language sql as $$
   select (select count(*) from private.group_message_edits where message_id = p_msg) || '/'
     || (select count(*) from public.chat_reports where group_message_id = p_msg and target_body <> '') || '/'
     || (select count(*) from public.chat_reports where group_message_id = p_msg) $$;
+-- How many reports on a message still have the reporter's note.
+create function tests.gd_notes(p_msg uuid) returns int language sql as $$
+  select count(*)::int from public.chat_reports where group_message_id = p_msg and note <> '' $$;
 select tests.gd_case(:'grp', :'sam', 'c89', :'kim', array[89]) as c89 \gset
 select tests.gd_case(:'grp', :'sam', 'c91', :'kim', array[91]) as c91 \gset
 select tests.gd_case(:'grp', :'sam', 'open too', :'kim', array[200, null]) as c_open \gset
@@ -480,6 +483,8 @@ select tests.gd_rep(:'c_mix', :'staff', null);
 select tests.gd_case(:'grp', :'sam', 'coach only', :'staff', array[10]) as c_coach \gset
 select tests.gd_case(:'grp', :'sam', 'coach only, deleted', :'coach', array[null]::int[]) as c_coachdel \gset
 select tests.gd_case(:'grp', :'sam', 'coach only, removed', :'staff', array[null]::int[]) as c_coachrem \gset
+select tests.gd_case(:'grp', :'sam', 'photo only', :'kim', array[91]) as c_photo \gset
+update public.chat_reports set target_body = '', target_image_count = 1 where group_message_id = :'c_photo';
 select tests.gd_rep(:'c91', :'kim', 91) as rep_lost \gset
 update public.chat_reports set group_message_id = null where id = :'rep_lost';
 -- No app function reopens a report; were one ever added, it would count as open.
@@ -500,6 +505,7 @@ update public.chat_reports set resolved_at = now() - interval '91 days' where gr
 select is(private.group_words_expire(), 1, 'the first night touches no report, however long ago it was closed');
 select is(tests.gd_kept(:'c_coach'), '0/1/1', 'only a 30-day-old version that just a coach reported goes; the coach''s report keeps its copy');
 select is(tests.gd_kept(:'c91') || ' ' || tests.gd_kept(:'c_two95') || ' ' || tests.gd_kept(:'c_del'), '1/1/1 1/2/2 2/1/1', 'reports closed before go-live keep all');
+select is(tests.gd_notes(:'c91') || ' ' || tests.gd_notes(:'c_two95') || ' ' || tests.gd_notes(:'c_photo'), '1 2 1', 'and their notes');
 update private.group_words_start set started_at = now() - interval '89 days';
 select is(private.group_words_expire(), 0, 'still nothing 89 days after go-live');
 update private.group_words_start set started_at = now() - interval '1 year';
@@ -507,7 +513,7 @@ select tests.act_as(:'sam');
 select is(tests.gd_delete(:'c_late'), 'ok', 'Sam deletes a message whose report closed 91 days ago');
 reset role;
 select is(tests.gd_kept(:'c_late'), '0/1/1', 'its earlier words go at once and its last ones are not kept');
-select is(private.group_words_expire(), 10, 'the job then clears what is over 90 days');
+select is(private.group_words_expire(), 12, 'the job then clears what is over 90 days');
 select is(tests.gd_kept(:'c89'), '1/1/1', 'day 89: all kept');
 select is(tests.gd_kept(:'c91'), '0/0/1', 'day 91: earlier words gone, report emptied');
 select is(tests.gd_kept(:'c_open'), '1/2/2', 'one open report holds everything');
@@ -517,9 +523,14 @@ select is(tests.gd_kept(:'c_reop'), '1/1/1', 'a reopened report holds as an open
 select is(tests.gd_kept(:'c_mix'), '1/2/2', 'a coach''s open report holds what a member''s report opened');
 select is(tests.gd_kept(:'c_del'), '0/0/1', 'a deleted message loses its last words too');
 select is(tests.gd_kept(:'c_late'), '0/0/1', 'and the copy of the one deleted late goes');
-select is((select target_body from public.chat_reports where id = :'rep_lost'), '', 'a report whose message row is gone is emptied by its own date');
+select is(tests.gd_notes(:'c91') || ' ' || tests.gd_notes(:'c_two95') || ' ' || tests.gd_notes(:'c_del'), '0 0 0', 'the reporters'' notes go with the words');
+select is(tests.gd_notes(:'c_photo'), 0, 'also when the message was only a photo');
+select is(tests.gd_notes(:'c89') || ' ' || tests.gd_notes(:'c_two89'), '1 2', 'notes stay until 90 days after the last report was closed');
+select is(tests.gd_notes(:'c_open') || ' ' || tests.gd_notes(:'c_reop') || ' ' || tests.gd_notes(:'c_mix'), '2 1 2', 'and while any report on the message is open');
+select is(tests.gd_notes(:'c_coach'), 1, 'another message''s report keeps its note');
+select is((select target_body || note from public.chat_reports where id = :'rep_lost'), '', 'a report whose message row is gone is emptied by its own date');
 select results_eq(format('select reporter_id, target_author_id, reason, note, created_at = now() - interval ''300 days'', resolved_at = now() - interval ''91 days'', resolved_by, resolution from public.chat_reports where group_message_id = %L', :'c91'),
-  format('values (%L::uuid, %L::uuid, ''spam''::text, ''A note''::text, true, true, %L::uuid, ''kept''::text)', :'kim', :'sam', :'sam'),
+  format('values (%L::uuid, %L::uuid, ''spam''::text, ''''::text, true, true, %L::uuid, ''kept''::text)', :'kim', :'sam', :'sam'),
   'the report row still says who, when and how it ended');
 select is((select body from public.group_messages where id = :'c91' and deleted_at is null and edited_at is null), 'c91', 'a live message keeps its text');
 select is(private.group_words_expire(), 0, 'a second run finds nothing');
@@ -533,6 +544,10 @@ select is(tests.gd_report(:'c91'), 'ok', 'a new report on the live message');
 reset role;
 select is((select array_agg(target_body order by created_at) from public.chat_reports where group_message_id = :'c91'), array['', 'c91'],
   'copies its words again; the emptied one stays empty');
+update public.chat_reports set note = 'A new note' where group_message_id = :'c91' and resolved_at is null;
+select is(private.group_words_expire(), 0, 'the job leaves the new report alone');
+select is((select array_agg(note order by created_at) from public.chat_reports where group_message_id = :'c91'), array['', 'A new note'],
+  'also its note');
 delete from private.group_words_start;
 select ok(private.chat_report_holds(now() - interval '10 years'), 'without a start day nothing is ever over');
 insert into private.group_words_start default values;
