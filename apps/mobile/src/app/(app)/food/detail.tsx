@@ -32,6 +32,7 @@ import { AddToCard } from '@/components/food/add-to-card';
 import { AmountPicker } from '@/components/food/amount-picker';
 import { PacketServingField } from '@/components/food/packet-serving-field';
 import { listWrites } from '@/lib/list-writes';
+import { heartNow } from '@/lib/heart-now';
 import { readSavedServing, saveServing } from '@/lib/food-items-api';
 import { font, foodText } from '@/components/food/food-type';
 import { HeartIcon } from '@/components/food/icons';
@@ -208,17 +209,12 @@ export default function FoodDetailScreen() {
     favTouched.current = true;
     setFavBusy(true);
     setFavError(false);
-    try {
-      if (fav) await listWrites.track(removeFavourite(me, item.versionId));
-      else {
-        await listWrites.track(saveFavourite(me, item.versionId, serving.label, quantity));
-      }
-      setFav(!fav);
-    } catch {
-      setFavError(true);
-    } finally {
-      setFavBusy(false);
-    }
+    // The heart changes at the tap, as on the lists; a save that fails puts it back and says so.
+    const ok = await heartNow(fav, setFav, (on) =>
+      on ? listWrites.track(saveFavourite(me, item.versionId, serving.label, quantity)) : listWrites.track(removeFavourite(me, item.versionId)),
+    );
+    if (!ok) setFavError(true);
+    setFavBusy(false);
   }
 
   async function add(type: DefaultMeal) {

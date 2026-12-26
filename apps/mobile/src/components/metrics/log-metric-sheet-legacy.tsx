@@ -1,6 +1,6 @@
 // The Metrics log sheet as it was before #170 (client-metrics-flag.ts off: every client but the internal accounts).
 // Unchanged from main at 4d1af543 apart from its name. Delete it once CLIENT_METRICS_EVERYONE is true.
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Alert, Keyboard, Platform, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { numericInputProps } from '@/lib/numeric-keyboard';
@@ -24,7 +24,8 @@ import { ChevronIcon } from '@/components/ui/icons';
 import { deleteMyWeight, saveMyWeight } from '@/lib/body-api';
 import type { ShownError } from '@/lib/error-shown';
 import { deleteMyMetric, saveMyMetric } from '@/lib/metrics-api';
-import { makePendingEntryIds } from '@/lib/pending-entry-ids';
+import { pendingEntryIdsFor } from '@/lib/pending-entry-ids';
+import { useSession } from '@/lib/session';
 import { clientEditKind, lastValueLine } from '@/lib/metrics-view';
 import { stepWeightDate } from '@/lib/progress';
 import { chipOffEdge, chipOnEdge, chipOnFill, chipOnPageText, contentMaxWidth, inputFill, palette, pressedOpacity, sheetFill } from '@/theme/theme';
@@ -69,7 +70,11 @@ export function LogMetricSheetLegacy({
   const [error, setError] = useState<ShownError | null>(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
-  const pendingIds = useRef(makePendingEntryIds()).current;
+  // Kept per person and workspace until a save is confirmed, not per sheet: see lib/pending-entry-ids.ts.
+  const me = useSession().session?.user.id ?? null;
+  const pendingIds = useMemo(() => pendingEntryIdsFor(me && workspaceId ? `${me}:${workspaceId}` : null), [me, workspaceId]);
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
   const keyboardPad = useKeyboardPad(visible);
   const header = useScrolledUnder();
   // With the keyboard up the sheet is short, and its content doesn't scroll inside the page sheet: the "What" chips
@@ -80,7 +85,7 @@ export function LogMetricSheetLegacy({
 
   useEffect(() => {
     if (!visible) return;
-    pendingIds.reset();
+    pendingIds.opened(entriesRef.current.map((e) => e.id));
     setKey(editing?.metricKey ?? initialKey);
     setValue(editing && units ? String(metricInputValue(editing.metricKey, editing.value, units)) : '');
     setDate(editing?.measuredOn ?? localToday());

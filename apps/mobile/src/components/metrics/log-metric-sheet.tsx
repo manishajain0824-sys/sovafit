@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,7 +22,8 @@ import { ChevronIcon } from '@/components/ui/icons';
 import { deleteMyWeight, saveMyWeight } from '@/lib/body-api';
 import type { ShownError } from '@/lib/error-shown';
 import { deleteMyMetric, saveMyMetric } from '@/lib/metrics-api';
-import { makePendingEntryIds } from '@/lib/pending-entry-ids';
+import { pendingEntryIdsFor } from '@/lib/pending-entry-ids';
+import { useSession } from '@/lib/session';
 import { clientCanDelete, clientEditKind, lastValueLine, type logChoices } from '@/lib/metrics-view';
 import { formBlocks, formScrollTarget } from '@/lib/form-scroll';
 import { stepWeightDate } from '@/lib/progress';
@@ -113,7 +114,11 @@ export function LogMetricSheet({
   const [error, setError] = useState<ShownError | null>(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
-  const pendingIds = useRef(makePendingEntryIds()).current;
+  // Kept per person and workspace until a save is confirmed, not per sheet: see lib/pending-entry-ids.ts.
+  const me = useSession().session?.user.id ?? null;
+  const pendingIds = useMemo(() => pendingEntryIdsFor(me && workspaceId ? `${me}:${workspaceId}` : null), [me, workspaceId]);
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
   const keyboardPad = useKeyboardPad(visible);
   const header = useScrolledUnder();
   // The "What" chips always wrap, so every metric (custom ones too) shows at once. With the keyboard up the sheet is
@@ -128,7 +133,7 @@ export function LogMetricSheet({
 
   useEffect(() => {
     if (!visible) return;
-    pendingIds.reset();
+    pendingIds.opened(entriesRef.current.map((e) => e.id));
     const start = editing ? defFor(choicesRef.current, editing.metricKey) : null;
     setDrafts(startDrafts(editing?.metricKey ?? initialKey, editing && start && units ? String(metricInputValue(start, editing.value, units)) : ''));
     setDate(editing?.measuredOn ?? localToday());
