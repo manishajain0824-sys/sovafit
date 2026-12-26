@@ -134,3 +134,15 @@ export async function sendFoodOpWith(db: FoodBackend, op: FoodOp): Promise<void>
   }
   await db.removeQuietly(op.dropPaths);
 }
+
+/**
+ * A tidy sent straight away, not behind a photo that is still uploading; kept for the queue when that try fails, for any
+ * reason. `send` is the queue's own guarded send (sendAsOutbox): never as someone else who signed in on this phone.
+ */
+export async function tidyNow(deps: { send: (op: FoodOp) => Promise<unknown>; enqueue: (op: FoodOp) => Promise<unknown> | undefined }, op: FoodOp): Promise<void> {
+  try {
+    await deps.send(op);
+  } catch {
+    await deps.enqueue(op);
+  }
+}

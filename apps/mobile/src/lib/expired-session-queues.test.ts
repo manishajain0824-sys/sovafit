@@ -9,17 +9,17 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
  * The real queues and the real send functions run here; only the server and the phone's storage are stand-ins.
  */
 type Reply = { error: { code?: string; message: string } | null; status: number; data?: unknown };
-const server: { signedIn: boolean; calls: number } = { signedIn: true, calls: 0 };
+const server: { signedIn: boolean; calls: number; /** What a read answers; left out: one row. */ data?: unknown } = { signedIn: true, calls: 0 };
 const sessionBox: { current: { user: { id: string } } | null } = { current: { user: { id: 'me' } } };
 const answer = (): Reply => {
   server.calls += 1;
-  return server.signedIn ? { error: null, status: 200, data: [{ id: 'row' }] } : { error: { code: 'PGRST301', message: 'JWT expired' }, status: 401 };
+  return server.signedIn ? { error: null, status: 200, data: 'data' in server ? server.data : [{ id: 'row' }] } : { error: { code: 'PGRST301', message: 'JWT expired' }, status: 401 };
 };
 
 vi.mock('./supabase', () => {
   const chain = (): Record<string, unknown> => {
     const b: Record<string, unknown> = {};
-    for (const m of ['insert', 'upsert', 'update', 'delete', 'select', 'eq', 'neq', 'single', 'maybeSingle']) b[m] = () => b;
+    for (const m of ['insert', 'upsert', 'update', 'delete', 'select', 'eq', 'neq', 'is', 'limit', 'single', 'maybeSingle']) b[m] = () => b;
     b.then = (ok: (r: Reply) => unknown, bad: (e: unknown) => unknown) => Promise.resolve(answer()).then(ok, bad);
     return b;
   };
@@ -48,6 +48,7 @@ let lib: {
   sendFormOp: typeof import('./forms-api').sendFormOp;
   sendAsOutbox: typeof import('./send-as').sendAsOutbox;
   sendAsForm: typeof import('./send-as').sendAsForm;
+  tidyNow: typeof import('./food-send').tidyNow;
   noteSession: typeof import('./me').noteSession;
 };
 beforeAll(async () => {
@@ -61,6 +62,7 @@ beforeAll(async () => {
     sendFormOp: (await import('./forms-api')).sendFormOp,
     sendAsOutbox: (await import('./send-as')).sendAsOutbox,
     sendAsForm: (await import('./send-as')).sendAsForm,
+    tidyNow: (await import('./food-send')).tidyNow,
     noteSession: (await import('./me')).noteSession,
   };
 });
@@ -125,6 +127,7 @@ const queues: [string, (storage: Storage, sent: string[], as?: boolean) => App][
 beforeEach(() => {
   server.signedIn = true;
   server.calls = 0;
+  delete server.data;
   sessionBox.current = { user: { id: 'me' } };
 });
 
@@ -198,6 +201,36 @@ describe.each(queues)('someone else signs in on this phone while it waits (a pas
     expect([q.waiting(), q.stuck(), sent.length]).toEqual([0, 0, 1]);
     expect(server.calls).toBeGreaterThan(0);
     q.stop();
+  });
+});
+
+// After Undo an emptied meal is tidied away straight away, not through the queue (it must not wait behind a photo that
+// is still uploading). That first try has to follow the same rule as the queue.
+describe('the tidy after Undo, sent straight away', () => {
+  const user = (id: string) => ({ user: { id } }) as unknown as Parameters<typeof lib.noteSession>[0];
+  const tidy = (): FoodOp => ({ opId: 'op-tidy', createdAt: '2026-12-25T10:00:00Z', state: 'sending', kind: 'tidy', mealId: 'meal-1', dropPaths: [] });
+  const now = (kept: FoodOp[]) => lib.tidyNow({ send: lib.sendAsOutbox('me', lib.sendFoodOp), enqueue: (op) => Promise.resolve(void kept.push(op)) }, tidy());
+
+  it('is never sent as someone else who signed in on this phone: it is kept for the queue instead', async () => {
+    const kept: FoodOp[] = [];
+    lib.noteSession(user('someone-else'));
+    sessionBox.current = { user: { id: 'someone-else' } };
+    await now(kept);
+    expect(server.calls).toBe(0);
+    expect(kept.map((o) => o.opId)).toEqual(['op-tidy']);
+  });
+
+  it('goes straight to the server while its own writer is signed in, and is not kept', async () => {
+    const kept: FoodOp[] = [];
+    lib.noteSession(user('me'));
+    server.data = { updated_at: '2026-12-25T09:59:00Z', meal_items: [] }; // the emptied meal, as the server reads it
+    await now(kept);
+    expect(server.calls).toBeGreaterThan(0);
+    expect(kept).toEqual([]);
+  });
+
+  it('is wired that way in use-food.tsx', () => {
+    expect(readFileSync(new URL('./use-food.tsx', import.meta.url), 'utf8')).toContain('tidyNow({ send: sendAsOutbox(me, sendFoodOp), enqueue:');
   });
 });
 
