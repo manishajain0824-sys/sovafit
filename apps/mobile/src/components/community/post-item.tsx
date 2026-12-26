@@ -329,6 +329,8 @@ export function PostItem({
                 <SharpPhoto
                   full={photoUrls[img.path]}
                   thumb={photoUrls[img.thumbPath]}
+                  fullKey={img.path}
+                  thumbKey={img.thumbPath}
                   size={photoDisplaySize(img, photoBox)}
                   radius={radius.input}
                   testID={`post-photo-${i}-image`}

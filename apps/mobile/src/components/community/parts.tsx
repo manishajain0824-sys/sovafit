@@ -154,6 +154,8 @@ export function WorkoutGallery({ card, images, units, authorName, width, maxPhot
             <SharpPhoto
               full={photoUrls[img.path]}
               thumb={photoUrls[img.thumbPath]}
+              fullKey={img.path}
+              thumbKey={img.thumbPath}
               size={photoDisplaySize(img, { maxWidth: width, maxHeight: maxPhotoHeight })}
               radius={radius.input}
               style={styles.photo}
