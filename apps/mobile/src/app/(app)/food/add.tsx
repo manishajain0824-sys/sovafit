@@ -91,7 +91,7 @@ import { tidyBrand } from '@/lib/food-brand';
 import { takeCreatedNote } from '@/lib/food-pick';
 import { favoriteMeta, lastNutrients, myFoodQuickAdd, recentQuickAdd, undoFoodsSafely, withPacketServing, withPacketsRead } from '@/lib/food-search-flow';
 import { useSession } from '@/lib/session';
-import { assignedMeals, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, SAVED_LIMIT, savedRecipes, savedFoodRows, searchTyped, FOOD_TAG_CHIPS, foodUses, lastLoggedByFood, removedMessage, sortSavedFoods, type FoodSort, type FoodTag, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
+import { assignedMeals, savedFoodsEmptyTitle, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, SAVED_LIMIT, savedRecipes, savedFoodRows, searchTyped, FOOD_TAG_CHIPS, foodUses, lastLoggedByFood, removedMessage, sortSavedFoods, type FoodSort, type FoodTag, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { useRecipes } from '@/lib/use-recipes';
 import { addStartWhen, copyItem, msUntilMidnight, rolledToday, copyLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
@@ -803,7 +803,7 @@ export default function AddMealScreen() {
           listRetry('add-saved-foods-error', "Couldn't load your saved foods.")
         ) : rows.length === 0 ? (
           <View style={styles.emptyBox} testID="add-saved-foods-empty">
-            <Text style={font(800, 16)}>{savedQuery.trim() ? 'No foods match' : foodTag === 'Created' ? 'No created foods yet' : 'No scanned foods yet'}</Text>
+            <Text style={font(800, 16)}>{savedFoodsEmptyTitle(savedQuery, foodTag)}</Text>
             <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Foods you scan are kept here automatically.'}</Text>
           </View>
         ) : (
@@ -1002,7 +1002,9 @@ export default function AddMealScreen() {
               <FoodSectionLabel style={styles.heading}>Your favorites</FoodSectionLabel>
               {favs === null && listsFailed ? (
                 listRetry('add-favorites-error', "Couldn't load your favorites.")
-              ) : favs !== null && favs.length === 0 ? (
+              ) : favs === null ? (
+                <FoodSkeleton rows={3} testID="add-favorites-loading" />
+              ) : favs.length === 0 ? (
                 <FoodGroup insetRight testID="add-favorites-empty">
                   <View style={styles.emptyCard}>
                     <HeartIcon size={26} />
@@ -1012,7 +1014,7 @@ export default function AddMealScreen() {
                   </View>
                 </FoodGroup>
               ) : (
-                <FoodGroup insetRight testID="add-favorites-list">{(favs ?? []).filter((f) => isFav(f.dbFoodId)).map(renderFavorite)}</FoodGroup>
+                <FoodGroup insetRight testID="add-favorites-list">{favs.filter((f) => isFav(f.dbFoodId)).map(renderFavorite)}</FoodGroup>
               )}
               {favs !== null && favs.length > 0 ? <Text style={[font(500, 13), foodText.muted, styles.hint]}>Tap a filled heart to remove it from favorites (it stays in Recent). Foods only.</Text> : null}
             </>
