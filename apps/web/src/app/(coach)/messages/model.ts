@@ -1,4 +1,4 @@
-import { smartFilter, unreadCount } from '@caltracker/shared';
+import { listPreviewLine, smartFilter, unreadCount, type DeletedBy } from '@caltracker/shared';
 
 export const PHOTO_PREVIEW = '📷 Photo';
 
@@ -86,8 +86,6 @@ export function canSendDraft(body: string, photoCount: number, startedWith = '')
   return text !== '' && text !== startedWith.trim();
 }
 
-export const REMOVED_PREVIEW = 'Message removed';
-
 export type GroupRow = {
   id: string;
   name: string;
@@ -102,7 +100,8 @@ export type GroupRow = {
 export function buildGroupRows(input: {
   me: string;
   groups: { id: string; name: string; lastMessageAt: string | null; archivedAt: string | null }[];
-  latest: ReadonlyMap<string, LatestMessage & { removed: boolean }>;
+  /** `deleted`: who deleted the latest message (its sender, or a coach removing it), or null. */
+  latest: ReadonlyMap<string, LatestMessage & { deleted: DeletedBy | null }>;
   unread: ReadonlyMap<string, number>;
 }): GroupRow[] {
   const rows = input.groups.map((g): GroupRow => {
@@ -111,8 +110,9 @@ export function buildGroupRows(input: {
       id: g.id,
       name: g.name,
       lastMessageAt: g.lastMessageAt,
-      preview: !last ? '' : last.removed ? REMOVED_PREVIEW : previewOf(last.body, last.imagePaths),
-      lastFromMe: last ? last.senderId === input.me : false,
+      preview: last ? listPreviewLine({ body: last.body, imagePaths: last.imagePaths, mine: last.senderId === input.me, deleted: last.deleted }) : '',
+      // "You deleted this message" already says who; no "You: " in front of it.
+      lastFromMe: last ? last.senderId === input.me && last.deleted === null : false,
       unread: g.archivedAt ? 0 : (input.unread.get(g.id) ?? 0),
       archived: g.archivedAt !== null,
     };

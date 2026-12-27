@@ -43,3 +43,19 @@ describe.each(['light', 'dark'] as const)('coach inbox styles in %s', (t) => {
     expect(switchStyle(true, t).track.backgroundColor).toBe(c.primary);
   });
 });
+
+describe.each(['light', 'dark'] as const)('reaction pill in %s (chat actions, picture react-1)', (t) => {
+  const c = colors[t];
+  it('plain: on the card with the 1.5 px card edge; mine: the selected tint with a 2 px selected edge', async () => {
+    const { reactionPillStyle } = await import('./painter-coach');
+    expect(reactionPillStyle(false, t).face).toMatchObject({ backgroundColor: c.card, borderWidth: 1.5, borderColor: cardLevels[t].edge, boxShadow: shadow.sm[t] });
+    expect(reactionPillStyle(true, t).face).toMatchObject({ backgroundColor: c.selectedTint, borderWidth: 2, borderColor: c.selectedEdge });
+  });
+  it('the number reads at 4.5 : 1 or more on both', async () => {
+    const { reactionPillStyle } = await import('./painter-coach');
+    for (const mine of [false, true]) {
+      const s = reactionPillStyle(mine, t);
+      expect(contrastRatio(s.count.color as string, s.face.backgroundColor as string)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});

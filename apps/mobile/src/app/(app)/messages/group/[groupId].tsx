@@ -1,8 +1,17 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { REPORT_REASONS, REPORT_REASON_LABELS, GROUP_MAX_PHOTOS, mergeOutbox, thumbPathOf, type OutboxItem } from '@caltracker/shared';
+import {
+  REPORT_REASONS,
+  REPORT_REASON_LABELS,
+  GROUP_MAX_PHOTOS,
+  mergeOutbox,
+  messageReactionSummary,
+  reactionPillFace,
+  thumbPathOf,
+  type OutboxItem,
+} from '@caltracker/shared';
 import { ChoiceSheet, PhotoViewer, type Choice } from '@/components/community/sheets';
 import { Bubble } from '@/components/messages/bubble';
 import { Composer } from '@/components/messages/composer';
@@ -13,7 +22,7 @@ import { KeyboardAvoid } from '@/components/ui/keyboard-avoid';
 import { buildChatRows } from '@/lib/coach-tab';
 import { block } from '@/lib/community-api';
 import { compressProgressPhoto } from '@/lib/compress-photo';
-import { canActOn, senderName } from '@/lib/group-logic';
+import { canActOn, photoStillShown, senderName } from '@/lib/group-logic';
 import { reportGroupMessage, signGroupPhotos } from '@/lib/groups-api';
 import { photoUri } from '@/lib/outbox-files';
 import { useSession } from '@/lib/session';
@@ -29,7 +38,10 @@ const RESIGN_AFTER_MS = 8 * 60 * 1000;
 
 type Sheet = { senderId: string; messageId: string; step: 'actions' | 'reasons' };
 
-/** One group chat. Live messages while open; long press on someone else's message to report or block. */
+/**
+ * One group chat. Live messages while open; long press on someone else's message to report or block. Edited and
+ * deleted messages and reactions are shown (no reacting, editing or deleting from the phone yet).
+ */
 export default function GroupThread() {
   const { groupId } = useLocalSearchParams<{ groupId: string }>();
   const { text } = useTheme();
@@ -37,8 +49,8 @@ export default function GroupThread() {
   const { workspace } = useSession();
   const groups = useGroups();
   const thread = useGroupThread(groupId);
-  const { info, messages, lostPhotos } = thread;
-  const [openPhoto, setOpenPhoto] = useState<string | null>(null);
+  const { info, messages, reactions, lostPhotos } = thread;
+  const [openPhoto, setOpenPhoto] = useState<{ url: string; messageId: string } | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const timeZone = useMemo(zone, []);
   const me = groups?.me ?? '';
@@ -63,6 +75,12 @@ export default function GroupThread() {
   }, [messages]);
   const sign = useCallback((p: string[]) => signGroupPhotos(p, lostPhotos), [lostPhotos]);
   const urls = useSignedUrls(paths, { sign, resignAfterMs: RESIGN_AFTER_MS });
+
+  // A photo open full screen closes when its message is deleted, removed, or gone with a blocked sender.
+  const photoShown = openPhoto !== null && photoStillShown(messages, openPhoto.messageId);
+  useEffect(() => {
+    if (openPhoto && !photoShown) setOpenPhoto(null);
+  }, [openPhoto, photoShown]);
 
   function failedAlert(e: unknown) {
     Alert.alert(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
@@ -100,7 +118,10 @@ export default function GroupThread() {
               style: 'destructive',
               onPress: () =>
                 void block(workspace.workspaceId, s.senderId)
-                  .then(() => thread.refresh())
+                  .then(() => {
+                    thread.dropReactionsOf(s.senderId);
+                    thread.refresh();
+                  })
                   .catch(failedAlert),
             },
           ]);
@@ -183,7 +204,8 @@ export default function GroupThread() {
                     error={entries.find((e) => e.clientMsgId === r.item.clientMsgId)?.error}
                     onRetry={(id) => groups?.retry(id)}
                     onDelete={(id) => groups?.remove(id)}
-                    onOpenPhoto={setOpenPhoto}
+                    onOpenPhoto={(url) => stored && setOpenPhoto({ url, messageId: stored.id })}
+                    pill={stored ? reactionPillFace(messageReactionSummary(reactions[stored.id] ?? [], me)) : null}
                     onLongPress={stored && !mine ? () => setSheet({ senderId: stored.senderId, messageId: stored.id, step: 'actions' }) : undefined}
                   />
                 );
@@ -202,7 +224,7 @@ export default function GroupThread() {
             )}
           </KeyboardAvoid>
         )}
-        <PhotoViewer url={openPhoto} onClose={() => setOpenPhoto(null)} />
+        <PhotoViewer url={photoShown ? openPhoto.url : null} onClose={() => setOpenPhoto(null)} />
         {/* Always mounted: a chosen action (Report message → reasons) runs once the menu has gone. '' = no heading. */}
         <ChoiceSheet title={sheet ? (sheet.step === 'reasons' ? 'Why are you reporting this?' : '') : null} choices={sheet ? choices(sheet) : []} onClose={() => setSheet(null)} />
       </View>

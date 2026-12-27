@@ -95,6 +95,7 @@ select is(
     'group_chat_members(user_id)>auth.users:c', 'group_chat_members(workspace_id,user_id)>workspace_members:c',
     'group_chat_reads(user_id)>auth.users:c', 'group_chat_reads(workspace_id,user_id)>workspace_members:c',
     'group_chats(created_by)>auth.users:n',
+    'group_message_reactions(user_id)>auth.users:c',
     'group_messages(deleted_by)>auth.users:n', 'group_messages(sender_id)>auth.users:c',
     'hidden_food_items(user_id)>auth.users:c',
     'meal_items(client_id)>auth.users:c', 'meal_plan_versions(created_by)>auth.users:n',

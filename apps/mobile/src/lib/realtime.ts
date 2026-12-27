@@ -4,7 +4,7 @@ import { randomUUID } from 'expo-crypto';
 import { supabase } from './supabase';
 
 export type ChangeSpec = {
-  table: 'messages' | 'conversation_reads' | 'workout_logs' | 'group_messages';
+  table: 'messages' | 'conversation_reads' | 'workout_logs' | 'group_messages' | 'group_message_reactions';
   filter: string;
   /** Which changes to hear; every one ('*') when left out. */
   events?: readonly ('INSERT' | 'UPDATE')[];
@@ -19,7 +19,11 @@ export type ChangeSpec = {
 export function subscribeChanges(
   channelName: string,
   specs: ChangeSpec[],
-  handlers: { onChange: (table: ChangeSpec['table'], row: Record<string, unknown>) => void; onReady?: (() => void) | undefined },
+  handlers: {
+    /** `event`: what happened to the row ('INSERT' or 'UPDATE'). */
+    onChange: (table: ChangeSpec['table'], row: Record<string, unknown>, event: string) => void;
+    onReady?: (() => void) | undefined;
+  },
 ): () => void {
   let active = true;
   let channel = supabase.channel(`${channelName}:${randomUUID()}`);
@@ -29,7 +33,7 @@ export function subscribeChanges(
         'postgres_changes',
         { event, schema: 'public', table: spec.table, filter: spec.filter },
         (payload) => {
-          if (active) handlers.onChange(spec.table, payload.new);
+          if (active) handlers.onChange(spec.table, payload.new, payload.eventType);
         },
       );
     }

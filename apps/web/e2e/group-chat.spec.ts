@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { serviceClient, signInAsCoach } from './helpers';
+import { COACH_EMAIL, serviceClient, signInAsCoach, userIdByEmail } from './helpers';
 
 // Coach group chats and broadcasts (~/sovafit-ops/plans/group-chat-stage1.md PR-2). Each test makes its own clients
 // and group and removes them. A broadcast takes the coach's quota (1 a minute, 5 a day), so there is only one.
@@ -72,7 +72,8 @@ test('create a group, post, read a reply, remove it, remove a member and archive
   const row = page.getByRole('link').filter({ hasText: name });
   await expect(row).toContainText('Rude words');
   await expect(row).toHaveAttribute('data-unread', '0');
-  await log.locator('[data-message]').filter({ hasText: 'Rude words' }).getByRole('button', { name: 'Remove message' }).click();
+  await log.locator('[data-message]').filter({ hasText: 'Rude words' }).getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Remove message' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Remove message' }).click();
   await expect(log.getByText('Message removed')).toBeVisible();
   await expect(log.getByText('Rude words')).toHaveCount(0);
@@ -127,4 +128,258 @@ test('a broadcast reaches only the picked client, as a normal message in their c
   await dialog.getByRole('button', { name: 'Done' }).click();
   await page.goto(`/messages/${dee.id}`);
   await expect(page.getByRole('log').getByText(`Gym closed ${stamp}`)).toBeVisible();
+});
+
+// ---------- Reactions, edit, delete and the report card (chat actions PR 3; pictures desk/coach-1..3, rare-2, report-1) ----------
+
+async function openGroup(page: import('@playwright/test').Page, name: string) {
+  await signInAsCoach(page);
+  await page.goto('/messages');
+  await page.getByRole('link').filter({ hasText: name }).first().click();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+  return page.getByRole('log', { name: `Group chat ${name}` });
+}
+
+async function makeGroup(stamp: string, label: string) {
+  const name = `${label} ${stamp}`;
+  groupNames.push(name);
+  const group = await admin.from('group_chats').insert({ workspace_id: workspaceId, name }).select('id').single();
+  if (group.error) throw group.error;
+  return { id: group.data.id, name };
+}
+
+async function say(groupId: string, senderId: string, body: string, ageMinutes = 1) {
+  const created = new Date(Date.now() - ageMinutes * 60_000).toISOString();
+  const out = await admin.from('group_messages').insert({ group_id: groupId, workspace_id: workspaceId, sender_id: senderId, body, created_at: created }).select('id').single();
+  if (out.error) throw out.error;
+  return out.data.id;
+}
+
+const bubble = (log: import('@playwright/test').Locator, text: string) => log.locator('[data-message]').filter({ hasText: text });
+
+test('react to a client message, change it, and take it off; the menu has Copy and Remove but no Report', async ({ page }) => {
+  const stamp = unique().slice(-6);
+  const ann = await makeClient(`Ann${stamp}`);
+  const group = await makeGroup(stamp, 'Reacts');
+  await say(group.id, ann.id, 'Leg day is Friday');
+  const log = await openGroup(page, group.name);
+  const message = bubble(log, 'Leg day is Friday');
+
+  // Menu: Copy and Remove message for a client's message, nothing else.
+  await message.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText([/Copy/, /Remove message/]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  // React with fire: a pill with a single emoji and no number.
+  await message.getByRole('button', { name: 'React', exact: true }).click();
+  await page.getByRole('button', { name: 'React with fire' }).click();
+  const pill = message.locator('[data-reaction-pill]');
+  await expect(pill).toHaveText('🔥');
+  const coachId = await userIdByEmail(COACH_EMAIL);
+  await expect.poll(async () => (await admin.from('group_message_reactions').select('reaction').eq('user_id', coachId)).data?.[0]?.reaction).toBe('fire');
+
+  // Change it: one reaction per person, so the pill shows the new emoji only.
+  await message.getByRole('button', { name: 'React', exact: true }).click();
+  await page.getByRole('button', { name: 'React with muscle' }).click();
+  await expect(pill).toHaveText('💪');
+
+  // Someone else reacts live: the number appears from two people up.
+  const added = await admin.from('group_message_reactions').insert({ message_id: (await admin.from('group_messages').select('id').eq('group_id', group.id).single()).data!.id, group_id: group.id, workspace_id: workspaceId, user_id: ann.id, reaction: 'muscle' });
+  expect(added.error).toBeNull();
+  await expect(pill).toHaveText('💪2');
+
+  // Who reacted, and take mine off from my own row.
+  await pill.click();
+  const who = page.getByRole('dialog', { name: '2 reactions' });
+  await expect(who).toContainText('Click to take it off');
+  await who.getByRole('button', { name: /^You reacted/ }).click();
+  await expect(pill).toHaveText('💪');
+  // Taken off means set to null, never a deleted row.
+  await expect.poll(async () => (await admin.from('group_message_reactions').select('reaction').eq('user_id', coachId)).data?.[0]?.reaction ?? 'row-missing').toBeNull();
+});
+
+test('edit your own message inside 15 minutes, with Enter to save and Esc to cancel; after 15 minutes there is no Edit', async ({ page }) => {
+  const stamp = unique().slice(-6);
+  const group = await makeGroup(stamp, 'Edits');
+  const coachId = await userIdByEmail(COACH_EMAIL);
+  await say(group.id, coachId, 'See you all Friday', 2);
+  await say(group.id, coachId, 'An old one', 30);
+  const log = await openGroup(page, group.name);
+
+  await bubble(log, 'An old one').getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText([/Copy/, /Delete message/]);
+  await page.keyboard.press('Escape');
+
+  const message = bubble(log, 'See you all Friday');
+  await message.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText([/Copy/, /Edit/, /Delete message/]);
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  const box = page.getByRole('textbox', { name: 'Message' });
+  await expect(page.getByText('Edit message')).toBeVisible();
+  await expect(box).toHaveValue('See you all Friday');
+  const save = page.getByRole('button', { name: 'Save' });
+  await expect(save).toHaveAttribute('aria-disabled', 'true');
+
+  // Esc cancels and the words are unchanged.
+  await box.fill('Nope');
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(message).toContainText('See you all Friday');
+
+  await message.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('See you all Friday, 6 sharp');
+  await page.keyboard.press('Enter');
+  await expect(message).toContainText('See you all Friday, 6 sharp');
+  await expect(message).toContainText('Edited');
+  await expect.poll(async () => (await admin.from('group_messages').select('body, edited_at').eq('group_id', group.id).eq('sender_id', coachId).order('created_at', { ascending: false }).limit(1).single()).data?.edited_at).not.toBeNull();
+});
+
+test('edit too late: the server says no and Save goes off with the 15-minute words', async ({ page }) => {
+  const stamp = unique().slice(-6);
+  const group = await makeGroup(stamp, 'Late');
+  const coachId = await userIdByEmail(COACH_EMAIL);
+  // Posted 14 minutes 55 seconds ago: Edit is offered, and the window closes while the box is open.
+  const id = await say(group.id, coachId, 'Almost late', 14.9);
+  const log = await openGroup(page, group.name);
+  await bubble(log, 'Almost late').getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('Almost late, changed');
+  // Age the row past the window on the server, so the answer wins over the page's own clock.
+  const aged = await admin.from('group_messages').update({ created_at: new Date(Date.now() - 16 * 60_000).toISOString() }).eq('id', id);
+  expect(aged.error).toBeNull();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: "The 15 minutes to edit are over, so this can't be saved." })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true');
+  // The words stay in the box so they can still be copied.
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('Almost late, changed');
+});
+
+test('delete your own message after asking, and a coach removing a client message', async ({ page }) => {
+  const stamp = unique().slice(-6);
+  const ann = await makeClient(`Del${stamp}`);
+  const group = await makeGroup(stamp, 'Deletes');
+  const coachId = await userIdByEmail(COACH_EMAIL);
+  await say(group.id, coachId, 'Delete me', 40);
+  await say(group.id, ann.id, 'Remove me');
+  const log = await openGroup(page, group.name);
+
+  await bubble(log, 'Delete me').getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Delete message' }).click();
+  const ask = page.getByRole('alertdialog', { name: 'Delete this message?' });
+  await expect(ask).toContainText('It will be deleted for everyone in the group.');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await expect(bubble(log, 'Delete me')).toBeVisible();
+
+  await bubble(log, 'Delete me').getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Delete message' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete message' }).click();
+  await expect(log.getByText('You deleted this message')).toBeVisible();
+  await expect(log.getByText('Delete me')).toHaveCount(0);
+  // The list beside the chat says the same, without "You: " in front.
+  await expect(page.getByRole('link').filter({ hasText: group.name })).toContainText('Remove me');
+
+  // Coach's Remove keeps today's words and today's question.
+  await bubble(log, 'Remove me').getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Remove message' }).click();
+  await page.getByRole('alertdialog', { name: 'Remove this message?' }).getByRole('button', { name: 'Remove message' }).click();
+  await expect(log.getByText('Message removed')).toBeVisible();
+  await expect(page.getByRole('link').filter({ hasText: group.name })).toContainText('Message removed');
+});
+
+test('a client who deleted a message shows as "This message was deleted", with no menu and no reactions', async ({ page }) => {
+  const stamp = unique().slice(-6);
+  const ann = await makeClient(`Gone${stamp}`);
+  const group = await makeGroup(stamp, 'Gone');
+  const id = await say(group.id, ann.id, 'Oops');
+  const reacted = await admin.from('group_message_reactions').insert({ message_id: id, group_id: group.id, workspace_id: workspaceId, user_id: ann.id, reaction: 'fire' });
+  expect(reacted.error).toBeNull();
+  const log = await openGroup(page, group.name);
+  await expect(log.locator('[data-reaction-pill]')).toHaveCount(1);
+  const gone = await admin.from('group_messages').update({ deleted_at: new Date().toISOString(), deleted_by: ann.id, body: '' }).eq('id', id);
+  expect(gone.error).toBeNull();
+  await expect(log.getByText('This message was deleted')).toBeVisible();
+  await expect(log.locator('[data-reaction-pill]')).toHaveCount(0);
+  await expect(log.getByRole('button', { name: 'More actions' })).toHaveCount(0);
+});
+
+test('the report card of a message its sender deleted says so, keeps the words, and leaves out cleared words', async ({ page }) => {
+  const stamp = unique().slice(-6);
+  const cat = await makeClient(`Rep${stamp}`);
+  const marco = await makeClient(`Marco${stamp}`);
+  const group = await makeGroup(stamp, 'Card');
+  const id = await say(group.id, marco.id, `Nobody wants you here ${stamp}`);
+  const report = await admin.from('chat_reports').insert({ workspace_id: workspaceId, group_id: group.id, group_message_id: id, reporter_id: cat.id, target_author_id: marco.id, target_body: `Nobody wants you here ${stamp}`, reason: 'harassment' });
+  expect(report.error).toBeNull();
+  // A second report whose words and note were cleared 90 days after closing is never drawn as an empty box: here an open one without words.
+  const empty = await admin.from('chat_reports').insert({ workspace_id: workspaceId, group_id: group.id, reporter_id: cat.id, target_author_id: marco.id, target_body: '', note: '', reason: 'spam' });
+  expect(empty.error).toBeNull();
+  const gone = await admin.from('group_messages').update({ deleted_at: new Date().toISOString(), deleted_by: marco.id, body: '' }).eq('id', id);
+  expect(gone.error).toBeNull();
+  await signInAsCoach(page);
+  await page.goto('/messages/reports');
+  const card = page.getByTestId('chat-report').filter({ hasText: `Nobody wants you here ${stamp}` });
+  await expect(card).toContainText(`${marco.name.split(' ')[0]} deleted this message.`);
+  await expect(card).toContainText('The words stay in this report only, so you can still act on it.');
+  await expect(card.getByRole('button', { name: 'Remove message' })).toHaveCount(0);
+  const blank = page.getByTestId('chat-report').filter({ hasNotText: `Nobody wants you here ${stamp}` }).filter({ hasText: 'Spam' }).first();
+  await expect(blank.locator('blockquote')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Mark as handled' }).click();
+  await expect(card).toHaveCount(0);
+});
+
+test('who reacted with no reaction of your own: the list takes focus, Esc closes it and focus returns to the pill', async ({ page }) => {
+  const stamp = unique().slice(-6);
+  const ann = await makeClient(`Who${stamp}`);
+  const group = await makeGroup(stamp, 'Who');
+  const id = await say(group.id, ann.id, 'Reacted by someone else');
+  const added = await admin.from('group_message_reactions').insert({ message_id: id, group_id: group.id, workspace_id: workspaceId, user_id: ann.id, reaction: 'fire' });
+  expect(added.error).toBeNull();
+  const log = await openGroup(page, group.name);
+  const pill = bubble(log, 'Reacted by someone else').locator('[data-reaction-pill]');
+  await pill.click();
+  const who = page.getByRole('dialog', { name: '1 reaction' });
+  await expect(who).toBeFocused();
+  // No row of mine, so there is no button to take a reaction off: Tab stays inside and Esc closes.
+  await page.keyboard.press('Tab');
+  await expect(who).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(who).toHaveCount(0);
+  await expect(pill).toBeFocused();
+});
+
+test('editing keeps the photos you had chosen in the write box', async ({ page }) => {
+  const stamp = unique().slice(-6);
+  const group = await makeGroup(stamp, 'Keeps');
+  const coachId = await userIdByEmail(COACH_EMAIL);
+  await say(group.id, coachId, 'Edit while photos wait', 2);
+  const log = await openGroup(page, group.name);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await page.getByLabel('Choose photos').setInputFiles({ name: 'rack.png', mimeType: 'image/png', buffer: png });
+  await expect(page.getByRole('list', { name: 'Photos to send' })).toBeVisible();
+  await bubble(log, 'Edit while photos wait').getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  // The write box is out of sight and out of reach while editing.
+  await expect(page.getByRole('list', { name: 'Photos to send' })).toBeHidden();
+  await page.getByRole('button', { name: 'Cancel editing' }).click();
+  await expect(page.getByRole('list', { name: 'Photos to send' })).toBeVisible();
+  await expect(page.getByPlaceholder('Message the group')).toBeVisible();
+});
+
+test('after Cancel in Delete or Remove, focus goes back to the message\'s ···', async ({ page }) => {
+  const stamp = unique().slice(-6);
+  const ann = await makeClient(`Foc${stamp}`);
+  const group = await makeGroup(stamp, 'Focus');
+  const coachId = await userIdByEmail(COACH_EMAIL);
+  await say(group.id, coachId, 'Mine to delete', 2);
+  await say(group.id, ann.id, 'Theirs to remove');
+  const log = await openGroup(page, group.name);
+  for (const [text, item, dialog] of [['Mine to delete', 'Delete message', 'Delete this message?'], ['Theirs to remove', 'Remove message', 'Remove this message?']] as const) {
+    const more = bubble(log, text).getByRole('button', { name: 'More actions' });
+    await more.click();
+    await page.getByRole('menuitem', { name: item }).click();
+    await page.getByRole('alertdialog', { name: dialog }).getByRole('button', { name: 'Cancel' }).click();
+    await expect(more).toBeFocused();
+  }
 });
