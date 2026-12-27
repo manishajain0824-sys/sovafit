@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TIP_BAND, calloutBox, leftPadFor, splitPointLabel, textWidth } from './chart-geometry';
+import { TIP_BAND, calloutBox, leftPadFor, niceTicks, splitPointLabel, textWidth } from './chart-geometry';
 
 describe('textWidth', () => {
   it('grows with the text and the font size', () => {
@@ -44,5 +44,31 @@ describe('calloutBox', () => {
   });
   it('is never taller than the band it sits in', () => {
     expect(44 + 4).toBeLessThanOrEqual(TIP_BAND);
+  });
+});
+
+describe('niceTicks', () => {
+  it('gives five round values that hold the range with a little room', () => {
+    expect(niceTicks(15, 25)).toEqual([10, 15, 20, 25, 30]);
+    expect(niceTicks(60, 128.2)).toEqual([50, 75, 100, 125, 150]);
+    expect(niceTicks(90, 128.2)).toEqual([75, 90, 105, 120, 135]);
+    expect(niceTicks(200, 1220)).toEqual([0, 500, 1000, 1500, 2000]);
+  });
+  it('never puts a value on the top or bottom line', () => {
+    for (const [lo, hi] of [[20, 40], [0.5, 3], [97.5, 100], [42, 42.5]] as const) {
+      const t = niceTicks(lo, hi);
+      expect(t).toHaveLength(5);
+      expect(t[0]!).toBeLessThan(lo);
+      expect(t[4]!).toBeGreaterThan(hi);
+    }
+  });
+  it('one flat value sits mid-chart, and nothing goes below zero', () => {
+    expect(niceTicks(100, 100)).toEqual([95, 97.5, 100, 102.5, 105]);
+    expect(niceTicks(0, 20)[0]).toBe(0);
+    expect(niceTicks(0, 0, 1)).toEqual([0, 1, 2, 3, 4]);
+  });
+  it('keeps steps at or above the smallest one asked for', () => {
+    const t = niceTicks(20, 21, 1);
+    expect(t[1]! - t[0]!).toBeGreaterThanOrEqual(1);
   });
 });
