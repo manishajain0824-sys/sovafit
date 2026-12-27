@@ -208,10 +208,10 @@ appId: app.sovafit.client
 - tapOn:
     id: join-button
     waitToSettleTimeoutMs: 500
-- extendedWaitUntil:
-    visible: 'Joining...'
-    timeout: 6000
 - takeScreenshot: ${LOOK}-join-5-joining
+# The spinner beside the word is read with it, so the button's text is longer than "Joining...".
+- assertVisible:
+    text: '.*Joining\.\.\..*'
 # iOS may offer to save the password; dismiss it if shown.
 - tapOn:
     text: Not Now
