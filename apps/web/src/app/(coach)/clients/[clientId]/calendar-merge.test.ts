@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { movableEntry, withoutDeleted } from './calendar-merge';
+import { movableEntry, withUnsaved, withoutDeleted, type UnsavedChange } from './calendar-merge';
 
 const a = { id: 'a', date: '2026-12-07' };
 const b = { id: 'b', date: '2026-12-08' };
@@ -23,5 +23,22 @@ describe('movableEntry', () => {
   it('uses the list entry, else the known copy', () => {
     expect(movableEntry([b], new Set(), 'b', a)).toBe(b);
     expect(movableEntry([], new Set(), 'a', a)).toBe(a);
+  });
+});
+
+describe('withUnsaved', () => {
+  type Row = typeof a;
+  const movedTo = (date: string): UnsavedChange<Row> => ({ key: Symbol('move'), id: 'a', entry: { ...a, date }, show: (x) => ({ ...x, date }), saved: false });
+  it('keeps a move still saving when the refresh of an earlier save has the old day', () => {
+    expect(withUnsaved([a, b], [movedTo('2026-12-09')])).toEqual([{ id: 'a', date: '2026-12-09' }, b]);
+  });
+  it('shows the last of two moves', () => {
+    expect(withUnsaved([a, b], [movedTo('2026-12-09'), movedTo('2026-12-10')])).toEqual([{ id: 'a', date: '2026-12-10' }, b]);
+  });
+  it('keeps an add still saving that the refresh does not have yet', () => {
+    expect(withUnsaved([b], [movedTo('2026-12-09')])).toEqual([b, { id: 'a', date: '2026-12-09' }]);
+  });
+  it("is the server's list when nothing is saving", () => {
+    expect(withUnsaved([a, b], [])).toEqual([a, b]);
   });
 });
