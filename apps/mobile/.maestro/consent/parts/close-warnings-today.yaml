@@ -1,0 +1,12 @@
+# close-warnings on Today: the bar's × lies right over the You tab, so when the bar goes by itself at that moment the tap
+# opens You. Taps Today again and waits for it. Check that the app is on Today by itself BEFORE using this.
+appId: app.sovafit.client
+---
+- runFlow: close-warnings.yaml
+- tapOn:
+    id: tab-today
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 20000
+- waitForAnimationToEnd

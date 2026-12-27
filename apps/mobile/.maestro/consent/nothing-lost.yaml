@@ -34,7 +34,9 @@ onFlowComplete:
 - runFlow:
     file: ../helpers/fresh-sign-in.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
-- runFlow: parts/close-warnings.yaml
+- assertVisible:
+    id: today-greeting
+- runFlow: parts/close-warnings-today.yaml
 # The chat is open when the signal goes.
 - tapOn:
     id: today-coach-bubble
@@ -113,7 +115,7 @@ onFlowComplete:
       id: today-greeting
     timeout: 60000
 - waitForAnimationToEnd
-- runFlow: parts/close-warnings.yaml
+- runFlow: parts/close-warnings-today.yaml
 - runFlow:
     file: ../helpers/logger-v2-start.yaml
     env: { NAME: 'E2E Log' }
@@ -250,7 +252,7 @@ onFlowComplete:
     file: ../helpers/call.js
     env: { ACTION: sent, EMAIL: '${EMAIL}', NAME: '0 messages, 0 meals, 1 workouts, 2 sets' }
 - assertTrue: '${output.call == "0 messages, 0 meals, 1 workouts, 2 sets"}'
-- runFlow: parts/close-warnings.yaml
+- runFlow: parts/close-warnings-today.yaml
 - tapOn:
     id: today-coach-bubble
 - runFlow:
