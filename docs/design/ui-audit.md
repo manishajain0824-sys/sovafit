@@ -37,6 +37,10 @@ A failing test lists every problem on every page of its group in one message, e.
 `_iconButton` is the element's CSS module class without its build hash, so you can find it in the code and point an
 allow-list entry at it with `[class*="_iconButton"]`.
 
+Before it checks a page, the audit waits until the page has stopped changing: nothing visible says it is loading
+(`aria-busy`), no read is on its way, no animation is running, and nothing moved for 100 ms. A page that never settles is
+checked after 5 seconds anyway, and the test's notes say "page never settled" with the page's name.
+
 ## Run it
 
 Needs local Supabase running (`pnpm db:start`) and the web env (`pnpm --filter web env:local`).
