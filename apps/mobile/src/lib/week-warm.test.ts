@@ -263,7 +263,7 @@ describe('which saves change what the saved week shows', () => {
 
   it('"Add missed sets": the first save of the reopened workout that reaches the server counts, once', () => {
     const watch = createWeekChangeWatch();
-    watch.reopened('log-1');
+    watch.reopened('log-1', 4);
     // Another workout's save says nothing about the reopened one.
     expect(watch.changedBy('log-2', going)).toBe(false);
     expect(watch.changedBy('log-1', going)).toBe(true);
@@ -272,7 +272,7 @@ describe('which saves change what the saved week shows', () => {
 
   it('a discard that reaches the server counts, also after a reopen has already been read', () => {
     const watch = createWeekChangeWatch();
-    watch.reopened('log-1');
+    watch.reopened('log-1', 4);
     expect(watch.changedBy('log-1', going)).toBe(true);
     expect(watch.changedBy('log-1', { applied: true, revision: 6, status: 'discarded' })).toBe(true);
     expect(createWeekChangeWatch().changedBy('log-3', { applied: true, revision: 2, status: 'discarded' })).toBe(true);
@@ -280,9 +280,26 @@ describe('which saves change what the saved week shows', () => {
 
   it('reopened and finished again before anything uploaded: the finish counts and nothing stays noted', () => {
     const watch = createWeekChangeWatch();
-    watch.reopened('log-1');
+    watch.reopened('log-1', 6);
     expect(watch.changedBy('log-1', { applied: true, revision: 7, status: 'completed' })).toBe(true);
-    expect(watch.changedBy('log-1', going)).toBe(false);
+    expect(watch.changedBy('log-1', { ...going, revision: 8 })).toBe(false);
+  });
+
+  it('"Add missed sets" tapped while the finish is still uploading: the finish answers first and the reopen still counts', () => {
+    const watch = createWeekChangeWatch();
+    // The finish (revision 5) is on its way; the reopened workout is revision 6.
+    watch.reopened('log-1', 6);
+    expect(watch.changedBy('log-1', { applied: true, revision: 5, status: 'completed' })).toBe(true);
+    // The reopened workout's own save, the one that takes "done" off the week: it must count.
+    expect(watch.changedBy('log-1', { applied: true, revision: 6, status: 'in_progress' })).toBe(true);
+    expect(watch.changedBy('log-1', { applied: true, revision: 7, status: 'in_progress' })).toBe(false);
+  });
+
+  it('a server that kept its own older copy does not use the note up', () => {
+    const watch = createWeekChangeWatch();
+    watch.reopened('log-1', 6);
+    expect(watch.changedBy('log-1', { applied: false, revision: 5, status: 'in_progress' })).toBe(false);
+    expect(watch.changedBy('log-1', { applied: true, revision: 9, status: 'in_progress' })).toBe(true);
   });
 });
 
@@ -328,10 +345,11 @@ describe('wiring', () => {
   it('"Add missed sets" notes the reopened workout only once it is back in progress on this phone', () => {
     const hook = read('./use-active-log.tsx');
     const refused = hook.indexOf('throw new Error(REOPEN_REFUSED);');
-    const noted = hook.indexOf('savedWeekReopened(logId);');
+    // With the revision the reopen gave it: a finish still uploading answers with an older one.
+    const noted = hook.indexOf('savedWeekReopened(logId, s.log.revision);');
     expect(refused).toBeGreaterThan(-1);
     expect(noted).toBeGreaterThan(refused);
-    expect(read('./week-warm-run.ts')).toContain('weekChanges.reopened(logId);');
+    expect(read('./week-warm-run.ts')).toContain('weekChanges.reopened(logId, revision);');
   });
 
   it('the real reads are the Workouts tab\'s, every part required, saved under the person it was read for', () => {

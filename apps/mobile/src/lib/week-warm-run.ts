@@ -35,9 +35,9 @@ export const warmSavedWeek = createWeekWarmer({
 
 const weekChanges = createWeekChangeWatch();
 
-/** "Add missed sets" put this finished workout back in progress on this phone: its next save changes the week. */
-export function savedWeekReopened(logId: string): void {
-  weekChanges.reopened(logId);
+/** "Add missed sets" put this finished workout back in progress on this phone, at `revision`: the save that holds it changes the week. */
+export function savedWeekReopened(logId: string, revision: number): void {
+  weekChanges.reopened(logId, revision);
 }
 
 /**

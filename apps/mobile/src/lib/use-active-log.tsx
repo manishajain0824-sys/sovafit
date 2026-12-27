@@ -730,7 +730,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     });
     if (!s || s.log.id !== logId || s.log.status !== 'in_progress') throw new Error(REOPEN_REFUSED);
     // The saved week shows this workout as done: it is read again once the reopened one has uploaded.
-    savedWeekReopened(logId);
+    savedWeekReopened(logId, s.log.revision);
     await closeOnReopen(me.store, logId);
     if (current.current === me) {
       // "We finished … for you" is no longer true for this workout: the person adds the sets and finishes it.

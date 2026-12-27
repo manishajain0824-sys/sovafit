@@ -104,17 +104,22 @@ export function createWeekWarmer(deps: WeekWarmDeps): WeekWarmer {
  * Which workout saves change what the saved week shows, once they are on the server:
  *  - one the server holds as finished (it applied the phone's finish, or already had one),
  *  - one it holds as discarded, and
- *  - the first save of a workout put back in progress by "Add missed sets" (`reopened`): the week showed it as done.
+ *  - the first save of a workout put back in progress by "Add missed sets" that holds the reopened workout
+ *    (`reopened`, with the revision the reopen gave it): the week showed it as done. A save sent before the tap, such
+ *    as a finish still uploading, answers with an older revision and leaves the note for the reopened one.
  * An ordinary save of a workout in progress changes nothing there. Kept in memory: a reopened workout that uploads
  * only after the app was closed is picked up by the 12 hour rule instead.
  */
-export function createWeekChangeWatch(): { reopened: (logId: string) => void; changedBy: (logId: string, result: SaveLogResult) => boolean } {
-  const waiting = new Set<string>();
+export function createWeekChangeWatch(): { reopened: (logId: string, revision: number) => void; changedBy: (logId: string, result: SaveLogResult) => boolean } {
+  const waiting = new Map<string, number>();
   return {
-    reopened: (logId) => void waiting.add(logId),
+    reopened: (logId, revision) => void waiting.set(logId, revision),
     changedBy: (logId, result) => {
-      const wasReopened = waiting.delete(logId);
-      return result.status !== 'in_progress' || wasReopened;
+      const reopenedAt = waiting.get(logId);
+      // The server now holds the reopened workout, or a later state of it.
+      const holdsReopen = reopenedAt !== undefined && result.revision >= reopenedAt;
+      if (holdsReopen) waiting.delete(logId);
+      return result.status !== 'in_progress' || holdsReopen;
     },
   };
 }
