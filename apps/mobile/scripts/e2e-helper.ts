@@ -1641,12 +1641,12 @@ async function sent(email: string, expected: string): Promise<string> {
   let last = '';
   for (let i = 0; i < 90; i += 1) {
     const [messages, meals, logs, sets] = await Promise.all([
-      admin.from('messages').select('id', { count: 'exact', head: true }).eq('sender_id', id),
-      admin.from('meals').select('id', { count: 'exact', head: true }).eq('client_id', id),
-      admin.from('workout_logs').select('id', { count: 'exact', head: true }).eq('client_id', id).eq('status', 'completed'),
-      admin.from('log_sets').select('id, workout_logs!inner(client_id)', { count: 'exact', head: true }).eq('workout_logs.client_id', id).not('completed_at', 'is', null),
+      admin.from('messages').select('id', { count: 'exact' }).limit(1).eq('sender_id', id),
+      admin.from('meals').select('id', { count: 'exact' }).limit(1).eq('client_id', id),
+      admin.from('workout_logs').select('id', { count: 'exact' }).limit(1).eq('client_id', id).eq('status', 'completed'),
+      admin.from('log_sets').select('id', { count: 'exact' }).limit(1).eq('client_id', id).not('completed_at', 'is', null),
     ]);
-    for (const r of [messages, meals, logs, sets]) if (r.error) throw r.error;
+    for (const r of [messages, meals, logs, sets]) if (r.error) throw new Error(`${r.error.code} ${r.error.message}`);
     last = `${messages.count} messages, ${meals.count} meals, ${logs.count} workouts, ${sets.count} sets`;
     if (last === expected) return last;
     await new Promise((r) => setTimeout(r, 500));
