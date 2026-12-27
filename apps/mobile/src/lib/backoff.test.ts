@@ -100,3 +100,23 @@ describe('isServerBusy', () => {
   ])('%j -> %s', (e, want) => expect(isServerBusy(e)).toBe(want));
   it('has the neutral copy', () => expect(SERVER_BUSY).toBe('Server busy, try again in a moment'));
 });
+
+describe('createLoadGate: how long the wait after a failed read still lasts', () => {
+  it('nothing to wait for before a failure and after a success; the rest of the back-off in between', () => {
+    let t = 1_000_000;
+    const gate = createLoadGate({ minGapMs: 10_000, backoff: { baseMs: 2000, maxMs: 60000, random: () => 0 }, now: () => t });
+    expect(gate.waitMs()).toBe(0);
+    gate.started();
+    gate.failed();
+    expect(gate.waitMs()).toBe(2000);
+    t += 1500;
+    expect(gate.waitMs()).toBe(500);
+    t += 600;
+    expect(gate.waitMs()).toBe(0);
+    gate.started();
+    gate.failed();
+    expect(gate.waitMs()).toBe(4000);
+    gate.succeeded();
+    expect(gate.waitMs()).toBe(0);
+  });
+});

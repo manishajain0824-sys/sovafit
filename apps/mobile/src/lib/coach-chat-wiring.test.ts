@@ -33,9 +33,13 @@ describe('private chat display: wiring', () => {
     expect(hook).toContain('if (ids.length > 0) syncReactions(ids);');
   });
 
-  it('a channel join is never skipped: it reads now, or one catch-up follows the read that is running', () => {
+  it('a channel join is never skipped: it reads now, one catch-up follows the read that is running, or it is read when the wait after a failed read ends', () => {
     expect(hook).not.toContain('createRecentGuard');
-    expect(hook).toContain('if (catchUp.joined() && gate.allow({ afterFailureOnly: true })) void refetch(conversationId);');
+    // The three cases live in createJoinRead (shared-read.test.ts), over this screen's own gate and catch-up.
+    expect(hook).toContain('const joinRead = useRef(createJoinRead({ catchUp, gate })).current;');
+    expect(hook).toContain('joinRead.joined(() => void refetch(conversationId));');
+    // A read that succeeded covers a remembered join; leaving the chat forgets it (three places).
+    expect(hook.match(/joinRead\.covered\(\);/g)?.length).toBe(3);
     expect(hook.match(/catchUp\.started\(\);/g)?.length).toBe(1);
     expect(hook.match(/if \(catchUp\.ended\(\)\) void refetch\(id\);/g)?.length).toBe(2);
   });

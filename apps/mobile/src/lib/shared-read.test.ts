@@ -153,3 +153,127 @@ describe('createCatchUp', () => {
     expect(c.joined()).toBe(true);
   });
 });
+
+describe('createJoinRead: a channel join that the wait after a failed read refuses is remembered', () => {
+  // The pieces as use-messages wires them, on one pretend clock.
+  const make = async () => {
+    const { createCatchUp, createJoinRead } = await import('./shared-read');
+    const { createLoadGate } = await import('./backoff');
+    let t = 1_000_000;
+    const timers: { at: number; run: () => void }[] = [];
+    const gate = createLoadGate({ minGapMs: 10_000, backoff: { baseMs: 2000, maxMs: 60000, random: () => 0 }, now: () => t });
+    const catchUp = createCatchUp();
+    const join = createJoinRead({
+      catchUp,
+      gate,
+      setTimer: (run, ms) => {
+        const timer = { at: t + ms, run };
+        timers.push(timer);
+        return timer;
+      },
+      clearTimer: (timer) => void timers.splice(timers.indexOf(timer as (typeof timers)[number]), 1),
+    });
+    const read = vi.fn();
+    const advance = (ms: number) => {
+      t += ms;
+      for (const timer of timers.filter((x) => x.at <= t)) {
+        timers.splice(timers.indexOf(timer), 1);
+        timer.run();
+      }
+    };
+    const failedRead = () => {
+      catchUp.started();
+      gate.started();
+      gate.failed();
+      catchUp.ended();
+    };
+    return { gate, catchUp, join, read, advance, failedRead, waiting: () => timers.length };
+  };
+
+  it('nothing running and no failure: read now, nothing waits', async () => {
+    const { join, read, waiting } = await make();
+    join.joined(read);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(waiting()).toBe(0);
+  });
+
+  it('a join during the wait after a failed read is read once, when the wait ends', async () => {
+    const { join, read, advance, failedRead } = await make();
+    failedRead(); // wait: 2 s
+    advance(500);
+    join.joined(read);
+    expect(read).not.toHaveBeenCalled();
+    advance(1499);
+    expect(read).not.toHaveBeenCalled();
+    advance(1);
+    expect(read).toHaveBeenCalledTimes(1);
+    advance(120_000);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('two joins during one wait: still one read', async () => {
+    const { join, read, advance, failedRead, waiting } = await make();
+    failedRead();
+    join.joined(read);
+    join.joined(read);
+    expect(waiting()).toBe(1);
+    advance(2000);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('a read that succeeds meanwhile covers the join: nothing more is read', async () => {
+    const { join, gate, read, advance, failedRead, waiting } = await make();
+    failedRead();
+    join.joined(read);
+    gate.succeeded(); // the person pulled, and it worked
+    join.covered();
+    expect(waiting()).toBe(0);
+    advance(60_000);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('another read failed meanwhile: the join waits for that back-off too, then is read', async () => {
+    const { join, read, advance, failedRead } = await make();
+    failedRead(); // wait: 2 s
+    join.joined(read);
+    advance(1000);
+    failedRead(); // a second failure: wait 4 s from here
+    advance(1000);
+    expect(read).not.toHaveBeenCalled();
+    advance(2999);
+    expect(read).not.toHaveBeenCalled();
+    advance(1);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('never a loop: when the remembered read fails too, nothing is tried again by itself', async () => {
+    const { join, read, advance, failedRead, waiting } = await make();
+    failedRead();
+    read.mockImplementation(failedRead);
+    join.joined(read);
+    advance(2000);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(waiting()).toBe(0);
+    advance(600_000);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('the wait ends while another read is running: one catch-up follows that read (createCatchUp), no second read', async () => {
+    const { join, catchUp, read, advance, failedRead } = await make();
+    failedRead();
+    join.joined(read);
+    catchUp.started(); // a read began just before the wait ended
+    advance(2000);
+    expect(read).not.toHaveBeenCalled();
+    expect(catchUp.ended()).toBe(true);
+  });
+
+  it('leaving the chat forgets it', async () => {
+    const { join, read, advance, failedRead } = await make();
+    failedRead();
+    join.joined(read);
+    join.covered();
+    advance(60_000);
+    expect(read).not.toHaveBeenCalled();
+  });
+});

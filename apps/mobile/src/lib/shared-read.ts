@@ -55,6 +55,48 @@ export function createCatchUp() {
   };
 }
 
+/**
+ * What a channel join does with a load gate (backoff.ts) and a catch-up: read now; or, while a read runs, let one
+ * catch-up follow it; or, during the wait after a failed read, remember the join and read once when that wait ends
+ * (it used to be forgotten: nothing read what the join may have missed until the next return to the app). Never a
+ * loop: when the remembered read fails too, nothing more is tried by itself.
+ */
+export function createJoinRead({
+  catchUp,
+  gate,
+  setTimer = (run, ms) => setTimeout(run, ms),
+  clearTimer = (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+}: {
+  catchUp: { joined: () => boolean };
+  gate: { allow: (o: { afterFailureOnly: boolean }) => boolean; waitMs: () => number };
+  setTimer?: (run: () => void, ms: number) => unknown;
+  clearTimer?: (timer: unknown) => void;
+}) {
+  let timer: unknown = null;
+  const covered = () => {
+    if (timer !== null) clearTimer(timer);
+    timer = null;
+  };
+  const joined = (read: () => void) => {
+    covered();
+    // A read is running: one catch-up follows it (createCatchUp).
+    if (!catchUp.joined()) return;
+    if (gate.allow({ afterFailureOnly: true })) read();
+    // Refused: asked again when the wait ends (a newer failure may have made it longer by then).
+    else
+      timer = setTimer(() => {
+        timer = null;
+        joined(read);
+      }, gate.waitMs());
+  };
+  return {
+    /** The channel joined (or rejoined after a drop). */
+    joined,
+    /** A read succeeded after the join, or the chat is gone: nothing is owed. */
+    covered,
+  };
+}
+
 /** "Did this just run?": lets a second trigger (the channel joining) skip a reload the screen's focus just did. */
 export function createRecentGuard(windowMs: number, now: () => number = Date.now) {
   let last = -Infinity;
