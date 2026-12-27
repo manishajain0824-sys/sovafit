@@ -71,6 +71,8 @@ describe("Today's done card", () => {
     expect(done).toContain('const { log: stored, finishedLog, pending } = useActiveLog();');
     expect(done).toContain('const local = phoneCopy(logId, stored, finishedLog, pending);');
     expect(done).toContain('const log = doneCardLog(logId, local, remote, kept);');
-    expect(done).toMatch(/useEffect\(\(\) => \{\s*if \(local\) setKept\(local\);\s*\}, \[local\]\);/);
+    // The order itself (drop the server's copy, read again once the phone has none) is run in active-log.test.ts.
+    expect(done).toMatch(/useEffect\(\(\) => \{\s*if \(local\) setKept\(local\);\s*return watchServerCopy\(logId, local, fetchLog, setRemote\);\s*\}, \[logId, local\]\);/);
+    expect(done).not.toContain('local ?? remote');
   });
 });

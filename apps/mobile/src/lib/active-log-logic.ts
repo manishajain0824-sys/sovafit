@@ -349,9 +349,11 @@ export function phoneCopy(
 }
 
 /**
- * The copy of a finished workout its done card counts from. The phone's own copy wins (it may be newer than what has
- * uploaded). Once the upload clears it, the last one seen (`kept`) stays until the server's copy is at least as new, so
- * the card never shows fewer sets than the client ticked; a later change on the server (a coach correction) still shows.
+ * The copy of a finished workout its done card counts from: the phone's own copy (it may be newer than what has
+ * uploaded), else the server's, else the last copy the phone had (`kept`, while the server's answer is on its way
+ * after the upload cleared the phone's). Revisions are not compared: an auto-finish, a coach correction or a refused
+ * upload leaves the server's copy at the same or a lower revision, and it must still show. The server's copy here is
+ * always one read after the phone's copy was gone (watchServerCopy), never an answer from before the upload.
  */
 export function doneCardLog(
   logId: string,
@@ -360,9 +362,34 @@ export function doneCardLog(
   kept: WorkoutLogDoc | null,
 ): WorkoutLogDoc | null {
   if (local?.id === logId) return local;
-  const server = remote?.id === logId ? remote : null;
-  const seen = kept?.id === logId ? kept : null;
-  return seen && (server === null || server.revision < seen.revision) ? seen : server;
+  if (remote?.id === logId) return remote;
+  return kept?.id === logId ? kept : null;
+}
+
+/**
+ * Keeps the done card's server copy in step with the phone's: call it whenever the phone's copy (or the log asked
+ * for) changes, and call what it returns before the next call. While the phone has a copy the server's is dropped
+ * (`set(null)`): whatever was read before is older than the phone's. Once the phone has none it is read again, and
+ * only that read's answer is taken: a read begun before is ignored when it answers late.
+ */
+export function watchServerCopy(
+  logId: string,
+  local: WorkoutLogDoc | null,
+  fetch: (id: string) => Promise<WorkoutLogDoc | null>,
+  set: (doc: WorkoutLogDoc | null) => void,
+): () => void {
+  let alive = true;
+  if (local) set(null);
+  else
+    void fetch(logId).then(
+      (doc) => {
+        if (alive) set(doc);
+      },
+      () => undefined,
+    );
+  return () => {
+    alive = false;
+  };
 }
 
 /**

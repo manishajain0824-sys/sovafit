@@ -23,7 +23,7 @@ import { AddPill, IconTile, Pill } from '@/components/ui/kit-parts';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
 import type { WorkoutPhoto } from '@/lib/workout-photos';
-import { doneCardLog, phoneCopy, type WorkoutStatus } from '@/lib/active-log-logic';
+import { doneCardLog, phoneCopy, watchServerCopy, type WorkoutStatus } from '@/lib/active-log-logic';
 import { dayCardLine } from '@/lib/meal-plan-logic';
 import { useSession } from '@/lib/session';
 import { useMealPlan } from '@/lib/use-meal-plan';
@@ -349,21 +349,15 @@ function DoneRow({
   const { log: stored, finishedLog, pending } = useActiveLog();
   const local = phoneCopy(logId, stored, finishedLog, pending);
   const [remote, setRemote] = useState<WorkoutLogDoc | null>(null);
-  // The last copy the phone had: shown after the upload clears it, until the server's answer is as new.
+  // The last copy the phone had: shown after the upload clears it, until the server's answer (read after that) is in.
   const [kept, setKept] = useState<WorkoutLogDoc | null>(null);
   useEffect(() => {
     if (local) setKept(local);
-  }, [local]);
+    return watchServerCopy(logId, local, fetchLog, setRemote);
+  }, [logId, local]);
   // Kept with its workout, so another workout's count can never show for a moment.
   const [shown, setBests] = useState<{ logId: string; n: number | null } | null>(null);
   const bests = shown?.logId === logId ? shown.n : null;
-  useEffect(() => {
-    let alive = true;
-    if (!local) void fetchLog(logId).then((l) => alive && setRemote(l), () => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [logId, local]);
   const log = doneCardLog(logId, local, remote, kept);
   // The award is saved ~5 s after finish: while it is missing for a workout just finished, ask again a few times.
   const finishedAt = log?.finishedAt ?? null;
