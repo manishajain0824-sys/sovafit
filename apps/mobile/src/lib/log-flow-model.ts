@@ -42,6 +42,7 @@ import {
   isBlockDone,
   isChoiceLocked,
   kgToInput,
+  isAssistedName,
   loadStyleOf,
   liveExercises,
   needsPick,
@@ -79,6 +80,7 @@ import {
   rowWords,
   stepName,
   type CardioSpeed,
+  supersetNextStep,
 } from '@caltracker/shared';
 import type { Feeling } from '@caltracker/shared';
 import { ambiguousComma, parseActualInput } from './active-log-logic';
@@ -285,7 +287,7 @@ export function notTickedTitle(n: number): string {
 
 /**
  * The logger's header: "Lower Body · Main" over "Exercise 1 of 5 ▾" (a superset: "Superset A · Round 2 of 3 ▾", the
- * round of the set after the last tick; a pick-one group: "Pick one · 5 of 5 ▾"). Pages are counted across the whole
+ * round of the set to do now, as the logger's move after a tick goes; a pick-one group: "Pick one · 5 of 5 ▾"). Pages are counted across the whole
  * workout. The ▾ opens the list of every exercise.
  */
 export function headerLines(log: WorkoutLogDoc, sections: readonly FlowSection[], at: FlowPlace): { title: string; subtitle: string } {
@@ -299,7 +301,7 @@ export function headerLines(log: WorkoutLogDoc, sections: readonly FlowSection[]
   if (page?.kind === 'superset' && block) {
     const letter = supersetLetters(log.blocks)[page.blockIndex] ?? 'A';
     const total = supersetRounds(block).length;
-    const at = cursorStep(block);
+    const at = supersetNextStep(log, page.blockIndex);
     const round = Math.min(total, (at ? roundOfSet(block, at.setId) : null) ?? total);
     return { title, subtitle: `Superset ${letter} · Round ${Math.max(1, round)} of ${Math.max(1, total)} ▾` };
   }
@@ -481,6 +483,10 @@ export type CellModel = {
   placeholder: string;
   /** Drawn before a number in the box ("+" for weight added to the body, logger v2); none on the current logger. */
   prefix?: string;
+  /** Logger v2, an assisted exercise's weight box: the number is help (VoiceOver says "assist", not "weight"). */
+  assist?: true;
+  /** Logger v2: "lifted" under a set's number, a set ticked as a lifted weight before a swap to an assisted exercise. */
+  note?: 'lifted';
 };
 
 /**
@@ -521,6 +527,8 @@ export type RowModel = {
   current: boolean;
   /** Its set menu offers "Add drop set": an exercise with weight, and not a warm-up (never cardio). */
   canDrop: boolean;
+  /** Logger v2, an assisted exercise: this set was ticked as a lifted weight before the swap (its cell says "lifted"). */
+  lifted?: true;
   /** Cardio only: the average speed and pace from the row's time and distance (typed or pre-filled), else null. */
   speed?: CardioSpeed | null;
 };
@@ -902,7 +910,8 @@ export function badgesOf(ex: Pick<LogExerciseDoc, 'trackingType' | 'eachSide' | 
 function lastLineOf(ex: LogExerciseDoc, sets: readonly LastResultSet[], units: UnitsLike): string | null {
   const l = sets.find((x) => x.setType === 'normal') ?? sets[0] ?? null;
   if (!l) return null;
-  const text = formatResult({ reps: l.actualReps, weightKg: l.actualWeightKg, durationS: l.actualDurationS, distanceM: l.actualDistanceM }, ex.trackingType, units, sideOpts(ex));
+  const opts = { ...sideOpts(ex), assist: isAssistedName(ex.exerciseName) };
+  const text = formatResult({ reps: l.actualReps, weightKg: l.actualWeightKg, durationS: l.actualDurationS, distanceM: l.actualDistanceM }, ex.trackingType, units, opts);
   return text ? `Last: ${text}` : null;
 }
 

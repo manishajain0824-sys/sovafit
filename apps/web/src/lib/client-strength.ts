@@ -63,3 +63,53 @@ export async function loadClientStrengthIn(
   const logs = (data as unknown as LogTreeRow[]).map(logRowToDoc);
   return { exercises: buildStrength(logs, timeZone, onlyExerciseId), timeZone };
 }
+
+/** Workouts read per request on one exercise's page. */
+export const EXERCISE_LOG_PAGE = 300;
+/** A stop for a read that never ends (30,000 workouts with one exercise): it throws, it never shows a part. */
+const EXERCISE_LOG_MAX_PAGES = 100;
+
+/**
+ * Every row of a paged read: asks for page after page (`from`, `size`) until one comes back short. Rows are kept once
+ * by id (a workout finished while reading shifts the pages by one).
+ */
+export async function readAllPages<T extends { id: string }>(page: (from: number, size: number) => Promise<T[]>, size = EXERCISE_LOG_PAGE): Promise<T[]> {
+  const seen = new Map<string, T>();
+  for (let n = 0; n < EXERCISE_LOG_MAX_PAGES; n++) {
+    const rows = await page(n * size, size);
+    for (const r of rows) if (!seen.has(r.id)) seen.set(r.id, r);
+    if (rows.length < size) return [...seen.values()];
+  }
+  throw new Error('Could not load strength history: too many workouts to read.');
+}
+
+/**
+ * One exercise's whole history for its own page (Metrics › Strength › exercise): every finished workout that has the
+ * exercise, however many there are, so "All" and the session list miss nothing (the lists above read the newest
+ * STRENGTH_LOG_LIMIT workouts only). The second, inner embed only filters; the first still returns each whole log.
+ */
+export async function loadExerciseStrength(
+  supabase: SupabaseClient<Database>,
+  workspaceId: string,
+  clientId: string,
+  exerciseId: string,
+): Promise<{ exercise: ClientStrength[number] | null; timeZone: string }> {
+  const read = async (from: number, size: number) => {
+    const { data, error } = await supabase
+      .from('workout_logs')
+      .select(`${LOG_TREE_SELECT}, only:log_blocks!inner(log_exercises!inner(exercise_id))`)
+      .eq('workspace_id', workspaceId)
+      .eq('client_id', clientId)
+      .eq('status', 'completed')
+      .eq('only.log_exercises.exercise_id', exerciseId)
+      .order('finished_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, from + size - 1);
+    if (error) throw new Error(`Could not load strength history: ${error.message}`);
+    // Built by concatenation, so supabase-js cannot infer the shape; LogTreeRow describes it.
+    return data as unknown as LogTreeRow[];
+  };
+  const [rows, profile] = await Promise.all([readAllPages(read), supabase.from('profiles').select('time_zone').eq('id', clientId).maybeSingle()]);
+  const timeZone = safeTimeZone(profile.data?.time_zone);
+  return { exercise: buildStrength(rows.map(logRowToDoc), timeZone, exerciseId)[0] ?? null, timeZone };
+}

@@ -39,19 +39,34 @@ export function laterDayNotice(firstName: string): string {
   return `This workout is on a later day. You can log it with ${firstName || 'your client'} on the day, or afterwards if it is missed.`;
 }
 
-/** Who is logging this planned workout, if anyone (single active logger). */
+type LogRow = { id: string; workout_id: string | null; any_time_workout_id: string | null; status: string; logged_by: string | null; name: string };
+
+/**
+ * The logs the session rules read, for `workoutId`. A session started from the client's "Any time" list names the
+ * item (any_time_workout_id) and has no workout of its own (or the planned copy of that day): it counts as a session of
+ * the item. A finished one is left out: a list workout can be done again, so "Log session" starts a new one instead of
+ * opening the old log. A planned workout's own logs are read as before.
+ */
+export function sessionLogsFor(rows: readonly LogRow[], workoutId: string): SessionLog[] {
+  return rows.flatMap((l) => {
+    const ofItem = l.any_time_workout_id === workoutId;
+    if (ofItem && l.status === 'completed') return [];
+    return [{ id: l.id, workoutId: ofItem ? workoutId : l.workout_id, status: l.status, loggedBy: l.logged_by, name: l.name } as SessionLog];
+  });
+}
+
+/** Who is logging this planned workout (or this workout shared without a day), if anyone (single active logger). */
 export async function loadSessionState(
   supabase: SupabaseClient<Database>,
   input: { clientId: string; workoutId: string; coachId: string },
 ): Promise<CoachSessionState> {
   const { data, error } = await supabase
     .from('workout_logs')
-    .select('id, workout_id, status, logged_by, name')
+    .select('id, workout_id, any_time_workout_id, status, logged_by, name')
     .eq('client_id', input.clientId)
-    .or(`workout_id.eq.${input.workoutId},status.eq.in_progress`)
+    .or(`workout_id.eq.${input.workoutId},any_time_workout_id.eq.${input.workoutId},status.eq.in_progress`)
     .neq('status', 'discarded')
     .order('started_at', { ascending: false });
   if (error) throw new Error(`Could not load the session: ${error.message}`);
-  const logs: SessionLog[] = data.map((l) => ({ id: l.id, workoutId: l.workout_id, status: l.status, loggedBy: l.logged_by, name: l.name }));
-  return coachSessionState({ ...input, logs });
+  return coachSessionState({ ...input, logs: sessionLogsFor(data, input.workoutId) });
 }

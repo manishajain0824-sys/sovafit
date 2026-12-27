@@ -50,6 +50,7 @@ import { useCachedLoad } from '@/lib/use-cached-load';
 import { useUnits } from '@/lib/use-units';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { extraPhoto, workoutPhoto } from '@/lib/workout-photos';
+import { warmSavedWeek } from '@/lib/week-warm-run';
 import { fetchNextWorkout, fetchWorkoutDetail, LOAD_FAILED } from '@/lib/workouts-api';
 import { palette, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -196,6 +197,9 @@ export default function Today() {
           next.kind === 'first-time' ? next : { kind: 'today', workouts: next.workouts, next: next.next, logs: next.logs, extras: next.extras },
         );
       }
+      // The Workouts tab's week, kept saved for when there is no signal (week-warm.ts): in the background, at most
+      // once per 12 hours, never waited for and never an error here.
+      if (uid && (next.kind === 'first-time' || !next.offline)) void warmSavedWeek(day);
       if (!latest.isCurrent(ticket)) return;
       answered.current = true;
       fromSaved.current = false;
@@ -359,7 +363,16 @@ export default function Today() {
   // Workouts logged today that aren't on the plan: the server's, with this phone's own copies over them, so one just
   // finished shows Done at once, without signal too. The rest day shows only when there are none.
   const extras = useMemo(
-    () => extrasForDays(data?.kind === 'today' ? data.extras : [], { log: active, pending: listPending, finishedLog }, today, today),
+    () =>
+      extrasForDays(
+        data?.kind === 'today' ? data.extras : [],
+        { log: active, pending: listPending, finishedLog },
+        today,
+        today,
+        undefined,
+        // A list session the server matched to a planned day is on that day's card, not also an extra.
+        new Set(data?.kind === 'today' ? data.logs.map((l) => l.id) : []),
+      ),
     [data, active, listPending, finishedLog, today],
   );
   // Swap today's workout: the coach's switch, and which of today's workouts were swapped (the planned one stays).

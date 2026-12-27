@@ -7,7 +7,7 @@ import { MEAL_PLAN_TEXT } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ButtonLink, buttonClassName, Card, ErrorText, type AdaptiveDialogHandle } from '@/components/ui';
 import { MoreMenu } from '@/components/more-menu';
 import { cx } from '@/components/ui/cx';
-import { endPlanLastDay, type NewItem } from '@/lib/meal-plan-builder';
+import { endPlanLastDay, numOr0, type NewItem } from '@/lib/meal-plan-builder';
 import type { ClientMealPlan, PlanMeal } from '@/lib/meal-plan-client';
 import { gridCell, weekCounts, weekSummary, type GridMark } from '@/lib/meal-plan-view';
 import { useAfterAction } from '@/lib/page-refresh';
@@ -197,7 +197,7 @@ function EditDayDialog({ assignmentId, planMeals, dates, today, onDone, onClose 
   const [line, setLine] = useState({ name: '', kcal: '', protein: '', carbs: '', fat: '' });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ErrorCode | null>(null);
-  const n = (s: string) => (Number.isFinite(Number(s)) && s.trim() !== '' ? Number(s) : 0);
+  const n = numOr0;
   const ok = mode === 'meal' ? chosen !== null : mode !== 'quick' || (line.name.trim() !== '' && n(line.kcal) > 0);
 
   async function save() {

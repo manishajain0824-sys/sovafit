@@ -62,7 +62,8 @@ export type CoachNotificationItem = {
 export async function loadNotificationCount(supabase: Db, userId: string, workspaceId: string): Promise<number> {
   const { count, error } = await supabase
     .from('coach_notifications')
-    .select('id', { count: 'exact', head: true })
+    .select('id', { count: 'exact' })
+    .limit(1)
     .eq('recipient_id', userId)
     .eq('workspace_id', workspaceId)
     .in('kind', [...BELL_KINDS])

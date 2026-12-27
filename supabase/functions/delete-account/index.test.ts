@@ -224,12 +224,13 @@ Deno.test('delete-account: a client erases everything, the coach is told, a seco
       ['messages', 'sender_id'],
       ['meals', 'client_id'],
     ] as const) {
-      const { count } = await admin.from(table).select('*', { count: 'exact', head: true }).eq(col, s.client.id);
+      const { count } = await admin.from(table).select('*', { count: 'exact' }).limit(1).eq(col, s.client.id);
       assertEquals(count, 0, `no ${table} rows left`);
     }
     const { count: coachMembers } = await admin
       .from('workspace_members')
-      .select('*', { count: 'exact', head: true })
+      .select('*', { count: 'exact' })
+      .limit(1)
       .eq('user_id', s.coach.id);
     assertEquals(coachMembers, 1, 'the coach keeps their workspace');
 

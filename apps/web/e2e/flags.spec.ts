@@ -28,6 +28,8 @@ async function shot(page: Page, name: string, fullPage = false) {
 
 /** The UI audit's in-page rules (no sideways scroll, tap targets, overlaps, tiny text), on the page or a pop-up. */
 async function audit(page: Page, size: Size, scope?: string) {
+  // A pop-up opens with a light scale: a 44 px button measures 43 until that has finished.
+  if (scope) await page.locator(scope).first().evaluate((el) => Promise.all((el.closest('dialog') ?? el).getAnimations({ subtree: true }).map((a) => a.finished)));
   // The whole page on a phone has no logo by design (UI_ALLOW in ui-audit-allowlist.ts).
   const allow = scope ? [] : [{ i: 0, rule: 'logo' }];
   const result = await page.evaluate(auditInPage, { minTarget: size === 'desktop' ? 24 : 44, allow, ...(scope ? { scope } : {}) });

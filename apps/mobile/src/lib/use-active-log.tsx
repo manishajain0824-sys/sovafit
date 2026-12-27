@@ -39,6 +39,9 @@ import {
   foregroundCheck,
   goneNote,
   stuckNote,
+  bannerAfterReopen,
+  bannerAfterSettled,
+  type StuckNoteShown,
   setAsideClosedNote,
   setAsideTooLateNote,
   type SetAsideOffer,
@@ -55,8 +58,10 @@ import {
   type FinishedNote,
   type LogSource,
 } from './active-log-logic';
+import { anyTimeStart } from './any-time-logic';
 import { blankStart, coachPlanStart, pastStart } from './workout-swap-logic';
 import { fetchInProgressLog, fetchInProgressLogHeld, fetchLog, saveLog } from './log-api';
+import { refreshSavedWeekAfterSave } from './week-warm-run';
 import { cancelReminder, hasPermission, initNotifications, onReminderTapped, scheduleReminder } from './log-notifications';
 import { registerDevice } from './push';
 import { reportError } from './error-reporting';
@@ -167,6 +172,12 @@ export type ActiveLog = {
    * plan may still be on its way (a promise), as for `start`.
    */
   startCoachPlan: (plan: WorkoutDoc | Promise<WorkoutDoc>, replacesWorkoutId: string | null) => Promise<WorkoutLogDoc>;
+  /**
+   * Same, for a shared "Any time" workout `itemId`, done from the list. `plan` is today's planned copy's exercises when
+   * `copyId` names one still to do (the day is ticked), else the shared workout's own. The log keeps the link to the item;
+   * the item is never stored as its planned workout.
+   */
+  startAnyTime: (plan: WorkoutDoc | Promise<WorkoutDoc>, itemId: string, copyId: string | null) => Promise<WorkoutLogDoc>;
   /** The workout in progress, read from the phone, or null. */
   resume: () => Promise<WorkoutLogDoc | null>;
   /**
@@ -265,6 +276,14 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
   const [banner, setBanner] = useState<string | null>(null);
+  // The "hasn't saved yet" note on screen and its workout: it goes as soon as that workout saved or was discarded.
+  const stuckShown = useRef<StuckNoteShown | null>(null);
+  const unstick = useCallback((logId: string) => {
+    const shown = stuckShown.current;
+    if (shown?.logId !== logId) return;
+    stuckShown.current = null;
+    setBanner((b) => bannerAfterSettled(b, shown, logId));
+  }, []);
   // Audit R1: the workout set aside with numbers typed that Today offers to reopen (kept in the store too).
   const [setAside, setSetAside] = useState<SetAsideOffer | null>(null);
   const [finished, setFinished] = useState<FinishedNote | null>(null);
@@ -351,6 +370,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     setReady(false);
     setSyncStatus('synced');
     setBanner(null);
+    stuckShown.current = null;
     setSetAside(null);
     setFinished(null);
     setFinishedLog(null);
@@ -389,7 +409,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       replaced(next);
     };
     const sync = createLogSync({
-      save: saveLog,
+      // A finish that reaches the server also refreshes the Workouts tab's saved week (week-warm.ts).
+      save: (doc) => saveLog(doc).then(refreshSavedWeekAfterSave),
       fetchLog,
       store,
       // A lost sign-in, or someone else signing in on this phone, is seen here before this effect is torn down.
@@ -423,7 +444,12 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       },
       onStuck: (doc, reason) => {
         if (!mine()) return;
-        setBanner(stuckNote(doc.name, reason));
+        const text = stuckNote(doc.name, reason);
+        stuckShown.current = { logId: doc.id, text };
+        setBanner(text);
+      },
+      onUnstuck: (id) => {
+        if (mine()) unstick(id);
       },
       onAutoFinish: (doc) => {
         if (!mine()) return;
@@ -458,6 +484,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       if (!mine()) return;
       setSetAside(offer);
       setLog(s?.log ?? null);
+      replaced(s?.log ?? null);
       setPending((await store.loadPending()).map((p) => p.log));
       setReady(true);
       await sync.flushNow();
@@ -663,12 +690,13 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       if (!me) return false;
       const s = await applyEdit(me.store, (l) => (l.id === heldRef.current ? l : fn(l)));
       if (current.current !== me || !s || s.log.status !== status) return false;
+      if (status === 'discarded') unstick(s.log.id);
       setLog(s.log);
       ended(s.log);
       void me.sync.flushNow().then(me.reload);
       return true;
     },
-    [ended, setLog],
+    [ended, setLog, unstick],
   );
 
   const reopen = useCallback(async (logId: string): Promise<WorkoutLogDoc> => {
@@ -693,10 +721,19 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       );
       if (placed?.log.id !== logId) throw blocked(placed);
     }
-    const s = await applyEdit(me.store, (l) => (l.id === logId ? reopenLog(l, nowIso()) : l));
+    // The workout as it was (finished automatically), for the note that must go with it.
+    const was: { log: WorkoutLogDoc | null } = { log: null };
+    const s = await applyEdit(me.store, (l) => {
+      if (l.id !== logId) return l;
+      was.log = l;
+      return reopenLog(l, nowIso());
+    });
     if (!s || s.log.id !== logId || s.log.status !== 'in_progress') throw new Error(REOPEN_REFUSED);
     await closeOnReopen(me.store, logId);
     if (current.current === me) {
+      // "We finished … for you" is no longer true for this workout: the person adds the sets and finishes it.
+      const before = was.log;
+      if (before) setBanner((b) => bannerAfterReopen(b, before));
       setSetAside((o) => (o?.logId === logId ? null : o));
       setLog(s.log);
       setFinished((f) => keepFinished(f, s.log));
@@ -762,6 +799,17 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
           const { source, variant } = coachPlanStart(doc, replacesWorkoutId);
           workoutTask.started(variant);
           return source;
+        }),
+      ),
+    );
+  }, [begin]);
+  const startAnyTime = useCallback((plan: WorkoutDoc | Promise<WorkoutDoc>, itemId: string, copyId: string | null) => {
+    // Timed from when the plan is in hand, as for `start`.
+    return trackStart(
+      begin(
+        Promise.resolve(plan).then((doc) => {
+          workoutTask.started();
+          return anyTimeStart(itemId, doc, copyId);
         }),
       ),
     );
@@ -871,6 +919,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       startEmpty,
       startPast,
       startCoachPlan,
+      startAnyTime,
       resume,
       takeOver,
       op,
@@ -903,6 +952,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       startEmpty,
       startPast,
       startCoachPlan,
+      startAnyTime,
       resume,
       takeOver,
       op,

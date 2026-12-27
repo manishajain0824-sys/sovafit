@@ -3,6 +3,7 @@ import { formatPlainWeekday } from '../dates/format';
 import type { IsoDate } from '../dates/dates';
 import { MACRO_KEYS, MACRO_NAMES, dailyTotals, formatMacro, hasAnyTarget, macroProgress, mealsByDay, weekDays } from '../food/food';
 import type { MacroKey, MacroTargets, MealMacros } from '../food/food';
+import { tempGoalOn, type TempGoal } from '../food/temp-goal';
 
 /**
  * The client's Food screen on Progress: the daily average of each macro against the coach's targets, and which days
@@ -53,7 +54,10 @@ export function foodPeriodSummary(
   targets: MacroTargets | null,
   days: readonly IsoDate[],
   today: IsoDate,
+  temps: readonly TempGoal[] = [],
 ): FoodPeriodSummary {
+  // A day of a temporary calorie week counts against that stretch's goal, every other day against the normal goal.
+  const goalOn = (d: IsoDate) => tempGoalOn(temps, d)?.targets ?? targets;
   const keyed = meals.map((m, i) => ({ ...m, id: String(i), eatenAt: '' }));
   const byDay = mealsByDay(keyed, days);
   const totals = days.map((d) => ({ date: d, meals: byDay[d] ?? [], totals: dailyTotals((byDay[d] ?? []).map((m) => m.macros)) }));
@@ -62,7 +66,10 @@ export function foodPeriodSummary(
   const macros = MACRO_KEYS.map((key): FoodMacroRow => {
     const withKey = logged.filter((t) => t.totals.logged[key]);
     const average = withKey.length === 0 ? null : Math.round(withKey.reduce((s, t) => s + t.totals[key], 0) / withKey.length);
-    const target = targets?.[key] ?? null;
+    // The average is over the logged days, so its target is the average of the same days' goals.
+    const over = withKey.length > 0 ? withKey.map((t) => t.date) : days;
+    const goals = over.map((d) => goalOn(d)?.[key] ?? null);
+    const target = goals.some((g) => g === null) || goals.length === 0 ? null : Math.round((goals.reduce<number>((s, g) => s + (g ?? 0), 0) / goals.length) * 10) / 10;
     const progress = average === null ? null : macroProgress(average, target);
     const fraction = progress?.fraction ?? null;
     const name = MACRO_NAMES[key];
@@ -74,13 +81,14 @@ export function foodPeriodSummary(
 
   // A target of 0 can't be hit or missed: show the averages only.
   const proteinTarget = targets?.protein ?? null;
+  const proteinOn = (d: IsoDate) => goalOn(d)?.protein ?? proteinTarget ?? 0;
   const proteinDays =
     proteinTarget === null || proteinTarget <= 0
       ? null
       : totals.map((t) => {
           const dow = formatPlainWeekday(t.date);
           const state: ProteinDayState =
-            t.date > today ? 'future' : !t.totals.logged.protein ? 'none' : t.totals.protein >= proteinTarget ? 'hit' : 'under';
+            t.date > today ? 'future' : !t.totals.logged.protein ? 'none' : t.totals.protein >= proteinOn(t.date) ? 'hit' : 'under';
           const label =
             state === 'hit'
               ? `${dow}: protein target hit`

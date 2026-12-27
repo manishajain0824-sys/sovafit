@@ -97,7 +97,8 @@ export async function countSlotsBeyondWeek(programId: string, weeks: number): Pr
   const supabase = await createServerSupabase();
   const { count, error } = await supabase
     .from('program_workouts')
-    .select('id', { count: 'exact', head: true })
+    .select('id', { count: 'exact' })
+    .limit(1)
     .eq('program_id', programId)
     .eq('workspace_id', workspaceId)
     .gt('week', weeks);
@@ -480,7 +481,8 @@ export async function loadSlotWorkout(slotId: string): Promise<SlotWorkout | nul
     supabase.from('program_workouts').select('program_id').eq('workout_id', slot.workout_id).eq('workspace_id', workspaceId),
     supabase
       .from('client_invite_plan_items')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { count: 'exact' })
+      .limit(1)
       .eq('workout_id', slot.workout_id)
       .eq('workspace_id', workspaceId),
   ]);

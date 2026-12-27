@@ -84,7 +84,8 @@ function RootStack() {
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn}>
+      {/* Signing out goes straight to sign-in by name: left to itself the router (58.1) left an empty screen. */}
+      <Stack.Protected guard={signedIn} redirectTo={{ name: '(auth)' }}>
         <Stack.Screen name="(app)" />
       </Stack.Protected>
       <Stack.Screen name="index" />

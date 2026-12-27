@@ -47,6 +47,25 @@ config, lockfile, packages, supabase, `scripts/ci/**` and any other scripts = ev
 only when nothing deployable changed since the newest commit that passed staging; a skipped commit gets no
 `deploy/staging` status, so pass its sha with `allow_unstaged` to promote it. Tests: `scripts/ci/test-*.sh` (run in `check`).
 
+## Reusing the PR's pass on main (shadow only so far)
+
+Every merge repeats on main a round the PR already passed. The plan is to skip the parts that provably passed on the same
+files. Step A1 only **measures**: `scripts/ci/reuse-pr-pass.sh` runs as the last step of the `changes` job on a push to main
+and writes to the run summary which parts it WOULD reuse. It changes no job output, so every part still runs. Mode is the
+one word in `scripts/ci/reuse-mode`: `shadow` (now), `off`, or `on` (not supported yet: treated as no change). Anything
+else counts as `off`.
+
+- Proof (any doubt = full round, shown in the summary): one merged same-repo PR into main for this commit; the PR's base was
+  never changed and no other PR used its branch; main's old tip is in the PR head and main's files equal the PR head's
+  files (checked with git); the part's newest run on that head (`ci.yml` or `e2e-ready.yml`, pull_request, under 24 h old)
+  finished green and holds the part's marker step. API error, odd JSON, more than one page or 60 s = full round.
+- Marker steps (last steps of the jobs, read only from the Actions runs and jobs API, never from check runs or statuses):
+  `Evidence: db full` in `db`; `Evidence: web full` (all specs, all 8 shards), `Evidence: admin full`,
+  `Evidence: visual full` in the aggregate `e2e / e2e` job. Their names are checked against the script by
+  `scripts/ci/test-reuse-pr-pass.sh`.
+- The `changes` job and its two callers got `actions: read` and `pull-requests: read`; nothing else.
+- Way back: put `off` in `scripts/ci/reuse-mode`.
+
 ## Web spec selection (inside the web shards)
 
 `scripts/ci/select-web-specs.sh` runs after the classifier on PRs and only ever narrows the 8 web shards; it never widens anything the classifier skipped. It picks specs for exactly three kinds of change: a top-level spec file that exists (that spec), a path under a **leaf feature** in `scripts/ci/web-feature-map.tsv`, and paths that no web spec can see (docs, mobile, admin UI/e2e, visual files). The smoke set (`sign-in`, `clients`, `titles`, `ui-audit`, `style-order`, `security-headers`) always runs with them. Everything else is the full suite on 8 shards: unknown paths, `e2e/helpers.ts`, fixtures, config, shared components (`components/ui`, `site`, ...), the client page, auth, billing, security, `lib/**`, `packages/**`, `supabase/**`, workflows, a db-affecting change, a selection that is half the suite or more, pushes to `main`, manual runs and any error. Production deploys follow `main`, whose run is always the whole suite.
@@ -117,6 +136,8 @@ one for GitHub Actions, with the same 7-day cooldown. Run `pnpm audit` when revi
 
 In the e2e, admin and visual jobs `supabase start` runs in the background (`scripts/ci-supabase-bg.sh`) while packages and browsers install; the job waits for it before writing env files. Its ~100 s is mostly image pulls, so about 30 s per job now overlaps the installs (image caching was rejected, see below).
 
-Playwright cuts the ordered test list into 8 contiguous slices whose sizes follow `PWTEST_SHARD_WEIGHTS` in `e2e.yml` (only for the full suite on 8 shards). Dec 10 measurement (2 full runs, 972 tests): a shard job is about 209 s fixed (Supabase start ~100 s, install and build ~90 s, test startup ~19 s) plus the tests' summed time divided by 4 workers; shard 1 also runs the quarantined tests (+114 s). The old weights left shard 8 at ~2000 worker-seconds against ~1430 on average (modelled 703 s; observed 685-725 s). The new weights equalise the modelled job time at ~570 s (-130 s on the slowest shard). Re-fit after a large change in the suite: take per-test durations from the `End-to-end tests` logs of a full run and cut the ordered list so each slice has equal modelled time.
+Playwright cuts the ordered test list into 8 contiguous slices whose sizes follow `PWTEST_SHARD_WEIGHTS` in `e2e.yml` (only for the full suite on 8 shards). Dec 26 measurement (4 full runs, 1,208 tests with the quarantine list empty): the test step takes about 50 s plus the tests' summed time divided by 4 workers. With the Dec 10 weights the groups ranged from 527 to 2,275 worker-seconds (median test times), and shard 8's test step took 166-234 s while the slowest took 564-665 s. The new weights give every group 1,654-1,792. Runners differ a lot from run to run, so a real run is never that even: fitted on three runs and tried on the fourth, the slowest group went from about 2,440 to 2,110 worker-seconds on average, about 80 s less waiting. Shard 1's quarantine step (69 and 88 s in two runs) gets shorter while the list is empty; it does not disappear, because the `slow-db` project still runs its 3 tests there.
+
+Re-fit after a large change in the suite (many tests added, removed or quarantined): download the `blob-report-<shard>` artifacts of three or four full runs (within a day of each run: GitHub deletes them after that), take each test's median time, and cut the list order into 8 slices of equal total time; the weights are the number of tests in each slice. Then list each group (`playwright test --list --shard=N/8` with the new `PWTEST_SHARD_WEIGHTS`) and check that together they hold every test exactly once.
 
 Evaluated and not done: **12 shards** would model at ~450 s (-120 s more) but adds 4 jobs per run; queueing already averaged 121 s (max 316 s) when two runs overlapped on Dec 10 (15 jobs against the 20 concurrent-job free limit), so it can lose more than it gains. Revisit if runs rarely overlap (batching PRs). **Supabase image caching**: the image pull is ~53 s of the 100 s start; restoring and loading a ~1.3 GB cache costs about the same.

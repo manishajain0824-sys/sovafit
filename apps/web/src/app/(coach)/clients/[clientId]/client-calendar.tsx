@@ -8,7 +8,7 @@ import { navigate } from '@/lib/client-shell-nav';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_CALENDAR_VIEW, IsoDateSchema, calendarRange, lastAndNextWorkout, localDateOf, phoneCalendarDay, stepCalendar, switchAnchor, type UnitsLike } from '@caltracker/shared';
 import { errorMessage, type CalendarView, type ExercisePrefs, type IsoDate } from '@caltracker/shared';
-import { calendarAddDomId, type CalendarItem } from '@/components/calendar/calendar-item';
+import { doneSummary, calendarAddDomId, type CalendarItem } from '@/components/calendar/calendar-item';
 import { formatShortDay } from '@/components/calendar/format';
 import { storeCalendarView, useStoredCalendarView } from '@/components/calendar/stored-view';
 import { startNavProgress } from '@/components/nav-progress';
@@ -23,17 +23,20 @@ import { NO_HINTS, type PickerHints } from '@/lib/picker-hints';
 import { WorkoutPicker } from '../../programs/[id]/workout-picker';
 import { WorkoutSheet } from '../../programs/[id]/workout-sheet';
 import { exercisePrefs as loadPrefs } from '../../workouts/actions';
-import { clientWorkoutExists, deleteClientWorkout, moveClientWorkout, saveLoggedToLibrary, saveToLibrary, scheduleWorkout, swapClientWorkout } from './actions';
+import { clientWorkoutExists, deleteClientWorkout, giveAnyTimeADay, moveClientWorkout, saveLoggedToLibrary, saveToLibrary, scheduleWorkout, swapClientWorkout, takeBackAnyTime } from './actions';
 import { SwapDialog, canSwap } from './swap-dialog';
 import { LocalDate } from '../../workouts/local-date';
 import { AssignToClientsDialog } from '@/components/assign/assign-to-clients';
 import { AddWorkoutDialog } from './add-workout-dialog';
 import { AssignDialog, type ExistingWorkout } from './assign-dialog';
-import { ProgramButton } from './assignments-panel';
+import { OnNow } from './assignments-panel';
 import { CalendarEmptyState } from './calendar-empty-state';
 import { TrainingCalendar } from './training-calendar/training-calendar';
 import type { ClientRef } from './client';
 import { DeleteDialog, ItemMenu, LibraryNameDialog, MoveDialog } from './item-menu';
+import { GiveDayDialog, TakeBackDialog } from './any-time-dialogs';
+import { WithoutADay } from './without-a-day';
+import type { AnyTimeEntry } from '@/lib/any-time-data';
 import Link from 'next/link';
 import { failureCode } from '@/lib/action-errors';
 import { useSheetOnLoad } from '@/lib/use-sheet-on-load';
@@ -71,6 +74,10 @@ export type ClientLogEntry = {
   durationS?: number;
   /** Done instead of a planned workout (Swap today's workout): "Swapped A for B" / "Built their own: B". */
   swap?: { title: string; note: string | null };
+  /** Started from the client's Any time list (a workout shared without a day). */
+  anyTime?: boolean;
+  /** With anyTime: how many exercises it had, for its day's card. */
+  exercises?: number;
 };
 export type PickerProgram = { id: string; name: string; weeks: number; slots: { week: number; day: number }[] };
 type LibraryWorkout = { id: string; name: string };
@@ -115,6 +122,7 @@ export function ClientCalendar({
   nearby = [],
   nearbyClientLogs = [],
   mealPlanSpans = [],
+  anyTime = [],
   units,
   workspaceId,
 }: {
@@ -144,6 +152,8 @@ export function ClientCalendar({
   nearby?: readonly CalendarEntry[];
   /** N4: the client's meal plan spans, for the thin plan bar over the days on screen. */
   mealPlanSpans?: readonly PlanSpan[];
+  /** Workouts shared with the client without a day (the "Without a day" box). */
+  anyTime?: readonly AnyTimeEntry[];
   /** The client's own latest workouts (whatever the days on screen): with none at all the page says how to start. */
   nearbyClientLogs?: readonly ClientLogEntry[];
 }) {
@@ -207,6 +217,9 @@ export function ClientCalendar({
   const [deleting, setDeleting] = useState<CalendarEntry | null>(null);
   const [copying, setCopying] = useState<CalendarEntry | null>(null);
   const [swapping, setSwapping] = useState<CalendarEntry | null>(null);
+  // "Give it a day" and "Take back" on a workout shared without a day (the box under the selected day).
+  const [giving, setGiving] = useState<AnyTimeEntry | null>(null);
+  const [takingBack, setTakingBack] = useState<{ entry: AnyTimeEntry; times: number } | null>(null);
   // A refresh or shared link with ?sheet=<id> opens that pop-up again (UI rules §8.3), if what it was about is still
   // on screen.
   useSheetOnLoad((id) => {
@@ -291,7 +304,7 @@ export function ClientCalendar({
   // focus step). When the workout has left the selected day (deleted or moved), focus goes to the day's first ⋯, else to
   // its "+", else to "+ Add workout".
   const [returnTo, setReturnTo] = useState<string | null>(null);
-  const dialogOpen = moving !== null || deleting !== null || copying !== null || naming !== null || swapping !== null;
+  const dialogOpen = moving !== null || deleting !== null || copying !== null || naming !== null || swapping !== null || giving !== null || takingBack !== null;
   useEffect(() => {
     if (dialogOpen || returnTo === null) return;
     const id = returnTo;
@@ -518,6 +531,7 @@ export function ClientCalendar({
         programName: null,
         logId: l.id,
         addedByClient: true,
+        ...(l.anyTime ? { anyTime: true } : {}),
         date: localDateOf(l.finishedAt, timeZone),
         finishedAt: l.finishedAt,
         ...(l.durationS !== undefined ? { durationS: l.durationS } : {}),
@@ -542,6 +556,18 @@ export function ClientCalendar({
       setReturnTo(buttonId);
       open();
     };
+    // A session from the client's Any time list: it has no planned workout of its own, so only its log's options.
+    if (item.logId && item.anyTime) {
+      return (
+        <ItemMenu
+          item={item}
+          buttonId={buttonId}
+          logHref={logHref(item.logId)}
+          resultsHref={`${logHref(item.logId)}?edit=1`}
+          onSaveDoneToLibrary={() => void saveItemToLibrary({ ...item, date }, true)}
+        />
+      );
+    }
     return item.logId ? (
       // Done, on any day: open its log or edit its results there, or clear it from the calendar (the log
       // stays). Its plan isn't edited and it isn't moved: the log was done against it, on its day.
@@ -575,6 +601,77 @@ export function ClientCalendar({
       />
     );
   };
+  const firstName = client.name.split(' ')[0] ?? client.name;
+  /** A workout shared without a day: its ⋯ menu (Edit, Give it a day, Copy, Save to Library, Take back; Watch live while the client is doing it). */
+  const anyTimeMenu = (entry: AnyTimeEntry, live: boolean, times: number) => {
+    const buttonId = `any-time-menu-${entry.id}`;
+    const via = (open: () => void) => () => {
+      setReturnTo(buttonId);
+      open();
+    };
+    const asEntry: CalendarEntry = { id: entry.id, name: entry.name, programName: null, date: today };
+    return (
+      <ItemMenu
+        item={asEntry}
+        buttonId={buttonId}
+        // While it is going the client is logging it: Watch live (if the coach is the one logging, the row has Continue), and no editing it underneath them.
+        {...(live ? (entry.live && !entry.live.mine ? { watchHref: logHref(entry.live.id) } : {}) : { sessionHref: sessionHref(entry.id), editHref: `/clients/${client.id}/workouts/${entry.id}` })}
+        onGiveDay={live ? undefined : via(() => setGiving(entry))}
+        copyLabel="Copy"
+        onCopy={via(() => setCopying(asEntry))}
+        onSaveToLibrary={() => void saveItemToLibrary(asEntry)}
+        onTakeBack={via(() => setTakingBack({ entry, times }))}
+        takeBackNote={live ? `When ${firstName} has finished` : undefined}
+      />
+    );
+  };
+  /** "Give it a day": plan a copy of it on that day; the item stays in the list. */
+  async function giveDay(entry: AnyTimeEntry, date: IsoDate) {
+    // As scheduleNow: a copy whose answer was lost keeps its id, so giving it the same day again never plans it twice.
+    const key = `${entry.id}|${date}`;
+    const newId = unclear.current.get(key) ?? crypto.randomUUID();
+    setInFlight((n) => n + 1);
+    try {
+      let refused: string | null = null;
+      try {
+        const outcome = await giveAnyTimeADay({ itemId: entry.id, newId, date, today });
+        if (!outcome.ok) refused = errorMessage(outcome.code);
+      } catch (e) {
+        const code = failureCode(e, 'any_time_save_failed');
+        refused = code === 'stale_deploy' ? STALE_DEPLOY_MESSAGE : errorMessage(code);
+      }
+      // Only while it is still on that day: since the lost answer the coach may have seen it there and moved it.
+      const landed = refused === null ? true : await clientWorkoutExists(newId, date).catch(() => null);
+      if (landed === null) unclear.current.set(key, newId);
+      else unclear.current.delete(key);
+      if (!landed) {
+        say(refused);
+        return;
+      }
+      setSavedOnce(true);
+      say(`Planned ${entry.name} for ${formatShortDay(date)}.`);
+      // The calendar goes to that day, which now has it (drawn 24 Dec, part 3b).
+      showDay(date);
+    } finally {
+      setInFlight((n) => n - 1);
+    }
+  }
+  /** "Take back": off the client's list (planned days and what they did stay). A refusal (they started it meanwhile) is said plainly. */
+  async function takeBack(entry: AnyTimeEntry) {
+    setInFlight((n) => n + 1);
+    try {
+      const outcome = await takeBackAnyTime({ itemId: entry.id });
+      if (outcome.ok) {
+        setSavedOnce(true);
+        say(`Took back ${entry.name}.`);
+      } else say(errorMessage(outcome.code));
+    } catch (e) {
+      const code = failureCode(e, 'any_time_save_failed');
+      say(code === 'stale_deploy' ? STALE_DEPLOY_MESSAGE : errorMessage(code));
+    } finally {
+      setInFlight((n) => n - 1);
+    }
+  }
   const days: Record<IsoDate, CalendarItem[]> = {};
   for (const { date, ...item } of items) (days[date] ??= []).push(item);
   for (const log of clientLogs) {
@@ -584,6 +681,7 @@ export function ClientCalendar({
       programName: null,
       logId: log.id,
       addedByClient: true,
+      ...(log.anyTime ? { anyTime: true, doneSummary: doneSummary(log.exercises, log.durationS) } : {}),
       ...(log.swap ? { swapNote: log.swap.note ?? '' } : {}),
     });
   }
@@ -685,22 +783,17 @@ export function ClientCalendar({
             <p className={styles.caption}>Assign a program to plan weeks at once, or add a single workout to any day.</p>
           )}
         </div>
-        {readOnly ? (
-          assignments.length > 0 ? (
-            <div className={cx(styles.titleActions, pageStyles.trainingActions)}>
-              <ProgramButton assignments={assignments} today={today} readOnly onMessage={(m) => say(m)} />
-            </div>
-          ) : null
-        ) : (
+        {readOnly ? null : (
           <div className={cx(styles.titleActions, pageStyles.trainingActions)}>
-            <ProgramButton assignments={assignments} today={today} readOnly={false} onMessage={(m) => say(m)} />
-            <Button variant="secondary" onClick={() => setAssigning(true)} data-ph-capture-attribute-label="assign_open" data-ph-safe="">
+            <Button variant="secondary" className={pageStyles.trainingButton} onClick={() => setAssigning(true)} data-ph-capture-attribute-label="assign_open" data-ph-safe="">
               Assign program
             </Button>
-            <Button variant={addVariant} onClick={() => setAdding(true)} data-add-workout="">+ Add workout</Button>
+            <Button variant={addVariant} className={addVariant === 'secondary' ? pageStyles.trainingButton : undefined} onClick={() => setAdding(true)} data-add-workout="">+ Add workout</Button>
           </div>
         )}
       </header>
+
+      <OnNow assignments={assignments} today={today} readOnly={readOnly} mealPlans={planBars} onMessage={(m) => say(m)} />
 
       {/* Only with no workouts anywhere near: with one last week or next week it would say the opposite. */}
       {empty && !hasWorkouts ? (
@@ -720,15 +813,7 @@ export function ClientCalendar({
         selected={selected}
         readOnly={readOnly}
         next={next}
-        info={
-          planBars.length > 0
-            ? planBars.map((bar) => (
-                <p key={bar.name} data-testid="calendar-plan-bar">
-                  Meal plan: <strong>{bar.name}</strong>{bar.cycleLabel ? ` · ${bar.cycleLabel}` : ''}
-                </p>
-              ))
-            : null
-        }
+        info={null}
         status={status}
         hrefs={hrefs}
         onPickView={(v) => storeCalendarView(coachId, v)}
@@ -739,6 +824,7 @@ export function ClientCalendar({
         onDropItem={move}
         onAddToDay={(date) => setPicker({ date })}
         menuOf={itemMenu}
+        below={anyTime.length > 0 ? <WithoutADay entries={anyTime} clientId={client.id} firstName={firstName} today={today} timeZone={timeZone} readOnly={readOnly} menuOf={anyTimeMenu} /> : null}
       />
 
       {assigning ? (
@@ -866,6 +952,38 @@ export function ClientCalendar({
             say(message);
           }}
           onClose={() => setCopying(null)}
+        />
+      ) : null}
+
+      {giving ? (
+        <GiveDayDialog
+          itemId={giving.id}
+          name={giving.name}
+          clientName={client.name}
+          firstName={firstName}
+          today={today}
+          dayWorkouts={dayWorkouts}
+          returnFocusId={`any-time-menu-${giving.id}`}
+          onGive={(date) => {
+            void giveDay(giving, date);
+            setGiving(null);
+          }}
+          onClose={() => setGiving(null)}
+        />
+      ) : null}
+
+      {takingBack ? (
+        <TakeBackDialog
+          itemId={takingBack.entry.id}
+          name={takingBack.entry.name}
+          firstName={firstName}
+          times={takingBack.times}
+          returnFocusId={`any-time-menu-${takingBack.entry.id}`}
+          onTakeBack={() => {
+            void takeBack(takingBack.entry);
+            setTakingBack(null);
+          }}
+          onClose={() => setTakingBack(null)}
         />
       ) : null}
 

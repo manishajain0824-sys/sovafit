@@ -30,6 +30,18 @@ describe('StrengthPanel', () => {
     expect(html).not.toMatch(/est\. max\b|estimated one-rep max over time/);
   });
 
+  it('says "least help" for an assisted exercise, with the session that needed the least', () => {
+    const html = renderToStaticMarkup(
+      <StrengthPanel
+        data={[{ exerciseId: 'ap', name: 'Assisted Pull-Up', points: [pt('2026-09-02', 25, 8), pt('2026-10-02', 15, 8), pt('2026-11-17', 20, 8)] }]}
+        units="kg"
+      />,
+    );
+    expect(html).toContain('Least help 15 kg assist');
+    expect(html).toContain('Assisted Pull-Up, least help per session');
+    expect(html).not.toMatch(/heaviest (weight|yet|\d)/i);
+  });
+
   it('says when there is nothing to chart', () => {
     expect(renderToStaticMarkup(<StrengthPanel data={[]} units="kg" />)).toContain('No lifts to chart yet');
   });

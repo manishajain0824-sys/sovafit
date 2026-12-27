@@ -1,4 +1,4 @@
-import { useRouter, type Href } from 'expo-router';
+import type { Href } from 'expo-router';
 import { useMemo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
@@ -22,12 +22,14 @@ import { useCoachProfile } from '@/lib/use-coach-profile';
 import { metricsTile } from '@/lib/metrics-view';
 import { PROGRESS_GRID_STYLE, PROGRESS_TILE_STYLE, progressTileCardStyle } from '@/lib/progress-tile-layout';
 import { useProgressFacts } from '@/lib/use-progress-facts';
+import { weekStatBoxes } from '@/lib/week-stat-boxes';
 import { useBody, useFoodRange, useMetrics, useMyFlags, usePullRefresh } from '@/lib/use-progress-data';
 import { YouFlagsCard } from '@/components/flags/you-flags-card';
 import { PROGRESS_PHOTOS_ENABLED } from '@/lib/progress-photos-flag';
 import { ProgressPhotosCard } from '@/components/progress/photos-card';
 import { useSession } from '@/lib/session';
 import { useUnits } from '@/lib/use-units';
+import { usePushOnce } from '@/lib/use-push-once';
 import { zooHref } from '@/lib/zoo-href';
 import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -46,7 +48,8 @@ type RowModel = { key: string; title: string; value: string; sub: string; href: 
 export default function ProgressScreen() {
   const { text, space, colors, scheme } = useTheme();
   const large = useLargeText();
-  const router = useRouter();
+  // A fast double tap on a box or a tile opens one page, not two (the app's tap guard).
+  const push = usePushOnce();
   const units = useUnits() ?? 'lb';
   const coach = useCoachProfile();
   const { workspace } = useSession();
@@ -63,7 +66,7 @@ export default function ProgressScreen() {
     const h = hub.data;
     const everTrained = (h?.finished.length ?? 0) > 0;
     const bodyModel = body.data ? buildProgress(body.data, '3m', units, today) : null;
-    const foodWeek = food.data ? foodPeriodSummary(food.data.meals, food.data.targets, foodPeriodDays('week', today), today) : null;
+    const foodWeek = food.data ? foodPeriodSummary(food.data.meals, food.data.targets, foodPeriodDays('week', today), today, food.data.temps) : null;
     const rows: RowModel[] = [
       { key: 'strength', title: 'Strength', ...(h ? strengthTile(h.exercises, units, today) : loading), href: '/progress-detail/strength', testID: 'progress-strength' },
       { key: 'metrics', title: 'Metrics', ...(metrics.data ? metricsTile(metrics.data, units, today) : loading), href: '/progress-detail/metrics', testID: 'progress-metrics' },
@@ -86,13 +89,7 @@ export default function ProgressScreen() {
   const coachName = coach?.name.split(' ')[0] ?? 'your coach';
 
   const week = facts.week;
-  const stats = week && !facts.updating
-    ? [
-        { big: week.workoutsValue, small: week.planned + week.extra === 1 ? 'workout' : 'workouts' },
-        { big: String(week.prs), small: week.prs === 1 ? 'new PR' : 'new PRs' },
-        { big: String(week.streak), small: week.streak === 1 ? 'week streak' : 'weeks streak' },
-      ]
-    : null;
+  const stats = week && !facts.updating ? weekStatBoxes(week) : null;
   const rows = model.rows;
 
   return (
@@ -112,17 +109,28 @@ export default function ProgressScreen() {
       <Card variant="hero" testID="progress-week-card">
         {stats ? (
           <View style={[styles.statRow, large && styles.statRowStack, { gap: space[2] }]}>
+            {/* Each box is a button to the page with that number in full (week-stat-boxes.ts); at rest it looks as before. */}
             {stats.map((st) => (
-              <Card key={st.small} variant="nested" style={large ? undefined : styles.stat} testID={`progress-stat-${st.small.replace(/ /g, '-')}`}>
-                <View accessible accessibilityLabel={`${st.big} ${st.small}`} style={[styles.statInner, large && styles.statInnerStack]}>
-                  <Text style={[text('bigNumber'), styles.statBig]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
-                    {st.big}
-                  </Text>
-                  <Text style={[text('caption'), styles.statSmall, large && styles.statSmallStack]}>
-                    {st.small}
-                  </Text>
-                </View>
-              </Card>
+              <Pressable
+                key={st.small}
+                testID={st.testID}
+                onPress={() => push(st.href)}
+                accessibilityRole="button"
+                accessibilityLabel={st.label}
+                accessibilityHint={st.hint}
+                style={({ pressed }) => [!large && styles.stat, pressed && { opacity: pressedOpacity }]}
+              >
+                <Card variant="nested" style={styles.statCard}>
+                  <View style={[styles.statInner, large && styles.statInnerStack]}>
+                    <Text style={[text('bigNumber'), styles.statBig]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
+                      {st.big}
+                    </Text>
+                    <Text style={[text('caption'), styles.statSmall, large && styles.statSmallStack]}>
+                      {st.small}
+                    </Text>
+                  </View>
+                </Card>
+              </Pressable>
             ))}
           </View>
         ) : null}
@@ -171,7 +179,7 @@ export default function ProgressScreen() {
             <Pressable
               key={r.key}
               testID={r.testID}
-              onPress={() => router.push(r.href)}
+              onPress={() => push(r.href)}
               accessibilityRole="button"
               accessibilityLabel={`${r.title}: ${r.value}, ${r.sub}`}
               accessibilityHint={`Opens ${r.title}`}
@@ -236,6 +244,8 @@ const styles = StyleSheet.create({
   muted: { color: palette.text2 },
   statRow: { flexDirection: 'row' },
   stat: { flex: 1 },
+  // Fills its button, so the three boxes stay the same height when one caption wraps.
+  statCard: { flexGrow: 1 },
   statRowStack: { flexDirection: 'column' },
   statInner: { alignItems: 'center' },
   statInnerStack: { flexDirection: 'row', justifyContent: 'center', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 },

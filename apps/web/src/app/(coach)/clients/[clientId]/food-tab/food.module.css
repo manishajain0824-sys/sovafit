@@ -32,15 +32,26 @@
 .iconButton[data-disabled='true'] { opacity: 0.35; background: none; }
 
 /* Today */
-.todayHead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ct-space-3); }
+.todayHead { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); }
+/* The day's temporary calorie stretch, in place of "so far" (feedback/2026-12-24-food-tab-holiday, A) */
+.stretchTag { flex: 0 1 auto; padding: 5px 12px; border-radius: var(--ct-radius-pill); background: var(--ct-warning-bg); color: var(--ct-text); font-size: 13px; line-height: 18px; font-weight: 800; box-shadow: var(--ct-shadow-sm); overflow-wrap: anywhere; }
 .todayCard { display: flex; flex-direction: column; gap: var(--ct-space-3); font-variant-numeric: tabular-nums; }
+.todayCard .track { background: var(--ct-track); }
 .kcalLine { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ct-space-1); margin: 0; }
-/* The kcal number: bold sans in the light refresh (lib/light-refresh.ts). */
-.big { font-size: var(--ct-size-screen-title); font-family: var(--ctx-number-family, var(--ct-family-screen-title)); font-weight: var(--ctx-number-weight, var(--ct-weight-section-heading)); line-height: 1.1; }
-.gap { margin-left: auto; font-weight: var(--ct-weight-section-heading); font-size: var(--ct-size-caption); }
+/* The kcal number (rule 27 type ladder): Playfair 700 in Light and Dark, lining figures so a 0 never reads as an o. */
+.big { font-size: 28px; font-family: var(--ct-family-screen-title); font-weight: 700; line-height: 1.1; font-variant-numeric: lining-nums tabular-nums; }
+.gap { margin-left: auto; font-weight: 800; font-size: var(--ct-size-caption); }
+.gap:not(.over) { color: var(--ct-primary); }
+/* Dark: the drawing has this word in the text colour, not copper. */
+:global(:root[data-theme='dark']) .gap:not(.over) { color: var(--ct-text); }
+@media (prefers-color-scheme: dark) { :global(:root[data-theme='system']) .gap:not(.over) { color: var(--ct-text); } }
 .macroGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ct-space-3); margin: 0; }
 .macro { display: flex; flex-direction: column; gap: var(--ct-space-1); min-width: 0; }
 .macroValue { margin: 0; font-size: var(--ct-size-caption); overflow-wrap: anywhere; }
+
+/* Today's meals: one card each. */
+.mealCards { display: flex; flex-direction: column; gap: var(--ct-space-3); margin: 0; padding: 0; list-style: none; }
+.mealCard { flex-direction: row; align-items: center; gap: var(--ct-space-3); padding: var(--ct-space-3); min-width: 0; }
 
 /* Meals: a small photo, the name, time and macros, and the message link. */
 .meals { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
@@ -73,18 +84,14 @@
 
 /* Targets in one line */
 .targetsRow {
-  display: flex;
-  align-items: center;
-  gap: var(--ct-space-2-5);
-  padding: var(--ct-space-1) var(--ct-space-1) var(--ct-space-1) var(--ct-space-3);
-  border-radius: var(--ct-radius-card);
-  background: var(--ct-surface);
+  gap: var(--ct-space-3);
+  background: linear-gradient(90deg, var(--ct-accent-small-from), var(--ct-accent-small-to) 62%), var(--ct-card);
   min-width: 0;
 }
 .targetsText { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
-.targetsTitle { font-weight: var(--ct-weight-section-heading); font-size: var(--ct-size-caption); }
+.targetsTitle { font-weight: 800; }
 .targetsLine { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.editButton { flex: none; background: var(--ct-bg); }
+.editButton { flex: none; background: var(--ct-card); }
 .targetsForm { display: flex; flex-direction: column; gap: var(--ct-space-3); }
 .targetFields { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--ct-space-3); }
 

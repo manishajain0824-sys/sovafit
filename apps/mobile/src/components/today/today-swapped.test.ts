@@ -71,7 +71,11 @@ describe('You tab (painter P5)', () => {
     expect(you).toContain('<Card variant="tile"');
     expect(you).not.toContain('<Hero');
     for (const label of ['This week', 'Injuries and goal', 'Progress']) expect(you).toContain(`<SectionLabel>${label}</SectionLabel>`);
-    expect(you).toContain("'weeks streak'");
+    // The box words live in week-stat-boxes.ts now (the boxes open pages); the page draws that list.
+    const boxes = read('../../lib/week-stat-boxes.ts');
+    expect(you).toContain('weekStatBoxes(week)');
+    expect(boxes).toContain("'weeks streak'");
+    expect(boxes).not.toContain('wk');
     expect(you).not.toContain('wk');
     expect(read('../flags/you-flags-card.tsx')).toContain('<Card variant="l1" testID="you-flags-card"');
     for (const id of ['progress-week', 'goal-text', 'goal-date', 'goal-countdown', 'progress-strength', 'progress-zoo', 'progress-food']) expect(you).toContain(id);

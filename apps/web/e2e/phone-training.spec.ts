@@ -166,13 +166,15 @@ test('the assign dialog lists programs with full names; the list under the Progr
   await dialog.getByRole('button', { name: 'Assign', exact: true }).click();
   await expect(dialog).toBeHidden();
 
-  // The Program button shares one row with Assign program and + Add workout; its list opens the program, with its ⋯.
+  // The two buttons share one row, equal width; the Program tile (with a chevron) sits under them, a tap target of 44.
   const button = page.getByRole('button', { name: `Program: ${program}`, exact: true });
-  const boxes = await Promise.all(
-    [button, page.getByRole('button', { name: 'Assign program', exact: true }), page.getByRole('button', { name: '+ Add workout', exact: true })].map((b) => b.boundingBox()),
+  const buttons = await Promise.all(
+    [page.getByRole('button', { name: 'Assign program', exact: true }), page.getByRole('button', { name: '+ Add workout', exact: true })].map((b) => b.boundingBox()),
   );
-  expect(new Set(boxes.map((b) => Math.round(b!.y))).size).toBe(1);
-  for (const b of boxes) expect(b!.height).toBeGreaterThanOrEqual(44);
+  expect(new Set(buttons.map((b) => Math.round(b!.y))).size).toBe(1);
+  expect(Math.abs(buttons[0]!.width - buttons[1]!.width)).toBeLessThanOrEqual(1);
+  for (const b of [...buttons, await button.boundingBox()]) expect(b!.height).toBeGreaterThanOrEqual(44);
+  expect((await button.boundingBox())!.y).toBeGreaterThan(buttons[0]!.y);
   await expectNoSidewaysScroll(page);
   await button.click();
   const link = page.getByRole('list', { name: 'Programs on the calendar' }).getByRole('link', { name: program });

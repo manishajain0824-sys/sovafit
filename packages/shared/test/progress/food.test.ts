@@ -87,3 +87,18 @@ describe('foodTile', () => {
     expect(foodTile({ hitDays: 0, loggedDays: 0, mealCount: 2, hasProteinTarget: true })).toEqual({ value: '2 meals', sub: 'logged this week' });
   });
 });
+
+describe('foodPeriodSummary with a temporary calorie week', () => {
+  const week = foodPeriodDays('week', today);
+  const temp = { startsOn: '2026-11-04', endsOn: '2026-11-10', label: null, targets: { calories: 2600, protein: 100, carbs: null, fat: null }, plan: { pattern: 'linear' as const } };
+  const eaten = [meal('2026-11-02', 2000, 120), meal('2026-11-04', 2600, 120), meal('2026-11-05', 2600, 90)];
+  it('each logged day counts against its own goal', () => {
+    const s = foodPeriodSummary(eaten, targets, week, today, [temp]);
+    expect(s.macros.find((m) => m.key === 'calories')).toMatchObject({ average: 2400, target: 2400, fraction: 1 });
+    expect(s.proteinDays!.map((d) => d.state)).toEqual(['under', 'none', 'hit', 'under', 'future', 'future', 'future']);
+    expect(s.hitDays).toBe(1);
+  });
+  it('a stretch outside the days changes nothing', () => {
+    expect(foodPeriodSummary(eaten, targets, week, today, [{ ...temp, startsOn: '2026-12-01', endsOn: '2026-12-02' }])).toEqual(foodPeriodSummary(eaten, targets, week, today));
+  });
+});

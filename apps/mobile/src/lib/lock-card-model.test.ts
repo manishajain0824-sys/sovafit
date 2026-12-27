@@ -1,4 +1,4 @@
-import { WorkoutDoc, completeSetWith, pickChoice, resolveSetValues, startLogFromWorkout, type WorkoutLogDoc } from '@caltracker/shared';
+import { WorkoutDoc, completeSet, completeSetWith, pickChoice, resolveSetValues, startLogFromWorkout, type WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
 import type { LastResults } from './log-api';
 import { buildSections, prefillSets } from './log-flow-model';
@@ -149,6 +149,15 @@ describe('lockCardPlan: supersets go round by round', () => {
       next: { prefix: 'Then', tag: '2', text: 'Seated Cable Row · 70 lb × 12' },
       compactLeading: 'Bench Press · 2/3',
     });
+  });
+
+  it('sets ticked out of order in the app: the card goes where the app goes (MJ, 24 Dec 2026)', () => {
+    let log = logOf([block('superset', [exercise('Bench', [set(), set()]), exercise('Curl', [set(), set()])])]);
+    const [bench] = log.blocks[0].exercises;
+    log = completeSet(log, bench.sets[0].id, '2026-12-24T10:00:00.000Z');
+    log = completeSet(log, bench.sets[1].id, '2026-12-24T10:01:00.000Z');
+    const plan = lockCardPlan(log, 'lb', {}, undefined, Date.parse('2026-12-24T10:02:00.000Z'))!;
+    expect(plan.steps.map((s) => `${s.tag} ${s.header}`)).toEqual(['2 Superset A · Round 1 of 2', '2 Superset A · Round 2 of 2']);
   });
 
   it('an uneven superset leaves the shorter exercise out of later rounds', () => {

@@ -5,6 +5,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   IsoDateSchema,
   assignSummary,
+  canShare,
+  shareWithSummary,
   copyDefaultDate,
   earliestProgramStart,
   filterClients,
@@ -30,6 +32,7 @@ import { formatShortDay } from '@/components/calendar/format';
 import { isTouchScreen } from '@/components/calendar/show-dialog';
 import { ReloadButton } from '@/components/reload-button';
 import { initials } from '@/app/(coach)/clients/avatar';
+import { cx } from '@/components/ui/cx';
 import { AdaptiveDialog, Button, Chip, ErrorText, SearchBox, SearchEmpty, useSearchQuery, type AdaptiveDialogHandle, type ChipTone, type FieldError } from '@/components/ui';
 import { failureCode, isStaleDeployError } from '@/lib/action-errors';
 import { reloadAfterDeploy } from '@/lib/page-draft';
@@ -147,12 +150,14 @@ export function AssignToClientsDialog({
   // A copy is placed like a single workout: one day per client.
   const isWorkout = source.kind !== 'program';
   const isCopy = source.kind === 'copy';
-  const verb = isCopy ? 'Copied' : 'Assigned';
   const [targets, setTargets] = useState<AssignTargets | null>(null);
   const [loadError, setLoadError] = useState<ErrorCode | null>(null);
   const { query, setQuery, debounced } = useSearchQuery();
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(preselect));
   const [freeDay, setFreeDay] = useState(false);
+  // "No day": the workout goes to each client's Any time list instead of a day (library workouts only).
+  const [noDay, setNoDay] = useState(false);
+  const verb = isCopy ? 'Copied' : source.kind === 'workout' && noDay ? 'Shared' : 'Assigned';
   const [initialDate] = useState<string>(() =>
     isCopy && source.date ? copyDefaultDate(source.date, today) : isWorkout ? today : nextMonday(today),
   );
@@ -167,7 +172,7 @@ export function AssignToClientsDialog({
   const router = useRouter();
   // One id per client and day: retrying the same choice repeats it (the database copies once); another day gets a new one.
   const ids = useRef(new Map<string, string>());
-  const idFor = (clientId: string, day: IsoDate) => {
+  const idFor = (clientId: string, day: string) => {
     const key = `${clientId}|${day}`;
     let id = ids.current.get(key);
     if (!id) {
@@ -202,8 +207,9 @@ export function AssignToClientsDialog({
   }, [targets]);
 
   const validDate = IsoDateSchema.safeParse(date).success;
-  const useFreeDay = isWorkout && freeDay;
-  const dateError = useFreeDay
+  const share = source.kind === 'workout' && noDay;
+  const useFreeDay = isWorkout && freeDay && !share;
+  const dateError = useFreeDay || share
     ? null
     : !validDate
       ? 'Pick a date.'
@@ -212,8 +218,11 @@ export function AssignToClientsDialog({
         : programStartError(date, today);
   const dayFor = (clientId: string): IsoDate =>
     useFreeDay ? nextFreeDay(today, (byClient.get(clientId) ?? []).map((w) => w.date)) : date;
+  // Who already has it in their Any time list (until it is taken back, done or not): the shared rule decides.
+  const hasIt = (clientId: string) =>
+    share && !canShare((targets?.shared ?? []).filter((x) => x.clientId === clientId).map((x) => ({ sourceWorkoutId: x.sourceWorkoutId })), source.id);
   const clashesFor = (clientId: string): ProgramClash[] => {
-    if (dateError) return [];
+    if (dateError || share) return [];
     const existing = byClient.get(clientId) ?? [];
     if (isWorkout) return workoutClashes(dayFor(clientId), existing);
     return targets?.program ? programClashes(targets.program, date, existing) : [];
@@ -224,7 +233,7 @@ export function AssignToClientsDialog({
   const planned = (clientId: string) => planStatus(today, byClient.get(clientId) ?? []);
   const shown = filterClients(clients, debounced);
   const assigned = (id: string) => results.get(id)?.ok === true;
-  const chosen = clients.filter((c) => selected.has(c.id) && !assigned(c.id));
+  const chosen = clients.filter((c) => selected.has(c.id) && !assigned(c.id) && !hasIt(c.id));
   const clashing = chosen.map((c) => ({ client: c, clashes: clashesFor(c.id) })).filter((x) => x.clashes.length > 0);
   const missingProgram = !isWorkout && targets !== null && targets.program === null;
 
@@ -268,12 +277,14 @@ export function AssignToClientsDialog({
       busy.current = true;
       setPending(true);
     }
+    // A share has no day: one id per client, kept while the dialog is open, so a retry shares once.
     const sent = chosen.map((c) => {
+      if (share) return { clientId: c.id, id: idFor(c.id, 'any-time') };
       const day = dayFor(c.id);
       return { clientId: c.id, date: day, id: idFor(c.id, day) };
     });
     try {
-      const outcome = await assignToClients({ kind: source.kind, sourceId: source.id, today, targets: sent });
+      const outcome = await assignToClients({ kind: share ? 'any_time' : source.kind, sourceId: source.id, today, targets: sent });
       if (!outcome.ok) {
         setError({ code: outcome.code });
         return;
@@ -285,12 +296,12 @@ export function AssignToClientsDialog({
       const all = [...next.values()];
       if (outcome.results.every((r) => r.ok)) {
         await dialogRef.current?.close();
-        onDone(`${assignSummary(source.name, all, verb)}${fillNote ? ` ${fillNote}.` : ''}`);
+        onDone(`${share ? shareWithSummary(source.name, all) : assignSummary(source.name, all, verb === 'Copied' ? 'Copied' : 'Assigned')}${fillNote ? ` ${fillNote}.` : ''}`);
         return;
       }
       setResults(next);
       // The summary names the program or workout, so it stays hidden in recordings.
-      setError({ code: 'assign_partial_failed', text: assignSummary(source.name, all, verb), safe: false });
+      setError({ code: 'assign_partial_failed', text: share ? shareWithSummary(source.name, all) : assignSummary(source.name, all, verb === 'Copied' ? 'Copied' : 'Assigned'), safe: false });
     } catch (e) {
       // After a deploy nothing reached the server: reload once (the dialog and its picks come back).
       if (isStaleDeployError(e) && reloadAfterDeploy()) return;
@@ -308,12 +319,12 @@ export function AssignToClientsDialog({
   const startSelected = new Set(preselect);
   const dirty =
     results.size === 0 &&
-    (selected.size !== startSelected.size || [...selected].some((id) => !startSelected.has(id)) || date !== initialDate || freeDay);
+    (selected.size !== startSelected.size || [...selected].some((id) => !startSelected.has(id)) || date !== initialDate || freeDay || noDay);
   // The picks survive a reload, a deploy's automatic one included (lib/page-draft.ts): the dialog doesn't reopen by
   // itself (a leftover ?sheet= must not open it, adaptive-dialog.spec.ts), but opening it again brings them back. Not once a try may have gone
   // through (uncertain, or some clients done): the ids are new after a reload, so assigning again could copy twice.
-  type Picks = { selected: string[]; date: string; freeDay: boolean };
-  const picks = useMemo(() => ({ selected: [...selected], date, freeDay }), [selected, date, freeDay]);
+  type Picks = { selected: string[]; date: string; freeDay: boolean; noDay?: boolean };
+  const picks = useMemo(() => ({ selected: [...selected], date, freeDay, noDay }), [selected, date, freeDay, noDay]);
   const draft = usePageDraft<Picks>({
     scope: `assign:${source.kind}:${source.id}`,
     base: 'assign',
@@ -322,23 +333,26 @@ export function AssignToClientsDialog({
     parse: (raw) => {
       const v = raw as Partial<Picks> | null;
       return v && Array.isArray(v.selected) && v.selected.every((x) => typeof x === 'string') && typeof v.date === 'string' && typeof v.freeDay === 'boolean'
-        ? { selected: v.selected, date: v.date, freeDay: v.freeDay }
+        ? { selected: v.selected, date: v.date, freeDay: v.freeDay, noDay: v.noDay === true }
         : null;
     },
     onRestore: (v) => {
       setSelected(new Set(v.selected));
       setDate(v.date);
       setFreeDay(v.freeDay);
+      setNoDay(v.noDay === true);
     },
   });
   const assignBlocked = n === 0 ? 'Pick at least 1 client' : dateError ?? (missingProgram ? 'This program no longer exists' : null);
-  const action = isCopy ? 'Copy' : 'Assign';
+  const action = isCopy ? 'Copy' : share ? 'Share' : 'Assign';
   const label = pending
-    ? `${isCopy ? 'Copying' : 'Assigning'}…`
+    ? `${isCopy ? 'Copying' : share ? 'Sharing' : 'Assigning'}…`
     : clashing.length > 0
       ? 'Add alongside'
       : n > 1
-        ? `${action} to ${n} clients`
+        ? share
+          ? `Share with ${n} clients`
+          : `${action} to ${n} clients`
         : action;
 
   const footer = (
@@ -413,11 +427,11 @@ export function AssignToClientsDialog({
           />
           <div className={styles.listHead}>
             <span className={calendar.caption}>{n === 0 ? 'No clients picked' : `${n} picked`}</span>
-            {shown.some((c) => !selected.has(c.id) && !assigned(c.id)) ? (
+            {shown.some((c) => !selected.has(c.id) && !assigned(c.id) && !hasIt(c.id)) ? (
               <button
                 type="button"
                 className={styles.linkButton}
-                onClick={() => setSelected((s) => new Set([...s, ...shown.filter((c) => !assigned(c.id)).map((c) => c.id)]))}
+                onClick={() => setSelected((s) => new Set([...s, ...shown.filter((c) => !assigned(c.id) && !hasIt(c.id)).map((c) => c.id)]))}
               >
                 Select all{debounced.trim() ? ' shown' : ''}
               </button>
@@ -435,12 +449,13 @@ export function AssignToClientsDialog({
             ) : null}
             {shown.map((c) => {
               const result = results.get(c.id);
-              const on = selected.has(c.id) && !assigned(c.id);
+              const has = hasIt(c.id);
+              const on = selected.has(c.id) && !assigned(c.id) && !has;
               const clashes = on ? clashesFor(c.id) : [];
               return (
-                <li key={c.id} className={styles.client}>
+                <li key={c.id} className={cx(styles.client, has && styles.hasIt)}>
                   <label className={styles.clientLabel}>
-                    <input type="checkbox" checked={on || assigned(c.id)} disabled={assigned(c.id) || pending} onChange={() => toggle(c.id)} data-ph-capture-attribute-label="assign_pick_client" />
+                    <input type="checkbox" checked={on || assigned(c.id)} disabled={assigned(c.id) || has || pending} onChange={() => toggle(c.id)} data-ph-capture-attribute-label="assign_pick_client" />
                     <span aria-hidden="true" className={styles.avatar}>
                       {initials(nameOf(c))}
                     </span>
@@ -448,6 +463,8 @@ export function AssignToClientsDialog({
                   </label>
                   {result?.ok ? (
                     <span className={styles.done}>{verb} ✓</span>
+                  ) : has ? (
+                    <span className={styles.note}>Already has it</span>
                   ) : result && !result.ok && on ? (
                     <span className={styles.failed}>{errorMessage(result.code)}</span>
                   ) : on && useFreeDay ? (
@@ -468,16 +485,25 @@ export function AssignToClientsDialog({
             <fieldset className={styles.modes}>
               <legend>Which day</legend>
               <label className={styles.mode}>
-                <input type="radio" name={`${titleId}-mode`} checked={!freeDay} onChange={() => setFreeDay(false)} />
+                <input type="radio" name={`${titleId}-mode`} checked={!freeDay && !noDay} onChange={() => { setFreeDay(false); setNoDay(false); }} />
                 <span>The same day for everyone</span>
               </label>
               <label className={styles.mode}>
-                <input type="radio" name={`${titleId}-mode`} checked={freeDay} onChange={() => setFreeDay(true)} />
+                <input type="radio" name={`${titleId}-mode`} checked={freeDay && !noDay} onChange={() => { setFreeDay(true); setNoDay(false); }} />
                 <span>Each client&apos;s next free day</span>
               </label>
+              {source.kind === 'workout' ? (
+                <label className={cx(styles.mode, styles.modeApart)}>
+                  <input type="radio" name={`${titleId}-mode`} checked={noDay} onChange={() => setNoDay(true)} data-ph-capture-attribute-label="assign_no_day" />
+                  <span>
+                    <b className={noDay ? styles.modeOn : undefined}>No day</b>
+                    <span className={styles.modeHint}>They start it any time. Never counts as missed.</span>
+                  </span>
+                </label>
+              ) : null}
             </fieldset>
           ) : null}
-          {useFreeDay ? null : (
+          {useFreeDay || share ? null : (
             <QuickDayPicker
               ref={dayPicker}
               legend={isWorkout ? 'Day' : 'Start'}

@@ -1,0 +1,13 @@
+# A Debug build can show React Native's "Open debugger to view warnings" bar over the bottom of the screen (Sign out, the
+# workout's bottom button). Closes it by its x when it is there; does nothing otherwise.
+appId: app.sovafit.client
+---
+- runFlow:
+    when:
+      visible: '.*Open debugger to view warnings.*'
+    commands:
+      - tapOn:
+          text: '.*Open debugger to view warnings.*'
+          point: '94%,50%'
+      - waitForAnimationToEnd:
+          timeout: 2000

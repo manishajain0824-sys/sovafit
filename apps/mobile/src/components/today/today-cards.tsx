@@ -57,6 +57,8 @@ import type { WorkoutSummary } from '@/lib/workouts';
 import { planTotals } from '@/lib/workouts-plan';
 import { onPhoto, palette, photoCard, photoTextShadow, pillFill, pressedOpacity, radius, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { useLargeText } from '@/lib/use-large-text';
+import { buttonLabelFit, stackedFill, stackWhenLarge, wrapWhenLarge } from '@/lib/large-text';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Overline, useStacked } from './parts';
 import { ChevronRight, DumbbellIcon, FlameIcon, MoonIcon, PeopleIcon, PawIcon, PlusIcon } from './icons';
@@ -154,6 +156,7 @@ export function WorkoutCard({
 }) {
   const { text, space, radius, lift, restyled, hairline, scheme, colors } = useTheme();
   const push = usePushOnce();
+  const large = useLargeText();
   const photo = useCardPhoto(photoIn);
   // No photo: the kit hero card in the theme's own colours (Light: white with slate; Dark: graphite with copper). A photo keeps the dark photo card.
   const plain = !photo;
@@ -193,8 +196,8 @@ export function WorkoutCard({
       />
       <View pointerEvents="box-none" style={{ gap: space[2] }}>
         {/* The words don't catch taps (the card under them does), but VoiceOver and the tests still read them. */}
-        <View pointerEvents="box-none" style={[styles.row, styles.spread, { gap: space[2] }]}>
-          <View pointerEvents="none" style={[styles.flex, photo && styles.photoOverline]}>
+        <View pointerEvents="box-none" style={[styles.row, styles.spread, { gap: space[2] }, stackWhenLarge(large)]}>
+          <View pointerEvents="none" style={[styles.flex, stackedFill(large), photo && styles.photoOverline]}>
             <Overline color={photo ? onPhoto.copper : plain ? colors.copperText : photoCard.copperText} style={photo && photoTextShadow}>
               {overline}
             </Overline>
@@ -818,6 +821,7 @@ export function CommunityPeek({ units, refreshKey }: { units: Units; refreshKey:
   const router = useRouter();
   const me = useSession().session?.user.id ?? null;
   const { community, ready, removed, coaches, blocked, unread, reported } = useCommunity();
+  const large = useLargeText();
   const communityId = community?.id ?? null;
   const posts = useCachedLoad(
     me && communityId ? `${me}:${communityId}` : null,
@@ -835,27 +839,33 @@ export function CommunityPeek({ units, refreshKey }: { units: Units; refreshKey:
   if (ready && (removed || !community)) return null;
   const loading = !ready || !community;
   const badge = loading ? null : newCountLabel(unread);
+  // Largest text: beside the icon the words broke letter by letter, so they get a whole line under it.
+  const words = (
+    <View style={[styles.flex, large && styles.peekWordsLarge, { gap: 2 }]}>
+      <Text style={[text('sectionHeading'), styles.rowTitle]} {...buttonLabelFit('Community', large)}>Community</Text>
+      {headline && !loading ? (
+        <Text style={[text('body'), styles.muted, styles.small]} numberOfLines={large ? undefined : 1} testID="today-community-line">
+          {headline}
+        </Text>
+      ) : null}
+    </View>
+  );
   const body = (
     <>
       <IconTile>
         <PeopleIcon color={colors.primary} size={22} />
       </IconTile>
-      <View style={[styles.flex, { gap: 2 }]}>
-        <Text style={[text('sectionHeading'), styles.rowTitle]}>Community</Text>
-        {headline && !loading ? (
-          <Text style={[text('body'), styles.muted, styles.small]} numberOfLines={1} testID="today-community-line">
-            {headline}
-          </Text>
-        ) : null}
-      </View>
+      {large ? null : words}
       {badge ? <View style={styles.newDot} testID="today-community-new" /> : null}
+      {large ? <View style={styles.flex} /> : null}
       <ChevronRight color={colors.text} />
+      {large ? words : null}
     </>
   );
   // Still loading: the card's shape, so the page doesn't jump when it arrives.
   if (loading) {
     return (
-      <Card variant="row" testID="today-community-loading" style={[styles.peek, { gap: space[3.5] }]}>
+      <Card variant="row" testID="today-community-loading" style={[styles.peek, { gap: space[3.5] }, wrapWhenLarge(large)]}>
         {body}
       </Card>
     );
@@ -869,7 +879,7 @@ export function CommunityPeek({ units, refreshKey }: { units: Units; refreshKey:
       accessibilityHint="Opens the community"
       style={({ pressed }) => pressed && styles.pressed}
     >
-      <Card variant="row" style={[styles.peek, { gap: space[3.5] }]}>
+      <Card variant="row" style={[styles.peek, { gap: space[3.5] }, wrapWhenLarge(large)]}>
         {body}
       </Card>
     </Pressable>
@@ -987,6 +997,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   peek: { minHeight: 76, paddingVertical: 14 },
+  peekWordsLarge: { flexGrow: 1, flexShrink: 0, flexBasis: '100%' },
   /** Light-theme refresh: secondary pills are white (with lift('button')'s outline and small shadow); dark: charcoal. */
   whitePill: { backgroundColor: pillFill },
   /** Light-theme refresh: "Upper Superset done" in the serif (an achievement). */

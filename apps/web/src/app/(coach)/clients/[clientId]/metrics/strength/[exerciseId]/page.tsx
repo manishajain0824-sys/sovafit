@@ -5,25 +5,26 @@ import {
   CHART_RANGES,
   CHART_RANGE_LABELS,
   formatPlainDayMonthInYear,
-  heaviestChart,
   heaviestSessionRows,
   heaviestSessions,
   loadStyleOf,
   localToday,
   sessionsSince,
+  strengthChartView,
+  strengthLabels,
   strengthStats,
   type ChartRange,
 } from '@caltracker/shared';
 import { ParentBackLink } from '@/components/back-link';
 import { ListRow, PageHeader, RowList } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
-import { loadClientStrengthIn } from '@/lib/client-strength';
+import { loadExerciseStrength } from '@/lib/client-strength';
 import { loadEachExerciseIds } from '@/lib/weight-each';
 import { metricsTabHref, strengthExerciseHref } from '@/lib/metrics-paths';
 import { getClient, getExercise } from '@/lib/page-data';
 import { pageTitle } from '@/lib/page-titles';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { ExerciseChart } from './exercise-chart';
+import { StrengthChart } from './strength-chart';
 import styles from './exercise.module.css';
 
 const RANGE_DAYS: Record<ChartRange, number | null> = { '3m': 91, '1y': 365, all: null };
@@ -38,9 +39,10 @@ export async function generateMetadata({ params }: { params: Promise<{ clientId:
 }
 
 /**
- * One exercise's progress for a client (Metrics › Strength): the heaviest weight lifted (the headline) and the
- * estimated 1-rep max, over 3 months, 1 year or all time (kept in ?range=), a chart of both per session, and every
- * session with a "Heaviest yet" tag, each opening its log. All from sets already logged.
+ * One exercise's progress for a client (Metrics › Strength): one period picker (3 months, 1 year or all time, kept in
+ * ?range=) for everything below it: the heaviest weight lifted (the headline) and the estimated 1-rep max, a chart of
+ * both (per session, or the best of each week, month or 3 months when there are many), and every session in the
+ * period with a "Heaviest yet" tag, each opening its log. All from sets already logged.
  */
 export default async function ExerciseProgressPage({
   params,
@@ -54,8 +56,8 @@ export default async function ExerciseProgressPage({
   const client = await getClient(clientId);
   if (!client) notFound();
   const supabase = await createServerSupabase();
-  const { exercises, timeZone } = await loadClientStrengthIn(supabase, workspaceId, client.id, exerciseId);
-  const exercise = exercises.find((e) => e.exerciseId === exerciseId);
+  // Every workout with this exercise, not the newest few: "All" and the session list show the whole history.
+  const { exercise, timeZone } = await loadExerciseStrength(supabase, workspaceId, client.id, exerciseId);
   if (!exercise) notFound();
   // A dumbbell or kettlebell exercise's weights are per dumbbell (board WB4); anything else's, plates on each side.
   const each = exercise.weightPerSide ? (await loadEachExerciseIds(supabase, [exerciseId])).length > 0 : false;
@@ -63,10 +65,11 @@ export default async function ExerciseProgressPage({
   const range = pickRange(query.range);
   const today = localToday(timeZone);
   const style = loadStyleOf(exercise.name);
+  const labels = strengthLabels(style);
   const all = heaviestSessions(exercise.points, style);
   const inRange = sessionsSince(all, RANGE_DAYS[range], today);
   const stats = strengthStats(inRange, units, style, today);
-  const chart = heaviestChart(exercise.name, inRange, units, style, today);
+  const chart = strengthChartView({ name: exercise.name, all, inRange, range, days: RANGE_DAYS[range], units, style, today });
   const rows = heaviestSessionRows(inRange, units, style, today);
   const first = all[0];
   const subtitle = first ? `${all.length} ${all.length === 1 ? 'session' : 'sessions'} logged since ${formatPlainDayMonthInYear(first.date, today)}` : null;
@@ -82,9 +85,21 @@ export default async function ExerciseProgressPage({
         </p>
       ) : null}
 
+      <nav aria-label="Range" className={styles.rangeNav}>
+        <ul className={styles.ranges}>
+          {CHART_RANGES.map((r) => (
+            <li key={r} style={{ display: 'contents' }}>
+              <Link href={href(r)} replace scroll={false} className={styles.range} aria-current={r === range ? 'true' : undefined}>
+                {CHART_RANGE_LABELS[r]}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
       <div className={styles.tiles}>
-        <section className={styles.tile} aria-label="Heaviest weight" data-testid="tile-heaviest">
-          <p className={styles.tileLabel}>Heaviest weight</p>
+        <section className={styles.tile} aria-label={labels.tile} data-testid="tile-heaviest">
+          <p className={styles.tileLabel}>{labels.tile}</p>
           <p className={styles.tileValue}>{stats.heaviest ?? '—'}</p>
           {stats.change ? (
             <p className={`${styles.tileSub} ${stats.change.direction === 'up' ? styles.tileUp : ''}`}>{stats.change.text}</p>
@@ -99,18 +114,6 @@ export default async function ExerciseProgressPage({
         </section>
       </div>
 
-      <nav aria-label="Range" className={styles.rangeNav}>
-        <ul className={styles.ranges}>
-          {CHART_RANGES.map((r) => (
-            <li key={r} style={{ display: 'contents' }}>
-              <Link href={href(r)} replace scroll={false} className={styles.range} aria-current={r === range ? 'true' : undefined}>
-                {CHART_RANGE_LABELS[r]}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
-
       {inRange.length === 0 ? (
         <p className={styles.empty}>
           No sessions in this range.{' '}
@@ -119,7 +122,7 @@ export default async function ExerciseProgressPage({
           </Link>
         </p>
       ) : (
-        <ExerciseChart name={exercise.name} points={chart.points} summary={chart.summary} units={units} />
+        <StrengthChart key={range} view={chart} units={units} />
       )}
 
       {rows.length > 0 ? (
@@ -134,7 +137,7 @@ export default async function ExerciseProgressPage({
                 href={r.logId ? `/clients/${client.id}/logs/${r.logId}` : undefined}
                 title={r.set}
                 meta={r.meta}
-                end={r.heaviestYet ? <span className={styles.yet}>Heaviest yet</span> : undefined}
+                end={r.heaviestYet ? <span className={styles.yet}>{labels.yet}</span> : undefined}
               />
             ))}
           </RowList>

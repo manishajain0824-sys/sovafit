@@ -18,3 +18,109 @@ export function wrapWhenLarge(large: boolean): { flexWrap?: 'wrap'; rowGap?: num
 export function composerDirection(large: boolean): 'row' | 'column' {
   return large ? 'column' : 'row';
 }
+
+/** A row whose parts no longer fit side by side at large text: the parts go one under the other, left-aligned. */
+export function stackWhenLarge(large: boolean): { flexDirection?: 'column'; alignItems?: 'flex-start' } {
+  return large ? { flexDirection: 'column', alignItems: 'flex-start' } : {};
+}
+
+/** For a child that was `flex: 1` in a row: in the stacked column it keeps its own height and the full width. */
+export function stackedFill(large: boolean): { flex?: 0; alignSelf?: 'stretch' } {
+  return large ? { flex: 0, alignSelf: 'stretch' } : {};
+}
+
+/** The Add pill when its words wrap at large text: more room at the sides and top so wrapped words clear the round ends. */
+export function addPillLargeStyle(large: boolean): { paddingHorizontal?: number; paddingVertical?: number } {
+  return large ? { paddingHorizontal: 28, paddingVertical: 10 } : {};
+}
+
+/**
+ * A one-word button label ("Continue") at large text shrinks to fit its line instead of breaking inside the word.
+ * Several-word labels already wrap between words; at normal sizes nothing changes.
+ */
+export function buttonLabelFit(title: string, large: boolean): { numberOfLines?: 1; adjustsFontSizeToFit?: true; minimumFontScale?: number } {
+  if (!large || /\s/.test(title.trim())) return {};
+  return { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 };
+}
+
+/**
+ * A one-word screen title ("Consistency") at large text shrinks to fit its line instead of breaking inside the word.
+ * Titles of several words already wrap between words; at normal sizes nothing changes.
+ */
+export function titleFit(title: string, large: boolean): { numberOfLines?: 1; adjustsFontSizeToFit?: true; minimumFontScale?: number } {
+  return buttonLabelFit(title, large);
+}
+
+/**
+ * A big number that stays on one line at large text ("12h 40m" on History): it shrinks to its line instead of ending
+ * in "…". At normal sizes nothing changes.
+ */
+export function numberFit(large: boolean): { numberOfLines?: 1; adjustsFontSizeToFit?: true; minimumFontScale?: number } {
+  return large ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 } : {};
+}
+
+/** Chart labels in a narrow column stop growing where "large" begins, so a week's count and name fit above and below its bar. */
+export const CHART_LABEL_MAX_SCALE = LARGE_TEXT_SCALE;
+
+type LabelFit = { numberOfLines?: 1; adjustsFontSizeToFit?: true; minimumFontScale?: number; maxFontSizeMultiplier?: number };
+
+/**
+ * A small label over or under one bar of a chart ("3", "w7", "now"): at large text it stays on one line, grows no
+ * further than CHART_LABEL_MAX_SCALE and shrinks to its column, instead of breaking ("n/ow") or running over what is
+ * above the chart. At normal sizes nothing changes.
+ */
+export function chartLabelFit(large: boolean): LabelFit {
+  return large ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5, maxFontSizeMultiplier: CHART_LABEL_MAX_SCALE } : {};
+}
+
+/** A calendar's day number grows to twice its size at most: two digits still fit a day's box on a small phone. */
+export const DAY_NUMBER_MAX_SCALE = 2;
+
+/** A day number in a month calendar at large text: whole, on one line, inside its box. At normal sizes nothing changes. */
+export function dayNumberFit(large: boolean): LabelFit {
+  return large ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5, maxFontSizeMultiplier: DAY_NUMBER_MAX_SCALE } : {};
+}
+
+// ---- Workout Summary at large text (spec 2026-12-26-largest-text-summary) ----
+
+/** From this scale the summary's exercise rows use the stacked layout (name on its own line); the whole list switches together. */
+export const STACK_ROWS_SCALE = 1.1;
+
+/** True from font scale 1.1: the Exercise progress rows stack. Never true for bad values. */
+export function isStackedRows(fontScale: number): boolean {
+  return Number.isFinite(fontScale) && fontScale >= STACK_ROWS_SCALE;
+}
+
+/** Most of the summary's words stop growing here, so a long exercise name still fits a small phone. */
+export const SUMMARY_MAX_SCALE = 2.6;
+
+/** The result card's ring: as today (92, stroke 9) below large text, both scaled together to 170 from it. */
+export function summaryRing(large: boolean): { size: number; stroke: number } {
+  return large ? { size: 170, stroke: (9 * 170) / 92 } : { size: 92, stroke: 9 };
+}
+
+/** The words inside the ring: never grow below large text; stop at 1.8 (66 of the 68 px inside the ring) from it. */
+export function ringWordsMaxScale(large: boolean): number {
+  return large ? 1.8 : 1;
+}
+
+/** Total load bars: widths 34 / 44 as today; x1.5 (51 / 66, heights and arrow too) at large text. */
+export function compareBars(large: boolean): { last: number; now: number; scale: number } {
+  return large ? { last: 51, now: 66, scale: 1.5 } : { last: 34, now: 44, scale: 1 };
+}
+
+const NBSP = '\u00A0';
+/** A number and its unit stay on one line: "12,480 lb". */
+export function keepTogether(text: string): string {
+  return text.replace(/ /g, NBSP);
+}
+
+/** "× 8" never splits, so the reps don't land alone on a line; the line may still break before the ×. */
+export function keepRepsTogether(detail: string): string {
+  return detail.replace(/× (\d)/g, `×${NBSP}$1`);
+}
+
+/** In "Last 50 lb × 10": "50 lb" and "× 10" each stay in one piece; the line may still break between them. */
+export function keepSetTogether(detail: string): string {
+  return keepRepsTogether(detail.replace(/(\d[\d.,]*) (lb|kg)\b/g, `$1${NBSP}$2`));
+}

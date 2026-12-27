@@ -13,6 +13,8 @@ export type DeletePreview = {
   delete_account_ids: string[];
   /** '' when nothing blocks the delete, else the reason to show. */
   blocker: string;
+  /** What kind of reason: Razorpay may still charge, only checkouts nobody approved, or something else. '' = none. */
+  blocker_kind: '' | 'may_charge' | 'never_approved' | 'other';
 };
 
 /** "1 program, 1 workout, 0 shared meals": the library line of the Delete coach dialog. */

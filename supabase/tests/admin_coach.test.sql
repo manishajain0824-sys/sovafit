@@ -1,5 +1,5 @@
 begin;
-select plan(86);
+select plan(87);
 
 -- Admin "Add coach" and "Delete coach" (migration 20261110004000_admin_coach.sql). The admin-coach Edge Function
 -- checks owner + aal2 with admin_require_owner (the caller's JWT), then calls the service-role functions with the
@@ -21,7 +21,7 @@ select is(
     'assessment_checkpoint_results', 'assessment_checks', 'assessment_cycles', 'assessment_exercise_picks',
     'assessment_measure_results', 'assessment_muscle_marks', 'assessment_templates', 'assessment_test_definitions',
     'assessment_tests', 'assessments', 'automation_runs', 'automation_settings',
-    'award_bonus_queue', 'awards', 'billing_checkout_attempts', 'billing_email_log', 'billing_events', 'billing_invoices', 'billing_payments', 'body_measurements', 'body_metrics', 'broadcast_messages', 'broadcasts', 'chat_reports', 'checkin_schedules', 'client_documents', 'client_energy_settings', 'client_flags', 'client_food_notes', 'client_form_answers', 'client_forms', 'client_goals', 'client_insights', 'client_invite_plan_items', 'client_invites',
+    'award_bonus_queue', 'awards', 'billing_cancel_requests', 'billing_checkout_attempts', 'billing_email_log', 'billing_email_outbox', 'billing_events', 'billing_invoices', 'billing_payments', 'billing_renewal_consents', 'body_measurements', 'body_metrics', 'broadcast_messages', 'broadcasts', 'chat_reports', 'checkin_schedules', 'client_documents', 'client_energy_settings', 'client_flags', 'client_food_notes', 'client_form_answers', 'client_forms', 'client_goals', 'client_insights', 'client_invite_plan_items', 'client_invites',
     'client_limitations', 'client_meal_plan_choices', 'client_meal_plan_days', 'client_meal_plans', 'client_metric_prefs', 'client_notes', 'client_settings', 'client_stats', 'client_task_completions', 'client_tasks', 'client_weekly_drafts', 'coach_home_prefs', 'coach_meals', 'coach_notifications', 'coach_signups', 'coaching_features', 'coaching_packages', 'coaching_presentations', 'coaching_prices', 'coaching_training_options', 'communities', 'community_blocks',
     'community_comments', 'community_members', 'community_notifications', 'community_post_images', 'community_posts',
     'community_reactions', 'community_reports', 'conversations', 'corrective_exercise_muscles', 'corrective_exercises', 'custom_metrics', 'exercise_overrides', 'exercise_prefs',
@@ -35,6 +35,7 @@ select is(
 -- Every foreign key to workspaces cascades, so deleting the workspace takes the rows with it. Reviewed exceptions
 -- (set null): billing_events, billing_payments and billing_invoices (payment and tax records outlive the workspace,
 -- with a name snapshot), workspace_billing.referred_by_workspace (the referrer leaving must not delete the referred coach's row).
+-- billing_renewal_consents (20261224235000): what the coach agreed to pay is proof, kept like the payments, with names.
 -- referrals and referral_credits (20261219600000): a referral that earned a free month and every credit stay with name
 -- snapshots; a referral that earned nothing is deleted by the referrals_party_deleted trigger.
 select is(
@@ -42,7 +43,7 @@ select is(
    from pg_constraint c
    where c.contype = 'f' and c.confrelid = 'public.workspaces'::regclass and c.confdeltype <> 'c'),
   -- coach_signups and trial_claims: the sign-up record and the one-trial-per-person claim outlive the workspace.
-  array['billing_events:n', 'billing_invoices:n', 'billing_payments:n', 'coach_signups:n', 'referral_credits:n', 'referrals:n', 'referrals:n', 'trial_claims:n', 'workspace_billing:n']::text[],
+  array['billing_events:n', 'billing_invoices:n', 'billing_payments:n', 'billing_renewal_consents:n', 'coach_signups:n', 'referral_credits:n', 'referrals:n', 'referrals:n', 'trial_claims:n', 'workspace_billing:n']::text[],
   'every foreign key to workspaces is on delete cascade (reviewed set-null exceptions only)');
 
 -- A workspace_id column without a foreign key to workspaces must hang off a parent row that has one (children of
@@ -86,7 +87,8 @@ select is(
                    and to_regclass('public.' || quote_ident(x.table_name)) = c.confrelid)) y),
   -- billing_invoices(billing_payment_id): a payment row is never deleted with a workspace (its key to workspaces is
   -- set null, above), so this key can't block a workspace delete; it stops anyone deleting an invoiced payment.
-  array['billing_invoices(billing_payment_id)>billing_payments', 'log_exercises(exercise_id)>exercises',
+  -- billing_credit_notes(billing_invoice_id): same for the invoice (its workspace key is set null), a tax record.
+  array['billing_credit_notes(billing_invoice_id)>billing_invoices', 'billing_invoices(billing_payment_id)>billing_payments', 'log_exercises(exercise_id)>exercises',
         'workout_exercises(exercise_id)>exercises', 'workout_substitutes(exercise_id)>exercises']::text[] collate "C",
   'every restrict / no-action key into a workspace table is on the reviewed list');
 select is(
@@ -96,7 +98,7 @@ select is(
      and exists (select 1 from information_schema.columns x
                  where x.table_schema = 'public' and x.column_name = 'workspace_id'
                    and to_regclass('public.' || quote_ident(x.table_name)) = c.confrelid)
-     and c.confrelid <> 'public.billing_payments'::regclass  -- never deleted with a workspace (reviewed above)
+     and c.confrelid not in ('public.billing_payments'::regclass, 'public.billing_invoices'::regclass)  -- never deleted with a workspace (reviewed above)
      and position(format('public.%s ', c.conrelid::regclass::text)
                   in pg_get_functiondef('private.admin_delete_coach_blocker(uuid, uuid)'::regprocedure)) = 0),
   null, 'the delete blocker checks every one of them');
@@ -471,6 +473,10 @@ select is((select count(*)::int from public.workspaces where id in (:'ws', :'sam
 select is((select count(*) from public.admin_audit_log), (select n from audit_before), 'refusals write no audit row');
 
 -- ---------- The delete ----------
+insert into public.billing_consent_versions (id, sentence) values ('test-1', 'Test words only.');
+insert into public.billing_renewal_consents (user_id, user_name, workspace_id, workspace_name, consent_version, tier_code,
+  interval, amount_minor, currency, razorpay_subscription_id)
+values (:'coach', 'Luca Banks', :'ws', 'Luca Banks Coaching', 'test-1', 'pro', 'month', 199900, 'INR', 'ac_sub');
 set local role service_role;
 select public.admin_delete_coach(:'owner', :'ws', 'Luca Banks Coaching') as result \gset
 reset role;
@@ -546,6 +552,10 @@ update auth.users set email = 'ac-vic-new@t.local' where id = :'vic';
 -- The Edge Function's next step works: deleting the coaches' accounts.
 select lives_ok(format('delete from auth.users where id in (%L, %L)', :'coach', :'stan'),
   'the coaches'' accounts can then be deleted');
+select results_eq(
+  'select user_id, user_name, workspace_id, workspace_name, razorpay_subscription_id from public.billing_renewal_consents',
+  $$values (null::uuid, 'Luca Banks'::text, null::uuid, 'Luca Banks Coaching'::text, 'ac_sub'::text)$$,
+  'the renewal consent stays: links emptied, names and subscription id kept');
 select is((select count(*)::int from public.admin_audit_log where action = 'delete_coach' and target_user_id = :'coach'), 1,
   'the audit row survives the coach''s account');
 

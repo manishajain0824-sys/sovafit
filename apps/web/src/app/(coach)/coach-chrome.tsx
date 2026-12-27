@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from 'react';
 import type { BillingState, TrialState } from '@caltracker/shared';
 import { BillingBanner } from '@/components/billing/billing-banner';
+import { OffSubscription } from '@/components/billing/off-subscription';
 import { DiscardToast } from '@/components/forms/discard-toast';
 import { LegalLinks } from '@/components/legal-links';
 import { LightRefreshSync } from '@/components/light-refresh-sync';
@@ -119,7 +120,9 @@ export function CoachChrome({ userId, workspaceId, workspaceName, unread, notifi
       <main id="main-content" tabIndex={-1} className={styles.content}>
         {/* One banner at a time (mockups §3): a limits banner (payment failed, clients paused, subscription ended) wins;
             otherwise the trial's days left (step 2). */}
-        <BillingBanner billing={limits} now={now} fallback={<TrialBanner state={trial} />} />
+        <OffSubscription>
+          <BillingBanner billing={limits} now={now} fallback={<TrialBanner state={trial} planBlocked={limits?.payments?.mayStillCharge === true || (limits?.payments?.newPlanBlocked ?? null) !== null} />} />
+        </OffSubscription>
         {children}
       </main>
       {/* "Form discarded · Undo" outlives the form page it was started on. */}

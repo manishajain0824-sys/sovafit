@@ -195,6 +195,25 @@ export function stuckNote(name: string, reason: 'busy' | 'refused'): string {
     : `${name} hasn’t saved yet. It’s kept on this phone and we’ll keep trying. Your other workouts still save.`;
 }
 
+/**
+ * The banner after "Add missed sets" opened `before` (the workout as it was, finished automatically) again: its own
+ * "We finished … for you" note goes, because the person is finishing it themselves now. Any other note stays.
+ */
+export function bannerAfterReopen(banner: string | null, before: WorkoutLogDoc): string | null {
+  return banner !== null && banner === autoFinishNote(before) ? null : banner;
+}
+
+/** The stuck note on screen and the workout it is about. */
+export type StuckNoteShown = { logId: string; text: string };
+
+/**
+ * The banner once workout `logId` has saved or was discarded: its own stuck note goes, because "hasn't saved yet" is
+ * no longer true (or no longer matters). Any other note, also one that replaced it meanwhile, stays.
+ */
+export function bannerAfterSettled(banner: string | null, shown: StuckNoteShown | null, logId: string): string | null {
+  return shown !== null && shown.logId === logId && banner === shown.text ? null : banner;
+}
+
 /** The one-time note after the server's copy of a workout replaced sets ticked on the phone. */
 export function rejectedNote(name: string): string {
   return `Some sets from ${name} couldn’t be saved because the workout was already changed by your coach or on another device.`;

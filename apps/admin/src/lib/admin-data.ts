@@ -107,6 +107,8 @@ export function auditActionLabel(action: string): string {
     set_up_two_step: 'Set up two-step',
     remove_admin: 'Removed an admin',
     cancel_invite: 'Cancelled an invite',
+    check_billing_subscription: 'Checked a subscription with Razorpay',
+    handle_billing_item: 'Marked a billing item as handled',
     remove_client: 'Removed a client from their coach',
     move_client: 'Moved a client to another coach',
     password_reset: 'Sent a password reset',

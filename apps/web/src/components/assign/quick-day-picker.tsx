@@ -26,6 +26,7 @@ export function QuickDayPicker({
   inputId,
   error,
   captureLabel,
+  twoByTwo = false,
   ref,
 }: {
   legend: string;
@@ -43,6 +44,8 @@ export function QuickDayPicker({
   error?: string | null;
   /** Analytics label on the whole picker (quick days and the date field). */
   captureLabel?: string;
+  /** Two days a row on every screen size (phones always do). */
+  twoByTwo?: boolean;
   ref?: Ref<QuickDayPickerHandle>;
 }) {
   const days = quickDays(today, { ...(min ? { min } : {}), ...(exclude ? { exclude } : {}), ...(workoutsOn ? { workoutsOn } : {}) });
@@ -69,7 +72,7 @@ export function QuickDayPicker({
   return (
     <fieldset className={styles.quickDays} {...(captureLabel ? { 'data-ph-capture-attribute-label': captureLabel } : {})}>
       <legend className={styles.quickLegend}>{legend}</legend>
-      <div className={styles.dayChips}>
+      <div className={cx(styles.dayChips, twoByTwo && styles.dayChipsTwo)}>
         {days.map((d) => (
           <button
             key={d.date}
