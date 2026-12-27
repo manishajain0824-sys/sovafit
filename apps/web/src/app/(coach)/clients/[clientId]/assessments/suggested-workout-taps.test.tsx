@@ -21,6 +21,10 @@ vi.mock('./actions', () => ({
   saveAssessmentPicks: (id: string, picks: CorrectivePick[]) => savePicks(id, picks),
   finishAssessment: (id: string) => finish(id),
 }));
+type Shared = { clientId: string; doc: { id: string; name: string; blocks: { exercises: { exerciseId: string }[] }[] } };
+type ShareOutcome = { ok: true } | { ok: false; code: 'any_time_save_failed' | 'any_time_taken_back' };
+const shareNew = vi.fn<(input: Shared) => Promise<ShareOutcome>>();
+vi.mock('../actions', () => ({ shareNewWorkoutWithoutADay: (input: Shared) => shareNew(input) }));
 vi.mock('../../../programs/[id]/workout-sheet', () => ({ WorkoutSheet: () => <div data-testid="builder" /> }));
 
 const { ExercisesView } = await import('./exercises-view');
@@ -104,6 +108,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   savePicks.mockResolvedValue(OK);
   finish.mockResolvedValue(OK);
+  shareNew.mockResolvedValue({ ok: true });
   vi.stubGlobal('location', { ...window.location, href: window.location.href, replace });
   host = document.createElement('div');
   document.body.append(host);
@@ -250,5 +255,73 @@ describe('Suggested workout, tapped', () => {
     await tap('[data-testid="suggested-main"]');
     await eventually(() => expect(replace).toHaveBeenCalled());
     expect(ids(-1)).toEqual(['roll', 'side']);
+  });
+});
+
+describe('Share without a day', () => {
+  const john = { paths: clientRunPaths('c1', 'John White') };
+  const ask = () => tap('[data-testid="share-without-a-day"]');
+  const confirm = () => tap('[data-testid="share-confirm"]');
+
+  it('asks once, then keeps the picks, finishes the assessment, shares them and opens Training', async () => {
+    await show(john);
+    await ask();
+    const dialog = document.querySelector('[role="alertdialog"]')!;
+    expect(dialog.textContent).toContain('Share with John without a day?');
+    expect(dialog.textContent).toContain('It goes to John\'s phone now. John can start it any time, and it never counts as missed.');
+    expect(dialog.textContent).toContain('2 exercises · Calf Raise, Side Lying Leg Raise');
+    expect(savePicks).not.toHaveBeenCalled();
+    expect(finish).not.toHaveBeenCalled();
+    await confirm();
+    await eventually(() => expect(push).toHaveBeenCalledWith('/clients/c1/training'));
+    expect(ids(0)).toEqual(['roll', 'side']);
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(shareNew).toHaveBeenCalledTimes(1);
+    const sent = shareNew.mock.calls[0]![0];
+    expect(sent.clientId).toBe('c1');
+    expect(sent.doc.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))).toEqual(['roll', 'side']);
+  });
+
+  it('Cancel changes nothing', async () => {
+    await show(john);
+    await ask();
+    await tap('[role="alertdialog"] button', 'Cancel');
+    await settle();
+    expect(finish).not.toHaveBeenCalled();
+    expect(shareNew).not.toHaveBeenCalled();
+  });
+
+  it('a lost answer says so, and Share again sends the same workout; one taken back meanwhile gets a new id', async () => {
+    shareNew.mockRejectedValueOnce(new Error('Failed to fetch')).mockResolvedValueOnce({ ok: false, code: 'any_time_taken_back' });
+    await show(john);
+    for (const n of [1, 2, 3]) {
+      await ask();
+      await confirm();
+      await eventually(() => expect(shareNew).toHaveBeenCalledTimes(n));
+      if (n < 3) expect(push).not.toHaveBeenCalled();
+    }
+    const [first, second, third] = shareNew.mock.calls.map((c) => c[0].doc.id);
+    expect(second).toBe(first);
+    expect(third).not.toBe(first);
+    expect(finish).toHaveBeenCalledTimes(1);
+    await eventually(() => expect(push).toHaveBeenCalledWith('/clients/c1/training'));
+  });
+
+  it('does not share when the assessment could not be finished', async () => {
+    finish.mockResolvedValueOnce({ ok: false, code: 'assessment_finish_failed' });
+    await show(john);
+    await ask();
+    await confirm();
+    await eventually(() => expect(finish).toHaveBeenCalledTimes(1));
+    expect(shareNew).not.toHaveBeenCalled();
+  });
+
+  it('is not there for a person who is not in the app, and is off with nothing picked or a former client', async () => {
+    await show();
+    expect(document.querySelector('[data-testid="share-without-a-day"]')).toBeNull();
+    await show({ ...john, current: false });
+    expect(document.querySelector('[data-testid="share-without-a-day"]')!.getAttribute('aria-disabled')).toBe('true');
+    await ask();
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   });
 });
