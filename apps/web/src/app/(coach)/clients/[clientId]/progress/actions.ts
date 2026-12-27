@@ -47,6 +47,18 @@ async function printoutInUse(supabase: Awaited<ReturnType<typeof createServerSup
   return Boolean(error) || (data ?? []).length > 0;
 }
 
+/**
+ * Removes the printout a scan no longer uses (its row is already deleted or changed). Another scan may use the same file:
+ * then it stays, and that is fine. True when the file should be gone but isn't: storage refused, or we couldn't check
+ * (then it is kept, because a lost printout can't be brought back).
+ */
+async function printoutLeftBehind(supabase: Awaited<ReturnType<typeof createServerSupabase>>, path: string): Promise<boolean> {
+  const others = await supabase.from('body_measurements').select('id').eq('attachment_path', path).limit(1);
+  if (others.error) return true;
+  if (others.data.length > 0) return false;
+  return Boolean((await supabase.storage.from(BUCKET).remove([path])).error);
+}
+
 export async function saveScan(input: SaveScanInput): Promise<Outcome<{ warning?: string }>> {
   const { workspaceId } = await requireCoach();
   const { id, clientId, measuredOn, values, attachmentPath } = input;
@@ -95,8 +107,7 @@ export async function saveScan(input: SaveScanInput): Promise<Outcome<{ warning?
 
   let warning: string | undefined;
   if (attachmentPath !== undefined && oldPath && oldPath !== attachmentPath) {
-    const removed = await supabase.storage.from(BUCKET).remove([oldPath]);
-    if (removed.error) warning = 'Saved, but the old printout could not be removed.';
+    if (await printoutLeftBehind(supabase, oldPath)) warning = 'Saved, but the old printout could not be removed.';
   }
   refresh();
   return warning ? { ok: true, warning } : { ok: true };
@@ -117,8 +128,7 @@ export async function deleteScan(id: string): Promise<Outcome<{ warning?: string
   let warning: string | undefined;
   const path = row.data.attachment_path;
   if (path) {
-    const removed = await supabase.storage.from(BUCKET).remove([path]);
-    if (removed.error) warning = 'The scan is deleted, but its printout file could not be removed.';
+    if (await printoutLeftBehind(supabase, path)) warning = 'The scan is deleted, but its printout file could not be removed.';
   }
   refresh();
   return warning ? { ok: true, warning } : { ok: true };
