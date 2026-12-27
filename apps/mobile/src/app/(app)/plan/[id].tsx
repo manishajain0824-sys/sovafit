@@ -27,11 +27,16 @@ import { plannedFromLog } from '@/lib/past-preview';
 import { isOfflineError } from '@/lib/network-failure';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { BackButton } from '@/components/ui/nav-buttons';
+import { addedLogId, addedPreviewAction } from '@/lib/added-workouts-logic';
+import { readAddedSources } from '@/lib/added-workouts-api';
+import { useAddedWorkouts } from '@/lib/use-added-workouts';
+import { extrasForDays, type ExtraLog } from '@/lib/extra-logs';
 import { within, workoutStatuses } from '@/lib/active-log-logic';
 import { anyTimeMeta, copyLinks, previewCopy, sessionsWithLocal, sharedStart } from '@/lib/any-time-logic';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import {
   fetchAnyTimeSessions,
+  fetchExtraLogs,
   fetchLastResults,
   fetchLog,
   fetchLogsForDays,
@@ -48,7 +53,7 @@ import { DETAIL_WAIT_MS, startFailed, useStartWorkout } from '@/lib/use-start-wo
 import { useUnitPrefs } from '@/lib/use-units';
 import { useWorkoutSwap } from '@/lib/use-workout-swap';
 import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
-import { plannedPreviewAction, swapPreviewAction } from '@/lib/workout-swap-logic';
+import { plannedPreviewAction, swapPreviewAction, swapSourceKey } from '@/lib/workout-swap-logic';
 import { formatDayLabel } from '@/lib/workouts';
 import { fetchPlannedWorkout, readCachedPlan } from '@/lib/workouts-api';
 import {
@@ -131,9 +136,11 @@ export default function PlanPreview() {
   // Start then logs it as that swap, whatever this workout's own day or state, while it is still the one chosen and
   // nothing was started for that planned workout (swapPreviewAction); else Continue / View summary, or a plain preview.
   // `source=past`: `id` is a finished log (the swap's chosen workout), previewed from its own plan.
+  // `added`: opened from a workout the client added to a rest day (its id; `id` is what it points at): shown on that day,
+  // and Start, on that day only, logs it as the client's own (addedPreviewAction).
   // `copy`: opened from an Any time row on a day that has its planned copy still to do (`id` is the shared workout):
   // the copy's exercises are shown and started, so the day is ticked off.
-  const { id, swapFor: swapForParam, source, copy: copyParam } = useLocalSearchParams<{ id: string; swapFor?: string; source?: string; copy?: string }>();
+  const { id, swapFor: swapForParam, source, copy: copyParam, added: addedParam } = useLocalSearchParams<{ id: string; swapFor?: string; source?: string; copy?: string; added?: string }>();
   const fromPast = source === 'past';
   // Swap without starting it is internal accounts only (swap-without-start-flag.ts); off, this is the plain preview.
   const withoutStart = useSwapWithoutStart();
@@ -143,9 +150,9 @@ export default function PlanPreview() {
   const units = useUnitPrefs() ?? 'lb';
   const coach = useCoachProfile();
   const { log: active, finished, finishedLog, listPending } = useActiveLog();
-  const { starting, openLog, openSummary, startPlanned, startAnyTime, startCoachPlan, startSwapped, resumeLog } = useStartWorkout();
+  const { starting, openLog, openSummary, startPlanned, startAnyTime, startCoachPlan, startSwapped, startAdded, resumeLog } = useStartWorkout();
   // Opened as itself, its own swap log is read too: a workout already done as a swap offers no Start (#68).
-  const swapIds = useMemo(() => (swapFor ? [swapFor] : [copyParam, id].filter((x): x is string => !!x)), [swapFor, id, copyParam]);
+  const swapIds = useMemo(() => (addedParam ? [] : swapFor ? [swapFor] : [copyParam, id].filter((x): x is string => !!x)), [swapFor, id, copyParam, addedParam]);
   const swapState = useWorkoutSwap(swapIds, 0, withoutStart);
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [logs, setLogs] = useState<LogForDay[]>([]);
@@ -163,6 +170,35 @@ export default function PlanPreview() {
   // Start on a shared workout is on its way (its plan may be read first).
   const [preparing, setPreparing] = useState(false);
   const statuses = workoutStatuses(logs, active, finished, listPending);
+  // The added workout (`added`), its day, and the session started from it.
+  const [addedLogs, setAddedLogs] = useState<ExtraLog[]>([]);
+  const now = localToday();
+  const addedExtras = useMemo(
+    () => (addedParam ? extrasForDays(addedLogs, { log: active, pending: listPending, finishedLog }, openedOn, now) : []),
+    [addedParam, addedLogs, active, listPending, finishedLog, openedOn, now],
+  );
+  const addedLogIds = useMemo(() => new Set(addedExtras.map((x) => x.id)), [addedExtras]);
+  const addedState = useAddedWorkouts({ today: now, logIds: addedLogIds, on: !!addedParam });
+  const addedRow = addedParam ? (addedState.rows.find((a) => a.id === addedParam) ?? null) : null;
+  const addedLog = addedRow ? addedLogId(addedRow, { log: active, pending: listPending, finishedLog }, addedState.started) : null;
+  const addedAction = addedParam
+    ? addedPreviewAction({
+        row: addedRow,
+        visible: addedRow !== null && addedState.visible.some((a) => a.id === addedRow.id),
+        log: addedExtras.find((x) => x.id === addedLog) ?? null,
+        today: now,
+      })
+    : null;
+  useFocusEffect(
+    useCallback(() => {
+      if (!addedParam) return;
+      let live = true;
+      void fetchExtraLogs(openedOn, localToday()).then((x) => live && setAddedLogs(x), () => undefined);
+      return () => {
+        live = false;
+      };
+    }, [addedParam, openedOn]),
+  );
   const listSessions = sessionsWithLocal(anySessions, { log: active, pending: listPending, finishedLog }, (w) => (w === copyParam ? (id ?? null) : copyLinks(savedPlanned)(w)));
   // The planned copy, only while it is still to do: Back from its summary shows (and starts) the shared workout itself.
   const copy = previewCopy({
@@ -193,7 +229,12 @@ export default function PlanPreview() {
       a.scheduledOn === b.scheduledOn && exerciseIdsOf(a).join() === exerciseIdsOf(b).join();
     if (fromPast) {
       try {
-        const log = await fetchLog(id ?? '');
+        const log = await fetchLog(id ?? '').catch(async (e: unknown) => {
+          // An added workout's saved copy opens without signal, as its card does.
+          const copied = addedParam ? (await readAddedSources())[swapSourceKey({ sourceKind: 'past', sourceId: id ?? '' })] : null;
+          if (copied?.kind === 'past') return copied.log;
+          throw e;
+        });
         if (!log) return setLoaded({ kind: 'missing' });
         const w = plannedFromLog(log, deviceTimeZone());
         shown.current = true;
@@ -213,7 +254,8 @@ export default function PlanPreview() {
         const hit = await savedWorkout(w);
         if (hit) return hit;
       }
-      return null;
+      const copied = addedParam ? (await readAddedSources())[swapSourceKey({ sourceKind: 'coach', sourceId: id ?? '' })] : null;
+      return copied?.kind === 'coach' ? { doc: copied.doc, scheduledOn: '', programName: null, programDay: null } : null;
     };
     const savedRead = savedOf()
       .catch(() => null)
@@ -242,7 +284,7 @@ export default function PlanPreview() {
       await savedRead;
       setLoaded((l) => (l.kind === 'ok' ? { ...l, saved: false } : { kind: 'failed' }));
     }
-  }, [id, fromPast, copy]);
+  }, [id, fromPast, copy, addedParam]);
 
   useFocusEffect(
     useCallback(() => {
@@ -250,7 +292,12 @@ export default function PlanPreview() {
     }, [load]),
   );
 
-  const workout = loaded.kind === 'ok' ? loaded.workout : null;
+  // An added workout shows on its own day, with no program week: it is not that day of the plan.
+  const workout = useMemo<PlannedWorkout | null>(() => {
+    if (loaded.kind !== 'ok') return null;
+    if (!addedParam) return loaded.workout;
+    return { ...loaded.workout, scheduledOn: addedRow?.day ?? '', programName: null, programDay: null, anyTime: false };
+  }, [loaded, addedParam, addedRow?.day]);
   // "Updating…" / Offline beside the name, with the 15 s cap (useSavedCopyStatus).
   const savedStatus = useSavedCopyStatus({
     fromSaved: loaded.kind === 'ok' && !!loaded.saved,
@@ -264,7 +311,7 @@ export default function PlanPreview() {
   const details = useExerciseDetails(exerciseIds);
   // A shared Any time workout (no day): the route's `id` when a copy is named, else the workout itself if it is one. What
   // is shown is then the copy (`copyId`) or the workout; Start links the session to the item either way.
-  const anyTimeId = fromPast || swapFor ? null : copyParam ? (id ?? null) : workout?.anyTime ? workout.doc.id : null;
+  const anyTimeId = fromPast || swapFor || addedParam ? null : copyParam ? (id ?? null) : workout?.anyTime ? workout.doc.id : null;
   const copyId = copy && workout?.doc.id === copy ? copy : null;
   useFocusEffect(
     useCallback(() => {
@@ -292,7 +339,7 @@ export default function PlanPreview() {
       : null;
 
   const own =
-    workout && !swapFor && !anyTimeId
+    workout && !swapFor && !anyTimeId && !addedParam
       ? plannedPreviewAction({
           status,
           swapLog: swapState.swaps[workout.doc.id] ?? null,
@@ -322,7 +369,23 @@ export default function PlanPreview() {
   };
 
   const footer = workout ? (
-    swapAction?.kind === 'start' && swapFor ? (
+    addedAction ? (
+      addedAction.kind === 'summary' ? (
+        <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(addedAction.logId)} />
+      ) : addedAction.kind === 'continue' ? (
+        <Button title="Continue" testID="plan-start" ph-label="log_start_workout" onPress={() => void resumeLog(addedAction.logId)} />
+      ) : addedAction.kind === 'start' && addedRow ? (
+        <Button
+          title="Start workout"
+          testID="plan-start"
+          ph-label="log_start_workout"
+          onPress={() => void startAdded(addedRow, addedState.sourceOf(addedRow))}
+          busy={starting === `added:${addedRow.id}`}
+        />
+      ) : addedAction.kind === 'later' ? (
+        <Text style={[text('body'), styles.centre]}>{`You can start this on ${formatDayLabel(addedAction.day)}.`}</Text>
+      ) : null
+    ) : swapAction?.kind === 'start' && swapFor ? (
       <Button
         title="Start workout"
         testID="plan-start"

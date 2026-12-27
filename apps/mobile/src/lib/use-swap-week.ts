@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, localToday, startOfWeek, type IsoDate } from '@caltracker/shared';
 import { workoutStatuses } from './active-log-logic';
+import { addedOnDays, fetchAddedDays, type AddedDays } from './added-days';
+import { addedWithTrade } from './added-workouts-logic';
 import { lockedWorkoutIds, swapDays, type DayDragContext } from './day-swap-logic';
 import { fetchLogsForDays, type LogForDay } from './log-api';
 import { useActiveLog } from './use-active-log';
@@ -10,19 +12,20 @@ import { weekdayShort } from './workouts';
 import { fetchPlannedBetween } from './workouts-api';
 import { swapCalendarDays, type SwapCalendarDay } from './workouts-plan';
 
-type Row = { id: string; name: string; scheduledOn: IsoDate };
+/** `added`: put there by the client (client_added_workouts), not planned: it moves with its day, but is never swapped. */
+type Row = { id: string; name: string; scheduledOn: IsoDate; added?: true };
 /** `marks` null: what was started or swapped couldn't be read, so no day is offered (the days still show). */
-type Loaded = { today: IsoDate; rows: Row[]; marks: { logs: LogForDay[]; swaps: ServerSwapLog[] } | null };
+type Loaded = { today: IsoDate; rows: Row[]; added: AddedDays; marks: { logs: LogForDay[]; swaps: ServerSwapLog[] } | null };
 
 async function read(): Promise<Loaded> {
   const today = localToday();
-  const planned = await fetchPlannedBetween(today, addDays(today, 6));
+  const [planned, added] = await Promise.all([fetchPlannedBetween(today, addDays(today, 6)), fetchAddedDays(today)]);
   const rows = planned.map((w) => ({ id: w.doc.id, name: w.doc.name, scheduledOn: w.scheduledOn }));
   const marks = await Promise.all([fetchLogsForDays(today, addDays(startOfWeek(today), 6)), fetchSwapLogs(rows.map((r) => r.id))]).then(
     ([logs, swaps]) => ({ logs, swaps }),
     () => null,
   );
-  return { today, rows, marks };
+  return { today, rows, added, marks };
 }
 
 /**
@@ -30,7 +33,7 @@ async function read(): Promise<Loaded> {
  * Today (which only holds today's workouts) and from Workouts; best effort, empty until read.
  */
 export function useSwapWeek({ on, allowSwap }: { on: boolean; allowSwap: boolean }) {
-  const { log: active, finished, pending } = useActiveLog();
+  const { log: active, finished, finishedLog, pending } = useActiveLog();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [round, setRound] = useState(0);
   // Counts the trades shown, so a read that began before one doesn't put the old days back.
@@ -52,26 +55,34 @@ export function useSwapWeek({ on, allowSwap }: { on: boolean; allowSwap: boolean
     };
   }, [on, round]);
 
+  // The days' workouts: the planned ones, and the added ones still to do.
+  const rows: Row[] | null = useMemo(() => {
+    if (!loaded) return null;
+    const { today, added } = loaded;
+    const mine = addedOnDays(added, { today, local: { log: active, pending, finishedLog }, from: today, to: addDays(today, 6) });
+    return [...loaded.rows, ...mine.map((a) => ({ id: a.id, name: a.name, scheduledOn: a.day, added: true as const }))];
+  }, [loaded, active, pending, finishedLog]);
+
   const ctx: DayDragContext | null = useMemo(() => {
-    if (!loaded?.marks) return null;
+    if (!loaded?.marks || !rows) return null;
     const statuses = workoutStatuses(loaded.marks.logs, active, finished, pending);
     const swaps = swapsByWorkout(loaded.marks.swaps, active, pending);
-    return { today: loaded.today, allowSwap, week: loaded.rows, locked: lockedWorkoutIds(loaded.rows, statuses, swaps) };
-  }, [loaded, active, finished, pending, allowSwap]);
+    return { today: loaded.today, allowSwap, week: rows, locked: lockedWorkoutIds(rows, statuses, swaps) };
+  }, [loaded, rows, active, finished, pending, allowSwap]);
   // "Swapping" marks today: the page only swaps today's workout, whichever that is after a trade.
   const days: SwapCalendarDay[] = useMemo(
-    () => (loaded ? swapCalendarDays(loaded.today, loaded.rows, null, weekdayShort).map((d) => ({ ...d, swapping: d.date === loaded.today })) : []),
-    [loaded],
+    () => (loaded && rows ? swapCalendarDays(loaded.today, rows, null, weekdayShort).map((d) => ({ ...d, swapping: d.date === loaded.today })) : []),
+    [loaded, rows],
   );
 
   /** Trades two days on the page at once; the same trade again puts them back. */
   const move = useCallback((a: IsoDate, b: IsoDate) => {
     moves.current++;
-    setLoaded((l) => (l ? { ...l, rows: swapDays(l.rows, a, b) } : l));
+    setLoaded((l) => (l ? { ...l, rows: swapDays(l.rows, a, b), added: { ...l.added, rows: addedWithTrade(l.added.rows, a, b) } } : l));
   }, []);
   /** A trade is being sent: a read begun before it may hold the days of either side of it, so it is ignored. */
   const hold = useCallback(() => void moves.current++, []);
   /** Reads the days again, keeping the ones on the page until then. */
   const reload = useCallback(() => setRound((r) => r + 1), []);
-  return { days, rows: loaded?.rows ?? null, today: loaded?.today ?? null, ctx, move, hold, reload };
+  return { days, rows, today: loaded?.today ?? null, ctx, move, hold, reload };
 }

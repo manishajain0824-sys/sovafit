@@ -62,7 +62,7 @@ import { buttonLabelFit, stackedFill, stackWhenLarge, wrapWhenLarge } from '@/li
 import { fontFamilyFor } from '@/theme/fonts';
 import { Overline, useStacked } from './parts';
 import { ChevronRight, DumbbellIcon, FlameIcon, MoonIcon, PeopleIcon, PawIcon, PlusIcon } from './icons';
-import { SwapIcon, TickIcon } from '@/components/ui/icons';
+import { SwapIcon, TickIcon, TrashIcon } from '@/components/ui/icons';
 import type { SwapCardView, SwapLog } from '@/lib/workout-swap-logic';
 import { extraDurationS, extraPlanLabel, type ExtraLog } from '@/lib/extra-logs';
 
@@ -122,6 +122,9 @@ export function WorkoutCard({
   chosen = null,
   swappedFrom = null,
   onPreview,
+  line = null,
+  onRemove,
+  removing = false,
   photo: photoIn = null,
 }: {
   workout: WorkoutSummary;
@@ -151,8 +154,13 @@ export function WorkoutCard({
    * back to the planned workout until the swapped-in one is started.
    */
   swappedFrom?: { name: string; onUndo: () => void } | null;
-  /** Tapping the card: the chosen workout's preview (or summary). Default: this workout's preview. */
-  onPreview?: () => void;
+  /** Tapping the card: the chosen workout's preview (or summary). Default: this workout's preview. Null: nothing to preview. */
+  onPreview?: (() => void) | null;
+  /** A line in place of the counts, while there are none (a blank workout the client added). */
+  line?: string | null;
+  /** A workout the client added to today: Remove, where Swap sits, until it is started. */
+  onRemove?: () => void;
+  removing?: boolean;
 }) {
   const { text, space, radius, lift, restyled, hairline, scheme, colors } = useTheme();
   const push = usePushOnce();
@@ -180,20 +188,23 @@ export function WorkoutCard({
   const going = status?.kind === 'in_progress';
   const fraction = progress ? progress.done / Math.max(1, progress.total.max) : 0;
   // Tapping the card (not the button) opens the preview; while it is going, it carries on instead.
+  const noPreview = onPreview === null && !going;
   const onCard = going ? onStart : (onPreview ?? (() => push(previewHref(workout.id))));
   const overline = going ? 'In progress' : chip ? `Today’s workout · ${chip}` : 'Today’s workout';
   const progressLine = going && progress ? setProgressText(progress.done, progress.total) : null;
   const body = (
     <>
       {photo ? <CardPhoto photo={photo} testID={`today-photo-${workout.id}`} /> : null}
-      <Pressable
-        testID={`view-workout-${workout.id}`}
-        onPress={onCard}
-        accessibilityRole="button"
-        accessibilityLabel={going ? `Continue ${name}` : `Preview ${name}`}
-        accessibilityHint={going ? 'Carries on with the workout' : 'Shows the whole plan'}
-        style={({ pressed }) => [StyleSheet.absoluteFill, pressed && styles.cardPressed]}
-      />
+      {noPreview ? null : (
+        <Pressable
+          testID={`view-workout-${workout.id}`}
+          onPress={onCard}
+          accessibilityRole="button"
+          accessibilityLabel={going ? `Continue ${name}` : `Preview ${name}`}
+          accessibilityHint={going ? 'Carries on with the workout' : 'Shows the whole plan'}
+          style={({ pressed }) => [StyleSheet.absoluteFill, pressed && styles.cardPressed]}
+        />
+      )}
       <View pointerEvents="box-none" style={{ gap: space[2] }}>
         {/* The words don't catch taps (the card under them does), but VoiceOver and the tests still read them. */}
         <View pointerEvents="box-none" style={[styles.row, styles.spread, { gap: space[2] }, stackWhenLarge(large)]}>
@@ -217,6 +228,26 @@ export function WorkoutCard({
                 <SwapIcon size={15} color={photoCard.text} />
                 <Text style={[text('sectionHeading'), styles.onPhoto]} maxFontSizeMultiplier={1.4}>
                   Swap
+                </Text>
+              </Pressable>
+            )
+          ) : null}
+          {onRemove && !going ? (
+            plain ? (
+              <Pill testID={`today-remove-${workout.id}`} label="Remove" icon={<TrashIcon size={17} color={colors.text2} />} style={[{ gap: space[2] }, removing && styles.pressed]} onPress={removing ? undefined : onRemove} accessibilityLabel={`Remove ${name}`} />
+            ) : (
+              <Pressable
+                testID={`today-remove-${workout.id}`}
+                onPress={onRemove}
+                disabled={removing}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${name}`}
+                accessibilityState={{ disabled: removing }}
+                style={({ pressed }) => [styles.swapPill, { borderRadius: radius.pill, paddingHorizontal: space[3], gap: 6 }, hairline(), photo && styles.photoPill, (pressed || removing) && styles.pressed]}
+              >
+                <TrashIcon size={16} color={photoCard.text} />
+                <Text style={[text('sectionHeading'), styles.onPhoto]} maxFontSizeMultiplier={1.4}>
+                  Remove
                 </Text>
               </Pressable>
             )
@@ -258,6 +289,8 @@ export function WorkoutCard({
                 <View style={[styles.photoFill, plain && { backgroundColor: colors.primary }, { width: `${Math.round(Math.min(1, fraction) * 100)}%` }]} />
               </View>
             </>
+          ) : line !== null && facts.length === 0 ? (
+            <Text style={[text('body'), styles.onPhoto2, styles.bold, photo && [styles.photoMeta, styles.photoMuted], ink2]}>{line}</Text>
           ) : chosen && facts.length === 0 ? null : (
             <View style={[styles.row, styles.wrap, photo && styles.photoMeta, { columnGap: space[2.5], rowGap: space[1] }]} testID={`today-meta-${workout.id}`} accessible accessibilityLabel={facts.join(' · ')}>
               {facts.map((f, i) => (
@@ -273,7 +306,7 @@ export function WorkoutCard({
         {/* Side by side; at large text or on a narrow phone Preview wraps under Start (Swap drawing v7, 24 Dec 2026). */}
         <View pointerEvents="box-none" style={[styles.row, styles.wrap, { gap: space[2.5], marginTop: space[2] }]}>
           <GoButton title={going ? 'Continue' : 'Start workout'} testID={`start-${workout.id}`} onPress={onStart} busy={starting} plain={plain} />
-          {going ? null : (
+          {going || noPreview ? null : (
             <Pressable
               testID={`today-preview-${workout.id}`}
               onPress={onCard}
