@@ -531,12 +531,12 @@ from (values ('runs', 'the nudges'), ('reminders', 'push_reminder_candidates'), 
   ('insights', 'insights_inputs')) t(k, label);
 
 -- ---------- A client with sessions in two workspaces ----------
--- Nobody is a client of two at once (one_workspace_per_client, core_rls.test.sql). Ben trained in A before he joined B:
+-- Nobody is a client of two at once (one_workspace_per_client, core_rls.test.sql). Ben trained in C before he joined B:
 -- his own old session there is refused, his session here is not.
 reset role;
-select tests.create_log(:'ws_a', :'ben', null, 'completed') as log_ben_a \gset
+select tests.create_log(:'ws_c', :'ben', null, 'completed') as log_ben_c \gset
 select tests.act_as(:'ben');
-select is(tests.ca_add(gen_random_uuid(), :'today'::date + 3, 'past', :'log_ben_a'), '42501 source',
+select is(tests.ca_add(gen_random_uuid(), :'today'::date + 3, 'past', :'log_ben_c'), '42501 source',
   'his own session in the other workspace is refused');
 select is(tests.ca_add(gen_random_uuid(), :'today'::date + 3, 'past', :'log_ben'), 'ok', 'his session in this one is fine');
 reset role;
