@@ -28,7 +28,8 @@ const SIZES = [
   { name: 'ipad', width: 820, height: 1180 },
   { name: 'desktop', width: 1280, height: 900 },
 ] as const;
-const THEMES = ['light', 'dark'] as const;
+// Where a row lands does not depend on the theme, so the places are measured once, in the coach site's own Dark.
+const THEME = 'dark';
 
 // A coach of our own with rows on every page: a fresh database has no post, no workout and nothing unread, and in the
 // shared demo workspace other tests add and remove rows while these measure. Six clients: enough to scroll the inbox,
@@ -146,74 +147,72 @@ async function nthDrawn(page: Page, selector: string, n = 0): Promise<Box | null
 }
 
 for (const size of SIZES) {
-  for (const theme of THEMES) {
-    test.describe(`${size.name} ${theme}`, () => {
-      for (const p of PAGES) {
-        test(`${p.name}: the first real row lands where its shape was`, async ({ browser }) => {
-          test.setTimeout(120_000);
-          const shapes = await open(browser, size, theme, false);
-          await shapes.page.goto(p.path);
-          await expect(shapes.page.locator('[data-loading-shapes]')).toHaveCount(1);
-          await expect(shapes.page.locator('h1, [role="heading"]').first()).toBeVisible();
-          const shape1 = await nthDrawn(shapes.page, '[data-shape-row="first"]');
-          if (size.name === 'phone') {
-            // Nothing is drawn past the page's side margin (shapes cut by their row count as cut).
-            const over = await shapes.page.evaluate(() => {
-              const margin = 16;
-              const limit = window.innerWidth - margin;
-              const bad: string[] = [];
-              for (const el of document.querySelectorAll('[data-loading-shapes] [data-shape]')) {
-                let right = el.getBoundingClientRect().right;
-                for (let a = el.parentElement; a; a = a.parentElement) {
-                  const o = getComputedStyle(a).overflowX;
-                  if (o === 'hidden' || o === 'clip') right = Math.min(right, a.getBoundingClientRect().right);
-                }
-                if (right > limit + 0.5 && el.closest('[data-shape-card]') === null) bad.push(`${Math.round(right)}`);
+  test.describe(`${size.name} ${THEME}`, () => {
+    for (const p of PAGES) {
+      test(`${p.name}: the first real row lands where its shape was`, async ({ browser }) => {
+        test.setTimeout(120_000);
+        const shapes = await open(browser, size, THEME, false);
+        await shapes.page.goto(p.path);
+        await expect(shapes.page.locator('[data-loading-shapes]')).toHaveCount(1);
+        await expect(shapes.page.locator('h1, [role="heading"]').first()).toBeVisible();
+        const shape1 = await nthDrawn(shapes.page, '[data-shape-row="first"]');
+        if (size.name === 'phone') {
+          // Nothing is drawn past the page's side margin (shapes cut by their row count as cut).
+          const over = await shapes.page.evaluate(() => {
+            const margin = 16;
+            const limit = window.innerWidth - margin;
+            const bad: string[] = [];
+            for (const el of document.querySelectorAll('[data-loading-shapes] [data-shape]')) {
+              let right = el.getBoundingClientRect().right;
+              for (let a = el.parentElement; a; a = a.parentElement) {
+                const o = getComputedStyle(a).overflowX;
+                if (o === 'hidden' || o === 'clip') right = Math.min(right, a.getBoundingClientRect().right);
               }
-              return { bad, scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth };
-            });
-            expect(over.bad, 'shapes past the right margin').toEqual([]);
-            expect(over.scroll, 'sideways scroll').toBeLessThanOrEqual(0);
-          }
-          const shapeCard = await nthDrawn(shapes.page, '[data-shape-card]');
-          const shape2 = await nthDrawn(shapes.page, '[data-shape-row="second"]');
-          if (PICS) await shapes.page.screenshot({ path: `${PICS}/${size.name}-${p.name}-${theme}.png` });
-          await shapes.context.close();
+              if (right > limit + 0.5 && el.closest('[data-shape-card]') === null) bad.push(`${Math.round(right)}`);
+            }
+            return { bad, scroll: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+          });
+          expect(over.bad, 'shapes past the right margin').toEqual([]);
+          expect(over.scroll, 'sideways scroll').toBeLessThanOrEqual(0);
+        }
+        const shapeCard = await nthDrawn(shapes.page, '[data-shape-card]');
+        const shape2 = await nthDrawn(shapes.page, '[data-shape-row="second"]');
+        if (PICS) await shapes.page.screenshot({ path: `${PICS}/${size.name}-${p.name}-${THEME}.png` });
+        await shapes.context.close();
 
-          // The real page twice: as the server drew it (the app's scripts blocked, so nothing hydrates: first paint) and
-          // after it has loaded (hydrated, and the row has stopped moving). The shape must match both.
-          const painted = await openReal(browser, size, theme, p, false);
-          const real = await openReal(browser, size, theme, p, true);
-          const real1 = real.first;
-          const realCard = real.card;
-          const real2 = real.second;
-          if (painted.first) expect(Math.abs(painted.first.y - (real1?.y ?? 0)), 'first paint vs loaded: the first row jumped').toBeLessThanOrEqual(1);
-          if (!shape1 || !real1) throw new Error('no first row drawn');
-          const dy = real1.y - shape1.y;
-          const dx = real1.x - shape1.x;
-          const dy2 = shape2 && real2 ? real2.y - shape2.y : null;
-          const line = `${size.name} ${p.name}: top ${dy.toFixed(1)} left ${dx.toFixed(1)} row2 ${dy2 === null ? 'n/a' : dy2.toFixed(1)} (row h shape ${shape1.height.toFixed(1)} real ${real1.height.toFixed(1)}; w shape ${shape1.width.toFixed(0)} real ${real1.width.toFixed(0)})`;
-          console.log(`OFFSET ${line}`);
-          test.info().annotations.push({ type: 'first-row offset (real minus shape)', description: line });
-          if (realCard && shapeCard) {
-            console.log(`CARD ${size.name} ${p.name}: top ${(realCard.y - shapeCard.y).toFixed(1)} left ${(realCard.x - shapeCard.x).toFixed(1)} right ${(realCard.x + realCard.width - shapeCard.x - shapeCard.width).toFixed(1)} bottomless`);
-          }
-          if (process.env.SHAPES_MEASURE) return;
-          // The white card starts where the real card starts (its column names strip included).
-          if (realCard && shapeCard) {
-            expect(Math.abs(realCard.y - shapeCard.y), 'card top').toBeLessThanOrEqual(1);
-            expect(Math.abs(realCard.x - shapeCard.x), 'card left').toBeLessThanOrEqual(1);
-          }
-          // Nothing jumps: the same top (within a pixel) and left edge (a real list row sits a few pixels inside its
-          // card: its own hover area), and the second row where its shape was (within 2 px).
-          expect(Math.abs(dy), `top: shape ${shape1.y}, real ${real1.y}`).toBeLessThanOrEqual(1);
-          expect(Math.abs(dx), `left: shape ${shape1.x}, real ${real1.x}`).toBeLessThanOrEqual(4);
-          // Community posts are as tall as their text and pictures, so only the first post is placed.
-          if (dy2 !== null && p.name !== 'community') expect(Math.abs(dy2), `second row: shape ${shape2?.y}, real ${real2?.y}`).toBeLessThanOrEqual(2);
-        });
-      }
-    });
-  }
+        // The real page twice: as the server drew it (the app's scripts blocked, so nothing hydrates: first paint) and
+        // after it has loaded (hydrated, and the row has stopped moving). The shape must match both.
+        const painted = await openReal(browser, size, THEME, p, false);
+        const real = await openReal(browser, size, THEME, p, true);
+        const real1 = real.first;
+        const realCard = real.card;
+        const real2 = real.second;
+        if (painted.first) expect(Math.abs(painted.first.y - (real1?.y ?? 0)), 'first paint vs loaded: the first row jumped').toBeLessThanOrEqual(1);
+        if (!shape1 || !real1) throw new Error('no first row drawn');
+        const dy = real1.y - shape1.y;
+        const dx = real1.x - shape1.x;
+        const dy2 = shape2 && real2 ? real2.y - shape2.y : null;
+        const line = `${size.name} ${p.name}: top ${dy.toFixed(1)} left ${dx.toFixed(1)} row2 ${dy2 === null ? 'n/a' : dy2.toFixed(1)} (row h shape ${shape1.height.toFixed(1)} real ${real1.height.toFixed(1)}; w shape ${shape1.width.toFixed(0)} real ${real1.width.toFixed(0)})`;
+        console.log(`OFFSET ${line}`);
+        test.info().annotations.push({ type: 'first-row offset (real minus shape)', description: line });
+        if (realCard && shapeCard) {
+          console.log(`CARD ${size.name} ${p.name}: top ${(realCard.y - shapeCard.y).toFixed(1)} left ${(realCard.x - shapeCard.x).toFixed(1)} right ${(realCard.x + realCard.width - shapeCard.x - shapeCard.width).toFixed(1)} bottomless`);
+        }
+        if (process.env.SHAPES_MEASURE) return;
+        // The white card starts where the real card starts (its column names strip included).
+        if (realCard && shapeCard) {
+          expect(Math.abs(realCard.y - shapeCard.y), 'card top').toBeLessThanOrEqual(1);
+          expect(Math.abs(realCard.x - shapeCard.x), 'card left').toBeLessThanOrEqual(1);
+        }
+        // Nothing jumps: the same top (within a pixel) and left edge (a real list row sits a few pixels inside its
+        // card: its own hover area), and the second row where its shape was (within 2 px).
+        expect(Math.abs(dy), `top: shape ${shape1.y}, real ${real1.y}`).toBeLessThanOrEqual(1);
+        expect(Math.abs(dx), `left: shape ${shape1.x}, real ${real1.x}`).toBeLessThanOrEqual(4);
+        // Community posts are as tall as their text and pictures, so only the first post is placed.
+        if (dy2 !== null && p.name !== 'community') expect(Math.abs(dy2), `second row: shape ${shape2?.y}, real ${real2?.y}`).toBeLessThanOrEqual(2);
+      });
+    }
+  });
 }
 
 for (const p of PAGES) {

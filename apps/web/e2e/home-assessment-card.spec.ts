@@ -1,8 +1,5 @@
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { demoWorkspace, unique } from './assign-helpers';
-import { COACH_EMAIL, expectHome, serviceClient, signInAsCoach, userIdByEmail } from './helpers';
+import { expectHome, signInAsCoach } from './helpers';
 import { THEME_COOKIE } from '../src/lib/theme';
 
 // Home's "Run an assessment" card on the redesigned Home (every coach since HOME_V2_EVERYONE; compact 4 Dec 2026): a
@@ -128,54 +125,4 @@ test('the picture is a small static WebP, cached like any public file', async ({
   expect(res.status()).toBe(200);
   expect(res.headers()['content-type']).toBe('image/webp');
   expect((await res.body()).byteLength).toBeLessThanOrEqual(30 * 1024);
-});
-
-// Review screenshots (not part of CI): HOME_PICTURE_SHOTS=<folder> saves Home in Light and Dark at 390 and 1280 with 1
-// and 5 pinned forms. Pins are the demo coach's own, so this runs alone (home-pinned-forms.spec clears them too).
-test.describe('review screenshots', () => {
-  const dir = process.env.HOME_PICTURE_SHOTS;
-  test.skip(!dir, 'HOME_PICTURE_SHOTS not set');
-  test.describe.configure({ mode: 'serial' });
-
-  test('Light and Dark, 390 and 1280, 1 and 5 pins', async ({ browser }) => {
-    test.setTimeout(240_000);
-    mkdirSync(dir!, { recursive: true });
-    const admin = serviceClient();
-    const ws = await demoWorkspace(admin);
-    const coachId = await userIdByEmail(COACH_EMAIL);
-    const tag = unique().slice(-4);
-    const names = ['Assessment Questionnaire', 'PAR-Q Health Screen', 'Weekly Check-in', 'Movement Screen', 'Nutrition Habits'];
-    const doc = { v: 1, sections: [{ id: 's1', title: 'Basics', questions: [{ id: 'q1', title: 'How do you feel today?', type: 'text', required: false }] }] };
-    const made = await admin
-      .from('form_templates')
-      .insert(names.map((n) => ({ workspace_id: ws, name: `${n} ${tag}`, doc })))
-      .select('id');
-    if (made.error) throw made.error;
-    const ids = made.data.map((r) => r.id);
-    try {
-      for (const pins of [1, 5]) {
-        await admin.from('form_pins').delete().eq('coach_id', coachId);
-        const ins = await admin.from('form_pins').insert(ids.slice(0, pins).map((id, i) => ({ coach_id: coachId, workspace_id: ws, template_id: id, position: i })));
-        if (ins.error) throw ins.error;
-        for (const theme of THEMES)
-          for (const { use } of SIZES) {
-            const ctx = await browser.newContext({ ...use, deviceScaleFactor: 2 });
-            const page = await ctx.newPage();
-            await openHome(page, theme);
-            await expect(page.getByTestId('pinned-form-row')).toHaveCount(pins);
-            await page.screenshot({ path: join(dir!, `${theme}-${use.viewport.width}-${pins}pin.png`), fullPage: true });
-            if (theme === 'dark' && use.viewport.width === 390 && pins === 1) {
-              // The name suggestions open over the card (they keep the page's colours).
-              await page.getByTestId('run-hero-input').fill('a');
-              await expect(page.getByRole('listbox', { name: 'Who is it for?' })).toBeVisible();
-              await page.screenshot({ path: join(dir!, 'dark-390-suggestions.png') });
-            }
-            await ctx.close();
-          }
-      }
-    } finally {
-      await admin.from('form_pins').delete().eq('coach_id', coachId);
-      await admin.from('form_templates').delete().in('id', ids);
-    }
-  });
 });
