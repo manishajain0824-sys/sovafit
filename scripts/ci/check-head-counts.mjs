@@ -22,7 +22,8 @@ const HAS_HEAD = /[{,\s](['"]?)head\1\s*(?::(?!\s*false\b)|[,}])/;
 
 // Strings first, so a comment sign inside one ('image/*', 'a // b') starts nothing. And a comment starts only after a
 // space or one of ;{}(), so a string this simple pattern misses (a template over several lines, a path like src/**/*)
-// can't blank the code after it either. Whatever it gets wrong leaves text in, which can only find too much.
+// can't blank the code after it either. What it gets wrong nearly always leaves text in, so it finds too much, not too
+// little. The exception: an unclosed /* after a space inside a template over several lines can still hide code.
 const STRING_OR_COMMENT = /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\\n])*`|(?<![^\s;{}(),])(?:\/\*[\s\S]*?\*\/|\/\/[^\n]*)/g;
 
 /** Comments blanked (line numbers kept), so a comment may explain the rule. */

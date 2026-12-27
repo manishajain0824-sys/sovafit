@@ -110,7 +110,8 @@ for (const s of SIZES) {
       });
       await squatNote(page).click();
       // The page's clock stands still while typing, so how long the machine takes between keys can't start a save.
-      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+      // 10 s ahead: a time already past by the time the call arrives would be refused on a slow machine.
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000));
       await squatNote(page).pressSequentially('Ab cd ef gh ij kl mn op', { delay: 20 });
       await page.keyboard.press('ArrowLeft');
       await page.keyboard.press('ArrowLeft');

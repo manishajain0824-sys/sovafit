@@ -382,9 +382,10 @@ test('Full Program scope: the chip switches the analytics from this week to ever
   // The Program header card: progress is the week's share of the program.
   await expect(page.getByRole('img', { name: '33.3% complete' })).toBeVisible();
   await expect(overview.getByTestId('ov-workouts')).toHaveText('1');
-  // In a program week the muscle card names the day of each workout.
+  // In a program week the muscle card names the day of each workout. Glutes, not quads: the "Muscles… editor" test may be
+  // running beside this one, and it moves the squat's main muscle to Chest for the whole workspace. Glutes stay in both.
   const coverage = page.getByRole('region', { name: 'Muscle Coverage' });
-  await coverage.getByTestId('cov-quads').click();
+  await coverage.getByTestId('cov-glutes').click();
   await expect(coverage.getByTestId('cov-popover').getByRole('region', { name: `Day 1, ${a}` })).toContainText('Barbell Squat');
 
   await page.getByRole('group', { name: 'Analytics scope' }).getByRole('link', { name: 'Full Program' }).click();
