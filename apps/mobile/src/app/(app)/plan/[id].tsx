@@ -68,6 +68,7 @@ import {
   type PlannedWorkout,
 } from '@/lib/workouts-plan';
 import { PlanLine } from '@/components/plan/plan-line';
+import { SUMMARY_MAX_SCALE } from '@/lib/large-text';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -335,7 +336,7 @@ export default function PlanPreview() {
         busy={starting === (fromPast ? `past:${workout.doc.id}` : `coach:${workout.doc.id}`)}
       />
     ) : swapAction?.kind === 'summary' ? (
-      <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(swapAction.logId)} />
+      <Button title="View summary" maxFontScale={SUMMARY_MAX_SCALE} testID="plan-view-log" onPress={() => openSummary(swapAction.logId)} />
     ) : swapAction?.kind === 'continue' ? (
       <Button title="Continue" testID="plan-start" ph-label="log_start_workout" onPress={() => void resumeLog(swapAction.logId)} />
     ) : anyTimeId && anyStatus ? (
@@ -356,7 +357,7 @@ export default function PlanPreview() {
     ) : // Opened from a swapped card: while the swap is still being read (or is gone) there is no Start, so the chosen
     // workout is never started as itself (no swap recorded).
     swapFor || !own ? null : own.kind === 'summary' ? (
-      <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(own.logId)} />
+      <Button title="View summary" maxFontScale={SUMMARY_MAX_SCALE} testID="plan-view-log" onPress={() => openSummary(own.logId)} />
     ) : own.kind === 'continue' ? (
       <Button
         title="Continue"

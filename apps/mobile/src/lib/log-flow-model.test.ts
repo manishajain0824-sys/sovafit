@@ -1396,6 +1396,19 @@ describe('the superset page (approved SS1–SS5 boards)', () => {
     const m = buildPage(log, buildSections(log)[1].pages[0], 'lb', last);
     expect(m.kind === 'superset' && m.exercises.map((e) => e.lastLine)).toEqual(['Last: 55 lb × 10', null]);
   });
+
+  it('an assisted exercise says last time was help, not weight lifted', () => {
+    const log = mockLog();
+    const block = log.blocks[1];
+    const [first, ...others] = block.exercises;
+    const pullUp = { ...first, exerciseName: 'Assisted Pull-Up' };
+    const doc = { ...log, blocks: log.blocks.map((b, i) => (i === 1 ? { ...block, exercises: [pullUp, ...others] } : b)) };
+    const last: LastResults = {
+      [pullUp.exerciseId]: { finishedAt: NOW, sets: [{ setType: 'normal', actualReps: 10, actualWeightKg: 40 * LB, actualDistanceM: null, actualDurationS: null }] },
+    };
+    const m = buildPage(doc, buildSections(doc)[1].pages[0], 'lb', last);
+    expect(m.kind === 'superset' && m.exercises[0].lastLine).toBe('Last: 40 lb assist × 10');
+  });
 });
 
 describe('coach Luca’s logger changes (approved logger-changes board)', () => {

@@ -17,6 +17,7 @@ import {
   loggerRowCanDrop,
   loggerSetValues,
   loggerStops,
+  moveName,
   nextStop,
   openingStop,
   pastSummary,
@@ -62,6 +63,16 @@ const r = (setType: ResultSet['setType'], w: number | null, reps: number | null)
   actualReps: reps,
   actualDurationS: null,
   actualDistanceM: null,
+});
+
+describe('moveName ("Moving to …")', () => {
+  it('names the exercise it moves to, or the round when the exercise stays the same', () => {
+    const l = fresh();
+    const at = { blockIndex: 1, exerciseIndex: 0, round: 3 };
+    expect(moveName(l, at, { blockIndex: 1, exerciseIndex: 1, round: 3 })).toBe(l.blocks[1]!.exercises[1]!.exerciseName);
+    expect(moveName(l, at, { blockIndex: 0, exerciseIndex: 0, round: 1 })).toBe(l.blocks[0]!.exercises[0]!.exerciseName);
+    expect(moveName(l, at, { blockIndex: 1, exerciseIndex: 0, round: 1 })).toBe('round 1');
+  });
 });
 
 describe('bodyweight: which exercises get the optional +LB column', () => {

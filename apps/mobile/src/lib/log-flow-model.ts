@@ -42,6 +42,7 @@ import {
   isBlockDone,
   isChoiceLocked,
   kgToInput,
+  isAssistedName,
   loadStyleOf,
   liveExercises,
   needsPick,
@@ -909,7 +910,8 @@ export function badgesOf(ex: Pick<LogExerciseDoc, 'trackingType' | 'eachSide' | 
 function lastLineOf(ex: LogExerciseDoc, sets: readonly LastResultSet[], units: UnitsLike): string | null {
   const l = sets.find((x) => x.setType === 'normal') ?? sets[0] ?? null;
   if (!l) return null;
-  const text = formatResult({ reps: l.actualReps, weightKg: l.actualWeightKg, durationS: l.actualDurationS, distanceM: l.actualDistanceM }, ex.trackingType, units, sideOpts(ex));
+  const opts = { ...sideOpts(ex), assist: isAssistedName(ex.exerciseName) };
+  const text = formatResult({ reps: l.actualReps, weightKg: l.actualWeightKg, durationS: l.actualDurationS, distanceM: l.actualDistanceM }, ex.trackingType, units, opts);
   return text ? `Last: ${text}` : null;
 }
 
