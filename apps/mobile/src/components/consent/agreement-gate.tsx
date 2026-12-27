@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { questionPlace } from '../../lib/join-consent';
 import { agreementQueue, askExistingClient } from '@/lib/join-consent-api';
+import { discardGuards } from '../../lib/discard-guards';
 import { landingHref } from '../../lib/landing';
 import { openSheets } from '../../lib/open-sheets';
 import { popUpsToClose } from '../../lib/pop-up-pages';
@@ -14,6 +15,7 @@ import { AgreementQuestion } from './agreement-question';
 const RESEND_MS = 60_000;
 /** A screen or sheet opened behind the question (a link, a tapped notification) has slid in by now. */
 export const RAISE_MS = 700;
+const ON_DELETE = /^\/delete-account(\/|$)/;
 /** On these pages nothing is brought back or started again: they are still deciding, or have just deleted. */
 const LEAVING = /^\/(delete-account|account-deleted)(\/|$)/;
 
@@ -124,20 +126,37 @@ export function AgreementGate({ children }: { children: ReactNode }) {
 
   // Delete account opens under pop-ups and sheets: pop-ups are closed, sheets step aside. The page they were on stays
   // (closing everything would lose its sheet too). If that page never opened, the sheets are back once the question is gone.
-  // So it opens only once the sheets have left the screen, and not if the question went away in the meantime.
-  const up = useRef(shown);
-  up.current = shown;
+  // So it opens only once the sheets have left the screen, and not if the question went away in the meantime. A pop-up with
+  // typing in it closes without "Discard changes?", which would come up over Delete account. When a link opened Delete
+  // account instead, the same is done after it: nothing over it may be used without a yes.
+  const asked = useRef(false);
+  asked.current = asking !== null && asking.userId === client && place !== 'drop';
+  const path = useRef(pathname);
+  path.current = pathname;
   const going = useRef(false);
-  async function openDelete() {
+  const cleared = useRef(false); // the next arrival on Delete account is our own: everything is out of the way already
+  async function goToDelete() {
     if (going.current) return;
     going.current = true;
     await openSheets.putAside();
+    if (asked.current) {
+      visited.current = true;
+      if (popUpsToClose(navigation.getRootState()).length > 0) await discardGuards.letAllGo();
+      const popUps = popUpsToClose(navigation.getRootState());
+      if (popUps.length > 0 || !ON_DELETE.test(path.current)) {
+        cleared.current = true;
+        popUps.forEach((count) => router.dismiss(count));
+        router.push('/delete-account'); // steps aside there; nothing is deleted by this tap
+      }
+    }
     going.current = false;
-    if (!up.current) return;
-    visited.current = true;
-    popUpsToClose(navigation.getRootState()).forEach((count) => router.dismiss(count));
-    router.push('/delete-account'); // steps aside there; nothing is deleted by this tap
   }
+  const arrived = useRef(goToDelete);
+  arrived.current = goToDelete;
+  useEffect(() => {
+    if (place === 'aside' && asked.current && !cleared.current) void arrived.current();
+    cleared.current = false;
+  }, [place]);
   // They went to Delete account and came back: iOS then sometimes loses the page that was open, and shows Today while the
   // app believes it is still on that page. So once the question is gone they always get a fresh app on Today, as after a
   // restart: first the pages are drawn anew (`fresh`), then all but Today are closed. In that order, or a page with
@@ -168,7 +187,7 @@ export function AgreementGate({ children }: { children: ReactNode }) {
           kept={asking.kept}
           onKept={() => setAsking((a) => (a ? { ...a, kept: true } : a))}
           onDone={() => setAsking(null)}
-          onDelete={() => void openDelete()}
+          onDelete={() => void goToDelete()}
         />
       ) : null}
     </View>

@@ -80,6 +80,7 @@ vi.mock('./agreement-question', () => ({ AgreementQuestion: 'AgreementQuestion' 
 
 const { AgreementGate, RAISE_MS } = await import('./agreement-gate');
 const { openSheets } = await import('../../lib/open-sheets');
+const { discardGuards } = await import('../../lib/discard-guards');
 
 type El = { type: unknown; key: string | null; props: { children?: unknown } & Record<string, unknown> };
 const render = () => hooks.run(() => AgreementGate({ children: 'the app' }));
@@ -104,6 +105,7 @@ beforeEach(() => {
     workspace: { workspaceId: 'w1' },
     activeLog: { log: null, pending: [], ready: true },
     pathname: '/',
+    pages: ['(tabs)'],
   });
   app.ask.mockResolvedValue(true);
 });
@@ -466,6 +468,96 @@ describe('AgreementGate over pop-ups and sheets', () => {
     app.pathname = '/delete-account';
     return parts(render())[0].key;
   };
+
+  it('Delete account over a pop-up with typing in it: the pop-up stops asking "Discard changes?" before it is closed', async () => {
+    app.pathname = '/community/new';
+    app.pages = ['(tabs)', 'community/new'];
+    let stopped!: () => void;
+    const letGo = vi.fn((done: () => void) => void (stopped = done));
+    const remove = discardGuards.add(letGo);
+    render();
+    (question(await settle())?.props.onDelete as () => void)();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(letGo).toHaveBeenCalledTimes(1);
+    expect(app.router.dismiss).not.toHaveBeenCalled(); // it would still ask
+    stopped();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.router.dismiss).toHaveBeenCalledExactlyOnceWith(1);
+    expect(app.router.push).toHaveBeenCalledExactlyOnceWith('/delete-account');
+    remove();
+  });
+
+  it('typing is left alone while they only answer the question', async () => {
+    app.pages = ['(tabs)', 'community/new'];
+    const letGo = vi.fn();
+    const remove = discardGuards.add(letGo);
+    render();
+    (question(await settle())?.props.onDone as () => void)();
+    render();
+    expect(letGo).not.toHaveBeenCalled();
+    remove();
+  });
+
+  it('a link to Delete account while asked: the sheet behind the question steps aside too, and Today is fresh after the yes', async () => {
+    const sheet = vi.fn((gone: (() => void) | null) => gone?.());
+    const close = openSheets.open(sheet);
+    app.pathname = '/progress-detail/body';
+    render();
+    await settle();
+    expect(sheet).not.toHaveBeenCalledWith(expect.any(Function));
+    app.pathname = '/delete-account';
+    app.pages = ['(tabs)', 'progress-detail/body', 'delete-account'];
+    render();
+    expect(sheet).toHaveBeenLastCalledWith(expect.any(Function));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.router.push).not.toHaveBeenCalled(); // they are there already
+    app.pathname = '/progress-detail/body';
+    const back = question(render());
+    expect(sheet).toHaveBeenLastCalledWith(expect.any(Function));
+    (back?.props.onDone as () => void)();
+    render();
+    expect(app.router.dismissTo).toHaveBeenCalledExactlyOnceWith('/today');
+    close();
+  });
+
+  it('a link to Delete account under an open pop-up: the pop-up is closed and Delete account opened again, once', async () => {
+    app.pathname = '/food/add';
+    app.pages = ['(tabs)', 'food/add'];
+    render();
+    await settle();
+    for (const visit of [1, 2]) {
+      app.pathname = '/delete-account';
+      app.pages = ['(tabs)', 'food/add', 'delete-account'];
+      render();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(app.router.dismiss).toHaveBeenCalledTimes(visit);
+      expect(app.router.dismiss).toHaveBeenLastCalledWith(2);
+      expect(app.router.push).toHaveBeenCalledTimes(visit);
+      app.pages = ['(tabs)', 'delete-account'];
+      render();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(app.router.push).toHaveBeenCalledTimes(visit);
+      app.pathname = '/';
+      expect(question(render())).not.toBeNull();
+    }
+  });
+
+  it('Delete account opened with nothing asked leaves sheets, pop-ups and typing as they are', async () => {
+    app.ask.mockResolvedValue(false);
+    const sheet = vi.fn();
+    const letGo = vi.fn();
+    const stop = [openSheets.open(sheet), discardGuards.add(letGo)];
+    render();
+    await settle();
+    app.pathname = '/delete-account';
+    app.pages = ['(tabs)', 'food/add', 'delete-account'];
+    render();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sheet).not.toHaveBeenCalledWith(expect.any(Function));
+    expect(letGo).not.toHaveBeenCalled();
+    expect(app.router.dismiss).not.toHaveBeenCalled();
+    stop.forEach((f) => f());
+  });
 
   it('a yes without a trip to Delete account leaves them exactly where they were', async () => {
     app.pathname = '/messages';

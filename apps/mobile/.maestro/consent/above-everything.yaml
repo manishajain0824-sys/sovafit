@@ -104,6 +104,136 @@ onFlowComplete:
 - assertNotVisible:
     id: add-meal-bar
 - takeScreenshot: top-3-delete-account
+# 3b. A pop-up with typing in it: Delete account closes it without "Discard changes?", and its own buttons get the touch.
+- runFlow:
+    file: parts/open-with-switch-off.yaml
+    env: { LINK: 'caltracker://food/custom' }
+- extendedWaitUntil:
+    visible:
+      id: custom-name
+    timeout: 30000
+- tapOn:
+    id: custom-name
+- inputText: Half typed
+- waitForAnimationToEnd
+- runFlow: parts/leave-and-return.yaml
+- runFlow:
+    file: parts/still-on-top.yaml
+    env: { SHOT: top-3b-typing }
+- scrollUntilVisible:
+    element:
+      id: agreement-delete-account
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: agreement-delete-account
+- extendedWaitUntil:
+    visible:
+      id: delete-account-back
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible: 'Discard changes\?'
+- assertNotVisible:
+    id: custom-name
+- takeScreenshot: top-3b-delete-account
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: delete-account-cancel
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: delete-account-cancel
+- extendedWaitUntil:
+    visible:
+      id: agreement-question
+    timeout: 20000
+# 3c. A link opens Delete account while a sheet is open behind the question: the sheet can't be used without a yes.
+- runFlow:
+    file: parts/open-with-switch-off.yaml
+    env: { LINK: 'caltracker://progress-detail/body' }
+- extendedWaitUntil:
+    visible:
+      id: metric-log-open
+    timeout: 30000
+- tapOn:
+    id: metric-log-open
+- extendedWaitUntil:
+    visible:
+      id: metric-sheet-title
+    timeout: 20000
+- runFlow: parts/leave-and-return.yaml
+- extendedWaitUntil:
+    visible:
+      id: agreement-question
+    timeout: 60000
+- waitForAnimationToEnd
+- openLink: 'caltracker://delete-account'
+- tapOn:
+    text: Open
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: delete-account-back
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: metric-sheet-title
+- takeScreenshot: top-3c-delete-account
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: delete-account-cancel
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: delete-account-cancel
+- extendedWaitUntil:
+    visible:
+      id: agreement-question
+    timeout: 20000
+- assertNotVisible:
+    id: metric-sheet-title
+# 3d. The same link under a pop-up page: the pop-up is closed, so it isn't over Delete account.
+- runFlow:
+    file: parts/open-with-switch-off.yaml
+    env: { LINK: 'caltracker://food/add' }
+- extendedWaitUntil:
+    visible:
+      id: add-meal-bar
+    timeout: 30000
+- runFlow: parts/leave-and-return.yaml
+- extendedWaitUntil:
+    visible:
+      id: agreement-question
+    timeout: 60000
+- waitForAnimationToEnd
+- openLink: 'caltracker://delete-account'
+- tapOn:
+    text: Open
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: delete-account-back
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: add-meal-bar
+- takeScreenshot: top-3d-delete-account
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: delete-account-cancel
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: delete-account-cancel
+- extendedWaitUntil:
+    visible:
+      id: agreement-question
+    timeout: 20000
 # 4. A finished workout's own page.
 - runFlow:
     file: parts/open-with-switch-off.yaml

@@ -1,18 +1,23 @@
 import { useNavigation, usePreventRemove } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
+import { discardGuards } from './discard-guards';
 
 /**
  * "Discard changes?" for a sheet or page with typing in it (Patterns board). While `dirty`, every way out asks first:
  * the × (which just goes back), iOS swipe-down on a sheet, swipe-back and Android Back. With nothing typed it closes at
- * once. After a save, leave through `leave(go)`, which skips the question.
+ * once. After a save, leave through `leave(go)`, which skips the question. It also stops asking when the app itself has to
+ * close the page (discard-guards.ts).
  */
 export function useDiscardGuard(dirty: boolean): { leave: (go: () => void) => void } {
   const navigation = useNavigation();
   const [released, setReleased] = useState(false);
   const after = useRef<(() => void) | null>(null);
 
-  usePreventRemove(dirty && !released, ({ data }) => {
+  const [letGo, setLetGo] = useState(0);
+  const gone = useRef<(() => void) | null>(null);
+
+  usePreventRemove(dirty && !released && letGo === 0, ({ data }) => {
     Alert.alert('Discard changes?', undefined, [
       { text: 'Keep editing', style: 'cancel' },
       {
@@ -33,6 +38,18 @@ export function useDiscardGuard(dirty: boolean): { leave: (go: () => void) => vo
     after.current = null;
     go();
   }, [released]);
+
+  useEffect(
+    () =>
+      discardGuards.add((done) => {
+        gone.current = done;
+        setLetGo((n) => n + 1);
+      }),
+    [],
+  );
+  useEffect(() => {
+    if (letGo > 0) gone.current?.();
+  }, [letGo]);
 
   const leave = useCallback(
     (go: () => void) => {
