@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { completeSet, swapLogExercise, uncompleteSet, undoSwapLogExercise, updateActual } from '../../src/logs/ops';
 import { WorkoutLogDoc as StrictLog, parseWorkoutLogDocLenient } from '../../src/logs/schema';
 import type { LogExerciseDoc } from '../../src/logs/schema';
@@ -248,6 +248,28 @@ const WALK_LIMIT_MS = 120_000;
 describe('the walk: a number never counts for a kind it was not entered on', () => {
   const all = paths();
   it('covers 156 paths', () => expect(all.length).toBe(156));
+
+  // Why package.json leaves this file out of the second run (New Zealand time): nothing here can see the time zone. If this
+  // fails, some code of the walk reads the local date or time: take the --exclude out of the test script again.
+  describe('the time zone', () => {
+    afterEach(() => vi.restoreAllMocks());
+    it('is never looked at', () => {
+      const refuse = (what: string) => () => {
+        throw new Error(`the walk used ${what}`);
+      };
+      const local = Object.getOwnPropertyNames(Date.prototype).filter((k) => /^(get|set|to)/.test(k) && !/UTC|^getTime$|^setTime$|^toISOString$|^toJSON$/.test(k));
+      expect(local).toEqual(expect.arrayContaining(['getDate', 'getDay', 'getHours', 'getTimezoneOffset', 'setHours', 'toLocaleDateString', 'toString']));
+      for (const k of local) vi.spyOn(Date.prototype, k as 'getDate').mockImplementation(refuse(k));
+      vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(refuse('Intl.DateTimeFormat'));
+      const parse = Date.parse;
+      // Only times with their zone written in them (Z or +05:30) mean the same everywhere.
+      vi.spyOn(Date, 'parse').mockImplementation((t) => (/(Z|[+-]\d\d:\d\d)$/.test(t) ? parse(t) : refuse(`Date.parse('${t}')`)()));
+      readBefore.clear();
+      for (const p of all.filter((x) => x.length === 3)) for (const sc of scenarios(2)) for (const back of ['picker', 'undo'] as const) walk(p, sc, NUMBERS[0]![1], back);
+      expect(Date.parse).toHaveBeenCalled();
+    }, WALK_LIMIT_MS);
+  });
+
   for (const [setName, nums] of NUMBERS) {
     for (const back of ['picker', 'undo'] as const) {
       it(`${setName}, back by ${back}`, () => {

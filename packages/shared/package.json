@@ -10,7 +10,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
-    "test": "vitest run && TZ=Pacific/Auckland vitest run"
+    "test": "vitest run && TZ=Pacific/Auckland vitest run --exclude test/logs/swap-walk.test.ts"
   },
   "devDependencies": {
     "@types/papaparse": "5.5.2",
