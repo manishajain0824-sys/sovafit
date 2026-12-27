@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
@@ -8,6 +8,7 @@ import { BackButton } from '@/components/ui/nav-buttons';
 import { fetchHistory, readCachedHistory } from '@/lib/history-api';
 import { useSession } from '@/lib/session';
 import { useCachedLoad } from '@/lib/use-cached-load';
+import { historyBack } from '@/lib/week-stat-boxes';
 import { useUnits } from '@/lib/use-units';
 import { historyRow, monthSummary, type CurrentCoach, type HistoryRow } from '@/lib/workout-history';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -28,6 +29,9 @@ export default function History() {
   // reads "Logged by your coach" rather than naming someone who may not have logged it.
   const coach: CurrentCoach | null = null;
   const [refreshKey, setRefreshKey] = useState(0);
+  // Opened from the You page's workouts box: Back names You (week-stat-boxes.ts).
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const backTo = historyBack(from);
   const history = useCachedLoad(
     userId && workspaceId ? `${userId}.${workspaceId}` : null,
     () => (userId && workspaceId ? readCachedHistory(userId, workspaceId) : Promise.resolve(null)),
@@ -42,7 +46,7 @@ export default function History() {
   return (
     <Screen refreshing={history.refreshing} onRefresh={() => setRefreshKey((k) => k + 1)}>
       <View style={[styles.row, { gap: space[2] }]}>
-        <BackButton testID="back" accessibilityLabel="Back to Workouts" fallback="/workouts" />
+        <BackButton testID="back" accessibilityLabel={backTo.label} fallback={backTo.fallback} />
         <View style={styles.flex}>
           <OfflineTitle offline={history.status === 'offline' && !!data}>
             <Text style={[text('screenTitle'), styles.title]} accessibilityRole="header">

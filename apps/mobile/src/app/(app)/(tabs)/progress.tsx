@@ -22,6 +22,7 @@ import { useCoachProfile } from '@/lib/use-coach-profile';
 import { metricsTile } from '@/lib/metrics-view';
 import { PROGRESS_GRID_STYLE, PROGRESS_TILE_STYLE, progressTileCardStyle } from '@/lib/progress-tile-layout';
 import { useProgressFacts } from '@/lib/use-progress-facts';
+import { weekStatBoxes } from '@/lib/week-stat-boxes';
 import { useBody, useFoodRange, useMetrics, useMyFlags, usePullRefresh } from '@/lib/use-progress-data';
 import { YouFlagsCard } from '@/components/flags/you-flags-card';
 import { PROGRESS_PHOTOS_ENABLED } from '@/lib/progress-photos-flag';
@@ -86,13 +87,7 @@ export default function ProgressScreen() {
   const coachName = coach?.name.split(' ')[0] ?? 'your coach';
 
   const week = facts.week;
-  const stats = week && !facts.updating
-    ? [
-        { big: week.workoutsValue, small: week.planned + week.extra === 1 ? 'workout' : 'workouts' },
-        { big: String(week.prs), small: week.prs === 1 ? 'new PR' : 'new PRs' },
-        { big: String(week.streak), small: week.streak === 1 ? 'week streak' : 'weeks streak' },
-      ]
-    : null;
+  const stats = week && !facts.updating ? weekStatBoxes(week) : null;
   const rows = model.rows;
 
   return (
@@ -112,17 +107,28 @@ export default function ProgressScreen() {
       <Card variant="hero" testID="progress-week-card">
         {stats ? (
           <View style={[styles.statRow, large && styles.statRowStack, { gap: space[2] }]}>
+            {/* Each box is a button to the page with that number in full (week-stat-boxes.ts); at rest it looks as before. */}
             {stats.map((st) => (
-              <Card key={st.small} variant="nested" style={large ? undefined : styles.stat} testID={`progress-stat-${st.small.replace(/ /g, '-')}`}>
-                <View accessible accessibilityLabel={`${st.big} ${st.small}`} style={[styles.statInner, large && styles.statInnerStack]}>
-                  <Text style={[text('bigNumber'), styles.statBig]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
-                    {st.big}
-                  </Text>
-                  <Text style={[text('caption'), styles.statSmall, large && styles.statSmallStack]}>
-                    {st.small}
-                  </Text>
-                </View>
-              </Card>
+              <Pressable
+                key={st.small}
+                testID={st.testID}
+                onPress={() => router.push(st.href)}
+                accessibilityRole="button"
+                accessibilityLabel={st.label}
+                accessibilityHint={st.hint}
+                style={({ pressed }) => [!large && styles.stat, pressed && { opacity: pressedOpacity }]}
+              >
+                <Card variant="nested" style={styles.statCard}>
+                  <View style={[styles.statInner, large && styles.statInnerStack]}>
+                    <Text style={[text('bigNumber'), styles.statBig]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
+                      {st.big}
+                    </Text>
+                    <Text style={[text('caption'), styles.statSmall, large && styles.statSmallStack]}>
+                      {st.small}
+                    </Text>
+                  </View>
+                </Card>
+              </Pressable>
             ))}
           </View>
         ) : null}
@@ -236,6 +242,8 @@ const styles = StyleSheet.create({
   muted: { color: palette.text2 },
   statRow: { flexDirection: 'row' },
   stat: { flex: 1 },
+  // Fills its button, so the three boxes stay the same height when one caption wraps.
+  statCard: { flexGrow: 1 },
   statRowStack: { flexDirection: 'column' },
   statInner: { alignItems: 'center' },
   statInnerStack: { flexDirection: 'row', justifyContent: 'center', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 8 },
