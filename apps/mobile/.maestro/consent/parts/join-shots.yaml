@@ -86,6 +86,10 @@ appId: app.sovafit.client
 - tapOn:
     id: dob-year
 - inputText: '1992'
+# A tap on the page's margin puts the number pad away: it covers the boxes, and Maestro counts what is under it as visible.
+- tapOn:
+    point: '2%,25%'
+- waitForAnimationToEnd
 # No box ticked: both say what is missing, nobody joins.
 - scrollUntilVisible:
     element:
@@ -180,6 +184,24 @@ appId: app.sovafit.client
 - runScript:
     file: ../../helpers/call.js
     env: { ACTION: net-up, EMAIL: '-' }
+# The number pad open again: Join must be reachable above the keys. Up to 10 swipes at the largest text, 2.7 s each.
+- scrollUntilVisible:
+    element:
+      id: dob-year
+    direction: UP
+    timeout: 60000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: dob-year
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: join-button
+    direction: DOWN
+    timeout: 60000
+    centerElement: true
+- waitForAnimationToEnd
 # The message pushes Join under the number pad, which Maestro counts as visible: bring it above the keys first.
 - swipe:
     start: 50%,45%

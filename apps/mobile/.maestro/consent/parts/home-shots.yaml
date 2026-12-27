@@ -86,6 +86,10 @@ appId: app.sovafit.client
 - tapOn:
     id: dob-year
 - inputText: '1992'
+# A tap on the page's margin puts the number pad away: it covers the boxes, and Maestro counts what is under it as visible.
+- tapOn:
+    point: '2%,25%'
+- waitForAnimationToEnd
 - scrollUntilVisible:
     element:
       id: adult-tick
