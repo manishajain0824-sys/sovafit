@@ -125,7 +125,7 @@ export function ShoppingRowView({ row, first, onToggle, onOpen }: { row: Shoppin
  * this keeps its fields and button above the keyboard (React Native's KeyboardAvoidingView left it under the keyboard
  * inside the modal on the iOS simulator, 20 Dec).
  */
-function useKeyboardHeight(): number {
+export function useKeyboardHeight(): number {
   const [h, setH] = useState(0);
   useEffect(() => {
     const ios = Platform.OS === 'ios';

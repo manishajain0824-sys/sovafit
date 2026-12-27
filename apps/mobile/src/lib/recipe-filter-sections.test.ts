@@ -9,11 +9,11 @@ vi.mock('react-native-svg', () => ({ Circle: 'Circle', G: 'G', Path: 'Path' }));
 describe('FILTER_SECTIONS', () => {
   it('lists the sections of mockup v54 in order with their tiles', () => {
     expect(FILTER_SECTIONS.map((s) => [s.title, s.tiles.map((t) => t.label)])).toEqual([
-      ['Meal', ['Breakfast', 'Lunch', 'Dinner', 'Snack']],
+      ['Meal', ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Brunch', 'Pre-workout', 'Post-workout']],
       ['Quick picks', ['High protein', '15 min or less', '30 min or less']],
       ['Diet', ['Vegetarian', 'Vegan', 'Keto', 'Gluten-free', 'Dairy-free']],
-      ['Protein source', ['Chicken', 'Turkey', 'Beef', 'Fish', 'Eggs']],
-      ['Dish type', ['Soups', 'Salads', 'Pastas', 'Bowls', 'Wraps', 'Tacos', 'Burgers', 'Pizzas', 'Shakes', 'Desserts']],
+      ['Protein source', ['Chicken', 'Turkey', 'Beef', 'Fish', 'Eggs', 'Pork', 'Lamb', 'Shrimp & seafood', 'Paneer', 'Tofu & soy', 'Lentils & beans', 'Yogurt & dairy', 'Protein powder', 'Nuts & seeds']],
+      ['Dish type', ['Soups', 'Salads', 'Pastas', 'Bowls', 'Wraps', 'Tacos', 'Burgers', 'Pizzas', 'Shakes', 'Desserts', 'Sandwich', 'Curry', 'Stir-fry', 'Rice dishes', 'Oats & porridge', 'Eggs & omelettes', 'Smoothies', 'Baked goods']],
     ]);
     expect(FILTER_SECTIONS[1].hint).toBe('by protein and time');
   });

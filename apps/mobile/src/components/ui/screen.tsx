@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   FlatList,
   Keyboard,
@@ -9,6 +9,8 @@ import {
   StyleSheet,
   View,
   type HostInstance,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type ScrollViewInstance,
 } from 'react-native';
 import { useScrollToTop } from 'expo-router';
@@ -35,6 +37,9 @@ const ScrollLockContext = createContext<LockScroll>(() => undefined);
 export function useScrollLock(): LockScroll {
   return useContext(ScrollLockContext);
 }
+
+/** What a page inside the Screen may ask of its scrolling content (the recipe editor's steps). */
+export type ScreenScroll = { offset: (this: void) => number; toTop: (this: void) => void };
 
 /** Lets a field ask the surrounding Screen to scroll it into view when it gains focus. */
 export function useRevealOnFocus(): RevealField {
@@ -67,6 +72,7 @@ export function Screen({
   bleedTop = false,
   maxWidth,
   toast,
+  scroll,
 }: {
   children: ReactNode;
   centred?: boolean;
@@ -112,8 +118,12 @@ export function Screen({
    * moves the content (audit D1).
    */
   toast?: ReactNode;
+  /** Filled while the Screen is shown: how far the content is scrolled, and back to its top at once (no animation). */
+  scroll?: RefObject<ScreenScroll | null>;
 }) {
   const scrollRef = useRef<ScrollViewInstance>(null);
+  const offset = useRef(0);
+  useImperativeHandle(scroll, () => ({ offset: () => offset.current, toTop: () => scrollRef.current?.scrollTo({ y: 0, animated: false }) }), []);
   // The bottom inset is room inside the scrolling content, not a fixed strip under it, so content scrolls under
   // the home indicator instead of being cut off by a white band, and still clears it at the end.
   const insets = useSafeAreaInsets();
@@ -213,6 +223,7 @@ export function Screen({
               scrollEnabled={!scrollLocked}
               keyboardShouldPersistTaps="handled"
               onScrollBeginDrag={onScrollBegin}
+              {...(scroll ? { onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => (offset.current = Math.max(0, e.nativeEvent.contentOffset.y)), scrollEventThrottle: 16 } : null)}
               refreshControl={
                 onRefresh ? (
                   <RefreshControl refreshing={refreshing ?? false} onRefresh={onRefresh} tintColor={palette.ink} />

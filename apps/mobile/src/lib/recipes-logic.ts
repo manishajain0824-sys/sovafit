@@ -1,6 +1,6 @@
 // Client recipes (N2 PR7): the list tabs, search, servings and the lines the screens show. Pure, so it is unit tested.
 // Wording: sovafit-ops/plans/nutrition/recipes-n4-wording.md (sections 6 and 7).
-import { normalizeRecipeCategories, stepAmount, type RecipeCategory, type RecipeForm, type RecipeFormIngredient, type RecipePhoto } from '@caltracker/shared';
+import { marksFromDb, normalizeRecipeCategories, stepAmount, type RecipeCategory, type RecipeForm, type RecipeFormIngredient, type RecipePhoto, type TextMark } from '@caltracker/shared';
 
 export type RecipeNumbers = { kcal: number; protein: number; carbs: number; fat: number; fiber: number };
 
@@ -15,6 +15,10 @@ export type RecipeItem = {
   gramsPerServing: number;
   perServing: RecipeNumbers;
   howTo: string;
+  /** The bold and italic parts of `howTo`. */
+  howToMarks: TextMark[];
+  /** Optional notes (null = none). */
+  notes: string | null;
   /** Optional short description (null = none). */
   description: string | null;
   /** Grams of the whole cooked dish (null = not set). */
@@ -35,6 +39,8 @@ export type RecipeRow = {
   owner_role: string;
   yield_servings: number | string;
   how_to: string;
+  how_to_marks: unknown;
+  notes: string | null;
   description: string | null;
   cooked_weight_g: number | string | null;
   categories: string[] | null;
@@ -51,7 +57,7 @@ export type RecipeRow = {
 
 export type RecipeVersionRow = { id: string; kcal: number | string; protein_g: number | string; carbs_g: number | string; fat_g: number | string; fiber_g: number | string; grams_per_serving: number | string };
 
-export const RECIPE_COLUMNS = 'id, name, owner_id, owner_role, yield_servings, how_to, description, cooked_weight_g, categories, prep_minutes, cook_minutes, photo_path, photo_thumb_path, photo_width, photo_height, updated_at, current_version_id, deleted_at';
+export const RECIPE_COLUMNS = 'id, name, owner_id, owner_role, yield_servings, how_to, how_to_marks, notes, description, cooked_weight_g, categories, prep_minutes, cook_minutes, photo_path, photo_thumb_path, photo_width, photo_height, updated_at, current_version_id, deleted_at';
 export const RECIPE_VERSION_COLUMNS = 'id, kcal, protein_g, carbs_g, fat_g, fiber_g, grams_per_serving';
 
 /** One recipe with its current version; null when it has none yet or was removed. */
@@ -67,6 +73,8 @@ export function recipeFromRows(r: RecipeRow, v: RecipeVersionRow | undefined, sh
     gramsPerServing: Number(v.grams_per_serving),
     perServing: { kcal: Number(v.kcal), protein: Number(v.protein_g), carbs: Number(v.carbs_g), fat: Number(v.fat_g), fiber: Number(v.fiber_g) },
     howTo: r.how_to,
+    howToMarks: marksFromDb(r.how_to, r.how_to_marks),
+    notes: r.notes?.trim() || null,
     description: r.description ?? null,
     cookedWeightG: r.cooked_weight_g === null ? null : Number(r.cooked_weight_g),
     categories: normalizeRecipeCategories(r.categories),
@@ -169,6 +177,8 @@ export function formFromRecipe(r: RecipeItem, ingredients: RecipeFormIngredient[
     yieldServings: amount(r.yieldServings),
     cookedWeightG: r.cookedWeightG === null ? '' : String(r.cookedWeightG),
     howTo: r.howTo,
+    howToMarks: r.howToMarks,
+    notes: r.notes ?? '',
     description: r.description ?? '',
     categories: r.categories,
     prepMinutes: r.prepMinutes === null ? '' : String(r.prepMinutes),
@@ -188,4 +198,14 @@ export const filterByCategory = (list: readonly RecipeItem[], category: RecipeCa
 export function baselineSeenAt(times: readonly string[], seenAt: string | null, now: string): string | null {
   if (seenAt !== null) return null;
   return times.length === 0 ? now : times.reduce((a, b) => (b > a ? b : a));
+}
+
+/**
+ * Width of the servings box between − and + on the recipe page (picture: 14 px from the number to each round button).
+ * The box is at least a 44 pt tap target; digits of the 22 px number are about 13 px wide, a point or comma about 6.
+ */
+export function servingsBoxWidth(text: string, fontScale: number = 1): number {
+  let w = 0;
+  for (const c of text) w += c >= '0' && c <= '9' ? 13 : 6;
+  return Math.max(44, Math.ceil(w * Math.max(1, fontScale)) + 28);
 }

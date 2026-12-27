@@ -1632,6 +1632,7 @@ export {
   RECIPE_PHOTO_BUCKET,
   emptyRecipeForm,
   filterShareClients,
+  firstRecipeProblem,
   idsToShare,
   ingredientGrams,
   minutesLine,
@@ -1654,7 +1655,7 @@ export {
 } from './nutrition/recipe-form';
 export { RECIPE_PHOTO_MAX_BYTES, RECIPE_PHOTO_STEPS, RecipePhotoTooBigError, fitPhotoUnder } from './nutrition/recipe-photo';
 export type { PhotoStep } from './nutrition/recipe-photo';
-export type { RecipeFields, RecipeForm, RecipeFormIngredient, RecipeLine, RecipePhoto, ShareClient } from './nutrition/recipe-form';
+export type { RecipeFields, RecipeForm, RecipeFormIngredient, RecipeLine, RecipePhoto, RecipeProblem, RecipeStep, ShareClient } from './nutrition/recipe-form';
 export {
   AMOUNT_MAX,
   AMOUNT_STEP,
@@ -1980,3 +1981,10 @@ export type { BelowMinimumWords, DiffersBox, PlanBase, PlanDayRow, PlanIssueWord
 export { formatIntakeProjection, intakeChangeOver, intakeProjection } from './nutrition/intake-projection';
 export type { IntakeProjection, IntakeProjectionText, ProjectionDirection, ProjectionUnit } from './nutrition/intake-projection';
 export { completeLabel, hasNutrients, nutrientText, nutrientsOf, partialNote, sumNutrients, type NutrientSum } from './food/more-nutrients';
+export {
+  continueNumbers, editMarks, isMarked, markRuns, marksFromDb, marksToDb, MAX_RECIPE_MARKS, recipeStepRuns, toggleMark, toggleNumbers, trimMarked,
+  type Selection as TextSelection, type TextMark, type TextRun,
+} from './nutrition/recipe-marks';
+export {
+  cursorMoved, redoText, startTextEditor, styleIsOn, tapNumbers, tapStyle, typeText, undoText, type TextEditor, type TextEditorStep,
+} from './nutrition/recipe-text-editor';

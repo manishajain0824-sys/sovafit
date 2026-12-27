@@ -1,5 +1,5 @@
 begin;
-select plan(167);
+select plan(171);
 
 -- N2 recipes (20261218450000_n2_recipes.sql). Workspace A: coach A, clients A1, A2, A3. Workspace B: coach B, client B1.
 select tests.create_user('rc-coach-a@t.local', 'Coach A') as coach_a \gset
@@ -395,6 +395,17 @@ select is((public.save_recipe(json_build_object('workspace_id', :'ws_a', 'name',
   current_setting('app.ings')::jsonb)) ? 'recipe_id', true, 'eggs and every dish type are accepted');
 select is((select categories::text from public.recipes where name = 'Dish types' and workspace_id = :'ws_a'),
   '{bowl,burgers,desserts,eggs,fish,pasta,pizza,salad,shakes,soup,tacos,wraps}', 'the dish types are stored');
+-- The 20 values added on 24 Dec 2026, through save_recipe and in the table.
+select is((public.save_recipe(json_build_object('workspace_id', :'ws_a', 'name', 'New lists 1', 'yield_servings', 1,
+  'categories', json_build_array('brunch', 'pre_workout', 'post_workout', 'pork', 'lamb', 'shrimp_seafood', 'paneer', 'tofu_soy', 'lentils_beans', 'yogurt_dairy', 'protein_powder', 'nuts_seeds'))::jsonb,
+  current_setting('app.ings')::jsonb)) ? 'recipe_id', true, 'the new meals and protein sources are accepted');
+select is((select categories::text from public.recipes where name = 'New lists 1' and workspace_id = :'ws_a'),
+  '{brunch,lamb,lentils_beans,nuts_seeds,paneer,pork,post_workout,pre_workout,protein_powder,shrimp_seafood,tofu_soy,yogurt_dairy}', 'the new meals and protein sources are stored');
+select is((public.save_recipe(json_build_object('workspace_id', :'ws_a', 'name', 'New lists 2', 'yield_servings', 1,
+  'categories', json_build_array('sandwich', 'curry', 'stir_fry', 'rice_dishes', 'oats_porridge', 'eggs_omelettes', 'smoothies', 'baked_goods'))::jsonb,
+  current_setting('app.ings')::jsonb)) ? 'recipe_id', true, 'the new dish types are accepted');
+select is((select categories::text from public.recipes where name = 'New lists 2' and workspace_id = :'ws_a'),
+  '{baked_goods,curry,eggs_omelettes,oats_porridge,rice_dishes,sandwich,smoothies,stir_fry}', 'the new dish types are stored');
 select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'name', 'x', 'yield_servings', 1,
   'categories', json_build_array('breakfast', 'lunch', 'dinner', 'snack', 'vegetarian', 'vegan', 'keto', 'gluten_free', 'dairy_free', 'chicken', 'turkey', 'beef', 'fish'))::jsonb,
   current_setting('app.ings')::jsonb)$$, :'ws_a'), '22023', null, 'more than 12 categories are refused');
@@ -407,7 +418,7 @@ select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'rca
 select is((select categories::text || coalesce(prep_minutes::text, 'null') || ':' || cook_minutes from public.recipes where id = :'rcat'), '{}null:0',
   'empty list clears categories, null clears prep, 0 is allowed');
 select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'name', 'x', 'yield_servings', 1,
-  'categories', json_build_array('pork'))::jsonb, current_setting('app.ings')::jsonb)$$, :'ws_a'), '22023', null, 'an unknown category is refused');
+  'categories', json_build_array('venison'))::jsonb, current_setting('app.ings')::jsonb)$$, :'ws_a'), '22023', null, 'an unknown category is refused');
 select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'name', 'x', 'yield_servings', 1,
   'categories', json_build_array('gluten-free'))::jsonb, current_setting('app.ings')::jsonb)$$, :'ws_a'), '22023', null, 'a label spelling is not a category');
 select throws_ok(format($$select public.save_recipe(json_build_object('workspace_id', %L, 'name', 'x', 'yield_servings', 1,
@@ -421,7 +432,7 @@ select throws_ok(format($$select public.save_recipe(json_build_object('workspace
 reset role;
 select throws_ok(format($$update public.recipes set categories = array['breakfast', 'lunch', 'dinner', 'snack', 'vegetarian', 'vegan', 'keto', 'gluten_free', 'dairy_free', 'chicken', 'turkey', 'beef', 'fish'] where id = %L$$, :'rcat'),
   '23514', null, 'the table refuses more than 12 categories');
-select throws_ok(format($$update public.recipes set categories = array['pork'] where id = %L$$, :'rcat'), '23514', null,
+select throws_ok(format($$update public.recipes set categories = array['venison'] where id = %L$$, :'rcat'), '23514', null,
   'the table refuses an unknown category');
 select throws_ok(format($$update public.recipes set prep_minutes = -1 where id = %L$$, :'rcat'), '23514', null, 'the table refuses negative minutes');
 select tests.act_as(:'coach_a');

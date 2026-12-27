@@ -33,7 +33,8 @@ SOFTWARE.
 
 Source: https://hugeicons.com (free icons, MIT licence). The leafy-green, vegan, avocado, wheat-off, milk-off,
 dumbbell, drumstick, steak, fish, egg, soup, salad, spaghetti, rice-bowl, sandwich, taco, hamburger, pizza,
-milk-bottle, dessert, timer, time-half-pass, sun, moon and cookie icon paths in
+milk-bottle, dessert, timer, time-half-pass, sun, moon, cookie, coffee, workout-run, workout-stretching, shrimp,
+cheese, bean, yogurt, jar, nut, cooking-pot, pan, wheat, egg-fried, blender and croissant icon paths in
 `apps/mobile/src/components/food/recipe-filter-icons.tsx` are copied from it (no package installed).
 
 ```
@@ -66,11 +67,11 @@ Source: https://iconoven.com (IconOven by Appic Marketing, MIT licence, same ter
 burrito icon paths in `apps/mobile/src/components/food/recipe-filter-icons.tsx` (Wraps) are copied from it (no package
 installed).
 
-## IconPark (turkey icon in the recipe Filters sheet)
+## IconPark (turkey, pig, sheep, peas, rice and sandwich icons in the recipe Filters sheet)
 
-Source: https://github.com/bytedance/IconPark (Apache License 2.0, Copyright (c) ByteDance). The turkey icon paths in
+Source: https://github.com/bytedance/IconPark (Apache License 2.0, Copyright (c) ByteDance). The icon paths in
 `apps/mobile/src/components/food/recipe-filter-icons.tsx` are copied from it (no package installed); the stroke width
-was changed from 4 to 3. Licence text: https://www.apache.org/licenses/LICENSE-2.0
+was changed from 4 to 3 and the pig's ellipse is drawn as a path. Licence text: https://www.apache.org/licenses/LICENSE-2.0
 
 ```
 Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance

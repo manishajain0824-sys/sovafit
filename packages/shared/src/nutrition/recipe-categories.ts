@@ -1,10 +1,13 @@
 // Recipe categories in four groups: meal of the day, diet, protein source, dish type. The allowed values (and the max)
-// are mirrored in the recipes table check and save_recipe (supabase/migrations/20261218450000_n2_recipes.sql): to add
-// one (e.g. pork), add it to its group here with a label and in both SQL lists, in a new migration.
-export const RECIPE_MEAL_CATEGORIES = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
+// are mirrored in the recipes table check and save_recipe (latest: supabase/migrations/20261224100000_recipe_list_additions.sql): to
+// add one, add it to its group here with a label and in both SQL lists, in a new migration.
+export const RECIPE_MEAL_CATEGORIES = ['breakfast', 'lunch', 'dinner', 'snack', 'brunch', 'pre_workout', 'post_workout'] as const;
 export const RECIPE_DIET_CATEGORIES = ['vegetarian', 'vegan', 'keto', 'gluten_free', 'dairy_free'] as const;
-export const RECIPE_PROTEIN_CATEGORIES = ['chicken', 'turkey', 'beef', 'fish', 'eggs'] as const;
-export const RECIPE_DISH_CATEGORIES = ['soup', 'salad', 'pasta', 'bowl', 'wraps', 'tacos', 'burgers', 'pizza', 'shakes', 'desserts'] as const;
+export const RECIPE_PROTEIN_CATEGORIES = ['chicken', 'turkey', 'beef', 'fish', 'eggs', 'pork', 'lamb', 'shrimp_seafood', 'paneer', 'tofu_soy', 'lentils_beans', 'yogurt_dairy', 'protein_powder', 'nuts_seeds'] as const;
+export const RECIPE_DISH_CATEGORIES = [
+  'soup', 'salad', 'pasta', 'bowl', 'wraps', 'tacos', 'burgers', 'pizza', 'shakes', 'desserts',
+  'sandwich', 'curry', 'stir_fry', 'rice_dishes', 'oats_porridge', 'eggs_omelettes', 'smoothies', 'baked_goods',
+] as const;
 
 /** Every category, group by group (meal, diet, protein, dish). */
 export const RECIPE_CATEGORIES = [...RECIPE_MEAL_CATEGORIES, ...RECIPE_DIET_CATEGORIES, ...RECIPE_PROTEIN_CATEGORIES, ...RECIPE_DISH_CATEGORIES] as const;
@@ -29,6 +32,9 @@ export const RECIPE_CATEGORY_LABELS: Record<RecipeCategory, string> = {
   lunch: 'Lunch',
   dinner: 'Dinner',
   snack: 'Snack',
+  brunch: 'Brunch',
+  pre_workout: 'Pre-workout',
+  post_workout: 'Post-workout',
   vegetarian: 'Vegetarian',
   vegan: 'Vegan',
   keto: 'Keto',
@@ -39,6 +45,15 @@ export const RECIPE_CATEGORY_LABELS: Record<RecipeCategory, string> = {
   beef: 'Beef',
   fish: 'Fish',
   eggs: 'Eggs',
+  pork: 'Pork',
+  lamb: 'Lamb',
+  shrimp_seafood: 'Shrimp & seafood',
+  paneer: 'Paneer',
+  tofu_soy: 'Tofu & soy',
+  lentils_beans: 'Lentils & beans',
+  yogurt_dairy: 'Yogurt & dairy',
+  protein_powder: 'Protein powder',
+  nuts_seeds: 'Nuts & seeds',
   soup: 'Soup',
   salad: 'Salad',
   pasta: 'Pasta',
@@ -49,6 +64,14 @@ export const RECIPE_CATEGORY_LABELS: Record<RecipeCategory, string> = {
   pizza: 'Pizza',
   shakes: 'Shakes',
   desserts: 'Desserts',
+  sandwich: 'Sandwich',
+  curry: 'Curry',
+  stir_fry: 'Stir-fry',
+  rice_dishes: 'Rice dishes',
+  oats_porridge: 'Oats & porridge',
+  eggs_omelettes: 'Eggs & omelettes',
+  smoothies: 'Smoothies',
+  baked_goods: 'Baked goods',
 };
 
 export const MAX_RECIPE_CATEGORIES = 12;
@@ -87,6 +110,12 @@ export function normalizeRecipeCategories(values: readonly unknown[] | null | un
     if (isRecipeCategory(v) && !out.includes(v)) out.push(v);
   }
   return out.slice(0, MAX_RECIPE_CATEGORIES);
+}
+
+/** The editor's picker: takes a category off, or adds it unless the recipe already has MAX_RECIPE_CATEGORIES. */
+export function toggleRecipeCategory(selected: readonly RecipeCategory[], c: RecipeCategory): RecipeCategory[] {
+  if (selected.includes(c)) return selected.filter((x) => x !== c);
+  return selected.length >= MAX_RECIPE_CATEGORIES ? [...selected] : [...selected, c];
 }
 
 export function isValidRecipeMinutes(value: unknown): value is number {
