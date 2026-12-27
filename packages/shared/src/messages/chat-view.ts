@@ -1,7 +1,7 @@
 // What a chat thread offers and says around reactions, edit and delete (plan ~/sovafit-ops/plans/chat-actions.md §6,
 // pictures desk/ rules A to K). Pure rules: the server's answer always wins over these checks.
 import { REACTIONS, type ReactionKey, type ReactionSummary } from '../community/reactions';
-import type { MessageReactionRow } from './actions';
+import { MESSAGE_BODY_MAX, type MessageReactionRow } from './actions';
 
 /** Who deleted a message: its sender, or a coach removing it. */
 export type DeletedBy = 'sender' | 'coach';
@@ -193,6 +193,20 @@ export function editSaveState(s: { original: string; draft: string; saving: bool
   if (draft === '') return 'empty';
   if (draft === s.original.trim()) return 'unchanged';
   return 'ok';
+}
+
+/**
+ * Rule H: the message being edited went while its words were in the box. They stay, as a new message, with what was
+ * being written before the edit after them. Never longer than a message may be: the earlier draft is what gets cut
+ * (and never through the middle of an emoji).
+ */
+export function keptAsNewMessage(typed: string, earlier: string): string {
+  const joined = [typed, earlier].filter((t) => t.trim() !== '').join('\n');
+  if (joined.length <= MESSAGE_BODY_MAX) return joined;
+  const cut = joined.slice(0, MESSAGE_BODY_MAX);
+  const last = cut.charCodeAt(cut.length - 1);
+  // A first half of a pair (an emoji cut in two) is dropped.
+  return (last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut).trimEnd();
 }
 
 type Versioned = { id: string; createdAt: string; editedAt?: string | null | undefined; deletedAt?: string | null | undefined };

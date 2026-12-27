@@ -813,6 +813,7 @@ export {
   deletedLine,
   editGoneLine,
   editSaveState,
+  keptAsNewMessage,
   listPreviewLine,
   mergeFresh,
   messageMenuItems,

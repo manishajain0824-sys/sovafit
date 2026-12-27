@@ -14,8 +14,9 @@ import {
   whoReactedList,
   deleteAskLine,
   editGoneLine,
+  keptAsNewMessage,
 } from '../../src/messages/chat-view';
-import type { MessageReactionRow } from '../../src/messages/actions';
+import { MESSAGE_BODY_MAX, type MessageReactionRow } from '../../src/messages/actions';
 import type { ReactionSummary } from '../../src/community/reactions';
 
 const info = (key: ReactionSummary['key'], emoji: string, count: number, mine = false): ReactionSummary => ({
@@ -282,5 +283,30 @@ describe('whoReactedList', () => {
 
   it('someone who left keeps a row with the fallback name', () => {
     expect(whoReactedList([row('gone', 'clap', 1)], 'me', who).people[0]).toMatchObject({ name: 'Former member', initials: 'FM' });
+  });
+});
+
+describe('keptAsNewMessage: the words of an edit whose message went, kept as a new message (rule H)', () => {
+  it('the typed words first, then what was being written before the edit', () => {
+    expect(keptAsNewMessage('I’ll bring the bands', 'See you at 6')).toBe('I’ll bring the bands\nSee you at 6');
+  });
+
+  it('an empty side is left out', () => {
+    expect(keptAsNewMessage('Typed', '   ')).toBe('Typed');
+    expect(keptAsNewMessage(' \n', 'Earlier')).toBe('Earlier');
+    expect(keptAsNewMessage('', '')).toBe('');
+  });
+
+  it('never longer than a message may be: the earlier draft is cut, the typed words stay whole', () => {
+    const typed = 'a'.repeat(3000);
+    const kept = keptAsNewMessage(typed, 'b'.repeat(3000));
+    expect(kept).toHaveLength(MESSAGE_BODY_MAX);
+    expect(kept.startsWith(`${typed}\nb`)).toBe(true);
+  });
+
+  it('the cut never leaves half an emoji', () => {
+    const kept = keptAsNewMessage('a'.repeat(MESSAGE_BODY_MAX - 2), '🔥🔥');
+    expect(kept).toBe(`${'a'.repeat(MESSAGE_BODY_MAX - 2)}\n`.trimEnd());
+    expect(kept.length).toBeLessThanOrEqual(MESSAGE_BODY_MAX);
   });
 });
