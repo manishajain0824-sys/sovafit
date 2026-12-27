@@ -6,7 +6,7 @@ import { localToday } from '@caltracker/shared';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { fetchHistory, readCachedHistory } from '@/lib/history-api';
-import { stackedFill, stackWhenLarge, titleFit } from '@/lib/large-text';
+import { numberFit, stackedFill, stackWhenLarge, titleFit } from '@/lib/large-text';
 import { useSession } from '@/lib/session';
 import { useCachedLoad } from '@/lib/use-cached-load';
 import { historyBack } from '@/lib/week-stat-boxes';
@@ -102,7 +102,7 @@ function Stat({ value, label, large }: { value: string; label: string; large: bo
   const { text } = useTheme();
   return (
     <View style={[styles.flex, stackedFill(large), large && styles.statStack]} accessible accessibilityLabel={`${value} ${label}`}>
-      <Text style={[text('bigNumber'), styles.ink]} numberOfLines={large ? 1 : undefined}>{value}</Text>
+      <Text style={[text('bigNumber'), styles.ink, large && styles.statNumber]} {...numberFit(large)}>{value}</Text>
       <Text style={[text('caption'), styles.ink, styles.bold, large && styles.statWord]}>{label}</Text>
     </View>
   );
@@ -146,6 +146,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   // Largest text: number and word on one line, the word dropping below when the two do not fit.
   statStack: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
+  statNumber: { flexShrink: 1, maxWidth: '100%' },
   statWord: { flexShrink: 1 },
   pressed: { opacity: pressedOpacity },
   back: {

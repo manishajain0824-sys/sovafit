@@ -51,6 +51,14 @@ export function titleFit(title: string, large: boolean): { numberOfLines?: 1; ad
   return buttonLabelFit(title, large);
 }
 
+/**
+ * A big number that stays on one line at large text ("12h 40m" on History): it shrinks to its line instead of ending
+ * in "…". At normal sizes nothing changes.
+ */
+export function numberFit(large: boolean): { numberOfLines?: 1; adjustsFontSizeToFit?: true; minimumFontScale?: number } {
+  return large ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 } : {};
+}
+
 // ---- Workout Summary at large text (spec 2026-12-26-largest-text-summary) ----
 
 /** From this scale the summary's exercise rows use the stacked layout (name on its own line); the whole list switches together. */

@@ -3,7 +3,7 @@
 // History's month numbers ran into each other. At normal text sizes nothing changes.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { titleFit } from './large-text';
+import { numberFit, titleFit } from './large-text';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -40,6 +40,19 @@ describe('the screens use it', () => {
     expect(history).toMatch(/function Stat\([^)]*large[^)]*\)/);
     expect(history).toContain('stackedFill(large)');
     expect(history).toContain('large && styles.statStack');
+  });
+
+  // The retake with real workouts (26 Dec): the month's training time ended in "…" ("45 min", "12h 40m").
+  it("History's month numbers shrink to their line at large text instead of being cut off", () => {
+    expect(numberFit(true)).toEqual({ numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 });
+    const history = read('../app/(app)/history.tsx');
+    expect(history).toMatch(/<Text style=\{\[text\('bigNumber'\), styles\.ink, large && styles\.statNumber\]\} \{\.\.\.numberFit\(large\)\}>\{value\}<\/Text>/);
+    // The number may not be wider than its card, or there is nothing to shrink to.
+    expect(history).toMatch(/statNumber: \{ flexShrink: 1, maxWidth: '100%' \}/);
+  });
+
+  it('at normal text sizes the month numbers are as before: no line limit, no shrinking', () => {
+    expect(numberFit(false)).toEqual({});
   });
 
   it("Consistency's three tiles go one under the other at large text", () => {
