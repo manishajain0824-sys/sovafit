@@ -329,6 +329,32 @@ select results_eq($$select schedule::text, command::text from cron.job where job
   $$values ('56 * * * *', 'select private.message_photo_prune_hourly()')$$, 'the hourly job is scheduled once');
 select is((select count(*)::int from cron.job where schedule like '56 %'), 1, 'alone at that minute');
 
+-- ---------- Two copies of one send at the same moment ----------
+-- The other copy lands between the trigger's two looks at public.messages: the thumbnail check in between is swapped for
+-- one that stores it (once, for the photo named here).
+create or replace function private.message_photo_main(p_name text) returns text language plpgsql volatile set search_path = '' as $$
+declare
+  v_twin text[] := string_to_array(current_setting('tests.pd_race', true), '|');
+begin
+  if p_name = v_twin[1] then
+    perform set_config('tests.pd_race', '', true);
+    insert into public.messages (conversation_id, sender_id, body, image_paths, client_msg_id)
+    values (split_part(p_name, '/', 2)::uuid, (select auth.uid()), 'Same moment', array[p_name], v_twin[2]::uuid);
+  end if;
+  return regexp_replace(p_name, '-thumb\.(webp|jpg)$', '.\1');
+end;
+$$;
+select set_config('tests.pd_race', :'dir' || 'race.webp|00000000-0000-4000-8000-0000000000aa', true);
+select tests.act_as(:'sam');
+select is(tests.pd_send(:'c_sam', 'Same moment', array[:'dir' || 'race.webp'], '00000000-0000-4000-8000-0000000000aa'), '23505:',
+  'a retry that overtakes its own first copy is the usual duplicate, not a refused photo');
+reset role;
+select set_config('tests.pd_race', :'dir' || 'race.webp|00000000-0000-4000-8000-0000000000aa', true);
+select tests.act_as(:'sam');
+select is(tests.pd_send(:'c_sam', 'Same photo', array[:'dir' || 'race.webp'], '00000000-0000-4000-8000-0000000000bb'), '23514:',
+  'another message that took the photo at the same moment still wins it');
+reset role;
+
 -- ---------- Account deletion ----------
 delete from auth.users where id = :'sam';
 select is((select count(*)::int from public.messages where sender_id = :'sam'), 0, 'a deleted account takes its deleted messages');

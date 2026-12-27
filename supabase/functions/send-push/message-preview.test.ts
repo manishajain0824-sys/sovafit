@@ -79,7 +79,6 @@ function fakeAdmin(calls: Array<Record<string, string>>, result: { data: unknown
     select: () => chain,
     eq: (_c: string, v: string) => ((q.conversation = v), chain),
     neq: (_c: string, v: string) => ((q.notSender = v), chain),
-    is: (c: string, v: null) => ((q.only = `${c} is ${v}`), chain),
     order: () => chain,
     limit: () => {
       calls.push(q);
@@ -89,11 +88,21 @@ function fakeAdmin(calls: Array<Record<string, string>>, result: { data: unknown
   return { from: () => chain } as never;
 }
 
-Deno.test('the read excludes the client\'s own messages and deleted ones', async () => {
+Deno.test('the read excludes the client\'s own messages', async () => {
   const calls: Array<Record<string, string>> = [];
-  const out = await loadMessagePreviews(fakeAdmin(calls, { data: [{ body: 'hi', image_paths: ['p'] }], error: null }), new Map([[C1, U1]]), () => {});
-  assertEquals(calls, [{ conversation: C1, notSender: U1, only: 'deleted_at is null' }]);
+  const out = await loadMessagePreviews(fakeAdmin(calls, { data: [{ body: 'hi', image_paths: ['p'], deleted_at: null }], error: null }), new Map([[C1, U1]]), () => {});
+  assertEquals(calls, [{ conversation: C1, notSender: U1 }]);
   assertEquals(out.get(C1), { text: 'hi', photos: 1 });
+});
+
+Deno.test('a newest message that was deleted meanwhile gives no preview: the push stays generic, never the message before it', async () => {
+  const logged: unknown[] = [];
+  const gone = { data: [{ body: 'This message was deleted', image_paths: [], deleted_at: '2026-11-09T12:00:30.000Z' }], error: null };
+  const load = (w: WantedPreviews) => loadMessagePreviews(fakeAdmin([], gone), w, (_s, e) => logged.push(e));
+  assertEquals((await load(new Map([[C1, U1]]))).size, 0);
+  const { sends } = await planWithPreviews([row(U1, C1)], new Map([[U1, user()]]), noon, load);
+  assertEquals(sends.map((s) => s.payload.body), ['Luca sent you a message.']);
+  assertEquals(logged, []);
 });
 
 Deno.test('read failures are logged without text and give no preview', async () => {
