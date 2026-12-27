@@ -15,7 +15,7 @@ import {
 } from '@caltracker/shared';
 import type { IsoDate } from '@caltracker/shared';
 import { type ActionFailure, fail, failFor } from '@/lib/action-result';
-import { assignOne, dateCode, scheduleOne, todayError, type Outcome } from '@/lib/assign';
+import { assignOne, dateCode, giveDayOne, scheduleOne, takeBackOne, todayError, type Outcome } from '@/lib/assign';
 import { workoutCheckFailure } from '@/lib/action-errors';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -55,6 +55,31 @@ export async function scheduleWorkout(input: ScheduleWorkoutInput): Promise<Outc
   const badToday = todayError(parsed.data.today);
   if (badToday) return fail(badToday, 'action:clients.scheduleWorkout');
   const outcome = await scheduleOne(await createServerSupabase(), parsed.data);
+  if (outcome.ok) refreshCalendar();
+  return outcome;
+}
+
+/**
+ * "Give it a day" on a workout shared without a day: plans a copy of it on that day (today or later); it stays in the
+ * client's Any time list too. The database checks the caller coaches the item's workspace and the client is current.
+ */
+export async function giveAnyTimeADay(input: { itemId: string; newId: string; date: IsoDate; today: IsoDate }): Promise<Outcome> {
+  await requireCoach();
+  const date = IsoDateSchema.safeParse(input.date);
+  const today = IsoDateSchema.safeParse(input.today);
+  if (!isUuid(input.itemId) || !isUuid(input.newId) || !date.success || !today.success) return fail('schedule_input_invalid', 'action:clients.giveAnyTimeADay');
+  const badToday = todayError(today.data);
+  if (badToday) return fail(badToday, 'action:clients.giveAnyTimeADay');
+  const outcome = await giveDayOne(await createServerSupabase(), { itemId: input.itemId, newId: input.newId, date: date.data, today: today.data });
+  if (outcome.ok) refreshCalendar();
+  return outcome;
+}
+
+/** "Take back": the workout leaves the client's Any time list. Refused while the client is doing it. */
+export async function takeBackAnyTime(input: { itemId: string }): Promise<Outcome> {
+  await requireCoach();
+  if (!isUuid(input.itemId)) return fail('schedule_input_invalid', 'action:clients.takeBackAnyTime');
+  const outcome = await takeBackOne(await createServerSupabase(), { itemId: input.itemId });
   if (outcome.ok) refreshCalendar();
   return outcome;
 }
@@ -303,13 +328,15 @@ export async function saveToLibrary(input: { workoutId: string; name?: string })
   const supabase = await createServerSupabase();
   const { data: row, error: rowError } = await supabase
     .from('workouts')
-    .select('id, scheduled_on, client_id')
+    .select('id, scheduled_on, created_at, client_id')
     .eq('id', input.workoutId)
     .eq('workspace_id', workspaceId)
     .not('client_id', 'is', null)
     .maybeSingle();
   if (rowError) return fail('library_save_failed', 'action:clients.saveToLibrary');
-  if (!row || !row.scheduled_on) return fail('workout_not_found', 'action:clients.saveToLibrary');
+  if (!row) return fail('workout_not_found', 'action:clients.saveToLibrary');
+  // A workout shared without a day has no day: its suggested name uses the day it was shared.
+  const day = row.scheduled_on ?? row.created_at.slice(0, 10);
   const loaded = await loadWorkoutDoc(supabase, row.id);
   if (!loaded) return fail('workout_not_found', 'action:clients.saveToLibrary');
 
@@ -330,7 +357,7 @@ export async function saveToLibrary(input: { workoutId: string; name?: string })
   if (libraryNameTaken(name, names)) {
     const profile = await supabase.from('profiles').select('first_name').eq('id', row.client_id).maybeSingle();
     const firstName = profile.data?.first_name ?? '';
-    return { ...fail('library_name_taken', 'action:clients.saveToLibrary'), suggestion: clientCopyName(loaded.doc.name, firstName, row.scheduled_on) };
+    return { ...fail('library_name_taken', 'action:clients.saveToLibrary'), suggestion: clientCopyName(loaded.doc.name, firstName, day) };
   }
 
   // Saving a copy is not the coach choosing measurements again, so what new exercises start with stays as it is.

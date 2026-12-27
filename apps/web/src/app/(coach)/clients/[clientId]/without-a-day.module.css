@@ -1,0 +1,36 @@
+/* "Without a day" (drawn 24 Dec 2026, part 3): a card like the week summary, rows like the day's workouts. */
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--ct-card-edge);
+  border-radius: var(--ct-radius-card);
+  background: var(--ct-card);
+  box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight);
+  color: var(--ct-text);
+}
+.box h3, .box p, .box ul { margin: 0; }
+.heading { font-size: 16px; line-height: 22px; font-weight: 700; }
+.sub { color: var(--ct-text2); font-size: 13px; line-height: 18px; font-weight: 500; }
+.rows { display: flex; flex-direction: column; gap: 8px; padding: 0; list-style: none; }
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 8px 10px 12px;
+  border: 1px solid var(--ct-card-nest-bd);
+  border-radius: var(--ct-radius-tile);
+  background: var(--ct-card-nest);
+}
+.text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.nameLine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.name { min-width: 0; font-size: 15px; line-height: 20px; font-weight: 700; overflow-wrap: anywhere; }
+.meta { color: var(--ct-text2); font-size: 13px; line-height: 18px; font-weight: 500; overflow-wrap: anywhere; }
+.also { font-weight: 700; }
+.chip { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: var(--ct-radius-pill); background: var(--ct-status-first-bg); color: var(--ct-status-first-fg); font-size: 12px; line-height: 16px; font-weight: 800; white-space: nowrap; }
+.watch { align-self: flex-start; min-width: 92px; margin-top: 8px; }
+.menu { position: relative; flex: none; margin-left: auto; }
+.menu button[aria-haspopup='menu'] { height: var(--ct-tap-min); border: 1.5px solid transparent; border-radius: var(--ct-radius-tile); font-size: 20px; line-height: 1; }

@@ -1,4 +1,4 @@
-import type { IsoDate, PlannedSwapNote, WorkoutPreview } from '@caltracker/shared';
+import { formatLogDuration, type IsoDate, type PlannedSwapNote, type WorkoutPreview } from '@caltracker/shared';
 import { cx } from '@/components/ui/cx';
 import type { LiveLogRef } from '@/lib/workout-link';
 import styles from './calendar.module.css';
@@ -14,6 +14,10 @@ export type CalendarItem = {
   logId?: string | null;
   /** A workout the client added and finished themselves (no planned workout): a link to its log, never moved. */
   addedByClient?: boolean;
+  /** With addedByClient: it was started from the client's Any time list (a workout shared without a day): labelled "Any time". */
+  anyTime?: boolean;
+  /** With anyTime: "4 exercises · 24 min" (doneSummary). */
+  doneSummary?: string;
   /**
    * A client-added workout done instead of a planned one (Swap today's workout; its name is then the swap line). The
    * note ("Lower Body A was planned") or '' when there is none.
@@ -68,6 +72,11 @@ export function previewSummary(preview: WorkoutPreview): string {
   const count = preview.lines.length + preview.more;
   const names = preview.lines.map((l) => l.text.replace(/^\d+× /, '').split(' · ')[0]);
   return `${count} ${count === 1 ? 'exercise' : 'exercises'} · ${names.join(', ')}${preview.more > 0 ? ', …' : ''}`;
+}
+
+/** "4 exercises · 24 min": what a finished session was, without its exercises' names. */
+export function doneSummary(exercises: number | undefined, durationS: number | undefined): string {
+  return [exercises ? `${exercises} ${exercises === 1 ? 'exercise' : 'exercises'}` : '', durationS !== undefined ? formatLogDuration(durationS) : ''].filter(Boolean).join(' · ');
 }
 
 /** DOM id of a workout's name button, so focus can return to it after a change. */
