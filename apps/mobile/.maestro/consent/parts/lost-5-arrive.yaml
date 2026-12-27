@@ -36,9 +36,12 @@ env:
       - tapOn:
           id: groups-back
 - runFlow: ../../helpers/open-food-tab.yaml
-- extendedWaitUntil:
-    visible: '.*Offline toast.*'
-    timeout: 20000
+# Its row stands under the meal of the hour, further down on a small phone.
+- scrollUntilVisible:
+    element: '.*Offline toast.*'
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
 - takeScreenshot: kept-3-meal
 # Let through: each arrives once, and still once after another return to the app.
 - runScript:

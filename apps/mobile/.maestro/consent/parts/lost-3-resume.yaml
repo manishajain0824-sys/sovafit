@@ -38,6 +38,14 @@ env:
 - takeScreenshot: kept-1-workout
 - tapOn:
     id: page-done
+# The third set isn't ticked, so the app asks first. Its Finish workout lies over the page's own button of that name.
+- extendedWaitUntil:
+    visible: 'Finish with 1 set not ticked?'
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    text: 'Finish workout'
+    above: 'Keep going'
 - runFlow: ../../helpers/finish-from-sheet.yaml
 - tapOn:
     id: summary-done
