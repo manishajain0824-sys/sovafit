@@ -104,7 +104,21 @@ describe('the write box while editing (picture edit-1, rare-1)', () => {
   });
 
   it('removed while editing: the typed words stay as a new message, with the earlier draft after them (rule H)', () => {
-    expect(composer).toContain("setBody(notice ? [body, before.body].filter((t) => t.trim() !== '').join('\\n') : before.body);");
+    expect(composer).toContain('setBody(notice ? keptAsNewMessage(body, before) : before);');
+    // Never past the longest message (shared rule, tested there).
+    expect(composer).toContain('maxLength={MESSAGE_BODY_MAX}');
+  });
+
+  it('the box cannot be typed in while a save is on its way (words typed then would vanish)', () => {
+    expect(composer).toContain('editable={!edit?.saving}');
+  });
+
+  it('the new message\'s photos are only hidden during an edit, never moved, so one still being shrunk is not lost', () => {
+    expect(composer).toContain('{!edit && photos.length > 0 ? (');
+    expect(composer).not.toContain('setPhotos([]);\n    } else');
+    expect(composer).not.toContain('before.photos');
+    // The only places the photos change: a picked photo, a removed one, and a sent message.
+    expect(composer.match(/setPhotos\(/g)).toHaveLength(3);
   });
 });
 

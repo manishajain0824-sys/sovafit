@@ -186,6 +186,15 @@ describe('"Delete this message?" (pictures delete-1, private-1)', () => {
     expect(els.filter((e) => e.type === 'Pressable')[0]?.props.onPress).toBeUndefined();
   });
 
+  it('Android back closes the question, but not while the delete is on its way', () => {
+    const no = vi.fn();
+    const back = (busy: boolean) => (walk(DeleteAsk({ line: deleteAskLine('group'), busy, onDelete: () => undefined, onClose: no }))[0]?.props.onRequestClose as () => void)();
+    back(true);
+    expect(no).not.toHaveBeenCalled();
+    back(false);
+    expect(no).toHaveBeenCalledTimes(1);
+  });
+
   it('closed with no line', () => {
     expect(walk(DeleteAsk({ line: null, busy: false, onDelete: () => undefined, onClose: () => undefined }))[0]?.props.visible).toBe(false);
   });

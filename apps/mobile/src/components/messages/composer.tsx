@@ -2,7 +2,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { borderWidth } from '@caltracker/design-tokens';
-import { MAX_PHOTOS, editSaveState, type ErrorCode } from '@caltracker/shared';
+import { MAX_PHOTOS, MESSAGE_BODY_MAX, editSaveState, keptAsNewMessage, type ErrorCode } from '@caltracker/shared';
 import { CameraIcon } from '@/components/coach/icons';
 import { ErrorText } from '@/components/ui';
 import { CloseIcon } from '@/components/ui/icons';
@@ -17,8 +17,6 @@ import { inputFill, palette, pressedOpacity, radius, space, white } from '@/them
 import { useTheme } from '@/theme/use-theme';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
 import type { ShownError } from '@/lib/error-shown';
-
-const BODY_MAX = 4000;
 
 /** A message of mine open in the write box (chat actions, pictures edit-1 and rare-1). */
 export type ComposerEdit = {
@@ -60,9 +58,11 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
   const [body, setBody] = useState('');
   // Starts when the client begins typing, so opening the Coach tab is not counted as a message given up.
   const completeMessage = useAnalyticsTask('message_coach', coachTask && !edit && body.trim().length > 0);
+  // The new message's photos. They are only hidden during an edit, never moved: one still being shrunk when Edit
+  // starts lands here and is back with the others when the edit ends.
   const [photos, setPhotos] = useState<OutboxPhoto[]>([]);
-  // What was being written before the edit began: it comes back when the edit ends.
-  const [aside, setAside] = useState<{ body: string; photos: OutboxPhoto[] } | null>(null);
+  // The words being written before the edit began: they come back when the edit ends.
+  const [aside, setAside] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const nextEditId = edit?.id ?? null;
@@ -70,15 +70,13 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
   if (nextEditId !== editId) {
     setEditId(nextEditId);
     setOver(edit ? edit.endsAt <= Date.now() : false);
-    const before = aside ?? { body, photos };
+    const before = aside ?? body;
     if (edit) {
       setAside(before);
       setBody(edit.original);
-      setPhotos([]);
     } else {
       // Removed while editing: the typed words stay, as a new message, with what was written before after them.
-      setBody(notice ? [body, before.body].filter((t) => t.trim() !== '').join('\n') : before.body);
-      setPhotos(before.photos);
+      setBody(notice ? keptAsNewMessage(body, before) : before);
       setAside(null);
     }
   }
@@ -161,7 +159,7 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
       ) : null}
       {editError ? <ErrorText code={editError} /> : null}
       {!edit && notice ? <ErrorText code="message_gone">{notice}</ErrorText> : null}
-      {photos.length > 0 ? (
+      {!edit && photos.length > 0 ? (
         <View style={styles.thumbs}>
           {photos.map((p, i) => (
             <View key={p.id} style={styles.thumb}>
@@ -204,9 +202,11 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
           placeholder={placeholder}
           placeholderTextColor={palette.text2}
           multiline
-          maxLength={BODY_MAX}
+          maxLength={MESSAGE_BODY_MAX}
           value={body}
           onChangeText={setBody}
+          // Words typed after Save would vanish when the save comes back: the box waits for the answer.
+          editable={!edit?.saving}
           style={[text('body'), styles.input]}
         />
         {edit ? (

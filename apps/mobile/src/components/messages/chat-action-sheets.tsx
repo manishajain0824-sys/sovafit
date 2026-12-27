@@ -66,7 +66,8 @@ export function DeleteAsk({ line, busy, onDelete, onClose }: { line: string | nu
   const { text, scheme } = useTheme();
   const cancel = bigButtonStyle('secondary', scheme);
   return (
-    <Modal visible={line !== null} transparent animationType="fade" onRequestClose={onClose}>
+    // Android back while the delete is on its way does nothing, like the two buttons.
+    <Modal visible={line !== null} transparent animationType="fade" onRequestClose={busy ? () => undefined : onClose}>
       <View style={styles.center}>
         <Pressable style={[StyleSheet.absoluteFill, styles.scrim]} onPress={busy ? undefined : onClose} accessibilityElementsHidden importantForAccessibility="no" />
         <View style={[styles.box, floatingTrayStyle(scheme)]} testID="delete-ask" accessibilityViewIsModal>
