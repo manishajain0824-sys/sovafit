@@ -355,6 +355,16 @@ export function streakTile(w: Pick<WeekCounts, 'done' | 'planned' | 'extra' | 's
   return { big, caption, marks, label: `Streak: ${big}. ${caption}` };
 }
 
+/**
+ * What the Streak and Newest sticker tiles show: "Updating…" while the latest workout is uploading or being awarded;
+ * their own "Shows when you're online." when the phone is offline with a finished workout still on it (the saved
+ * numbers do not count it: the tiles said "0 of 1 this week" and "Log your first workout" under the done card);
+ * else the numbers.
+ */
+export function tilesShow(facts: { updating: boolean; behind: boolean }): 'updating' | 'online-only' | 'numbers' {
+  return facts.updating ? 'updating' : facts.behind ? 'online-only' : 'numbers';
+}
+
 /** The Newest sticker tile: the sticker's name, or how to earn the first one. */
 export function stickerTile(newest: { name: string; shiny: boolean } | null): { name: string | null; caption: string | null; label: string } {
   if (!newest) {
