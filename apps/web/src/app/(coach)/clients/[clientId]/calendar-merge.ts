@@ -34,3 +34,12 @@ export function withUnsaved<T extends { id: string }>(fresh: readonly T[], unsav
   }
   return [...list.values()];
 }
+
+/**
+ * Every workout this page knows about, each once: the days on screen as they are now, and the server's list of upcoming
+ * ones for the days beyond. A workout just moved off the days on screen is in both while its save is on its way.
+ */
+export function onAnyDay<T extends { id: string; date: string }>(items: readonly T[], upcoming: readonly T[], range: { start: string; end: string }): T[] {
+  const here = new Set(items.map((i) => i.id));
+  return [...items, ...upcoming.filter((w) => !here.has(w.id) && (w.date < range.start || w.date > range.end))];
+}

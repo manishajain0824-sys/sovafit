@@ -27,6 +27,10 @@ describe('no row counts by HEAD', () => {
     ['quoted keys', `const o = { "count": "exact", "head": true };`],
     ['set afterwards', "const o: Opts = { count: 'exact' };\no.head = true;"],
     ['set afterwards by name', "o['head'] = true;"],
+    ['after a file type like image/*', "const accept = 'image/*';\nconst o = { count: 'exact', head: true };\n/* end */"],
+    ['after a comment sign in double quotes', 'const s = "a /* b";\ndb.rpc("f", {}, { head: true }); /* end */'],
+    ['after a path in a template over two lines', 'const g = `a\n src/**/*.ts`;\ndb.rpc("f", {}, { head: true }); /* end */'],
+    ['after // in a string', "log('a // b', { head: true });"],
   ])('finds it: %s', (_, code) => {
     expect(check(code).ok).toBe(false);
   });

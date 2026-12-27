@@ -91,7 +91,7 @@ export type TrainingData = {
   assignments: AssignmentSummary[];
   library: { id: string; name: string }[];
   programs: PickerProgram[];
-  upcomingWorkouts: { date: IsoDate; name: string }[];
+  upcomingWorkouts: { id: string; date: IsoDate; name: string }[];
   hints: PickerHints | undefined;
   stickers: ClientStickers;
   strength: ClientStrength;
@@ -172,7 +172,7 @@ export async function loadTraining(
     loadPickerHistory(supabase, workspaceId, userId).catch(() => null),
     // Everything from the earliest day a program may start (7 days back, a day more for time zones) on, so the
     // assign dialog can warn about days that already have a workout, however far ahead the program runs.
-    supabase.from('workouts').select('name, scheduled_on').eq('workspace_id', workspaceId).eq('client_id', clientId).gte('scheduled_on', addDays(utcToday, -8)).order('scheduled_on'),
+    supabase.from('workouts').select('id, name, scheduled_on').eq('workspace_id', workspaceId).eq('client_id', clientId).gte('scheduled_on', addDays(utcToday, -8)).order('scheduled_on'),
     // Workouts the client added themselves: completed logs with no planned workout, on the day they finished in the
     // coach's browser zone; a day either side of the grid covers every zone.
     supabase
@@ -333,7 +333,7 @@ export async function loadTraining(
     })),
     library: library.data,
     programs: programs.data.map((p) => ({ id: p.id, name: p.name, weeks: p.weeks, slots: p.program_workouts.map((s) => ({ week: s.week, day: s.day })) })),
-    upcomingWorkouts: scheduled.data.flatMap((w) => (w.scheduled_on ? [{ date: w.scheduled_on, name: w.name }] : [])),
+    upcomingWorkouts: scheduled.data.flatMap((w) => (w.scheduled_on ? [{ id: w.id, date: w.scheduled_on, name: w.name }] : [])),
     hints: current && pickerHistory ? pickerHints(pickerHistory, library.data) : undefined,
     stickers,
     strength,

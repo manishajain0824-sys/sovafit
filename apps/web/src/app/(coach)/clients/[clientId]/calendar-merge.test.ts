@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { movableEntry, withUnsaved, withoutDeleted, type UnsavedChange } from './calendar-merge';
+import { movableEntry, onAnyDay, withUnsaved, withoutDeleted, type UnsavedChange } from './calendar-merge';
 
 const a = { id: 'a', date: '2026-12-07' };
 const b = { id: 'b', date: '2026-12-08' };
@@ -40,5 +40,20 @@ describe('withUnsaved', () => {
   });
   it("is the server's list when nothing is saving", () => {
     expect(withUnsaved([a, b], [])).toEqual([a, b]);
+  });
+});
+
+describe('onAnyDay', () => {
+  const week = { start: '2026-12-07', end: '2026-12-13' };
+  it('counts a workout moved off the days on screen once when the server list already has it there', () => {
+    const moved = { ...a, date: '2026-12-16' };
+    expect(onAnyDay([moved, b], [moved, b], week)).toEqual([moved, b]);
+  });
+  it('believes this page, not the server list, about a workout moved back on screen', () => {
+    expect(onAnyDay([a], [{ ...a, date: '2026-12-16' }], week)).toEqual([a]);
+  });
+  it('adds the days beyond the screen, and nothing the screen no longer shows on its own days', () => {
+    const later = { id: 'c', date: '2026-12-20' };
+    expect(onAnyDay([a], [b, later], week)).toEqual([a, later]);
   });
 });

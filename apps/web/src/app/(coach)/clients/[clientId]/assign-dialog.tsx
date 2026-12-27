@@ -28,7 +28,7 @@ import type { PickerProgram } from './client-calendar';
 import styles from '@/components/calendar/calendar.module.css';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
 
-export type ExistingWorkout = { date: IsoDate; name: string };
+export type ExistingWorkout = { id: string; date: IsoDate; name: string };
 
 /** The Monday after `today` (a week on, when today is a Monday). */
 const nextMonday = (today: IsoDate) => addDays(today, 8 - isoWeekday(today));

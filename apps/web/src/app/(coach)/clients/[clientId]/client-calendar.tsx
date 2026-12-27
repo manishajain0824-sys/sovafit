@@ -2,7 +2,7 @@
 
 import { planBarsForRange } from '@/lib/meal-plan-view';
 import type { PlanSpan } from '@/lib/meal-plan-client';
-import { movableEntry, withUnsaved, withoutDeleted, type UnsavedChange } from './calendar-merge';
+import { onAnyDay, movableEntry, withUnsaved, withoutDeleted, type UnsavedChange } from './calendar-merge';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { navigate } from '@/lib/client-shell-nav';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -164,7 +164,8 @@ export function ClientCalendar({
   // The same ids as state, so a refresh arriving during render can leave them out.
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
   const [items, setItems] = useState(entries);
-  // The adds, moves and swaps still saving (and those saved since the server's last list), so a list from before them can't undo them on screen.
+  // The adds, moves and swaps made here since the server's last list. One still saving goes on top of the next list, which
+  // may not have it yet. One already saved doesn't: the next list is taken as it comes.
   const [unsaved, setUnsaved] = useState<readonly UnsavedChange<CalendarEntry>[]>([]);
   const [shown, setShown] = useState(entries);
   if (shown !== entries) {
@@ -203,10 +204,7 @@ export function ClientCalendar({
   // Every workout this page knows about, by day, for the Move and Add windows' quick days ("free", "1 workout"):
   // the days on screen as they are now, and the server's list of upcoming ones for the days beyond.
   const dayWorkouts = useMemo(
-    () => [
-      ...items.map((i) => ({ id: i.id, date: i.date, name: i.name })),
-      ...upcomingWorkouts.filter((w) => w.date < range.start || w.date > range.end),
-    ],
+    () => onAnyDay(items.map((i) => ({ id: i.id, date: i.date, name: i.name })), upcomingWorkouts, { start: range.start, end: range.end }),
     [items, upcomingWorkouts, range.start, range.end],
   );
   const [deleting, setDeleting] = useState<CalendarEntry | null>(null);

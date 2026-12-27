@@ -105,22 +105,25 @@ for (const s of SIZES) {
 
       // Typing: spaces and the cursor are left alone; few saves, not one per key.
       let saves = 0;
-      const typingStarted = Date.now();
       page.on('request', (r) => {
         if (r.method() === 'POST' && r.headers()['next-action']) saves += 1;
       });
       await squatNote(page).click();
+      // The page's clock stands still while typing, so how long the machine takes between keys can't start a save.
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
       await squatNote(page).pressSequentially('Ab cd ef gh ij kl mn op', { delay: 20 });
       await page.keyboard.press('ArrowLeft');
       await page.keyboard.press('ArrowLeft');
       await page.keyboard.type('X ');
       await expect(squatNote(page)).toHaveValue('Ab cd ef gh ij kl mn X op');
+      // 25 keys, no pause: nothing sent yet. Then the pause passes: one save, with everything in it.
+      await page.clock.runFor(SAVE_PAUSE_MS - 1);
+      expect(saves).toBe(0);
+      await page.clock.runFor(1);
+      await page.clock.resume();
       await expect.poll(() => savedNote(workoutId, 'Barbell Squat'), { timeout: 15_000 }).toBe('Ab cd ef gh ij kl mn X op');
-      // 25 keys: a save needs a pause in the typing, so there can be no more than one for each pause that fits in the time
-      // passed (a busy machine stalls between keys), and never one per key.
-      const pauses = Math.floor((Date.now() - typingStarted) / SAVE_PAUSE_MS);
-      expect(saves).toBeGreaterThan(0);
-      expect(saves).toBeLessThanOrEqual(Math.min(pauses + 1, 12));
+      await expect(page.getByText('All changes saved').first()).toBeVisible({ timeout: 15_000 });
+      expect(saves).toBe(1);
 
       // Reload straight after typing, without leaving the box.
       await squatNote(page).pressSequentially('!', { delay: 0 });
