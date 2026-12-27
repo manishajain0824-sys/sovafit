@@ -8,10 +8,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { mergeOutbox, seenMessageId, unreadCount, type OutboxItem } from '@caltracker/shared';
+import { mergeOutbox, seenMessageId, unreadCount, type OutboxItem, type ReactionKey } from '@caltracker/shared';
+import { deleteOwnMessage, editMessage, setReaction } from './chat-actions';
 import type { CoachMessage } from './coach-chat-logic';
+
+export type { CoachMessage };
 import type { ReactionsByMessage } from './group-logic';
 import {
+  loadMessage,
   markRead as serverMarkRead,
   openConversation,
   sendEntry,
@@ -40,8 +44,12 @@ type MessagesState = {
   conversationId: string | null;
   me: string | null;
   items: ThreadItem[];
-  /** Each message's reactions (shown as a pill; they can't be tapped yet). Read and heard only while the chat is on screen. */
+  /** Each message's reactions. Read and heard only while the chat is on screen. */
   reactions: ReactionsByMessage;
+  /** My own actions from the press and hold menu (chat actions PR 9); each throws a ChatActionError when it fails. */
+  reactTo: (messageId: string, reaction: ReactionKey | null) => Promise<void>;
+  editOwn: (messageId: string, body: string) => Promise<void>;
+  deleteOwn: (messageId: string) => Promise<void>;
   /** Local file URIs of the photos of messages still on their way, by client_msg_id. */
   localPhotos: Record<string, string[]>;
   failedError: Record<string, string | undefined>;
@@ -103,7 +111,43 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   const { messages, hasMore, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier: readEarlier } = useCoachThread(me);
 
   // Reactions: read and heard only while the chat is on screen (use-coach-reactions).
-  const { reactions, syncReactions } = useCoachReactions(conversationId, viewing, messages);
+  const { reactions, reactMine, syncReactions } = useCoachReactions(conversationId, viewing, messages);
+
+  // My own actions from the press and hold menu. Nothing is kept to send later (rule J).
+  const reactTo = useCallback(
+    (messageId: string, reaction: ReactionKey | null) => reactMine(messageId, me, reaction, () => setReaction('private', messageId, reaction)),
+    [me, reactMine],
+  );
+  const heldNow = useRef(messages);
+  useEffect(() => {
+    heldNow.current = messages;
+  });
+  /** After my edit or delete worked: the stored row, or the same change made here when it can't be read just now. */
+  const showStored = useCallback(
+    async (messageId: string, here: (m: CoachMessage) => CoachMessage) => {
+      const stored = await loadMessage(messageId).catch(() => null);
+      if (stored) return live(toMessage(stored));
+      const held = heldNow.current.find((m) => m.id === messageId);
+      if (held) live(here(held));
+    },
+    [live],
+  );
+  const editOwn = useCallback(
+    async (messageId: string, body: string) => {
+      await editMessage('private', messageId, body);
+      const at = new Date().toISOString();
+      await showStored(messageId, (m) => ({ ...m, body: body.trim(), editedAt: at }));
+    },
+    [showStored],
+  );
+  const deleteOwn = useCallback(
+    async (messageId: string) => {
+      await deleteOwnMessage('private', messageId);
+      const at = new Date().toISOString();
+      await showStored(messageId, (m) => ({ ...m, body: '', imagePaths: [], removed: true, deletedAt: at, deleted: 'sender' }));
+    },
+    [showStored],
+  );
 
   // The outbox belongs to this user for as long as the provider lives.
   useEffect(() => {
@@ -295,6 +339,9 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       me,
       items: mergeOutbox(messages, outbox),
       reactions,
+      reactTo,
+      editOwn,
+      deleteOwn,
       localPhotos: Object.fromEntries(entries.map((e) => [e.clientMsgId, e.photos.map((p) => photoUri(p.thumbUri))])),
       failedError: Object.fromEntries(entries.map((e) => [e.clientMsgId, e.error])),
       unread: unreadCount(messages, me, myReadAt),
@@ -307,7 +354,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       loadEarlier,
       setViewing,
     };
-  }, [status, busy, conversationId, me, messages, reactions, entries, myReadAt, theirReadAt, hasMore, send, retry, remove, reload, loadEarlier]);
+  }, [status, busy, conversationId, me, messages, reactions, reactTo, editOwn, deleteOwn, entries, myReadAt, theirReadAt, hasMore, send, retry, remove, reload, loadEarlier]);
 
   return <MessagesContext.Provider value={value}>{children}</MessagesContext.Provider>;
 }

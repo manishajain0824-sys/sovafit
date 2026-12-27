@@ -46,6 +46,12 @@ export async function openConversation(): Promise<string | null> {
   return data;
 }
 
+/** One message as stored now (after my own edit or delete); null when it can't be read. */
+export async function loadMessage(messageId: string): Promise<MessageRowLite | null> {
+  const { data, error } = await supabase.from('messages').select(MESSAGE_COLUMNS).eq('id', messageId).maybeSingle();
+  return error ? null : data;
+}
+
 /** Messages of a conversation, newest first. */
 export async function loadMessages(conversationId: string): Promise<MessageRowLite[]> {
   const { data, error } = await supabase

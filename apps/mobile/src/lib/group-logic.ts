@@ -1,5 +1,5 @@
 // Pure rules of the client's group chats (screens in app/(app)/messages). Unit tested.
-import { applyMessageReaction, deletedLine, isReactionKey, mergeFresh, type DeletedBy, type Message, type MessageReactionRow } from '@caltracker/shared';
+import { applyMessageReaction, deletedLine, isReactionKey, mergeFresh, type DeletedBy, type Message, type MessageReactionRow, type ReactionKey } from '@caltracker/shared';
 
 /**
  * `removed`: deleted, by its sender or a coach (`deleted` says which). `expired`: its photos are past the 90 days
@@ -84,6 +84,28 @@ export function reactionsByMessage(rows: readonly GroupReactionRow[]): Reactions
 /** One live change: that person's row for that message is replaced; an older change than the one held is ignored. */
 export function applyReactionRow(map: ReactionsByMessage, row: GroupReactionRow): ReactionsByMessage {
   return { ...map, [row.message_id]: applyMessageReaction(map[row.message_id] ?? [], toReaction(row)) };
+}
+
+/**
+ * My own tap, shown before the server answers: the row to hold meanwhile. Its time is just after the row it replaces
+ * (or the oldest possible when I had none), never the phone's clock, so the server's own row always wins when it
+ * arrives, whatever the phone thinks the time is.
+ */
+export function ownReactionRow(map: ReactionsByMessage, messageId: string, userId: string, reaction: ReactionKey | null): GroupReactionRow {
+  const held = map[messageId]?.find((r) => r.userId === userId);
+  const at = held ? Date.parse(held.updatedAt) + 1 : 0;
+  return { message_id: messageId, user_id: userId, reaction, updated_at: new Date(at).toISOString() };
+}
+
+/**
+ * The tap did not reach the server (rule J): my row goes back to what it was. Left alone when something newer than
+ * the tap is held by now (the server's own row, or a later tap of mine).
+ */
+export function undoOwnReaction(map: ReactionsByMessage, shown: GroupReactionRow, before: MessageReactionRow | null): ReactionsByMessage {
+  const rows = map[shown.message_id] ?? [];
+  const now = rows.find((r) => r.userId === shown.user_id);
+  if (!now || now.updatedAt !== shown.updated_at || now.reaction !== shown.reaction) return map;
+  return { ...map, [shown.message_id]: before ? rows.map((r) => (r.userId === shown.user_id ? before : r)) : rows.filter((r) => r.userId !== shown.user_id) };
 }
 
 /** Someone I just blocked: their reactions go from every message at once (the server hides them from now on). */

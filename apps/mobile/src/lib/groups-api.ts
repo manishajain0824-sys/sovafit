@@ -104,6 +104,12 @@ export async function loadGroupMessages(groupId: string, before?: string): Promi
   return data;
 }
 
+/** One message as stored now (after my own edit or delete); null when it can't be read or I can no longer see it. */
+export async function loadGroupMessage(messageId: string): Promise<GroupMessageRow | null> {
+  const { data, error } = await supabase.from('group_messages').select(COLUMNS).eq('id', messageId).maybeSingle();
+  return error ? null : data;
+}
+
 /** The reactions of these group messages; null when the read failed (see loadReactionRows). */
 export const loadGroupReactions = (messageIds: readonly string[]): Promise<GroupReactionRow[] | null> => loadReactionRows('group_message_reactions', messageIds);
 

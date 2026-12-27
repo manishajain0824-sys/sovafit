@@ -13,7 +13,8 @@ const list = read('app/(app)/messages/index.tsx');
 describe('private chat display: wiring', () => {
   it('every read of a message names edited_at and deleted_at', () => {
     expect(api).toContain("export const MESSAGE_COLUMNS = 'id, sender_id, body, image_paths, client_msg_id, created_at, edited_at, deleted_at';");
-    expect(api.match(/\.select\(MESSAGE_COLUMNS\)/g)?.length).toBe(4);
+    // Four reads of the chat, and the one message read back after my own edit or delete (chat actions PR 9).
+    expect(api.match(/\.select\(MESSAGE_COLUMNS\)/g)?.length).toBe(5);
     expect(api).toContain("loadReactionRows('message_reactions', messageIds)");
   });
 
@@ -45,7 +46,8 @@ describe('private chat display: wiring', () => {
   });
 
   it('the screen draws the pill, signs no photo of a deleted message, and closes its open photo', () => {
-    expect(screen).toContain('pill={\'id\' in r.item && chat.me ? reactionPillFace(messageReactionSummary(chat.reactions[r.item.id] ?? [], chat.me)) : null}');
+    expect(screen).toContain('pill={stored && chat.me ? reactionPillFace(messageReactionSummary(reactions[stored.id] ?? [], chat.me)) : null}');
+    expect(screen).toContain('const reactions = chat?.reactions ?? NO_REACTIONS;');
     expect(screen).toContain("if (!('state' in i) && !i.removed) for (const p of i.imagePaths)");
     expect(screen).toContain('photoStillShown(sent, openPhoto.messageId)');
     expect(screen).toContain('<Modal visible={photoShown}');
