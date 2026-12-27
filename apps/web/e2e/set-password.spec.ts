@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { expect, test } from '@playwright/test';
 import { MAILPIT_URL, WEB_URL, submitSignIn } from './helpers';
+import { standInTurnstile } from './turnstile';
 
 // Local Supabase's mail catcher (Mailpit) HTTP API.
 const MAILPIT = `${MAILPIT_URL}/api/v1`;
@@ -91,6 +92,7 @@ test('provisioned coach opens the invite link, sets a password, then signs in wi
     await page.goto('/home');
     await expect(page).toHaveURL(/\/security\/setup/);
 
+    await standInTurnstile(page);
     await page.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(page).toHaveURL(/\/sign-in/);
 
@@ -202,6 +204,7 @@ test('forgot password: same message for any email, and the emailed link lets a c
   const email = `forgot-${randomUUID()}@example.test`;
   const { userId, workspaceId } = provision(email);
   try {
+    await standInTurnstile(page);
     await page.goto('/sign-in');
     await page.getByRole('link', { name: 'Forgot password?' }).click();
     await expect(page).toHaveURL(/\/forgot-password$/);

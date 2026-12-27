@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { PASSWORD, auditActions, createUser, signInAdmin, signInWithPassword, totpCode, userClient } from './helpers';
+import { refuseTurnstile, standInTurnstile } from './turnstile';
 
 test('non-admin sees Not authorised', async ({ page }) => {
   const user = await createUser();
@@ -10,6 +11,22 @@ test('non-admin sees Not authorised', async ({ page }) => {
   // Signed out: the admin pages send them back to sign in.
   await page.goto('/overview');
   await expect(page).toHaveURL(/\/sign-in$/);
+});
+
+test('Sign in stays disabled while the Cloudflare check has not loaded', async ({ page }) => {
+  const owner = await createUser({ role: 'owner', enrolled: true });
+  const asked = await refuseTurnstile(page);
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(owner.email);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await expect.poll(asked).toBeGreaterThan(0);
+  // Long enough for an answer to have come (the stand-in needs 50 ms): still disabled, and Enter sends nothing.
+  await page.waitForTimeout(1000);
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+  await page.getByLabel('Password').press('Enter');
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page.locator('input[name="cf-turnstile-response"]')).toHaveValue('');
 });
 
 test('password only lands on /mfa', async ({ page }) => {
@@ -150,6 +167,7 @@ test('a password alone cannot add a second authenticator', async () => {
 
 test('a non-admin can set up two-step, gets no access, and can then be added', async ({ page }) => {
   const user = await createUser();
+  await standInTurnstile(page);
   await page.goto('/set-up-two-step');
   await page.getByLabel('Email').fill(user.email);
   await page.getByLabel('Password').fill(PASSWORD);
