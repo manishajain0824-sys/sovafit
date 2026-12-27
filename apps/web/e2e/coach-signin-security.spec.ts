@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { TRUSTED_DEVICE_COOKIE } from '../src/lib/coach-security/tokens';
-import { WEB_URL, popUpStill, proveEmail, serviceClient, submitSignIn, expectHome } from './helpers';
+import { WEB_URL, popUpStill, proveEmail, serviceClient, signInReady, submitSignIn, expectHome } from './helpers';
 import { standInTurnstile } from './turnstile';
 
 // Coach sign-in security (mockups SEC1–SEC3), at iPhone (390), iPad (820) and desktop (1280) widths. Every coach here
@@ -69,6 +69,7 @@ async function removeCoach(c: Coach) {
 async function passwordSignIn(page: Page, email: string) {
   await standInTurnstile(page);
   await page.goto('/sign-in');
+  await signInReady(page);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await submitSignIn(page);
@@ -652,6 +653,7 @@ test.describe('password reset with two-step on', () => {
       await page.context().clearCookies();
       await standInTurnstile(page);
       await page.goto('/sign-in');
+      await signInReady(page);
       await page.getByLabel('Email').fill(coach.email);
       await page.getByLabel('Password', { exact: true }).fill(NEW);
       await submitSignIn(page);

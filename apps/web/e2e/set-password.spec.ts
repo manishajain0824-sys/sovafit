@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { expect, test } from '@playwright/test';
-import { MAILPIT_URL, WEB_URL, submitSignIn } from './helpers';
+import { MAILPIT_URL, WEB_URL, signInReady, submitSignIn } from './helpers';
 import { standInTurnstile } from './turnstile';
 
 // Local Supabase's mail catcher (Mailpit) HTTP API.
@@ -97,6 +97,7 @@ test('provisioned coach opens the invite link, sets a password, then signs in wi
     await expect(page).toHaveURL(/\/sign-in/);
 
     // The new password works; the set-up is still waiting.
+    await signInReady(page);
     await page.getByLabel('Email').fill(email);
     await page.getByLabel('Password', { exact: true }).fill(NEW_PASSWORD);
     await submitSignIn(page);

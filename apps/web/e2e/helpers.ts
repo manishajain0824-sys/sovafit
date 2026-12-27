@@ -54,11 +54,18 @@ export async function trustThisDevice(context: BrowserContext, email: string): P
   return userId;
 }
 
-/** Waits for the Cloudflare check (standInTurnstile, called before the page was opened, answers it), then presses Continue. */
+/**
+ * The sign-in page is ready to type in: Continue is enabled, so the page's own code runs and the Cloudflare check
+ * (standInTurnstile, called before the page was opened) has answered. An email typed earlier is wiped when the form starts.
+ */
+export async function signInReady(page: Page) {
+  await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeEnabled({ timeout: 30_000 });
+}
+
+/** Waits for the Cloudflare check, then presses Continue. */
 export async function submitSignIn(page: Page) {
-  const button = page.getByRole('button', { name: 'Continue', exact: true });
-  await expect(button).toBeEnabled({ timeout: 30_000 });
-  await button.click();
+  await signInReady(page);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
 }
 
 /** Fills and sends the sign-in form on this (trusted) device. Where it lands is up to the caller to check. */
@@ -69,6 +76,7 @@ export async function fillSignIn(page: Page, email: string, password: string) {
   });
   await standInTurnstile(page);
   await page.goto('/sign-in');
+  await signInReady(page);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await submitSignIn(page);
