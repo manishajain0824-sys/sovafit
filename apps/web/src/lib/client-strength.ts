@@ -30,7 +30,7 @@ export function buildStrength(logs: readonly WorkoutLogDoc[], timeZone: string, 
 }
 
 /** A client's finished workouts as last read, and the mark of the server's state they were read at. */
-type KeptHistory = { mark: string; logs: Promise<WorkoutLogDoc[]> };
+type KeptHistory = { mark: string; readAt: number; logs: Promise<WorkoutLogDoc[]> };
 /**
  * Kept in memory only, under the connection they were read with (so nothing outlives a sign-in made with another one,
  * and a server request never shares with the next) and the coach, workspace and client they belong to.
@@ -38,6 +38,11 @@ type KeptHistory = { mark: string; logs: Promise<WorkoutLogDoc[]> };
 const keptHistory = new WeakMap<SupabaseClient<Database>, Map<string, KeptHistory>>();
 /** How many clients' histories one connection keeps: the ones opened last. */
 const KEPT_CLIENTS = 3;
+/**
+ * The longest a history is kept without a new read. The mark sees every change of a finished workout, but not a change
+ * beside it (a lift of the workspace renamed): that one shows after this long at most.
+ */
+const KEPT_MS = 5 * 60_000;
 
 /**
  * The mark of a client's finished workouts: how many there are and which one changed last, and when. A finished
@@ -63,7 +68,7 @@ async function finishedLogsMark(supabase: SupabaseClient<Database>, workspaceId:
  * The client's estimated-1RM series for every lift they have done, read through the coach's own session, for the
  * Training tab. That tab loads again whenever something changes (every few seconds while the client trains), so the
  * whole history is read once and kept: a reload asks only for the mark, and reads the workouts again when a finished
- * one was added, changed, reopened or removed. The mark is asked before the workouts, never beside them: workouts read
+ * one was added, changed, reopened or removed, or after five minutes. The mark is asked before the workouts, never beside them: workouts read
  * before a change must not be kept under the mark from after it.
  */
 export async function loadClientStrength(supabase: SupabaseClient<Database>, coach: { workspaceId: string; userId: string }, clientId: string): Promise<ClientStrength> {
@@ -81,8 +86,9 @@ export async function loadClientStrength(supabase: SupabaseClient<Database>, coa
   keptHistory.set(supabase, mine);
   const key = JSON.stringify([userId, workspaceId, clientId]);
   let kept = mine.get(key);
-  if (kept?.mark !== mark) {
-    const fresh: KeptHistory = { mark, logs: read() };
+  const now = Date.now();
+  if (!kept || kept.mark !== mark || now - kept.readAt > KEPT_MS) {
+    const fresh: KeptHistory = { mark, readAt: now, logs: read() };
     kept = fresh;
     // A read that failed is not kept (unless a newer one has taken its place meanwhile).
     fresh.logs.catch(() => void (mine.get(key) === fresh && mine.delete(key)));

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, LogTreeRow, WorkoutLogDoc } from '@caltracker/shared';
 import { EXERCISE_LOG_PAGE, buildStrength, loadClientStrength, loadClientStrengthIn, readAllPages, type LogCursor } from './client-strength';
@@ -255,6 +255,28 @@ describe('loadClientStrength: the Training tab keeps a client\'s history between
     const [a, b] = await Promise.all([sessions(db), sessions(db)]);
     expect([a, b]).toEqual([650, 650]);
     expect(reads.whole).toBe(3);
+  });
+
+  it('is never kept longer than five minutes, so a change the mark does not see (a lift renamed) shows soon', async () => {
+    const now = vi.spyOn(Date, 'now');
+    try {
+      const start = Date.UTC(2026, 11, 27, 10);
+      now.mockReturnValue(start);
+      const { db, reads } = server(history());
+      await sessions(db);
+      now.mockReturnValue(start + 4 * 60_000);
+      await sessions(db);
+      expect(reads.whole).toBe(3);
+      now.mockReturnValue(start + 5 * 60_000 + 1);
+      await sessions(db);
+      expect(reads.whole).toBe(6);
+      // And from then on it is kept again.
+      now.mockReturnValue(start + 6 * 60_000);
+      await sessions(db);
+      expect(reads.whole).toBe(6);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it('keeps a few clients, not every client the coach ever opened', async () => {
