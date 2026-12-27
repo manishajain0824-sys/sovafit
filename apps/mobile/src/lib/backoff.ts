@@ -55,8 +55,6 @@ export function createLoadGate({ minGapMs, backoff, now = Date.now }: { minGapMs
       b.succeeded();
       blockedUntil = -Infinity;
     },
-    /** How long the wait after a failed read still lasts (0: none). */
-    waitMs: (): number => Math.max(0, blockedUntil - now()),
   };
 }
 

@@ -25,7 +25,7 @@ import { shouldMarkRead } from './read-rules';
 import { useSession } from './session';
 import { backoffDelay, createLoadGate, isServerBusy, RELOAD_GAP_MS } from './backoff';
 import { sendAsOutbox } from './send-as';
-import { createCatchUp, createFollowUpReads } from './shared-read';
+import { createCatchUp } from './shared-read';
 import { useCoachReactions } from './use-coach-reactions';
 import { useCoachThread } from './use-coach-thread';
 
@@ -88,11 +88,15 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   const catchUp = useRef(createCatchUp()).current;
   // Back in the app again and again, or a failing server: at most one automatic catch-up per RELOAD_GAP_MS, then backoff.
   const gate = useRef(createLoadGate({ minGapMs: RELOAD_GAP_MS })).current;
-  // The reads made by itself after a failed one: a join refused during the wait is read when the wait ends, and a
-  // slow server gets one delayed retry; any read that starts stands in for both (createFollowUpReads).
-  const followUp = useRef(createFollowUpReads({ catchUp, gate })).current;
   const [busy, setBusy] = useState(false);
-  useEffect(() => () => followUp.clear(), [followUp]);
+  const busyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const busyRetried = useRef(false);
+  useEffect(
+    () => () => {
+      if (busyTimer.current) clearTimeout(busyTimer.current);
+    },
+    [],
+  );
 
   // The messages held, with both read marks (use-coach-thread): a fresh read replaces them, so a missed edit or delete
   // still arrives, and of two copies of one message the newer edit or delete stays.
@@ -127,14 +131,12 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   const refetch = useCallback(async (id: string): Promise<boolean> => {
     catchUp.started();
     gate.started();
-    // It stands in for a remembered join and for the delayed retry: never two reads about 2 s after one failure.
-    followUp.started();
     try {
       syncReactions(await readAgain(id));
       setStatus('ready');
       gate.succeeded();
       setBusy(false);
-      followUp.succeeded();
+      busyRetried.current = false;
       // A join arrived while this ran: it asked the server before the join, so it reads once more.
       if (catchUp.ended()) void refetch(id);
       return true;
@@ -142,13 +144,17 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       gate.failed();
       const slow = isServerBusy(e);
       setBusy(slow);
-      // One delayed retry (never a loop); a second failure waits for the person or the next foreground.
-      if (slow) followUp.failedSlow(() => void refetch(id), backoffDelay(0));
+      if (slow && !busyRetried.current) {
+        // One delayed retry (never a loop); a second failure waits for the person or the next foreground.
+        busyRetried.current = true;
+        if (busyTimer.current) clearTimeout(busyTimer.current);
+        busyTimer.current = setTimeout(() => void refetch(id), backoffDelay(0));
+      }
       // A join that arrived while this ran gets its read now, once (nothing is owed after it: no loop).
       if (catchUp.ended()) void refetch(id);
       return false;
     }
-  }, [catchUp, gate, followUp, readAgain, syncReactions]);
+  }, [catchUp, gate, readAgain, syncReactions]);
 
   // Find the conversation, then the thread.
   useEffect(() => {
@@ -180,7 +186,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   // Live updates. A fresh topic per join (see subscribeChanges).
   useEffect(() => {
     if (!conversationId) return;
-    const stop = subscribeChanges(
+    return subscribeChanges(
       `thread-${conversationId}`,
       [
         { table: 'messages', filter: `conversation_id=eq.${conversationId}` },
@@ -197,18 +203,13 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
         // Joined (or rejoined after a drop): catch up on what was missed and send what is waiting.
         onReady: () => {
           // Never skipped: a read that began before the join cannot hold what changed in between. While one is
-          // running, one catch-up follows it; during the wait after a failed read, it is read when the wait ends;
-          // otherwise read now.
-          followUp.joined(() => void refetch(conversationId));
+          // running, one catch-up follows it; otherwise read now.
+          if (catchUp.joined() && gate.allow({ afterFailureOnly: true })) void refetch(conversationId);
           void boxRef.current?.flush();
         },
       },
     );
-    return () => {
-      followUp.clear();
-      stop();
-    };
-  }, [conversationId, live, heardRead, refetch, followUp]);
+  }, [conversationId, live, heardRead, refetch, gate, catchUp]);
 
   // Back in the app: catch up and send what is waiting.
   useEffect(() => {
