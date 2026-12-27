@@ -123,9 +123,11 @@ describe('strengthChartView: what the coach chart draws', () => {
     expect([v.from, v.to]).toEqual(['2026-11-26', today]);
     // A month: its first and last day under the chart.
     expect(v.ticks).toEqual([
-      { date: '2026-11-26', label: '26 Nov' },
-      { date: today, label: '26 Dec' },
+      { date: '2026-11-26', label: '26 Nov', at: 0 },
+      { date: today, label: '26 Dec', at: 1 },
     ]);
+    // Ungrouped: every dot at its real day (30 days from the first session to today).
+    expect(v.dots.map((d) => d.at)).toEqual([0, 18 / 30, 25 / 30]);
   });
 
   it('many sessions on 3 months: the best of each week, and the dashed line from those same sessions', () => {
@@ -147,6 +149,44 @@ describe('strengthChartView: what the coach chart draws', () => {
     expect(v.summary).toBe(
       'Barbell Squat, heaviest weight per week: 13 weeks, from 90 kg on 29 Sep to 102 kg on 22 Dec. Heaviest 102 kg on 22 Dec. The dashed line is the estimated 1-rep max, best 119 kg on 22 Dec.',
     );
+  });
+
+  it('grouped dots sit in equal slots, one per week, each in the middle of its slot; a week without a session keeps its empty slot', () => {
+    // 16 sessions: two a week for 7 weeks, none in the week of 14 Dec, then Sun 20 Dec... and Thu 24 Dec.
+    const points = [
+      ...Array.from({ length: 7 }, (_, w) => [pt(addDays('2026-10-27', w * 7), 80 + w), pt(addDays('2026-10-29', w * 7), 70 + w)]).flat(),
+      pt('2026-12-22', 95),
+      pt('2026-12-24', 90),
+    ];
+    const v = view(points, '3m');
+    expect(v.grouping).toBe('week');
+    // Weeks of 26 Oct to 21 Dec: 9 slots; the week of 14 Dec has no dot.
+    expect(v.from).toBe('2026-10-27');
+    expect(v.dots).toHaveLength(8);
+    const slot = (i: number) => (i + 0.5) / 9;
+    expect(v.dots.map((d) => d.at)).toEqual([0, 1, 2, 3, 4, 5, 6, 8].map(slot));
+    // Even steps between neighbours, never two dots on top of each other.
+    const steps = v.dots.slice(1).map((d, i) => d.at - v.dots[i]!.at);
+    expect(Math.min(...steps)).toBeCloseTo(1 / 9);
+    // The bubble keeps the session's real day.
+    expect(v.dots.at(-1)).toMatchObject({ date: '2026-12-22', when: 'Tue 22 Dec' });
+    // The dates below sit under the first, the middle and the last slot.
+    expect(v.ticks.map((t) => [t.label, t.at])).toEqual([['27 Oct', slot(0)], ['26 Nov', slot(4)], ['26 Dec', slot(8)]]);
+  });
+
+  it('per month and per 3 months use equal slots too; one slot only is one date in the middle', () => {
+    const year = view(every(52, 7), '1y'); // weekly, 4 Jan 2026 to today
+    expect(year.grouping).toBe('month');
+    expect(year.dots.map((d) => d.at)).toEqual(Array.from({ length: 12 }, (_, i) => (i + 0.5) / 12));
+    expect(year.ticks.map((t) => [t.label, t.at])).toEqual([['Jan', 0.5 / 12], ['Jul', 6.5 / 12], ['Dec', 11.5 / 12]]);
+    const long = view(every(120, 7), 'all'); // back to 14 Sep 2024: 10 quarters
+    expect(long.grouping).toBe('quarter');
+    expect(long.dots.map((d) => d.at)).toEqual(Array.from({ length: 10 }, (_, i) => (i + 0.5) / 10));
+    // 15 sessions in one week on "All": one slot, one dot and one date in the middle.
+    const oneWeek = view(Array.from({ length: 15 }, (_, i) => pt('2026-12-22', 60 + i, 5, `log-${i}`)), 'all');
+    expect(oneWeek.grouping).toBe('week');
+    expect(oneWeek.dots.map((d) => d.at)).toEqual([0.5]);
+    expect(oneWeek.ticks.map((t) => t.at)).toEqual([0.5]);
   });
 
   it('the period starts at the chosen window, or at the very first session when that is later', () => {
@@ -176,7 +216,8 @@ describe('strengthChartView: what the coach chart draws', () => {
     expect(one.dots.map((d) => d.value)).toEqual(['+5 kg × 6']);
     expect(one.ticks.map((t) => t.label)).toEqual(['20 Dec', '26 Dec']);
     const todayOnly = view([pt(today, 5, 6)], 'all', 'added', 'Weighted Pull-Up');
-    expect(todayOnly.ticks).toEqual([{ date: today, label: '26 Dec' }]);
+    expect(todayOnly.ticks).toEqual([{ date: today, label: '26 Dec', at: 0.5 }]);
+    expect(todayOnly.dots.map((d) => d.at)).toEqual([0.5]);
     expect(one.summary).toBe('Weighted Pull-Up, heaviest weight per session: 1 session, +5 kg on 20 Dec.');
     // One session draws one dot: no dashed line, so no key and no "estimated 1-rep max" in the chart's name.
     const oneSquat = view([pt('2026-12-20', 120, 3)], 'all');

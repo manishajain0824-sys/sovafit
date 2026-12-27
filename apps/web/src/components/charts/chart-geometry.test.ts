@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TIP_BAND, calloutBox, leftPadFor, niceTicks, splitPointLabel, textWidth } from './chart-geometry';
+import { calloutBox, leftPadFor, nearestIndex, niceTicks, splitPointLabel, textWidth, TIP_BAND } from './chart-geometry';
 
 describe('textWidth', () => {
   it('grows with the text and the font size', () => {
@@ -70,5 +70,30 @@ describe('niceTicks', () => {
   it('keeps steps at or above the smallest one asked for', () => {
     const t = niceTicks(20, 21, 1);
     expect(t[1]! - t[0]!).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('nearestIndex: a tap picks the nearest dot', () => {
+  // Nine weekly slots on a 270 px chart, dots in the middle of their slots; the eighth week has no dot.
+  const slots = [0, 1, 2, 3, 4, 5, 6, 8].map((i) => ((i + 0.5) / 9) * 270);
+
+  it('a tap anywhere in a slot picks that slot\'s dot', () => {
+    expect(nearestIndex(slots, 2)).toBe(0);
+    expect(nearestIndex(slots, 29)).toBe(0);
+    expect(nearestIndex(slots, 31)).toBe(1);
+    expect(nearestIndex(slots, 100)).toBe(3);
+    expect(nearestIndex(slots, 269)).toBe(7);
+  });
+
+  it('a tap in the empty week goes to the nearer neighbour; outside the chart to the end dot', () => {
+    expect(nearestIndex(slots, 215)).toBe(6); // early in the empty week: the week before
+    expect(nearestIndex(slots, 235)).toBe(7); // late in it: the week after
+    expect(nearestIndex(slots, -40)).toBe(0);
+    expect(nearestIndex(slots, 900)).toBe(7);
+  });
+
+  it('exactly between two dots keeps the earlier one; no dots is -1', () => {
+    expect(nearestIndex([10, 30], 20)).toBe(0);
+    expect(nearestIndex([], 20)).toBe(-1);
   });
 });

@@ -73,6 +73,12 @@ export type StrengthChartDot = {
   when: string;
   /** What a screen reader hears for the dot: the bubble's words. */
   label: string;
+  /**
+   * Where the dot sits along the chart, 0 (left) to 1 (right). Per session: its real day between `from` and `to`.
+   * Grouped: every week, month or 3 months has an equal slot and the dot is in the middle of its slot, so dots never
+   * pile up (a slot without a session stays empty).
+   */
+  at: number;
 };
 
 export type StrengthChartView = {
@@ -86,7 +92,7 @@ export type StrengthChartView = {
   from: IsoDate;
   to: IsoDate;
   /** The dates written under the chart: the start, the end, and the middle of a period of 2 months or more. */
-  ticks: Array<{ date: IsoDate; label: string }>;
+  ticks: Array<{ date: IsoDate; label: string; at: number }>;
   /** Whether any dot has an estimated 1-rep max (the dashed line and its key). */
   hasE1rm: boolean;
   /** The chart's text alternative. */
@@ -106,7 +112,25 @@ const DAY_LABEL_MAX_DAYS = 120;
 /** From this many days on there is a date in the middle too. */
 const MIDDLE_TICK_MIN_DAYS = 60;
 
-function axisTicks(from: IsoDate, to: IsoDate, today: IsoDate): StrengthChartView['ticks'] {
+/** Which slot a day falls in, counted in weeks (Monday first), months or 3-month periods. */
+function slotNumber(date: IsoDate, grouping: Exclude<StrengthGrouping, 'session'>): number {
+  if (grouping === 'week') return diffDays('2000-01-03', startOfWeek(date)) / 7; // 3 Jan 2000 was a Monday
+  const months = Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
+  return grouping === 'month' ? months : Math.floor(months / 3);
+}
+
+/** The place (0 to 1) of a day along a chart from `from` to `to`: its real day, or the middle of its slot when grouped. */
+function placeOf(grouping: StrengthGrouping, from: IsoDate, to: IsoDate): (date: IsoDate) => number {
+  if (grouping === 'session') {
+    const span = diffDays(from, to);
+    return (date) => (span <= 0 ? 0.5 : Math.min(1, Math.max(0, diffDays(from, date) / span)));
+  }
+  const first = slotNumber(from, grouping);
+  const slots = slotNumber(to, grouping) - first + 1;
+  return (date) => (Math.min(slots - 1, Math.max(0, slotNumber(date, grouping) - first)) + 0.5) / slots;
+}
+
+function axisTicks(from: IsoDate, to: IsoDate, today: IsoDate, at: (date: IsoDate) => number): StrengthChartView['ticks'] {
   const span = diffDays(from, to);
   const label = (d: IsoDate) => {
     if (span <= DAY_LABEL_MAX_DAYS) return formatPlainDayMonthInYear(d, today);
@@ -114,7 +138,13 @@ function axisTicks(from: IsoDate, to: IsoDate, today: IsoDate): StrengthChartVie
     return d.slice(0, 4) === today.slice(0, 4) ? month : `${month} ${d.slice(0, 4)}`;
   };
   const days = span === 0 ? [from] : span >= MIDDLE_TICK_MIN_DAYS ? [from, addDays(from, Math.round(span / 2)), to] : [from, to];
-  return days.map((date) => ({ date, label: label(date) }));
+  // The ends first, so a middle date that shares a slot with one of them is the one dropped.
+  const ticks: StrengthChartView['ticks'] = [];
+  for (const date of [days[0]!, days.at(-1)!, ...days.slice(1, -1)]) {
+    const place = at(date);
+    if (!ticks.some((t) => t.at === place)) ticks.push({ date, label: label(date), at: place });
+  }
+  return ticks.sort((a, b) => a.at - b.at);
 }
 
 /** The bubble shows the weight plainly; the card's label already says "Least help". Added weight keeps its plus. */
@@ -139,21 +169,22 @@ export function strengthChartView(input: {
   const grouping = strengthGrouping(inRange, range, today);
   const shown = bestPerGroup(inRange, grouping, style);
   const heading = `${style === 'assisted' ? 'Least help' : 'Heaviest'} per ${PER[grouping]}`;
-  const dots = shown.map<StrengthChartDot>((s, i) => {
-    const value = bubbleValue(s, units, style);
-    const when = formatPlainDayInYear(s.date, today);
-    return { key: s.logId ?? `${s.date}-${i}`, date: s.date, kg: s.heaviest.weightKg, e1rmKg: s.e1rm?.kg ?? null, value, when, label: `${value}, ${when}` };
-  });
   const firstEver = all[0]?.date ?? inRange[0]?.date ?? today;
   const windowStart = days === null ? firstEver : addDays(today, -days);
   const from = firstEver > windowStart ? firstEver : windowStart;
   const last = shown.at(-1);
+  const start = from > today ? today : from;
+  const end = last && last.date > today ? last.date : today;
+  const place = placeOf(grouping, start, end);
+  const dots = shown.map<StrengthChartDot>((s, i) => {
+    const value = bubbleValue(s, units, style);
+    const when = formatPlainDayInYear(s.date, today);
+    return { key: s.logId ?? `${s.date}-${i}`, date: s.date, kg: s.heaviest.weightKg, e1rmKg: s.e1rm?.kg ?? null, value, when, label: `${value}, ${when}`, at: place(s.date) };
+  });
   // A dashed line needs two points: one session draws one dot, with no line and no key.
   const hasE1rm = dots.filter((d) => d.e1rmKg !== null).length > 1;
   // The words the page has always used for the chart's name ("heaviest weight per session").
   const lead = `${name}, ${style === 'assisted' ? 'least help' : 'heaviest weight'} per ${PER[grouping]}`;
-  const start = from > today ? today : from;
-  const end = last && last.date > today ? last.date : today;
   const view = {
     grouping,
     heading,
@@ -161,7 +192,7 @@ export function strengthChartView(input: {
     dots,
     from: start,
     to: end,
-    ticks: axisTicks(start, end, today),
+    ticks: axisTicks(start, end, today, place),
     hasE1rm,
   };
 

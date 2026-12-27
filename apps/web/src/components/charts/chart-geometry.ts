@@ -59,3 +59,12 @@ export function niceTicks(lo: number, hi: number, minStep = 0): number[] {
     }
   }
 }
+
+/** The index of the dot nearest to `x` (the earlier one when two are equally near); -1 when there are none. */
+export function nearestIndex(xs: readonly number[], x: number): number {
+  let best = -1;
+  xs.forEach((dotX, i) => {
+    if (best < 0 || Math.abs(dotX - x) < Math.abs(xs[best]! - x)) best = i;
+  });
+  return best;
+}

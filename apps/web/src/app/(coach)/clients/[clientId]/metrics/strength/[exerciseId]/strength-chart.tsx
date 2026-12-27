@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { diffDays, fromKg, groupThousands, type StrengthChartView, type Units } from '@caltracker/shared';
-import { calloutBox, niceTicks, textWidth } from '@/components/charts/chart-geometry';
+import { fromKg, groupThousands, type StrengthChartView, type Units } from '@caltracker/shared';
+import { calloutBox, nearestIndex, niceTicks, textWidth } from '@/components/charts/chart-geometry';
 import styles from './exercise.module.css';
 
 /** Sizes from the approved drawing (26 Dec 2026, drawing-v3): the bubble's band on top, dates below. */
@@ -52,12 +52,12 @@ export function StrengthChart({ view, units }: { view: StrengthChartView; units:
   const left = Math.max(58, Math.min(textWidth(yLabel(ticks[4]!), TICK_PX) + 12, W * 0.4));
   const lo = ticks[0]!;
   const hi = ticks[4]!;
-  const span = diffDays(view.from, view.to);
   const plotW = W - left - PAD.right - INSET * 2;
-  const px = (date: string) => left + INSET + (span === 0 ? 0.5 : diffDays(view.from, date) / span) * plotW;
+  // The shared rule places every dot and date (0 to 1): real days per session, equal slots when grouped.
+  const px = (place: number) => left + INSET + place * plotW;
   const py = (v: number) => PAD.top + ((hi - v) / (hi - lo)) * (H - PAD.top - PAD.bottom);
   const floor = H - PAD.bottom;
-  const at = dots.map((d, i) => ({ x: px(d.date), y: py(ys[i]!) }));
+  const at = dots.map((d, i) => ({ x: px(d.at), y: py(ys[i]!) }));
   const path = at.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
   // The dashed line skips a dot without an estimate (it restarts after the gap).
   const path2 = e1
@@ -81,12 +81,8 @@ export function StrengthChart({ view, units }: { view: StrengthChartView; units:
   const pickAt = (e: PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - r.left) * W) / (r.width || W);
-    let best = 0;
-    at.forEach((p, i) => {
-      if (Math.abs(p.x - x) < Math.abs(at[best]!.x - x)) best = i;
-    });
     setByPointer(true);
-    setActive(best);
+    setActive(Math.max(0, nearestIndex(at.map((p) => p.x), x)));
   };
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -102,7 +98,6 @@ export function StrengthChart({ view, units }: { view: StrengthChartView; units:
   const bubbleW = Math.min(Math.max(BUBBLE.width, textWidth(shown.value, VALUE_PX) + 24, textWidth(shown.when, TICK_PX) + 24), W);
   // The bubble stays inside the card at both ends.
   const bubble = calloutBox(here.x, bubbleW, BUBBLE.height, { left: Math.min(left, W - bubbleW), right: W, top: 0 });
-  const anchors = ['start', 'middle', 'end'] as const;
   return (
     <section className={`card-hero ${styles.chartCard}`} aria-labelledby={`${id}-heading`} data-testid="strength-chart-card">
       <h2 id={`${id}-heading`} className="lbl" data-testid="chart-heading">
@@ -151,8 +146,8 @@ export function StrengthChart({ view, units }: { view: StrengthChartView; units:
                 </text>
               </g>
             ))}
-            {view.ticks.map((t, i) => (
-              <text key={t.date} x={px(t.date)} y={H - 8} textAnchor={view.ticks.length === 1 ? 'middle' : anchors[view.ticks.length === 2 && i === 1 ? 2 : i]} className={styles.tick}>
+            {view.ticks.map((t) => (
+              <text key={t.date} x={px(t.at)} y={H - 8} textAnchor={t.at === 0 ? 'start' : t.at === 1 ? 'end' : 'middle'} className={styles.tick}>
                 {t.label}
               </text>
             ))}

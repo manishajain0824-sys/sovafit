@@ -5,7 +5,8 @@
 .tileLabel { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-ink-muted); }
 .tileValue { margin: 0; font-size: var(--ct-size-big-number); font-family: var(--ct-family-big-number); font-weight: var(--ct-weight-big-number); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .tileSub { margin: 0; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
-.tileUp { color: var(--ct-info); font-weight: var(--ct-weight-section-heading); }
+/* The brand's text colour (approved drawing, 26 Dec 2026): slate in Light, orange in Dark. */
+.tileUp { color: var(--ct-accent-text); font-weight: var(--ct-weight-section-heading); }
 
 /* The range: a segmented control (UI rules §2.3: selected = white pill + ink border). Links, so the range is in the address. */
 .ranges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ct-space-1); margin: 0; padding: var(--ct-space-1); list-style: none; border-radius: var(--ct-radius-input); background: var(--ct-surface); }
