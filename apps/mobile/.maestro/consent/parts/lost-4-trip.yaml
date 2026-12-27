@@ -1,0 +1,71 @@
+# nothing-lost.yaml, part 4 of 5: the question, Delete account, back, and their yes: Today. Each part goes on where the one before stopped.
+appId: app.sovafit.client
+env:
+  EMAIL: e2e-consent@x.com
+  PASSWORD: e2e-password-123
+---
+# The next open asks. Delete account, back, and their yes.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: agreement-question
+    timeout: 60000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: agreement-delete-account
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: agreement-delete-account
+- extendedWaitUntil:
+    visible:
+      id: delete-account-back
+    timeout: 20000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: agreement-question
+- scrollUntilVisible:
+    element:
+      id: delete-account-cancel
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: delete-account-cancel
+- extendedWaitUntil:
+    visible:
+      id: agreement-question
+    timeout: 20000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: health-tick
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: health-tick
+- scrollUntilVisible:
+    element:
+      id: agreement-continue
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: agreement-continue
+- extendedWaitUntil:
+    notVisible:
+      id: agreement-question
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 20000
+- waitForAnimationToEnd

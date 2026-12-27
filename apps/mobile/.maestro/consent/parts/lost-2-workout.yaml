@@ -1,0 +1,31 @@
+# nothing-lost.yaml, part 2 of 5: still no signal: a workout with two sets; the app is closed and opened first. Each part goes on where the one before stopped.
+appId: app.sovafit.client
+env:
+  EMAIL: e2e-consent@x.com
+  PASSWORD: e2e-password-123
+---
+# Two sets. The app is closed and opened in between, so everything is read back from the phone.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    file: ../../helpers/logger-v2-start.yaml
+    env: { NAME: 'E2E Log' }
+- tapOn:
+    id: tick-0-0-0
+- assertVisible:
+    id: tick-0-0-0
+    text: 'checkbox, checked'
+- tapOn:
+    id: tick-0-0-1
+- assertVisible:
+    id: tick-0-0-1
+    text: 'checkbox, checked'
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sent, EMAIL: '${EMAIL}', NAME: '0 messages, 0 meals, 0 workouts, 0 sets' }
+- assertTrue: '${output.call == "0 messages, 0 meals, 0 workouts, 0 sets"}'

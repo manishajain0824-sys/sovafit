@@ -1,0 +1,75 @@
+# nothing-lost.yaml, part 5 of 5: the message and the meal are still on the phone, then arrive exactly once. Each part goes on where the one before stopped.
+appId: app.sovafit.client
+env:
+  EMAIL: e2e-consent@x.com
+  PASSWORD: e2e-password-123
+---
+# Both are still waiting on the phone: nothing went out during the trip, and nothing is lost.
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sent, EMAIL: '${EMAIL}', NAME: '0 messages, 0 meals, 1 workouts, 2 sets' }
+- assertTrue: '${output.call == "0 messages, 0 meals, 1 workouts, 2 sets"}'
+- tapOn:
+    id: today-coach-bubble
+- runFlow:
+    when:
+      visible:
+        id: chat-row-coach
+    commands:
+      - tapOn:
+          id: chat-row-coach
+- extendedWaitUntil:
+    visible: 'Sent with no signal'
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: message-sending
+    timeout: 20000
+- takeScreenshot: kept-2-message
+- tapOn:
+    id: coach-chat-back
+- runFlow:
+    when:
+      visible:
+        id: groups-back
+    commands:
+      - tapOn:
+          id: groups-back
+- runFlow: ../../helpers/open-food-tab.yaml
+- extendedWaitUntil:
+    visible: '.*Offline toast.*'
+    timeout: 20000
+- takeScreenshot: kept-3-meal
+# Let through: each arrives once, and still once after another return to the app.
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
+- pressKey: Home
+- waitForAnimationToEnd
+- launchApp:
+    stopApp: false
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sent, EMAIL: '${EMAIL}', NAME: '1 messages, 1 meals, 1 workouts, 2 sets' }
+- assertTrue: '${output.call == "1 messages, 1 meals, 1 workouts, 2 sets"}'
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 15000
+- assertNotVisible:
+    id: agreement-question
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sent, EMAIL: '${EMAIL}', NAME: '1 messages, 1 meals, 1 workouts, 2 sets' }
+- assertTrue: '${output.call == "1 messages, 1 meals, 1 workouts, 2 sets"}'
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: agreements, EMAIL: '${EMAIL}', NAME: '3' }
+- assertTrue: '${output.call.indexOf("3 existing_client") == 0}'
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: cleanup-workouts, EMAIL: '-' }
