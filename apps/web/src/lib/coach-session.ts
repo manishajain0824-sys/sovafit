@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { coachSessionState } from '@caltracker/shared';
+import { MAX_IDS_IN_ADDRESS } from './supabase/retry-fetch';
 import type { CoachSessionState, Database, ResultSet, SetType, SessionLog } from '@caltracker/shared';
 
 // Reads for the coach's session logging page (docs/superpowers/specs/2026-11-06-coach-session-logging-design.md).
@@ -7,9 +8,6 @@ import type { CoachSessionState, Database, ResultSet, SetType, SessionLog } from
 
 /** Per exercise id: the completed sets of the client's most recent finished log that has any ("Last time: …"). */
 export type LastTimes = Record<string, ResultSet[]>;
-
-/** 100 ids are about 4,000 characters of web address. */
-const MAX_IDS_IN_ADDRESS = 100;
 
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 

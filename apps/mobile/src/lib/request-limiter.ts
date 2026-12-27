@@ -210,9 +210,11 @@ export function createGuardedFetch(base: typeof fetch, opts: GuardedFetchOptions
           timeout.abort();
         }, timeoutMs);
         const merged = mergeSignals([callerSignal, timeout.signal]);
+        let had502 = false;
         try {
           let res = await base(input, { ...init, signal: merged.signal });
           if (res.status === 502 && isDatabaseRead(method, url) && !merged.signal.aborted) {
+            had502 = true;
             // The gateway now and then loses one request (a 502). A read is safe to send again, once, within the same 20 s.
             await wait(GATEWAY_RETRY_MS);
             if (!merged.signal.aborted) res = await base(input, { ...init, signal: merged.signal });
@@ -229,7 +231,10 @@ export function createGuardedFetch(base: typeof fetch, opts: GuardedFetchOptions
             // Whatever name this JS engine gives an abort, the library must not retry it: ABORT_ERR says so.
             throw counts ? networkError(e) : timedOutError(e);
           }
-          if (probe) {
+          if (had502) {
+            // The second try got no answer (dropped or cancelled), but the server's 502 before it still counts.
+            if (braked) breaker.failure();
+          } else if (probe) {
             // A probe the caller cancelled says nothing about the server; any other failure re-opens the breaker.
             if (callerSignal?.aborted) breaker.releaseProbe();
             else breaker.failure();

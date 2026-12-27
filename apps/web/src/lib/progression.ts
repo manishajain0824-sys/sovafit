@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { progressionHistoryFromRows, type ClientFlag, type Database, type ProgressionHistory } from '@caltracker/shared';
+import { MAX_IDS_IN_ADDRESS } from './supabase/retry-fetch';
 
 /**
  * The client's recent sessions of these exercises for one planned workout (progression_history), for the shared
@@ -13,7 +14,8 @@ export async function loadProgression(
 ): Promise<ProgressionHistory> {
   const ids = [...new Set(exerciseIds)];
   if (ids.length === 0) return {};
-  const { data, error } = await supabase.rpc('progression_history', { p_workout_id: workoutId, p_exercise_ids: ids });
+  // Only ids, so a GET, as coach_last_results beside it (coach-session.ts).
+  const { data, error } = await supabase.rpc('progression_history', { p_workout_id: workoutId, p_exercise_ids: ids }, { get: ids.length <= MAX_IDS_IN_ADDRESS });
   if (error) throw new Error(`Could not load progression: ${error.message}`);
   return progressionHistoryFromRows(data, flags);
 }
