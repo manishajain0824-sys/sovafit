@@ -96,13 +96,13 @@ export default function ConsistencyScreen() {
                 })}
               </View>
               <View style={[styles.legend, { gap: space[3.5] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                <View style={[styles.row, { gap: GAP }]}>
+                <View style={[styles.legendItem, { gap: GAP }]}>
                   <View style={[swatch, { backgroundColor: weekBarFill('all', scheme) }]} />
-                  <Text style={[text('caption'), { color: colors.text }]}>All planned done</Text>
+                  <Text style={[text('caption'), styles.legendLabel, { color: colors.text }]}>All planned done</Text>
                 </View>
-                <View style={[styles.row, { gap: GAP }]}>
+                <View style={[styles.legendItem, { gap: GAP }]}>
                   <View style={[swatch, { backgroundColor: weekBarFill('some', scheme) }]} />
-                  <Text style={[text('caption'), { color: colors.text }]}>Some done</Text>
+                  <Text style={[text('caption'), styles.legendLabel, { color: colors.text }]}>Some done</Text>
                 </View>
               </View>
             </Card>
@@ -172,6 +172,10 @@ const styles = StyleSheet.create({
   barCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
   bar: { width: '100%' },
   legend: { flexDirection: 'row', flexWrap: 'wrap' },
+  // An entry is never wider than the card, and its words wrap beside the colour square (largest text on a small phone:
+  // "All planned done" ran off the edge). Where the words fit on one line, nothing moves.
+  legendItem: { flexDirection: 'row', alignItems: 'center', maxWidth: '100%' },
+  legendLabel: { flexShrink: 1 },
   cell: { flex: 1 },
   center: { textAlign: 'center' },
   // Every day carries today's border width (transparent), so today's ring doesn't widen its column.
