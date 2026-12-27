@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { signOutFromProfile, fillSignIn } from './helpers';
+import { refuseTurnstile } from './turnstile';
 
 const PASSWORD = 'demo-password-123';
 
@@ -12,6 +13,21 @@ test('demo coach signs in and lands on /home with the workspace name', async ({ 
   await expect(page).toHaveURL(/\/home$/);
   // The 96 px rail has no room for the workspace name (painter G7); it stays in the sidebar markup.
   await expect(page.locator('[data-coach-sidebar]').getByText('Demo Coaching')).toBeAttached();
+});
+
+test('Continue stays disabled while the Cloudflare check has not loaded', async ({ page }) => {
+  const asked = await refuseTurnstile(page);
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill('coach@demo.local');
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await expect.poll(asked).toBeGreaterThan(0);
+  // Long enough for an answer to have come (the stand-in needs 50 ms): still disabled, and Enter sends nothing.
+  await page.waitForTimeout(1000);
+  await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
+  await page.getByLabel('Password', { exact: true }).press('Enter');
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page.locator('input[name="cf-turnstile-response"]')).toHaveValue('');
 });
 
 test('wrong password shows a generic error', async ({ page }) => {

@@ -5,6 +5,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { TRUSTED_DEVICE_COOKIE, trustedDeviceToken } from '../src/lib/coach-security/tokens';
+import { endStandIn, standInTurnstile } from './turnstile';
 
 /** The web app under test (same port as playwright.config.ts: E2E_WEB_PORT, 3000 by default). */
 export const WEB_URL = `http://localhost:${process.env.E2E_WEB_PORT ?? '3000'}`;
@@ -53,11 +54,18 @@ export async function trustThisDevice(context: BrowserContext, email: string): P
   return userId;
 }
 
-/** Waits for the Cloudflare check (test keys pass by themselves), then presses Continue. */
+/**
+ * The sign-in page is ready to type in: Continue is enabled, so the page's own code runs and the Cloudflare check
+ * (standInTurnstile, called before the page was opened) has answered. An email typed earlier is wiped when the form starts.
+ */
+export async function signInReady(page: Page) {
+  await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeEnabled({ timeout: 30_000 });
+}
+
+/** Waits for the Cloudflare check, then presses Continue. */
 export async function submitSignIn(page: Page) {
-  const button = page.getByRole('button', { name: 'Continue', exact: true });
-  await expect(button).toBeEnabled({ timeout: 30_000 });
-  await button.click();
+  await signInReady(page);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
 }
 
 /** Fills and sends the sign-in form on this (trusted) device. Where it lands is up to the caller to check. */
@@ -66,7 +74,9 @@ export async function fillSignIn(page: Page, email: string, password: string) {
   await trustThisDevice(page.context(), email).catch((e: unknown) => {
     if (!(e instanceof Error && e.message.startsWith('No account'))) throw e;
   });
+  await standInTurnstile(page);
   await page.goto('/sign-in');
+  await signInReady(page);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await submitSignIn(page);
@@ -76,6 +86,12 @@ export async function fillSignIn(page: Page, email: string, password: string) {
     page.waitForURL((url) => url.pathname !== '/sign-in', { timeout: 20_000 }),
     page.locator('[data-error-code]').first().waitFor({ timeout: 20_000 }),
   ]).catch(() => undefined);
+  await endStandIn(page);
+}
+
+/** Waits until a pop-up has stopped moving: a tap on a button that is still sliding up can land beside it. */
+export async function popUpStill(popUp: Locator) {
+  await popUp.evaluate((el) => Promise.all((el.closest('dialog') ?? el).getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))));
 }
 
 /**

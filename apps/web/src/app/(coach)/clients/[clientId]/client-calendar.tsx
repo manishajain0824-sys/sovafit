@@ -2,7 +2,7 @@
 
 import { planBarsForRange } from '@/lib/meal-plan-view';
 import type { PlanSpan } from '@/lib/meal-plan-client';
-import { movableEntry, withoutDeleted } from './calendar-merge';
+import { movableEntry, withUnsaved, withoutDeleted, type UnsavedChange } from './calendar-merge';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { navigate } from '@/lib/client-shell-nav';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -164,12 +164,17 @@ export function ClientCalendar({
   // The same ids as state, so a refresh arriving during render can leave them out.
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
   const [items, setItems] = useState(entries);
+  // The adds, moves and swaps still saving (and those saved since the server's last list), so a list from before them can't undo them on screen.
+  const [unsaved, setUnsaved] = useState<readonly UnsavedChange<CalendarEntry>[]>([]);
   const [shown, setShown] = useState(entries);
   if (shown !== entries) {
     // Fresh data from the server (after a save or navigation) replaces the local copy.
     // Minus anything deleted here: a refresh from an earlier save can land after the delete and still include it.
     setShown(entries);
-    setItems(withoutDeleted(entries, deletedIds));
+    // With the changes still saving on top: that refresh doesn't have them yet.
+    const saving = unsaved.filter((c) => !c.saved);
+    setUnsaved(saving);
+    setItems(withoutDeleted(withUnsaved(entries, saving), deletedIds));
   }
   const [assigning, setAssigning] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -334,13 +339,22 @@ export function ClientCalendar({
     apply: (s: CalendarEntry[]) => CalendarEntry[],
     save: () => Promise<void>,
     undo: (s: CalendarEntry[]) => CalendarEntry[],
+    /** What it changes on a workout, kept through a refresh until it is saved (a delete has `deleted` for that). */
+    change?: { entry: CalendarEntry; show: (x: CalendarEntry) => CalendarEntry; add?: true },
   ) {
+    const key = Symbol('change');
     setItems(apply);
+    if (change) setUnsaved((all) => [...all, { key, id: change.entry.id, entry: change.entry, show: change.show, saved: false }]);
     setInFlight((n) => n + 1);
     save()
-      .then(() => setSavedOnce(true))
+      .then(() => {
+        setSavedOnce(true);
+        setUnsaved((all) => all.map((c) => (c.key === key ? { ...c, saved: true } : c)));
+      })
       .catch((e: unknown) => {
         setItems(undo);
+        // After a failed add there is no workout for its later changes either.
+        setUnsaved((all) => all.filter((c) => c.key !== key && !(change?.add && c.id === change.entry.id)));
         if (isStaleDeployError(e)) say(STALE_DEPLOY_MESSAGE);
         else say(forCoach(e) ? errorMessage(e.code) : SAVE_ERROR);
       })
@@ -372,6 +386,7 @@ export function ClientCalendar({
         return save;
       },
       (s) => s.map((x) => (x.id === itemId ? { ...x, date: from } : x)),
+      { entry: { ...entry, date }, show: (x) => ({ ...x, date }) },
     );
     return entry;
   }
@@ -407,6 +422,8 @@ export function ClientCalendar({
         return save;
       },
       (s) => s.map((x) => (x.id === entry.id ? before : x)),
+      // A list that already has the new workout also has its exercises: as it is.
+      { entry: swapped, show: (x) => (x.name === workout.name ? x : { ...swapped, date: x.date }) },
     );
     say(`Swapped ${before.name} for ${workout.name} on ${formatShortDay(before.date)}.`);
   }
@@ -468,6 +485,7 @@ export function ClientCalendar({
         return save;
       },
       (s) => s.filter((x) => x.id !== newId),
+      { entry, show: (x) => x, add: true },
     );
     say(`Added ${workout.name} to ${formatShortDay(date)}.${fillNote ? ` ${fillNote}.` : ''}`, { kind: 'add', entry });
   }
