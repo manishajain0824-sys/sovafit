@@ -403,6 +403,7 @@ export {
   filterClients,
   nextFreeDay,
   nextMonday,
+  shareWithSummary,
   workoutClashes,
 } from './programs/assign-targets';
 export { PICKER_HINT_SIZE, pickerSections, workoutHints } from './programs/picker-hints';
@@ -1215,6 +1216,8 @@ export type {
   StrengthExerciseRow,
   StrengthStats,
 } from './progress/heaviest';
+export { CHART_MANY_SESSIONS, CHART_MAX_MONTHS, CHART_MAX_WEEKS, bestPerGroup, strengthChartView, strengthGrouping } from './progress/strength-chart';
+export type { StrengthChartDot, StrengthChartView, StrengthGrouping } from './progress/strength-chart';
 export { compareWithLast, sessionBestRows } from './progress/session-best';
 export type { SessionBestRow, SessionCompare } from './progress/session-best';
 export { SUMMARY_RULES, bestText, exerciseTallies, metricOf, metricValue, overallChange, previousComparableLog, progressRecap, recapBadge, totalOf, totalText, weightRecords } from './progress/recap';

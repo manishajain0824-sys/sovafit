@@ -54,10 +54,16 @@ export function ClientPageSkeleton({ tab }: { tab?: ClientTabSegment | null | un
         Loading
       </span>
       <div className={page.sticky} aria-hidden="true">
+        <div className={page.utility}>
+          <span className={page.utilityBack}>
+            <ChevronIcon direction="left" size={22} />
+            <span>Clients</span>
+          </span>
+        </div>
+        <div className={cx('card-l1', page.who)}>
         <div className={page.bar}>
           <span className={page.barBack}>
             <ChevronIcon direction="left" size={22} />
-            <span className={page.barBackText}>Clients</span>
           </span>
           <span className={cx(page.avatar, shell.block)} />
           <span className={cx(shell.block, styles.name)} />
@@ -77,6 +83,7 @@ export function ClientPageSkeleton({ tab }: { tab?: ClientTabSegment | null | un
               ))}
             </ul>
           </div>
+        </div>
         </div>
       </div>
       <div className={page.panel}>

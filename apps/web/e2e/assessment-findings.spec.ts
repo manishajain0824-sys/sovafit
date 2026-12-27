@@ -67,7 +67,7 @@ async function shot(page: Page, name: string) {
   const dir = process.env.ASSESS_SHOTS;
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
-  await page.screenshot({ path: join(dir, `${name}.png`), fullPage: true });
+  await page.screenshot({ path: join(dir, `${name}.png`), fullPage: true, animations: 'disabled' });
 }
 
 async function expectNoSidewaysScroll(page: Page) {
@@ -248,6 +248,97 @@ for (const { size, use } of SIZES) {
       await expect(dns).toBeVisible();
       await expect.poll(dnsSaved, { timeout: 15_000 }).toBe('draft true');
 
+      // ---------- Share without a day (drawn 24 Dec 2026): asked first, and Cancel changes nothing ----------
+      const shareButton = page.getByTestId('share-without-a-day');
+      const mainButton = page.getByTestId('suggested-main');
+      await expect(mainButton).toHaveAccessibleName('Choose a day for Vera');
+      await expect(shareButton).toHaveAccessibleName(size === 'phone' ? 'Share with Vera without a day' : 'Share without a day');
+      if (size === 'phone') {
+        // One pill in two equal halves, "Choose a day" on the left (approved 24 Dec 2026); each half a full tap target.
+        const [left, right] = [(await mainButton.boundingBox())!, (await shareButton.boundingBox())!];
+        expect(Math.abs(left.y - right.y)).toBeLessThan(1);
+        expect(Math.abs(left.x + left.width - right.x)).toBeLessThan(1);
+        expect(Math.abs(left.width - right.width)).toBeLessThan(1);
+        expect(Math.min(left.height, right.height)).toBeGreaterThanOrEqual(44);
+        // The smallest phone: still two equal halves, and every word inside its own half.
+        await page.setViewportSize({ width: 320, height: 640 });
+        const measureHalves = () => page.evaluate(() =>
+          ['suggested-main', 'share-without-a-day'].map((id) => {
+            const button = document.querySelector(`[data-testid="${id}"]`)!;
+            const box = button.getBoundingClientRect();
+            // Only the words on screen: those just for a screen reader sit in a one-pixel box but still measure full width.
+            const lefts: number[] = [];
+            const rights: number[] = [];
+            const tops: number[] = [];
+            const bottoms: number[] = [];
+            const walk = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+            for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+              if (!node.textContent?.trim() || node.parentElement!.getBoundingClientRect().width <= 1) continue;
+              const words = document.createRange();
+              words.selectNodeContents(node);
+              const at = words.getBoundingClientRect();
+              lefts.push(at.left);
+              rights.push(at.right);
+              tops.push(at.top);
+              bottoms.push(at.bottom);
+            }
+            // How wide the words would be on one line.
+            const before = (button as HTMLElement).style.whiteSpace;
+            (button as HTMLElement).style.whiteSpace = 'nowrap';
+            const ends: number[] = [];
+            const again = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+            for (let node = again.nextNode(); node; node = again.nextNode()) {
+              if (!node.textContent?.trim() || node.parentElement!.getBoundingClientRect().width <= 1) continue;
+              const words = document.createRange();
+              words.selectNodeContents(node);
+              ends.push(words.getBoundingClientRect().left, words.getBoundingClientRect().right);
+            }
+            const oneLine = Math.max(...ends) - Math.min(...ends);
+            (button as HTMLElement).style.whiteSpace = before;
+            return {
+              shown: lefts.length,
+              oneLine,
+              width: box.width,
+              left: Math.min(...lefts) - box.left,
+              right: box.right - Math.max(...rights),
+              top: Math.min(...tops) - box.top,
+              bottom: box.bottom - Math.max(...bottoms),
+            };
+          }),
+        );
+        const halves = await measureHalves();
+        expect(Math.abs(halves[0]!.width - halves[1]!.width)).toBeLessThan(1);
+        // Both halves really show words (with none, the check below would pass on nothing).
+        for (const h of halves) expect(h.shown).toBeGreaterThan(0);
+        for (const h of halves) expect(Math.min(h.left, h.right)).toBeGreaterThanOrEqual(2);
+        await shot(page, 'phone-320-share-button');
+        // The same in a wider font than ours on a Mac (ours not loaded yet, a phone's own, Linux): here every letter is
+        // 1.5 px wider, which is more than "Share without a day" has room for on one line. The halves stay equal and the
+        // words stay inside, on two lines.
+        const wider = await page.addStyleTag({ content: '[data-testid="suggested-main"], [data-testid="share-without-a-day"] { letter-spacing: 1.5px !important; }' });
+        const wide = await measureHalves();
+        expect(wide[1]!.oneLine).toBeGreaterThan(wide[1]!.width - 4);
+        expect(Math.abs(wide[0]!.width - wide[1]!.width)).toBeLessThan(1);
+        expect(Math.abs(wide[1]!.width - halves[1]!.width)).toBeLessThan(1);
+        for (const h of wide) expect(Math.min(h.left, h.right, h.top, h.bottom)).toBeGreaterThanOrEqual(2);
+        await shot(page, 'phone-320-share-button-wider-font');
+        await wider.evaluate((style) => (style as HTMLStyleElement).remove());
+        await page.setViewportSize(use.viewport);
+      }
+      // Keyboard and screen readers meet "Choose a day" first, on every size.
+      expect(await mainButton.evaluate((main, share) => Boolean(main.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING), await shareButton.elementHandle())).toBe(true);
+      const question = page.getByRole('alertdialog', { name: 'Share with Vera without a day?' });
+      await expect(shareButton).toBeVisible();
+      await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+      await shot(page, `${size}-share-button`);
+      await shareButton.click();
+      await expect(question.getByText("It goes to Vera's phone now. Vera can start it any time, and it never counts as missed.")).toBeVisible();
+      await expect(question).toContainText(dnsName);
+      await shot(page, `${size}-share-question`);
+      await question.getByRole('button', { name: 'Cancel' }).click();
+      await expect(question).toBeHidden();
+      expect(await dnsSaved()).toBe('draft true');
+
       // ---------- Suggested workout in the builder (AS5b) ----------
       await page.getByTestId('suggested-main').click();
       const sheet = page.getByRole('dialog', { name: 'Suggested workout' });
@@ -290,6 +381,23 @@ for (const { size, use } of SIZES) {
       await expect(page.getByTestId('report-priorities')).toContainText('Glute medius · L R');
       await expect(page.getByTestId('report-suggested').getByRole('link', { name: 'Open in builder' })).toBeVisible();
       await shot(page, `${size}-AS6-summary-findings`);
+      // Shared without a day from the same assessment: once, in the client's Any time list, shown on Training.
+      await page.getByTestId('report-suggested').getByRole('link', { name: 'Open in builder' }).click();
+      await shareButton.click();
+      await question.getByRole('button', { name: 'Share', exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`/clients/${client.id}/training$`));
+      await expect(page.locator('[data-without-a-day]').filter({ visible: true }).getByText('Corrective – Vera')).toBeVisible();
+      const shared = await admin.from('workouts').select('scheduled_on, workout_blocks (workout_exercises (exercise_id))').eq('client_id', client.id).eq('any_time', true);
+      expect(shared.error).toBeNull();
+      expect(shared.data).toHaveLength(1);
+      expect(shared.data![0]!.scheduled_on).toBeNull();
+      expect(shared.data![0]!.workout_blocks.flatMap((b) => b.workout_exercises.map((e) => e.exercise_id))).toContain(createdExercises[0]);
+      // Sharing put nothing on a day: only the workout assigned above has one.
+      const dated = await admin.from('workouts').select('id').eq('client_id', client.id).not('scheduled_on', 'is', null);
+      expect(dated.data).toEqual([{ id: saved.data!.id }]);
+      await shot(page, `${size}-share-on-training`);
+      await page.goto(`/clients/${client.id}/assessments/${a.data!.id}`);
+
       await findings.getByRole('link', { name: 'Findings' }).click();
       await expect(page.getByText('This assessment is finished, so its findings are locked.')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Confirm left Glute medius' })).toHaveCount(0);

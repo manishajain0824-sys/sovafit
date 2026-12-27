@@ -57,6 +57,16 @@ export function assignSummary(name: string, results: readonly { ok: boolean }[],
   return `${verb} ${name} to ${done} of ${clients(results.length)}. ${failed} couldn't be ${verb.toLowerCase()}.`;
 }
 
+/** "Shared Legs with 2 clients." or "Shared Legs with 1 of 2 clients. 1 couldn't be shared." (sharing without a day). */
+export function shareWithSummary(name: string, results: readonly { ok: boolean }[]): string {
+  const done = results.filter((r) => r.ok).length;
+  const failed = results.length - done;
+  const clients = (n: number) => `${n} ${n === 1 ? 'client' : 'clients'}`;
+  if (done === 0) return `Couldn't share ${name}.`;
+  if (failed === 0) return `Shared ${name} with ${clients(done)}.`;
+  return `Shared ${name} with ${done} of ${clients(results.length)}. ${failed} couldn't be shared.`;
+}
+
 /** Copy to…'s starting day: a week after the workout (so it repeats), but never before today. */
 export function copyDefaultDate(workoutDate: IsoDate, today: IsoDate): IsoDate {
   const next = addDays(workoutDate, 7);
@@ -69,16 +79,19 @@ export function copyDefaultDate(workoutDate: IsoDate, today: IsoDate): IsoDate {
  * has its own new id, made in the browser once per client and day, so a retry repeats the same id and the database
  * copies only once.
  */
-export const AssignToClientsInput = z.object({
-  kind: z.enum(['workout', 'program', 'copy']),
+export const AssignToClientsInput = z
+  .object({
+  kind: z.enum(['workout', 'program', 'copy', 'any_time']),
   sourceId: z.string().uuid(),
   /** The coach's today, from their browser (see date-rules). */
   today: IsoDateSchema,
   targets: z
-    .array(z.object({ clientId: z.string().uuid(), id: z.string().uuid(), date: IsoDateSchema }))
+    // `date` is left out for 'any_time' (sharing without a day) and required for every other kind.
+    .array(z.object({ clientId: z.string().uuid(), id: z.string().uuid(), date: IsoDateSchema.optional() }))
     .min(1)
     .max(ASSIGN_MAX_CLIENTS)
     .refine((t) => new Set(t.map((x) => x.clientId)).size === t.length, 'Each client once.')
     .refine((t) => new Set(t.map((x) => x.id)).size === t.length, 'Each id once.'),
-});
+  })
+  .refine((v) => v.targets.every((t) => (v.kind === 'any_time' ? t.date === undefined : t.date !== undefined)), 'A share has no day; everything else has one.');
 export type AssignToClientsInput = z.infer<typeof AssignToClientsInput>;

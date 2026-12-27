@@ -96,7 +96,7 @@ export async function loadClientOverview(
         supabase
           .from('workout_logs')
           // The swap columns: a log done instead of a planned workout (Swap today's workout), never Missed.
-          .select('id, name, finished_at, replaces_workout_id, swap_kind, log_blocks(log_exercises(planned_workout_exercise_id))')
+          .select('id, name, finished_at, replaces_workout_id, swap_kind, any_time_workout_id, log_blocks(log_exercises(planned_workout_exercise_id))')
           .eq('workspace_id', workspaceId)
           .eq('client_id', clientId)
           .eq('status', 'completed')

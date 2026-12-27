@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isClientAdded, planLinks } from './plan-links';
 
-const log = (...links: Array<string | null>) => ({ log_blocks: [{ log_exercises: links.map((l) => ({ planned_workout_exercise_id: l })) }] });
+const log = (...links: Array<string | null>) => ({ any_time_workout_id: null as string | null, log_blocks: [{ log_exercises: links.map((l) => ({ planned_workout_exercise_id: l })) }] });
 
 describe('isClientAdded', () => {
   it('counts a workout with no plan links as client-added', () => {
@@ -19,5 +19,9 @@ describe('isClientAdded', () => {
 
   it('leaves off a log whose plan was deleted (none of its links resolve)', () => {
     expect(isClientAdded(log('we-gone', 'we-gone-2'), new Set())).toBe(false);
+  });
+
+  it('keeps a session of a workout shared without a day when the coach took all its exercises out since', () => {
+    expect(isClientAdded({ ...log('we-gone', 'we-gone-2'), any_time_workout_id: 'item' }, new Set())).toBe(true);
   });
 });

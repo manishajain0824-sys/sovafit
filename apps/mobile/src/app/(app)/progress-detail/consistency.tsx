@@ -4,7 +4,7 @@ import { UPDATING, consistencyWeeks, localToday, monthCalendar, plannedDoneCount
 import { LoadState, Overline, SectionHeader, StatBox } from '@/components/progress/parts';
 import { Card, Screen } from '@/components/ui';
 import { calendarDayStyle, weekBarFill } from '@/components/ui/painter-style';
-import { stackWhenLarge } from '@/lib/large-text';
+import { chartLabelFit, dayNumberFit, stackWhenLarge } from '@/lib/large-text';
 import { addedDays, trainedDays } from '@/lib/progress-hub-logic';
 import { useLargeText } from '@/lib/use-large-text';
 import { useProgressFacts } from '@/lib/use-progress-facts';
@@ -76,12 +76,12 @@ export default function ConsistencyScreen() {
 
             <Card variant="hero">
               <Overline>Workouts per week · last 8 weeks</Overline>
-              <View style={[styles.bars, { gap: GAP }]}>
+              <View style={[styles.bars, large && styles.barsLarge, { gap: GAP }]}>
                 {view.weeks.map((w) => {
                   const h = w.state === 'rest' || w.done + w.extra === 0 ? 6 : Math.min(BAR_MAX, 18 + (w.done + w.extra) * BAR_STEP);
                   return (
                     <View key={w.monday} style={styles.barCol} accessible accessibilityRole="image" accessibilityLabel={w.label} testID={`week-${w.monday}`}>
-                      <Text style={[text('caption'), { color: colors.text }]}>{w.count}</Text>
+                      <Text style={[text('caption'), { color: colors.text }, large && styles.fitLabel]} {...chartLabelFit(large)}>{w.count}</Text>
                       <View
                         style={[
                           styles.bar,
@@ -89,7 +89,7 @@ export default function ConsistencyScreen() {
                           { backgroundColor: weekBarFill(w.state, scheme) },
                         ]}
                       />
-                      <Text style={text('caption')}>{w.short}</Text>
+                      <Text style={[text('caption'), large && styles.fitLabel]} {...chartLabelFit(large)}>{w.short}</Text>
                     </View>
                   );
                 })}
@@ -133,7 +133,18 @@ export default function ConsistencyScreen() {
                           calendarDayStyle(d.trained, d.isToday, scheme).box,
                         ]}
                       >
-                        <Text style={[text('sectionHeading'), styles.small, { color: calendarDayStyle(d.trained, d.isToday, scheme).textColor }, d.future && !d.trained && { color: colors.text2 }]}>{String(d.day)}</Text>
+                        <Text
+                          style={[
+                            text('sectionHeading'),
+                            styles.small,
+                            { color: calendarDayStyle(d.trained, d.isToday, scheme).textColor },
+                            d.future && !d.trained && { color: colors.text2 },
+                            large && styles.fitLabel,
+                          ]}
+                          {...dayNumberFit(large)}
+                        >
+                          {String(d.day)}
+                        </Text>
                       </View>
                     ) : (
                       <View key={d.date} style={styles.cell} />
@@ -153,6 +164,10 @@ export default function ConsistencyScreen() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   bars: { flexDirection: 'row', alignItems: 'flex-end', height: BAR_MAX + 44 },
+  // Large text: the chart grows with its labels, so they never run over the heading above it.
+  barsLarge: { height: undefined, minHeight: BAR_MAX + 44 },
+  // A label that shrinks to its column needs the column's full width to measure against.
+  fitLabel: { alignSelf: 'stretch', textAlign: 'center' },
   barCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
   bar: { width: '100%' },
   legend: { flexDirection: 'row', flexWrap: 'wrap' },

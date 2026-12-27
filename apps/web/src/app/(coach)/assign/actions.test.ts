@@ -12,7 +12,9 @@ const supabase = {
   rpc: (name: string, args: Record<string, unknown>) => {
     rpcs.push({ name, args });
     const code = failFor.get(args.p_client_id as string);
-    return Promise.resolve(code ? { data: null, error: { code, message: 'no' } } : { data: args.p_assignment_id ?? args.p_new_id, error: null });
+    // 'CODE|hint' fails with that hint too.
+    const [errCode, hint] = (code ?? '').split('|');
+    return Promise.resolve(code ? { data: null, error: { code: errCode, message: 'no', hint: hint ?? null } } : { data: args.p_assignment_id ?? args.p_new_id, error: null });
   },
   from: () => {
     const b = {
@@ -121,5 +123,50 @@ describe('assignToClients', () => {
     const none = await assignToClients({ kind: 'workout', sourceId: SOURCE, today: '2026-11-07', targets: [] });
     expect(none.ok).toBe(false);
     expect(rpcs).toHaveLength(0);
+  });
+
+  describe('sharing without a day', () => {
+    const noDay = () => targets('').map(({ clientId, id }) => ({ clientId, id }));
+
+    it('shares once per client with share_workout_any_time and no date', async () => {
+      const out = await assignToClients({ kind: 'any_time', sourceId: SOURCE, today: '2026-11-07', targets: noDay() });
+      expect(out.ok && out.results.every((r) => r.ok)).toBe(true);
+      expect(rpcs.map((r) => r.name)).toEqual(['share_workout_any_time', 'share_workout_any_time', 'share_workout_any_time']);
+      expect(rpcs.find((r) => r.args.p_client_id === B)?.args).toEqual({ p_new_id: ID(21), p_workout_id: SOURCE, p_client_id: B });
+      expect(revalidated).toBeGreaterThan(0);
+    });
+
+    it("reports each client's own result: one already has it, one is no longer a client, the rest are shared", async () => {
+      failFor = new Map([
+        [A, '23505|already_shared'],
+        [B, '42501'],
+      ]);
+      const out = await assignToClients({ kind: 'any_time', sourceId: SOURCE, today: '2026-11-07', targets: noDay() });
+      if (!out.ok) throw new Error('expected per-client results');
+      expect(out.results.map((r) => (r.ok ? 'ok' : r.code))).toEqual(['any_time_already_shared', 'client_not_current', 'ok']);
+    });
+
+    it('tells a different 23505 (an id used for something else) from "already has it"', async () => {
+      failFor = new Map([[A, '23505']]);
+      const out = await assignToClients({ kind: 'any_time', sourceId: SOURCE, today: '2026-11-07', targets: noDay().slice(0, 1) });
+      expect(out.ok && !out.results[0]!.ok && out.results[0]!.code).toBe('schedule_conflict');
+    });
+
+    it('says a taken-back id was taken back', async () => {
+      failFor = new Map([[A, '55000|taken_back']]);
+      const out = await assignToClients({ kind: 'any_time', sourceId: SOURCE, today: '2026-11-07', targets: noDay().slice(0, 1) });
+      expect(out.ok && !out.results[0]!.ok && out.results[0]!.code).toBe('any_time_taken_back');
+    });
+
+    it('refuses a share that carries a day, without calling the database', async () => {
+      const out = await assignToClients({ kind: 'any_time', sourceId: SOURCE, today: '2026-11-07', targets: targets('2026-11-08') });
+      expect(out.ok).toBe(false);
+      expect(rpcs).toHaveLength(0);
+    });
+
+    it('does not need a device date near the server for a day it never uses, but still checks it', async () => {
+      const far = await assignToClients({ kind: 'any_time', sourceId: SOURCE, today: '2026-11-20', targets: noDay() });
+      expect(far.ok ? '' : far.code).toBe('date_bad_today');
+    });
   });
 });
