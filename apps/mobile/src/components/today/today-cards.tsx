@@ -64,7 +64,7 @@ import { Overline, useStacked } from './parts';
 import { ChevronRight, DumbbellIcon, FlameIcon, MoonIcon, PeopleIcon, PawIcon, PlusIcon } from './icons';
 import { SwapIcon, TickIcon } from '@/components/ui/icons';
 import type { SwapCardView, SwapLog } from '@/lib/workout-swap-logic';
-import { extraDurationS, type ExtraLog } from '@/lib/extra-logs';
+import { extraDurationS, extraPlanLabel, type ExtraLog } from '@/lib/extra-logs';
 
 /** The hero cards' corner (a little rounder than the other cards, as on the boards). */
 export { HERO_RADIUS } from '@/components/ui/hero';
@@ -520,7 +520,7 @@ export function ExtraCard({
       <Text style={[text('sectionHeading'), styles.cardTitle]} numberOfLines={2}>
         {extra.name}
       </Text>
-      <Text style={[text('body'), styles.muted]}>Not on the plan</Text>
+      <Text style={[text('body'), styles.muted]}>{extraPlanLabel(extra)}</Text>
       <Pressable
         testID={`today-extra-resume-${extra.id}`}
         onPress={() => onResume(extra.id)}

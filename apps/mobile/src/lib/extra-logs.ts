@@ -18,6 +18,11 @@ export type ExtraLog = {
   anyTimeWorkoutId?: string | null;
 };
 
+/** Its small label on Today and Workouts: a coach's shared "Any time" workout says so; the client's own extra is "Not on the plan". */
+export function extraPlanLabel(extra: Pick<ExtraLog, 'anyTimeWorkoutId'>): 'Any time' | 'Not on the plan' {
+  return extra.anyTimeWorkoutId ? 'Any time' : 'Not on the plan';
+}
+
 /** The day an extra workout belongs to: the day it finished (else started) in the given zone (default: the phone's). */
 export function extraLogDay(l: Pick<ExtraLog, 'startedAt' | 'finishedAt'>, timeZone?: string): IsoDate {
   return localDateOf(l.finishedAt ?? l.startedAt, timeZone);
