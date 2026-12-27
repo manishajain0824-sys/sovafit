@@ -8,13 +8,18 @@ import type { CoachSessionState, Database, ResultSet, SetType, SessionLog } from
 /** Per exercise id: the completed sets of the client's most recent finished log that has any ("Last time: …"). */
 export type LastTimes = Record<string, ResultSet[]>;
 
+/** 100 ids are about 4,000 characters of web address. */
+const MAX_IDS_IN_ADDRESS = 100;
+
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 
 /** The client's last results for these exercises (coach_last_results: the same rule the phone uses for itself). */
 export async function loadLastTimes(supabase: SupabaseClient<Database>, clientId: string, exerciseIds: string[]): Promise<LastTimes> {
   const ids = [...new Set(exerciseIds)];
   if (ids.length === 0) return {};
-  const { data, error } = await supabase.rpc('coach_last_results', { p_client_id: clientId, p_exercise_ids: ids });
+  // A read with only ids in it, so a GET: it is sent again once after a gateway error (supabase/retry-fetch.ts). A list too
+  // long for a web address goes as before.
+  const { data, error } = await supabase.rpc('coach_last_results', { p_client_id: clientId, p_exercise_ids: ids }, { get: ids.length <= MAX_IDS_IN_ADDRESS });
   if (error) throw new Error(`Could not load last results: ${error.message}`);
   const out: LastTimes = {};
   // Rows come ordered by exercise, then block, exercise and set position. Numerics may arrive as strings and any

@@ -170,6 +170,13 @@ function withBuildId(input: RequestInfo | URL, init: RequestInit | undefined, id
   return { ...init, headers };
 }
 
+/** The pause before a read that got a 502 is sent once more. */
+export const GATEWAY_RETRY_MS = 150;
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** A GET or HEAD of the database API: safe to repeat. A POST never is: the first one may have been applied. */
+const isDatabaseRead = (method: string | undefined, url: string) =>
+  /^(GET|HEAD)$/i.test(method ?? 'GET') && url.includes('/rest/v1/');
+
 export function createGuardedFetch(base: typeof fetch, opts: GuardedFetchOptions): GuardedFetch {
   const { max, timeoutMs, authMax = 2, maxQueue = 60, buildId: id } = opts;
   const main = createLimiter(max, { maxQueue });
@@ -204,7 +211,12 @@ export function createGuardedFetch(base: typeof fetch, opts: GuardedFetchOptions
         }, timeoutMs);
         const merged = mergeSignals([callerSignal, timeout.signal]);
         try {
-          const res = await base(input, { ...init, signal: merged.signal });
+          let res = await base(input, { ...init, signal: merged.signal });
+          if (res.status === 502 && isDatabaseRead(method, url) && !merged.signal.aborted) {
+            // The gateway now and then loses one request (a 502). A read is safe to send again, once, within the same 20 s.
+            await wait(GATEWAY_RETRY_MS);
+            if (!merged.signal.aborted) res = await base(input, { ...init, signal: merged.signal });
+          }
           if (braked) {
             // Every 5xx means the server is struggling; anything below 500 shows it answers.
             if (isServerBusyStatus(res.status) || res.status >= 500) breaker.failure();

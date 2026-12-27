@@ -1,22 +1,30 @@
 // The Supabase gateway (Kong) now and then answers one request with a 502 "An invalid response was received from the
 // upstream server" (its pooled connection to the database API was closed under it), or a 503/504. Seen in CI's local
 // stack (flakes.log, Dec 2026), where a whole screen then failed on one read; the hosted gateway can do the same.
-// A read is safe to send again, so the server's client retries a GET or HEAD once. Writes (POST, PATCH, DELETE) are
+// A read is safe to send again, so both clients (server.ts, client.ts) retry a GET or HEAD once. Writes (POST, PATCH, DELETE) are
 // never retried: the first one may have been applied.
 
 const TRANSIENT = new Set([502, 503, 504]);
 const READ = new Set(['GET', 'HEAD']);
 export const RETRY_DELAY_MS = 150;
 
+/** The database API (/rest/v1/…): every answer belongs to the person whose token asked for it. */
+const isDatabaseRead = (input: RequestInfo | URL) =>
+  new URL(input instanceof Request ? input.url : input, 'http://localhost').pathname.startsWith('/rest/v1/');
+
 const methodOf = (input: RequestInfo | URL, init?: RequestInit) =>
   (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** `fetchImpl`, with one retry of a read after a gateway error (502/503/504) or a dropped connection. */
+/**
+ * `fetchImpl`, with one retry of a read after a gateway error (502/503/504) or a dropped connection. A database read is
+ * marked `no-store`: neither the browser nor Next may keep its answer, so nobody can be shown another person's.
+ */
 export function retryingFetch(fetchImpl: typeof fetch, delayMs = RETRY_DELAY_MS): typeof fetch {
-  return async (input, init) => {
-    if (!READ.has(methodOf(input, init))) return fetchImpl(input, init);
+  return async (input, given) => {
+    if (!READ.has(methodOf(input, given))) return fetchImpl(input, given);
+    const init: RequestInit | undefined = isDatabaseRead(input) ? { ...given, cache: 'no-store' } : given;
     const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
     try {
       const res = await fetchImpl(input, init);
