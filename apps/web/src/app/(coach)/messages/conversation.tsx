@@ -42,7 +42,7 @@ export function Conversation({ conversationId, workspaceId, me, myName, clientId
   if (shown.rows !== rows) setShown({ rows, messages: rows.map(toMessage) });
 
   const firstName = clientName.split(' ')[0] || 'the client';
-  const nameOf = (id: string) => (id === me ? myName || 'You' : clientName);
+  const nameOf = (id: string) => (id === me ? myName || 'You' : id === clientId ? clientName : 'Coach');
 
   const source: ThreadSource = {
     id: conversationId,

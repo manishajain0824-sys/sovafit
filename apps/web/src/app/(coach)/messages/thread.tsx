@@ -38,6 +38,7 @@ import { Composer, type Draft } from './composer';
 import { clockTime, messageTime, useNow, useTimeZone } from './time';
 import { useBrowserSupabase, useChanges, useOnWake, type ChangeSpec } from './use-realtime';
 import { EditBar, MessageMenu, ReactionPill, ToolButton, WhoReacted, boxOf, type MenuOpen } from './message-actions';
+import { MIN_BESIDE, roomBeside } from './place-popover';
 import acts from './message-actions.module.css';
 import styles from './messages.module.css';
 
@@ -119,7 +120,7 @@ type BubbleActs = {
   lifted: false | 'mouse' | 'touch';
   roomAbove: number;
   roomBelow: number;
-  /** iPad: the room opened above this message for the list of who reacted (0: none). */
+  /** The room opened above this message for the list of who reacted (0: none). */
   whoRoom: number;
   /** Its words are in the edit bar. */
   editing: boolean;
@@ -626,7 +627,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
     return mergeOutbox(messages, outbox);
   }, [messages, pending]);
   const pendingById = useMemo(() => new Map(pending.map((p) => [p.clientMsgId, p])), [pending]);
-  const seenId = useMemo(() => seenMessageId(messages, me, theirReadAt), [messages, me, theirReadAt]);
+  const seenId = useMemo(() => seenMessageId(messages.filter((m) => !m.deletedAt), me, theirReadAt), [messages, me, theirReadAt]);
 
   const allPaths = useMemo(() => {
     const out = new Set<string>();
@@ -723,13 +724,17 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
   const messageById = (messageId: string) => messages.find((m) => m.id === messageId);
   const isGone = (messageId: string) => Boolean(messageById(messageId)?.deletedAt);
 
-  /** Puts focus back on a message's ··· button (the one that is on screen). */
+  /** Puts focus on a message's ··· button (the one that is on screen), else its smiley, else the message itself (it was deleted). */
   function focusMore(messageId: string) {
     // Two frames: a closing pop-up puts focus back where it came from first, and this goes after it.
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
-        const all = [...(listRef.current?.querySelectorAll<HTMLElement>(`[data-message-id="${messageId}"] [data-tool="more"]`) ?? [])];
-        (all.find((el) => el.getClientRects().length > 0) ?? all[0])?.focus();
+        const itemEl = listRef.current?.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`);
+        if (!itemEl) return;
+        const tools = [...itemEl.querySelectorAll<HTMLElement>('[data-tool="more"]'), ...itemEl.querySelectorAll<HTMLElement>('[data-tool="react"]')];
+        const to = tools.find((el) => el.getClientRects().length > 0) ?? tools[0] ?? itemEl;
+        if (to === itemEl) itemEl.tabIndex = -1;
+        to.focus();
       }),
     );
   }
@@ -793,14 +798,30 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
   }, [liftedId, remeasure]);
 
   /**
-   * iPad: the messages move apart, so the list of who reacted sits above its message and covers none of them. (On a
-   * computer it lies over the chat, at phone width it is a bottom sheet.)
+   * iPad: the messages move apart, so the list of who reacted sits above its message and covers none of them. On a
+   * computer it lies over the chat, and they move apart only when a tall message leaves too little room beside it. (At
+   * phone width it is a bottom sheet.)
    */
   const openWhoRoom = useCallback((height: number) => {
-    if (isTouchDevice() && window.innerWidth >= 600) setWho((cur) => cur && { ...cur, room: Math.ceil(height) + WHO_GAP });
+    if (window.innerWidth < 600) return;
+    setWho((cur) => (cur && (isTouchDevice() || roomBeside(cur.anchor, cur.bounds) < Math.min(height, MIN_BESIDE)) ? { ...cur, room: Math.ceil(height) + WHO_GAP } : cur));
   }, []);
   // The last reaction was taken off (or the message deleted) while the list was open: it closes, and so does its room.
   if (who && (isGone(who.id) || !(reactions[who.id] ?? []).some((r) => r.reaction !== null))) setWho(null);
+  // However the list closed: focus goes back to the pill, or to the message when the pill is gone too.
+  const openWho = useRef<{ id: string; returnTo: HTMLElement } | null>(null);
+  useEffect(() => {
+    const closed = who ? null : openWho.current;
+    openWho.current = who;
+    if (!closed) return;
+    if (closed.returnTo.isConnected) requestAnimationFrame(() => closed.returnTo.focus());
+    else focusMore(closed.id);
+  }, [who]);
+  // Its message was deleted while the menu was open: the menu is gone, and focus goes to the deleted line.
+  const menuGone = menu && isGone(menu.id) ? menu.id : null;
+  useEffect(() => {
+    if (menuGone) focusMore(menuGone);
+  }, [menuGone]);
   const whoId = who?.id ?? null;
   const whoRoom = who?.room ?? 0;
   useLayoutEffect(() => {
@@ -1074,16 +1095,10 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
           onSize={openWhoRoom}
           canTakeOff={!actions.archived}
           onTakeOff={() => {
-            const back = who.returnTo;
             void react(who.id, null);
             setWho(null);
-            requestAnimationFrame(() => (back.isConnected ? back.focus() : undefined));
           }}
-          onClose={() => {
-            const back = who.returnTo;
-            setWho(null);
-            requestAnimationFrame(() => (back.isConnected ? back.focus() : undefined));
-          }}
+          onClose={() => setWho(null)}
         />
       ) : null}
       {confirm.dialog}

@@ -373,6 +373,7 @@ describe('group thread actions', () => {
   it('iPad: opening who reacted moves the messages apart above that message, and closing puts them back', async () => {
     touch.on = true;
     const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute('role') === 'log') return new DOMRect(0, 60, 300, 600); // the chat, with room under the message
       return new DOMRect(0, 100, 300, this.getAttribute('role') === 'dialog' ? 150 : 40);
     });
     try {
@@ -383,7 +384,7 @@ describe('group thread actions', () => {
       expect(item('m2').hasAttribute('data-who-room')).toBe(false);
       act(() => void document.querySelector('[role="dialog"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
       expect(item('m1').hasAttribute('data-who-room')).toBe(false);
-      // On a computer nothing moves.
+      // On a computer nothing moves when the list fits beside the message.
       touch.on = false;
       click(host.querySelector('[data-reaction-pill]')!);
       expect(document.querySelector('[role="dialog"]')).not.toBeNull();
@@ -948,5 +949,96 @@ describe('the list of who reacted, when the last reaction goes away live', () =>
     change('clap', 1);
     expect(host.querySelector('[data-reaction-pill]')!.textContent).toBe('👏');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+});
+
+describe('keyboard focus when its button or list is gone', () => {
+  const live1 = (reaction: string | null, min: number) => act(() => live.onChange?.('group_message_reactions', { messageId: 'm1', userId: 'marco', reaction, updatedAt: ago(min), name: 'Marco' }));
+  const marco = () => actions({ loadReactions: vi.fn(async () => [{ messageId: 'm1', userId: 'marco', reaction: 'fire' as const, updatedAt: ago(5), name: 'Marco' }]) });
+  beforeEach(() => {
+    fromChange = (table, row) => (table === 'group_message_reactions' ? { reaction: row as never } : { message: row as never });
+  });
+
+  it('after a delete it goes to the deleted line', async () => {
+    await mount([msg({ id: 'a', senderId: ME, createdAt: ago(1) })], actions());
+    click(tool('a', 'more'));
+    click([...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent?.includes('Delete'))!);
+    const asked = ask.mock.calls[0]![0] as { onConfirm: () => Promise<unknown>; onClosed: () => void };
+    await act(async () => void (await asked.onConfirm()));
+    act(() => asked.onClosed());
+    expect(item('a').textContent).toContain('You deleted this message');
+    expect(document.activeElement).toBe(item('a'));
+  });
+
+  it('the list of who reacted closing live gives it to the message\'s ···', async () => {
+    await mount([msg({ id: 'm1' })], marco());
+    click(host.querySelector('[data-reaction-pill]')!);
+    live1(null, 1);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(tool('m1', 'more'));
+  });
+
+  it('with no ··· (a photo alone in a private chat) it goes to the smiley', async () => {
+    await mount([msg({ id: 'm1', body: '', imagePaths: ['w/c/p.webp'] })], marco(), undefined, {}, { onRemove: undefined });
+    click(host.querySelector('[data-reaction-pill]')!);
+    live1(null, 1);
+    expect(document.activeElement).toBe(tool('m1', 'react'));
+  });
+
+  it('a message deleted live while its list or its menu is open: the deleted line', async () => {
+    await mount([msg({ id: 'm1' }), msg({ id: 'm2' })], marco());
+    const gone = (id: string) => act(() => live.onChange?.('group_messages', msg({ id, body: '', selfDeleted: true, deletedAt: new Date().toISOString() })));
+    click(host.querySelector('[data-reaction-pill]')!);
+    gone('m1');
+    expect(document.activeElement).toBe(item('m1'));
+    click(tool('m2', 'more'));
+    gone('m2');
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(item('m2'));
+  });
+
+  it('closing the list yourself still goes back to the pill, and taking off the only reaction to ···', async () => {
+    await mount([msg({ id: 'm1' })], actions({ loadReactions: vi.fn(async () => [{ messageId: 'm1', userId: ME, reaction: 'fire' as const, updatedAt: ago(5), name: 'Sam Mercer' }]) }));
+    const pill = () => host.querySelector<HTMLElement>('[data-reaction-pill]')!;
+    click(pill());
+    act(() => void document.querySelector('[role="dialog"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(document.activeElement).toBe(pill());
+    click(pill());
+    await act(async () => void document.querySelector('[role="dialog"] button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(document.activeElement).toBe(tool('m1', 'more'));
+  });
+});
+
+describe('who reacted, on a computer, for a message with little room around it', () => {
+  const rect = (top: number, height: number) => ({ top, height, bottom: top + height, left: 0, right: 300, width: 300, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+  async function openWith(messageBox: DOMRect) {
+    vi.stubGlobal('innerWidth', 1280);
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.getAttribute('role') === 'log') return rect(60, 440);
+      if (this.getAttribute('role') === 'dialog') return rect(0, 200);
+      return messageBox;
+    });
+    await mount([msg({ id: 'm1' })], actions({ loadReactions: vi.fn(async () => [{ messageId: 'm1', userId: 'marco', reaction: 'fire' as const, updatedAt: ago(5), name: 'Marco' }]) }));
+    click(host.querySelector('[data-reaction-pill]')!);
+    spy.mockRestore();
+  }
+  it('makes room above a tall message', async () => {
+    await openWith(rect(120, 340));
+    expect(item('m1').style.getPropertyValue('--who-room')).toBe('212px');
+  });
+  it('moves nothing when the list fits beside it', async () => {
+    await openWith(rect(300, 60));
+    expect(item('m1').hasAttribute('data-who-room')).toBe(false);
+  });
+});
+
+describe('"Seen" and a deleted message', () => {
+  it('sits on the last seen message that is still there, not beside "You deleted this message"', async () => {
+    await mount(
+      [msg({ id: 'a', senderId: ME, createdAt: ago(9) }), msg({ id: 'b', senderId: ME, createdAt: ago(8), body: '', selfDeleted: true, deletedAt: ago(7) })],
+      actions(), undefined, {}, { onRemove: undefined, initialReadAt: ago(1) },
+    );
+    expect(item('b').textContent).not.toContain('Seen');
+    expect(item('a').textContent).toContain('Seen');
   });
 });

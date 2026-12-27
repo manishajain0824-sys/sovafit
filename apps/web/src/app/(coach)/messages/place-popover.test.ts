@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeBeside, placePopover } from './place-popover';
+import { placeBeside, placePopover, roomBeside } from './place-popover';
 
 const bounds = { top: 0, left: 0, width: 800, height: 600 };
 const size = { width: 200, height: 100 };
@@ -49,5 +49,15 @@ describe('placeBeside', () => {
   });
   it('for your own message it lines up with the end of the bubble', () => {
     expect(placeBeside({ anchor: { top: 300, left: 500, width: 280, height: 80 }, size: list, bounds: pane, align: 'end' }).left).toBe(480);
+  });
+  it('a tall message with little room above and under: the list gets only the room there is, never over the message', () => {
+    const anchor = { top: 150, left: 216, width: 200, height: 260 }; // 84 px above, 84 px under
+    const p = placeBeside({ anchor, size: list, bounds: pane, align: 'start' });
+    expect(p.maxHeight).toBe(84);
+    expect(covers(p, p.maxHeight!, anchor)).toBe(false);
+  });
+  it('says how much room the better side has', () => {
+    expect(roomBeside({ top: 150, left: 0, width: 10, height: 260 }, pane)).toBe(84);
+    expect(roomBeside({ top: 300, left: 0, width: 10, height: 80 }, pane)).toBe(234);
   });
 });
