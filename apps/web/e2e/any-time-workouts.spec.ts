@@ -109,7 +109,9 @@ test('already has it, refused by the server when the page was stale', async ({ p
   expect(copy.error).toBeNull();
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
   await expect(dialog.getByText('Already has it').first()).toBeVisible();
-  const n = await admin.from('workouts').select('id', { count: 'exact', head: true }).eq('client_id', a.client).eq('any_time', true);
+  // Counted with a GET: a HEAD count is refused by the lint rule (it gives no error text when it fails).
+  const n = await admin.from('workouts').select('id', { count: 'exact' }).eq('client_id', a.client).eq('any_time', true).limit(1);
+  expect(n.error).toBeNull();
   expect(n.count).toBe(1);
 });
 
