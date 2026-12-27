@@ -39,6 +39,7 @@ import {
   foregroundCheck,
   goneNote,
   stuckNote,
+  bannerAfterReopen,
   bannerAfterSettled,
   type StuckNoteShown,
   setAsideClosedNote,
@@ -718,10 +719,19 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       );
       if (placed?.log.id !== logId) throw blocked(placed);
     }
-    const s = await applyEdit(me.store, (l) => (l.id === logId ? reopenLog(l, nowIso()) : l));
+    // The workout as it was (finished automatically), for the note that must go with it.
+    const was: { log: WorkoutLogDoc | null } = { log: null };
+    const s = await applyEdit(me.store, (l) => {
+      if (l.id !== logId) return l;
+      was.log = l;
+      return reopenLog(l, nowIso());
+    });
     if (!s || s.log.id !== logId || s.log.status !== 'in_progress') throw new Error(REOPEN_REFUSED);
     await closeOnReopen(me.store, logId);
     if (current.current === me) {
+      // "We finished … for you" is no longer true for this workout: the person adds the sets and finishes it.
+      const before = was.log;
+      if (before) setBanner((b) => bannerAfterReopen(b, before));
       setSetAside((o) => (o?.logId === logId ? null : o));
       setLog(s.log);
       setFinished((f) => keepFinished(f, s.log));
