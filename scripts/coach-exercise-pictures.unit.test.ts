@@ -347,10 +347,12 @@ describe('tolerantBucket', () => {
 // a busy CI runner one start took about 7 s, over vitest's 5 s default, and one test starts it twice. The limit covers
 // two starts at the 60 s each start is allowed.
 describe('command line', { timeout: 130_000 }, () => {
-  const tsx = path.join(process.cwd(), 'node_modules/.bin/tsx');
+  // node with tsx loaded into it: the tsx command would start a second node each time.
+  const start = (args: string[], over: NodeJS.ProcessEnv = {}) =>
+    spawnSync(process.execPath, ['--import', 'tsx', 'coach-exercise-pictures.ts', ...args], { env: { ...env, ...over }, encoding: 'utf8', timeout: 60_000 });
   // The address is unreachable on purpose: these must stop before any network call.
   const env = { ...process.env, SUPABASE_URL: 'http://127.0.0.1:1', SUPABASE_SECRET_KEY: 'sb_secret_hunter2hunter2hunter2' };
-  const run = (...args: string[]) => spawnSync(tsx, ['coach-exercise-pictures.ts', '--target', 'local', ...args], { env, encoding: 'utf8', timeout: 60_000 });
+  const run = (...args: string[]) => start(['--target', 'local', ...args]);
   it('refuses a run without a list', () => {
     const r = run('--expect-exercises', '2');
     expect(r.status).toBe(1);
@@ -377,7 +379,7 @@ describe('command line', { timeout: 130_000 }, () => {
     expect(r.stderr).toMatch(/no plan file/);
   });
   it('refuses production without the extra confirm', () => {
-    const r = spawnSync(tsx, ['coach-exercise-pictures.ts', '--target', 'production', '--project-ref', 'abcdefghijklmnop', '--coach-json', 'x', '--expect-exercises', '1'], { env: { ...env, SUPABASE_URL: 'https://abcdefghijklmnop.supabase.co' }, encoding: 'utf8', timeout: 60_000 });
+    const r = start(['--target', 'production', '--project-ref', 'abcdefghijklmnop', '--coach-json', 'x', '--expect-exercises', '1'], { SUPABASE_URL: 'https://abcdefghijklmnop.supabase.co' });
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/production|project/);
   });
