@@ -141,16 +141,7 @@ appId: app.sovafit.client
 - waitForAnimationToEnd
 - runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-join-3-health-missing
-# At the largest text this row is taller than the room above the keys: its middle is enough to tap.
-- scrollUntilVisible:
-    element:
-      id: health-tick
-    direction: UP
-    timeout: 90000
-    visibilityPercentage: 30
-- waitForAnimationToEnd
-- tapOn:
-    id: health-tick
+- runFlow: tick-health.yaml
 - assertNotVisible:
     id: health-tick-error
 - scrollUntilVisible:

@@ -1,0 +1,25 @@
+appId: app.sovafit.client
+---
+# Ticks the health box, coming from below it. At the largest text the row is 579 pt tall, nearly the whole small phone, and
+# Maestro taps the middle of a row even when that is above the screen (measured: y = -71). So tap near the row's end,
+# after bringing that end clear of the status bar.
+- scrollUntilVisible:
+    element:
+      id: health-tick
+    direction: UP
+    timeout: 90000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${SIZE != 'large'}
+    commands:
+      - swipe:
+          start: 50%,45%
+          end: 50%,65%
+      - waitForAnimationToEnd
+- tapOn:
+    id: health-tick
+    point: 50%,90%
+- assertVisible:
+    id: health-tick
+    text: .*, checked.*

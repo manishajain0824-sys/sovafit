@@ -108,15 +108,7 @@ appId: app.sovafit.client
     timeout: 90000
     centerElement: true
 - waitForAnimationToEnd
-- scrollUntilVisible:
-    element:
-      id: health-tick
-    direction: UP
-    timeout: 90000
-    visibilityPercentage: 30
-- waitForAnimationToEnd
-- tapOn:
-    id: health-tick
+- runFlow: tick-health.yaml
 - scrollUntilVisible:
     element:
       id: join-button
@@ -186,15 +178,7 @@ appId: app.sovafit.client
 - waitForAnimationToEnd
 - assertVisible:
     id: health-tick-error
-- scrollUntilVisible:
-    element:
-      id: health-tick
-    direction: UP
-    timeout: 90000
-    centerElement: true
-- waitForAnimationToEnd
-- tapOn:
-    id: health-tick
+- runFlow: tick-health.yaml
 - scrollUntilVisible:
     element:
       id: join-invite

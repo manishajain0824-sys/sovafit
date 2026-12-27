@@ -65,15 +65,7 @@ appId: app.sovafit.client
 - waitForAnimationToEnd
 - runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-others-2-end
-- scrollUntilVisible:
-    element:
-      id: health-tick
-    direction: UP
-    timeout: 90000
-    centerElement: true
-- waitForAnimationToEnd
-- tapOn:
-    id: health-tick
+- runFlow: tick-health.yaml
 - scrollUntilVisible:
     element:
       id: agreement-sign-out
