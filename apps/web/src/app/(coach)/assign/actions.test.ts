@@ -20,6 +20,7 @@ const supabase = {
     const b = {
       select: () => b,
       eq: () => b,
+      limit: () => b,
       then: (ok: (r: unknown) => unknown) => Promise.resolve({ count: 3, error: null }).then(ok),
     };
     return b;

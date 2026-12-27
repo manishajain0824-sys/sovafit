@@ -139,9 +139,9 @@ jobs:
           specs=""
           if [ "$WEB_SPECS" = all ]; then
             # The 8 weights are for the whole suite split over 8 shards: test counts of 8 contiguous slices, fitted to measured
-            # per-test durations (Dec 10 runs, docs/runbooks/ci.md "Shard weights"). Shard 1 is a little short on purpose: it also
-            # runs the quarantined tests (~114 s).
-            export PWTEST_SHARD_WEIGHTS='89:105:100:181:155:160:107:62'
+            # per-test durations (Dec 26 runs, docs/runbooks/ci.md "Shard weights"). Shard 1 gets a full share because the
+            # quarantine list is empty; give it less again if tests are quarantined for long.
+            export PWTEST_SHARD_WEIGHTS='146:121:116:209:166:181:147:122'
           else
             for s in $WEB_SPECS; do
               case "$s" in e2e/*.spec.ts) ;; *) echo "::error::unexpected spec $s"; exit 1 ;; esac

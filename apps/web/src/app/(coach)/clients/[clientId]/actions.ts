@@ -122,7 +122,8 @@ export async function moveClientWorkout(input: { workoutId: string; date: IsoDat
   const supabase = await createServerSupabase();
   const done = await supabase
     .from('workout_logs')
-    .select('id', { count: 'exact', head: true })
+    .select('id', { count: 'exact' })
+    .limit(1)
     .eq('workout_id', input.workoutId)
     .eq('workspace_id', workspaceId)
     .eq('status', 'completed');

@@ -65,7 +65,7 @@ test("copy a client's customised workout to next week and to another client in 4
     // A separate, customised single workout: Live Sync never touches it.
     expect(c).toMatchObject({ scheduled_on: addDays(date, 7), assignment_id: null, planned_on: null });
     expect(c.customised_at).toBeTruthy();
-    const sets = await admin.from('workout_sets').select('id', { count: 'exact', head: true }).eq('workout_id', c.id);
+    const sets = await admin.from('workout_sets').select('id', { count: 'exact' }).limit(1).eq('workout_id', c.id);
     expect(sets.count).toBe(4);
   }
 });

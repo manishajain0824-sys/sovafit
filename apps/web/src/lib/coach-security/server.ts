@@ -69,7 +69,7 @@ export async function hasSecondMethod(
   userId: string,
   row: SecurityRow | null,
 ): Promise<{ passkey: boolean; totp: boolean }> {
-  const passkeys = await supabase.from('coach_passkeys').select('passkey_id', { count: 'exact', head: true }).eq('user_id', userId);
+  const passkeys = await supabase.from('coach_passkeys').select('passkey_id', { count: 'exact' }).limit(1).eq('user_id', userId);
   if (passkeys.error) throw new Error(`Could not load passkeys: ${passkeys.error.message}`);
   return { passkey: (passkeys.count ?? 0) > 0, totp: Boolean(row?.totp_factor_id) };
 }

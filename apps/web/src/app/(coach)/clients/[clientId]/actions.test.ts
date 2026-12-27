@@ -17,6 +17,7 @@ function query(table: string): unknown {
     select: () => builder,
     update: (payload: unknown) => ((call.op = 'update'), (call.payload = payload), builder),
     eq: () => builder,
+    limit: () => builder,
     not: () => builder,
     maybeSingle: () => Promise.resolve({ data: found, error: null }),
     then: (ok: (r: unknown) => unknown, fail: (e: unknown) => unknown) => {

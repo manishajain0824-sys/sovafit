@@ -158,9 +158,9 @@ test('assign a program from next Monday; a double click still copies it once', a
   await expect(await item(page, addDays(monday, 9), workout)).toHaveCount(1);
   expect(await countOnCalendar(page, workout, [monday, addDays(monday, 9)], me)).toBe(2);
 
-  const { count } = await admin.from('program_assignments').select('id', { count: 'exact', head: true }).eq('program_name', program);
+  const { count } = await admin.from('program_assignments').select('id', { count: 'exact' }).limit(1).eq('program_name', program);
   expect(count).toBe(1);
-  const copies = await admin.from('workouts').select('id', { count: 'exact', head: true }).eq('name', workout).eq('client_id', me);
+  const copies = await admin.from('workouts').select('id', { count: 'exact' }).limit(1).eq('name', workout).eq('client_id', me);
   expect(copies.count).toBe(2);
 });
 
@@ -211,7 +211,7 @@ test('a lost response, then a different date, then the same date again still cop
 
   const assignments = await admin.from('program_assignments').select('id, start_date').eq('program_name', program);
   expect(assignments.data).toEqual([{ id: expect.any(String), start_date: monday }]);
-  const { count } = await admin.from('workouts').select('id', { count: 'exact', head: true }).eq('name', workout).eq('client_id', me);
+  const { count } = await admin.from('workouts').select('id', { count: 'exact' }).limit(1).eq('name', workout).eq('client_id', me);
   expect(count).toBe(2);
 });
 
@@ -972,12 +972,12 @@ test('assigning over days that already have workouts warns first, lists the days
   expect(wed.data?.map((x) => x.name).sort()).toEqual([taken, workout].sort());
 
   // Cancel leaves the calendar alone.
-  const before = await admin.from('workouts').select('id', { count: 'exact', head: true }).eq('client_id', cleo);
+  const before = await admin.from('workouts').select('id', { count: 'exact' }).limit(1).eq('client_id', cleo);
   const again = await openAssign(page, program);
   await expect(again.getByRole('status').filter({ hasText: 'already have a workout' })).toContainText('2 days already have a workout for Cleo');
   await again.getByRole('button', { name: 'Cancel' }).click();
   await expect(again).toBeHidden();
-  const after = await admin.from('workouts').select('id', { count: 'exact', head: true }).eq('client_id', cleo);
+  const after = await admin.from('workouts').select('id', { count: 'exact' }).limit(1).eq('client_id', cleo);
   expect(after.count).toBe(before.count);
 });
 
