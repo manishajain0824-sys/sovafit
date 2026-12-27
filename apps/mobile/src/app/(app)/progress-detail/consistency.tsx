@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { UPDATING, consistencyWeeks, localToday, monthCalendar, plannedDoneCount, streakWords } from '@caltracker/shared';
 import { LoadState, Overline, SectionHeader, StatBox } from '@/components/progress/parts';
 import { Card, Screen } from '@/components/ui';
-import { calendarDayStyle, weekBarFill } from '@/components/ui/painter-style';
-import { chartLabelFit, dayNumberFit, stackWhenLarge } from '@/lib/large-text';
+import { calendarDayStyle, upcomingDayColor, weekBarFill } from '@/components/ui/painter-style';
+import { chartLabelFit, dayNumberFit, legendSwatch, stackWhenLarge } from '@/lib/large-text';
 import { addedDays, trainedDays } from '@/lib/progress-hub-logic';
 import { useLargeText } from '@/lib/use-large-text';
 import { useProgressFacts } from '@/lib/use-progress-facts';
@@ -26,6 +26,7 @@ export default function ConsistencyScreen() {
   const pull = usePullRefresh();
   // Largest text on a small phone: three tiles side by side broke their words letter by letter; they stack instead.
   const large = useLargeText();
+  const swatch = legendSwatch(useWindowDimensions().fontScale);
   const { facts, hub, album } = useProgressFacts(pull.refreshKey);
   const today = localToday();
 
@@ -96,11 +97,11 @@ export default function ConsistencyScreen() {
               </View>
               <View style={[styles.legend, { gap: space[3.5] }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 <View style={[styles.row, { gap: GAP }]}>
-                  <View style={[styles.swatch, { backgroundColor: weekBarFill('all', scheme) }]} />
+                  <View style={[swatch, { backgroundColor: weekBarFill('all', scheme) }]} />
                   <Text style={[text('caption'), { color: colors.text }]}>All planned done</Text>
                 </View>
                 <View style={[styles.row, { gap: GAP }]}>
-                  <View style={[styles.swatch, { backgroundColor: weekBarFill('some', scheme) }]} />
+                  <View style={[swatch, { backgroundColor: weekBarFill('some', scheme) }]} />
                   <Text style={[text('caption'), { color: colors.text }]}>Some done</Text>
                 </View>
               </View>
@@ -138,7 +139,7 @@ export default function ConsistencyScreen() {
                             text('sectionHeading'),
                             styles.small,
                             { color: calendarDayStyle(d.trained, d.isToday, scheme).textColor },
-                            d.future && !d.trained && { color: colors.text2 },
+                            d.future && !d.trained && { color: upcomingDayColor(scheme) },
                             large && styles.fitLabel,
                           ]}
                           {...dayNumberFit(large)}
@@ -171,7 +172,6 @@ const styles = StyleSheet.create({
   barCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
   bar: { width: '100%' },
   legend: { flexDirection: 'row', flexWrap: 'wrap' },
-  swatch: { width: 12, height: 12, borderRadius: 3 },
   cell: { flex: 1 },
   center: { textAlign: 'center' },
   // Every day carries today's border width (transparent), so today's ring doesn't widen its column.

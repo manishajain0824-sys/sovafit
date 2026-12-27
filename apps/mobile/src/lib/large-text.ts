@@ -109,6 +109,12 @@ export function compareBars(large: boolean): { last: number; now: number; scale:
   return large ? { last: 51, now: 66, scale: 1.5 } : { last: 34, now: 44, scale: 1 };
 }
 
+/** A chart legend's colour square: 12 pt at the standard text size, growing with the words beside it (a 12 pt dot is lost beside the largest text). */
+export function legendSwatch(fontScale: number): { width: number; height: number; borderRadius: number } {
+  const size = Math.round(12 * Math.max(1, fontScale));
+  return { width: size, height: size, borderRadius: Math.round(size / 4) };
+}
+
 const NBSP = '\u00A0';
 /** A number and its unit stay on one line: "12,480 lb". */
 export function keepTogether(text: string): string {

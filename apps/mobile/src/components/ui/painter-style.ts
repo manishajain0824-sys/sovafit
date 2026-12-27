@@ -269,6 +269,11 @@ export function calendarDayStyle(trained: boolean, isToday: boolean, scheme: The
   };
 }
 
+/** An upcoming day's number (Consistency): the caption grey. In Light, Graphite (text2) read as the same ink as a past day. */
+export function upcomingDayColor(scheme: ThemeName): string {
+  return colors[scheme].text3;
+}
+
 /**
  * The Food tab's Recipes card (#622 "copper-filled"): in Dark the card is filled with copper (primary) and everything on it
  * is Obsidian (onPrimary, 6.1 : 1), without the hero glow. Light's primary is slate, so Light keeps the white hero card
