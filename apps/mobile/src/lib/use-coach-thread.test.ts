@@ -238,16 +238,86 @@ describe('useCoachThread: live changes and reads that cross', () => {
     expect(held(5)).toMatchObject({ body: 'This message was deleted', removed: true });
   });
 
-  it('an earlier page that ends after the thread was read again is dropped', async () => {
+  it('an earlier page that ends after the thread was read again still continues it: shown', async () => {
     await state().readAgain('c');
     const slow = later<CoachMessageRow[]>();
     api.loadEarlier.mockReturnValueOnce(slow.promise);
     const page = state().loadEarlier('c');
     await state().readAgain('c');
     slow.finish([row(6), row(5), row(4)]);
+    expect(await page).toEqual(['m06', 'm05', 'm04']);
+    expect(ids()).toEqual([4, 5, 6, 7, 8]);
+    expect(state().hasMore).toBe(true);
+    await flush();
+  });
+
+  it('an earlier page that ends after a read that stopped short of it is dropped: never shown above a gap', async () => {
+    await state().readAgain('c');
+    await state().loadEarlier('c');
+    expect(ids()).toEqual([4, 5, 6, 7, 8]);
+    const slow = later<CoachMessageRow[]>();
+    api.loadEarlier.mockReturnValueOnce(slow.promise);
+    const page = state().loadEarlier('c');
+    // Back in the app with bad signal: the newest page is read, the earlier one is not.
+    api.loadEarlier.mockRejectedValueOnce(new Error('no signal'));
+    await state().readAgain('c');
+    expect(ids()).toEqual([6, 7, 8]);
+    slow.finish([row(4), row(3), row(2)]);
     expect(await page).toEqual([]);
     expect(ids()).toEqual([6, 7, 8]);
+    expect(state().hasMore).toBe(true);
     await flush();
+  });
+
+  it('"Show earlier" tapped while the thread is being read again: its page stays when that read ends', async () => {
+    await state().readAgain('c');
+    const slow = later<CoachMessageRow[]>();
+    api.loadMessages.mockReturnValueOnce(slow.promise);
+    const read = state().readAgain('c');
+    expect(await state().loadEarlier('c')).toEqual(['m06', 'm05', 'm04']);
+    expect(ids()).toEqual([4, 5, 6, 7, 8]);
+    slow.finish([row(8), row(7), row(6)]);
+    await read;
+    expect(ids()).toEqual([4, 5, 6, 7, 8]);
+    expect(state().hasMore).toBe(true);
+    // "Show earlier" goes on from there.
+    await state().loadEarlier('c');
+    expect(ids()).toEqual([2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it('a page kept that way keeps a delete heard meanwhile, and the last page still ends "Show earlier"', async () => {
+    rows = [4, 5, 6, 7, 8].map((n) => row(n));
+    serve();
+    await state().readAgain('c');
+    const slow = later<CoachMessageRow[]>();
+    api.loadMessages.mockReturnValueOnce(slow.promise);
+    const read = state().readAgain('c');
+    await state().loadEarlier('c');
+    await state().loadEarlier('c');
+    expect(ids()).toEqual([4, 5, 6, 7, 8]);
+    expect(state().hasMore).toBe(false);
+    state().live(toCoachMessage(deleted(row(5))));
+    slow.finish([row(8), row(7), row(6)]);
+    await read;
+    expect(ids()).toEqual([4, 5, 6, 7, 8]);
+    expect(held(5)).toMatchObject({ body: 'This message was deleted', removed: true });
+    expect(state().hasMore).toBe(false);
+  });
+
+  it('a page added during a read that then stops short of it is not kept above a gap', async () => {
+    await state().readAgain('c');
+    await state().loadEarlier('c');
+    expect(ids()).toEqual([4, 5, 6, 7, 8]);
+    const slow = later<CoachMessageRow[]>();
+    api.loadMessages.mockReturnValueOnce(slow.promise);
+    const read = state().readAgain('c');
+    await state().loadEarlier('c');
+    expect(ids()).toEqual([2, 3, 4, 5, 6, 7, 8]);
+    api.loadEarlier.mockRejectedValueOnce(new Error('no signal'));
+    slow.finish([row(8), row(7), row(6)]);
+    await read;
+    expect(ids()).toEqual([6, 7, 8]);
+    expect(state().hasMore).toBe(true);
   });
 
   it('when everything is held, a late change to any message is shown', async () => {
