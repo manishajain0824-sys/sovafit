@@ -128,3 +128,28 @@ test('a broadcast reaches only the picked client, as a normal message in their c
   await page.goto(`/messages/${dee.id}`);
   await expect(page.getByRole('log').getByText(`Gym closed ${stamp}`)).toBeVisible();
 });
+
+test("an open chat's button at the top right is clear of the bell on desktop", async ({ page }) => {
+  const cleo = await makeClient(`Cleo${unique().slice(-6)}`);
+  const name = `Bell ${unique().slice(-6)}`;
+  groupNames.push(name);
+  const group = await admin.from('group_chats').insert({ workspace_id: workspaceId, name }).select('id').single();
+  if (group.error) throw group.error;
+  await signInAsCoach(page);
+  const bell = page.getByRole('button', { name: /^Notifications(, \d+ unread)?$/ });
+  for (const width of [1200, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [path, last] of [
+      [`/messages/${cleo.id}`, page.getByRole('link', { name: `${cleo.name}’s training calendar` })],
+      [`/messages/group/${group.data.id}`, page.getByRole('button', { name: 'Manage', exact: true })],
+    ] as const) {
+      await page.goto(path);
+      await expect(last).toBeVisible();
+      await expect(bell).toHaveCount(1);
+      const [l, b] = [(await last.boundingBox())!, (await bell.boundingBox())!];
+      expect(l.x + l.width, `${path} at ${width}`).toBeLessThanOrEqual(b.x);
+    }
+  }
+  await page.getByRole('button', { name: 'Manage', exact: true }).click({ timeout: 5_000 });
+  await expect(page.getByRole('dialog')).toBeVisible();
+});
