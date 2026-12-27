@@ -68,7 +68,7 @@ export type GroupReactionRow = { message_id: string; user_id: string; reaction: 
 export type ReactionsByMessage = Readonly<Record<string, MessageReactionRow[]>>;
 
 /** An emoji this build does not know is read as no reaction, so the pill never draws a blank. */
-const toReaction = (r: GroupReactionRow): MessageReactionRow => ({
+export const toReaction = (r: GroupReactionRow): MessageReactionRow => ({
   userId: r.user_id,
   reaction: isReactionKey(r.reaction) ? r.reaction : null,
   updatedAt: r.updated_at,

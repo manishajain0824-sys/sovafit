@@ -1,7 +1,9 @@
 // The reactions held for an open chat thread, group or private: live changes and reads kept in step (display only).
 import { useCallback, useRef, useState } from 'react';
 import type { MessageReactionRow, ReactionKey } from '@caltracker/shared';
-import { applyReactionRow, ownReactionRow, replaceReactions, undoOwnReaction, withoutReactionsOf, type GroupReactionRow, type ReactionsByMessage } from './group-logic';
+import { applyReactionRow, ownReactionRow, replaceReactions, toReaction, undoOwnReaction, withoutReactionsOf, type GroupReactionRow, type ReactionsByMessage } from './group-logic';
+
+const keyOf = (messageId: string, userId: string) => `${messageId}\n${userId}`;
 
 /** `load` reads the reactions of some messages (null when the read failed); it must be the same function on every render. */
 export function useThreadReactions(load: (messageIds: readonly string[]) => Promise<GroupReactionRow[] | null>) {
@@ -16,8 +18,13 @@ export function useThreadReactions(load: (messageIds: readonly string[]) => Prom
   const flying = useRef<GroupReactionRow[]>([]);
   const sending = useRef<Promise<unknown>>(Promise.resolve());
   // My row as the server last had it, for each message with a tap of mine on its way (null = no reaction). A tap that
-  // fails goes back to this, never to an earlier tap that was not stored either.
+  // fails goes back to this, never to an earlier tap that was not stored either. It follows what the server says
+  // meanwhile: a live change to my row (my other phone) and a read.
   const stored = useRef(new Map<string, MessageReactionRow | null>());
+  // My taps the server has stored, counted, and the count at each row's last one: a read that began before a tap was
+  // stored may not have it, so it must not take that row back.
+  const storedCount = useRef(0);
+  const storedAt = useRef(new Map<string, number>());
   // The live changes, numbered, so a read applies only what arrived while it was on its way.
   const reacted = useRef<{ n: number; row: GroupReactionRow }[]>([]);
   const reactedCount = useRef(0);
@@ -26,6 +33,9 @@ export function useThreadReactions(load: (messageIds: readonly string[]) => Prom
   const react = useCallback((row: GroupReactionRow) => {
     // Numbered, so a read applies only what arrived while it was on its way; the newest 200 are kept.
     reacted.current = [...reacted.current.slice(-199), { n: ++reactedCount.current, row }];
+    // My own row changed on the server while a tap of mine is on its way: that is what a failed tap goes back to.
+    const key = keyOf(row.message_id, row.user_id);
+    if (stored.current.has(key)) stored.current.set(key, toReaction(row));
     put((prev) => applyReactionRow(prev, row));
   }, [put]);
 
@@ -45,10 +55,22 @@ export function useThreadReactions(load: (messageIds: readonly string[]) => Prom
     async (ids: readonly string[], stillWanted: () => boolean) => {
       if (ids.length === 0) return;
       const since = reactedCount.current;
+      const storedSince = storedCount.current;
       const rows = await load(ids).catch(() => null);
       if (!rows || !stillWanted()) return;
+      const live = reacted.current.filter((x) => x.n > since).map((x) => x.row);
+      // What the server has for me, for each message read with a tap of mine on its way: the read's row (none = no
+      // reaction), then a live change that arrived during the read. Not when a tap of mine was stored since the read
+      // began: the read may have been answered before that.
+      for (const key of stored.current.keys()) {
+        const [messageId = '', userId = ''] = key.split('\n');
+        if (!ids.includes(messageId) || (storedAt.current.get(key) ?? 0) > storedSince) continue;
+        const mine = (r: GroupReactionRow) => r.message_id === messageId && r.user_id === userId;
+        const row = live.filter(mine).at(-1) ?? rows.find(mine);
+        stored.current.set(key, row ? toReaction(row) : null);
+      }
       // A tap of mine still on its way stays shown: the read may have been answered before the server stored it.
-      const during = [...reacted.current.filter((x) => x.n > since).map((x) => x.row), ...flying.current];
+      const during = [...live, ...flying.current];
       put((prev) => replaceReactions(prev, ids, rows, during));
     },
     [load, put],
@@ -61,7 +83,7 @@ export function useThreadReactions(load: (messageIds: readonly string[]) => Prom
    */
   const reactMine = useCallback(
     (messageId: string, userId: string, reaction: ReactionKey | null, send: () => Promise<void>): Promise<void> => {
-      const key = `${messageId}\n${userId}`;
+      const key = keyOf(messageId, userId);
       if (!stored.current.has(key)) stored.current.set(key, held.current[messageId]?.find((r) => r.userId === userId) ?? null);
       const row = ownReactionRow(held.current, messageId, userId, reaction);
       flying.current = [...flying.current, row];
@@ -69,6 +91,7 @@ export function useThreadReactions(load: (messageIds: readonly string[]) => Prom
       const landed = () => {
         flying.current = flying.current.filter((x) => x !== row);
         // No tap of mine left on its way for this message: what is held is the server's again.
+        // (`storedAt` stays: a read that began before this tap was stored can still come back during my next tap.)
         if (!flying.current.some((x) => x.message_id === messageId && x.user_id === userId)) stored.current.delete(key);
       };
       const sent = sending.current.then(send);
@@ -76,6 +99,7 @@ export function useThreadReactions(load: (messageIds: readonly string[]) => Prom
       return sent.then(
         () => {
           stored.current.set(key, reaction === null ? null : { userId, reaction, updatedAt: row.updated_at, name: '' });
+          storedAt.current.set(key, ++storedCount.current);
           landed();
         },
         (e: unknown) => {

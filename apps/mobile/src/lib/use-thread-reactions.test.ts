@@ -152,6 +152,134 @@ describe('useThreadReactions: my own tap', () => {
     await done;
   });
 
+  // Review of PR 9 (26 Dec): what the server has for me can change while my taps are on their way (my other phone,
+  // or a read that shows a reaction I did not know of). A failed tap goes back to that, not to what I had before.
+  it('a reaction from my other phone arrives between two taps that both fail: its reaction stays shown', async () => {
+    const { state, mine } = open();
+    const first = later<void>();
+    const second = later<void>();
+    const a = state().reactMine('m1', 'me', 'fire', () => first.promise).catch(() => 'failed');
+    state().react(row('m1', 'me', 'clap'));
+    expect(mine()).toBe('clap');
+    const b = state().reactMine('m1', 'me', 'heart', () => second.promise).catch(() => 'failed');
+    expect(mine()).toBe('heart');
+    first.reject(new Error('offline'));
+    await a;
+    await flush();
+    second.reject(new Error('offline'));
+    expect(await b).toBe('failed');
+    expect(mine()).toBe('clap');
+  });
+
+  it('my other phone takes my reaction off while a tap is on its way, the tap fails: nothing shown', async () => {
+    const { state, mine } = open();
+    state().react(row('m1', 'me', 'heart'));
+    const first = later<void>();
+    const second = later<void>();
+    const a = state().reactMine('m1', 'me', 'fire', () => first.promise).catch(() => 'failed');
+    state().react(row('m1', 'me', null, '2026-12-26T10:09:05Z'));
+    const b = state().reactMine('m1', 'me', 'clap', () => second.promise).catch(() => 'failed');
+    first.reject(new Error('offline'));
+    await a;
+    await flush();
+    second.reject(new Error('offline'));
+    await b;
+    expect(mine()).toBeNull();
+  });
+
+  it("someone else's live change does not touch what the server has for me", async () => {
+    const { state, mine } = open();
+    state().react(row('m1', 'me', 'heart'));
+    const send = later<void>();
+    const done = state().reactMine('m1', 'me', 'fire', () => send.promise).catch(() => 'failed');
+    state().react(row('m1', 'sam', 'clap'));
+    state().react(row('m2', 'me', 'clap'));
+    send.reject(new Error('offline'));
+    await done;
+    expect(mine()).toBe('heart');
+  });
+
+  it("a read during my tap shows a reaction of mine I did not have here: the server's row shows, also after the tap fails", async () => {
+    const read = later<GroupReactionRow[] | null>();
+    const { state, mine } = open(() => read.promise);
+    const send = later<void>();
+    const done = state().reactMine('m1', 'me', 'fire', () => send.promise).catch(() => 'failed');
+    const reading = state().readReactions(['m1'], () => true);
+    read.resolve([row('m1', 'me', 'clap'), row('m1', 'sam', 'heart')]);
+    await reading;
+    // The server's row is newer than a tap made with no row to go by.
+    expect(mine()).toBe('clap');
+    send.reject(new Error('offline'));
+    expect(await done).toBe('failed');
+    expect(mine()).toBe('clap');
+    expect(state().reactions.m1).toHaveLength(2);
+  });
+
+  it('a read during my tap no longer has my reaction; the tap fails: nothing shown', async () => {
+    const read = later<GroupReactionRow[] | null>();
+    const { state, mine } = open(() => read.promise);
+    state().react(row('m1', 'me', 'heart'));
+    const send = later<void>();
+    const done = state().reactMine('m1', 'me', 'fire', () => send.promise).catch(() => 'failed');
+    const reading = state().readReactions(['m1'], () => true);
+    read.resolve([]);
+    await reading;
+    send.reject(new Error('offline'));
+    await done;
+    expect(mine()).toBeNull();
+  });
+
+  it('a read of other messages, a failed read and an unwanted read change nothing for my tap', async () => {
+    let answer: GroupReactionRow[] | null = [row('m2', 'me', 'clap')];
+    let wanted = true;
+    const { state, mine } = open(() => Promise.resolve(answer));
+    state().react(row('m1', 'me', 'heart'));
+    const send = later<void>();
+    const done = state().reactMine('m1', 'me', 'fire', () => send.promise).catch(() => 'failed');
+    await state().readReactions(['m2'], () => wanted);
+    answer = null;
+    await state().readReactions(['m1'], () => wanted);
+    answer = [];
+    wanted = false;
+    await state().readReactions(['m1'], () => wanted);
+    send.reject(new Error('offline'));
+    await done;
+    expect(mine()).toBe('heart');
+  });
+
+  it('a slow read from before my first tap was stored does not undo it: a second tap that fails goes back to the first', async () => {
+    const read = later<GroupReactionRow[] | null>();
+    const { state, mine } = open(() => read.promise);
+    const first = later<void>();
+    const a = state().reactMine('m1', 'me', 'fire', () => first.promise);
+    const reading = state().readReactions(['m1'], () => true);
+    first.resolve();
+    await a;
+    const second = later<void>();
+    const b = state().reactMine('m1', 'me', 'heart', () => second.promise).catch(() => 'failed');
+    // The read was answered before the server stored "fire": it has no row of mine.
+    read.resolve([]);
+    await reading;
+    expect(mine()).toBe('heart');
+    second.reject(new Error('offline'));
+    await b;
+    expect(mine()).toBe('fire');
+  });
+
+  it('a live change during a read wins over what the read returns for my row', async () => {
+    const read = later<GroupReactionRow[] | null>();
+    const { state, mine } = open(() => read.promise);
+    const send = later<void>();
+    const done = state().reactMine('m1', 'me', 'fire', () => send.promise).catch(() => 'failed');
+    const reading = state().readReactions(['m1'], () => true);
+    state().react(row('m1', 'me', 'clap', '2026-12-26T10:09:05Z'));
+    read.resolve([row('m1', 'me', 'heart')]);
+    await reading;
+    send.reject(new Error('offline'));
+    await done;
+    expect(mine()).toBe('clap');
+  });
+
   it("the server's own row replaces the one shown meanwhile", async () => {
     const { state } = open();
     await state().reactMine('m1', 'me', 'fire', () => Promise.resolve());
