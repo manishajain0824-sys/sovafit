@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { questionPlace } from '../../lib/join-consent';
 import { agreementQueue, askExistingClient } from '@/lib/join-consent-api';
+import { landingHref } from '../../lib/landing';
 import { openSheets } from '../../lib/open-sheets';
 import { popUpsToClose } from '../../lib/pop-up-pages';
 import { useSession } from '@/lib/session';
@@ -13,13 +14,16 @@ import { AgreementQuestion } from './agreement-question';
 const RESEND_MS = 60_000;
 /** A screen or sheet opened behind the question (a link, a tapped notification) has slid in by now. */
 export const RAISE_MS = 700;
+/** On these pages nothing is brought back or started again: they are still deciding, or have just deleted. */
+const LEAVING = /^\/(delete-account|account-deleted)(\/|$)/;
 
 /**
  * Join consent for clients who have already joined (lib/join-consent.ts): covers the app with "One quick thing" when the
  * app is opened, or a coach was just linked, and the server says something is missing. Never offline (the reads fail),
  * during a workout or with one unsent: then it waits for the next open. The app stays mounted underneath, pop-ups and
  * sheets too, so nothing typed is lost and a workout is never touched. On Delete account it steps aside but stays asked;
- * what is open over the app gets out of the way first, or it would hide that page and be usable without a yes.
+ * what is open over the app gets out of the way first, or it would hide that page and be usable without a yes. After
+ * that trip the app starts again on Today once the question is gone (see `visited`).
  */
 export function AgreementGate({ children }: { children: ReactNode }) {
   const { session, workspace } = useSession();
@@ -119,8 +123,7 @@ export function AgreementGate({ children }: { children: ReactNode }) {
   }
 
   // Delete account opens under pop-ups and sheets: pop-ups are closed, sheets step aside. The page they were on stays
-  // (closing everything would lose its sheet too). The sheets are back once the question is gone, not on the way back to
-  // it: iOS would show them over it, and loses the page under a sheet that opens while another page slides away.
+  // (closing everything would lose its sheet too). If that page never opened, the sheets are back once the question is gone.
   // So it opens only once the sheets have left the screen, and not if the question went away in the meantime.
   const up = useRef(shown);
   up.current = shown;
@@ -131,16 +134,30 @@ export function AgreementGate({ children }: { children: ReactNode }) {
     await openSheets.putAside();
     going.current = false;
     if (!up.current) return;
+    visited.current = true;
     popUpsToClose(navigation.getRootState()).forEach((count) => router.dismiss(count));
     router.push('/delete-account'); // steps aside there; nothing is deleted by this tap
   }
+  // They went to Delete account and came back: iOS then sometimes loses the page that was open, and shows Today while the
+  // app believes it is still on that page. So once the question is gone they always get a fresh app on Today, as after a
+  // restart: first the pages are drawn anew (`fresh`), then all but Today are closed. In that order, or a page with
+  // unsaved typing would hold it up with "Discard changes?". What lives above the pages (the workout in progress, unsent
+  // messages and food: app/(app)/_layout.tsx) carries on.
+  const visited = useRef(false);
+  const [fresh, setFresh] = useState(0);
   useEffect(() => {
-    if (place !== 'aside' && !shown) openSheets.bringBack();
-  }, [place, shown]);
+    if (shown || LEAVING.test(pathname)) return;
+    if (visited.current && client) setFresh((n) => n + 1);
+    else openSheets.bringBack();
+    visited.current = false;
+  }, [shown, pathname, client]);
+  useEffect(() => {
+    if (fresh > 0) router.dismissTo(landingHref({ signedIn: true, hasCoach: true }));
+  }, [fresh, router]);
 
   return (
     <View style={styles.fill}>
-      <View style={styles.fill} accessibilityElementsHidden={shown} importantForAccessibility={shown ? 'no-hide-descendants' : 'auto'}>
+      <View key={fresh} style={styles.fill} accessibilityElementsHidden={shown} importantForAccessibility={shown ? 'no-hide-descendants' : 'auto'}>
         {children}
       </View>
       {shown ? (

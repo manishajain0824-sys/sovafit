@@ -62,7 +62,7 @@ type Fake = {
 type Page = { raise: number; onTouching: (down: boolean) => void };
 const app = vi.hoisted(() => {
   const fake: Fake = { session: null, workspace: null, activeLog: { log: null, pending: [], ready: true }, pathname: '/' };
-  return Object.assign(fake, { ask: vi.fn<(userId: string) => Promise<boolean>>(), flush: vi.fn(), router: { dismiss: vi.fn(), push: vi.fn() }, pages: ['(tabs)'] });
+  return Object.assign(fake, { ask: vi.fn<(userId: string) => Promise<boolean>>(), flush: vi.fn(), router: { dismiss: vi.fn(), dismissTo: vi.fn(), push: vi.fn() }, pages: ['(tabs)'] });
 });
 
 vi.mock('react', async (original) => ({ ...(await original<object>()), ...hooks.react }));
@@ -81,8 +81,8 @@ vi.mock('./agreement-question', () => ({ AgreementQuestion: 'AgreementQuestion' 
 const { AgreementGate, RAISE_MS } = await import('./agreement-gate');
 const { openSheets } = await import('../../lib/open-sheets');
 
-type El = { type: unknown; props: { children?: unknown } & Record<string, unknown> };
-const render = () => hooks.run(() => AgreementGate({ children: 'the app' }) as unknown as El);
+type El = { type: unknown; key: string | null; props: { children?: unknown } & Record<string, unknown> };
+const render = () => hooks.run(() => AgreementGate({ children: 'the app' }));
 /** Lets the reads answer, then draws again. */
 const settle = async () => {
   await vi.advanceTimersByTimeAsync(0);
@@ -419,7 +419,7 @@ describe('AgreementGate over pop-ups and sheets', () => {
     close();
   });
 
-  it('Delete account: sheets have gone and pop-ups close before it opens; the sheets are back once the question is gone', async () => {
+  it('Delete account: sheets have gone and pop-ups close before it opens; after their yes the app starts again on Today', async () => {
     const sheet = vi.fn();
     const close = openSheets.open(sheet);
     app.pathname = '/food/add';
@@ -445,10 +445,55 @@ describe('AgreementGate over pop-ups and sheets', () => {
     const again = question(render());
     expect(again).not.toBeNull();
     expect(sheet).toHaveBeenLastCalledWith(expect.any(Function)); // not over the question
+    const pages = parts(render())[0].key;
+    expect(app.router.dismissTo).not.toHaveBeenCalled(); // nothing moves while they are being asked
     (again?.props.onDone as () => void)();
+    expect(parts(render())[0].key).not.toBe(pages); // every page is drawn anew, the old sheet with it
+    expect(app.router.dismissTo).toHaveBeenCalledExactlyOnceWith('/today');
+    expect(sheet).toHaveBeenLastCalledWith(expect.any(Function)); // the old sheet never flashes up
+    app.pathname = '/today';
     render();
-    expect(sheet).toHaveBeenLastCalledWith(null);
+    expect(app.router.dismissTo).toHaveBeenCalledTimes(1);
     close();
+  });
+
+  /** To Delete account, and there. */
+  const visitDelete = async () => {
+    app.pathname = '/progress-detail/body';
+    render();
+    (question(await settle())?.props.onDelete as () => void)();
+    await vi.advanceTimersByTimeAsync(0);
+    app.pathname = '/delete-account';
+    return parts(render())[0].key;
+  };
+
+  it('a yes without a trip to Delete account leaves them exactly where they were', async () => {
+    app.pathname = '/messages';
+    render();
+    const el = await settle();
+    (question(el)?.props.onDone as () => void)();
+    expect(parts(render())[0].key).toBe(parts(el)[0].key);
+    expect(app.router.dismissTo).not.toHaveBeenCalled();
+  });
+
+  it('a workout that appears while they read Delete account doesn’t take that page away; then Today, where it is resumed', async () => {
+    const pages = await visitDelete();
+    app.activeLog = { ...app.activeLog, log: { id: 'l1' } };
+    expect(parts(render())[0].key).toBe(pages);
+    expect(app.router.dismissTo).not.toHaveBeenCalled();
+    app.pathname = '/progress-detail/body';
+    expect(parts(render())[0].key).not.toBe(pages);
+    expect(app.router.dismissTo).toHaveBeenCalledExactlyOnceWith('/today');
+  });
+
+  it('an account just deleted, or a coach gone meanwhile, is never sent to Today', async () => {
+    const pages = await visitDelete();
+    app.pathname = '/account-deleted';
+    render();
+    app.workspace = null;
+    app.pathname = '/home';
+    expect(parts(render())[0].key).toBe(pages);
+    expect(app.router.dismissTo).not.toHaveBeenCalled();
   });
 
   it('Delete account does not open when the question went away while a sheet was leaving, and the sheet is back', async () => {
@@ -470,9 +515,10 @@ describe('AgreementGate over pop-ups and sheets', () => {
 
 describe('where it sits', () => {
   const read = (p: string) => readFileSync(join(__dirname, '../..', p), 'utf8');
-  it('wraps every signed-in screen, inside the workout in progress', () => {
+  // Also what makes the fresh start on Today safe: these keep what was started, and only the pages are drawn anew.
+  it.each(['ActiveLogProvider', 'MessagesProvider', 'GroupsProvider', 'CommunityProvider', 'FoodProvider', 'FormsProvider'])('wraps every signed-in screen, inside %s', (kept) => {
     const src = read('app/(app)/_layout.tsx');
-    const order = ['<ActiveLogProvider>', '<AgreementGate>', '<Stack\n', '</Stack>', '</AgreementGate>', '</ActiveLogProvider>'].map((t) => src.indexOf(t));
+    const order = [`<${kept}>`, '<AgreementGate>', '<Stack\n', '</Stack>', '</AgreementGate>', `</${kept}>`].map((t) => src.indexOf(t));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(order[0]).toBeGreaterThan(-1);
   });

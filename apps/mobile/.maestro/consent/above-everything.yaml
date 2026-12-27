@@ -122,7 +122,7 @@ onFlowComplete:
 - runFlow:
     file: parts/still-on-top.yaml
     env: { SHOT: top-4-finished-workout }
-# 5. A sheet on an ordinary page; Delete account and back; then their yes, and the sheet is there as they left it.
+# 5. A sheet on an ordinary page; Delete account and back; then their yes, and the app starts again on Today.
 - runFlow:
     file: parts/open-with-switch-off.yaml
     env: { LINK: 'caltracker://progress-detail/body' }
@@ -196,15 +196,33 @@ onFlowComplete:
     timeout: 20000
 - extendedWaitUntil:
     visible:
-      id: metric-sheet-title
+      id: today-greeting
     timeout: 20000
 - waitForAnimationToEnd
-- takeScreenshot: top-7-sheet-back
+- assertNotVisible:
+    id: metric-sheet-title
+- assertNotVisible:
+    id: metric-log-open
+- takeScreenshot: top-7-today
+# The app really is on Today, with nothing left under or over it: a tab answers, and that same page opens again.
 - tapOn:
-    id: metric-sheet-close
+    id: tab-progress
 - extendedWaitUntil:
     notVisible:
+      id: today-greeting
+    timeout: 20000
+- openLink: caltracker://progress-detail/body
+- tapOn:
+    text: Open
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: metric-log-open
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: metric-log-open
+- extendedWaitUntil:
+    visible:
       id: metric-sheet-title
     timeout: 20000
-- assertVisible:
-    id: metric-log-open
