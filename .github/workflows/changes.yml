@@ -32,6 +32,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      # Read only, for the shadow step below (the PR's run records). No write, no secrets.
+      actions: read
+      pull-requests: read
     outputs:
       db: ${{ steps.classify.outputs.db }}
       # The e2e suite: any of it (full), and which parts (web shards, admin e2e, visual regression).
@@ -85,3 +88,25 @@ jobs:
           out="$(bash scripts/ci/select-web-specs.sh $flag < "$RUNNER_TEMP/changed-files.txt")"
           if [ "$DB" = true ]; then out="$(printf '' | bash scripts/ci/select-web-specs.sh)"; fi
           printf '%s\n' "$out" | tee -a "$GITHUB_OUTPUT"
+      # Shadow mode (docs/runbooks/ci.md, scripts/ci/reuse-mode): says in the run summary which parts of this round could be
+      # reused from the merged PR's own pass. It changes no output above and can never fail this job. Push to main only.
+      - name: Which parts could be reused (shadow, summary only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          BEFORE: ${{ github.event.before }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          CUR_WEB: ${{ steps.classify.outputs.web }}
+          CUR_ADMIN: ${{ steps.classify.outputs.admin }}
+          CUR_VISUAL: ${{ steps.classify.outputs.visual }}
+          CUR_DB: ${{ steps.classify.outputs.db }}
+        run: |
+          timeout 90 bash scripts/ci/reuse-pr-pass.sh > "$RUNNER_TEMP/reuse.md" 2>&1 || printf 'Full round: the reuse check did not finish.\n' > "$RUNNER_TEMP/reuse.md"
+          cat "$RUNNER_TEMP/reuse.md" >> "$GITHUB_STEP_SUMMARY" || true
+          exit 0

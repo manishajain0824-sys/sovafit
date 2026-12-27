@@ -431,3 +431,14 @@ jobs:
         run: |
           echo "::error::The visual regression job did not pass (${{ needs.visual.result }}). Download the visual-diffs artifact and follow docs/runbooks/visual-tests.md."
           exit 1
+      # Evidence markers, the last steps: reached only when every check above passed. Each says "this part ran in full here"
+      # (scripts/ci/reuse-pr-pass.sh reads them from the jobs API). A narrowed web selection or fewer shards earns no marker.
+      - name: "Evidence: web full"
+        if: inputs.full && inputs.web && inputs.web_specs == 'all' && inputs.web_shards == '[1,2,3,4,5,6,7,8]' && needs.e2e-shard.result == 'success'
+        run: echo "all 8 web shards passed with every spec"
+      - name: "Evidence: admin full"
+        if: inputs.full && inputs.admin && needs.admin-e2e.result == 'success'
+        run: echo "admin e2e passed"
+      - name: "Evidence: visual full"
+        if: inputs.full && inputs.visual && needs.visual.result == 'success'
+        run: echo "visual regression passed"
