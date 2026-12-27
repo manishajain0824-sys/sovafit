@@ -205,7 +205,7 @@ describe('what the Streak and Newest sticker tiles show', () => {
     expect(tilesShow({ updating: false, behind: true })).toBe('online-only');
     const cards = readFileSync(new URL('../components/today/today-cards.tsx', import.meta.url), 'utf8');
     const tiles = cards.slice(cards.indexOf('export function TodayTiles('), cards.indexOf('// ---- Community (TD1)'));
-    expect(tiles).toContain('const show = tilesShow(facts);');
+    expect(tiles).toContain('const show = tilesShow(facts, afterUpload);');
     // Both tiles: the same words as when there is nothing saved to show, and no new ones.
     expect(tiles.split("show === 'online-only' ? (\n          onlineOnly\n        ) : ").length - 1).toBe(2);
     expect(tiles.split('Shows when you’re online.').length - 1).toBe(1);

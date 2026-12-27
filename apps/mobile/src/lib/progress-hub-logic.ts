@@ -172,3 +172,17 @@ export function parseFoodRangeCache(raw: string | null): FoodRange | null {
 export const UPDATING_RETRY_MS = [3000, 5000, 10_000, 20_000, 30_000, 60_000] as const;
 
 export const updatingRetryDelay = (attempt: number): number => UPDATING_RETRY_MS[Math.min(attempt, UPDATING_RETRY_MS.length - 1)];
+
+/**
+ * After a workout's upload finished: whether the numbers on the phone count it yet. 'loading' until every load
+ * (training data, sticker book) holds a server copy from a load that started after the upload (`need`: the refresh key
+ * the upload asked for); 'failed' when such a load couldn't reach the server; 'none' once they all have it, and when
+ * no upload finished (`need` null). An answer from a load that started before the upload does not count, even a good one.
+ */
+export type AfterUpload = 'none' | 'loading' | 'failed';
+export function afterUpload(need: number | null, loads: readonly { status: 'loading' | 'ready' | 'offline'; answeredFor: number | null; freshFor: number | null }[]): AfterUpload {
+  if (need === null) return 'none';
+  const behind = loads.filter((l) => l.freshFor === null || l.freshFor < need);
+  if (behind.length === 0) return 'none';
+  return behind.some((l) => l.status === 'offline' && l.answeredFor !== null && l.answeredFor >= need) ? 'failed' : 'loading';
+}

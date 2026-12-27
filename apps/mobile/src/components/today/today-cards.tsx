@@ -737,8 +737,8 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
   const stacked = useStacked();
   // The app's one source for these numbers (useProgressFacts), so Today, Progress and the Zoo book always agree. While
   // the latest workout is still syncing or being awarded it says "Updating…" instead of numbers that are about to change.
-  const { facts, hub, album } = useProgressFacts(refreshKey);
-  const show = tilesShow(facts);
+  const { facts, hub, album, afterUpload } = useProgressFacts(refreshKey);
+  const show = tilesShow(facts, afterUpload);
   const streak = useMemo(() => (facts.week ? streakTile(facts.week) : null), [facts.week]);
   const newest = facts.stickers?.newest ?? null;
   const sticker = facts.stickers ? stickerTile(newest) : null;
