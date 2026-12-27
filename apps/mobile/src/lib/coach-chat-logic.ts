@@ -84,15 +84,3 @@ export function applyIfHeld(list: CoachMessage[], message: CoachMessage): CoachM
 export function seenCoachMessageId(messages: CoachMessage[], me: string, theirReadAt: string | null): string | null {
   return seenMessageId(messages.filter((m) => !m.deletedAt), me, theirReadAt);
 }
-
-/**
- * The thread after a fresh read, when "Show earlier" added pages while that read was on its way: those pages stay
- * under it, as long as the read reached back to where they begin (`anchor`: the oldest message held when the read
- * began). When it stopped short they are left out, never shown above a gap. `arrived`: what a send or Realtime
- * brought meanwhile (an edit or delete of a kept message stays).
- */
-export function keepEarlierPages(fresh: CoachMessage[], pages: CoachMessage[][], arrived: CoachMessage[], anchor: CoachMessage | null): CoachMessage[] | null {
-  const oldest = fresh[0];
-  if (pages.length === 0 || !oldest || !anchor || at(oldest) > at(anchor)) return null;
-  return arrived.reduce(applyIfHeld, mergeFresh(fresh, pages.flat()));
-}

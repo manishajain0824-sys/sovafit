@@ -121,28 +121,3 @@ describe('seenCoachMessageId: "Seen" and a deleted message', () => {
     expect(seenCoachMessageId([mine('1')], 'me', null)).toBeNull();
   });
 });
-
-describe('keepEarlierPages', () => {
-  const m = (id: string, over: object = {}) => toCoachMessage(row(id, { edited_at: null, deleted_at: null, ...over }));
-  const ids = (list: { id: string }[] | null) => list?.map((x) => x.id) ?? null;
-
-  it('pages added while a read was on its way stay under it when the read reached back to where they begin', async () => {
-    const { keepEarlierPages } = await import('./coach-chat-logic');
-    expect(ids(keepEarlierPages([m('6'), m('7')], [[m('4'), m('5'), m('6')], [m('2'), m('3'), m('4')]], [], m('6')))).toEqual(['2', '3', '4', '5', '6', '7']);
-  });
-
-  it('the read stopped short of them: not kept (never above a gap); no page, no change', async () => {
-    const { keepEarlierPages } = await import('./coach-chat-logic');
-    expect(keepEarlierPages([m('6'), m('7')], [[m('2'), m('3'), m('4')]], [], m('4'))).toBeNull();
-    expect(keepEarlierPages([m('6'), m('7')], [], [], m('6'))).toBeNull();
-    expect(keepEarlierPages([], [[m('2')]], [], m('6'))).toBeNull();
-  });
-
-  it('a delete heard meanwhile for a kept message stays; something heard for a message not held is not added', async () => {
-    const { keepEarlierPages } = await import('./coach-chat-logic');
-    const gone = m('5', { body: 'This message was deleted', deleted_at: '2026-12-26T10:09:00Z' });
-    const list = keepEarlierPages([m('6'), m('7')], [[m('4'), m('5')]], [gone, m('1')], m('6'));
-    expect(ids(list)).toEqual(['4', '5', '6', '7']);
-    expect(list?.find((x) => x.id === '5')).toMatchObject({ removed: true });
-  });
-});
