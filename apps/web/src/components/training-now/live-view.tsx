@@ -212,8 +212,11 @@ export function LiveView({ pane, units, joined }: { pane: WatchPane; units: Unit
   const hereName = pane.holder.kind === 'client' ? pane.firstName : pane.holder.name;
   const next = upNext(log, 4);
 
+  // A planned workout, or one from the client's Any time list: the coach's logger needs a workout to follow.
+  const canTakeOver = Boolean(log.workoutId ?? log.anyTimeWorkoutId);
+
   function takeOver() {
-    if (!log.workoutId) return;
+    if (!canTakeOver) return;
     setError(null);
     startTransition(async () => {
       try {
@@ -245,7 +248,7 @@ export function LiveView({ pane, units, joined }: { pane: WatchPane; units: Unit
               <Link href={`/messages/${pane.clientId}`} className={styles.ghost}>
                 Message
               </Link>
-              {log.workoutId ? (
+              {canTakeOver ? (
                 <button type="button" className={styles.takeOver} onClick={takeOver} disabled={pending} aria-busy={pending || undefined}>
                   {pending ? 'Taking over…' : 'Take over'}
                 </button>

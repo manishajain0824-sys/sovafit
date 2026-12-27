@@ -1,4 +1,4 @@
-import { useRouter, type Href } from 'expo-router';
+import type { Href } from 'expo-router';
 import { useMemo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
@@ -29,6 +29,7 @@ import { PROGRESS_PHOTOS_ENABLED } from '@/lib/progress-photos-flag';
 import { ProgressPhotosCard } from '@/components/progress/photos-card';
 import { useSession } from '@/lib/session';
 import { useUnits } from '@/lib/use-units';
+import { usePushOnce } from '@/lib/use-push-once';
 import { zooHref } from '@/lib/zoo-href';
 import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -47,7 +48,8 @@ type RowModel = { key: string; title: string; value: string; sub: string; href: 
 export default function ProgressScreen() {
   const { text, space, colors, scheme } = useTheme();
   const large = useLargeText();
-  const router = useRouter();
+  // A fast double tap on a box or a tile opens one page, not two (the app's tap guard).
+  const push = usePushOnce();
   const units = useUnits() ?? 'lb';
   const coach = useCoachProfile();
   const { workspace } = useSession();
@@ -112,7 +114,7 @@ export default function ProgressScreen() {
               <Pressable
                 key={st.small}
                 testID={st.testID}
-                onPress={() => router.push(st.href)}
+                onPress={() => push(st.href)}
                 accessibilityRole="button"
                 accessibilityLabel={st.label}
                 accessibilityHint={st.hint}
@@ -177,7 +179,7 @@ export default function ProgressScreen() {
             <Pressable
               key={r.key}
               testID={r.testID}
-              onPress={() => router.push(r.href)}
+              onPress={() => push(r.href)}
               accessibilityRole="button"
               accessibilityLabel={`${r.title}: ${r.value}, ${r.sub}`}
               accessibilityHint={`Opens ${r.title}`}

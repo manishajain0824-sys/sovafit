@@ -39,6 +39,7 @@ import {
   foregroundCheck,
   goneNote,
   stuckNote,
+  bannerAfterReopen,
   bannerAfterSettled,
   type StuckNoteShown,
   setAsideClosedNote,
@@ -60,6 +61,7 @@ import {
 import { anyTimeStart } from './any-time-logic';
 import { blankStart, coachPlanStart, pastStart } from './workout-swap-logic';
 import { fetchInProgressLog, fetchInProgressLogHeld, fetchLog, saveLog } from './log-api';
+import { refreshSavedWeekAfterSave } from './week-warm-run';
 import { cancelReminder, hasPermission, initNotifications, onReminderTapped, scheduleReminder } from './log-notifications';
 import { registerDevice } from './push';
 import { reportError } from './error-reporting';
@@ -407,7 +409,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       replaced(next);
     };
     const sync = createLogSync({
-      save: saveLog,
+      // A finish that reaches the server also refreshes the Workouts tab's saved week (week-warm.ts).
+      save: (doc) => saveLog(doc).then(refreshSavedWeekAfterSave),
       fetchLog,
       store,
       // A lost sign-in, or someone else signing in on this phone, is seen here before this effect is torn down.
@@ -718,10 +721,19 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       );
       if (placed?.log.id !== logId) throw blocked(placed);
     }
-    const s = await applyEdit(me.store, (l) => (l.id === logId ? reopenLog(l, nowIso()) : l));
+    // The workout as it was (finished automatically), for the note that must go with it.
+    const was: { log: WorkoutLogDoc | null } = { log: null };
+    const s = await applyEdit(me.store, (l) => {
+      if (l.id !== logId) return l;
+      was.log = l;
+      return reopenLog(l, nowIso());
+    });
     if (!s || s.log.id !== logId || s.log.status !== 'in_progress') throw new Error(REOPEN_REFUSED);
     await closeOnReopen(me.store, logId);
     if (current.current === me) {
+      // "We finished … for you" is no longer true for this workout: the person adds the sets and finishes it.
+      const before = was.log;
+      if (before) setBanner((b) => bannerAfterReopen(b, before));
       setSetAside((o) => (o?.logId === logId ? null : o));
       setLog(s.log);
       setFinished((f) => keepFinished(f, s.log));

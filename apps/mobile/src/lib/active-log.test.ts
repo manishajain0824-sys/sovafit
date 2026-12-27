@@ -32,6 +32,7 @@ import {
   formatTimeOfDay,
   stuckNote,
   bannerAfterSettled,
+  bannerAfterReopen,
   parseActualInput,
   ambiguousComma,
   startOrResume,
@@ -227,6 +228,29 @@ describe('offerAfterStart', () => {
     expect(offerAfterStart({ ...offer, workoutId: null }, sampleLog({ id: 'new', workoutId: null }))).toBeNull();
     expect(offerAfterStart(offer, sampleLog({ id: 'old', workoutId: 'w1' }))).toBe(offer); // the reopen itself
     expect(offerAfterStart(null, sampleLog())).toBeNull();
+  });
+});
+
+describe('bannerAfterReopen ("Add missed sets" takes away "We finished … for you" for that workout only)', () => {
+  const at = new Date(2026, 10, 5, 19, 44).toISOString();
+  const finished = (name: string) => ({ ...sampleLog({ name }), status: 'completed' as const, autoFinished: true, finishedAt: at });
+  const note = 'We finished Upper A for you at 7:44 PM.';
+
+  it('the note of the workout being reopened goes: the person is finishing it themselves now', () => {
+    expect(bannerAfterReopen(note, finished('Upper A'))).toBeNull();
+  });
+  it('the note of another workout stays, and so does any other note', () => {
+    expect(bannerAfterReopen('We finished Lower B for you at 7:44 PM.', finished('Upper A'))).toBe('We finished Lower B for you at 7:44 PM.');
+    expect(bannerAfterReopen(stuckNote('Upper A', 'refused'), finished('Upper A'))).toBe(stuckNote('Upper A', 'refused'));
+    expect(bannerAfterReopen(null, finished('Upper A'))).toBeNull();
+  });
+  it('a workout that was not finished automatically has no such note to take away', () => {
+    expect(bannerAfterReopen(note, { ...finished('Upper A'), autoFinished: false })).toBe(note);
+  });
+  it('"Add missed sets" uses it with the workout as it was before it was opened again', () => {
+    const source = readFileSync(join(__dirname, 'use-active-log.tsx'), 'utf8');
+    expect(source).toMatch(/was\.log = l;\s*return reopenLog\(l, nowIso\(\)\);/);
+    expect(source).toMatch(/if \(before\) setBanner\(\(b\) => bannerAfterReopen\(b, before\)\);/);
   });
 });
 

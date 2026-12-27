@@ -44,7 +44,7 @@ vi.mock('@/components/workout-builder/blank-exercises-prompt', () => ({ BlankExe
 vi.mock('@/components/assign/assign-to-clients', () => ({ AssignToClientsDialog: none }));
 vi.mock('./add-workout-dialog', () => ({ AddWorkoutDialog: none }));
 vi.mock('./assign-dialog', () => ({ AssignDialog: none }));
-vi.mock('./assignments-panel', () => ({ ProgramButton: none }));
+vi.mock('./assignments-panel', () => ({ OnNow: none, ProgramButton: none }));
 vi.mock('./calendar-empty-state', () => ({ CalendarEmptyState: none }));
 vi.mock('./item-menu', () => ({ DeleteDialog: catches(() => dialogs), ItemMenu: none, LibraryNameDialog: none, MoveDialog: none }));
 vi.mock('./swap-dialog', () => ({ SwapDialog: catches(() => dialogs), canSwap: () => true }));

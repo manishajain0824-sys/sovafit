@@ -91,8 +91,9 @@ test('no coach page scrolls sideways or has a field that makes Safari zoom', asy
   for (const route of ROUTES) {
     await page.goto(route);
     // The page's own heading and content, not its loading shapes. Not a quiet network: that waits on background reads.
-    // An open conversation has only an h2 on a phone: the inbox, with the h1, is hidden there.
-    await expect(page.locator('h1, main h2').filter({ visible: true }).first(), route).toBeVisible({ timeout: 15_000 });
+    // Only an open conversation has an h2 instead: on a phone the inbox, with the h1, is hidden there.
+    const heading = route.startsWith('/messages/') ? 'main h2' : 'h1';
+    await expect(page.locator(heading).filter({ visible: true }).first(), route).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('[data-loading-shapes]'), route).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(300); // lists drawn in the browser settle, as in ui-audit.spec.ts

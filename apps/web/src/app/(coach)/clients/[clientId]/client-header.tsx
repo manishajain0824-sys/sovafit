@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { BackLink } from '@/components/back-link';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { MoreMenu } from '@/components/more-menu';
 import { StableImg } from '@/components/stable-img';
 import { Chip } from '@/components/ui';
@@ -40,7 +40,10 @@ function MessageIcon() {
  */
 export function ClientHeader({
   client,
+  children,
 }: {
+  /** The tabs: they sit inside the card, under a divider. */
+  children?: ReactNode;
   client: { id: string; name: string; firstName: string; removedAt: string | null; avatarUrl?: string | null; notificationsOff?: boolean };
 }) {
   const past = client.removedAt !== null;
@@ -53,10 +56,19 @@ export function ClientHeader({
   });
 
   return (
+    <>
+      {/* Desktop and iPad: "‹ Clients" on a row of its own above the card (the shell's bell sits at its right end on a
+          desktop). A phone has the arrow inside the card instead; CSS shows one of the two, so only one is ever read. */}
+      <div className={styles.utility}>
+        <BackLink href="/clients" className={styles.utilityBack} aria-label="Back to Clients">
+          <ChevronIcon direction="left" size={22} />
+          <span aria-hidden="true">Clients</span>
+        </BackLink>
+      </div>
+      <div className={cx('card-l1', styles.who)}>
     <header className={styles.bar}>
       <BackLink href="/clients" className={styles.barBack} aria-label="Back to Clients">
         <ChevronIcon direction="left" size={22} />
-        <span className={styles.barBackText} aria-hidden="true">Clients</span>
       </BackLink>
       {client.avatarUrl ? (
         <StableImg src={client.avatarUrl} className={cx(styles.avatar, styles.avatarPhoto)} />
@@ -75,7 +87,8 @@ export function ClientHeader({
         {!past && client.notificationsOff ? <Chip tone="neutral" phSafe className={styles.pastChip} data-testid="notifications-off">Notifications off</Chip> : null}
       </div>
       <div className={styles.barActions}>
-        {/* iPhone and iPad: the bell, left of Message as on every page header (desktop has it in the menu). */}
+        {/* iPhone and iPad: the bell, left of Message as on every page header (desktop has it in the menu). One separate
+            element: removing this span (and .barBell in client-page.module.css) leaves the row whole, with no gap. */}
         <span className={styles.barBell}>
           <NotificationBell placement="phone" />
         </span>
@@ -101,7 +114,10 @@ export function ClientHeader({
           ]}
         />
       </div>
-      {removing ? <RemoveClientDialog userId={client.id} name={client.name} focusAfterId={CLIENT_NAME_ID} onClose={() => setRemoving(false)} /> : null}
     </header>
+        {children}
+      </div>
+      {removing ? <RemoveClientDialog userId={client.id} name={client.name} focusAfterId={CLIENT_NAME_ID} onClose={() => setRemoving(false)} /> : null}
+    </>
   );
 }
