@@ -69,9 +69,16 @@ describe('Bubble: my message in the private chat (picture private-1 "Edited, see
     expect(words(draw({ pill }))).toEqual(['I’ll bring the bands', '💪🔥', '3', '5:32 pm']);
   });
 
-  it('a message I deleted and the coach had seen keeps "Seen" beside the grey line, with no pill and no "Edited"', () => {
+  it('a message I deleted and the coach had seen: the grey line and the time, without "Seen" (as on the website), no pill, no "Edited"', () => {
     const item = { ...message, body: 'This message was deleted', removed: true, deleted: 'sender' as const, deletedAt: 't', editedAt: 't' };
-    expect(words(draw({ item, mine: true, seen: true, pill }))).toEqual(['You deleted this message', 'Seen', '5:32 pm']);
+    const els = draw({ item, mine: true, seen: true, pill });
+    expect(words(els)).toEqual(['You deleted this message', '5:32 pm']);
+    expect(byId(els, 'message-seen')).toBeUndefined();
+  });
+
+  it('a deleted line never says "Seen", on either side', () => {
+    const item = { ...message, body: 'This message was deleted', removed: true, deleted: 'sender' as const, deletedAt: 't', editedAt: null };
+    expect(words(draw({ item, seen: true }))).toEqual(['This message was deleted', '5:32 pm']);
   });
 
   it('a message the coach deleted says "This message was deleted", not the stored words twice', () => {
