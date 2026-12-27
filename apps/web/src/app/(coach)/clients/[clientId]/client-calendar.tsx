@@ -29,7 +29,7 @@ import { LocalDate } from '../../workouts/local-date';
 import { AssignToClientsDialog } from '@/components/assign/assign-to-clients';
 import { AddWorkoutDialog } from './add-workout-dialog';
 import { AssignDialog, type ExistingWorkout } from './assign-dialog';
-import { ProgramButton } from './assignments-panel';
+import { OnNow } from './assignments-panel';
 import { CalendarEmptyState } from './calendar-empty-state';
 import { TrainingCalendar } from './training-calendar/training-calendar';
 import type { ClientRef } from './client';
@@ -783,22 +783,17 @@ export function ClientCalendar({
             <p className={styles.caption}>Assign a program to plan weeks at once, or add a single workout to any day.</p>
           )}
         </div>
-        {readOnly ? (
-          assignments.length > 0 ? (
-            <div className={cx(styles.titleActions, pageStyles.trainingActions)}>
-              <ProgramButton assignments={assignments} today={today} readOnly onMessage={(m) => say(m)} />
-            </div>
-          ) : null
-        ) : (
+        {readOnly ? null : (
           <div className={cx(styles.titleActions, pageStyles.trainingActions)}>
-            <ProgramButton assignments={assignments} today={today} readOnly={false} onMessage={(m) => say(m)} />
-            <Button variant="secondary" onClick={() => setAssigning(true)} data-ph-capture-attribute-label="assign_open" data-ph-safe="">
+            <Button variant="secondary" className={pageStyles.trainingButton} onClick={() => setAssigning(true)} data-ph-capture-attribute-label="assign_open" data-ph-safe="">
               Assign program
             </Button>
-            <Button variant={addVariant} onClick={() => setAdding(true)} data-add-workout="">+ Add workout</Button>
+            <Button variant={addVariant} className={addVariant === 'secondary' ? pageStyles.trainingButton : undefined} onClick={() => setAdding(true)} data-add-workout="">+ Add workout</Button>
           </div>
         )}
       </header>
+
+      <OnNow assignments={assignments} today={today} readOnly={readOnly} mealPlans={planBars} onMessage={(m) => say(m)} />
 
       {/* Only with no workouts anywhere near: with one last week or next week it would say the opposite. */}
       {empty && !hasWorkouts ? (
@@ -818,15 +813,7 @@ export function ClientCalendar({
         selected={selected}
         readOnly={readOnly}
         next={next}
-        info={
-          planBars.length > 0
-            ? planBars.map((bar) => (
-                <p key={bar.name} data-testid="calendar-plan-bar">
-                  Meal plan: <strong>{bar.name}</strong>{bar.cycleLabel ? ` · ${bar.cycleLabel}` : ''}
-                </p>
-              ))
-            : null
-        }
+        info={null}
         status={status}
         hrefs={hrefs}
         onPickView={(v) => storeCalendarView(coachId, v)}
