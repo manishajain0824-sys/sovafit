@@ -1229,6 +1229,9 @@ export async function logSets(email: string, expected: string, waitS = 45): Prom
 // net-up opens it again.
 let relay: Server | null = null;
 const relaySockets = new Set<Socket>();
+/** net-hold: the app is online, but its new messages and meals are cut off before they reach the server. */
+let holding = false;
+const HELD = /^POST \/rest\/v1\/(messages|meals)\b/;
 
 function relayTarget(): { host: string; port: number } {
   const u = new URL(localUrl());
@@ -1244,6 +1247,9 @@ function openRelay(port: number): Promise<void> {
       s.on('close', () => relaySockets.delete(s));
       s.on('error', () => s.destroy());
     }
+    client.on('data', (chunk: Buffer) => {
+      if (holding && HELD.test(chunk.subarray(0, 64).toString('latin1'))) client.destroy();
+    });
     client.pipe(upstream).pipe(client);
     client.on('close', () => upstream.destroy());
     upstream.on('close', () => client.destroy());
@@ -1625,6 +1631,29 @@ async function agreements(email: string, expected: string): Promise<string> {
   return last;
 }
 
+/**
+ * Everything the server holds from this person: "<messages> messages, <meals> meals, <finished> workouts, <n> sets".
+ * Waits up to 45 s for `expected`; the caller asks again later to see that nothing arrived twice.
+ */
+async function sent(email: string, expected: string): Promise<string> {
+  const id = await findUserId(email);
+  if (!id) throw new Error(`No user with email ${email}`);
+  let last = '';
+  for (let i = 0; i < 90; i += 1) {
+    const [messages, meals, logs, sets] = await Promise.all([
+      admin.from('messages').select('id', { count: 'exact', head: true }).eq('sender_id', id),
+      admin.from('meals').select('id', { count: 'exact', head: true }).eq('client_id', id),
+      admin.from('workout_logs').select('id', { count: 'exact', head: true }).eq('client_id', id).eq('status', 'completed'),
+      admin.from('log_sets').select('id, workout_logs!inner(client_id)', { count: 'exact', head: true }).eq('workout_logs.client_id', id).not('completed_at', 'is', null),
+    ]);
+    for (const r of [messages, meals, logs, sets]) if (r.error) throw r.error;
+    last = `${messages.count} messages, ${meals.count} meals, ${logs.count} workouts, ${sets.count} sets`;
+    if (last === expected) return last;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return last;
+}
+
 /** Light or Dark and the text size of the booted simulator (iOS names: large is the default). */
 function simLook(look: string, size: string): void {
   if (look !== 'light' && look !== 'dark') throw new Error('sim-look takes light or dark');
@@ -1642,7 +1671,15 @@ async function run(action: string, email: string, name: string): Promise<string 
   if (action === 'log-sets') return logSets(email, name);
   if (action === 'agreements') return agreements(email, name);
   if (action === 'net-down') return netSwitch(false);
-  if (action === 'net-up') return netSwitch(true);
+  if (action === 'net-up') {
+    holding = false;
+    return netSwitch(true);
+  }
+  if (action === 'net-hold') {
+    holding = true;
+    return netSwitch(true);
+  }
+  if (action === 'sent') return sent(email, name);
   if (action === 'invite') await invite(email, name);
   else if (action === 'confirm') await confirm(email);
   else if (action === 'create-user') await createUser(email, name);
