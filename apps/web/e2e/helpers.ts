@@ -78,6 +78,11 @@ export async function fillSignIn(page: Page, email: string, password: string) {
   ]).catch(() => undefined);
 }
 
+/** Waits until a pop-up has stopped moving: a tap on a button that is still sliding up can land beside it. */
+export async function popUpStill(popUp: Locator) {
+  await popUp.evaluate((el) => Promise.all((el.closest('dialog') ?? el).getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))));
+}
+
 /**
  * On Home, drawn. Home is a shell page: the browser checks the session after the address is already /home, so a test
  * that goes on straight away (clears cookies, opens another page) can race that check's own redirect.
