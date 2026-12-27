@@ -17,7 +17,7 @@ import { isMonth } from '@/components/calendar/format';
 import { loadThread, type MessageRow } from '@/app/(coach)/messages/data';
 import type { AssignmentSummary, CalendarEntry, ClientLogEntry, PickerProgram } from '@/app/(coach)/clients/[clientId]/client-calendar';
 import type { ClientRef } from '@/app/(coach)/clients/[clientId]/client';
-import { validTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
+import { knownTimeZone } from '@/app/(coach)/clients/[clientId]/food-tab/week';
 import { addedWorkoutsOrNone, startedFromAdded, type AddedWorkoutEntry } from '@/lib/added-data';
 import { loadAnyTime, type AnyTimeEntry } from '@/lib/any-time-data';
 import { loadClientStickers, type ClientStickers } from '@/lib/client-stickers';
@@ -354,7 +354,7 @@ export async function loadTraining(
     strength,
     anyTime,
     added: current ? added : [],
-    clientZone: validTimeZone(profile.data?.time_zone),
+    clientZone: knownTimeZone(profile.data?.time_zone),
     mealPlanSpans,
     history,
   };
