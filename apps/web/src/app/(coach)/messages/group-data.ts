@@ -75,7 +75,8 @@ export async function loadGroupRows(supabase: Db, workspaceId: string, me: strin
 export async function loadOpenChatReportCount(supabase: Db, workspaceId: string): Promise<number> {
   const { count, error } = await supabase
     .from('chat_reports')
-    .select('id', { count: 'exact', head: true })
+    .select('id', { count: 'exact' })
+    .limit(1)
     .eq('workspace_id', workspaceId)
     .is('resolved_at', null);
   if (error) throw new Error(`Could not load reports: ${error.message}`);

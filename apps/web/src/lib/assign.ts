@@ -62,7 +62,8 @@ export async function assignOne(
   }
   const { count, error: countError } = await supabase
     .from('workouts')
-    .select('id', { count: 'exact', head: true })
+    .select('id', { count: 'exact' })
+    .limit(1)
     .eq('assignment_id', id);
   return { ok: true, count: countError ? 0 : (count ?? 0) };
 }

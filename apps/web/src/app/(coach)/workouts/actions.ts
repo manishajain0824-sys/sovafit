@@ -143,7 +143,8 @@ async function workoutUses(supabase: Supabase, workspaceId: string, id: string):
     supabase.from('program_workouts').select('program_id, programs(name)').eq('workout_id', id).eq('workspace_id', workspaceId),
     supabase
       .from('client_invite_plan_items')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { count: 'exact' })
+      .limit(1)
       .eq('workout_id', id)
       .eq('workspace_id', workspaceId),
   ]);

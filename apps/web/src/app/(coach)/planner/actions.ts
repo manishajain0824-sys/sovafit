@@ -51,7 +51,7 @@ async function isOwnCopy(supabase: Supabase, workspaceId: string, programId: str
   if (!isProgramCopy(w.name, programName)) return false;
   const [uses, invites] = await Promise.all([
     supabase.from('program_workouts').select('program_id').eq('workout_id', w.id).eq('workspace_id', workspaceId),
-    supabase.from('client_invite_plan_items').select('id', { count: 'exact', head: true }).eq('workout_id', w.id).eq('workspace_id', workspaceId),
+    supabase.from('client_invite_plan_items').select('id', { count: 'exact' }).limit(1).eq('workout_id', w.id).eq('workspace_id', workspaceId),
   ]);
   if (uses.error || invites.error) throw new Error('Could not check the workout’s uses');
   return uses.data.every((u) => u.program_id === programId) && (invites.count ?? 0) === 0;

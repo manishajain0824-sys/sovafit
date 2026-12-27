@@ -332,7 +332,7 @@ test('program week: the save asks every time, "Only this program" copies for the
   await askAgain.getByRole('button', { name: /Also update the Library workout/ }).click();
   await expect(page.getByRole('status').filter({ hasText: `Saved “${copyName}” in the Library.` })).toBeVisible();
   await expect.poll(async () => (await setsOf(copy!.id)).length).toBe(5);
-  const { count } = await admin.from('workouts').select('id', { count: 'exact', head: true }).like('name', `${w}%`).is('client_id', null);
+  const { count } = await admin.from('workouts').select('id', { count: 'exact' }).limit(1).like('name', `${w}%`).is('client_id', null);
   expect(count).toBe(2);
 
   // Swap the exercise in place: the row shows the new one until saved.
