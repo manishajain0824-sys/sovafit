@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-// Called as a function (no renderer): React Native's primitives are plain tags.
+// Called as a function (no renderer): React Native's primitives are plain tags, and the one piece of state (the
+// held message's full height, measured on layout) is set from here.
+const measured = vi.hoisted(() => ({ height: 0 }));
+vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), useState: () => [measured.height, () => undefined] }));
 vi.mock('react-native', () => ({
   Image: 'Image',
   Linking: { openURL: () => undefined },
@@ -14,7 +17,13 @@ vi.mock('@/theme/pressed', () => ({ withPressed: (s: unknown) => s }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'sans' }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ text: () => ({}), scheme: 'light' }) }));
 vi.mock('@/components/photo/sharp-photo', () => ({ SharpPhoto: 'SharpPhoto', useNaturalSize: () => null }));
-vi.mock('@/components/ui/painter-coach', () => ({ bubbleStyle: () => ({}), reactionPillStyle: (mine: boolean) => ({ face: { mine }, count: {} }) }));
+vi.mock('@/components/ui/painter-coach', () => ({
+  bubbleFill: (mine: boolean) => (mine ? 'mine-fill' : 'their-fill'),
+  bubbleStyle: () => ({}),
+  litBubbleStyle: () => ({ lit: true }),
+  reactionPillStyle: (mine: boolean) => ({ face: { mine }, count: {} }),
+}));
+vi.mock('react-native-svg', () => ({ default: 'Svg', Defs: 'Defs', LinearGradient: 'LinearGradient', Rect: 'Rect', Stop: 'Stop' }));
 vi.mock('@/lib/chat-format', () => ({ clockTime: () => '5:32 pm' }));
 
 const { Bubble } = await import('./bubble');
@@ -148,5 +157,67 @@ describe('Bubble: edited, deleted and reactions (group chat, display only)', () 
     const els = draw({ item: { clientMsgId: 'c9', body: 'hi', imagePaths: [], createdAt: '2026-12-26T17:32:00Z', state: 'sending' }, mine: true, pill });
     expect(byId(els, 'message-reactions')).toBeUndefined();
     expect(words(els)).toEqual(['hi', 'Sending…']);
+  });
+});
+
+describe('Bubble: press and hold, and the ways in (chat actions PR 9, pictures hold-1, react-1, edit-1)', () => {
+  const hold = vi.fn();
+
+  it('someone else\'s message: ··· after the time, read out with their name, and it opens what a long press does', () => {
+    const els = draw({ sender: 'Lena', onLongPress: hold });
+    expect(words(els)).toEqual(['Lena', 'I’ll bring the bands', '5:32 pm', '···']);
+    const options = byId(els, 'message-options');
+    expect(options?.props.accessibilityLabel).toBe('Message options, from Lena');
+    expect(options?.props.onPress).toBe(hold);
+    expect(els.filter((e) => e.props.onLongPress === hold).length).toBeGreaterThan(0);
+  });
+
+  it('my message: ··· comes before the time (picture hold-1)', () => {
+    const els = draw({ mine: true, onLongPress: hold });
+    expect(words(els)).toEqual(['I’ll bring the bands', '···', '5:32 pm']);
+    expect(byId(els, 'message-options')?.props.accessibilityLabel).toBe('Message options, your message');
+  });
+
+  it('the coach in the private chat has no name line: ··· says "from your coach"', () => {
+    expect(byId(draw({ from: 'your coach', onLongPress: hold }), 'message-options')?.props.accessibilityLabel).toBe('Message options, from your coach');
+  });
+
+  it('a message still on its way has no ···, and nothing to hold (rule G)', () => {
+    const item = { clientMsgId: 'c9', body: 'On my way', imagePaths: [] as string[], createdAt: message.createdAt, state: 'sending' as const };
+    const els = draw({ item, mine: true });
+    expect(byId(els, 'message-options')).toBeUndefined();
+    expect(els.some((e) => typeof e.props.onLongPress === 'function')).toBe(false);
+  });
+
+  it('the pill is a button that opens who reacted', () => {
+    const open = vi.fn();
+    const el = byId(draw({ pill, onOpenReactions: open }), 'message-reactions');
+    expect(el?.type).toBe('Pressable');
+    expect(el?.props.accessibilityLabel).toBe(`${pill.label}. Show who reacted`);
+    expect(el?.props.onPress).toBe(open);
+  });
+
+  it('held: the message alone, with no name, time, "Seen", ··· or pill (picture hold-1)', () => {
+    const els = draw({ sender: 'Lena', seen: true, pill, onLongPress: hold, heldMaxHeight: 300 });
+    expect(words(els)).toEqual(['I’ll bring the bands']);
+    const held = byId(els, 'message-held');
+    expect(held?.props.style).toEqual(expect.arrayContaining([{ backgroundColor: 'their-fill', maxHeight: 300 }]));
+    expect(byId(els, 'message')).toBeUndefined();
+    // Short enough to fit: nothing fades out.
+    expect(els.some((e) => e.type === 'Svg')).toBe(false);
+  });
+
+  it('held and taller than the room it has: cut off there, fading into its own colour (picture big-1)', () => {
+    measured.height = 520;
+    const els = draw({ mine: true, onLongPress: hold, heldMaxHeight: 300 });
+    measured.height = 0;
+    expect(els.some((e) => e.type === 'Svg')).toBe(true);
+    expect(els.filter((e) => e.type === 'Stop').map((e) => e.props.stopColor)).toEqual(['mine-fill', 'mine-fill']);
+  });
+
+  it('the message being edited is outlined (picture edit-1)', () => {
+    const lit = (els: El[]) => els.some((e) => [e.props.style].flat(3).some((x) => x && typeof x === 'object' && 'lit' in x));
+    expect(lit(draw({ mine: true, lit: true }))).toBe(true);
+    expect(lit(draw({ mine: true }))).toBe(false);
   });
 });

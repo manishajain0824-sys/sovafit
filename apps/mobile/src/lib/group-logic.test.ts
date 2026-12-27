@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@caltracker/shared';
-import { applyChanged, applyReactionRow, canActOn, photoStillShown, withoutReactionsOf, createIconUrlCache, isNewLostSet, reactionsByMessage, replaceReactions, replaceThread, groupPreview, memberCountLabel, memberRows, senderName, toGroupMessage, type GroupMember } from './group-logic';
+import { applyChanged, applyReactionRow, canActOn, ownReactionRow, undoOwnReaction, photoStillShown, withoutReactionsOf, createIconUrlCache, isNewLostSet, reactionsByMessage, replaceReactions, replaceThread, groupPreview, memberCountLabel, memberRows, senderName, toGroupMessage, type GroupMember } from './group-logic';
 
 const msg = (id: string, at: string, over: Partial<Message> = {}): Message => ({
   id, senderId: 'a', body: id, imagePaths: [], clientMsgId: `c-${id}`, createdAt: at, ...over,
@@ -232,7 +232,7 @@ describe('a photo open full screen', () => {
     const screen = readFileSync(new URL('../app/(app)/messages/group/[groupId].tsx', import.meta.url), 'utf8');
     expect(screen).toContain('photoStillShown(messages, openPhoto.messageId)');
     expect(screen).toContain('setOpenPhoto({ url, messageId: stored.id })');
-    expect(screen).toMatch(/thread\.dropReactionsOf\(s\.senderId\);\s+thread\.refresh\(\);/);
+    expect(screen).toMatch(/thread\.dropReactionsOf\(senderId\);\s+thread\.refresh\(\);/);
   });
 });
 
@@ -247,5 +247,48 @@ describe('reactions of someone I just blocked', () => {
     expect(out.m1?.map((r) => r.userId)).toEqual(['a']);
     expect(out.m2).toEqual([]);
     expect(map.m1).toHaveLength(2);
+  });
+});
+
+describe('my own reaction, shown before the server answers', () => {
+  const T = '2026-12-26T10:09:00.123456+00:00';
+  const held = reactionsByMessage([
+    { message_id: 'm1', user_id: 'me', reaction: 'heart', updated_at: T },
+    { message_id: 'm1', user_id: 'sam', reaction: 'fire', updated_at: T },
+  ]);
+
+  it('replaces my row at once, and the server\'s own row still wins after it', () => {
+    const tap = ownReactionRow(held, 'm1', 'me', 'fire');
+    const shown = applyReactionRow(held, tap);
+    expect(shown.m1?.find((r) => r.userId === 'me')?.reaction).toBe('fire');
+    // The server stores it a moment after the row it replaces: never ignored as "older", whatever the phone's clock says.
+    const stored = applyReactionRow(shown, { message_id: 'm1', user_id: 'me', reaction: 'fire', updated_at: '2026-12-26T10:09:01Z' });
+    expect(stored.m1?.find((r) => r.userId === 'me')?.updatedAt).toBe('2026-12-26T10:09:01Z');
+  });
+
+  it('a first reaction is held with the oldest time there is, so anything real replaces it', () => {
+    const tap = ownReactionRow(held, 'm2', 'me', 'clap');
+    expect(tap.updated_at).toBe('1970-01-01T00:00:00.000Z');
+    expect(applyReactionRow(held, tap).m2).toHaveLength(1);
+  });
+
+  it('taking mine off is a row with no reaction', () => {
+    expect(ownReactionRow(held, 'm1', 'me', null).reaction).toBeNull();
+  });
+
+  it('a send that failed puts back what was there: my earlier reaction, or none', () => {
+    const before = held.m1?.find((r) => r.userId === 'me') ?? null;
+    const tap = ownReactionRow(held, 'm1', 'me', 'fire');
+    expect(undoOwnReaction(applyReactionRow(held, tap), tap, before)).toEqual(held);
+    const first = ownReactionRow(held, 'm2', 'me', 'clap');
+    expect(undoOwnReaction(applyReactionRow(held, first), first, null).m2).toEqual([]);
+    // Other people's rows are never touched.
+    expect(undoOwnReaction(applyReactionRow(held, tap), tap, before).m1?.find((r) => r.userId === 'sam')?.reaction).toBe('fire');
+  });
+
+  it('a failed send leaves alone anything newer than the tap', () => {
+    const tap = ownReactionRow(held, 'm1', 'me', 'fire');
+    const newer = applyReactionRow(applyReactionRow(held, tap), { message_id: 'm1', user_id: 'me', reaction: 'party', updated_at: '2026-12-26T10:10:00Z' });
+    expect(undoOwnReaction(newer, tap, null)).toBe(newer);
   });
 });

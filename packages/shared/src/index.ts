@@ -806,19 +806,27 @@ export {
 } from './messages/actions';
 export type { EditableMessage, MessageReactionRow } from './messages/actions';
 export {
+  DELETE_ASK_BUTTON,
+  DELETE_ASK_TITLE,
   PHOTO_PREVIEW_LINE,
   canReactToMessage,
+  deleteAskLine,
   deletedLine,
+  editGoneLine,
   editSaveState,
+  keptAsNewMessage,
+  bodyTooLong,
   listPreviewLine,
   mergeFresh,
   messageMenuItems,
+  phoneMessageMenu,
   reactionPill,
   reactionPillFace,
   reactorInitials,
   reportCardParts,
+  whoReactedList,
 } from './messages/chat-view';
-export type { DeletedBy, EditSaveState, MenuItem, ReactionPillFace, ReactionPillModel, ReportCardParts } from './messages/chat-view';
+export type { DeletedBy, EditSaveState, MenuItem, PhoneMenuItem, ReactedPerson, ReactionPillFace, ReactionPillModel, ReportCardParts } from './messages/chat-view';
 export { FULL_MAX_EDGE, THUMB_MAX_EDGE, MAX_PHOTOS, fitWithin, photoPaths, thumbPathOf, isAlreadyUploaded, mergeById } from './messages/photos';
 export type { PhotoExt } from './messages/photos';
 export { photoDisplaySize, photoSourceFor } from './media/display';

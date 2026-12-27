@@ -4,9 +4,10 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { mergeFresh } from '@caltracker/shared';
+import { mergeFresh, type ReactionKey } from '@caltracker/shared';
+import { deleteOwnMessage, editMessage, setReaction } from './chat-actions';
 import { applyChanged, isNewLostSet, replaceThread, toGroupMessage, type GroupMessage, type GroupMessageRow, type GroupReactionRow } from './group-logic';
-import { GROUP_PAGE_SIZE, loadGroup, loadGroupMessages, loadGroupReactions, markGroupRead, type GroupInfo } from './groups-api';
+import { GROUP_PAGE_SIZE, loadGroup, loadGroupMessage, loadGroupMessages, loadGroupReactions, markGroupRead, type GroupInfo } from './groups-api';
 import { shouldMarkRead } from './read-rules';
 import { subscribeChanges } from './realtime';
 import { useGroups } from './use-groups';
@@ -26,7 +27,7 @@ export function useGroupThread(groupId: string) {
   const [viewing, setViewing] = useState(false);
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   const run = useRef(0);
-  const { reactions, react, dropReactionsOf, readReactions } = useThreadReactions(loadGroupReactions);
+  const { reactions, react, reactMine, dropReactionsOf, readReactions } = useThreadReactions(loadGroupReactions);
   // What Realtime or a send brought while a read is on its way: new messages and changed ones.
   const arrived = useRef<GroupMessage[]>([]);
   const changed = useRef<GroupMessage[]>([]);
@@ -35,6 +36,12 @@ export function useGroupThread(groupId: string) {
     arrived.current.push(message);
     setMessages((prev) => mergeFresh(prev, [message]));
   }, []);
+
+  // The messages held, readable outside a render (my own edit or delete needs the one it changed).
+  const heldNow = useRef<GroupMessage[]>([]);
+  useEffect(() => {
+    heldNow.current = messages;
+  });
 
   const change = useCallback((message: GroupMessage) => {
     // Kept until the next fresh read: an earlier page that arrives later must not undo it (see loadEarlier).
@@ -163,5 +170,37 @@ export function useGroupThread(groupId: string) {
     [refetch],
   );
 
-  return { status, info, messages, reactions, dropReactionsOf, hasMore, refreshing, refresh, loadEarlier, lostPhotos };
+  // My own actions from the press and hold menu (chat actions PR 9). Nothing is kept to send later.
+  const reactTo = useCallback(
+    (messageId: string, reaction: ReactionKey | null) => (me ? reactMine(messageId, me, reaction, () => setReaction('group', messageId, reaction)) : Promise.resolve()),
+    [me, reactMine],
+  );
+  /** After my edit or delete worked: the stored row, or the same change made here when it can't be read just now. */
+  const showStored = useCallback(
+    async (messageId: string, here: (m: GroupMessage) => GroupMessage) => {
+      const stored = await loadGroupMessage(messageId).catch(() => null);
+      if (stored) return change(toGroupMessage(stored));
+      const held = heldNow.current.find((m) => m.id === messageId);
+      if (held) change(here(held));
+    },
+    [change],
+  );
+  const editOwn = useCallback(
+    async (messageId: string, body: string) => {
+      await editMessage('group', messageId, body);
+      const at = new Date().toISOString();
+      await showStored(messageId, (m) => ({ ...m, body: body.trim(), editedAt: at }));
+    },
+    [showStored],
+  );
+  const deleteOwn = useCallback(
+    async (messageId: string) => {
+      await deleteOwnMessage('group', messageId);
+      const at = new Date().toISOString();
+      await showStored(messageId, (m) => ({ ...m, body: '', imagePaths: [], removed: true, deletedAt: at, deleted: 'sender' }));
+    },
+    [showStored],
+  );
+
+  return { status, info, messages, reactions, dropReactionsOf, hasMore, refreshing, refresh, loadEarlier, lostPhotos, reactTo, editOwn, deleteOwn };
 }

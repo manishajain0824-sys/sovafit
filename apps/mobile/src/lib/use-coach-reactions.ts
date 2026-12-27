@@ -8,7 +8,7 @@ import { subscribeChanges } from './realtime';
 import { useThreadReactions } from './use-thread-reactions';
 
 export function useCoachReactions(conversationId: string | null, viewing: boolean, messages: readonly { id: string }[]) {
-  const { reactions, react, readReactions } = useThreadReactions(loadMessageReactions);
+  const { reactions, react, reactMine, readReactions } = useThreadReactions(loadMessageReactions);
   const held = useRef(messages);
   const onScreen = useRef(viewing);
   useEffect(() => {
@@ -55,5 +55,5 @@ export function useCoachReactions(conversationId: string | null, viewing: boolea
     );
   }, [conversationId, viewing, react, syncReactions]);
 
-  return { reactions, syncReactions };
+  return { reactions, reactMine, syncReactions };
 }

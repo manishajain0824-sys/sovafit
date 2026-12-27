@@ -12,10 +12,13 @@ const api = vi.hoisted(() => ({
   GROUP_PAGE_SIZE: 2,
   loadGroup: vi.fn(),
   loadGroupMessages: vi.fn(),
+  loadGroupMessage: vi.fn(),
   loadGroupReactions: vi.fn(),
   markGroupRead: vi.fn(() => Promise.resolve()),
 }));
 vi.mock('./groups-api', () => api);
+const act = vi.hoisted(() => ({ setReaction: vi.fn(), editMessage: vi.fn(), deleteOwnMessage: vi.fn() }));
+vi.mock('./chat-actions', () => act);
 type Live = { onChange: (table: string, row: Record<string, unknown>, event: string) => void };
 const live = vi.hoisted(() => ({ handlers: null as Live | null }));
 vi.mock('./realtime', () => ({
@@ -174,5 +177,70 @@ describe('useGroupThread: reactions of someone I block', () => {
     state().refresh();
     await flush();
     expect(Object.values(state().reactions).flat().map((r) => r.userId)).toEqual(['c']);
+  });
+});
+
+describe('useGroupThread: my own actions (chat actions PR 9)', () => {
+  it('a reaction shows at once, is sent for this group, and goes back when it is refused', async () => {
+    api.loadGroupReactions.mockResolvedValue([]);
+    await open([row('2'), row('1')]);
+    const sent = later<void>();
+    act.setReaction.mockReturnValueOnce(sent.promise);
+    const done = state().reactTo('2', 'fire');
+    expect(state().reactions['2']?.map((r) => [r.userId, r.reaction])).toEqual([['me', 'fire']]);
+    await flush();
+    expect(act.setReaction).toHaveBeenCalledWith('group', '2', 'fire');
+    sent.finish();
+    await done;
+    expect(state().reactions['2']?.map((r) => r.reaction)).toEqual(['fire']);
+
+    act.setReaction.mockRejectedValueOnce(new Error('archived'));
+    await expect(state().reactTo('2', 'heart')).rejects.toThrow('archived');
+    expect(state().reactions['2']?.map((r) => r.reaction)).toEqual(['fire']);
+  });
+
+  it('after an edit the stored message is shown, with its own "edited" time', async () => {
+    api.loadGroupReactions.mockResolvedValue([]);
+    await open([row('2', { sender_id: 'me' }), row('1')]);
+    act.editMessage.mockResolvedValueOnce(undefined);
+    api.loadGroupMessage.mockResolvedValueOnce(row('2', { sender_id: 'me', body: 'new words', edited_at: '2026-12-26T10:05:00Z' }));
+    await state().editOwn('2', ' new words ');
+    expect(act.editMessage).toHaveBeenCalledWith('group', '2', ' new words ');
+    const m = state().messages.find((x) => x.id === '2');
+    expect([m?.body, m?.editedAt]).toEqual(['new words', '2026-12-26T10:05:00Z']);
+  });
+
+  it('an edit that worked still shows when the message cannot be read back', async () => {
+    api.loadGroupReactions.mockResolvedValue([]);
+    await open([row('2', { sender_id: 'me' })]);
+    act.editMessage.mockResolvedValueOnce(undefined);
+    api.loadGroupMessage.mockRejectedValueOnce(new Error('offline'));
+    await state().editOwn('2', 'new words');
+    const m = state().messages.find((x) => x.id === '2');
+    expect(m?.body).toBe('new words');
+    expect(m?.editedAt).toBeTruthy();
+  });
+
+  it('a refused edit or delete changes nothing here', async () => {
+    api.loadGroupReactions.mockResolvedValue([]);
+    await open([row('2', { sender_id: 'me' })]);
+    act.editMessage.mockRejectedValueOnce(new Error('too late'));
+    await expect(state().editOwn('2', 'x')).rejects.toThrow('too late');
+    act.deleteOwnMessage.mockRejectedValueOnce(new Error('offline'));
+    await expect(state().deleteOwn('2')).rejects.toThrow('offline');
+    expect(api.loadGroupMessage).not.toHaveBeenCalled();
+    const m = state().messages.find((x) => x.id === '2');
+    expect([m?.body, m?.removed ?? false, m?.editedAt ?? null]).toEqual(['words 2', false, null]);
+  });
+
+  it('my deleted message turns into the grey line, with no words and no photos left', async () => {
+    api.loadGroupReactions.mockResolvedValue([]);
+    await open([row('2', { sender_id: 'me', image_paths: ['p/1.jpg'] })]);
+    act.deleteOwnMessage.mockResolvedValueOnce(undefined);
+    api.loadGroupMessage.mockResolvedValueOnce(null);
+    await state().deleteOwn('2');
+    expect(act.deleteOwnMessage).toHaveBeenCalledWith('group', '2');
+    const m = state().messages.find((x) => x.id === '2');
+    expect([m?.body, m?.imagePaths, m?.removed, m?.deleted]).toEqual(['', [], true, 'sender']);
   });
 });
