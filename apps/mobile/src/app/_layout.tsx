@@ -23,6 +23,8 @@ import '@/lib/weight-wording';
 import '@/lib/light-theme-flag';
 // The dark-theme refresh likewise (when rolled out to everyone; internal accounts get it once signed in).
 import '@/lib/dark-theme-flag';
+// Test runs only: no warnings bar over the bottom buttons. Nothing in a normal or release build.
+import '@/lib/test-run-warnings';
 
 // Keep the native splash up until the fonts and the Appearance setting are ready, so text never flashes in the system
 // font and the first screen is already in the chosen theme.

@@ -23,7 +23,7 @@ import { AddPill, IconTile, Pill } from '@/components/ui/kit-parts';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
 import type { WorkoutPhoto } from '@/lib/workout-photos';
-import type { WorkoutStatus } from '@/lib/active-log-logic';
+import { doneCardLog, phoneCopy, watchServerCopy, type WorkoutStatus } from '@/lib/active-log-logic';
 import { dayCardLine } from '@/lib/meal-plan-logic';
 import { useSession } from '@/lib/session';
 import { useMealPlan } from '@/lib/use-meal-plan';
@@ -64,7 +64,7 @@ import { Overline, useStacked } from './parts';
 import { ChevronRight, DumbbellIcon, FlameIcon, MoonIcon, PeopleIcon, PawIcon, PlusIcon } from './icons';
 import { SwapIcon, TickIcon } from '@/components/ui/icons';
 import type { SwapCardView, SwapLog } from '@/lib/workout-swap-logic';
-import { extraDurationS, type ExtraLog } from '@/lib/extra-logs';
+import { extraDurationS, extraPlanLabel, type ExtraLog } from '@/lib/extra-logs';
 
 /** The hero cards' corner (a little rounder than the other cards, as on the boards). */
 export { HERO_RADIUS } from '@/components/ui/hero';
@@ -344,20 +344,21 @@ function DoneRow({
   const { text, space, restyled, scheme } = useTheme();
   const photo = useCardPhoto(photoIn);
   const stacked = useStacked();
-  const { finishedLog, pending } = useActiveLog();
-  const local = finishedLog?.id === logId ? finishedLog : (pending.find((p) => p.id === logId) ?? null);
+  // The phone's own copy first, the stored one included: after the app is opened again with a finished workout still
+  // waiting to upload, the server's copy is older (the card said "0 of 3 sets" until the upload went through).
+  const { log: stored, finishedLog, pending } = useActiveLog();
+  const local = phoneCopy(logId, stored, finishedLog, pending);
   const [remote, setRemote] = useState<WorkoutLogDoc | null>(null);
+  // The last copy the phone had: shown after the upload clears it, until the server's answer (read after that) is in.
+  const [kept, setKept] = useState<WorkoutLogDoc | null>(null);
+  useEffect(() => {
+    if (local) setKept(local);
+    return watchServerCopy(logId, local, fetchLog, setRemote);
+  }, [logId, local]);
   // Kept with its workout, so another workout's count can never show for a moment.
   const [shown, setBests] = useState<{ logId: string; n: number | null } | null>(null);
   const bests = shown?.logId === logId ? shown.n : null;
-  useEffect(() => {
-    let alive = true;
-    if (!local) void fetchLog(logId).then((l) => alive && setRemote(l), () => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [logId, local]);
-  const log = local ?? remote;
+  const log = doneCardLog(logId, local, remote, kept);
   // The award is saved ~5 s after finish: while it is missing for a workout just finished, ask again a few times.
   const finishedAt = log?.finishedAt ?? null;
   useEffect(() => {
@@ -520,7 +521,7 @@ export function ExtraCard({
       <Text style={[text('sectionHeading'), styles.cardTitle]} numberOfLines={2}>
         {extra.name}
       </Text>
-      <Text style={[text('body'), styles.muted]}>Not on the plan</Text>
+      <Text style={[text('body'), styles.muted]}>{extraPlanLabel(extra)}</Text>
       <Pressable
         testID={`today-extra-resume-${extra.id}`}
         onPress={() => onResume(extra.id)}

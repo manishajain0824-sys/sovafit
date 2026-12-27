@@ -85,8 +85,11 @@ export type RecipeTab = 'coach' | 'mine' | 'favourites';
 export const RECIPE_TABS: readonly { key: RecipeTab; label: string }[] = [
   { key: 'coach', label: 'From your coach' },
   { key: 'mine', label: 'Mine' },
-  { key: 'favourites', label: 'Favourites' },
+  { key: 'favourites', label: 'Favorites' },
 ];
+
+/** The star's spoken label on a recipe page. */
+export const recipeStarLabel = (starred: boolean): string => (starred ? 'Remove from favorites' : 'Add to favorites');
 
 const byName = (a: RecipeItem, b: RecipeItem) => a.name.localeCompare(b.name);
 const bySharedNewest = (a: RecipeItem, b: RecipeItem) => (a.sharedAt ?? '') < (b.sharedAt ?? '') ? 1 : (a.sharedAt ?? '') > (b.sharedAt ?? '') ? -1 : byName(a, b);

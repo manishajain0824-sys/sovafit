@@ -260,8 +260,8 @@ for (const { size, use } of SIZES) {
         expect(Math.abs(left.x + left.width - right.x)).toBeLessThan(1);
         expect(Math.abs(left.width - right.width)).toBeLessThan(1);
         expect(Math.min(left.height, right.height)).toBeGreaterThanOrEqual(44);
-        // The smallest phone: still two equal halves, and every word inside its own half.
-        await page.setViewportSize({ width: 320, height: 640 });
+        // Phones narrower than this one (320 px, and 360 px with its bigger words): still two equal halves, and every word
+        // inside its own half.
         const measureHalves = () => page.evaluate(() =>
           ['suggested-main', 'share-without-a-day'].map((id) => {
             const button = document.querySelector(`[data-testid="${id}"]`)!;
@@ -295,9 +295,20 @@ for (const { size, use } of SIZES) {
             }
             const oneLine = Math.max(...ends) - Math.min(...ends);
             (button as HTMLElement).style.whiteSpace = before;
+            // The room one line of words has: the button without its edges and padding, and without the icon beside the
+            // words ("Choose a day") and the gap after it.
+            const style = getComputedStyle(button);
+            const px = (value: string) => parseFloat(value) || 0;
+            let beside = 0;
+            for (const child of Array.from(button.children)) {
+              if (child instanceof SVGElement && child.getBoundingClientRect().width > 1) beside += child.getBoundingClientRect().width + px(style.columnGap);
+            }
             return {
               shown: lefts.length,
+              // One line of words is about 1.2 times the letter size high, two lines about 2.3 times.
+              lines: Math.round((Math.max(...bottoms) - Math.min(...tops)) / (parseFloat(getComputedStyle(button).fontSize) * 1.15)),
               oneLine,
+              room: box.width - px(style.borderLeftWidth) - px(style.borderRightWidth) - px(style.paddingLeft) - px(style.paddingRight) - beside,
               width: box.width,
               left: Math.min(...lefts) - box.left,
               right: box.right - Math.max(...rights),
@@ -306,23 +317,31 @@ for (const { size, use } of SIZES) {
             };
           }),
         );
-        const halves = await measureHalves();
-        expect(Math.abs(halves[0]!.width - halves[1]!.width)).toBeLessThan(1);
-        // Both halves really show words (with none, the check below would pass on nothing).
-        for (const h of halves) expect(h.shown).toBeGreaterThan(0);
-        for (const h of halves) expect(Math.min(h.left, h.right)).toBeGreaterThanOrEqual(2);
-        await shot(page, 'phone-320-share-button');
-        // The same in a wider font than ours on a Mac (ours not loaded yet, a phone's own, Linux): here every letter is
-        // 1.5 px wider, which is more than "Share without a day" has room for on one line. The halves stay equal and the
-        // words stay inside, on two lines.
-        const wider = await page.addStyleTag({ content: '[data-testid="suggested-main"], [data-testid="share-without-a-day"] { letter-spacing: 1.5px !important; }' });
-        const wide = await measureHalves();
-        expect(wide[1]!.oneLine).toBeGreaterThan(wide[1]!.width - 4);
-        expect(Math.abs(wide[0]!.width - wide[1]!.width)).toBeLessThan(1);
-        expect(Math.abs(wide[1]!.width - halves[1]!.width)).toBeLessThan(1);
-        for (const h of wide) expect(Math.min(h.left, h.right, h.top, h.bottom)).toBeGreaterThanOrEqual(2);
-        await shot(page, 'phone-320-share-button-wider-font');
-        await wider.evaluate((style) => (style as HTMLStyleElement).remove());
+        for (const width of [320, 360]) {
+          await page.setViewportSize({ width, height: 640 });
+          const halves = await measureHalves();
+          expect(Math.abs(halves[0]!.width - halves[1]!.width)).toBeLessThan(1);
+          // Both halves really show words (with none, the check below would pass on nothing).
+          for (const h of halves) expect(h.shown).toBeGreaterThan(0);
+          for (const h of halves) expect(Math.min(h.left, h.right)).toBeGreaterThanOrEqual(2);
+          // Words that fit their half on one line take one line (never wrapped with room to spare); words that don't
+          // take two. Which it is depends on the font: ours on a Mac fits both halves; on Linux the same font comes out a
+          // little wider and "Share without a day" takes two (the CSS says so: suggested.module.css, "narrower than 390 px").
+          expect(halves.map((h) => h.lines), JSON.stringify(halves)).toEqual(halves.map((h) => (h.oneLine <= h.room ? 1 : 2)));
+          await shot(page, `phone-${width}-share-button`);
+          // The same in a wider font than ours on a Mac (ours not loaded yet, a phone's own, Linux): here every letter is
+          // 1.5 px wider, which is more than "Share without a day" has room for on one line. The halves stay equal and
+          // the words stay inside, on two lines.
+          const wider = await page.addStyleTag({ content: '[data-testid="suggested-main"], [data-testid="share-without-a-day"] { letter-spacing: 1.5px !important; }' });
+          const wide = await measureHalves();
+          expect(wide[1]!.oneLine).toBeGreaterThan(wide[1]!.width - 4);
+          expect(wide[1]!.lines).toBe(2);
+          expect(Math.abs(wide[0]!.width - wide[1]!.width)).toBeLessThan(1);
+          expect(Math.abs(wide[1]!.width - halves[1]!.width)).toBeLessThan(1);
+          for (const h of wide) expect(Math.min(h.left, h.right, h.top, h.bottom)).toBeGreaterThanOrEqual(2);
+          await shot(page, `phone-${width}-share-button-wider-font`);
+          await wider.evaluate((style) => (style as HTMLStyleElement).remove());
+        }
         await page.setViewportSize(use.viewport);
       }
       // Keyboard and screen readers meet "Choose a day" first, on every size.

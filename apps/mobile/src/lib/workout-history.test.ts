@@ -14,22 +14,27 @@ const log = (over: Partial<HistoryLog> = {}): HistoryLog => ({
 });
 
 describe('historyRow', () => {
+  it('keeps the length in one piece, so "1 h 16 min" never breaks in the middle at large text', () => {
+    expect(historyRow(log({ durationS: 76 * 60, volumeKg: 0 }), 'lb', null, 'UTC').meta).toBe('1\u00A0h\u00A016\u00A0min');
+    // The line can still break between the parts.
+    expect(historyRow(log({ durationS: 76 * 60 }), 'lb', null, 'UTC').meta).toBe('1\u00A0h\u00A016\u00A0min · 9,840 lb lifted');
+  });
   it('shows the day, duration and weight lifted in the client’s units', () => {
     expect(historyRow(log(), 'lb', null, 'UTC')).toMatchObject({
       id: 'l1',
       dow: 'Fri',
       num: 6,
       name: 'Upper B',
-      meta: '52 min · 9,840 lb lifted',
+      meta: '52\u00A0min · 9,840 lb lifted',
       pr: true,
     });
   });
 
   it('says who logged it when the coach did, and leaves out zero weight', () => {
     expect(historyRow(log({ loggedByCoach: true, loggedBy: 'k', volumeKg: 0 }), 'kg', { id: 'k', firstName: 'Luca' }, 'UTC').meta).toBe(
-      'Logged by Luca · 52 min',
+      'Logged by Luca · 52\u00A0min',
     );
-    expect(historyRow(log({ loggedByCoach: true, volumeKg: 0 }), 'kg', null, 'UTC').meta).toBe('Logged by your coach · 52 min');
+    expect(historyRow(log({ loggedByCoach: true, volumeKg: 0 }), 'kg', null, 'UTC').meta).toBe('Logged by your coach · 52\u00A0min');
   });
 
   it('reads the day in the phone’s time zone', () => {
@@ -121,7 +126,7 @@ describe('historyLogFromRow', () => {
   });
 
   it('says the sets on the row, like the summary', () => {
-    expect(historyRow({ ...historyLogFromRow(row(), 'c1', new Set())!, volumeKg: 0 }, 'kg', null, 'UTC').meta).toBe('3 of 4 sets · 52 min');
+    expect(historyRow({ ...historyLogFromRow(row(), 'c1', new Set())!, volumeKg: 0 }, 'kg', null, 'UTC').meta).toBe('3 of 4 sets · 52\u00A0min');
   });
 
   it('marks a coach-logged workout and skips an unfinished one', () => {
@@ -181,7 +186,7 @@ describe('historyLogFromRow', () => {
 describe('who logged it', () => {
   it('names the coach only when they are the client’s current coach', () => {
     const coached = log({ loggedByCoach: true, loggedBy: 'coach-1', volumeKg: 0 });
-    expect(historyRow(coached, 'kg', { id: 'coach-1', firstName: 'Luca' }, 'UTC').meta).toBe('Logged by Luca · 52 min');
-    expect(historyRow(coached, 'kg', { id: 'coach-2', firstName: 'Ana' }, 'UTC').meta).toBe('Logged by your coach · 52 min');
+    expect(historyRow(coached, 'kg', { id: 'coach-1', firstName: 'Luca' }, 'UTC').meta).toBe('Logged by Luca · 52\u00A0min');
+    expect(historyRow(coached, 'kg', { id: 'coach-2', firstName: 'Ana' }, 'UTC').meta).toBe('Logged by your coach · 52\u00A0min');
   });
 });

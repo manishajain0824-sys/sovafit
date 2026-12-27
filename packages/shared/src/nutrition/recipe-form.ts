@@ -208,9 +208,9 @@ export function minutesLine(minutes: number): string {
   return m === 0 ? `about ${h} h` : `about ${h} h ${m} min`;
 }
 
-/** "Prep about 15 min · Cook about 30 min"; null when neither time is set. */
+/** "Prep about 15 min · Cook about 30 min"; null when neither time is set. A time of 0 is left out like one not set ("Cook about 0 min" says nothing). */
 export function recipeTimesLine(prep: number | null, cook: number | null): string | null {
-  const parts = [prep === null ? null : `Prep ${minutesLine(prep)}`, cook === null ? null : `Cook ${minutesLine(cook)}`].filter(Boolean);
+  const parts = [prep ? `Prep ${minutesLine(prep)}` : null, cook ? `Cook ${minutesLine(cook)}` : null].filter(Boolean);
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 

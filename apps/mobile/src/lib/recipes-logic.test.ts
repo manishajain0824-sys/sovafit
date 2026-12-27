@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  RECIPE_TABS,
+  recipeStarLabel,
   recipesEmptyText,
   baselineSeenAt,
   filterByCategory,
@@ -223,5 +225,15 @@ describe('recipesEmptyText (never says "nothing shared" about a list that did no
     expect(recipesEmptyText('mine', 'ready', false)).toBe('You have not made a recipe yet. Tap New recipe to build one.');
     expect(recipesEmptyText('favourites', 'ready', false)).toBe('Tap the star on a recipe to keep it here.');
     expect(recipesEmptyText('coach', 'ready', true)).toBe('No recipes match that search.');
+  });
+});
+
+describe('the recipe pages spell "Favorites" like the rest of the app', () => {
+  it('the third tab is "Favorites"', () => {
+    expect(RECIPE_TABS.map((t) => t.label)).toEqual(['From your coach', 'Mine', 'Favorites']);
+  });
+  it('the star\'s spoken label', () => {
+    expect(recipeStarLabel(false)).toBe('Add to favorites');
+    expect(recipeStarLabel(true)).toBe('Remove from favorites');
   });
 });

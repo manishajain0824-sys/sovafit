@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AUTO_FINISH_IDLE_MS, WorkoutDoc, WorkoutLogDoc, addLogExercise, completeSet, discardLog, parseClock, parseIncline, parseLevel } from '@caltracker/shared';
+import { AUTO_FINISH_IDLE_MS, WorkoutDoc, WorkoutLogDoc, addLogExercise, completeSet, discardLog, logSetCount, parseClock, parseIncline, parseLevel } from '@caltracker/shared';
 import {
   coachBannerHeading,
   idleMinutes,
@@ -11,7 +11,10 @@ import {
   finishedFrom,
   finishedIsLoaded,
   keepDiscarded,
+  doneCardLog,
   keepEnded,
+  phoneCopy,
+  watchServerCopy,
   keepFinished,
   goneNote,
   unavailableNote,
@@ -723,5 +726,154 @@ describe('startFailure', () => {
   });
   it('uses the generic message for anything else', () => {
     expect(startFailure(new Error('x'), 'generic')).toEqual({ message: 'generic', step: 'start_failed' });
+  });
+});
+
+// Offline finish, then the app is opened again (checks/batch-join-9/phone/b4/offline-finish, 27 Dec 2026): the finished
+// workout was still on the phone, but Today's done card counted from the server's older copy ("0 of 3 sets") until the
+// upload went through.
+describe("the copy Today's done card counts from", () => {
+  const done = (over: Partial<WorkoutLogDoc> = {}) => sampleLog({ status: 'completed', finishedAt: NOW, revision: 7, ...over });
+
+  it('is the finished workout still stored on the phone after the app is opened again (nothing else remembers it)', () => {
+    const stored = done();
+    expect(phoneCopy(stored.id, stored, null, [])).toBe(stored);
+  });
+
+  it('is the one just finished, or one moved aside to upload later, as before', () => {
+    const just = done();
+    const waiting = done({ id: 'waiting' });
+    expect(phoneCopy(just.id, null, just, [waiting])).toBe(just);
+    expect(phoneCopy('waiting', null, just, [waiting])).toBe(waiting);
+  });
+
+  it('is never another workout, and none when the phone has no copy', () => {
+    expect(phoneCopy('asked', done({ id: 'other' }), done({ id: 'other' }), [done({ id: 'third' })])).toBeNull();
+    expect(phoneCopy('asked', null, null, [])).toBeNull();
+  });
+
+  it('is the newest of the phone\'s copies; the stored one when they are equally new', () => {
+    const stored = done({ revision: 9 });
+    const remembered = done({ revision: 7 });
+    expect(phoneCopy(stored.id, stored, remembered, [])).toBe(stored);
+    expect(phoneCopy(stored.id, remembered, stored, [])).toBe(stored);
+    const twin = done({ revision: 9 });
+    expect(phoneCopy(stored.id, stored, twin, [])).toBe(stored);
+  });
+
+  it("the phone's copy wins over the server's: it may be newer than what has uploaded", () => {
+    const phone = done({ revision: 7 });
+    const server = sampleLog({ revision: 2 });
+    expect(doneCardLog(phone.id, phone, server, null)).toBe(phone);
+  });
+
+  it("after the upload clears the phone's copy, the last one seen stays until the server answers", () => {
+    const seen = done({ revision: 7 });
+    expect(doneCardLog(seen.id, null, null, seen)).toBe(seen);
+    const uploaded = done({ revision: 7 });
+    expect(doneCardLog(seen.id, null, uploaded, seen)).toBe(uploaded);
+  });
+
+  // Auto-finish and coach corrections never raise the revision, so revisions cannot decide between the two.
+  it("a refused upload: the server's copy wins although its revision is lower", () => {
+    const seen = done({ revision: 9 });
+    const servers = done({ revision: 2, blocks: [] });
+    expect(doneCardLog(seen.id, null, servers, seen)).toBe(servers);
+  });
+
+  it('a coach correction at the same revision, with different sets, shows', () => {
+    const seen = done({ revision: 7 });
+    // The coach unticks the first set: same revision, one set fewer.
+    const corrected: WorkoutLogDoc = {
+      ...seen,
+      blocks: seen.blocks.map((b, bi) => ({
+        ...b,
+        exercises: b.exercises.map((e, ei) => ({ ...e, sets: e.sets.map((x, si) => (bi + ei + si === 0 ? { ...x, completedAt: null } : x)) })),
+      })),
+    };
+    expect(corrected.revision).toBe(seen.revision);
+    expect(logSetCount(seen).done).toBeGreaterThan(0);
+    const shown = doneCardLog(seen.id, null, corrected, seen);
+    expect(shown).toBe(corrected);
+    expect(shown && logSetCount(shown).done).toBe(logSetCount(seen).done - 1);
+  });
+
+  it("with no copy on the phone it is the server's, and never one of another workout", () => {
+    const server = done();
+    expect(doneCardLog(server.id, null, server, null)).toBe(server);
+    expect(doneCardLog(server.id, null, null, null)).toBeNull();
+    expect(doneCardLog('asked', null, done({ id: 'other' }), done({ id: 'third' }))).toBeNull();
+    expect(doneCardLog('asked', done({ id: 'other' }), null, null)).toBeNull();
+  });
+});
+
+// The order as the card runs it: the server's copy is dropped while the phone has one, and read again once it has none.
+describe("the done card's server copy (watchServerCopy)", () => {
+  const done = (over: Partial<WorkoutLogDoc> = {}) => sampleLog({ status: 'completed', finishedAt: NOW, revision: 7, ...over });
+  /** A server whose answers the test sends by hand, and the card's `remote` as the calls leave it. */
+  const server = () => {
+    const asked: { id: string; answer: (doc: WorkoutLogDoc | null) => void; fail: () => void }[] = [];
+    const sets: (WorkoutLogDoc | null)[] = [];
+    const fetch = (id: string) => new Promise<WorkoutLogDoc | null>((answer, fail) => asked.push({ id, answer, fail: () => fail(new Error('offline')) }));
+    return { asked, sets, fetch, set: (doc: WorkoutLogDoc | null) => void sets.push(doc) };
+  };
+  const settle = () => new Promise<void>((r) => setTimeout(r, 0));
+
+  it('opened again before the upload: the old server answer never shows, the one read after the upload does', async () => {
+    const s = server();
+    const phone = done();
+    const old = sampleLog({ revision: 2 });
+    // The card is drawn before the phone's copy is loaded: it asks the server.
+    const first = watchServerCopy(phone.id, null, s.fetch, s.set);
+    expect(s.asked).toHaveLength(1);
+    // The phone's copy arrives: the server's is dropped, and nothing more is asked.
+    first();
+    const second = watchServerCopy(phone.id, phone, s.fetch, s.set);
+    expect(s.sets).toEqual([null]);
+    expect(s.asked).toHaveLength(1);
+    // The first read answers late with the copy from before the upload: ignored.
+    s.asked[0].answer(old);
+    await settle();
+    expect(s.sets).toEqual([null]);
+    expect(doneCardLog(phone.id, phone, s.sets.at(-1) ?? null, phone)).toBe(phone);
+    // The upload goes through and clears the phone's copy: read again; the card keeps the last copy meanwhile.
+    second();
+    const third = watchServerCopy(phone.id, null, s.fetch, s.set);
+    expect(s.asked).toHaveLength(2);
+    expect(doneCardLog(phone.id, null, s.sets.at(-1) ?? null, phone)).toBe(phone);
+    const uploaded = done();
+    s.asked[1].answer(uploaded);
+    await settle();
+    expect(s.sets).toEqual([null, uploaded]);
+    expect(doneCardLog(phone.id, null, s.sets.at(-1) ?? null, phone)).toBe(uploaded);
+    third();
+  });
+
+  it("a read under way when the phone's copy comes back cannot bring its answer in later", async () => {
+    const s = server();
+    const phone = done();
+    const stop = watchServerCopy(phone.id, null, s.fetch, s.set);
+    stop();
+    watchServerCopy(phone.id, phone, s.fetch, s.set)();
+    const again = watchServerCopy(phone.id, null, s.fetch, s.set);
+    s.asked[0].answer(sampleLog({ revision: 1 })); // the read from before
+    await settle();
+    expect(s.sets).toEqual([null]);
+    const fresh = done({ revision: 2 }); // refused: the server's copy, lower revision
+    s.asked[1].answer(fresh);
+    await settle();
+    expect(s.sets).toEqual([null, fresh]);
+    again();
+  });
+
+  it('a failed read changes nothing, and another workout is asked for by its own id', async () => {
+    const s = server();
+    const stop = watchServerCopy('one', null, s.fetch, s.set);
+    s.asked[0].fail();
+    await settle();
+    expect(s.sets).toEqual([]);
+    stop();
+    watchServerCopy('two', null, s.fetch, s.set);
+    expect(s.asked.map((a) => a.id)).toEqual(['one', 'two']);
   });
 });

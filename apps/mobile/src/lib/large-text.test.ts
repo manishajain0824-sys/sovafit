@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addPillLargeStyle, buttonLabelFit, compareBars, composerDirection, isLargeText, isStackedRows, keepSetTogether, keepTogether, ringWordsMaxScale, stackedFill, stackWhenLarge, STACK_ROWS_SCALE, SUMMARY_MAX_SCALE, summaryRing, LARGE_TEXT_SCALE, TITLE_MAX_SCALE, wrapWhenLarge } from './large-text';
+import { legendSwatch, addPillLargeStyle, buttonLabelFit, compareBars, composerDirection, isLargeText, isStackedRows, keepSetTogether, keepTogether, ringWordsMaxScale, stackedFill, stackWhenLarge, STACK_ROWS_SCALE, SUMMARY_MAX_SCALE, summaryRing, LARGE_TEXT_SCALE, TITLE_MAX_SCALE, wrapWhenLarge } from './large-text';
 
 describe('isLargeText', () => {
   it('is false at normal and moderately large sizes', () => {
@@ -87,5 +87,16 @@ describe('Workout Summary size rules', () => {
     expect(keepSetTogether('Last 50 lb × 10')).toBe('Last 50\u00A0lb ×\u00A010');
     expect(keepSetTogether('Last 12 reps')).toBe('Last 12 reps');
     expect(keepSetTogether('Best 22.5 kg × 8')).toBe('Best 22.5\u00A0kg ×\u00A08');
+  });
+});
+
+describe('legendSwatch: a chart legend\'s colour square grows with the words beside it', () => {
+  it('is 12 pt at the standard text size and never smaller', () => {
+    expect(legendSwatch(1)).toEqual({ width: 12, height: 12, borderRadius: 3 });
+    expect(legendSwatch(0.85)).toEqual({ width: 12, height: 12, borderRadius: 3 });
+  });
+  it('follows the text size, so it is not a dot beside the largest text', () => {
+    expect(legendSwatch(2)).toEqual({ width: 24, height: 24, borderRadius: 6 });
+    expect(legendSwatch(3.1)).toEqual({ width: 37, height: 37, borderRadius: 9 });
   });
 });
