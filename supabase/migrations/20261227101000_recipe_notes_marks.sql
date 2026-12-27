@@ -2,7 +2,7 @@
 -- how_to stays plain text, so older apps and the website read it as today. The styles live beside it in how_to_marks:
 -- [{"from": 0, "to": 4, "style": "b" | "i"}], counted in characters as char_length counts them (an emoji is 1).
 -- Additive: two columns with a default, no row is changed. Deploy BEFORE the app that reads or sends them.
--- save_recipe: the same as 20261224100000 plus the two fields. Still security definer, search_path '', same signature;
+-- save_recipe: the same as 20261227100000 plus the two fields. Still security definer, search_path '', same signature;
 -- create or replace keeps the grants. Nothing new is readable: both columns follow the table's RLS and select grant.
 set local lock_timeout = '5s';
 

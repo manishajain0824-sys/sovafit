@@ -1,7 +1,7 @@
 begin;
 select plan(34);
 
--- 20261224130000_recipe_notes_marks.sql: recipe notes, and bold and italic beside the plain instructions.
+-- 20261227101000_recipe_notes_marks.sql: recipe notes, and bold and italic beside the plain instructions.
 select tests.create_user('rn-coach@t.local', 'Coach') as coach \gset
 select tests.create_user('rn-coach-b@t.local', 'Coach B') as coach_b \gset
 select tests.create_user('rn-a1@t.local', 'Client A1') as a1 \gset

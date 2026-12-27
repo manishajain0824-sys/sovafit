@@ -1,5 +1,5 @@
 // Recipe categories in four groups: meal of the day, diet, protein source, dish type. The allowed values (and the max)
-// are mirrored in the recipes table check and save_recipe (latest: supabase/migrations/20261224100000_recipe_list_additions.sql): to
+// are mirrored in the recipes table check and save_recipe (latest: supabase/migrations/20261227100000_recipe_list_additions.sql): to
 // add one, add it to its group here with a label and in both SQL lists, in a new migration.
 export const RECIPE_MEAL_CATEGORIES = ['breakfast', 'lunch', 'dinner', 'snack', 'brunch', 'pre_workout', 'post_workout'] as const;
 export const RECIPE_DIET_CATEGORIES = ['vegetarian', 'vegan', 'keto', 'gluten_free', 'dairy_free'] as const;
