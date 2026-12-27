@@ -4,7 +4,9 @@ import { UPDATING, consistencyWeeks, localToday, monthCalendar, plannedDoneCount
 import { LoadState, Overline, SectionHeader, StatBox } from '@/components/progress/parts';
 import { Card, Screen } from '@/components/ui';
 import { calendarDayStyle, weekBarFill } from '@/components/ui/painter-style';
+import { stackWhenLarge } from '@/lib/large-text';
 import { addedDays, trainedDays } from '@/lib/progress-hub-logic';
+import { useLargeText } from '@/lib/use-large-text';
 import { useProgressFacts } from '@/lib/use-progress-facts';
 import { usePullRefresh } from '@/lib/use-progress-data';
 import { useTheme } from '@/theme/use-theme';
@@ -22,6 +24,8 @@ const GAP = 6;
 export default function ConsistencyScreen() {
   const { text, space, radius, scheme, colors } = useTheme();
   const pull = usePullRefresh();
+  // Largest text on a small phone: three tiles side by side broke their words letter by letter; they stack instead.
+  const large = useLargeText();
   const { facts, hub, album } = useProgressFacts(pull.refreshKey);
   const today = localToday();
 
@@ -45,9 +49,10 @@ export default function ConsistencyScreen() {
         <LoadState status={hub.status} hasData={hub.data !== null} onRetry={pull.onRefresh} busy={pull.refreshing} />
         {view ? (
           <>
-            <View style={[styles.row, { gap: space[2] }]}>
+            <View style={[styles.row, { gap: space[2] }, stackWhenLarge(large)]}>
               <StatBox
                 kit
+                stacked={large}
                 tone="card"
                 value={facts.updating ? UPDATING : view.planned ? `${view.planned.done} of ${view.planned.planned}` : '–'}
                 label="planned done"
@@ -56,11 +61,12 @@ export default function ConsistencyScreen() {
               />
               <StatBox
                 kit
+                stacked={large}
                 value={facts.updating ? UPDATING : view.streak.current > 0 ? `${view.streak.current} wk` : 'New'}
                 label={view.streak.current > 0 || facts.updating ? 'streak now' : 'journey'}
                 testID="consistency-streak"
               />
-              <StatBox kit value={`${view.streak.best} wk`} label="best streak" testID="consistency-best" />
+              <StatBox kit stacked={large} value={`${view.streak.best} wk`} label="best streak" testID="consistency-best" />
             </View>
             {!facts.updating && view.words.line ? (
               <Text style={text('body')} testID="consistency-journey">

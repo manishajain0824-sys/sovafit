@@ -43,6 +43,14 @@ export function buttonLabelFit(title: string, large: boolean): { numberOfLines?:
   return { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 };
 }
 
+/**
+ * A one-word screen title ("Consistency") at large text shrinks to fit its line instead of breaking inside the word.
+ * Titles of several words already wrap between words; at normal sizes nothing changes.
+ */
+export function titleFit(title: string, large: boolean): { numberOfLines?: 1; adjustsFontSizeToFit?: true; minimumFontScale?: number } {
+  return buttonLabelFit(title, large);
+}
+
 // ---- Workout Summary at large text (spec 2026-12-26-largest-text-summary) ----
 
 /** From this scale the summary's exercise rows use the stacked layout (name on its own line); the whole list switches together. */

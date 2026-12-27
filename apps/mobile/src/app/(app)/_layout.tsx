@@ -72,7 +72,9 @@ export default function AppLayout() {
         <Stack.Screen name="plan/[id]" />
         <Stack.Screen name="history" />
         {/* No swipe back: leaving mid-set by accident is easy, and Today's Resume banner brings it back anyway. */}
-        <Stack.Screen name="log/[id]/index" options={{ gestureEnabled: false }} />
+        {/* One logging screen per workout: a second open (the "Still training?" reminder, the lock-screen card) brings
+            the open one forward. Two of them left Done on a dead end (owner, 26 Dec 2026; one-logging-screen.test.ts). */}
+        <Stack.Screen name="log/[id]/index" dangerouslySingular options={{ gestureEnabled: false }} />
         {/* The reveal replaces the logging screen and then the summary; no swipe back into either. */}
         {/* Always dark, so light status-bar text in both themes. */}
         <Stack.Screen name="log/[id]/reveal" options={{ gestureEnabled: false, animation: 'fade', statusBarStyle: 'light' }} />
