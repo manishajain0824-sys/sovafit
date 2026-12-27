@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { msUntilNextLocalMidnight, subscribeToDayChange } from './local-today';
+import { clientToday, msUntilNextLocalMidnight, subscribeToDayChange } from './local-today';
 
 // "Today" in the coach's browser must roll over at local midnight, and be rechecked when a sleeping tab comes back.
 beforeEach(() => {
@@ -45,5 +45,17 @@ describe('subscribeToDayChange', () => {
     stop();
     window.dispatchEvent(new Event('focus'));
     expect(onChange).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('clientToday', () => {
+  it('goes by the client’s clock, not the coach’s', () => {
+    vi.setSystemTime(new Date('2026-12-27T03:00:00Z')); // already the 27th for a coach in Auckland or London
+    expect(clientToday('America/Los_Angeles')).toBe('2026-12-26');
+    expect(clientToday('Pacific/Auckland')).toBe('2026-12-27');
+  });
+  it('with no known zone ends no day early', () => {
+    vi.setSystemTime(new Date('2026-12-27T03:00:00Z'));
+    expect(clientToday(null)).toBe('2026-12-26');
   });
 });

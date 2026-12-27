@@ -95,6 +95,7 @@ export function TrainingCalendar({
   onDropItem,
   onAddToDay,
   menuOf,
+  onOpenAdded,
   below,
 }: {
   clientId: string;
@@ -121,6 +122,8 @@ export function TrainingCalendar({
   onDropItem: (itemId: string, date: IsoDate) => void;
   onAddToDay: (date: IsoDate) => void;
   menuOf: (item: CalendarItem, date: IsoDate) => ReactNode;
+  /** Opens a workout the client added to a coming day, to read. */
+  onOpenAdded: (item: CalendarItem, date: IsoDate) => void;
   /** Under the selected day, over the week summary on a phone ("Without a day"); full width under both on wider screens. */
   below?: ReactNode;
 }) {
@@ -227,6 +230,7 @@ export function TrainingCalendar({
             onShowDay={onShowDay}
             {...(!readOnly && selected >= today ? { onAdd: () => onAddToDay(selected) } : {})}
             menuOf={(item) => menuOf(item, selected)}
+            onOpenAdded={(item) => onOpenAdded(item, selected)}
           />
           <WeekSummary workouts={planned} day={selected} showRange={!oneWeek} />
         </div>
