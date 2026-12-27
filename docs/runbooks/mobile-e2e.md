@@ -42,7 +42,8 @@ client's logs at the end. Auth is plain email + password (no email link needed),
 5. Starts the helper bridge (port 54399) with a relay (port 54398) to local Supabase, and Metro on 8081 with
    `EXPO_NO_DOTENV=1`, so the app's only settings are the relay URL and the local publishable/anon key: no `.env`
    file is read, no analytics key. The Debug app loads its JS from this Metro, so JS changes need no rebuild.
-6. Runs the flows under `/tmp/sovafit-localdb.lock` (they reset the seed client's workouts), `--repeat N` times.
+6. Runs the flows under the lock of the stack they run on (they reset its seed client's workouts): `/tmp/sovafit-localdb.lock`
+   for the default stack, `/tmp/sovafit-localdb-<API port>.lock` for any other. `--repeat N` times.
    JUnit reports, screenshots and Maestro logs go to `apps/mobile/.maestro/out/` (git-ignored).
 7. Stops Metro and the bridge and shuts the simulator down (`MOBILE_E2E_KEEP_SIM=1` keeps it).
 
@@ -57,6 +58,33 @@ build), `pnpm mobile:e2e --clean` (delete `apps/mobile/ios/build` and the output
 Xcode with an iOS Simulator runtime, CocoaPods, Java 17 (`brew install openjdk@17`) and Maestro 2.x. Maestro, if
 missing: `curl -fsSL https://get.maestro.mobile.dev | bash` (installs to `~/.maestro`, no sudo). Ports 8081, 54398
 and 54399 must be free (another Metro on 8081 would serve the app its JS, so the runner refuses).
+
+## A second run beside another one
+
+Only where the Mac's rules allow two simulators. The two runs must share nothing, so the second one sets all of:
+
+- its own checkout (worktree): the Metro log, `.maestro/out` and `ios/build` live in the checkout;
+- its own simulator: `MOBILE_E2E_DEVICE`, plus `MOBILE_E2E_OWN_SIM=1` (another booted simulator no longer stops it; a
+  simulator that another run is using always does). The first run needs `MOBILE_E2E_OWN_SIM=1` too when the second
+  one's simulator may already be on;
+- its own local Supabase stack (the flows reset the seed client), which gives it its own lock (step 6). The helper
+  takes the address, the keys and the mailbox from that stack only; a stack that names no mailbox cannot run the
+  flows that read an email;
+- its own ports: `E2E_METRO_PORT`, `E2E_HELPER_PORT`, `E2E_PROXY_PORT`. On another Metro port the runner installs its
+  own copy of the app with the port written inside it (`ip.txt`), because the app's saved setting is wiped by every
+  `clearState`. That copy asks its own Metro or nobody, never the Metro on 8081;
+- its own heavy-work lock: `E2E_HEAVY_LOCK=<file>`. With the shared `/tmp/sovafit-heavy.lock` it would simply wait for
+  the first run to end.
+
+Locks wait on themselves: don't wrap `mobile-e2e.sh` in `lockf` on the file you gave as `E2E_HEAVY_LOCK` (the script
+takes it itself; a wrapper that must hold it sets `SOVAFIT_HEAVY_LOCK_HELD=1`), and when `run-e2e.sh` already runs under its stack's database lock, say so with the lock's path:
+`E2E_DB_LOCK_HELD=/tmp/sovafit-localdb.lock` (it prints the lock it takes). `run-e2e.sh` always works on the stack
+`supabase status` shows in its checkout, and stops when more than one simulator is booted and `E2E_SIM_UDID` is unset.
+Both runners start and check the helper the same way (`scripts/e2e-own.sh`): they stop when the helper port is taken,
+and go on only when their own helper answers on it (`/whoami`), never another run's. `run-e2e.sh` also claims its
+simulator like `mobile-e2e.sh` (one run per simulator), so it needs one booted simulator or `E2E_SIM_UDID`.
+
+A run that sets none of these behaves as before.
 
 ## Test IDs
 
@@ -78,6 +106,9 @@ changes.
 
 - Look at `apps/mobile/.maestro/out/run-<n>/` (screenshot at the failing step) and `apps/mobile/.expo-e2e-metro.log`.
 - "port 8081 is in use": another Metro is running (`lsof -nP -iTCP:8081`); stop it.
-- "another simulator is booted": shut it down (`xcrun simctl shutdown all`) if it's yours.
+- "another simulator is booted": shut yours down by name (`xcrun simctl shutdown "<its name>"`), never `all`: another
+  run may be using its own.
+- "the simulator … is in use by another run": two runs named the same simulator; give one of them another. The message
+  names the claim file and the process that holds it.
 - Missing Barbell Squat: `pnpm import:exercises`.
 - After native changes: `pnpm mobile:e2e --rebuild`.

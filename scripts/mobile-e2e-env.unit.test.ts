@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { readLocalStatus, statusValue, localPublicKey } from '../apps/mobile/scripts/local-status';
+import { readLocalStatus, statusValue, localPublicKey, localMailboxUrl, pushTarget } from '../apps/mobile/scripts/local-status';
 
 // apps/mobile/scripts/local-supabase-env.sh: reads `supabase status -o env` once, under `set -euo pipefail`, even
 // when status exits non-zero because optional services (studio, imgproxy, …) are stopped (later.md 2026-12-19).
@@ -66,5 +66,28 @@ describe('local-status.ts', () => {
     expect(localPublicKey((n) => ({ ANON_KEY: 'anon', PUBLISHABLE_KEY: 'pub' })[n])).toBe('anon');
     expect(localPublicKey((n) => ({ PUBLISHABLE_KEY: 'pub' } as Record<string, string>)[n])).toBe('pub');
     expect(localPublicKey(() => undefined)).toBeUndefined();
+  });
+});
+
+// Two local stacks on one Mac: the helper must read mail and push only where its own run is.
+describe('local-status.ts: the mailbox and the simulator of the run', () => {
+  const none = () => undefined;
+  it('reads the mailbox the stack itself names, MAILPIT_URL first', () => {
+    expect(localMailboxUrl((n) => ({ MAILPIT_URL: 'http://127.0.0.1:55324' })[n], 'http://127.0.0.1:55321', undefined)).toBe('http://127.0.0.1:55324');
+    expect(localMailboxUrl((n) => ({ INBUCKET_URL: 'http://127.0.0.1:55324' })[n], 'http://127.0.0.1:55321', undefined)).toBe('http://127.0.0.1:55324');
+    expect(localMailboxUrl((n) => ({ MAILPIT_URL: 'http://127.0.0.1:55324' })[n], 'http://127.0.0.1:55321', 'http://127.0.0.1:9000')).toBe('http://127.0.0.1:9000');
+  });
+  it('keeps the usual mailbox for the default stack when status names none', () => {
+    expect(localMailboxUrl(none, 'http://127.0.0.1:54321', undefined)).toBe('http://127.0.0.1:54324');
+    expect(localMailboxUrl(none, 'http://127.0.0.1:54321', '')).toBe('http://127.0.0.1:54324');
+  });
+  it("never falls back to the default stack's mailbox for another stack", () => {
+    expect(() => localMailboxUrl(none, 'http://127.0.0.1:55321', undefined)).toThrow(/names no mailbox/);
+  });
+  it("pushes to the run's simulator when it is named, else to the booted one as before", () => {
+    expect(pushTarget(undefined)).toBe('booted');
+    expect(pushTarget('')).toBe('booted');
+    expect(pushTarget('5E7B2B4B-8F58-4D38-81A6-AD2631F6CAB9')).toBe('5E7B2B4B-8F58-4D38-81A6-AD2631F6CAB9');
+    expect(() => pushTarget('booted; rm -rf ~')).toThrow(/not a simulator id/);
   });
 });
