@@ -100,6 +100,63 @@ describe('retryingFetch', () => {
     expect(cancel).toHaveBeenCalledTimes(1);
   });
 
+  it('after a 502 or 504 the repeat is the last send: a repeat that gets a 503, a 520 or no answer hands back the first answer, whole', async () => {
+    for (const first of [502, 504]) {
+      for (const second of [503, 520, new TypeError('fetch failed')]) {
+        const f = fake(first, second, 200);
+        const r = await retryingFetch(f, 0)(url, { method: 'GET' });
+        expect(r.status).toBe(first);
+        expect(await r.json()).toEqual({ message: first === 502 ? 'An invalid response was received from the upstream server' : 'ok' });
+        expect(f).toHaveBeenCalledTimes(2);
+        // The same in the browser, where the library would otherwise start its own round on top.
+        const g = fake(first, second, 200);
+        expect((await retryingFetch(g, 0, { leaveToLibrary: true })(url, { method: 'GET' })).status).toBe(first);
+        expect(g).toHaveBeenCalledTimes(2);
+      }
+    }
+    // Any other second answer is the answer.
+    for (const second of [200, 401, 404, 500, 502, 504]) {
+      const f = fake(502, second);
+      expect((await retryingFetch(f, 0)(url)).status).toBe(second);
+    }
+    // After a 503 or no answer first (the server's own repeat), the second answer stands as it is.
+    expect((await retryingFetch(fake(503, 503), 0)(url)).status).toBe(503);
+    await expect(retryingFetch(fake(new TypeError('fetch failed'), new TypeError('again')), 0)(url)).rejects.toThrow('again');
+  });
+
+  it('an abort during the repeat stays an abort', async () => {
+    const abortErr = Object.assign(new Error('aborted'), { name: 'AbortError' });
+    for (const opts of [{}, { leaveToLibrary: true }]) {
+      const f = fake(502, abortErr);
+      await expect(retryingFetch(f, 0, opts)(url)).rejects.toThrow('aborted');
+      const ac = new AbortController();
+      const g = vi.fn<typeof fetch>()
+        .mockResolvedValueOnce(res(502))
+        .mockImplementationOnce(() => { ac.abort(); return Promise.reject(new TypeError('fetch failed')); });
+      await expect(retryingFetch(g, 0, opts)(url, { signal: ac.signal })).rejects.toThrow('fetch failed');
+    }
+  });
+
+  it('never repeats a request the library is already repeating (it carries X-Retry-Count)', async () => {
+    for (const opts of [{}, { leaveToLibrary: true }]) {
+      for (const answer of [502, 503, 504]) {
+        const f = fake(answer, 200);
+        expect((await retryingFetch(f, 0, opts)(url, { method: 'GET', headers: { 'X-Retry-Count': '2' } })).status).toBe(answer);
+        expect(f).toHaveBeenCalledTimes(1);
+        const g = fake(answer, 200);
+        expect((await retryingFetch(g, 0, opts)(new Request(url, { headers: { 'x-retry-count': '1' } }))).status).toBe(answer);
+        expect(g).toHaveBeenCalledTimes(1);
+      }
+      const dropped = fake(new TypeError('fetch failed'), 200);
+      await expect(retryingFetch(dropped, 0, opts)(url, { headers: { 'X-Retry-Count': '1' } })).rejects.toThrow('fetch failed');
+      expect(dropped).toHaveBeenCalledTimes(1);
+    }
+    // Still marked no-store: it is a database read.
+    const f = fake(200);
+    await retryingFetch(f, 0)(url, { headers: { 'X-Retry-Count': '1' }, cache: 'force-cache' });
+    expect(f.mock.calls[0]![1]?.cache).toBe('no-store');
+  });
+
   it('reads the method from a Request', async () => {
     const f = fake(502, 200);
     expect((await retryingFetch(f, 0)(new Request(url, { method: 'POST', body: '{}' }))).status).toBe(502);
