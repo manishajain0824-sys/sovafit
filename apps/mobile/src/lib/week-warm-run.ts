@@ -5,7 +5,7 @@ import { fetchAnyTimeSessions, fetchExtraLogs, fetchLogsForDays } from './log-ap
 import type { SaveLogResult } from './log-sync';
 import { myUserIdNow } from './me';
 import type { CachedPlan } from './plan-cache';
-import { createWeekWarmer, finishReachedServer } from './week-warm';
+import { createWeekChangeWatch, createWeekWarmer } from './week-warm';
 import { cachePlanFor, fetchAnyTimeItems, fetchComingUp, fetchPlannedBetween, readCachedPlan } from './workouts-api';
 
 async function fetchWeek(weekStart: IsoDate, today: IsoDate): Promise<Omit<CachedPlan, 'savedAt'>> {
@@ -33,11 +33,19 @@ export const warmSavedWeek = createWeekWarmer({
   now: () => Date.now(),
 });
 
+const weekChanges = createWeekChangeWatch();
+
+/** "Add missed sets" put this finished workout back in progress on this phone: its next save changes the week. */
+export function savedWeekReopened(logId: string): void {
+  weekChanges.reopened(logId);
+}
+
 /**
- * After every workout save (use-active-log.tsx): one the server holds as finished makes the saved week out of date,
- * so it is read again now, in the background. Hands the save's answer on unchanged; never waits, never throws.
+ * After every workout save (use-active-log.tsx): one the server now holds as finished, reopened or discarded makes
+ * the saved week out of date, so it is read again now, in the background. Hands the save's answer on unchanged;
+ * never waits, never throws.
  */
-export function refreshSavedWeekAfterSave(result: SaveLogResult): SaveLogResult {
-  if (finishReachedServer(result)) void warmSavedWeek.finished(localToday());
+export function refreshSavedWeekAfterSave(logId: string, result: SaveLogResult): SaveLogResult {
+  if (weekChanges.changedBy(logId, result)) void warmSavedWeek.changed(localToday());
   return result;
 }

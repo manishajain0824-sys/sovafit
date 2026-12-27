@@ -60,7 +60,7 @@ import {
 import { anyTimeStart } from './any-time-logic';
 import { blankStart, coachPlanStart, pastStart } from './workout-swap-logic';
 import { fetchInProgressLog, fetchInProgressLogHeld, fetchLog, saveLog } from './log-api';
-import { refreshSavedWeekAfterSave } from './week-warm-run';
+import { refreshSavedWeekAfterSave, savedWeekReopened } from './week-warm-run';
 import { cancelReminder, hasPermission, initNotifications, onReminderTapped, scheduleReminder } from './log-notifications';
 import { registerDevice } from './push';
 import { reportError } from './error-reporting';
@@ -408,8 +408,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       replaced(next);
     };
     const sync = createLogSync({
-      // A finish that reaches the server also refreshes the Workouts tab's saved week (week-warm.ts).
-      save: (doc) => saveLog(doc).then(refreshSavedWeekAfterSave),
+      // A finish, reopen or discard that reaches the server also refreshes the Workouts tab's saved week (week-warm.ts).
+      save: (doc) => saveLog(doc).then((result) => refreshSavedWeekAfterSave(doc.id, result)),
       fetchLog,
       store,
       // A lost sign-in, or someone else signing in on this phone, is seen here before this effect is torn down.
@@ -722,6 +722,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     }
     const s = await applyEdit(me.store, (l) => (l.id === logId ? reopenLog(l, nowIso()) : l));
     if (!s || s.log.id !== logId || s.log.status !== 'in_progress') throw new Error(REOPEN_REFUSED);
+    // The saved week shows this workout as done: it is read again once the reopened one has uploaded.
+    savedWeekReopened(logId);
     await closeOnReopen(me.store, logId);
     if (current.current === me) {
       setSetAside((o) => (o?.logId === logId ? null : o));
