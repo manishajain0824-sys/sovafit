@@ -11,7 +11,9 @@ import {
   finishedFrom,
   finishedIsLoaded,
   keepDiscarded,
+  doneCardLog,
   keepEnded,
+  phoneCopy,
   keepFinished,
   goneNote,
   unavailableNote,
@@ -723,5 +725,61 @@ describe('startFailure', () => {
   });
   it('uses the generic message for anything else', () => {
     expect(startFailure(new Error('x'), 'generic')).toEqual({ message: 'generic', step: 'start_failed' });
+  });
+});
+
+// Offline finish, then the app is opened again (checks/batch-join-9/phone/b4/offline-finish, 27 Dec 2026): the finished
+// workout was still on the phone, but Today's done card counted from the server's older copy ("0 of 3 sets") until the
+// upload went through.
+describe("the copy Today's done card counts from", () => {
+  const done = (over: Partial<WorkoutLogDoc> = {}) => sampleLog({ status: 'completed', finishedAt: NOW, revision: 7, ...over });
+
+  it('is the finished workout still stored on the phone after the app is opened again (nothing else remembers it)', () => {
+    const stored = done();
+    expect(phoneCopy(stored.id, stored, null, [])).toBe(stored);
+  });
+
+  it('is the one just finished, or one moved aside to upload later, as before', () => {
+    const just = done();
+    const waiting = done({ id: 'waiting' });
+    expect(phoneCopy(just.id, null, just, [waiting])).toBe(just);
+    expect(phoneCopy('waiting', null, just, [waiting])).toBe(waiting);
+  });
+
+  it('is never another workout, and none when the phone has no copy', () => {
+    expect(phoneCopy('asked', done({ id: 'other' }), done({ id: 'other' }), [done({ id: 'third' })])).toBeNull();
+    expect(phoneCopy('asked', null, null, [])).toBeNull();
+  });
+
+  it('is the newest of the phone\'s copies; the stored one when they are equally new', () => {
+    const stored = done({ revision: 9 });
+    const remembered = done({ revision: 7 });
+    expect(phoneCopy(stored.id, stored, remembered, [])).toBe(stored);
+    expect(phoneCopy(stored.id, remembered, stored, [])).toBe(stored);
+    const twin = done({ revision: 9 });
+    expect(phoneCopy(stored.id, stored, twin, [])).toBe(stored);
+  });
+
+  it("the phone's copy wins over the server's: it may be newer than what has uploaded", () => {
+    const phone = done({ revision: 7 });
+    const server = sampleLog({ revision: 2 });
+    expect(doneCardLog(phone.id, phone, server, null)).toBe(phone);
+  });
+
+  it("after the upload clears the phone's copy, the last one seen stays until the server's is as new", () => {
+    const seen = done({ revision: 7 });
+    expect(doneCardLog(seen.id, null, null, seen)).toBe(seen); // the server has not answered yet
+    expect(doneCardLog(seen.id, null, sampleLog({ revision: 2 }), seen)).toBe(seen); // an answer from before the upload
+    const uploaded = done({ revision: 7 });
+    expect(doneCardLog(seen.id, null, uploaded, seen)).toBe(uploaded);
+    const corrected = done({ revision: 8 });
+    expect(doneCardLog(seen.id, null, corrected, seen)).toBe(corrected); // a coach correction still shows
+  });
+
+  it("with no copy on the phone it is the server's, and never one of another workout", () => {
+    const server = done();
+    expect(doneCardLog(server.id, null, server, null)).toBe(server);
+    expect(doneCardLog(server.id, null, null, null)).toBeNull();
+    expect(doneCardLog('asked', null, done({ id: 'other' }), done({ id: 'third' }))).toBeNull();
   });
 });

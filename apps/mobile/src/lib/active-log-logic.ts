@@ -333,6 +333,39 @@ export function keepEnded(ended: WorkoutLogDoc | null, doc: WorkoutLogDoc | null
 }
 
 /**
+ * The phone's own copy of a finished workout, for the card that counts its sets: the workout as stored on the phone
+ * (still there after the app is opened again, until its upload goes through), the one just finished here, or one
+ * moved aside to upload later. The newest of them; the stored one when they are equally new. Null: the phone has none.
+ */
+export function phoneCopy(
+  logId: string,
+  stored: WorkoutLogDoc | null,
+  finished: WorkoutLogDoc | null,
+  pending: readonly WorkoutLogDoc[],
+): WorkoutLogDoc | null {
+  let best: WorkoutLogDoc | null = null;
+  for (const l of [stored, finished, ...pending]) if (l?.id === logId && (best === null || l.revision > best.revision)) best = l;
+  return best;
+}
+
+/**
+ * The copy of a finished workout its done card counts from. The phone's own copy wins (it may be newer than what has
+ * uploaded). Once the upload clears it, the last one seen (`kept`) stays until the server's copy is at least as new, so
+ * the card never shows fewer sets than the client ticked; a later change on the server (a coach correction) still shows.
+ */
+export function doneCardLog(
+  logId: string,
+  local: WorkoutLogDoc | null,
+  remote: WorkoutLogDoc | null,
+  kept: WorkoutLogDoc | null,
+): WorkoutLogDoc | null {
+  if (local?.id === logId) return local;
+  const server = remote?.id === logId ? remote : null;
+  const seen = kept?.id === logId ? kept : null;
+  return seen && (server === null || server.revision < seen.revision) ? seen : server;
+}
+
+/**
  * The log discarded on this phone, kept after its upload clears the phone's copy: until the lists are read again they
  * still say it is going, and the card would offer Resume. Forgotten when that same log is no longer discarded.
  */

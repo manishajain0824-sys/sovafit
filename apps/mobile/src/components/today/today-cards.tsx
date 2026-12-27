@@ -23,7 +23,7 @@ import { AddPill, IconTile, Pill } from '@/components/ui/kit-parts';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
 import type { WorkoutPhoto } from '@/lib/workout-photos';
-import type { WorkoutStatus } from '@/lib/active-log-logic';
+import { doneCardLog, phoneCopy, type WorkoutStatus } from '@/lib/active-log-logic';
 import { dayCardLine } from '@/lib/meal-plan-logic';
 import { useSession } from '@/lib/session';
 import { useMealPlan } from '@/lib/use-meal-plan';
@@ -344,9 +344,16 @@ function DoneRow({
   const { text, space, restyled, scheme } = useTheme();
   const photo = useCardPhoto(photoIn);
   const stacked = useStacked();
-  const { finishedLog, pending } = useActiveLog();
-  const local = finishedLog?.id === logId ? finishedLog : (pending.find((p) => p.id === logId) ?? null);
+  // The phone's own copy first, the stored one included: after the app is opened again with a finished workout still
+  // waiting to upload, the server's copy is older (the card said "0 of 3 sets" until the upload went through).
+  const { log: stored, finishedLog, pending } = useActiveLog();
+  const local = phoneCopy(logId, stored, finishedLog, pending);
   const [remote, setRemote] = useState<WorkoutLogDoc | null>(null);
+  // The last copy the phone had: shown after the upload clears it, until the server's answer is as new.
+  const [kept, setKept] = useState<WorkoutLogDoc | null>(null);
+  useEffect(() => {
+    if (local) setKept(local);
+  }, [local]);
   // Kept with its workout, so another workout's count can never show for a moment.
   const [shown, setBests] = useState<{ logId: string; n: number | null } | null>(null);
   const bests = shown?.logId === logId ? shown.n : null;
@@ -357,7 +364,7 @@ function DoneRow({
       alive = false;
     };
   }, [logId, local]);
-  const log = local ?? remote;
+  const log = doneCardLog(logId, local, remote, kept);
   // The award is saved ~5 s after finish: while it is missing for a workout just finished, ask again a few times.
   const finishedAt = log?.finishedAt ?? null;
   useEffect(() => {
