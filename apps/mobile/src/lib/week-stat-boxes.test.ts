@@ -58,10 +58,17 @@ describe('the You page wires the boxes as buttons', () => {
   const page = readFileSync(join(__dirname, '../app/(app)/(tabs)/progress.tsx'), 'utf8');
   const box = page.slice(page.indexOf('{stats.map('), page.indexOf('testID="progress-week"'));
 
+  it('a fast double tap on a box or a tile opens one page: both go through the app\'s tap guard (usePushOnce)', () => {
+    expect(page).toContain("import { usePushOnce } from '@/lib/use-push-once';");
+    expect(page).toContain('const push = usePushOnce();');
+    expect(page).toContain('onPress={() => push(r.href)}');
+    expect(page).not.toContain('router.push(');
+  });
+
   it('each box is a button that pushes its page (Back returns to You) with the usual press effect', () => {
     expect(page).toContain('weekStatBoxes(week)');
     expect(box).toContain('<Pressable');
-    expect(box).toContain('onPress={() => router.push(st.href)}');
+    expect(box).toContain('onPress={() => push(st.href)}');
     expect(box).toContain('accessibilityRole="button"');
     expect(box).toContain('accessibilityLabel={st.label}');
     expect(box).toContain('accessibilityHint={st.hint}');
