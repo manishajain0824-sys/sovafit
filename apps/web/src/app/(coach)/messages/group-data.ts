@@ -1,27 +1,53 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '@caltracker/shared';
-import type { ThreadMessage } from './thread';
+import { isReactionKey, type Database, type DeletedBy } from '@caltracker/shared';
+import type { ReactionEntry, ThreadMessage } from './thread';
 import { buildGroupRows, type GroupRow } from './model';
 import { PAGE_SIZE } from './data';
 
 type Db = SupabaseClient<Database>;
 
-export const GROUP_MESSAGE_COLUMNS = 'id, sender_id, body, image_paths, client_msg_id, created_at, deleted_at, images_expired_at';
+export const GROUP_MESSAGE_COLUMNS = 'id, sender_id, body, image_paths, client_msg_id, created_at, edited_at, deleted_at, deleted_by, images_expired_at';
 export type GroupMessageRow = Pick<
   Database['public']['Tables']['group_messages']['Row'],
-  'id' | 'sender_id' | 'body' | 'image_paths' | 'client_msg_id' | 'created_at' | 'deleted_at' | 'images_expired_at'
+  'id' | 'sender_id' | 'body' | 'image_paths' | 'client_msg_id' | 'created_at' | 'edited_at' | 'deleted_at' | 'deleted_by' | 'images_expired_at'
 >;
 
-export const toGroupMessage = (r: GroupMessageRow): ThreadMessage => ({
-  id: r.id,
-  senderId: r.sender_id,
-  body: r.body,
-  imagePaths: r.image_paths,
-  clientMsgId: r.client_msg_id,
-  createdAt: r.created_at,
-  removed: r.deleted_at !== null,
-  expired: r.images_expired_at !== null,
-});
+/** Who deleted a row: its sender (also a coach deleting their own), or a coach removing someone else's. */
+export const deletedByOf = (r: { deleted_at: string | null; deleted_by: string | null; sender_id: string }): DeletedBy | null =>
+  r.deleted_at === null ? null : r.deleted_by === r.sender_id ? 'sender' : 'coach';
+
+export const toGroupMessage = (r: GroupMessageRow): ThreadMessage => {
+  const by = deletedByOf(r);
+  return {
+    id: r.id,
+    senderId: r.sender_id,
+    body: r.body,
+    imagePaths: r.image_paths,
+    clientMsgId: r.client_msg_id,
+    createdAt: r.created_at,
+    removed: by === 'coach',
+    selfDeleted: by === 'sender',
+    expired: r.images_expired_at !== null,
+    editedAt: r.edited_at,
+    deletedAt: r.deleted_at,
+  };
+};
+
+export const REACTION_COLUMNS = 'message_id, user_id, reaction, updated_at';
+export type ReactionRow = Pick<Database['public']['Tables']['group_message_reactions']['Row'], 'message_id' | 'user_id' | 'reaction' | 'updated_at'>;
+
+/** A stored or live reaction row as the thread keeps it; a null or unknown reaction is not a reaction (taken off). */
+export const toReactionEntry = (r: ReactionRow, nameOf: (userId: string) => string): ReactionEntry | null =>
+  typeof r.message_id === 'string' && typeof r.user_id === 'string'
+    ? { messageId: r.message_id, userId: r.user_id, reaction: isReactionKey(r.reaction) ? r.reaction : null, updatedAt: r.updated_at, name: nameOf(r.user_id) }
+    : null;
+
+/** The reactions on some messages (the database only shows those the viewer may see). */
+export async function loadGroupReactions(supabase: Db, messageIds: string[]): Promise<ReactionRow[]> {
+  const { data, error } = await supabase.from('group_message_reactions').select(REACTION_COLUMNS).in('message_id', messageIds);
+  if (error) throw new Error(`Could not load reactions: ${error.message}`);
+  return data;
+}
 
 /** A group's messages, newest first (a page from the end, like the 1:1 thread). */
 export async function loadGroupMessages(supabase: Db, groupId: string, before?: string): Promise<GroupMessageRow[]> {
@@ -38,6 +64,13 @@ export async function loadGroupMessages(supabase: Db, groupId: string, before?: 
   return data;
 }
 
+/** Some of a group's messages by id (older ones on screen that may have changed while the page was away). */
+export async function loadGroupMessagesByIds(supabase: Db, groupId: string, ids: string[]): Promise<GroupMessageRow[]> {
+  const { data, error } = await supabase.from('group_messages').select(GROUP_MESSAGE_COLUMNS).eq('group_id', groupId).in('id', ids);
+  if (error) throw new Error(`Could not load messages: ${error.message}`);
+  return data;
+}
+
 /** The workspace's groups as inbox rows (at most 50 live ones, so one small preview query each is fine). */
 export async function loadGroupRows(supabase: Db, workspaceId: string, me: string): Promise<GroupRow[]> {
   const [groups, counts] = await Promise.all([
@@ -47,20 +80,20 @@ export async function loadGroupRows(supabase: Db, workspaceId: string, me: strin
   ]);
   if (groups.error) throw new Error(`Could not load groups: ${groups.error.message}`);
   if (counts.error) throw new Error(`Could not load groups: ${counts.error.message}`);
-  const latest = new Map<string, { body: string; imagePaths: string[]; senderId: string; removed: boolean }>();
+  const latest = new Map<string, { body: string; imagePaths: string[]; senderId: string; deleted: DeletedBy | null }>();
   await Promise.all(
     groups.data
       .filter((g) => g.last_message_at !== null)
       .map(async (g) => {
         const { data, error } = await supabase
           .from('group_messages')
-          .select('body, image_paths, sender_id, deleted_at')
+          .select('body, image_paths, sender_id, deleted_at, deleted_by')
           .eq('group_id', g.id)
           .order('created_at', { ascending: false })
           .limit(1);
         if (error) throw new Error(`Could not load messages: ${error.message}`);
         const m = data[0];
-        if (m) latest.set(g.id, { body: m.body, imagePaths: m.image_paths, senderId: m.sender_id, removed: m.deleted_at !== null });
+        if (m) latest.set(g.id, { body: m.body, imagePaths: m.image_paths, senderId: m.sender_id, deleted: deletedByOf(m) });
       }),
   );
   return buildGroupRows({

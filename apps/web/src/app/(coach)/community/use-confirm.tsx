@@ -12,6 +12,8 @@ type Ask = {
   body: string;
   confirmLabel: string;
   onConfirm: () => Promise<CommunityOutcome>;
+  /** Called once the pop-up has closed (confirmed or cancelled), e.g. to put focus back where it came from. */
+  onClosed?: (() => void) | undefined;
 };
 
 /** One "Are you sure?" pop-up. Stays open with the error if the action fails. */
@@ -63,6 +65,9 @@ export function useConfirm(): { ask: (a: Ask) => void; dialog: ReactNode } {
   const [asking, setAsking] = useState<Ask | null>(null);
   return {
     ask: setAsking,
-    dialog: asking ? <ConfirmPopup key={asking.historyId} ask={asking} onClose={() => setAsking(null)} /> : null,
+    dialog: asking ? <ConfirmPopup key={asking.historyId} ask={asking} onClose={() => {
+          asking.onClosed?.();
+          setAsking(null);
+        }} /> : null,
   };
 }

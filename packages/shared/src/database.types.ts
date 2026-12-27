@@ -5240,6 +5240,58 @@ export type Database = {
           },
         ]
       }
+      group_message_reactions: {
+        Row: {
+          group_id: string
+          id: string
+          message_id: string
+          reaction: string | null
+          updated_at: string
+          user_id: string
+          workspace_id: string
+        }
+        Insert: {
+          group_id: string
+          id?: string
+          message_id: string
+          reaction?: string | null
+          updated_at?: string
+          user_id: string
+          workspace_id: string
+        }
+        Update: {
+          group_id?: string
+          id?: string
+          message_id?: string
+          reaction?: string | null
+          updated_at?: string
+          user_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "group_message_reactions_group_fk"
+            columns: ["group_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "group_chats"
+            referencedColumns: ["id", "workspace_id"]
+          },
+          {
+            foreignKeyName: "group_message_reactions_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "group_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "group_message_reactions_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       group_messages: {
         Row: {
           body: string
@@ -5247,6 +5299,7 @@ export type Database = {
           created_at: string
           deleted_at: string | null
           deleted_by: string | null
+          edited_at: string | null
           group_id: string
           id: string
           image_paths: string[]
@@ -5262,6 +5315,7 @@ export type Database = {
           created_at?: string
           deleted_at?: string | null
           deleted_by?: string | null
+          edited_at?: string | null
           group_id: string
           id?: string
           image_paths?: string[]
@@ -5277,6 +5331,7 @@ export type Database = {
           created_at?: string
           deleted_at?: string | null
           deleted_by?: string | null
+          edited_at?: string | null
           group_id?: string
           id?: string
           image_paths?: string[]
@@ -6067,6 +6122,58 @@ export type Database = {
           },
         ]
       }
+      message_reactions: {
+        Row: {
+          conversation_id: string
+          id: string
+          message_id: string
+          reaction: string | null
+          updated_at: string
+          user_id: string
+          workspace_id: string
+        }
+        Insert: {
+          conversation_id: string
+          id?: string
+          message_id: string
+          reaction?: string | null
+          updated_at?: string
+          user_id: string
+          workspace_id: string
+        }
+        Update: {
+          conversation_id?: string
+          id?: string
+          message_id?: string
+          reaction?: string | null
+          updated_at?: string
+          user_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "message_reactions_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "message_reactions_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "message_reactions_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       messages: {
         Row: {
           body: string
@@ -6074,6 +6181,8 @@ export type Database = {
           client_msg_id: string
           conversation_id: string
           created_at: string
+          deleted_at: string | null
+          edited_at: string | null
           id: string
           image_paths: string[]
           sender_id: string
@@ -6085,6 +6194,8 @@ export type Database = {
           client_msg_id?: string
           conversation_id: string
           created_at?: string
+          deleted_at?: string | null
+          edited_at?: string | null
           id?: string
           image_paths?: string[]
           sender_id?: string
@@ -6096,6 +6207,8 @@ export type Database = {
           client_msg_id?: string
           conversation_id?: string
           created_at?: string
+          deleted_at?: string | null
+          edited_at?: string | null
           id?: string
           image_paths?: string[]
           sender_id?: string
@@ -9573,6 +9686,13 @@ export type Database = {
       can_upload_group_image: { Args: { p_name: string }; Returns: boolean }
       can_upload_progress_photo: { Args: { p_name: string }; Returns: boolean }
       can_view_community: { Args: { p_community_id: string }; Returns: boolean }
+      chat_report_earlier_words: {
+        Args: { p_report_id: string }
+        Returns: {
+          body: string
+          replaced_at: string
+        }[]
+      }
       choose_active_clients: {
         Args: { p_active: string[]; p_ws: string }
         Returns: undefined
@@ -9857,6 +9977,10 @@ export type Database = {
       delete_meal_item: { Args: { p_item_id: string }; Returns: undefined }
       delete_my_client_flag: { Args: { p_flag_id: string }; Returns: boolean }
       delete_my_metric: { Args: { p_id: string }; Returns: number }
+      delete_own_group_message: {
+        Args: { p_message_id: string }
+        Returns: undefined
+      }
       delete_progress_photo: { Args: { p_id: string }; Returns: string[] }
       detach_client_form: { Args: { p_form: string }; Returns: boolean }
       detach_in_person_assessment: {
@@ -9872,6 +9996,14 @@ export type Database = {
       edit_community_comment: {
         Args: { p_body: string; p_comment_id: string }
         Returns: string
+      }
+      edit_group_message: {
+        Args: { p_body: string; p_message_id: string }
+        Returns: undefined
+      }
+      edit_message: {
+        Args: { p_body: string; p_message_id: string }
+        Returns: undefined
       }
       end_meal_plan: {
         Args: { p_assignment_id: string; p_last_day: string }
@@ -10706,6 +10838,10 @@ export type Database = {
         Args: { p_group_id: string; p_until: string }
         Returns: undefined
       }
+      set_group_reaction: {
+        Args: { p_message_id: string; p_reaction: string }
+        Returns: undefined
+      }
       set_invite_plan: {
         Args: {
           p_invite_id: string
@@ -10724,6 +10860,10 @@ export type Database = {
           p_slot: string
         }
         Returns: Json
+      }
+      set_message_reaction: {
+        Args: { p_message_id: string; p_reaction: string }
+        Returns: undefined
       }
       set_my_client_flag_healed: {
         Args: { p_flag_id: string; p_healed: boolean; p_on: string }
