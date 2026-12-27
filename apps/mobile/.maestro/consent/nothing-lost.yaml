@@ -38,6 +38,14 @@ onFlowComplete:
 # The chat is open when the signal goes.
 - tapOn:
     id: today-coach-bubble
+# A client who is also in a group gets the list of chats first.
+- runFlow:
+    when:
+      visible:
+        id: chat-row-coach
+    commands:
+      - tapOn:
+          id: chat-row-coach
 - extendedWaitUntil:
     visible:
       id: coach-composer-input
@@ -245,6 +253,13 @@ onFlowComplete:
 - runFlow: parts/close-warnings.yaml
 - tapOn:
     id: today-coach-bubble
+- runFlow:
+    when:
+      visible:
+        id: chat-row-coach
+    commands:
+      - tapOn:
+          id: chat-row-coach
 - extendedWaitUntil:
     visible: 'Sent with no signal'
     timeout: 20000
@@ -256,6 +271,13 @@ onFlowComplete:
 - runFlow: parts/close-warnings.yaml
 - tapOn:
     id: coach-chat-back
+- runFlow:
+    when:
+      visible:
+        id: groups-back
+    commands:
+      - tapOn:
+          id: groups-back
 - runFlow: ../helpers/open-food-tab.yaml
 - extendedWaitUntil:
     visible: '.*Offline toast.*'
