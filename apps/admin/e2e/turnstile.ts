@@ -5,6 +5,8 @@ import type { Page } from '@playwright/test';
  * the real one to GitHub's runner, and every sign-in test failed with the button still disabled. This stand-in hands the
  * form the answer Cloudflare's own test key gives, and only for that key. The app is unchanged: it loads the same
  * address, keeps its button disabled until an answer comes, and its server still checks that answer with Cloudflare.
+ * It takes the real check's space, so the pictures show the real layout: that draws a 65 px frame inside a line of text
+ * (72 px on sign-in), and nothing when it only shows itself for a tap ('interaction-only').
  * A copy of apps/web/e2e/turnstile.ts; keep the two in step.
  */
 const SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js*';
@@ -17,9 +19,17 @@ const STAND_IN = `(() => {
     if (w && w.sitekey === '1x00000000000000000000AA') w.callback('XXXX.DUMMY.TOKEN.XXXX');
   }, 50);
   window.turnstile = {
-    render: (el, options) => { const id = 'stand-in-' + (last += 1); widgets.set(id, options); answer(id); return id; },
+    render: (el, options) => {
+      const id = 'stand-in-' + (last += 1);
+      const frame = document.createElement('div');
+      if (options.appearance !== 'interaction-only') frame.innerHTML = '<span style="display:inline-block;width:100%;height:65px"></span>';
+      el.append(frame);
+      widgets.set(id, { ...options, frame });
+      answer(id);
+      return id;
+    },
     reset: (id) => answer(id),
-    remove: (id) => { widgets.delete(id); },
+    remove: (id) => { widgets.get(id)?.frame.remove(); widgets.delete(id); },
   };
 })();`;
 
