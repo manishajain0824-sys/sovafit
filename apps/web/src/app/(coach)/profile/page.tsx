@@ -33,7 +33,8 @@ async function loadSecurityCard(userId: string, email: string): Promise<Security
     supabase.from('coach_passkeys').select('passkey_id, friendly_name, created_at').eq('user_id', userId).order('created_at'),
     supabase
       .from('coach_trusted_devices')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { count: 'exact' })
+      .limit(1)
       .eq('user_id', userId)
       .eq('device_epoch', row?.device_epoch ?? 0)
       .gt('expires_at', new Date().toISOString()),

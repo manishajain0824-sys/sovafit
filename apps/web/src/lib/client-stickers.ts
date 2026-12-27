@@ -28,7 +28,7 @@ export async function loadClientStickers(
   const [stats, profile, owned, recent, records, config] = await Promise.all([
     supabase.from('client_stats').select('streak, streak_week, best_streak').eq('workspace_id', workspaceId).eq('client_id', clientId).maybeSingle(),
     supabase.from('profiles').select('time_zone').eq('id', clientId).maybeSingle(),
-    supabase.from('sticker_awards').select('sticker_key', { count: 'exact', head: true }).eq('workspace_id', workspaceId).eq('client_id', clientId),
+    supabase.from('sticker_awards').select('sticker_key', { count: 'exact' }).limit(1).eq('workspace_id', workspaceId).eq('client_id', clientId),
     supabase
       .from('sticker_awards')
       .select('sticker_key, shiny')

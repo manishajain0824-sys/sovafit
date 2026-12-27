@@ -1203,7 +1203,8 @@ export async function logSets(email: string, expected: string, waitS = 45): Prom
     if (log) {
       const { count, error: setErr } = await admin
         .from('log_sets')
-        .select('id', { count: 'exact', head: true })
+        .select('id', { count: 'exact' })
+        .limit(1)
         .eq('log_id', log.id)
         .not('completed_at', 'is', null);
       if (setErr) throw setErr;
@@ -1555,7 +1556,7 @@ export async function formStatus(email: string): Promise<string> {
   if (!clientId) throw new Error(`No user with email ${email}`);
   const { data, error } = await admin.from('client_forms').select('id, status, progress').eq('client_id', clientId).order('created_at', { ascending: false }).limit(1).single();
   if (error) throw error;
-  const { count } = await admin.from('client_form_answers').select('question_id', { count: 'exact', head: true }).eq('form_id', data.id);
+  const { count } = await admin.from('client_form_answers').select('question_id', { count: 'exact' }).limit(1).eq('form_id', data.id);
   return `${data.status} ${data.progress} ${count ?? 0}`;
 }
 

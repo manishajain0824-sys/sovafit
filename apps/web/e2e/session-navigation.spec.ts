@@ -104,6 +104,7 @@ for (const size of [
     test.use({ viewport: size.viewport, hasTouch: true, isMobile: size.isMobile });
 
     test('a weight typed just before swiping back is saved', async ({ page }) => {
+      test.slow(); // set aside for hitting the default 30 s on slow runners (6 Dec); measured 13-17 s on a quiet machine
       const s = await startedSession(page, 'Swipe');
       await page.getByLabel('KG, Barbell Squat Set 1 of 2').fill('47');
       // Straight back, well inside the save's short wait.
@@ -116,6 +117,7 @@ for (const size of [
     });
 
     test('a weight whose save is lost as the page closes is kept on the device and sent next time', async ({ page }) => {
+      test.slow(); // set aside for hitting the default 30 s on slow runners (6 Dec); measured 13-17 s on a quiet machine
       const s = await startedSession(page, 'Lost');
       await page.getByLabel('KG, Barbell Squat Set 1 of 2').fill('52');
       // The save sent while leaving never arrives (the network dropped, the app was put away).
