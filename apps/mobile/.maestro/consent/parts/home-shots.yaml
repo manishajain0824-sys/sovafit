@@ -95,12 +95,20 @@ appId: app.sovafit.client
 - waitForAnimationToEnd
 - tapOn:
     id: adult-tick
+# Down to Join and back up: at the largest text the middle of this row is otherwise under the number pad.
 - scrollUntilVisible:
     element:
-      id: health-tick
+      id: join-button
     direction: DOWN
     timeout: 30000
     centerElement: true
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: health-tick
+    direction: UP
+    timeout: 30000
+    visibilityPercentage: 30
 - waitForAnimationToEnd
 - tapOn:
     id: health-tick
