@@ -10089,6 +10089,7 @@ export type Database = {
           workspace_id: string
         }[]
       }
+      mark_logs_not_awardable: { Args: { p_log_ids: string[] }; Returns: number }
       mark_coach_notifications_read: {
         Args: { p_client?: string; p_ids?: string[]; p_workspace?: string }
         Returns: number

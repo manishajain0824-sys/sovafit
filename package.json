@@ -29,6 +29,7 @@
     "functions:test": "bash scripts/assert-not-production.sh && pnpm functions:sync && deno test --allow-all --config supabase/functions/deno.json supabase/functions/",
     "functions:check": "pnpm functions:sync && bash scripts/functions.sh check",
     "functions:deploy": "pnpm functions:sync && bash scripts/functions.sh deploy",
+    "import:hevy": "pnpm --filter @caltracker/scripts exec tsx import-hevy-history.ts",
     "import:exercises": "pnpm --filter @caltracker/scripts exec tsx import-exercises.ts",
     "provision:coach": "pnpm --filter @caltracker/scripts exec tsx provision-coach.ts",
     "test:sessions": "bash scripts/sessions/test/run.sh",

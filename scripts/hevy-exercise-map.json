@@ -1,0 +1,31 @@
+{
+  "_about": "Hevy exercise name -> library exercise name, checked in so the import is reviewable. A name not here and not an exact (case-insensitive) library name is reported as unmatched and its sets are not imported: never guess. Equivalent Hevy spellings (DB = Dumbbell) are listed one by one.",
+  "library": {
+    "Chest Press (Machine)": "Leverage Chest Press",
+    "Incline Chest Press (Machine)": "Leverage Incline Chest Press",
+    "Chest Fly (Machine)": "Butterfly",
+    "Seated Shoulder Press (Machine)": "Machine Shoulder (Military) Press",
+    "Lateral Raise (Dumbbell)": "Side Lateral Raise",
+    "Shrug (Dumbbell)": "Dumbbell Shrug",
+    "Triceps Rope Pushdown": "Triceps Pushdown - Rope Attachment",
+    "Seated Dip Machine": "Dip Machine",
+    "Lat Pulldown (Cable)": "Wide-Grip Lat Pulldown",
+    "Dumbbell Row": "One-Arm Dumbbell Row",
+    "Seated Incline Curl (Dumbbell)": "Incline Dumbbell Curl",
+    "Hammer Curl (Dumbbell)": "Hammer Curls",
+    "EZ Bar Biceps Curl": "EZ-Bar Curl",
+    "Hip Abduction (Machine)": "Thigh Abductor/Adductor",
+    "Hip Adduction (Machine)": "Thigh Abductor/Adductor",
+    "Cable Twist (Up to down)": "Cable Russian Twists",
+    "Cable Twist (Down to up)": "Cable Russian Twists",
+    "Side Plank": "Side Bridge"
+  },
+  "halveWeight": [
+    "Chest Press (Machine)",
+    "Incline Chest Press (Machine)",
+    "Seated Shoulder Press (Machine)",
+    "Lateral Raise (Dumbbell)",
+    "Shrug (Dumbbell)",
+    "Lunge (Dumbbell)"
+  ]
+}
