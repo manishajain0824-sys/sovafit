@@ -7,7 +7,7 @@ type Row = Record<string, unknown>;
 /** `settledBefore`: how many queries had already returned when this one was sent (0 for the first round). */
 type Call = { table: string; columns: string; head: boolean; settledBefore: number };
 
-/** What the database function coach_inbox answers for these rows (supabase/tests/coach_inbox.test.sql proves the real one). */
+/** What the database function coach_inbox answers for these rows, and coach_inbox_unread their total (supabase/tests/coach_inbox.test.sql proves the real one). */
 function coachInbox(tables: Record<string, Row[]>, ws: unknown): Row[] {
   const of = (name: string) => tables[name] ?? [];
   return of('workspace_members')
@@ -25,7 +25,8 @@ function coachInbox(tables: Record<string, Row[]>, ws: unknown): Row[] {
         last_body: last?.body ?? null,
         last_image_paths: last?.image_paths ?? null,
         last_sender_id: last?.sender_id ?? null,
-        unread: all.filter((m) => m.sender_id !== ME && (!read || Date.parse(m.created_at as string) > Date.parse(read.last_read_at as string))).length,
+        last_deleted: Boolean(last?.deleted_at),
+        unread: all.filter((m) => m.sender_id !== ME && !m.deleted_at && (!read || Date.parse(m.created_at as string) > Date.parse(read.last_read_at as string))).length,
       };
     });
 }
@@ -87,27 +88,13 @@ function fakeDb(tables: Record<string, Row[]>, inbox: 'there' | 'missing' | 'bro
       return q;
     },
   };
-  const rpcs: { name: string; columns: string; get: boolean }[] = [];
+  const rpcs: { name: string; get: boolean }[] = [];
   (db as Record<string, unknown>).rpc = (name: string, args?: Row, opts?: { get?: boolean }) => {
-    const call = { name, columns: '*', get: opts?.get === true };
-    rpcs.push(call);
-    if (name === 'coach_inbox') {
-      let rows = coachInbox(tables, args?.p_workspace);
-      const q = {
-        select(columns: string) {
-          call.columns = columns;
-          return q;
-        },
-        gt(col: string, v: number) {
-          rows = rows.filter((r) => (r[col] as number) > v);
-          return q;
-        },
-        then(resolve: (v: unknown) => unknown) {
-          const error = inbox === 'missing' ? { code: 'PGRST202', message: 'no function' } : { code: '57014', message: 'too slow' };
-          return Promise.resolve(resolve(inbox === 'there' ? { data: rows, error: null } : { data: null, error }));
-        },
-      };
-      return q;
+    rpcs.push({ name, get: opts?.get === true });
+    if (name === 'coach_inbox' || name === 'coach_inbox_unread') {
+      const rows = coachInbox(tables, args?.p_workspace);
+      if (inbox === 'there') return Promise.resolve({ data: name === 'coach_inbox' ? rows : rows.reduce((n, r) => n + (r.unread as number), 0), error: null });
+      return Promise.resolve({ data: null, error: inbox === 'missing' ? { code: 'PGRST202', message: 'no function' } : { code: '57014', message: 'too slow' } });
     }
     if (name !== 'group_unread_counts') throw new Error(`unexpected rpc ${name}`);
     return Promise.resolve(tables.group_unread ? { data: tables.group_unread, error: null } : { data: null, error: { message: 'no' } });
@@ -300,7 +287,13 @@ describe('with the database function coach_inbox', () => {
     noName.profiles.pop();
     noName.workspace_members.push({ workspace_id: WS, role: 'client', user_id: 'silent' });
     noName.messages.push({ conversation_id: 'cb', workspace_id: WS, sender_id: 'b', body: '', image_paths: ['p.webp'], created_at: t(10) } as never);
-    for (const w of [world(), noName]) {
+    // The latest messages deleted: one from a client, one of my own.
+    const deleted = world();
+    Object.assign(deleted.messages[4]!, { body: 'This message was deleted', deleted_at: t(10) });
+    deleted.messages.push({ conversation_id: 'ca', workspace_id: WS, sender_id: ME, body: 'This message was deleted', image_paths: [], created_at: t(11), deleted_at: t(12) } as never);
+    const lines = (await loadInbox(fakeDb(deleted, 'there').db, WS, ME)).map((r) => [r.clientId, r.preview, r.lastFromMe]);
+    expect(lines).toEqual(expect.arrayContaining([['a', 'You deleted this message', false], ['b', 'This message was deleted', false]]));
+    for (const w of [world(), noName, deleted]) {
       expect(await loadInbox(fakeDb(w, 'there').db, WS, ME)).toEqual(await loadInbox(fakeDb(w, 'missing').db, WS, ME));
       expect(await loadUnreadTotal(fakeDb(w, 'there').db, WS, ME)).toBe(await loadUnreadTotal(fakeDb(w, 'missing').db, WS, ME));
     }
@@ -326,14 +319,14 @@ describe('with the database function coach_inbox', () => {
     const after = fakeDb(quietClients(), 'there');
     await loadInbox(after.db, WS, ME);
     expect(after.calls).toHaveLength(0);
-    expect(after.rpcs).toEqual([{ name: 'coach_inbox', columns: '*', get: true }]);
+    expect(after.rpcs).toEqual([{ name: 'coach_inbox', get: true }]);
   });
 
-  it('the badge asks for the counts only', async () => {
+  it('the badge asks for its total only', async () => {
     const { db, calls, rpcs } = fakeDb(quietClients(), 'there');
     await loadUnreadTotal(db, WS, ME);
     expect(calls.map((c) => c.table)).toEqual(['group_chats']);
-    expect(rpcs).toEqual([{ name: 'group_unread_counts', columns: '*', get: false }, { name: 'coach_inbox', columns: 'unread', get: true }]);
+    expect(rpcs).toEqual([{ name: 'group_unread_counts', get: false }, { name: 'coach_inbox_unread', get: true }]);
   });
 
   it('a failing function is an error, not a reason to read the tables', async () => {

@@ -172,21 +172,21 @@ async function loadGroupUnreadTotal(supabase: Db, workspaceId: string): Promise<
 /**
  * Unread messages across the coach's current clients (the sidebar badge, loaded on every dashboard page). It uses
  * the same rule as the inbox rows (unreadCount: the other person's undeleted messages after my last read, current clients
- * only), counted by the same database function, and reads only the counts, never a message. Works with the server or
+ * only), but its database function answers with the total alone. Works with the server or
  * browser client, in one round trip: it runs on every page load.
  */
 export async function loadUnreadTotal(supabase: Db, workspaceId: string, me: string): Promise<number> {
   const [groupUnread, counts] = await Promise.all([
     loadGroupUnreadTotal(supabase, workspaceId),
-    supabase.rpc('coach_inbox', { p_workspace: workspaceId }, { get: true }).select('unread').gt('unread', 0),
+    supabase.rpc('coach_inbox_unread', { p_workspace: workspaceId }, { get: true }),
   ]);
-  if (!counts.error) return counts.data.reduce((n, r) => n + r.unread, groupUnread);
+  if (!counts.error) return groupUnread + counts.data;
   if (!isMissing(counts.error)) throw new Error(`Could not count unread messages: ${counts.error.message}`);
   return groupUnread + (await unreadFromTables(supabase, workspaceId, me));
 }
 
 /**
- * The same count table by table, used only while the database has no coach_inbox yet: three small queries plus one of
+ * The same count table by table, used only while the database has no coach_inbox_unread yet: three small queries plus one of
  * (conversation_id, sender_id, created_at, deleted_at) for the clients' messages newer than the oldest read mark, never the bodies.
  * If that window is full, the conversations in it are counted exactly by the database instead, so the badge never
  * undercounts. The newest QUICK_LIMIT messages are fetched in the same round as the three small queries: in a workspace
@@ -269,7 +269,7 @@ export async function loadInbox(supabase: Db, workspaceId: string, me: string): 
     if (r.conversation_id === null) continue;
     conversations.push({ id: r.conversation_id, clientId: r.client_id, lastMessageAt: r.last_message_at });
     unread.set(r.conversation_id, r.unread);
-    if (r.last_sender_id !== null) latest.set(r.conversation_id, { body: r.last_body ?? '', imagePaths: r.last_image_paths ?? [], senderId: r.last_sender_id });
+    if (r.last_sender_id !== null) latest.set(r.conversation_id, { body: r.last_body ?? '', imagePaths: r.last_image_paths ?? [], senderId: r.last_sender_id, deleted: Boolean(r.last_deleted) });
   }
   return buildInbox({
     me,

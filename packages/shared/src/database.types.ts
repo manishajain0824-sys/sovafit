@@ -9846,12 +9846,14 @@ export type Database = {
           client_name: string
           conversation_id: string
           last_body: string
+          last_deleted: boolean
           last_image_paths: string[]
           last_message_at: string
           last_sender_id: string
           unread: number
         }[]
       }
+      coach_inbox_unread: { Args: { p_workspace: string }; Returns: number }
       coach_last_results: {
         Args: { p_client_id: string; p_exercise_ids: string[] }
         Returns: {
