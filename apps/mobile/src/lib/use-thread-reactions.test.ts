@@ -269,15 +269,101 @@ describe('useThreadReactions: my own tap', () => {
   it('a live change during a read wins over what the read returns for my row', async () => {
     const read = later<GroupReactionRow[] | null>();
     const { state, mine } = open(() => read.promise);
-    const send = later<void>();
-    const done = state().reactMine('m1', 'me', 'fire', () => send.promise).catch(() => 'failed');
+    const first = later<void>();
+    const second = later<void>();
+    const a = state().reactMine('m1', 'me', 'fire', () => first.promise).catch(() => 'failed');
     const reading = state().readReactions(['m1'], () => true);
     state().react(row('m1', 'me', 'clap', '2026-12-26T10:09:05Z'));
     read.resolve([row('m1', 'me', 'heart')]);
     await reading;
-    send.reject(new Error('offline'));
-    await done;
     expect(mine()).toBe('clap');
+    // A second tap, shown on top: when it fails too, it can only go back to what the server last had for me. That
+    // is the live change (clap), not the read's older row (heart).
+    const b = state().reactMine('m1', 'me', 'muscle', () => second.promise).catch(() => 'failed');
+    expect(mine()).toBe('muscle');
+    first.reject(new Error('offline'));
+    await a;
+    await flush();
+    second.reject(new Error('offline'));
+    expect(await b).toBe('failed');
+    expect(mine()).toBe('clap');
+  });
+
+  it("my tap is stored, and its echo and then my other phone's newer change arrive before the server answers: a later failed tap goes back to the other phone's", async () => {
+    const { state, mine } = open();
+    const first = later<void>();
+    const second = later<void>();
+    const a = state().reactMine('m1', 'me', 'fire', () => first.promise);
+    await flush(); // the first tap is with the server now
+    state().react(row('m1', 'me', 'fire', '2026-12-26T10:09:10Z')); // its own echo
+    state().react(row('m1', 'me', 'clap', '2026-12-26T10:09:11Z')); // then my other phone
+    expect(mine()).toBe('clap');
+    const b = state().reactMine('m1', 'me', 'heart', () => second.promise).catch(() => 'failed');
+    expect(mine()).toBe('heart');
+    first.resolve(); // the answer to the first tap comes last
+    await a;
+    await flush();
+    second.reject(new Error('offline'));
+    expect(await b).toBe('failed');
+    expect(mine()).toBe('clap');
+  });
+
+  it("the same, when my other phone took my reaction off after my tap: nothing shown", async () => {
+    const { state, mine } = open();
+    const first = later<void>();
+    const second = later<void>();
+    const a = state().reactMine('m1', 'me', 'fire', () => first.promise);
+    await flush();
+    state().react(row('m1', 'me', 'fire', '2026-12-26T10:09:10Z'));
+    state().react(row('m1', 'me', null, '2026-12-26T10:09:11Z'));
+    const b = state().reactMine('m1', 'me', 'heart', () => second.promise).catch(() => 'failed');
+    first.resolve();
+    await a;
+    await flush();
+    second.reject(new Error('offline'));
+    await b;
+    expect(mine()).toBeNull();
+  });
+
+  it('a "take it off" tap is stored, its echo and then a new reaction from my other phone arrive first: a later failed tap goes back to that reaction', async () => {
+    const { state, mine } = open();
+    state().react(row('m1', 'me', 'heart'));
+    const first = later<void>();
+    const second = later<void>();
+    const a = state().reactMine('m1', 'me', null, () => first.promise);
+    await flush();
+    state().react(row('m1', 'me', null, '2026-12-26T10:09:10Z'));
+    state().react(row('m1', 'me', 'clap', '2026-12-26T10:09:11Z'));
+    const b = state().reactMine('m1', 'me', 'fire', () => second.promise).catch(() => 'failed');
+    first.resolve();
+    await a;
+    await flush();
+    second.reject(new Error('offline'));
+    await b;
+    expect(mine()).toBe('clap');
+  });
+
+  it('a live change from before my tap was sent is not its echo: the stored tap is what the server has', async () => {
+    const { state, mine } = open();
+    const other = later<void>();
+    const first = later<void>();
+    const second = later<void>();
+    // Another message's tap holds the line, so the tap on m1 waits its turn.
+    const x = state().reactMine('m2', 'me', 'heart', () => other.promise);
+    const a = state().reactMine('m1', 'me', 'fire', () => first.promise);
+    // My other phone: the same reaction, then off again. Both reached the server before my tap did.
+    state().react(row('m1', 'me', 'fire', '2026-12-26T10:09:10Z'));
+    state().react(row('m1', 'me', null, '2026-12-26T10:09:11Z'));
+    other.resolve();
+    await x;
+    await flush(); // now the tap on m1 is sent
+    const b = state().reactMine('m1', 'me', 'heart', () => second.promise).catch(() => 'failed');
+    first.resolve();
+    await a;
+    await flush();
+    second.reject(new Error('offline'));
+    await b;
+    expect(mine()).toBe('fire');
   });
 
   it("the server's own row replaces the one shown meanwhile", async () => {

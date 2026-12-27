@@ -19,7 +19,8 @@ export function useThreadReactions(load: (messageIds: readonly string[]) => Prom
   const sending = useRef<Promise<unknown>>(Promise.resolve());
   // My row as the server last had it, for each message with a tap of mine on its way (null = no reaction). A tap that
   // fails goes back to this, never to an earlier tap that was not stored either. It follows what the server says
-  // meanwhile: a live change to my row (my other phone) and a read.
+  // meanwhile: a live change to my row (my other phone) and a read. A stored tap sets it too, unless its own echo has
+  // already come in (what arrived after the echo is newer than the tap).
   const stored = useRef(new Map<string, MessageReactionRow | null>());
   // My taps the server has stored, counted, and the count at each row's last one: a read that began before a tap was
   // stored may not have it, so it must not take that row back.
@@ -94,11 +95,22 @@ export function useThreadReactions(load: (messageIds: readonly string[]) => Prom
         // (`storedAt` stays: a read that began before this tap was stored can still come back during my next tap.)
         if (!flying.current.some((x) => x.message_id === messageId && x.user_id === userId)) stored.current.delete(key);
       };
-      const sent = sending.current.then(send);
+      // The live changes that had arrived when this tap went to the server (taps wait their turn): one for my row
+      // that comes in after that, with the tap's own reaction, is its echo.
+      let sentAt = Infinity;
+      const sent = sending.current.then(() => {
+        sentAt = reactedCount.current;
+        return send();
+      });
       sending.current = sent.catch(() => undefined);
       return sent.then(
         () => {
-          stored.current.set(key, reaction === null ? null : { userId, reaction, updatedAt: row.updated_at, name: '' });
+          // The echo can come in before this answer. From it on `stored` follows the server by itself, and my other
+          // phone may have changed my row since: then it is left alone, never set back to this tap.
+          const echoed = reacted.current.some(
+            (x) => x.n > sentAt && x.row.message_id === messageId && x.row.user_id === userId && toReaction(x.row).reaction === reaction,
+          );
+          if (!echoed) stored.current.set(key, reaction === null ? null : { userId, reaction, updatedAt: row.updated_at, name: '' });
           storedAt.current.set(key, ++storedCount.current);
           landed();
         },
