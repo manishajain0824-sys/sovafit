@@ -48,7 +48,8 @@ env:
 jobs:
   # The web e2e suite, split over 8 runners (the shard total is the matrix size, strategy.job-total). Each shard has its
   # own Supabase stack and builds the app once. playwright.config.ts sets fullyParallel, so Playwright splits by test
-  # (equal test counts per shard), not by file. The shard jobs are not required checks; the aggregate `e2e` job is.
+  # (consecutive slices of the test list, sized by PWTEST_SHARD_WEIGHTS below), not by file. The shard jobs are not
+  # required checks; the aggregate `e2e` job is.
   e2e-shard:
     name: e2e (shard ${{ matrix.shard }}/${{ strategy.job-total }})
     if: inputs.full && inputs.web
