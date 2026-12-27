@@ -64,11 +64,14 @@ export async function loadTheirRead(supabase: Db, conversationId: string, client
   return data?.last_read_at ?? null;
 }
 
+/** The database has no such function yet: the website can be live before its migration. Any other error is a real one. */
+const isMissing = (error: { code?: string }) => error.code === 'PGRST202';
+
 type Latest = { body: string; imagePaths: string[]; senderId: string };
 type Stamped = { senderId: string; createdAt: string };
 
 /**
- * What the inbox and the sidebar badge both read, so they always agree: the workspace's current clients and
+ * The inbox read table by table, used only while the database has no coach_inbox yet: the workspace's current clients and
  * conversations, the coach's reads, previews and recent messages (the latest RECENT_LIMIT), and exact unread counts
  * for conversations whose messages are all older than that window.
  */
@@ -152,13 +155,27 @@ async function loadGroupUnreadTotal(supabase: Db, workspaceId: string): Promise<
 /**
  * Unread messages across the coach's current clients (the sidebar badge, loaded on every dashboard page). It uses
  * the same rule as the inbox rows (unreadCount: the other person's messages after my last read, current clients
- * only) but a lean read: three small queries plus one of (conversation_id, sender_id, created_at) for the clients'
- * messages newer than the oldest read mark, never the bodies. If that window is full, the conversations in it are
- * counted exactly by the database instead, so the badge never undercounts. Works with the server or browser client.
- * It runs on every page load, so the newest QUICK_LIMIT messages are fetched in the same round as the three small
- * queries: in a workspace with fewer than that, they are the whole story and the badge costs one round trip.
+ * only), counted by the same database function, and reads only the counts, never a message. Works with the server or
+ * browser client, in one round trip: it runs on every page load.
  */
 export async function loadUnreadTotal(supabase: Db, workspaceId: string, me: string): Promise<number> {
+  const [groupUnread, counts] = await Promise.all([
+    loadGroupUnreadTotal(supabase, workspaceId),
+    supabase.rpc('coach_inbox', { p_workspace: workspaceId }, { get: true }).select('unread').gt('unread', 0),
+  ]);
+  if (!counts.error) return counts.data.reduce((n, r) => n + r.unread, groupUnread);
+  if (!isMissing(counts.error)) throw new Error(`Could not count unread messages: ${counts.error.message}`);
+  return groupUnread + (await unreadFromTables(supabase, workspaceId, me));
+}
+
+/**
+ * The same count table by table, used only while the database has no coach_inbox yet: three small queries plus one of
+ * (conversation_id, sender_id, created_at) for the clients' messages newer than the oldest read mark, never the bodies.
+ * If that window is full, the conversations in it are counted exactly by the database instead, so the badge never
+ * undercounts. The newest QUICK_LIMIT messages are fetched in the same round as the three small queries: in a workspace
+ * with fewer than that, they are the whole story.
+ */
+async function unreadFromTables(supabase: Db, workspaceId: string, me: string): Promise<number> {
   const recentFrom = (limit: number, after: string | null) => {
     let q = supabase
       .from('messages')
@@ -170,8 +187,7 @@ export async function loadUnreadTotal(supabase: Db, workspaceId: string, me: str
     if (after !== null) q = q.gt('created_at', after);
     return q;
   };
-  const [groupUnread, members, conversations, reads, quick] = await Promise.all([
-    loadGroupUnreadTotal(supabase, workspaceId),
+  const [members, conversations, reads, quick] = await Promise.all([
     supabase.from('workspace_members').select('user_id').eq('workspace_id', workspaceId).eq('role', 'client'),
     supabase.from('conversations').select('id, client_id').eq('workspace_id', workspaceId),
     supabase.from('conversation_reads').select('conversation_id, last_read_at').eq('user_id', me),
@@ -184,7 +200,7 @@ export async function loadUnreadTotal(supabase: Db, workspaceId: string, me: str
   const current = new Set(members.data.map((m) => m.user_id));
   // Past clients' conversations stay readable but never count.
   const live = conversations.data.filter((c) => current.has(c.client_id));
-  if (live.length === 0) return groupUnread;
+  if (live.length === 0) return 0;
   const readAt = new Map(reads.data.map((r) => [r.conversation_id, r.last_read_at]));
 
   // Nothing older than the oldest read mark can be unread (and a conversation never read has no such bound).
@@ -219,11 +235,38 @@ export async function loadUnreadTotal(supabase: Db, workspaceId: string, me: str
       return Promise.resolve(unreadCount(by.get(c.id) ?? [], me, read));
     }),
   );
-  return counts.reduce((a, b) => a + b, groupUnread);
+  return counts.reduce((a, b) => a + b, 0);
 }
 
-/** Every current client as an inbox row (server side; names come from profiles). */
+/** Every current client as an inbox row (server side), in one read. */
 export async function loadInbox(supabase: Db, workspaceId: string, me: string): Promise<InboxRow[]> {
+  const { data, error } = await supabase.rpc('coach_inbox', { p_workspace: workspaceId }, { get: true });
+  if (error && !isMissing(error)) throw new Error(`Could not load messages: ${error.message}`);
+  if (error) return inboxFromTables(supabase, workspaceId, me);
+  // The generated types can't say it, but the conversation's and the latest message's columns are null without one.
+  const rows = data as (Pick<(typeof data)[number], 'client_id' | 'unread'> & { [K in keyof (typeof data)[number]]: (typeof data)[number][K] | null })[];
+  const conversations: { id: string; clientId: string; lastMessageAt: string | null }[] = [];
+  const latest = new Map<string, Latest>();
+  const unread = new Map<string, number>();
+  for (const r of rows) {
+    if (r.conversation_id === null) continue;
+    conversations.push({ id: r.conversation_id, clientId: r.client_id, lastMessageAt: r.last_message_at });
+    unread.set(r.conversation_id, r.unread);
+    if (r.last_sender_id !== null) latest.set(r.conversation_id, { body: r.last_body ?? '', imagePaths: r.last_image_paths ?? [], senderId: r.last_sender_id });
+  }
+  return buildInbox({
+    me,
+    clients: rows.map((r) => ({ id: r.client_id, name: r.client_name || 'Client' })),
+    conversations,
+    latest,
+    recent: new Map(),
+    reads: new Map(),
+    unreadOverride: unread,
+  });
+}
+
+/** The same rows table by table (names come from profiles), used only while the database has no coach_inbox yet. */
+async function inboxFromTables(supabase: Db, workspaceId: string, me: string): Promise<InboxRow[]> {
   const a = await loadActivity(supabase, workspaceId, me);
   const profiles = a.clientIds.length
     ? await supabase.from('profiles').select('id, full_name').in('id', a.clientIds)

@@ -9719,6 +9719,19 @@ export type Database = {
           paused_clients: number
         }[]
       }
+      coach_inbox: {
+        Args: { p_workspace: string }
+        Returns: {
+          client_id: string
+          client_name: string
+          conversation_id: string
+          last_body: string
+          last_image_paths: string[]
+          last_message_at: string
+          last_sender_id: string
+          unread: number
+        }[]
+      }
       coach_last_results: {
         Args: { p_client_id: string; p_exercise_ids: string[] }
         Returns: {
