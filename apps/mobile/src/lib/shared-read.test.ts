@@ -154,16 +154,16 @@ describe('createCatchUp', () => {
   });
 });
 
-describe('createJoinRead: a channel join that the wait after a failed read refuses is remembered', () => {
-  // The pieces as use-messages wires them, on one pretend clock.
-  const make = async () => {
-    const { createCatchUp, createJoinRead } = await import('./shared-read');
+describe('createFollowUpReads: the reads a chat makes by itself after a failed one', () => {
+  // The pieces as use-messages wires them, on one pretend clock. `refetch` follows the hook's own, line for line.
+  const make = async (retryMs = 2300) => {
+    const { createCatchUp, createFollowUpReads } = await import('./shared-read');
     const { createLoadGate } = await import('./backoff');
     let t = 1_000_000;
     const timers: { at: number; run: () => void }[] = [];
     const gate = createLoadGate({ minGapMs: 10_000, backoff: { baseMs: 2000, maxMs: 60000, random: () => 0 }, now: () => t });
     const catchUp = createCatchUp();
-    const join = createJoinRead({
+    const followUp = createFollowUpReads({
       catchUp,
       gate,
       setTimer: (run, ms) => {
@@ -171,109 +171,173 @@ describe('createJoinRead: a channel join that the wait after a failed read refus
         timers.push(timer);
         return timer;
       },
-      clearTimer: (timer) => void timers.splice(timers.indexOf(timer as (typeof timers)[number]), 1),
+      clearTimer: (timer) => {
+        const i = timers.indexOf(timer as (typeof timers)[number]);
+        if (i >= 0) timers.splice(i, 1);
+      },
     });
-    const read = vi.fn();
-    const advance = (ms: number) => {
-      t += ms;
-      for (const timer of timers.filter((x) => x.at <= t)) {
-        timers.splice(timers.indexOf(timer), 1);
-        timer.run();
-      }
-    };
-    const failedRead = () => {
+    // What the server does with the next reads: 'ok', 'offline' (no signal) or 'slow' (503/504/timeout).
+    let answers: ('ok' | 'offline' | 'slow')[] = [];
+    const reads: number[] = [];
+    const refetch = () => {
       catchUp.started();
       gate.started();
+      followUp.started();
+      reads.push(t - 1_000_000);
+      const answer = answers.shift() ?? 'ok';
+      if (answer === 'ok') {
+        gate.succeeded();
+        followUp.succeeded();
+        if (catchUp.ended()) refetch();
+        return;
+      }
       gate.failed();
-      catchUp.ended();
+      if (answer === 'slow') followUp.failedSlow(refetch, retryMs);
+      if (catchUp.ended()) refetch();
     };
-    return { gate, catchUp, join, read, advance, failedRead, waiting: () => timers.length };
+    const advance = (ms: number) => {
+      const end = t + ms;
+      for (;;) {
+        const next = timers.filter((x) => x.at <= end).sort((a, b) => a.at - b.at)[0];
+        if (!next) break;
+        timers.splice(timers.indexOf(next), 1);
+        t = next.at;
+        next.run();
+      }
+      t = end;
+    };
+    return { followUp, refetch, reads, advance, waiting: () => timers.length, serve: (...next: typeof answers) => (answers = next) };
   };
 
-  it('nothing running and no failure: read now, nothing waits', async () => {
-    const { join, read, waiting } = await make();
-    join.joined(read);
-    expect(read).toHaveBeenCalledTimes(1);
+  it('a join with nothing running and no failure: read now, nothing waits', async () => {
+    const { followUp, refetch, reads, waiting } = await make();
+    followUp.joined(refetch);
+    expect(reads).toEqual([0]);
     expect(waiting()).toBe(0);
   });
 
-  it('a join during the wait after a failed read is read once, when the wait ends', async () => {
-    const { join, read, advance, failedRead } = await make();
-    failedRead(); // wait: 2 s
+  it('a join during the wait after a failed read is remembered: read once, when the wait ends', async () => {
+    const { followUp, refetch, reads, advance, serve } = await make();
+    serve('offline');
+    refetch(); // fails: wait 2 s
     advance(500);
-    join.joined(read);
-    expect(read).not.toHaveBeenCalled();
+    followUp.joined(refetch);
+    expect(reads).toEqual([0]);
     advance(1499);
-    expect(read).not.toHaveBeenCalled();
+    expect(reads).toEqual([0]);
     advance(1);
-    expect(read).toHaveBeenCalledTimes(1);
+    expect(reads).toEqual([0, 2000]);
     advance(120_000);
-    expect(read).toHaveBeenCalledTimes(1);
+    expect(reads).toEqual([0, 2000]);
   });
 
   it('two joins during one wait: still one read', async () => {
-    const { join, read, advance, failedRead, waiting } = await make();
-    failedRead();
-    join.joined(read);
-    join.joined(read);
+    const { followUp, refetch, reads, advance, waiting, serve } = await make();
+    serve('offline');
+    refetch();
+    followUp.joined(refetch);
+    followUp.joined(refetch);
     expect(waiting()).toBe(1);
-    advance(2000);
-    expect(read).toHaveBeenCalledTimes(1);
+    advance(60_000);
+    expect(reads).toEqual([0, 2000]);
   });
 
-  it('a read that succeeds meanwhile covers the join: nothing more is read', async () => {
-    const { join, gate, read, advance, failedRead, waiting } = await make();
-    failedRead();
-    join.joined(read);
-    gate.succeeded(); // the person pulled, and it worked
-    join.covered();
+  it('a read that starts meanwhile stands in for the remembered join (it asks the server after it)', async () => {
+    const { followUp, refetch, reads, advance, waiting, serve } = await make();
+    serve('offline');
+    refetch();
+    followUp.joined(refetch);
+    advance(1000);
+    refetch(); // the person pulled
     expect(waiting()).toBe(0);
     advance(60_000);
-    expect(read).not.toHaveBeenCalled();
-  });
-
-  it('another read failed meanwhile: the join waits for that back-off too, then is read', async () => {
-    const { join, read, advance, failedRead } = await make();
-    failedRead(); // wait: 2 s
-    join.joined(read);
-    advance(1000);
-    failedRead(); // a second failure: wait 4 s from here
-    advance(1000);
-    expect(read).not.toHaveBeenCalled();
-    advance(2999);
-    expect(read).not.toHaveBeenCalled();
-    advance(1);
-    expect(read).toHaveBeenCalledTimes(1);
+    expect(reads).toEqual([0, 1000]);
   });
 
   it('never a loop: when the remembered read fails too, nothing is tried again by itself', async () => {
-    const { join, read, advance, failedRead, waiting } = await make();
-    failedRead();
-    read.mockImplementation(failedRead);
-    join.joined(read);
+    const { followUp, refetch, reads, advance, waiting, serve } = await make();
+    serve('offline', 'offline');
+    refetch();
+    followUp.joined(refetch);
     advance(2000);
-    expect(read).toHaveBeenCalledTimes(1);
+    expect(reads).toEqual([0, 2000]);
     expect(waiting()).toBe(0);
     advance(600_000);
-    expect(read).toHaveBeenCalledTimes(1);
+    expect(reads).toEqual([0, 2000]);
   });
 
-  it('the wait ends while another read is running: one catch-up follows that read (createCatchUp), no second read', async () => {
-    const { join, catchUp, read, advance, failedRead } = await make();
-    failedRead();
-    join.joined(read);
-    catchUp.started(); // a read began just before the wait ended
-    advance(2000);
-    expect(read).not.toHaveBeenCalled();
-    expect(catchUp.ended()).toBe(true);
+  it('a slow server: one delayed retry, and no second one when that fails too', async () => {
+    const { refetch, reads, advance, waiting, serve } = await make();
+    serve('slow', 'slow');
+    refetch();
+    expect(waiting()).toBe(1);
+    advance(2300);
+    expect(reads).toEqual([0, 2300]);
+    expect(waiting()).toBe(0);
+    advance(600_000);
+    expect(reads).toEqual([0, 2300]);
   });
 
-  it('leaving the chat forgets it', async () => {
-    const { join, read, advance, failedRead } = await make();
-    failedRead();
-    join.joined(read);
-    join.covered();
+  it('a slow server and a join during the wait, the join\'s turn first: ONE read, the delayed retry is dropped', async () => {
+    const { followUp, refetch, reads, advance, waiting, serve } = await make(2300); // gate opens at 2000, retry at 2300
+    serve('slow');
+    refetch();
+    advance(500);
+    followUp.joined(refetch);
+    expect(waiting()).toBe(2);
+    advance(1500);
+    expect(reads).toEqual([0, 2000]);
+    expect(waiting()).toBe(0);
     advance(60_000);
-    expect(read).not.toHaveBeenCalled();
+    expect(reads).toEqual([0, 2000]);
+  });
+
+  it('the same, the delayed retry\'s turn first: ONE read, the remembered join is dropped', async () => {
+    const { followUp, refetch, reads, advance, waiting, serve } = await make(1800); // retry at 1800, gate opens at 2000
+    serve('slow');
+    refetch();
+    advance(500);
+    followUp.joined(refetch);
+    advance(1300);
+    expect(reads).toEqual([0, 1800]);
+    expect(waiting()).toBe(0);
+    advance(60_000);
+    expect(reads).toEqual([0, 1800]);
+  });
+
+  it('both orders when that one read fails as well: still nothing more by itself', async () => {
+    for (const retryMs of [1800, 2300]) {
+      const { followUp, refetch, reads, advance, waiting, serve } = await make(retryMs);
+      serve('slow', 'slow');
+      refetch();
+      advance(500);
+      followUp.joined(refetch);
+      advance(600_000);
+      expect(reads).toHaveLength(2);
+      expect(waiting()).toBe(0);
+    }
+  });
+
+  it('after a read that worked, a slow server gets its one delayed retry again', async () => {
+    const { refetch, reads, advance, serve } = await make();
+    serve('slow', 'ok', 'slow', 'ok');
+    refetch();
+    advance(2300);
+    advance(60_000);
+    refetch();
+    advance(2300);
+    expect(reads).toEqual([0, 2300, 62_300, 64_600]);
+  });
+
+  it('leaving the chat forgets both', async () => {
+    const { followUp, refetch, reads, advance, waiting, serve } = await make();
+    serve('slow');
+    refetch();
+    followUp.joined(refetch);
+    expect(waiting()).toBe(2);
+    followUp.clear();
+    expect(waiting()).toBe(0);
+    advance(60_000);
+    expect(reads).toEqual([0]);
   });
 });

@@ -56,12 +56,15 @@ export function createCatchUp() {
 }
 
 /**
- * What a channel join does with a load gate (backoff.ts) and a catch-up: read now; or, while a read runs, let one
- * catch-up follow it; or, during the wait after a failed read, remember the join and read once when that wait ends
- * (it used to be forgotten: nothing read what the join may have missed until the next return to the app). Never a
- * loop: when the remembered read fails too, nothing more is tried by itself.
+ * The reads a chat makes by itself after a failed one, over its load gate (backoff.ts) and catch-up:
+ *  - a channel join reads now; or, while a read runs, one catch-up follows it; or, during the wait after a failed
+ *    read, the join is remembered and read once when that wait ends (it used to be forgotten until the next return
+ *    to the app);
+ *  - a read that failed on a slow server (503/504/timeout) gets one delayed retry.
+ * Never a loop, and never two reads for one failure: every read that starts stands in for whatever was waiting (it
+ * asks the server after the join), and a retry or remembered read that fails too is not tried again by itself.
  */
-export function createJoinRead({
+export function createFollowUpReads({
   catchUp,
   gate,
   setTimer = (run, ms) => setTimeout(run, ms),
@@ -72,28 +75,49 @@ export function createJoinRead({
   setTimer?: (run: () => void, ms: number) => unknown;
   clearTimer?: (timer: unknown) => void;
 }) {
-  let timer: unknown = null;
-  const covered = () => {
-    if (timer !== null) clearTimer(timer);
-    timer = null;
+  let joinTimer: unknown = null;
+  let retryTimer: unknown = null;
+  let retried = false;
+  const forget = () => {
+    if (joinTimer !== null) clearTimer(joinTimer);
+    if (retryTimer !== null) clearTimer(retryTimer);
+    joinTimer = null;
+    retryTimer = null;
   };
   const joined = (read: () => void) => {
-    covered();
+    if (joinTimer !== null) clearTimer(joinTimer);
+    joinTimer = null;
     // A read is running: one catch-up follows it (createCatchUp).
     if (!catchUp.joined()) return;
     if (gate.allow({ afterFailureOnly: true })) read();
-    // Refused: asked again when the wait ends (a newer failure may have made it longer by then).
+    // Refused: asked again when the wait ends.
     else
-      timer = setTimer(() => {
-        timer = null;
+      joinTimer = setTimer(() => {
+        joinTimer = null;
         joined(read);
       }, gate.waitMs());
   };
   return {
     /** The channel joined (or rejoined after a drop). */
     joined,
-    /** A read succeeded after the join, or the chat is gone: nothing is owed. */
-    covered,
+    /** A read is starting: nothing waits any more. */
+    started: forget,
+    /** The read worked: a later slow failure gets its one retry again. */
+    succeeded: () => {
+      retried = false;
+    },
+    /** The read failed on a slow server: `read` runs once in `ms`, unless the read before it was that retry already. */
+    failedSlow: (read: () => void, ms: number) => {
+      if (retried) return;
+      retried = true;
+      if (retryTimer !== null) clearTimer(retryTimer);
+      retryTimer = setTimer(() => {
+        retryTimer = null;
+        read();
+      }, ms);
+    },
+    /** The chat is gone. */
+    clear: forget,
   };
 }
 

@@ -35,11 +35,17 @@ describe('private chat display: wiring', () => {
 
   it('a channel join is never skipped: it reads now, one catch-up follows the read that is running, or it is read when the wait after a failed read ends', () => {
     expect(hook).not.toContain('createRecentGuard');
-    // The three cases live in createJoinRead (shared-read.test.ts), over this screen's own gate and catch-up.
-    expect(hook).toContain('const joinRead = useRef(createJoinRead({ catchUp, gate })).current;');
-    expect(hook).toContain('joinRead.joined(() => void refetch(conversationId));');
-    // A read that succeeded covers a remembered join; leaving the chat forgets it (three places).
-    expect(hook.match(/joinRead\.covered\(\);/g)?.length).toBe(3);
+    // The three cases live in createFollowUpReads (shared-read.test.ts), over this screen's own gate and catch-up.
+    expect(hook).toContain('const followUp = useRef(createFollowUpReads({ catchUp, gate })).current;');
+    expect(hook).toContain('followUp.joined(() => void refetch(conversationId));');
+    // Every read that starts stands in for a remembered join and for the delayed retry after a slow server, so the
+    // two never both read about 2 s after one failure.
+    expect(hook).toMatch(/catchUp\.started\(\);\n {4}gate\.started\(\);\n( {4}\/\/.*\n)* {4}followUp\.started\(\);/);
+    expect(hook).toContain('if (slow) followUp.failedSlow(() => void refetch(id), backoffDelay(0));');
+    expect(hook).toContain('followUp.succeeded();');
+    expect(hook).not.toContain('busyTimer');
+    // Leaving the chat forgets both (the provider going, and the channel).
+    expect(hook.match(/followUp\.clear\(\)/g)?.length).toBe(2);
     expect(hook.match(/catchUp\.started\(\);/g)?.length).toBe(1);
     expect(hook.match(/if \(catchUp\.ended\(\)\) void refetch\(id\);/g)?.length).toBe(2);
   });
