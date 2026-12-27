@@ -8,8 +8,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { mergeOutbox, seenMessageId, unreadCount, type OutboxItem } from '@caltracker/shared';
-import type { CoachMessage } from './coach-chat-logic';
+import { mergeOutbox, unreadCount, type OutboxItem } from '@caltracker/shared';
+import { seenCoachMessageId, type CoachMessage } from './coach-chat-logic';
 import type { ReactionsByMessage } from './group-logic';
 import {
   markRead as serverMarkRead,
@@ -308,7 +308,8 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       localPhotos: Object.fromEntries(entries.map((e) => [e.clientMsgId, e.photos.map((p) => photoUri(p.thumbUri))])),
       failedError: Object.fromEntries(entries.map((e) => [e.clientMsgId, e.error])),
       unread: unreadCount(messages, me, myReadAt),
-      seenId: seenMessageId(messages, me, theirReadAt),
+      // Never on a message I deleted: it moves to my last seen message that is still there.
+      seenId: seenCoachMessageId(messages, me, theirReadAt),
       hasMore,
       send,
       retry,

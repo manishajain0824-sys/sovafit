@@ -1,6 +1,6 @@
 // Pure rules of the client's private chat with their coach around edited and deleted messages (chat actions, display
 // only: plan chat-actions §3 and §6). Unit tested.
-import { mergeFresh, type DeletedBy, type Message } from '@caltracker/shared';
+import { mergeFresh, seenMessageId, type DeletedBy, type Message } from '@caltracker/shared';
 
 export type CoachMessageRow = {
   id: string;
@@ -75,6 +75,14 @@ export function applyLive(list: CoachMessage[], message: CoachMessage, more: boo
 /** Only where it is already held (an earlier page must not be undone by, or add, anything else). */
 export function applyIfHeld(list: CoachMessage[], message: CoachMessage): CoachMessage[] {
   return list.some((m) => m.id === message.id) ? mergeFresh(list, [message]) : list;
+}
+
+/**
+ * Where "Seen" sits: on my latest message the coach has read that is still there. A message I deleted never carries
+ * it ("You deleted this message" shows only the time), so it moves to the one before, as on the website.
+ */
+export function seenCoachMessageId(messages: CoachMessage[], me: string, theirReadAt: string | null): string | null {
+  return seenMessageId(messages.filter((m) => !m.deletedAt), me, theirReadAt);
 }
 
 /**

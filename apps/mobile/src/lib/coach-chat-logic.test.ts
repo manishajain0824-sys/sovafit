@@ -99,6 +99,29 @@ describe('replaceCoachThread / applyLive / applyIfHeld', () => {
   });
 });
 
+describe('seenCoachMessageId: "Seen" and a deleted message', () => {
+  const mine = (id: string, over: object = {}) => toCoachMessage(row(id, { sender_id: 'me', edited_at: null, deleted_at: null, ...over }));
+  const READ = '2026-12-26T10:09:00Z';
+
+  it('sits on my last seen message that is still there, not on one I deleted (as on the website)', async () => {
+    const { seenCoachMessageId } = await import('./coach-chat-logic');
+    const list = [mine('1'), mine('2'), mine('3', { deleted_at: '2026-12-26T10:05:00Z' })];
+    expect(seenCoachMessageId(list, 'me', READ)).toBe('2');
+  });
+
+  it('without a deleted message it is my latest seen one, as before', async () => {
+    const { seenCoachMessageId } = await import('./coach-chat-logic');
+    expect(seenCoachMessageId([mine('1'), mine('2'), mine('3')], 'me', READ)).toBe('3');
+    expect(seenCoachMessageId([mine('1'), mine('2')], 'me', '2026-12-26T10:01:30Z')).toBe('1');
+  });
+
+  it('nowhere when every seen message of mine was deleted, or nothing was read', async () => {
+    const { seenCoachMessageId } = await import('./coach-chat-logic');
+    expect(seenCoachMessageId([mine('1', { deleted_at: '2026-12-26T10:05:00Z' })], 'me', READ)).toBeNull();
+    expect(seenCoachMessageId([mine('1')], 'me', null)).toBeNull();
+  });
+});
+
 describe('keepEarlierPages', () => {
   const m = (id: string, over: object = {}) => toCoachMessage(row(id, { edited_at: null, deleted_at: null, ...over }));
   const ids = (list: { id: string }[] | null) => list?.map((x) => x.id) ?? null;

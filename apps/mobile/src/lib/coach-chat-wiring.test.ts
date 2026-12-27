@@ -44,6 +44,11 @@ describe('private chat display: wiring', () => {
     expect(hook.match(/if \(catchUp\.ended\(\)\) void refetch\(id\);/g)?.length).toBe(2);
   });
 
+  it('"Seen" is never on a message I deleted: it sits on my last seen message that is still there', () => {
+    expect(hook).toContain('seenId: seenCoachMessageId(messages, me, theirReadAt)');
+    expect(hook).not.toContain('seenMessageId(');
+  });
+
   it('the unread badge counts from the messages that carry deletedAt', () => {
     expect(hook).toContain('unread: unreadCount(messages, me, myReadAt)');
   });
