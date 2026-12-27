@@ -79,6 +79,7 @@ function fakeAdmin(calls: Array<Record<string, string>>, result: { data: unknown
     select: () => chain,
     eq: (_c: string, v: string) => ((q.conversation = v), chain),
     neq: (_c: string, v: string) => ((q.notSender = v), chain),
+    is: (c: string, v: null) => ((q.only = `${c} is ${v}`), chain),
     order: () => chain,
     limit: () => {
       calls.push(q);
@@ -88,10 +89,10 @@ function fakeAdmin(calls: Array<Record<string, string>>, result: { data: unknown
   return { from: () => chain } as never;
 }
 
-Deno.test('the read excludes the client\'s own messages', async () => {
+Deno.test('the read excludes the client\'s own messages and deleted ones', async () => {
   const calls: Array<Record<string, string>> = [];
   const out = await loadMessagePreviews(fakeAdmin(calls, { data: [{ body: 'hi', image_paths: ['p'] }], error: null }), new Map([[C1, U1]]), () => {});
-  assertEquals(calls, [{ conversation: C1, notSender: U1 }]);
+  assertEquals(calls, [{ conversation: C1, notSender: U1, only: 'deleted_at is null' }]);
   assertEquals(out.get(C1), { text: 'hi', photos: 1 });
 });
 

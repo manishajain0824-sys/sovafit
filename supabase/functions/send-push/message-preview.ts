@@ -30,7 +30,7 @@ export async function planWithPreviews(
 }
 
 /**
- * The newest message the coach sent into each conversation (text and photo count). Read at send time, never stored
+ * The newest message the coach sent into each conversation and hasn't deleted (text and photo count). Read at send time, never stored
  * or logged. A failed read just means the generic text for that conversation.
  */
 export async function loadMessagePreviews(
@@ -47,6 +47,7 @@ export async function loadMessagePreviews(
           .select('body, image_paths')
           .eq('conversation_id', conversationId)
           .neq('sender_id', clientId)
+          .is('deleted_at', null)
           .order('created_at', { ascending: false })
           .limit(1);
         if (error) {
