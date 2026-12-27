@@ -135,15 +135,21 @@ export function AgreementGate({ children }: { children: ReactNode }) {
   path.current = pathname;
   const going = useRef(false);
   const cleared = useRef(false); // the next arrival on Delete account is our own: everything is out of the way already
-  async function goToDelete() {
+  async function goToDelete(byLink: boolean) {
     if (going.current) return;
     going.current = true;
+    if (byLink) visited.current = true; // also if they are gone again before the sheets are
+    // Each wait is long enough for the question to go away, or for them to leave the page the link opened: then stop.
+    const wanted = () => asked.current && (!byLink || ON_DELETE.test(path.current));
     await openSheets.putAside();
-    if (asked.current) {
-      visited.current = true;
-      if (popUpsToClose(navigation.getRootState()).length > 0) await discardGuards.letAllGo();
+    if (wanted() && popUpsToClose(navigation.getRootState()).length > 0) {
+      await discardGuards.letAllGo();
+      if (!wanted()) discardGuards.holdAgain(); // nothing is closed after all, so typing is asked about as before
+    }
+    if (wanted()) {
       const popUps = popUpsToClose(navigation.getRootState());
       if (popUps.length > 0 || !ON_DELETE.test(path.current)) {
+        visited.current = true;
         cleared.current = true;
         popUps.forEach((count) => router.dismiss(count));
         router.push('/delete-account'); // steps aside there; nothing is deleted by this tap
@@ -154,7 +160,7 @@ export function AgreementGate({ children }: { children: ReactNode }) {
   const arrived = useRef(goToDelete);
   arrived.current = goToDelete;
   useEffect(() => {
-    if (place === 'aside' && asked.current && !cleared.current) void arrived.current();
+    if (place === 'aside' && asked.current && !cleared.current) void arrived.current(true);
     cleared.current = false;
   }, [place]);
   // They went to Delete account and came back: iOS then sometimes loses the page that was open, and shows Today while the
@@ -187,7 +193,7 @@ export function AgreementGate({ children }: { children: ReactNode }) {
           kept={asking.kept}
           onKept={() => setAsking((a) => (a ? { ...a, kept: true } : a))}
           onDone={() => setAsking(null)}
-          onDelete={() => void goToDelete()}
+          onDelete={() => void goToDelete(false)}
         />
       ) : null}
     </View>

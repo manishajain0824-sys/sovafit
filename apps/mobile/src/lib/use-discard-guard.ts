@@ -43,7 +43,7 @@ export function useDiscardGuard(dirty: boolean): { leave: (go: () => void) => vo
     () =>
       discardGuards.add((done) => {
         gone.current = done;
-        setLetGo((n) => n + 1);
+        setLetGo((n) => (done ? n + 1 : 0));
       }),
     [],
   );

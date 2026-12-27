@@ -473,7 +473,7 @@ describe('AgreementGate over pop-ups and sheets', () => {
     app.pathname = '/community/new';
     app.pages = ['(tabs)', 'community/new'];
     let stopped!: () => void;
-    const letGo = vi.fn((done: () => void) => void (stopped = done));
+    const letGo = vi.fn((done: (() => void) | null) => void (stopped = done ?? stopped));
     const remove = discardGuards.add(letGo);
     render();
     (question(await settle())?.props.onDelete as () => void)();
@@ -485,6 +485,52 @@ describe('AgreementGate over pop-ups and sheets', () => {
     expect(app.router.dismiss).toHaveBeenCalledExactlyOnceWith(1);
     expect(app.router.push).toHaveBeenCalledExactlyOnceWith('/delete-account');
     remove();
+  });
+
+  it.each(['button', 'link'])('by %s: nothing is closed or opened when the question went away while a pop-up stopped asking, and it asks again', async (by) => {
+    app.pathname = '/community/new';
+    app.pages = ['(tabs)', 'community/new'];
+    let stopped!: () => void;
+    const letGo = vi.fn((done: (() => void) | null) => void (stopped = done ?? stopped));
+    const remove = discardGuards.add(letGo);
+    render();
+    const el = question(await settle());
+    if (by === 'button') (el?.props.onDelete as () => void)();
+    else {
+      app.pathname = '/delete-account';
+      app.pages = ['(tabs)', 'community/new', 'delete-account'];
+      render();
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    (el?.props.onDone as () => void)();
+    render();
+    stopped();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.router.dismiss).not.toHaveBeenCalled();
+    expect(app.router.push).not.toHaveBeenCalled();
+    expect(letGo).toHaveBeenLastCalledWith(null);
+    remove();
+  });
+
+  it.each(['a sheet was leaving', 'a pop-up stopped asking'])('a link to Delete account they left again while %s: it is not opened a second time', async (during) => {
+    const waits: (() => void)[] = [];
+    const wait = (done: (() => void) | null) => void (done && waits.push(done));
+    const stop = during === 'a sheet was leaving' ? openSheets.open(wait) : discardGuards.add(wait);
+    render();
+    await settle();
+    app.pathname = '/delete-account';
+    app.pages = ['(tabs)', 'community/new', 'delete-account'];
+    render();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(waits).toHaveLength(1);
+    app.pathname = '/community/new';
+    app.pages = ['(tabs)', 'community/new'];
+    expect(question(render())).not.toBeNull();
+    waits[0]?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.router.dismiss).not.toHaveBeenCalled();
+    expect(app.router.push).not.toHaveBeenCalled();
+    stop();
   });
 
   it('typing is left alone while they only answer the question', async () => {

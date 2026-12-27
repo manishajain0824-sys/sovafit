@@ -15,7 +15,7 @@ describe('createDiscardGuards', () => {
   it('is done once every open page has stopped asking, or has closed', async () => {
     const guards = createDiscardGuards();
     let stopped!: () => void;
-    guards.add((done) => (stopped = done));
+    guards.add((done) => (stopped = done ?? stopped));
     const close = guards.add(() => undefined);
     const all = watch(guards.letAllGo());
     await tick();
@@ -108,6 +108,9 @@ describe('useDiscardGuard', () => {
     await tick();
     expect(all.done).toBe(true);
     expect(page.alert).not.toHaveBeenCalled();
+    discardGuards.holdAgain(); // the page stayed open after all
+    draw();
+    expect(page.holds).toBe(true);
   });
 
   it('still asks on every other way out, and Discard then lets it go', () => {

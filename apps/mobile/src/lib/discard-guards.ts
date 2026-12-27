@@ -3,8 +3,8 @@
 /** A page that is not being drawn can't answer; the trip goes on after this long anyway. */
 export const LET_GO_MS = 500;
 
-/** Told to stop asking, with `done` to call once it has. */
-type LetGo = (done: () => void) => void;
+/** Told to stop asking, with `done` to call once it has; null: ask again. */
+type LetGo = (done: (() => void) | null) => void;
 
 export function createDiscardGuards() {
   const guards = new Map<LetGo, () => void>();
@@ -34,6 +34,7 @@ export function createDiscardGuards() {
         ),
       );
     },
+    holdAgain: () => [...guards.keys()].forEach((f) => f(null)),
   };
 }
 
