@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { unreadCount } from '@caltracker/shared';
 import type { CoachMessageRow } from './coach-chat-logic';
 
 // The real useCoachThread, rendered with the fake hook runtime, against a small pretend server (pages of 3).
 vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), ...(await import('./fake-hooks')).hooks }));
-const api = vi.hoisted(() => ({ loadMessages: vi.fn(), loadEarlier: vi.fn() }));
+const api = vi.hoisted(() => ({ loadMessages: vi.fn(), loadEarlier: vi.fn(), loadReads: vi.fn() }));
 vi.mock('./messages-api', async () => ({ PAGE_SIZE: 3, ...api, toMessage: (await import('./coach-chat-logic')).toCoachMessage }));
 
 const { mount, unmount } = await import('./fake-hooks');
@@ -47,6 +48,8 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 let view: ReturnType<typeof mount>;
 const state = () => view.result() as State;
+// The unread number of every render (the Today, tab and app icon badges show it).
+let unreadSeen: number[] = [];
 const ids = () => state().messages.map((m) => Number(m.id.slice(1)));
 const held = (n: number) => state().messages.find((m) => m.id === row(n).id);
 
@@ -54,8 +57,14 @@ beforeEach(() => {
   rows = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => row(n));
   api.loadMessages.mockReset();
   api.loadEarlier.mockReset();
+  api.loadReads.mockReset().mockResolvedValue({ mine: null, theirs: null });
   serve();
-  view = mount(() => useCoachThread());
+  unreadSeen = [];
+  view = mount(() => {
+    const s = useCoachThread('me');
+    unreadSeen.push(unreadCount(s.messages, 'me', s.myReadAt));
+    return s;
+  });
 });
 afterEach(() => unmount());
 
@@ -246,5 +255,65 @@ describe('useCoachThread: live changes and reads that cross', () => {
     await state().readAgain('c');
     state().live(toCoachMessage(deleted(row(1))));
     expect(held(1)).toMatchObject({ removed: true });
+  });
+});
+
+describe('useCoachThread: the read marks arrive with the messages', () => {
+  it('reads both for this person and shows them together', async () => {
+    api.loadReads.mockResolvedValue({ mine: stamp(7), theirs: stamp(3) });
+    await state().readAgain('c');
+    expect(api.loadReads).toHaveBeenCalledWith('c', 'me');
+    expect(state()).toMatchObject({ myReadAt: stamp(7), theirReadAt: stamp(3) });
+    expect(unreadSeen.at(-1)).toBe(1);
+  });
+
+  it('a cold start with slow read marks: no message is shown, and nothing counts as unread, until they arrive', async () => {
+    const slow = later<{ mine: string | null; theirs: string | null }>();
+    api.loadReads.mockReturnValueOnce(slow.promise);
+    const read = state().readAgain('c');
+    await flush(); // the messages have answered, the read marks have not
+    expect(ids()).toEqual([]);
+    slow.finish({ mine: stamp(8), theirs: null });
+    await read;
+    expect(ids()).toEqual([6, 7, 8]);
+    expect(Math.max(...unreadSeen)).toBe(0);
+  });
+
+  it('no render ever counts more unread than there are (2 of the 3 here)', async () => {
+    api.loadReads.mockResolvedValue({ mine: stamp(6), theirs: null });
+    await state().readAgain('c');
+    expect(unreadSeen.at(-1)).toBe(2);
+    expect(Math.max(...unreadSeen)).toBe(2);
+  });
+
+  it('the read marks fail on a cold start: the read throws, no message is shown and nothing counts as unread', async () => {
+    api.loadReads.mockRejectedValueOnce(new Error('Could not load read state'));
+    await expect(state().readAgain('c')).rejects.toThrow('Could not load read state');
+    expect(ids()).toEqual([]);
+    expect(state().hasMore).toBe(false);
+    expect(Math.max(...unreadSeen)).toBe(0);
+  });
+
+  it('the read marks fail later: what is shown stays as it was, with the marks held', async () => {
+    api.loadReads.mockResolvedValue({ mine: stamp(8), theirs: stamp(2) });
+    await state().readAgain('c');
+    rows = [...rows, row(9)];
+    api.loadReads.mockRejectedValueOnce(new Error('offline'));
+    await expect(state().readAgain('c')).rejects.toThrow('offline');
+    expect(ids()).toEqual([6, 7, 8]);
+    expect(state()).toMatchObject({ myReadAt: stamp(8), theirReadAt: stamp(2) });
+    expect(Math.max(...unreadSeen)).toBe(0);
+  });
+
+  it('a read mark never moves back, and one heard live moves the right side', async () => {
+    api.loadReads.mockResolvedValue({ mine: stamp(8), theirs: stamp(2) });
+    await state().readAgain('c');
+    api.loadReads.mockResolvedValue({ mine: stamp(5), theirs: null });
+    await state().readAgain('c');
+    expect(state()).toMatchObject({ myReadAt: stamp(8), theirReadAt: stamp(2) });
+    state().heardRead('coach', stamp(7));
+    state().heardRead('me', stamp(9));
+    state().heardRead('me', stamp(4));
+    expect(state()).toMatchObject({ myReadAt: stamp(9), theirReadAt: stamp(7) });
   });
 });

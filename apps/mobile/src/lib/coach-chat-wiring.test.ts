@@ -20,15 +20,24 @@ describe('private chat display: wiring', () => {
   it('the provider holds its messages in useCoachThread: a fresh read replaces them, nothing merges by id', () => {
     expect(hook).not.toContain('mergeById');
     expect(hook).not.toContain('setMessages');
-    expect(hook).toContain('const { messages, hasMore, live, readAgain, loadEarlier: readEarlier } = useCoachThread();');
-    expect(hook).toContain('const [ids, reads] = await Promise.all([readAgain(id), loadReads(id, me)]);');
+    expect(hook).toContain('const { messages, hasMore, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier: readEarlier } = useCoachThread(me);');
+    // The read marks come with the thread (one read, shown together): the provider never reads or sets them itself.
+    expect(hook).not.toContain('loadReads');
+    expect(hook).not.toMatch(/setMyReadAt|setTheirReadAt/);
     expect(hook.match(/live\(toMessage\(row/g)?.length).toBe(2);
   });
 
   it('the thread read and "Show earlier" both ask for the reactions of what they returned', () => {
     expect(hook).toContain('useCoachReactions(conversationId, viewing, messages)');
-    expect(hook).toContain('syncReactions(ids);');
+    expect(hook).toContain('syncReactions(await readAgain(id));');
     expect(hook).toContain('if (ids.length > 0) syncReactions(ids);');
+  });
+
+  it('a channel join is never skipped: it reads now, or one catch-up follows the read that is running', () => {
+    expect(hook).not.toContain('createRecentGuard');
+    expect(hook).toContain('if (catchUp.joined() && gate.allow({ afterFailureOnly: true })) void refetch(conversationId);');
+    expect(hook.match(/catchUp\.started\(\);/g)?.length).toBe(1);
+    expect(hook.match(/if \(catchUp\.ended\(\)\) void refetch\(id\);/g)?.length).toBe(2);
   });
 
   it('the unread badge counts from the messages that carry deletedAt', () => {

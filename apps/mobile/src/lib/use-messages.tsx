@@ -12,7 +12,6 @@ import { mergeOutbox, seenMessageId, unreadCount, type OutboxItem } from '@caltr
 import type { CoachMessage } from './coach-chat-logic';
 import type { ReactionsByMessage } from './group-logic';
 import {
-  loadReads,
   markRead as serverMarkRead,
   openConversation,
   sendEntry,
@@ -26,7 +25,7 @@ import { shouldMarkRead } from './read-rules';
 import { useSession } from './session';
 import { backoffDelay, createLoadGate, isServerBusy, RELOAD_GAP_MS } from './backoff';
 import { sendAsOutbox } from './send-as';
-import { createRecentGuard } from './shared-read';
+import { createCatchUp } from './shared-read';
 import { useCoachReactions } from './use-coach-reactions';
 import { useCoachThread } from './use-coach-thread';
 
@@ -78,8 +77,6 @@ export function MessagesProvider({ children }: { children: ReactNode }) {
 function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string; children: ReactNode }) {
   const [status, setStatus] = useState<MessagesState['status']>('loading');
   const [conversationId, setConversationId] = useState<string | null>(null);
-  const [myReadAt, setMyReadAt] = useState<string | null>(null);
-  const [theirReadAt, setTheirReadAt] = useState<string | null>(null);
   const [entries, setEntries] = useState<OutboxEntry[]>([]);
   const [viewing, setViewing] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -87,7 +84,8 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   const convRef = useRef<string | null>(null);
   const boxRef = useRef<Outbox | null>(null);
   const markingRef = useRef(false);
-  const recentFetch = useRef(createRecentGuard(4000)).current;
+  // A channel join while a read is running: one catch-up read follows that read (see createCatchUp).
+  const catchUp = useRef(createCatchUp()).current;
   // Back in the app again and again, or a failing server: at most one automatic catch-up per RELOAD_GAP_MS, then backoff.
   const gate = useRef(createLoadGate({ minGapMs: RELOAD_GAP_MS })).current;
   const [busy, setBusy] = useState(false);
@@ -100,9 +98,9 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     [],
   );
 
-  // The messages held (use-coach-thread): a fresh read replaces them, so a missed edit or delete still arrives, and of
-  // two copies of one message the newer edit or delete stays.
-  const { messages, hasMore, live, readAgain, loadEarlier: readEarlier } = useCoachThread();
+  // The messages held, with both read marks (use-coach-thread): a fresh read replaces them, so a missed edit or delete
+  // still arrives, and of two copies of one message the newer edit or delete stays.
+  const { messages, hasMore, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier: readEarlier } = useCoachThread(me);
 
   // Reactions: read and heard only while the chat is on screen (use-coach-reactions).
   const { reactions, syncReactions } = useCoachReactions(conversationId, viewing, messages);
@@ -131,18 +129,16 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
 
   /** Reads the thread again (as far back as it is held) and both read marks. Never throws. */
   const refetch = useCallback(async (id: string): Promise<boolean> => {
-    recentFetch.mark();
+    catchUp.started();
     gate.started();
     try {
-      const [ids, reads] = await Promise.all([readAgain(id), loadReads(id, me)]);
-      syncReactions(ids);
-      setMyReadAt((prev) => later(prev, reads.mine));
-      setTheirReadAt((prev) => later(prev, reads.theirs));
+      syncReactions(await readAgain(id));
       setStatus('ready');
-      recentFetch.succeeded();
       gate.succeeded();
       setBusy(false);
       busyRetried.current = false;
+      // A join arrived while this ran: it asked the server before the join, so it reads once more.
+      if (catchUp.ended()) void refetch(id);
       return true;
     } catch (e) {
       gate.failed();
@@ -154,11 +150,11 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
         if (busyTimer.current) clearTimeout(busyTimer.current);
         busyTimer.current = setTimeout(() => void refetch(id), backoffDelay(0));
       }
-      // A join refetch skipped while this ran gets its turn now, once (a new run clears the flag: no loop).
-      if (recentFetch.reset()) void refetch(id);
+      // A join that arrived while this ran gets its read now, once (nothing is owed after it: no loop).
+      if (catchUp.ended()) void refetch(id);
       return false;
     }
-  }, [me, recentFetch, gate, readAgain, syncReactions]);
+  }, [catchUp, gate, readAgain, syncReactions]);
 
   // Find the conversation, then the thread.
   useEffect(() => {
@@ -201,20 +197,19 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
           if (table === 'messages' && typeof row.id === 'string') {
             live(toMessage(row as unknown as MessageRowLite));
           } else if (table === 'conversation_reads' && typeof row.last_read_at === 'string') {
-            const at = row.last_read_at;
-            if (row.user_id === me) setMyReadAt((prev) => later(prev, at));
-            else setTheirReadAt((prev) => later(prev, at));
+            if (typeof row.user_id === 'string') heardRead(row.user_id, row.last_read_at);
           }
         },
         // Joined (or rejoined after a drop): catch up on what was missed and send what is waiting.
         onReady: () => {
-          // Skipped when the thread was read a moment ago (the first read and the first join land together at open).
-          if (!recentFetch.recentlyRan() && gate.allow({ afterFailureOnly: true })) void refetch(conversationId);
+          // Never skipped: a read that began before the join cannot hold what changed in between. While one is
+          // running, one catch-up follows it; otherwise read now.
+          if (catchUp.joined() && gate.allow({ afterFailureOnly: true })) void refetch(conversationId);
           void boxRef.current?.flush();
         },
       },
     );
-  }, [conversationId, me, live, refetch, gate]);
+  }, [conversationId, live, heardRead, refetch, gate, catchUp]);
 
   // Back in the app: catch up and send what is waiting.
   useEffect(() => {
@@ -239,12 +234,12 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     if (!shouldMarkRead({ viewing, appActive, conversationId, latestFromCoach, myReadAt }) || !conversationId || latestFromCoach === null) return;
     markingRef.current = true;
     serverMarkRead(conversationId)
-      .then(() => setMyReadAt((prev) => later(prev, latestFromCoach)))
+      .then(() => heardRead(me, latestFromCoach))
       .catch(() => undefined)
       .finally(() => {
         markingRef.current = false;
       });
-  }, [viewing, appActive, conversationId, latestFromCoach, myReadAt]);
+  }, [viewing, appActive, conversationId, latestFromCoach, myReadAt, me, heardRead]);
 
   const send = useCallback(
     (draft: Draft) => {
@@ -315,12 +310,6 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
   }, [status, busy, conversationId, me, messages, reactions, entries, myReadAt, theirReadAt, hasMore, send, retry, remove, reload, loadEarlier]);
 
   return <MessagesContext.Provider value={value}>{children}</MessagesContext.Provider>;
-}
-
-function later(a: string | null, b: string | null): string | null {
-  if (a === null) return b;
-  if (b === null) return a;
-  return Date.parse(b) > Date.parse(a) ? b : a;
 }
 
 /** Null while there is no coach (the Coach tab does not exist then). */
