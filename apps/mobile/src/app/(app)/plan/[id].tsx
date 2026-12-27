@@ -68,10 +68,11 @@ import {
   type PlannedWorkout,
 } from '@/lib/workouts-plan';
 import { PlanLine } from '@/components/plan/plan-line';
-import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Divider } from '@/components/ui/divider';
+import { TITLE_MAX_SCALE } from '@/theme/theme';
 
 const LOAD_FAILED = 'Couldn’t load this workout. Check your connection and try again.';
 
