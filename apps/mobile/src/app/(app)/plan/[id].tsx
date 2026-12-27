@@ -371,7 +371,7 @@ export default function PlanPreview() {
   const footer = workout ? (
     addedAction ? (
       addedAction.kind === 'summary' ? (
-        <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(addedAction.logId)} />
+        <Button title="View summary" maxFontScale={SUMMARY_MAX_SCALE} testID="plan-view-log" onPress={() => openSummary(addedAction.logId)} />
       ) : addedAction.kind === 'continue' ? (
         <Button title="Continue" testID="plan-start" ph-label="log_start_workout" onPress={() => void resumeLog(addedAction.logId)} />
       ) : addedAction.kind === 'start' && addedRow ? (

@@ -100,6 +100,18 @@ describe('which cards show', () => {
     expect(extras.map((x) => x.id)).toEqual([LOG]);
     expect(show([added()], { today: SUN, started: { [ADDED]: LOG }, logIds: new Set(extras.map((x) => x.id)) })).toEqual([]);
   });
+  it('the server never links it: the card stays away from Start until long after the upload, on every screen', () => {
+    const row = added(); // the server's row keeps saying "not started"
+    const started = { [ADDED]: LOG };
+    const at = (local: Parameters<typeof discardedHere>[0], server: ExtraLog[]) => {
+      const extras = extrasForDays(server, local, '2026-12-21', SUN, 'UTC');
+      return show([row], { today: SUN, local, started, logIds: new Set(extras.map((x) => x.id)) });
+    };
+    expect(at({ log: logDoc() }, [])).toEqual([]);
+    expect(at({ log: null, pending: [logDoc({ status: 'completed' })] }, [])).toEqual([]);
+    expect(at({ log: null, finishedLog: logDoc({ status: 'completed' }) }, [])).toEqual([]);
+    expect(at({ log: null }, [extra()])).toEqual([]);
+  });
   it('keeps two on one day (a coach can move one there) in a steady order', () => {
     const other = added({ id: SOURCE, name: 'Arms' });
     expect(show([added(), other])).toEqual([ADDED, SOURCE]);
