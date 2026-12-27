@@ -13,11 +13,11 @@ describe('largest text: the preview, its History, the Strength page and Today’
     expect(sheet).toContain('style={[{ flex: 1 }, stackedFill(large)]}');
   });
 
-  it('keeps "1 mo" and "3 mo" on one line inside their pills', () => {
+  it('keeps "1 mo" and "3 mo" on one line inside their pills, from large text up only (below it nothing changes)', () => {
     const page = read('app/(app)/progress-detail/strength.tsx');
     const picker = page.slice(page.indexOf('<Segmented'), page.indexOf('/>', page.indexOf('<Segmented')));
     expect(picker).toContain('testIDPrefix="strength-range"');
-    expect(picker).toMatch(/^\s+fit$/m);
+    expect(picker).toContain('fit={large}');
   });
 
   it('stops the preview’s workout name growing where the other screen titles stop', () => {

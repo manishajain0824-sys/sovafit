@@ -3,12 +3,11 @@ import { ScrollView, Text, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card } from '@/components/ui';
-import { stackedFill, stackWhenLarge } from '@/lib/large-text';
+import { stackedFill, stackWhenLarge, TITLE_MAX_SCALE } from '@/lib/large-text';
 import { useLargeText } from '@/lib/use-large-text';
 import { SectionLabel } from '@/components/ui/kit-parts';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { linePoints, NO_LOAD_NOTE, type ExerciseLine, type PreviewHistory } from '@/lib/preview-history';
-import { TITLE_MAX_SCALE } from '@/lib/large-text';
 import { sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 

@@ -207,7 +207,7 @@ export default function StrengthScreen() {
                 label="Time range"
                 testIDPrefix="strength-range"
                 kit
-                fit
+                fit={large}
                 options={STRENGTH_RANGES.map((r) => ({ key: r, label: STRENGTH_RANGE_LABELS[r] }))}
                 value={range}
                 onChange={(r) => {
