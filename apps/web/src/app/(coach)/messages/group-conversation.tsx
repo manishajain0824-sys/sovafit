@@ -57,6 +57,8 @@ export function GroupConversation({ group, workspaceId, me, myName }: { group: G
     },
     actions: {
       archived: group.archived,
+      placeholder: 'Message the group',
+      deleteBody: 'It will be deleted for everyone in the group.',
       meName: myName || nameOf(me),
       nameOf,
       loadReactions: async (ids) => (await loadGroupReactions(supabase, ids)).flatMap((r) => toReactionEntry(r, nameOf) ?? []),
@@ -84,7 +86,7 @@ export function GroupConversation({ group, workspaceId, me, myName }: { group: G
   const count = `${group.members.length} ${group.members.length === 1 ? 'member' : 'members'}`;
   return (
     <>
-      <header className={cx(styles.threadHead, styles.groupHead)}>
+      <header className={cx(styles.threadHead, styles.bellClear)}>
         <ParentLink href="/messages" label="Messages" className={styles.backRound} iconOnly />
         <GroupIcon name={group.name} iconPath={group.iconPath} />
         <div className={styles.threadWho}>

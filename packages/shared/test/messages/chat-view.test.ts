@@ -59,6 +59,11 @@ describe('messageMenuItems', () => {
     expect(messageMenuItems({ ...base, mine: true, archived: true })).toEqual(['copy', 'delete']);
     expect(messageMenuItems({ ...base, mine: true, deleted: true })).toEqual([]);
   });
+  it('has no Remove in a private chat: a client\'s words get Copy only, their photo alone nothing', () => {
+    expect(messageMenuItems({ ...base, canRemove: false })).toEqual(['copy']);
+    expect(messageMenuItems({ ...base, canRemove: false, hasWords: false })).toEqual([]);
+    expect(messageMenuItems({ ...base, canRemove: false, mine: true, editable: true })).toEqual(['copy', 'edit', 'delete']);
+  });
 });
 
 describe('listPreviewLine', () => {

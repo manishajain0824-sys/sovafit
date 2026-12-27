@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
-import { loadInbox, loadUnreadTotal } from './data';
+import { loadInbox, loadUnreadTotal, toMessage } from './data';
 
 type Row = Record<string, unknown>;
 /** `settledBefore`: how many queries had already returned when this one was sent (0 for the first round). */
@@ -34,6 +34,10 @@ function fakeDb(tables: Record<string, Row[]>) {
         },
         gt(col: string, v: string) {
           rows = rows.filter((r) => Date.parse(r[col] as string) > Date.parse(v));
+          return q;
+        },
+        is(col: string, v: null) {
+          rows = rows.filter((r) => (r[col] ?? null) === v);
           return q;
         },
         in(col: string, vs: unknown[]) {
@@ -111,7 +115,29 @@ describe('loadUnreadTotal (the sidebar badge)', () => {
     for (const c of messageReads) {
       expect(c.columns).not.toMatch(/body|image_paths/);
     }
-    expect(messageReads[0]!.columns).toBe('conversation_id, sender_id, created_at');
+    expect(messageReads[0]!.columns).toBe('conversation_id, sender_id, created_at, deleted_at');
+  });
+
+  it('leaves out a message its sender has deleted since, in the badge and in the inbox', async () => {
+    const w = world();
+    Object.assign(w.messages[4]!, { body: 'This message was deleted', deleted_at: t(10) });
+    expect(await loadUnreadTotal(fakeDb(w).db, WS, ME)).toBe(2);
+    const row = (await loadInbox(fakeDb(w).db, WS, ME)).find((r) => r.clientId === 'b')!;
+    expect(row).toMatchObject({ unread: 1, preview: 'This message was deleted', lastFromMe: false });
+  });
+
+  it('leaves out deleted messages where the database counts (a window full of newer messages)', async () => {
+    const w = world();
+    const busy = Array.from({ length: 1000 }, (_, i) => ({ conversation_id: 'ca', workspace_id: WS, sender_id: 'a', body: 'x', image_paths: [], created_at: new Date(Date.UTC(2026, 10, 6, 0, 0, i)).toISOString() }));
+    w.messages.push(...busy);
+    Object.assign(w.messages[4]!, { deleted_at: t(10) });
+    const { db, calls } = fakeDb(w);
+    // a: 1001 unread; b: one of its two was deleted.
+    expect(await loadUnreadTotal(db, WS, ME)).toBe(1002);
+    // The API server drops the connection after a HEAD answer, so counts read one row instead.
+    expect(calls.some((c) => c.head)).toBe(false);
+    const row = (await loadInbox(fakeDb(w).db, WS, ME)).find((r) => r.clientId === 'b')!;
+    expect(row).toMatchObject({ unread: 1, preview: 'This message was deleted' });
   });
 
   it('adds the unread group messages', async () => {
@@ -189,5 +215,15 @@ describe('loadUnreadTotal (the sidebar badge)', () => {
     const { db } = fakeDb(w);
     // a: 1 + 1000 unread, b: 2.
     expect(await loadUnreadTotal(db, WS, ME)).toBe(1003);
+  });
+});
+
+describe('toMessage', () => {
+  const row = { id: 'm', sender_id: 'a', body: 'hi', image_paths: [], client_msg_id: 'c', created_at: t(1), edited_at: null, deleted_at: null };
+  it('carries when it was edited', () => {
+    expect(toMessage({ ...row, edited_at: t(2) })).toMatchObject({ body: 'hi', editedAt: t(2), deletedAt: null, selfDeleted: false });
+  });
+  it('a deleted one is a deleted line, without the words older apps show in its place', () => {
+    expect(toMessage({ ...row, body: 'This message was deleted', deleted_at: t(3) })).toMatchObject({ body: '', selfDeleted: true, deletedAt: t(3) });
   });
 });

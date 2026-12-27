@@ -2,11 +2,14 @@
 
 import { useState } from 'react';
 import { ButtonLink, ParentLink } from '@/components/ui';
+import { cx } from '@/components/ui/cx';
 import { photoPaths } from '@caltracker/shared';
 import { initials } from '../clients/avatar';
-import { markRead, sendMessage } from './actions';
+import { deleteOwnMessage, editMessage, markRead, sendMessage, setMessageReaction } from './actions';
+import { getServerTime } from './group-actions';
+import { loadMessageReactions, toReactionEntry, type ReactionRow } from './group-data';
 import { messageDraftKey } from '@/lib/message-draft';
-import { PAGE_SIZE, loadMessages, loadTheirRead, toMessage, type MessageRow } from './data';
+import { PAGE_SIZE, loadMessages, loadMessagesByIds, loadTheirRead, toMessage, type MessageRow } from './data';
 import { Thread, type ThreadSource } from './thread';
 import { useBrowserSupabase } from './use-realtime';
 import styles from './messages.module.css';
@@ -15,6 +18,8 @@ type Props = {
   conversationId: string | null;
   workspaceId: string;
   me: string;
+  /** The coach's own full name, for their initials in who reacted. */
+  myName?: string | undefined;
   clientId: string;
   clientName: string;
   /** Latest messages, newest first (as the database returns them). */
@@ -30,11 +35,14 @@ type Props = {
   initialBody?: string | undefined;
 };
 
-export function Conversation({ conversationId, workspaceId, me, clientId, clientName, rows, theirReadAt, readOnly, embedded = false, initialBody, pausedNote }: Props) {
+export function Conversation({ conversationId, workspaceId, me, myName, clientId, clientName, rows, theirReadAt, readOnly, embedded = false, initialBody, pausedNote }: Props) {
   const supabase = useBrowserSupabase();
   // Stable between renders, so a re-render doesn't look like fresh data from the server.
   const [shown, setShown] = useState(() => ({ rows, messages: rows.map(toMessage) }));
   if (shown.rows !== rows) setShown({ rows, messages: rows.map(toMessage) });
+
+  const firstName = clientName.split(' ')[0] || 'the client';
+  const nameOf = (id: string) => (id === me ? myName || 'You' : clientName);
 
   const source: ThreadSource = {
     id: conversationId,
@@ -42,18 +50,48 @@ export function Conversation({ conversationId, workspaceId, me, clientId, client
     signedSeconds: 3600,
     resignAfterMs: 50 * 60 * 1000,
     load: async (before) => (conversationId ? (await loadMessages(supabase, conversationId, before)).map(toMessage) : []),
+    loadMany: async (ids) => (conversationId ? (await loadMessagesByIds(supabase, conversationId, ids)).map(toMessage) : []),
     loadReadAt: async () => (conversationId ? loadTheirRead(supabase, conversationId, clientId) : null),
     markRead: async () => (conversationId ? markRead(conversationId) : undefined),
     changes: conversationId
       ? [
           { table: 'messages', filter: `conversation_id=eq.${conversationId}` },
           { table: 'conversation_reads', filter: `conversation_id=eq.${conversationId}` },
+          // INSERT and UPDATE only (a take-off is an UPDATE to null; DELETE is not delivered reliably).
+          { table: 'message_reactions', filter: `conversation_id=eq.${conversationId}`, event: 'INSERT' },
+          { table: 'message_reactions', filter: `conversation_id=eq.${conversationId}`, event: 'UPDATE' },
         ]
       : [],
     fromChange: (table, row) => {
       if (table === 'messages' && typeof row.id === 'string') return { message: toMessage(row as unknown as MessageRow) };
+      if (table === 'message_reactions') {
+        const reaction = toReactionEntry(row as unknown as ReactionRow, nameOf);
+        return reaction ? { reaction } : {};
+      }
       if (table === 'conversation_reads' && row.user_id !== me && typeof row.last_read_at === 'string') return { readAt: row.last_read_at };
       return {};
+    },
+    actions: {
+      // Paused or past: read, copy and delete your own words only (the database refuses the rest).
+      archived: readOnly || pausedNote !== undefined,
+      placeholder: 'Write a message',
+      deleteBody: `It will be deleted for you and ${firstName}.`,
+      meName: nameOf(me),
+      nameOf,
+      loadReactions: async (ids) => (await loadMessageReactions(supabase, ids)).flatMap((r) => toReactionEntry(r, nameOf) ?? []),
+      react: (messageId, key) => setMessageReaction(messageId, key),
+      edit: async (messageId, body) => {
+        const out = await editMessage(messageId, body);
+        return out.ok ? { ok: true, ...(out.message ? { message: toMessage(out.message) } : {}) } : out;
+      },
+      delete: async (messageId) => {
+        const out = await deleteOwnMessage(messageId);
+        return out.ok ? { ok: true, ...(out.message ? { message: toMessage(out.message) } : {}) } : out;
+      },
+      serverTime: async () => {
+        const out = await getServerTime();
+        return out.ok ? out.now : null;
+      },
     },
     photoPaths: (photoId, ext) => photoPaths(workspaceId, conversationId ?? '', photoId, ext),
     send: async ({ body, imagePaths, clientMsgId }) => {
@@ -62,13 +100,15 @@ export function Conversation({ conversationId, workspaceId, me, clientId, client
     },
   };
 
+  // On the chat's own page the note is the foot of the screen, so the phone's tab bar makes room (as in a group).
+  const noteProps = embedded ? { className: styles.readOnlyNote } : { className: cx(styles.readOnlyNote, styles.noteAtBottom), 'data-no-menu-button': '' };
   const note =
     pausedNote && !readOnly ? (
-      <p className={styles.readOnlyNote} data-paused-note="" data-ph-safe="">
+      <p {...noteProps} data-paused-note="" data-ph-safe="">
         {pausedNote}
       </p>
     ) : readOnly || !conversationId ? (
-      <p className={styles.readOnlyNote}>
+      <p {...noteProps}>
         {readOnly ? "This client has been removed, so you can read the history but can't send new messages." : 'This conversation is not available.'}
       </p>
     ) : undefined;
@@ -76,7 +116,7 @@ export function Conversation({ conversationId, workspaceId, me, clientId, client
   return (
     <>
       {embedded ? null : (
-        <header className={styles.threadHead}>
+        <header className={cx(styles.threadHead, styles.bellClear)}>
           <ParentLink href="/messages" label="Messages" className={styles.back} />
           <span aria-hidden="true" className={styles.avatar}>{initials(clientName)}</span>
           <div className={styles.threadWho}>

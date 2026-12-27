@@ -51,12 +51,13 @@ export const REACTION_PAGE = 1000;
  * (message_id, user_id) order, which is unique, and each starts after the last row of the one before, until a short
  * page. An error on any page throws: a partial list would show wrong counts.
  */
-export async function loadGroupReactions(supabase: Db, messageIds: string[]): Promise<ReactionRow[]> {
+async function pagedReactions(supabase: Db, table: 'group_message_reactions' | 'message_reactions', messageIds: string[]): Promise<ReactionRow[]> {
   if (messageIds.length === 0) return [];
   const out: ReactionRow[] = [];
   for (;;) {
     let q = supabase
-      .from('group_message_reactions')
+      // Both tables have these four columns; one name keeps the query's type simple.
+      .from(table as 'group_message_reactions')
       .select(REACTION_COLUMNS)
       .in('message_id', messageIds)
       .not('reaction', 'is', null)
@@ -71,6 +72,10 @@ export async function loadGroupReactions(supabase: Db, messageIds: string[]): Pr
     if (data.length < REACTION_PAGE) return out;
   }
 }
+
+export const loadGroupReactions = (supabase: Db, messageIds: string[]) => pagedReactions(supabase, 'group_message_reactions', messageIds);
+/** The same for a private chat. */
+export const loadMessageReactions = (supabase: Db, messageIds: string[]) => pagedReactions(supabase, 'message_reactions', messageIds);
 
 /** A group's messages, newest first (a page from the end, like the 1:1 thread). */
 export async function loadGroupMessages(supabase: Db, groupId: string, before?: string): Promise<GroupMessageRow[]> {

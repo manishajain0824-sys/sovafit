@@ -20,6 +20,11 @@ describe('unreadCount', () => {
     expect(unreadCount(msgs, 'me', '2026-11-02T00:00:00Z')).toBe(0);
     expect(unreadCount([], 'me', null)).toBe(0);
   });
+  it('does not count a message its sender has deleted since (my own deleted ones never counted anyway)', () => {
+    const withDeleted = [...msgs, { ...m('5', 'them', '2026-11-01T14:00:00Z'), deletedAt: '2026-11-01T14:05:00Z' }, { ...m('6', 'them', '2026-11-01T15:00:00Z'), deletedAt: null }];
+    expect(unreadCount(withDeleted, 'me', null)).toBe(4);
+    expect(unreadCount(withDeleted, 'me', '2026-11-01T13:00:00Z')).toBe(1);
+  });
 });
 
 describe('seenMessageId', () => {

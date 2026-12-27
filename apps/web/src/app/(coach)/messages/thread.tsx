@@ -59,10 +59,14 @@ export type ThreadMessage = Message & {
 /** One person's reaction to one message, as loaded or as a live change. */
 export type ReactionEntry = MessageReactionRow & { messageId: string };
 
-/** Reactions, edit and delete. Only a group chat passes these; a private conversation's thread is unchanged. */
+/** Reactions, edit and delete (group and private chats). Without them a thread only shows and sends messages. */
 export type ThreadActions = {
-  /** Archived: no new reactions or taking one off, no edit; deleting your own still works. */
+  /** Archived group, paused or past client: no new reactions or taking one off, no edit; deleting your own still works. */
   archived: boolean;
+  /** The hint in the write box. */
+  placeholder: string;
+  /** Who a delete is for, in the question that asks first. */
+  deleteBody: string;
   /** The viewer's own name (for the avatar in "who reacted"). */
   meName: string;
   nameOf: (userId: string) => string;
@@ -120,6 +124,8 @@ type BubbleActs = {
   /** Its words are in the edit bar. */
   editing: boolean;
   canReact: boolean;
+  /** The menu has something in it (not for a client's photo alone in a private chat). */
+  hasMenu: boolean;
   pill: ReturnType<typeof pillOf>;
   onOpen: (el: HTMLElement, mode: 'react' | 'actions', byKeyboard: boolean) => void;
   onHold: (el: HTMLElement) => void;
@@ -240,7 +246,7 @@ function Bubble({
   timeZone: string;
   onRetry: (p: Pending) => void;
   onRemove?: (() => void) | undefined;
-  /** Reactions, edit and delete (group chats): the buttons beside the bubble, the pill and the press-and-hold. */
+  /** Reactions, edit and delete: the buttons beside the bubble, the pill and the press-and-hold. */
   menu?: BubbleActs | undefined;
 }) {
   const pending = 'state' in item ? item : null;
@@ -261,6 +267,8 @@ function Bubble({
     ? pending.previews.map((src) => ({ full: src, thumb: undefined }))
     : item.imagePaths.map((p) => ({ full: urls[p], thumb: urls[thumbPathOf(p)] }));
   const live = menu && stored && !deleted ? menu : undefined;
+  /** Press and hold opens something. */
+  const holds = Boolean(live && (live.canReact || live.hasMenu));
   const edited = menu && stored && !deleted ? editedLabel(stored.editedAt) : null;
   // Press and hold (touch): moves of up to 10 px (a real finger jitters) do not cancel it; once it has fired, the
   // release must not tap anything (dropReleaseClick), and the timer and "contextmenu" (the same hold) open the menu only once.
@@ -275,7 +283,7 @@ function Bubble({
     if (fingerDown.current) dropReleaseClick();
     live?.onHold(el);
   };
-  const toolMeta = live ? (
+  const toolMeta = live?.hasMenu ? (
     <span className={acts.toolMeta}>
       <ToolButton kind="more" label="More actions" onOpen={(el, keys) => live.onOpen(el, 'actions', keys)} />
     </span>
@@ -287,7 +295,7 @@ function Bubble({
       data-bubble={menu ? '' : undefined}
       className={cx(styles.bubble, pending?.state === 'failed' && styles.bubbleFailed)}
       onPointerDown={
-        live
+        holds
           ? (e: ReactPointerEvent) => {
               held.current = false;
               if (e.pointerType !== 'touch' || !bubbleRef.current) return;
@@ -300,7 +308,7 @@ function Bubble({
           : undefined
       }
       onPointerUp={
-        live
+        holds
           ? () => {
               stopHold();
               fingerDown.current = false;
@@ -309,7 +317,7 @@ function Bubble({
           : undefined
       }
       onPointerCancel={
-        live
+        holds
           ? () => {
               stopHold();
               fingerDown.current = false;
@@ -317,7 +325,7 @@ function Bubble({
           : undefined
       }
       onPointerMove={
-        live
+        holds
           ? (e: ReactPointerEvent) => {
               const from = start.current;
               if (from && Math.hypot(e.clientX - from.x, e.clientY - from.y) > HOLD_SLOP_PX) stopHold();
@@ -325,7 +333,7 @@ function Bubble({
           : undefined
       }
       onContextMenu={
-        live
+        holds
           ? (e) => {
               if (!isTouchDevice() || !bubbleRef.current) return;
               e.preventDefault();
@@ -373,15 +381,16 @@ function Bubble({
           {bubble}
           <span className={acts.tools}>
             {live.canReact ? <ToolButton kind="react" label="React" onOpen={(el, keys) => live.onOpen(el, 'react', keys)} /> : null}
-            <ToolButton kind="more" label="More actions" onOpen={(el, keys) => live.onOpen(el, 'actions', keys)} />
+            {live.hasMenu ? <ToolButton kind="more" label="More actions" onOpen={(el, keys) => live.onOpen(el, 'actions', keys)} /> : null}
           </span>
         </div>
       ) : (
         bubble
       )}
-      {/* Reading and Tab order match what is seen: mine "··· time · Edited 💪", theirs "💪 time · Edited ···". */}
+      {/* Reading and Tab order match what is seen: mine "··· Seen time · Edited 💪", theirs "💪 time · Edited ···". */}
       <div className={cx(styles.meta, live && acts.metaActs)}>
         {mine ? toolMeta : pill}
+        {seen && menu ? <span>Seen</span> : null}
         {pending ? (
           pending.state === 'sending' ? (
             <span>Sending…</span>
@@ -395,7 +404,7 @@ function Bubble({
           <time dateTime={item.createdAt}>{(menu ? messageTime : clockTime)(item.createdAt, timeZone)}</time>
         )}
         {edited ? <span>· {edited}</span> : null}
-        {seen ? <span>Seen</span> : null}
+        {seen && !menu ? <span>Seen</span> : null}
         {mine ? pill : toolMeta}
         {onRemove && stored && !deleted && !menu ? (
           <button type="button" className={styles.retry} onClick={onRemove} aria-label="Remove message">
@@ -762,6 +771,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
         archived: actions.archived,
         editable: canEditMessage({ senderId: m.senderId, viewerId: me, createdAt: m.createdAt, deletedAt: m.deletedAt ?? null }, serverNow()),
         hasWords: m.body.trim() !== '',
+        canRemove: onRemove !== undefined,
       }),
     });
   }
@@ -789,6 +799,8 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
   const openWhoRoom = useCallback((height: number) => {
     if (isTouchDevice() && window.innerWidth >= 600) setWho((cur) => cur && { ...cur, room: Math.ceil(height) + WHO_GAP });
   }, []);
+  // The last reaction was taken off (or the message deleted) while the list was open: it closes, and so does its room.
+  if (who && (isGone(who.id) || !(reactions[who.id] ?? []).some((r) => r.reaction !== null))) setWho(null);
   const whoId = who?.id ?? null;
   const whoRoom = who?.room ?? 0;
   useLayoutEffect(() => {
@@ -816,6 +828,15 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
       touchReaction(messageId, me);
       setReactions((prev) => ({ ...prev, [messageId]: [...(prev[messageId] ?? []).filter((r) => r.userId !== me), ...(row ? [row] : [])] }));
     };
+    // The same, but never over a newer change that arrived live meanwhile (from another device of mine).
+    const putUnlessNewer = (row: MessageReactionRow | undefined) => {
+      touchReaction(messageId, me);
+      setReactions((prev) => {
+        const held = mine(prev[messageId]);
+        if (held && held.updatedAt !== GUESS_TIME && (!row || Date.parse(held.updatedAt) > Date.parse(row.updatedAt))) return prev;
+        return { ...prev, [messageId]: [...(prev[messageId] ?? []).filter((r) => r.userId !== me), ...(row ? [row] : [])] };
+      });
+    };
     let taps = reactTaps.current.get(messageId);
     if (!taps) {
       taps = { latest: 0, settled: mine(reactions[messageId]), settledAt: 0, inFlight: 0 };
@@ -833,7 +854,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
     // Nothing waits in a queue. Only the newest tap may undo, and it goes back to the last row the server accepted.
     const undo = (code: ErrorCode) => {
       if (tap !== taps.latest) return;
-      put(taps.settled);
+      putUnlessNewer(taps.settled);
       setActionError(code);
       if (code === 'message_gone') refetch();
     };
@@ -845,7 +866,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
         // The server's row wins over the guess (and over this computer's clock).
         taps.settled = r.row ? { userId: me, reaction: r.row.reaction, updatedAt: r.row.updatedAt, name: actions.meName } : guess;
       }
-      if (tap === taps.latest && r.row !== undefined) put(r.row ? { userId: me, reaction: r.row.reaction, updatedAt: r.row.updatedAt, name: actions.meName } : undefined);
+      if (tap === taps.latest && r.row !== undefined) putUnlessNewer(r.row ? { userId: me, reaction: r.row.reaction, updatedAt: r.row.updatedAt, name: actions.meName } : undefined);
     } catch (e) {
       undo(failureCode(e, 'message_react_failed'));
     } finally {
@@ -891,7 +912,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
     confirm.ask({
       historyId: `delete-message-${messageId}`,
       title: 'Delete this message?',
-      body: 'It will be deleted for everyone in the group.',
+      body: actions.deleteBody,
       confirmLabel: 'Delete message',
       onClosed: () => focusMore(messageId),
       onConfirm: async () => {
@@ -977,10 +998,11 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
             ? {
                 lifted: menu?.id === stored.id ? (menu.touch ? 'touch' : 'mouse') : false,
                 roomAbove: menu?.canReact ? 60 : 0,
-                roomBelow: menu ? menu.items.length * 44 + 24 : 0,
+                roomBelow: menu?.items.length ? menu.items.length * 44 + 24 : 0,
                 whoRoom: who?.id === stored.id ? who.room : 0,
                 editing: editing?.id === stored.id,
                 canReact: canReactToMessage({ deleted: Boolean(stored.deletedAt), archived: actions.archived }),
+                hasMenu: mine || onRemove !== undefined || stored.body.trim() !== '',
                 pill: stored.deletedAt ? null : pillOf(messageReactionSummary(reactions[stored.id] ?? [], me)),
                 onOpen: (el, mode, byKeyboard) => openMenu(stored.id, el, mode, byKeyboard),
                 onHold: (el) => openMenu(stored.id, el, 'both'),
@@ -1028,7 +1050,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
         (actions ? (
           // Kept mounted while editing (photos in the box would be lost), but hidden and out of reach.
           <div className={acts.composerWrap} hidden={editing !== null} inert={editing !== null}>
-            <Composer key={draftKey} onSend={send} initialBody={initialBody} draftKey={draftKey} maxPhotos={source.maxPhotos} placeholder="Message the group" />
+            <Composer key={draftKey} onSend={send} initialBody={initialBody} draftKey={draftKey} maxPhotos={source.maxPhotos} placeholder={actions.placeholder} />
           </div>
         ) : (
           <Composer key={draftKey} onSend={send} initialBody={initialBody} draftKey={draftKey} maxPhotos={source.maxPhotos} />
@@ -1040,7 +1062,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
           void react(menu.id, next);
         }} onPick={pick} onClose={() => closeMenu()} />
       ) : null}
-      {who && actions && !isGone(who.id) && (reactions[who.id] ?? []).some((r) => r.reaction !== null) ? (
+      {who && actions ? (
         <WhoReacted
           rows={(reactions[who.id] ?? []).filter((r) => r.reaction !== null)}
           viewerId={me}

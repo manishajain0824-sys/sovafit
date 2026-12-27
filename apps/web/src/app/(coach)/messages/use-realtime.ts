@@ -31,7 +31,7 @@ export function useOnWake(onWake: () => void): void {
 }
 
 export type ChangeSpec = {
-  table: 'messages' | 'conversation_reads' | 'coach_notifications' | 'workout_logs' | 'group_messages' | 'group_message_reactions';
+  table: 'messages' | 'conversation_reads' | 'coach_notifications' | 'workout_logs' | 'group_messages' | 'group_message_reactions' | 'message_reactions';
   filter: string;
   /** Default: every change. Reactions listen to INSERT and UPDATE only: a take-off is an UPDATE to null, and Realtime applies neither the access rules nor the filter to a DELETE. */
   event?: 'INSERT' | 'UPDATE' | undefined;

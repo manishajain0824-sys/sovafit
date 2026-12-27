@@ -50,6 +50,17 @@ describe('buildInbox', () => {
     expect(rows.find((r) => r.clientId === 'a')!.unread).toBe(0);
   });
 
+  it('says who deleted the latest message, with no "You: " in front, and does not count a deleted one', () => {
+    const gone = new Map([
+      ['ca', { body: 'This message was deleted', imagePaths: [], senderId: 'a', deleted: true }],
+      ['cc', { body: 'This message was deleted', imagePaths: [], senderId: ME, deleted: true }],
+    ]);
+    const stamped = new Map([['ca', [{ senderId: 'a', createdAt: '2026-11-05T10:00:00Z', deletedAt: '2026-11-05T10:01:00Z' }]]]);
+    const rows = buildInbox({ me: ME, clients, conversations, latest: gone, recent: stamped, reads: new Map() });
+    expect(rows.find((r) => r.clientId === 'a')).toMatchObject({ preview: 'This message was deleted', lastFromMe: false, unread: 0 });
+    expect(rows.find((r) => r.clientId === 'c')).toMatchObject({ preview: 'You deleted this message', lastFromMe: false });
+  });
+
   it('uses an override count when given', () => {
     const rows = buildInbox({ me: ME, clients, conversations, latest, recent, reads: new Map(), unreadOverride: new Map([['ca', 7]]) });
     expect(rows.find((r) => r.clientId === 'a')!.unread).toBe(7);

@@ -21,15 +21,16 @@ export type MenuItem = 'copy' | 'edit' | 'delete' | 'remove';
 /**
  * The actions under a message, for the coach's website: own words get Copy, Edit (while `editable`) and Delete; a
  * client's get Copy and Remove. Copy needs words; a deleted line has no menu. There is no Report for the coach.
+ * `canRemove: false` is a private chat: only the sender can take a message away there.
  */
-export function messageMenuItems(m: { mine: boolean; deleted: boolean; archived: boolean; editable: boolean; hasWords: boolean }): MenuItem[] {
+export function messageMenuItems(m: { mine: boolean; deleted: boolean; archived: boolean; editable: boolean; hasWords: boolean; canRemove?: boolean }): MenuItem[] {
   if (m.deleted) return [];
   const out: MenuItem[] = [];
   if (m.hasWords) out.push('copy');
   if (m.mine) {
     if (m.editable && m.hasWords && !m.archived) out.push('edit');
     out.push('delete');
-  } else {
+  } else if (m.canRemove !== false) {
     out.push('remove');
   }
   return out;

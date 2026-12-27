@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { REACTION_PAGE, loadGroupReactions } from './group-data';
+import { REACTION_PAGE, loadGroupReactions, loadMessageReactions } from './group-data';
 
 const row = (i: number) => ({ message_id: `m${String(Math.floor(i / 7)).padStart(5, '0')}`, user_id: `u${String(i % 7).padStart(3, '0')}`, reaction: 'fire', updated_at: '2026-12-26T10:00:00Z' });
 const all = (n: number) => Array.from({ length: n }, (_, i) => row(i));
@@ -7,7 +7,9 @@ const all = (n: number) => Array.from({ length: n }, (_, i) => row(i));
 /** A fake that serves a dataset the way the real query reads it: only still-on rows, ordered, keyset after the last row. */
 function fake(data: ReturnType<typeof row>[], failAtPage = -1) {
   const calls: { not: unknown[]; or: string | null; order: string[]; limit: number }[] = [];
-  const from = () => {
+  const tables: string[] = [];
+  const from = (table: string) => {
+    tables.push(table);
     const call = { not: [] as unknown[], or: null as string | null, order: [] as string[], limit: 0 };
     calls.push(call);
     const chain: Record<string, unknown> = {
@@ -27,7 +29,7 @@ function fake(data: ReturnType<typeof row>[], failAtPage = -1) {
     };
     return chain;
   };
-  return { db: { from } as never, calls };
+  return { db: { from } as never, calls, tables };
 }
 
 describe('loadGroupReactions', () => {
@@ -64,5 +66,15 @@ describe('loadGroupReactions', () => {
     const spy = vi.fn();
     expect(await loadGroupReactions({ from: spy } as never, [])).toEqual([]);
     expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe('loadMessageReactions (a private chat)', () => {
+  it('reads its own table, the same way: over 1000 rows in pages, none missing or doubled', async () => {
+    const { db, calls, tables } = fake(all(1234));
+    const rows = await loadMessageReactions(db, ['x']);
+    expect(new Set(rows.map((r) => `${r.message_id}/${r.user_id}`)).size).toBe(1234);
+    expect(calls).toHaveLength(2);
+    expect(new Set(tables)).toEqual(new Set(['message_reactions']));
   });
 });

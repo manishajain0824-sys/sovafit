@@ -42,7 +42,7 @@ vi.mock('./composer', () => ({
 const touch = { on: false };
 vi.mock('@/lib/touch-device', () => ({ isTouchDevice: () => touch.on }));
 
-import type { ThreadActions, ThreadMessage, ThreadSource } from './thread';
+import type { ThreadActions, ThreadMessage, ThreadProps, ThreadSource } from './thread';
 import { Thread } from './thread';
 
 const ME = 'sam';
@@ -87,6 +87,8 @@ function actions(over: Partial<ThreadActions> = {}): ThreadActions {
   return {
     archived: false,
     meName: 'Sam Mercer',
+    placeholder: 'Message the group',
+    deleteBody: 'It will be deleted for everyone in the group.',
     nameOf: (id) => (id === 'priya' ? 'Priya' : id === 'marco' ? 'Marco' : 'Former member'),
     loadReactions: vi.fn(async () => []),
     react: vi.fn(async () => ({ ok: true as const })),
@@ -96,7 +98,7 @@ function actions(over: Partial<ThreadActions> = {}): ThreadActions {
   };
 }
 
-async function mount(messages: ThreadMessage[], a: ThreadActions | undefined, note?: React.ReactNode, extra: Partial<ThreadSource> = {}) {
+async function mount(messages: ThreadMessage[], a: ThreadActions | undefined, note?: React.ReactNode, extra: Partial<ThreadSource> = {}, props: Partial<ThreadProps> = {}) {
   const source: ThreadSource = {
     id: 'g1',
     bucket: 'b',
@@ -113,7 +115,7 @@ async function mount(messages: ThreadMessage[], a: ThreadActions | undefined, no
   };
   await act(async () => {
     root.render(
-      <Thread source={source} me={ME} initial={[...messages].reverse()} pageSize={50} readOnly logLabel="Group chat" emptyText="none" draftKey="k" senderName={(id) => id} note={note} onRemove={onRemove} />,
+      <Thread source={source} me={ME} initial={[...messages].reverse()} pageSize={50} readOnly logLabel="Group chat" emptyText="none" draftKey="k" senderName={(id) => id} note={note} onRemove={onRemove} {...props} />,
     );
   });
 }
@@ -859,5 +861,92 @@ describe('group thread actions', () => {
       await act(async () => answer([{ messageId: 'm1', userId: 'marco', reaction: 'fire', updatedAt: ago(5), name: 'Marco' }]));
       expect(host.querySelector('[data-reaction-pill]')).toBeNull();
     });
+  });
+});
+
+describe('a private chat', () => {
+  const words = { placeholder: 'Write a message', deleteBody: 'It will be deleted for you and Lena.' };
+  const mountPrivate = (messages: ThreadMessage[], over: Partial<ThreadActions> = {}, props: Partial<ThreadProps> = {}) =>
+    mount(messages, actions({ ...words, ...over }), undefined, {}, { onRemove: undefined, senderName: undefined, ...props });
+
+  it('the client\'s words get Copy only; their photo alone has a smiley and no ···', async () => {
+    await mountPrivate([msg({ id: 'm1' }), msg({ id: 'p1', body: '', imagePaths: ['w/c/p.webp'] })]);
+    click(tool('m1', 'more'));
+    expect(names('[role="menuitem"]')).toEqual(['Copy']);
+    expect(tool('p1', 'react')).not.toBeNull();
+    expect(tool('p1', 'more')).toBeNull();
+  });
+
+  it('own words get Copy, Edit and Delete message, with this chat\'s own words in the box and the question', async () => {
+    await mountPrivate([msg({ id: 'a', senderId: ME, createdAt: ago(2) })]);
+    expect(host.querySelector('[data-testid="composer"]')!.getAttribute('data-placeholder')).toBe('Write a message');
+    click(tool('a', 'more'));
+    expect(names('[role="menuitem"]')).toEqual(['Copy', 'Edit', 'Delete message']);
+    click([...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent?.includes('Delete'))!);
+    expect(ask.mock.calls[0]![0]).toMatchObject({ title: 'Delete this message?', body: 'It will be deleted for you and Lena.', confirmLabel: 'Delete message' });
+  });
+
+  it('paused or past client: Copy and Delete on own words, no smiley, and nothing at all on their photo alone', async () => {
+    await mountPrivate([msg({ id: 'a', senderId: ME, createdAt: ago(2) }), msg({ id: 'p1', body: '', imagePaths: ['w/c/p.webp'] })], { archived: true });
+    expect(tool('a', 'react')).toBeNull();
+    click(tool('a', 'more'));
+    expect(names('[role="menuitem"]')).toEqual(['Copy', 'Delete message']);
+    act(() => void document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(item('p1').querySelector('[data-tool]')).toBeNull();
+    // A press and hold has nothing to open, so the message does not lift.
+    touch.on = true;
+    const hold = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    act(() => void item('p1').querySelector('[data-bubble]')!.dispatchEvent(hold));
+    expect(item('p1').hasAttribute('data-lifted')).toBe(false);
+  });
+
+  it('"Seen" comes before the time, then Edited, as drawn', async () => {
+    const at = new Date(2026, 11, 20, 17, 24).toISOString();
+    await mountPrivate([msg({ id: 'a', senderId: ME, createdAt: at, editedAt: at })], {}, { initialReadAt: new Date().toISOString() });
+    const shown = [...item('a').querySelectorAll('span, time')].filter((e) => e.childElementCount === 0).map((e) => e.textContent).filter(Boolean);
+    expect(shown).toEqual(['Seen', '5:24 pm', '· Edited']);
+  });
+});
+
+describe('a save and a newer reaction of mine from another device', () => {
+  const start = async (answerWith: (done: (r: unknown) => void) => void) => {
+    fromChange = (table, row) => (table === 'group_message_reactions' ? { reaction: row as never } : {});
+    let done!: (r: unknown) => void;
+    await mount([msg({ id: 'm1' })], actions({
+      loadReactions: vi.fn(async () => [{ messageId: 'm1', userId: ME, reaction: 'heart' as const, updatedAt: ago(9), name: 'Sam Mercer' }]),
+      react: vi.fn(() => new Promise((resolve) => (done = resolve))) as never,
+    }));
+    click(tool('m1', 'react'));
+    act(() => void document.querySelector('[aria-label="React with fire"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    act(() => live.onChange?.('group_message_reactions', { messageId: 'm1', userId: ME, reaction: 'clap', updatedAt: ago(1), name: 'Sam Mercer' }));
+    await act(async () => answerWith(done));
+  };
+  it('a failed save keeps the newer one, not the older value from before the tap', async () => {
+    await start((done) => done({ ok: false, code: 'message_react_failed' }));
+    expect(host.querySelector('[data-reaction-pill]')!.textContent).toBe('👏');
+    expect(host.querySelector('[data-error-code="message_react_failed"]')).not.toBeNull();
+  });
+  it('a save that worked but answers late keeps the newer one too', async () => {
+    await start((done) => done({ ok: true, row: { reaction: 'fire', updatedAt: ago(2) } }));
+    expect(host.querySelector('[data-reaction-pill]')!.textContent).toBe('👏');
+  });
+});
+
+describe('the list of who reacted, when the last reaction goes away live', () => {
+  it('closes with its room, and does not come back by itself when somebody reacts again', async () => {
+    fromChange = (table, row) => (table === 'group_message_reactions' ? { reaction: row as never } : {});
+    touch.on = true;
+    vi.stubGlobal('innerWidth', 1024);
+    const change = (reaction: string | null, min: number) => act(() => live.onChange?.('group_message_reactions', { messageId: 'm1', userId: 'marco', reaction, updatedAt: ago(min), name: 'Marco' }));
+    await mount([msg({ id: 'm1' })], actions({ loadReactions: vi.fn(async () => [{ messageId: 'm1', userId: 'marco', reaction: 'fire' as const, updatedAt: ago(5), name: 'Marco' }]) }));
+    click(host.querySelector('[data-reaction-pill]')!);
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(item('m1').hasAttribute('data-who-room')).toBe(true);
+    change(null, 3);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(item('m1').hasAttribute('data-who-room')).toBe(false);
+    change('clap', 1);
+    expect(host.querySelector('[data-reaction-pill]')!.textContent).toBe('👏');
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });

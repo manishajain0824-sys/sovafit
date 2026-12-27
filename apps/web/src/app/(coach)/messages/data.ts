@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { unreadCount, type Database, type Message } from '@caltracker/shared';
+import { unreadCount, type Database } from '@caltracker/shared';
 import { buildInbox, type InboxRow } from './model';
+import type { ThreadMessage } from './thread';
 
 type Db = SupabaseClient<Database>;
 export type MessageInsert = Database['public']['Tables']['messages']['Insert'];
@@ -12,16 +13,21 @@ export type MessageInsert = Database['public']['Tables']['messages']['Insert'];
  */
 export type NewMessage = Pick<MessageInsert, 'conversation_id' | 'body' | 'image_paths' | 'client_msg_id'>;
 
-export const MESSAGE_COLUMNS = 'id, sender_id, body, image_paths, client_msg_id, created_at';
-export type MessageRow = Pick<Database['public']['Tables']['messages']['Row'], 'id' | 'sender_id' | 'body' | 'image_paths' | 'client_msg_id' | 'created_at'>;
+export const MESSAGE_COLUMNS = 'id, sender_id, body, image_paths, client_msg_id, created_at, edited_at, deleted_at';
+export type MessageRow = Pick<Database['public']['Tables']['messages']['Row'], 'id' | 'sender_id' | 'body' | 'image_paths' | 'client_msg_id' | 'created_at' | 'edited_at' | 'deleted_at'>;
 
-export const toMessage = (r: MessageRow): Message => ({
+/** Only its sender can delete a private message. The row then holds words for older apps ("This message was deleted"),
+    which are not the message's own: the thread draws its deleted line instead. */
+export const toMessage = (r: MessageRow): ThreadMessage => ({
   id: r.id,
   senderId: r.sender_id,
-  body: r.body,
+  body: r.deleted_at ? '' : r.body,
   imagePaths: r.image_paths,
   clientMsgId: r.client_msg_id,
   createdAt: r.created_at,
+  selfDeleted: Boolean(r.deleted_at),
+  editedAt: r.edited_at,
+  deletedAt: r.deleted_at,
 });
 
 /** How many recent messages the inbox looks at to find previews and unread counts. */
@@ -52,6 +58,13 @@ export async function loadMessages(supabase: Db, conversationId: string, before?
   return data;
 }
 
+/** Some of a conversation's messages by id (older ones on screen that may have changed while the page was away). */
+export async function loadMessagesByIds(supabase: Db, conversationId: string, ids: string[]): Promise<MessageRow[]> {
+  const { data, error } = await supabase.from('messages').select(MESSAGE_COLUMNS).eq('conversation_id', conversationId).in('id', ids);
+  if (error) throw new Error(`Could not load messages: ${error.message}`);
+  return data;
+}
+
 /** The other person's (the client's) last_read_at for a conversation, or null. */
 export async function loadTheirRead(supabase: Db, conversationId: string, clientId: string): Promise<string | null> {
   const { data, error } = await supabase
@@ -64,8 +77,8 @@ export async function loadTheirRead(supabase: Db, conversationId: string, client
   return data?.last_read_at ?? null;
 }
 
-type Latest = { body: string; imagePaths: string[]; senderId: string };
-type Stamped = { senderId: string; createdAt: string };
+type Latest = { body: string; imagePaths: string[]; senderId: string; deleted: boolean };
+type Stamped = { senderId: string; createdAt: string; deletedAt: string | null };
 
 /**
  * What the inbox and the sidebar badge both read, so they always agree: the workspace's current clients and
@@ -79,7 +92,7 @@ async function loadActivity(supabase: Db, workspaceId: string, me: string) {
     supabase.from('conversation_reads').select('conversation_id, last_read_at').eq('user_id', me),
     supabase
       .from('messages')
-      .select('conversation_id, sender_id, body, image_paths, created_at')
+      .select('conversation_id, sender_id, body, image_paths, created_at, deleted_at')
       .eq('workspace_id', workspaceId)
       .order('created_at', { ascending: false })
       .limit(RECENT_LIMIT),
@@ -94,9 +107,9 @@ async function loadActivity(supabase: Db, workspaceId: string, me: string) {
   const recentBy = new Map<string, Stamped[]>();
   for (const m of recent.data) {
     // Newest first, so the first one seen per conversation is its latest.
-    if (!latest.has(m.conversation_id)) latest.set(m.conversation_id, { body: m.body, imagePaths: m.image_paths, senderId: m.sender_id });
+    if (!latest.has(m.conversation_id)) latest.set(m.conversation_id, { body: m.body, imagePaths: m.image_paths, senderId: m.sender_id, deleted: Boolean(m.deleted_at) });
     const list = recentBy.get(m.conversation_id) ?? [];
-    list.push({ senderId: m.sender_id, createdAt: m.created_at });
+    list.push({ senderId: m.sender_id, createdAt: m.created_at, deletedAt: m.deleted_at });
     recentBy.set(m.conversation_id, list);
   }
   const readAt = new Map(reads.data.map((r) => [r.conversation_id, r.last_read_at]));
@@ -110,7 +123,7 @@ async function loadActivity(supabase: Db, workspaceId: string, me: string) {
       const [last, count] = await Promise.all([
         supabase
           .from('messages')
-          .select('body, image_paths, sender_id')
+          .select('body, image_paths, sender_id, deleted_at')
           .eq('conversation_id', c.id)
           .order('created_at', { ascending: false })
           .limit(1),
@@ -118,18 +131,22 @@ async function loadActivity(supabase: Db, workspaceId: string, me: string) {
       ]);
       if (last.error) throw new Error(`Could not load messages: ${last.error.message}`);
       const row = last.data[0];
-      if (row) latest.set(c.id, { body: row.body, imagePaths: row.image_paths, senderId: row.sender_id });
+      if (row) latest.set(c.id, { body: row.body, imagePaths: row.image_paths, senderId: row.sender_id, deleted: Boolean(row.deleted_at) });
       unreadOverride.set(c.id, count);
     }),
   );
   return { clientIds, conversations: conversations.data, latest, recentBy, readAt, unreadOverride };
 }
 
-/** Exact unread count of one conversation (the other person's messages after my last read), counted by the database. */
+/**
+ * Exact unread count of one conversation (the other person's messages after my last read, not the ones they deleted),
+ * counted by the database. One row is read instead of asking with HEAD: the API server drops its connection after a
+ * HEAD answer, and the next request then fails now and then.
+ */
 async function exactUnread(supabase: Db, conversationId: string, me: string, readAt: string | null): Promise<number> {
-  let q = supabase.from('messages').select('id', { count: 'exact', head: true }).eq('conversation_id', conversationId).neq('sender_id', me);
+  let q = supabase.from('messages').select('id', { count: 'exact' }).eq('conversation_id', conversationId).neq('sender_id', me).is('deleted_at', null);
   if (readAt) q = q.gt('created_at', readAt);
-  const { count, error } = await q;
+  const { count, error } = await q.limit(1);
   if (error) throw new Error(`Could not count unread messages: ${error.message}`);
   return count ?? 0;
 }
@@ -151,8 +168,8 @@ async function loadGroupUnreadTotal(supabase: Db, workspaceId: string): Promise<
 
 /**
  * Unread messages across the coach's current clients (the sidebar badge, loaded on every dashboard page). It uses
- * the same rule as the inbox rows (unreadCount: the other person's messages after my last read, current clients
- * only) but a lean read: three small queries plus one of (conversation_id, sender_id, created_at) for the clients'
+ * the same rule as the inbox rows (unreadCount: the other person's undeleted messages after my last read, current clients
+ * only) but a lean read: three small queries plus one of (conversation_id, sender_id, created_at, deleted_at) for the clients'
  * messages newer than the oldest read mark, never the bodies. If that window is full, the conversations in it are
  * counted exactly by the database instead, so the badge never undercounts. Works with the server or browser client.
  * It runs on every page load, so the newest QUICK_LIMIT messages are fetched in the same round as the three small
@@ -162,7 +179,7 @@ export async function loadUnreadTotal(supabase: Db, workspaceId: string, me: str
   const recentFrom = (limit: number, after: string | null) => {
     let q = supabase
       .from('messages')
-      .select('conversation_id, sender_id, created_at')
+      .select('conversation_id, sender_id, created_at, deleted_at')
       .eq('workspace_id', workspaceId)
       .neq('sender_id', me)
       .order('created_at', { ascending: false })
@@ -206,7 +223,7 @@ export async function loadUnreadTotal(supabase: Db, workspaceId: string, me: str
   const by = new Map<string, Stamped[]>();
   for (const m of recent.data) {
     const list = by.get(m.conversation_id) ?? [];
-    list.push({ senderId: m.sender_id, createdAt: m.created_at });
+    list.push({ senderId: m.sender_id, createdAt: m.created_at, deletedAt: m.deleted_at });
     by.set(m.conversation_id, list);
   }
   // A full window may hide older unread messages (and conversations missing from it may have some), so then the
