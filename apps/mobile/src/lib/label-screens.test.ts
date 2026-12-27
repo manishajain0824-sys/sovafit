@@ -17,8 +17,9 @@ const store = read('lib/label-draft-store.ts');
 const native = read('lib/label-reader-native.ts');
 
 describe('Not found (after a barcode scan)', () => {
-  it('offers "Photograph the label" first, only on a build that has the reader', () => {
-    const withReader = scan.slice(scan.indexOf('labelReader.available ? ('), scan.indexOf(') : ('));
+  it('offers "Photograph the label" first, only where the label photo switch is on (label-photo-flag.ts)', () => {
+    expect(scan).toContain('body = labelPhoto ? (');
+    const withReader = scan.slice(scan.indexOf('labelPhoto ? ('), scan.indexOf(') : ('));
     expect(withReader.indexOf('title="Photograph the label"')).toBeGreaterThan(0);
     expect(withReader.indexOf('title="Photograph the label"')).toBeLessThan(withReader.indexOf('title="Create a food" variant="secondary"'));
     expect(withReader.indexOf('title="Create a food" variant="secondary"')).toBeLessThan(withReader.indexOf('title="Scan again" variant="secondary"'));
@@ -26,7 +27,7 @@ describe('Not found (after a barcode scan)', () => {
     expect(scan.split('title="Photograph the label"').length).toBe(2);
   });
 
-  it("without the reader the card is today's: Create a food is the main button", () => {
+  it("with the switch off (every other client, Android, a build without the reader) the card is today's: Create a food is the main button", () => {
     const without = scan.slice(scan.indexOf(') : ('), scan.indexOf("phase.kind === 'invalid'"));
     expect(without).toContain('<Button title="Create a food" testID="scan-create" onPress={create} />');
     expect(without).not.toContain('Photograph');
@@ -111,8 +112,8 @@ describe('Photograph the label', () => {
     expect(label).toMatch(/\} catch \{[^}]*setPhase\(\{ kind: 'problem', problem: \{ kind: 'unreadable' \}, draft: null \}\);\s*\} finally \{\s*busy\.current = false;/);
   });
 
-  it('sends the person back to the scanner when the camera is not allowed or the reader is missing', () => {
-    expect(label).toContain('const allowed = !!permission?.granted && labelReader.available;');
+  it('sends the person back to the scanner when the camera is not allowed or the label photo switch is off for them', () => {
+    expect(label).toContain('const allowed = !!permission?.granted && labelPhoto;');
     expect(label).toMatch(/if \(back\) router\.replace\(\{ pathname: '\/food\/scan'/);
   });
 });

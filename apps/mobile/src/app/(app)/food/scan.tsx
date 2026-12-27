@@ -15,7 +15,7 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { resolveScan, type ScanResult } from '@/lib/barcode-scan';
 import { FoodCallError, keepScannedQuietly, lookupBarcode, lookupWorkspaceBarcode } from '@/lib/food-items-api';
 import { setPickedFood, setScannedNote } from '@/lib/food-pick';
-import { labelReader } from '@/lib/label-reader-native';
+import { useLabelPhoto } from '@/lib/label-photo-flag';
 import { tapHaptic } from '@/lib/log-notifications';
 import { useSession } from '@/lib/session';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -27,13 +27,14 @@ type Phase = { kind: 'scanning' } | { kind: 'looking' } | { kind: 'not_found'; c
  * the picture never leaves the phone, only the digits go to the existing food lookup. Lookup order: a food someone in
  * this workspace saved for the barcode (one database read), then Open Food Facts (only on a workspace miss). A hit opens
  * the food detail (serving picker, then add as usual); a miss offers Create a food with the digits kept, and the saved
- * food is found by the next scan. On a build with the label reader, a miss first offers "Photograph the label"
+ * food is found by the next scan. Where the label photo is on (label-photo-flag.ts), a miss first offers "Photograph the label"
  * (food/label), which fills Create a food from the pack's nutrition table.
  */
 export default function ScanFoodScreen() {
   const { scheme } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ day?: string }>();
+  const labelPhoto = useLabelPhoto();
   const { session, workspace } = useSession();
   const workspaceId = workspace?.workspaceId ?? null;
   const me = session?.user.id ?? null;
@@ -126,8 +127,8 @@ export default function ScanFoodScreen() {
         <Text style={[font(500, 15), foodText.muted]}>We don't have barcode {phase.code} yet. Add it as your own food and the next scan will find it.</Text>
       </>
     );
-    // With the label reader (new builds): the photo is the main button and the card takes the hero look. Without it: as before.
-    body = labelReader.available ? (
+    // Label photo on (internal accounts for now): the photo is the main button and the card takes the hero look. Off: as before.
+    body = labelPhoto ? (
       <Card variant="hero" style={styles.panel} testID="scan-not-found">
         {words}
         <Button title="Photograph the label" testID="scan-label" onPress={() => router.replace({ pathname: '/food/label', params: { barcode: phase.code, ...(params.day ? { day: params.day } : {}) } })} />

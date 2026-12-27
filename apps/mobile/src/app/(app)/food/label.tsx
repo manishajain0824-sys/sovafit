@@ -15,7 +15,7 @@ import { deviceRegion } from '@/lib/device-region';
 import { setLabelDraft } from '@/lib/label-draft-store';
 import { columnLine, columnNote, columnQuestion, draftFrom, labelOutcome, mergeDrafts, missingLine, unclearLine, type LabelDraft, type LabelOutcome } from '@/lib/label-flow';
 import { readLabelPhoto } from '@/lib/label-photo';
-import { labelReader } from '@/lib/label-reader-native';
+import { useLabelPhoto } from '@/lib/label-photo-flag';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -37,6 +37,7 @@ export default function LabelPhotoScreen() {
   const { scheme } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ barcode?: string; day?: string }>();
+  const labelPhoto = useLabelPhoto();
   const [permission] = useCameraPermissions();
   const [phase, setPhase] = useState<Phase>({ kind: 'camera' });
   const [torch, setTorch] = useState(false);
@@ -59,7 +60,8 @@ export default function LabelPhotoScreen() {
   // As the scanner's own "Create a food": the barcode goes with the form (saved with the food, not shown).
   const formParams = barcode ? { barcode } : {};
   // The camera was allowed on the scanner, the only way here. If it no longer is, the scanner asks (its own words).
-  const allowed = !!permission?.granted && labelReader.available;
+  // Label photo off for this account (label-photo-flag.ts), e.g. opened by a link: back to the scanner too.
+  const allowed = !!permission?.granted && labelPhoto;
   const back = permission !== null && !allowed;
   useEffect(() => {
     if (back) router.replace({ pathname: '/food/scan', params: params.day ? { day: params.day } : {} });
