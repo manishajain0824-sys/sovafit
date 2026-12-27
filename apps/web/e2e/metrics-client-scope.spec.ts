@@ -154,6 +154,8 @@ for (const size of SIZES) {
 }
 
 test('All clients: the metric shows on every client, including an existing per-client layout', async ({ page }) => {
+  // Four page loads and three saves: 19 s of the 30 s limit on a quiet machine (26 Dec).
+  test.slow();
   const s = await setup();
   try {
     // Leo already has a layout of his own.

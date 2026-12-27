@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { MAILPIT_URL, serviceClient, submitSignIn } from '../helpers';
+import { standInTurnstile } from '../turnstile';
 import { ALL_VIEWPORTS, VIEWPORTS, expect, snap, test, type ViewportName } from './visual-fixtures';
 
 // Signed-out screens: sign-in (the photo design), forgot password, and the two-step set-up's QR step. They show no
@@ -9,6 +10,7 @@ test.use({ frozenClock: false });
 for (const viewport of ALL_VIEWPORTS) {
   test(`sign-in · ${viewport}`, async ({ page }) => {
     await page.setViewportSize(VIEWPORTS[viewport]);
+    await standInTurnstile(page);
     await page.goto('/sign-in');
     // Enabled once the Cloudflare check (test keys) has passed: the picture never catches it half-way.
     await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeEnabled({ timeout: 30_000 });
@@ -19,6 +21,7 @@ for (const viewport of ALL_VIEWPORTS) {
 for (const viewport of ['iphone', 'ipad-portrait', 'desktop'] as const) {
   test(`forgot-password · ${viewport}`, async ({ page }) => {
     await page.setViewportSize(VIEWPORTS[viewport]);
+    await standInTurnstile(page);
     await page.goto('/forgot-password');
     // Enabled once the Cloudflare check has passed (as on sign-in).
     await expect(page.getByRole('button', { name: 'Send link', exact: true })).toBeEnabled({ timeout: 30_000 });
@@ -83,6 +86,7 @@ for (const viewport of ['iphone', 'desktop'] as const) {
     await page.setViewportSize(VIEWPORTS[viewport]);
     const coach = await newQrCoach(viewport);
     try {
+      await standInTurnstile(page);
       await page.goto('/sign-in');
       await page.getByLabel('Email').fill(coach.email);
       await page.getByLabel('Password', { exact: true }).fill(QR_PASSWORD);

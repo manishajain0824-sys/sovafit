@@ -8,7 +8,7 @@ import { SIZES, auditInPage, type Found } from './ui-audit-rules';
 import { THEME_COOKIE } from '../src/lib/theme';
 
 // The 3-size UI audit (docs/design/ui-audit.md). Opens every main coach page on a phone (390 x 844, touch), an iPad
-// (820 x 1180, touch) and a desktop (1440 x 900), in both themes (Dark, the coach site's default, and Light: the
+// (820 x 1180, touch) and a desktop (1440 x 900), in both themes (the iPad in Dark only; Dark, the coach site's default, and Light: the
 // Appearance cookie is set per run), and checks the rulebook's automatic rules:
 //   hscroll  the page never scrolls sideways
 //   target   every visible control is at least 44 x 44 on touch sizes, 24 x 24 on desktop (WCAG 2.5.8)
@@ -333,6 +333,8 @@ async function useTheme(page: Page, theme: (typeof THEMES)[number]) {
 
 for (const theme of THEMES)
 for (const { size, use } of SIZES) {
+  // Not the iPad in Light: its layout is checked in Dark, and Light's colours on the phone and the desktop (axe skips the iPad).
+  if (size === 'tablet' && theme === 'light') continue;
   test.describe(`UI audit at ${size} (${use.viewport.width}x${use.viewport.height}), ${theme}`, () => {
     test.use(use);
 

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { randomInt, randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { MAILPIT_URL, WEB_URL, serviceClient } from './helpers';
+import { standInTurnstile } from './turnstile';
 
 // Coach self sign-up (billing step 2) on the public site (127.0.0.1 = the root domain, playwright.config.ts). While
 // app_config.billing_enabled is false the page is the "Request access" form; switched on, a coach signs up with an
@@ -78,7 +79,7 @@ async function fillDetails(page: Page, email: string, business: string) {
   // Age gate (8 Dec 2026): the date of birth is optional for coaches, the "18 or older" box is not.
   await form.getByLabel('Date of birth').fill('1988-06-01');
   await form.getByLabel('I’m 18 or older').check();
-  // Cloudflare's test keys pass by themselves; wait for the token.
+  // The stand-in for the Cloudflare check answers by itself; wait for the token.
   await expect(form.locator('input[name="cf-turnstile-response"]').last()).not.toHaveValue('', { timeout: 30_000 });
   await form.getByRole('button', { name: 'Start free trial' }).click();
 }
@@ -96,6 +97,7 @@ test('billing off: the sign-up page shows the request-access form, not the trial
 test('billing on: someone under 18 is stopped before any code is sent, even with the box ticked', async ({ page }) => {
   await setBilling(true);
   try {
+    await standInTurnstile(page);
     await preview(page);
     await page.goto(`${SITE}/signup`);
     const form = page.getByRole('form', { name: 'Start your free trial' });
@@ -123,11 +125,12 @@ test('billing on: sign up, code, sign in, two-step set-up; a second sign-up gets
   const admin = serviceClient();
   // Its own visitor (a documentation-range address; Cloudflare sets this header in real use), so repeated runs don't
   // hit the per-visitor sign-up limit (5 an hour) that a production build applies.
-  // Only on requests to the site itself: Cloudflare's Turnstile requests must stay untouched.
+  // Only on requests to the site itself.
   const visitor = `198.51.100.${randomInt(1, 255)}`;
   await page.route(`${SITE}/**`, (route) => route.continue({ headers: { ...route.request().headers(), 'cf-connecting-ip': visitor } }));
   await setBilling(true);
   try {
+    await standInTurnstile(page);
     await preview(page);
     await page.goto(`${SITE}/signup`);
     await expect(page.getByRole('heading', { level: 1, name: /Start your free trial/ })).toBeVisible();
