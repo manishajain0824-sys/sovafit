@@ -127,7 +127,7 @@ async function loadActivity(supabase: Db, workspaceId: string, me: string) {
 
 /** Exact unread count of one conversation (the other person's messages after my last read), counted by the database. */
 async function exactUnread(supabase: Db, conversationId: string, me: string, readAt: string | null): Promise<number> {
-  let q = supabase.from('messages').select('id', { count: 'exact', head: true }).eq('conversation_id', conversationId).neq('sender_id', me);
+  let q = supabase.from('messages').select('id', { count: 'exact' }).limit(1).eq('conversation_id', conversationId).neq('sender_id', me);
   if (readAt) q = q.gt('created_at', readAt);
   const { count, error } = await q;
   if (error) throw new Error(`Could not count unread messages: ${error.message}`);

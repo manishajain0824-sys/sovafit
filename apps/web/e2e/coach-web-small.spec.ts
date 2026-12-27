@@ -278,7 +278,7 @@ test.describe('item 9: Return in coach messages', () => {
     const conv = await admin.from('conversations').select('id').eq('client_id', client);
     const ids = (conv.data ?? []).map((c) => c.id);
     if (!ids.length) return 0;
-    return (await admin.from('messages').select('id', { count: 'exact', head: true }).in('conversation_id', ids)).count ?? 0;
+    return (await admin.from('messages').select('id', { count: 'exact' }).limit(1).in('conversation_id', ids)).count ?? 0;
   };
 
   test.describe('iPad with a keyboard', () => {

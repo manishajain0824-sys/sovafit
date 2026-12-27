@@ -15,6 +15,7 @@ function query(table: string): unknown {
     select: () => builder,
     update: (payload: unknown) => ((call.op = 'update'), (call.payload = payload), builder),
     eq: () => builder,
+    limit: () => builder,
     not: () => builder,
     then: (ok: (r: unknown) => unknown, fail: (e: unknown) => unknown) => {
       calls.push(call);
