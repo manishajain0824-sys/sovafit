@@ -68,7 +68,8 @@ import {
   type PlannedWorkout,
 } from '@/lib/workouts-plan';
 import { PlanLine } from '@/components/plan/plan-line';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { SUMMARY_MAX_SCALE } from '@/lib/large-text';
+import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Divider } from '@/components/ui/divider';
@@ -334,7 +335,7 @@ export default function PlanPreview() {
         busy={starting === (fromPast ? `past:${workout.doc.id}` : `coach:${workout.doc.id}`)}
       />
     ) : swapAction?.kind === 'summary' ? (
-      <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(swapAction.logId)} />
+      <Button title="View summary" maxFontScale={SUMMARY_MAX_SCALE} testID="plan-view-log" onPress={() => openSummary(swapAction.logId)} />
     ) : swapAction?.kind === 'continue' ? (
       <Button title="Continue" testID="plan-start" ph-label="log_start_workout" onPress={() => void resumeLog(swapAction.logId)} />
     ) : anyTimeId && anyStatus ? (
@@ -355,7 +356,7 @@ export default function PlanPreview() {
     ) : // Opened from a swapped card: while the swap is still being read (or is gone) there is no Start, so the chosen
     // workout is never started as itself (no swap recorded).
     swapFor || !own ? null : own.kind === 'summary' ? (
-      <Button title="View summary" testID="plan-view-log" onPress={() => openSummary(own.logId)} />
+      <Button title="View summary" maxFontScale={SUMMARY_MAX_SCALE} testID="plan-view-log" onPress={() => openSummary(own.logId)} />
     ) : own.kind === 'continue' ? (
       <Button
         title="Continue"
@@ -423,7 +424,7 @@ export default function PlanPreview() {
             <OfflineTitle offline={savedStatus === 'offline'} updating={savedStatus === 'updating' ? true : undefined}>
               {/* flexShrink: a long name wraps inside the row instead of running off the screen; two lines at most,
                   except at large accessibility text sizes. */}
-              <Text style={[text('screenTitle'), styles.title, styles.shrink]} numberOfLines={maxLines} accessibilityRole="header">
+              <Text style={[text('screenTitle'), styles.title, styles.shrink]} numberOfLines={maxLines} maxFontSizeMultiplier={TITLE_MAX_SCALE} accessibilityRole="header">
                 {workout.doc.name}
               </Text>
             </OfflineTitle>

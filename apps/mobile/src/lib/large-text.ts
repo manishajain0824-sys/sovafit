@@ -85,7 +85,12 @@ export function keepTogether(text: string): string {
   return text.replace(/ /g, NBSP);
 }
 
+/** "× 8" never splits, so the reps don't land alone on a line; the line may still break before the ×. */
+export function keepRepsTogether(detail: string): string {
+  return detail.replace(/× (\d)/g, `×${NBSP}$1`);
+}
+
 /** In "Last 50 lb × 10": "50 lb" and "× 10" each stay in one piece; the line may still break between them. */
 export function keepSetTogether(detail: string): string {
-  return detail.replace(/(\d[\d.,]*) (lb|kg)\b/g, `$1${NBSP}$2`).replace(/× (\d)/g, `×${NBSP}$1`);
+  return keepRepsTogether(detail.replace(/(\d[\d.,]*) (lb|kg)\b/g, `$1${NBSP}$2`));
 }

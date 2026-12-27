@@ -6,6 +6,8 @@ import { Card } from '@/components/ui/card';
 import { CloseIcon } from '@/components/ui/icons';
 import { AddPill } from '@/components/ui/kit-parts';
 import { dismissDobCard, readDobCardDismissed, useMyBirthDate } from '@/lib/birth-date-api';
+import { wrapWhenLarge } from '@/lib/large-text';
+import { useLargeText } from '@/lib/use-large-text';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -23,6 +25,7 @@ export function DobCard({ userId, required = false }: {
   required?: boolean;
 }) {
   const { text, space } = useTheme();
+  const large = useLargeText();
   const router = useRouter();
   const dob = useMyBirthDate(userId);
   // undefined until read from the phone, so the card never flashes.
@@ -39,8 +42,8 @@ export function DobCard({ userId, required = false }: {
   if (dob !== null || (!required && dismissed !== false)) return null;
 
   return (
-    <Card variant="row" testID="dob-card" style={{ paddingRight: space[1], gap: space[3] }}>
-      <Text style={[text('body'), styles.line]}>Add your date of birth</Text>
+    <Card variant="row" testID="dob-card" style={[{ paddingRight: space[1], gap: space[3] }, wrapWhenLarge(large)]}>
+      <Text style={[text('body'), styles.line, large && styles.lineLarge]}>Add your date of birth</Text>
       <AddPill testID="dob-card-add" label="Add" accessibilityLabel="Add your date of birth" onPress={() => router.push('/date-of-birth')} />
       {required ? null : (
       <Pressable
@@ -62,6 +65,8 @@ export function DobCard({ userId, required = false }: {
 
 const styles = StyleSheet.create({
   line: { flex: 1, fontSize: 14, fontFamily: fontFamilyFor('sans', 700) },
+  /** At large text the words take the whole line; Add and × go under them. */
+  lineLarge: { flexGrow: 1, flexShrink: 0, flexBasis: '100%' },
   close: { width: tapTarget.min, height: tapTarget.min, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: pressedOpacity },
 });

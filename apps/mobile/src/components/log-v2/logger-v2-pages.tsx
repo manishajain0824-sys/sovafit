@@ -41,6 +41,7 @@ import {
   SUPERSET_FULL,
   skipSupersetStop,
   stopKey,
+  moveName,
   stopName,
   supersetWithNextName,
   tickedSetStop,
@@ -845,12 +846,12 @@ export function LoggerV2Pages({
                   testID="advance-stay"
                   onPress={cancelMove}
                   accessibilityRole="button"
-                  accessibilityLabel={`Moving to ${stopName(log, advance.to)}. Stay on this exercise`}
+                  accessibilityLabel={`Moving to ${moveName(log, at, advance.to)}. Stay on this exercise`}
                   accessibilityLiveRegion="polite"
                   style={({ pressed }) => [styles.advance, { borderRadius: radius.pill, paddingVertical: space[2], paddingHorizontal: space[4] }, pressed && { opacity: pressedOpacity }]}
                 >
                   <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('body'), styles.advanceText]}>
-                    Moving to {stopName(log, advance.to)}… <Text style={styles.advanceStay}>Stay</Text>
+                    Moving to {moveName(log, at, advance.to)}… <Text style={styles.advanceStay}>Stay</Text>
                   </Text>
                 </Pressable>
               ) : (

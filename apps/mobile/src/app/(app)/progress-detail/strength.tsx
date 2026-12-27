@@ -24,6 +24,8 @@ import { chipStyle } from '@/components/ui/painter-style';
 import { readLastExercise, rememberLastExercise } from '@/lib/progress-hub-api';
 import { useSession } from '@/lib/session';
 import { chartModel, keepTimesTogether } from '@/lib/strength-logic';
+import { stackedFill, stackWhenLarge } from '@/lib/large-text';
+import { useLargeText } from '@/lib/use-large-text';
 import { useHub, usePullRefresh } from '@/lib/use-progress-data';
 import { useUnits } from '@/lib/use-units';
 import { pressedOpacity } from '@/theme/theme';
@@ -39,6 +41,7 @@ import { useStacked } from '@/components/today/parts';
 export default function StrengthScreen() {
   const { text, space, scheme, colors } = useTheme();
   const stacked = useStacked();
+  const large = useLargeText();
   const params = useLocalSearchParams<{ exercise?: string }>();
   const userId = useSession().session?.user.id ?? null;
   const units = useUnits() ?? 'lb';
@@ -111,8 +114,8 @@ export default function StrengthScreen() {
               accessibilityHint="Opens the list of your exercises"
               style={({ pressed }) => pressed && { opacity: pressedOpacity }}
             >
-              <Card variant="l1" style={styles.pickerButton}>
-                <View style={styles.grow}>
+              <Card variant="l1" style={[styles.pickerButton, stackWhenLarge(large)]}>
+                <View style={[styles.grow, stackedFill(large)]}>
                   <Text style={text('caption')}>Exercise</Text>
                   <Text style={text('sectionHeading')}>{exercise.name}</Text>
                 </View>
@@ -204,6 +207,7 @@ export default function StrengthScreen() {
                 label="Time range"
                 testIDPrefix="strength-range"
                 kit
+                fit={large}
                 options={STRENGTH_RANGES.map((r) => ({ key: r, label: STRENGTH_RANGE_LABELS[r] }))}
                 value={range}
                 onChange={(r) => {
@@ -224,8 +228,8 @@ export default function StrengthScreen() {
                     testID={`strength-session-${s.key}`}
                     style={{ minHeight: 44 }}
                   >
-                    <Card variant="row">
-                    <View style={styles.grow}>
+                    <Card variant="row" style={stackWhenLarge(large)}>
+                    <View style={[styles.grow, stackedFill(large)]}>
                       <Text style={text('sectionHeading')}>{view.assisted ? keepTimesTogether(s.set) : s.set}</Text>
                       <Text style={text('caption')}>{s.meta}</Text>
                     </View>

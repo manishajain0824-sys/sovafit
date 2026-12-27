@@ -487,6 +487,12 @@ export function stopName(log: WorkoutLogDoc, s: Stop): string {
   return block.exercises[s.exerciseIndex]?.exerciseName ?? '';
 }
 
+/** Where a tick moves on to ("Moving to …"): the step's name, or its round when it is the same exercise again. */
+export function moveName(log: WorkoutLogDoc, from: Stop, to: Stop): string {
+  const same = from.blockIndex === to.blockIndex && from.exerciseIndex === to.exerciseIndex;
+  return same ? `round ${stopRounds(log, to).round}` : stopName(log, to);
+}
+
 /**
  * The workout overview's jump (owner, 2 Dec 2026: tap an exercise to go straight to it): the step of that exercise's
  * first unticked set; once all are ticked, its first step. In a superset that is the round holding that set; a single
