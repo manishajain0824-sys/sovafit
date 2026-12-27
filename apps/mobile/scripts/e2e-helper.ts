@@ -1253,7 +1253,10 @@ function openRelay(port: number): Promise<void> {
       // The path only, never what is in it: a failed count can then be explained from the log.
       const post = /^POST (\/rest\/v1\/[\w/]+)/.exec(line);
       if (post) console.log(`${new Date().toISOString()} relay ${held ? 'cut off' : 'passed'} ${post[1]}`);
-      if (held) client.destroy();
+      if (!held) return;
+      // The server's side first: the pipe below still hands this same piece on, and it must not arrive.
+      upstream.destroy();
+      client.destroy();
     });
     client.pipe(upstream).pipe(client);
     client.on('close', () => upstream.destroy());
