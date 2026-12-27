@@ -1,6 +1,7 @@
 // What a chat thread offers and says around reactions, edit and delete (plan ~/sovafit-ops/plans/chat-actions.md §6,
 // pictures desk/ rules A to K). Pure rules: the server's answer always wins over these checks.
-import type { ReactionSummary } from '../community/reactions';
+import { REACTIONS, type ReactionKey, type ReactionSummary } from '../community/reactions';
+import type { MessageReactionRow } from './actions';
 
 /** Who deleted a message: its sender, or a coach removing it. */
 export type DeletedBy = 'sender' | 'coach';
@@ -33,6 +34,86 @@ export function messageMenuItems(m: { mine: boolean; deleted: boolean; archived:
     out.push('remove');
   }
   return out;
+}
+
+export type PhoneMenuItem = 'copy' | 'edit' | 'delete' | 'report' | 'block';
+
+/**
+ * What press and hold offers on the phone (pictures hold-1, private-1, rare-1): the six reactions, unless the chat is
+ * archived, and the actions. Own words get Copy, Edit (while `editable`) and Delete; someone else's get Copy, then
+ * Report and Block where the chat has them (a group; never the private chat, never blocking a coach). Copy and Edit
+ * need words. Null: nothing to hold (a deleted line, or a message still on its way or not sent).
+ */
+export function phoneMessageMenu(m: {
+  mine: boolean;
+  deleted: boolean;
+  pending: boolean;
+  archived: boolean;
+  editable: boolean;
+  hasWords: boolean;
+  canReport: boolean;
+  canBlock: boolean;
+}): { reactions: boolean; items: PhoneMenuItem[] } | null {
+  if (m.deleted || m.pending) return null;
+  const items: PhoneMenuItem[] = [];
+  if (m.hasWords) items.push('copy');
+  if (m.mine) {
+    if (m.editable && m.hasWords && !m.archived) items.push('edit');
+    items.push('delete');
+  } else {
+    if (m.canReport) items.push('report');
+    if (m.canBlock) items.push('block');
+  }
+  const reactions = canReactToMessage({ deleted: false, archived: m.archived });
+  return reactions || items.length > 0 ? { reactions, items } : null;
+}
+
+/** The question box before deleting your own message. */
+export const DELETE_ASK_TITLE = 'Delete this message?';
+export const DELETE_ASK_BUTTON = 'Delete message';
+export function deleteAskLine(chat: 'group' | 'private'): string {
+  return chat === 'group' ? 'It will be deleted for everyone in the group.' : 'It will be deleted for you and your coach.';
+}
+
+/** The message went while its words were being edited: what was typed stays in the write box as a new message. */
+export function editGoneLine(by: DeletedBy): string {
+  return `${by === 'coach' ? 'Your coach removed this message.' : 'You deleted this message.'} Your words are still here as a new message.`;
+}
+
+export type ReactedPerson = { userId: string; name: string; initials: string; note: string | null; emoji: string; reaction: ReactionKey; mine: boolean };
+
+/**
+ * The "who reacted" list (picture react-1): me first, as "You", then the others in the fixed reaction order, earliest
+ * first. A coach has "Coach" under the name; my own row says how to take the reaction off, unless that is not
+ * possible (an archived group).
+ */
+export function whoReactedList(
+  rows: readonly MessageReactionRow[],
+  viewerId: string,
+  who: { nameOf: (userId: string) => string; isCoach: (userId: string) => boolean; canTakeOff: boolean },
+): { title: string; people: ReactedPerson[] } {
+  const order = new Map<string, number>(REACTIONS.map((r, i) => [r.key, i]));
+  const shown = rows.flatMap((r) => (r.reaction === null ? [] : [{ ...r, reaction: r.reaction }]));
+  shown.sort(
+    (a, b) =>
+      Number(b.userId === viewerId) - Number(a.userId === viewerId) ||
+      order.get(a.reaction)! - order.get(b.reaction)! ||
+      Date.parse(a.updatedAt) - Date.parse(b.updatedAt),
+  );
+  const people = shown.map((r): ReactedPerson => {
+    const mine = r.userId === viewerId;
+    const name = who.nameOf(r.userId);
+    return {
+      userId: r.userId,
+      name: mine ? 'You' : name,
+      initials: reactorInitials(name),
+      note: mine ? (who.canTakeOff ? 'Tap to take it off' : null) : who.isCoach(r.userId) ? 'Coach' : null,
+      emoji: REACTIONS[order.get(r.reaction)!]!.emoji,
+      reaction: r.reaction,
+      mine,
+    };
+  });
+  return { title: `${people.length} ${people.length === 1 ? 'reaction' : 'reactions'}`, people };
 }
 
 export const PHOTO_PREVIEW_LINE = '📷 Photo';

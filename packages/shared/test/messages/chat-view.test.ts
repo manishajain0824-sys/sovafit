@@ -10,7 +10,12 @@ import {
   reactionPillFace,
   reactorInitials,
   reportCardParts,
+  phoneMessageMenu,
+  whoReactedList,
+  deleteAskLine,
+  editGoneLine,
 } from '../../src/messages/chat-view';
+import type { MessageReactionRow } from '../../src/messages/actions';
 import type { ReactionSummary } from '../../src/community/reactions';
 
 const info = (key: ReactionSummary['key'], emoji: string, count: number, mine = false): ReactionSummary => ({
@@ -182,5 +187,100 @@ describe('reactionPillFace (the pill as the phone pictures draw it)', () => {
     expect(face?.mine).toBe(true);
     expect(face?.label).toBe('3 reactions: 2 muscle, 1 fire. One is yours');
     expect(reactionPillFace([info('heart', '❤️', 1)])?.label).toBe('1 reaction: 1 heart');
+  });
+});
+
+describe('phoneMessageMenu (press and hold on the phone)', () => {
+  const base = { mine: true, deleted: false, pending: false, archived: false, editable: true, hasWords: true, canReport: false, canBlock: false };
+
+  it('my own words: the reactions, then Copy, Edit and Delete', () => {
+    expect(phoneMessageMenu(base)).toEqual({ reactions: true, items: ['copy', 'edit', 'delete'] });
+  });
+
+  it('after the 15 minutes there is no Edit', () => {
+    expect(phoneMessageMenu({ ...base, editable: false })?.items).toEqual(['copy', 'delete']);
+  });
+
+  it('my photo without words: no Copy and no Edit, only Delete', () => {
+    expect(phoneMessageMenu({ ...base, hasWords: false })?.items).toEqual(['delete']);
+  });
+
+  it('someone else in a group: Copy, Report and Block', () => {
+    expect(phoneMessageMenu({ ...base, mine: false, canReport: true, canBlock: true })).toEqual({ reactions: true, items: ['copy', 'report', 'block'] });
+  });
+
+  it('a coach in a group can be reported, not blocked', () => {
+    expect(phoneMessageMenu({ ...base, mine: false, canReport: true, canBlock: false })?.items).toEqual(['copy', 'report']);
+  });
+
+  it('a photo without words from someone else has no Copy', () => {
+    expect(phoneMessageMenu({ ...base, mine: false, hasWords: false, canReport: true, canBlock: true })?.items).toEqual(['report', 'block']);
+  });
+
+  it('my coach in the private chat: reactions and Copy only', () => {
+    expect(phoneMessageMenu({ ...base, mine: false })).toEqual({ reactions: true, items: ['copy'] });
+  });
+
+  it('an archived group: no reactions and no Edit; Copy and Delete stay', () => {
+    expect(phoneMessageMenu({ ...base, archived: true })).toEqual({ reactions: false, items: ['copy', 'delete'] });
+  });
+
+  it('nothing to hold: a deleted line, and a message still sending or not sent', () => {
+    expect(phoneMessageMenu({ ...base, deleted: true })).toBeNull();
+    expect(phoneMessageMenu({ ...base, pending: true })).toBeNull();
+  });
+
+  it('nothing to offer at all gives no menu (a coach\'s photo without words in an archived chat)', () => {
+    expect(phoneMessageMenu({ ...base, mine: false, archived: true, hasWords: false })).toBeNull();
+  });
+});
+
+describe('the words around delete and a message that went while editing', () => {
+  it('asks per chat', () => {
+    expect(deleteAskLine('group')).toBe('It will be deleted for everyone in the group.');
+    expect(deleteAskLine('private')).toBe('It will be deleted for you and your coach.');
+  });
+
+  it('says who took the message and that the words stay', () => {
+    expect(editGoneLine('coach')).toBe('Your coach removed this message. Your words are still here as a new message.');
+    expect(editGoneLine('sender')).toBe('You deleted this message. Your words are still here as a new message.');
+  });
+});
+
+describe('whoReactedList', () => {
+  const row = (userId: string, reaction: MessageReactionRow['reaction'], minute: number): MessageReactionRow => ({
+    userId,
+    reaction,
+    updatedAt: `2026-12-24T17:${String(minute).padStart(2, '0')}:00Z`,
+    name: '',
+  });
+  const names: Record<string, string> = { me: 'Lena Meyer', p: 'Priya', d: 'Dana', s: 'Sam M.', o: 'Omar' };
+  const who = { nameOf: (id: string) => names[id] ?? 'Former member', isCoach: (id: string) => id === 's', canTakeOff: true };
+  const rows = [row('o', 'party', 1), row('s', 'muscle', 9), row('me', 'fire', 5), row('d', 'muscle', 4), row('p', 'muscle', 2), row('x', null, 3)];
+
+  it('lists me first as "You", then the fixed reaction order, earliest first (picture react-1)', () => {
+    const list = whoReactedList(rows, 'me', who);
+    expect(list.title).toBe('5 reactions');
+    expect(list.people.map((p) => [p.name, p.emoji, p.note])).toEqual([
+      ['You', '🔥', 'Tap to take it off'],
+      ['Priya', '💪', null],
+      ['Dana', '💪', null],
+      ['Sam M.', '💪', 'Coach'],
+      ['Omar', '🎉', null],
+    ]);
+    expect(list.people[0]).toMatchObject({ mine: true, initials: 'LM', reaction: 'fire', userId: 'me' });
+    expect(list.people[3]?.initials).toBe('SM');
+  });
+
+  it('one reaction is "1 reaction"; a reaction taken off is not listed', () => {
+    expect(whoReactedList([row('p', 'heart', 1), row('x', null, 2)], 'me', who)).toMatchObject({ title: '1 reaction', people: [{ name: 'Priya' }] });
+  });
+
+  it('where a reaction cannot be taken off (an archived group) my row does not offer it', () => {
+    expect(whoReactedList(rows, 'me', { ...who, canTakeOff: false }).people[0]?.note).toBeNull();
+  });
+
+  it('someone who left keeps a row with the fallback name', () => {
+    expect(whoReactedList([row('gone', 'clap', 1)], 'me', who).people[0]).toMatchObject({ name: 'Former member', initials: 'FM' });
   });
 });
