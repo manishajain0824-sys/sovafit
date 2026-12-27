@@ -2,6 +2,7 @@
 # Inputs (env): EMAIL, PASSWORD, LOOK, THEME, SIZE.
 appId: app.sovafit.client
 ---
+# Scroll limits are 90 s: at the largest text on the small phone a page is up to 13 swipes long, 2.7 s each (measured).
 - runScript:
     file: ../../helpers/call.js
     env: { ACTION: net-up, EMAIL: '-' }
@@ -41,7 +42,7 @@ appId: app.sovafit.client
     element:
       id: toggle-password
     direction: DOWN
-    timeout: 30000
+    timeout: 90000
     centerElement: true
 - waitForAnimationToEnd
 - tapOn:
@@ -50,7 +51,7 @@ appId: app.sovafit.client
     element:
       id: password-input
     direction: UP
-    timeout: 30000
+    timeout: 90000
     centerElement: true
 - waitForAnimationToEnd
 - tapOn:
@@ -60,7 +61,7 @@ appId: app.sovafit.client
     element:
       id: dob-day
     direction: DOWN
-    timeout: 30000
+    timeout: 90000
     centerElement: true
 - waitForAnimationToEnd
 - tapOn:
@@ -70,7 +71,7 @@ appId: app.sovafit.client
     element:
       id: dob-month
     direction: DOWN
-    timeout: 30000
+    timeout: 90000
     centerElement: true
 - waitForAnimationToEnd
 - tapOn:
@@ -80,7 +81,7 @@ appId: app.sovafit.client
     element:
       id: dob-year
     direction: DOWN
-    timeout: 30000
+    timeout: 90000
     centerElement: true
 - waitForAnimationToEnd
 - tapOn:
@@ -94,7 +95,7 @@ appId: app.sovafit.client
     element:
       id: adult-tick
     direction: DOWN
-    timeout: 30000
+    timeout: 90000
     centerElement: true
 - waitForAnimationToEnd
 - tapOn:
@@ -104,14 +105,14 @@ appId: app.sovafit.client
     element:
       id: join-button
     direction: DOWN
-    timeout: 30000
+    timeout: 90000
     centerElement: true
 - waitForAnimationToEnd
 - scrollUntilVisible:
     element:
       id: health-tick
     direction: UP
-    timeout: 30000
+    timeout: 90000
     visibilityPercentage: 30
 - waitForAnimationToEnd
 - tapOn:
@@ -120,7 +121,7 @@ appId: app.sovafit.client
     element:
       id: join-button
     direction: DOWN
-    timeout: 30000
+    timeout: 90000
     centerElement: true
 - waitForAnimationToEnd
 - tapOn:
@@ -133,7 +134,7 @@ appId: app.sovafit.client
     element:
       id: go-sign-in
     direction: DOWN
-    timeout: 30000
+    timeout: 90000
     centerElement: true
 - waitForAnimationToEnd
 - runFlow: close-warnings.yaml
@@ -176,7 +177,7 @@ appId: app.sovafit.client
     element:
       id: join-invite
     direction: DOWN
-    timeout: 30000
+    timeout: 90000
     centerElement: true
 - waitForAnimationToEnd
 - tapOn:
@@ -189,7 +190,7 @@ appId: app.sovafit.client
     element:
       id: health-tick
     direction: UP
-    timeout: 30000
+    timeout: 90000
     centerElement: true
 - waitForAnimationToEnd
 - tapOn:
@@ -198,7 +199,7 @@ appId: app.sovafit.client
     element:
       id: join-invite
     direction: DOWN
-    timeout: 30000
+    timeout: 90000
     centerElement: true
 - waitForAnimationToEnd
 - runFlow: close-warnings.yaml
