@@ -80,6 +80,63 @@ describe('useThreadReactions: my own tap', () => {
     expect(mine()).toBe('clap');
   });
 
+  it('two quick taps that both fail leave nothing shown: neither was stored', async () => {
+    const { state, mine } = open();
+    const first = later<void>();
+    const second = later<void>();
+    const a = state().reactMine('m1', 'me', 'fire', () => first.promise).catch(() => 'failed');
+    const b = state().reactMine('m1', 'me', 'heart', () => second.promise).catch(() => 'failed');
+    expect(mine()).toBe('heart');
+    first.reject(new Error('offline'));
+    await a;
+    await flush();
+    second.reject(new Error('offline'));
+    expect(await b).toBe('failed');
+    expect(mine()).toBeNull();
+  });
+
+  it('heart off then on, both failing: the heart the server still has stays shown', async () => {
+    const { state, mine } = open();
+    state().react(row('m1', 'me', 'heart'));
+    const first = later<void>();
+    const second = later<void>();
+    const a = state().reactMine('m1', 'me', null, () => first.promise).catch(() => 'failed');
+    const b = state().reactMine('m1', 'me', 'heart', () => second.promise).catch(() => 'failed');
+    first.reject(new Error('offline'));
+    await a;
+    await flush();
+    second.reject(new Error('offline'));
+    await b;
+    expect(mine()).toBe('heart');
+    // The row shown is the server's own again (its time), not my unsent tap.
+    expect(state().reactions.m1?.find((r) => r.userId === 'me')?.updatedAt).toBe(T);
+  });
+
+  it('the first tap is stored and the second fails: back to the first, which the server has', async () => {
+    const { state, mine } = open();
+    const second = later<void>();
+    const a = state().reactMine('m1', 'me', 'fire', () => Promise.resolve());
+    const b = state().reactMine('m1', 'me', 'heart', () => second.promise).catch(() => 'failed');
+    await a;
+    await flush();
+    second.reject(new Error('offline'));
+    await b;
+    expect(mine()).toBe('fire');
+  });
+
+  it('a stored "take it off" then a failed tap: nothing shown', async () => {
+    const { state, mine } = open();
+    state().react(row('m1', 'me', 'heart'));
+    const second = later<void>();
+    const a = state().reactMine('m1', 'me', null, () => Promise.resolve());
+    const b = state().reactMine('m1', 'me', 'fire', () => second.promise).catch(() => 'failed');
+    await a;
+    await flush();
+    second.reject(new Error('offline'));
+    await b;
+    expect(mine()).toBeNull();
+  });
+
   it('a read answered before the server stored my tap keeps it shown', async () => {
     const read = later<GroupReactionRow[] | null>();
     const { state, mine } = open(() => read.promise);

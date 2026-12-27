@@ -101,6 +101,25 @@ describe('reactions', () => {
     expect(s().offline).toBe(false);
   });
 
+  it('the no-connection banner goes once a later action works', async () => {
+    react.mockRejectedValueOnce(new ChatActionError('offline', 'x'));
+    s().pickReaction('a', 'fire');
+    await flush();
+    expect(s().offline).toBe(true);
+    s().pickReaction('a', 'fire');
+    await flush();
+    expect(s().offline).toBe(false);
+  });
+
+  it('not allowed (I left, was removed, or my account is paused): the action\'s own words, and the chat is read again', async () => {
+    react.mockRejectedValue(new ChatActionError('denied', 'Couldn’t add your reaction.'));
+    s().pickReaction('a', 'fire');
+    await flush();
+    expect(say).toHaveBeenCalledWith('Couldn’t add your reaction.');
+    expect(reread).toHaveBeenCalledTimes(1);
+    expect(s().offline).toBe(false);
+  });
+
   it('the group was archived meanwhile: says so and reads the chat again', async () => {
     react.mockRejectedValue(new ChatActionError('archived', 'This group is archived, so it can’t change.'));
     s().pickReaction('a', 'fire');
@@ -185,6 +204,32 @@ describe('editing', () => {
     expect(s().notice).toBe('You deleted this message. Your words are still here as a new message.');
   });
 
+  it('not allowed while saving: the edit stays open with Save, never "your coach removed this message"', async () => {
+    edit.mockRejectedValueOnce(new ChatActionError('denied', 'x'));
+    s().startEdit(messages[1]);
+    s().saveEdit('new words');
+    await flush();
+    // Still an edit of message b: a second tap saves again, it never sends the words as a new message.
+    expect(s().editing).toMatchObject({ id: 'b', saving: false, failed: 'message_edit_failed' });
+    expect(s().notice).toBeNull();
+    expect(reread).toHaveBeenCalledTimes(1);
+    s().saveEdit('new words');
+    await flush();
+    expect(edit.mock.calls).toEqual([['b', 'new words'], ['b', 'new words']]);
+    expect(s().editing).toBeNull();
+  });
+
+  it('a save that works takes the no-connection banner away', async () => {
+    edit.mockRejectedValueOnce(new ChatActionError('offline', 'x'));
+    s().startEdit(messages[1]);
+    s().saveEdit('new words');
+    await flush();
+    expect(s().offline).toBe(true);
+    s().saveEdit('new words');
+    await flush();
+    expect(s().offline).toBe(false);
+  });
+
   it('the server says it is gone when saving: the same line, and the chat is read again', async () => {
     edit.mockRejectedValue(new ChatActionError('gone', 'x'));
     s().startEdit(messages[1]);
@@ -252,6 +297,31 @@ describe('deleting', () => {
     expect(s().asking).toBeNull();
     expect(s().offline).toBe(true);
     expect(say).not.toHaveBeenCalled();
+  });
+
+  it('Cancel (or Android back) while the delete is on its way keeps the box open until the answer', async () => {
+    const going = later();
+    remove.mockReturnValue(going.promise);
+    s().askDelete('b');
+    s().confirmDelete();
+    s().cancelDelete();
+    expect(s().asking).toBe('b');
+    expect(s().deleting).toBe(true);
+    going.resolve();
+    await flush();
+    expect(s().asking).toBeNull();
+  });
+
+  it('a delete that works takes the no-connection banner away', async () => {
+    remove.mockRejectedValueOnce(new ChatActionError('offline', 'x'));
+    s().askDelete('b');
+    s().confirmDelete();
+    await flush();
+    expect(s().offline).toBe(true);
+    s().askDelete('b');
+    s().confirmDelete();
+    await flush();
+    expect(s().offline).toBe(false);
   });
 
   it('the question closes when someone else\'s action removes the message first', () => {

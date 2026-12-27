@@ -51,7 +51,8 @@ export function useMessageActions({ me, messages, reactions, react, edit, remove
     (e: unknown, fallback: string) => {
       const why = e instanceof ChatActionError ? e.why : 'refused';
       if (why === 'offline') return setOffline(true);
-      if (why === 'gone' || why === 'archived') reread();
+      // Not allowed any more (I left, was removed, paused): the read shows the chat as it is now.
+      if (why === 'gone' || why === 'archived' || why === 'denied') reread();
       say(e instanceof ChatActionError ? e.message : fallback);
     },
     [reread, say],
@@ -62,15 +63,17 @@ export function useMessageActions({ me, messages, reactions, react, edit, remove
     setHeldId(id);
   }, []);
   const close = useCallback(() => setHeldId(null), []);
+  /** An action reached the server: the no-connection banner of an earlier try goes. */
+  const worked = useCallback(() => setOffline(false), []);
 
   /** A tap in the row of six: mine again takes it off, another one swaps. The menu closes at once. */
   const pickReaction = useCallback(
     (messageId: string, key: ReactionKey) => {
       setHeldId(null);
       const next = nextReactionOnTap(latest.current.reactions[messageId] ?? [], me, key);
-      void react(messageId, next).catch((e: unknown) => failed(e, 'Couldn’t add your reaction. Check your connection and try again.'));
+      void react(messageId, next).then(worked, (e: unknown) => failed(e, 'Couldn’t add your reaction. Check your connection and try again.'));
     },
-    [me, react, failed],
+    [me, react, failed, worked],
   );
 
   const openWho = useCallback((id: string) => {
@@ -82,8 +85,8 @@ export function useMessageActions({ me, messages, reactions, react, edit, remove
   const takeOff = useCallback(() => {
     const id = whoId;
     setWhoId(null);
-    if (id) void react(id, null).catch((e: unknown) => failed(e, 'Couldn’t add your reaction. Check your connection and try again.'));
-  }, [whoId, react, failed]);
+    if (id) void react(id, null).then(worked, (e: unknown) => failed(e, 'Couldn’t add your reaction. Check your connection and try again.'));
+  }, [whoId, react, failed, worked]);
 
   const startEdit = useCallback((m: ActionMessage) => {
     setHeldId(null);
@@ -111,7 +114,10 @@ export function useMessageActions({ me, messages, reactions, react, edit, remove
       setEditing({ ...now, saving: true, failed: null });
       const still = (s: EditState | null) => s !== null && s.id === now.id;
       edit(now.id, body).then(
-        () => setEditing((s) => (still(s) ? null : s)),
+        () => {
+          worked();
+          setEditing((s) => (still(s) ? null : s));
+        },
         (e: unknown) => {
           const why = e instanceof ChatActionError ? e.why : 'refused';
           if (why === 'gone') {
@@ -124,18 +130,22 @@ export function useMessageActions({ me, messages, reactions, react, edit, remove
           // The words stay in the box, and Save works again (not after the 15 minutes).
           setEditing((s) => (still(s) && s ? { ...s, saving: false, endsAt: why === 'too_late' ? 0 : s.endsAt, failed: why === 'offline' || why === 'too_late' ? null : why === 'archived' ? 'group_archived' : 'message_edit_failed' } : s));
           if (why === 'offline') setOffline(true);
-          if (why === 'archived') reread();
+          // Not allowed (paused, left, removed from the group): the edit stays open, so Save never turns into Send.
+          if (why === 'archived' || why === 'denied') reread();
         },
       );
     },
-    [editing, edit, reread, editGone],
+    [editing, edit, reread, editGone, worked],
   );
 
   const askDelete = useCallback((id: string) => {
     setHeldId(null);
     setAskId(id);
   }, []);
-  const cancelDelete = useCallback(() => setAskId(null), []);
+  // Not while the delete is on its way: the box stays, busy, until the server answers.
+  const cancelDelete = useCallback(() => {
+    if (!deleting) setAskId(null);
+  }, [deleting]);
   const confirmDelete = useCallback(() => {
     const id = askId;
     if (!id || deleting) return;
@@ -143,14 +153,17 @@ export function useMessageActions({ me, messages, reactions, react, edit, remove
     remove(id)
       .then(
         // Its words must not stay open in the box either.
-        () => setEditing((s) => (s?.id === id ? null : s)),
+        () => {
+          worked();
+          setEditing((s) => (s?.id === id ? null : s));
+        },
         (e: unknown) => failed(e, 'Couldn’t delete the message. Check your connection and try again.'),
       )
       .finally(() => {
         setDeleting(false);
         setAskId(null);
       });
-  }, [askId, deleting, remove, failed]);
+  }, [askId, deleting, remove, failed, worked]);
 
   return {
     held,

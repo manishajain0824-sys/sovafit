@@ -2,11 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const db = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock('./supabase', () => ({ supabase: db }));
+const access = vi.hoisted(() => ({ confirmPaused: vi.fn(), reportPausedRefusal: vi.fn() }));
+vi.mock('./access-check', () => ({ confirmPaused: access.confirmPaused }));
+vi.mock('./access', async (orig) => ({ ...(await orig<typeof import('./access')>()), reportPausedRefusal: access.reportPausedRefusal }));
 
 import { ChatActionError, deleteOwnMessage, editMessage, setReaction, toActionError } from './chat-actions';
 
 beforeEach(() => {
   db.rpc.mockReset().mockResolvedValue({ error: null });
+  access.confirmPaused.mockReset().mockResolvedValue(false);
+  access.reportPausedRefusal.mockReset();
 });
 
 const why = async (p: Promise<void>) => p.then(() => null, (e: unknown) => (e instanceof ChatActionError ? e.why : `not a ChatActionError: ${String(e)}`));
@@ -54,11 +59,47 @@ describe('a failed action says why', () => {
     expect(e).toMatchObject({ why: 'too_late', message: "The 15 minutes to edit are over, so this can't be saved." });
   });
 
-  it('the message was deleted or removed meanwhile, or I can no longer see it', async () => {
+  it('the message was deleted or removed meanwhile: only the database saying so counts', async () => {
     db.rpc.mockResolvedValueOnce({ error: { code: '22023', message: 'That message was deleted', hint: 'message_gone' } });
     expect(await why(editMessage('group', 'm', 'x'))).toBe('gone');
-    db.rpc.mockResolvedValueOnce({ error: { code: '42501', message: 'Not allowed' } });
+    db.rpc.mockResolvedValueOnce({ error: { code: '42501', message: 'Not allowed', hint: 'message_gone' }, status: 403 });
     expect(await why(setReaction('private', 'm', 'heart'))).toBe('gone');
+  });
+
+  it('a sign-in that could not be refreshed (401, with "not allowed") is read like no connection, never as "removed"', async () => {
+    db.rpc.mockResolvedValueOnce({ error: { code: '42501', message: 'permission denied for function edit_group_message' }, status: 401 });
+    expect(await why(editMessage('group', 'm', 'x'))).toBe('offline');
+    db.rpc.mockResolvedValueOnce({ error: { code: 'PGRST301', message: 'JWT expired' }, status: 401 });
+    expect(await why(deleteOwnMessage('private', 'm'))).toBe('offline');
+    expect(access.confirmPaused).not.toHaveBeenCalled();
+  });
+
+  it('"not allowed" with no reason (I left, was removed, or blocked the sender): not allowed, with the action\'s own words', async () => {
+    db.rpc.mockResolvedValueOnce({ error: { code: '42501', message: 'Not allowed' }, status: 403 });
+    const e = await editMessage('group', 'm', 'x').catch((x: unknown) => x);
+    expect(e).toMatchObject({ why: 'denied', message: "Couldn't save your change. Check your connection and try again." });
+    // The refusal does not say why: the server is asked whether the account is paused, as sending does.
+    expect(access.confirmPaused).toHaveBeenCalledTimes(1);
+  });
+
+  it('a paused account: the paused screen is told, and the words are the paused ones', async () => {
+    db.rpc.mockResolvedValueOnce({ error: { code: 'PT429', message: 'client_paused' }, status: 429 });
+    const said = await setReaction('group', 'm', 'fire').catch((x: unknown) => x);
+    expect(said).toMatchObject({ why: 'denied', message: 'Your coach has paused your account. Please contact your coach to continue.' });
+    expect(access.reportPausedRefusal).toHaveBeenCalledTimes(1);
+    expect(access.confirmPaused).not.toHaveBeenCalled();
+
+    // Refused without a reason, and the server then says the account is paused.
+    access.confirmPaused.mockResolvedValueOnce(true);
+    db.rpc.mockResolvedValueOnce({ error: { code: '42501', message: 'Not allowed' }, status: 403 });
+    const asked = await editMessage('private', 'm', 'x').catch((x: unknown) => x);
+    expect(asked).toMatchObject({ why: 'denied', message: 'Your coach has paused your account. Please contact your coach to continue.' });
+  });
+
+  it('a check for "paused" that itself fails changes nothing: still not allowed', async () => {
+    access.confirmPaused.mockRejectedValueOnce(new Error('boom'));
+    db.rpc.mockResolvedValueOnce({ error: { code: '42501', message: 'Not allowed' }, status: 403 });
+    expect(await why(deleteOwnMessage('group', 'm'))).toBe('denied');
   });
 
   it('the group was archived meanwhile', async () => {

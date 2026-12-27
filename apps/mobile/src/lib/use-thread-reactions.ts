@@ -1,6 +1,6 @@
 // The reactions held for an open chat thread, group or private: live changes and reads kept in step (display only).
 import { useCallback, useRef, useState } from 'react';
-import type { ReactionKey } from '@caltracker/shared';
+import type { MessageReactionRow, ReactionKey } from '@caltracker/shared';
 import { applyReactionRow, ownReactionRow, replaceReactions, undoOwnReaction, withoutReactionsOf, type GroupReactionRow, type ReactionsByMessage } from './group-logic';
 
 /** `load` reads the reactions of some messages (null when the read failed); it must be the same function on every render. */
@@ -15,6 +15,9 @@ export function useThreadReactions(load: (messageIds: readonly string[]) => Prom
   // My own taps the server has not answered yet, and the order they are sent in.
   const flying = useRef<GroupReactionRow[]>([]);
   const sending = useRef<Promise<unknown>>(Promise.resolve());
+  // My row as the server last had it, for each message with a tap of mine on its way (null = no reaction). A tap that
+  // fails goes back to this, never to an earlier tap that was not stored either.
+  const stored = useRef(new Map<string, MessageReactionRow | null>());
   // The live changes, numbered, so a read applies only what arrived while it was on its way.
   const reacted = useRef<{ n: number; row: GroupReactionRow }[]>([]);
   const reactedCount = useRef(0);
@@ -53,24 +56,32 @@ export function useThreadReactions(load: (messageIds: readonly string[]) => Prom
 
   /**
    * My own tap (`reaction` null takes mine off): shown at once, then sent. Taps go to the server one after the other,
-   * in the order made. When the send fails my row goes back to what it was and the failure is thrown on (rule J:
-   * nothing is kept to send later).
+   * in the order made. When the send fails my row goes back to what the server last had (the row from before my taps,
+   * or an earlier tap that was stored) and the failure is thrown on (rule J: nothing is kept to send later).
    */
   const reactMine = useCallback(
     (messageId: string, userId: string, reaction: ReactionKey | null, send: () => Promise<void>): Promise<void> => {
-      const before = held.current[messageId]?.find((r) => r.userId === userId) ?? null;
+      const key = `${messageId}\n${userId}`;
+      if (!stored.current.has(key)) stored.current.set(key, held.current[messageId]?.find((r) => r.userId === userId) ?? null);
       const row = ownReactionRow(held.current, messageId, userId, reaction);
       flying.current = [...flying.current, row];
       put((prev) => applyReactionRow(prev, row));
+      const landed = () => {
+        flying.current = flying.current.filter((x) => x !== row);
+        // No tap of mine left on its way for this message: what is held is the server's again.
+        if (!flying.current.some((x) => x.message_id === messageId && x.user_id === userId)) stored.current.delete(key);
+      };
       const sent = sending.current.then(send);
       sending.current = sent.catch(() => undefined);
       return sent.then(
         () => {
-          flying.current = flying.current.filter((x) => x !== row);
+          stored.current.set(key, reaction === null ? null : { userId, reaction, updatedAt: row.updated_at, name: '' });
+          landed();
         },
         (e: unknown) => {
-          flying.current = flying.current.filter((x) => x !== row);
-          put((prev) => undoOwnReaction(prev, row, before));
+          const back = stored.current.get(key) ?? null;
+          landed();
+          put((prev) => undoOwnReaction(prev, row, back));
           throw e;
         },
       );

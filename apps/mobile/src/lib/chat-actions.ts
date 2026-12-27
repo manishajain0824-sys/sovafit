@@ -1,18 +1,22 @@
 // Reacting to, editing and deleting a chat message from the phone, for both chats (chat actions PR 9; plan
 // chat-actions.md §2, §3, §6). Each is one database function that decides for itself (sender, 15 minutes, archived,
 // deleted). Nothing is queued: with no connection the call fails and the screen goes back (rule J).
-import { errorMessage, isRateLimited, type ErrorCode, type ReactionKey } from '@caltracker/shared';
-import { isNetworkFailure } from './network-failure';
+import { CLIENT_PAUSED_MESSAGE, errorMessage, isRateLimited, type ErrorCode, type ReactionKey } from '@caltracker/shared';
+import { isPausedRefusal, reportPausedRefusal } from './access';
+import { confirmPaused } from './access-check';
+import { isNetworkFailure, isSignedOutAnswer } from './network-failure';
 import { supabase } from './supabase';
 
 export type ChatKind = 'group' | 'private';
 
 /**
  * Why an action did not happen. `offline`: no answer (today's no-connection banner shows). `too_late`: the 15 minutes
- * to edit are over. `gone`: the message was deleted or removed meanwhile, or I can no longer see it (the thread is
- * read again). `archived`: the group was archived meanwhile. `refused`: anything else; `message` says what to show.
+ * to edit are over. `gone`: the database says the message was deleted or removed meanwhile (the thread is read
+ * again). `archived`: the group was archived meanwhile. `denied`: I am not allowed, and the database does not say the
+ * message is gone (I left or was removed, I blocked its sender, or my account is paused): the thread is read again and
+ * an edit stays open. `refused`: anything else. `message` says what to show.
  */
-export type ActionFailure = 'offline' | 'too_late' | 'gone' | 'archived' | 'refused';
+export type ActionFailure = 'offline' | 'too_late' | 'gone' | 'archived' | 'denied' | 'refused';
 
 export class ChatActionError extends Error {
   constructor(
@@ -24,20 +28,39 @@ export class ChatActionError extends Error {
   }
 }
 
-/** Reads a failed call. The words are fixed copy from the catalogue, never the server's own. */
-export function toActionError(error: unknown, fallback: ErrorCode): ChatActionError {
+/**
+ * Reads a failed call. The words are fixed copy from the catalogue, never the server's own. `status` is the HTTP
+ * status of the answer: with a sign-in that could not be refreshed the database answers 401 with "not allowed"
+ * (42501), which is not a refusal of this action; it is read like no connection, as the send paths read it.
+ */
+export function toActionError(error: unknown, fallback: ErrorCode, status?: unknown): ChatActionError {
   if (error instanceof ChatActionError) return error;
-  if (isNetworkFailure(error)) return new ChatActionError('offline', errorMessage(fallback));
+  if (isNetworkFailure(error) || isSignedOutAnswer(status)) return new ChatActionError('offline', errorMessage(fallback));
   const e = (typeof error === 'object' && error !== null ? error : {}) as { code?: string; message?: string; hint?: string | null };
   if (e.hint === 'edit_too_late') return new ChatActionError('too_late', errorMessage('message_edit_too_late'));
-  // 42501: I can no longer see the message at all (I left or was removed, or blocked its sender).
-  if (e.hint === 'message_gone' || e.code === '42501') return new ChatActionError('gone', errorMessage('message_gone'));
+  // Only the database saying so: a plain "not allowed" also comes for a paused account or a group I am no longer in.
+  if (e.hint === 'message_gone') return new ChatActionError('gone', errorMessage('message_gone'));
   if (e.hint === 'group_archived') return new ChatActionError('archived', errorMessage('group_archived'));
+  if (isPausedRefusal(e)) return new ChatActionError('denied', CLIENT_PAUSED_MESSAGE);
   if (isRateLimited(e)) return new ChatActionError('refused', errorMessage('rate_limited'));
+  if (e.code === '42501') return new ChatActionError('denied', errorMessage(fallback));
   return new ChatActionError('refused', errorMessage(fallback));
 }
 
-type Answer = { error: unknown };
+type Answer = { error: unknown; status?: unknown };
+
+/**
+ * A "not allowed" answer: the paused screen is told when that is the reason. A refusal that does not say why asks the
+ * server (my_access), as sending does.
+ */
+async function denied(error: unknown, failure: ChatActionError): Promise<ChatActionError> {
+  if (isPausedRefusal(error)) {
+    reportPausedRefusal();
+    return failure;
+  }
+  const paused = await confirmPaused().catch(() => false);
+  return paused ? new ChatActionError('denied', CLIENT_PAUSED_MESSAGE) : failure;
+}
 
 /** A call that never answers (the request itself threw) is read like one that answered with an error. */
 async function run(call: () => PromiseLike<Answer>, fallback: ErrorCode): Promise<void> {
@@ -47,7 +70,9 @@ async function run(call: () => PromiseLike<Answer>, fallback: ErrorCode): Promis
   } catch (e) {
     throw toActionError(e, fallback);
   }
-  if (answer.error) throw toActionError(answer.error, fallback);
+  if (!answer.error) return;
+  const failure = toActionError(answer.error, fallback, answer.status);
+  throw failure.why === 'denied' ? await denied(answer.error, failure) : failure;
 }
 
 /** One reaction a person and message; `reaction` null takes mine off. */
