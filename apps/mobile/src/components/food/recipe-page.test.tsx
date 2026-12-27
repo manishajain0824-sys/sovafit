@@ -35,6 +35,7 @@ vi.mock('@/components/ui', () => ({ Button: 'Button', Card: 'Card', ErrorText: '
 vi.mock('@/components/ui/painter-style', () => ({ accentWashImage: () => 'wash' }));
 vi.mock('@/components/ui/nav-buttons', () => ({ BackButton: 'BackButton', RoundButton: 'RoundButton' }));
 vi.mock('@/lib/add-food-flow', () => ({ addFoodToDayWithRetry: () => undefined }));
+vi.mock('@/lib/log-notifications', () => ({ tapHaptic: () => undefined })); // main's light touch buzz after Add (batch join)
 vi.mock('@/lib/food-items-api', () => ({ FoodCallError: class extends Error {}, addFoodToMeal: () => undefined, fetchMealRefs: () => undefined }));
 vi.mock('@/lib/numeric-keyboard', () => ({ numericInputProps: () => ({}) }));
 vi.mock('@/lib/recipes-api', () => ({ fetchRecipeIngredients: () => Promise.resolve([]), recipePhotoUrls: () => Promise.resolve({}) }));
