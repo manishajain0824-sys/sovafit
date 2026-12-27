@@ -95,6 +95,7 @@ export function TrainingCalendar({
   onDropItem,
   onAddToDay,
   menuOf,
+  below,
 }: {
   clientId: string;
   view: CalendarView;
@@ -120,6 +121,8 @@ export function TrainingCalendar({
   onDropItem: (itemId: string, date: IsoDate) => void;
   onAddToDay: (date: IsoDate) => void;
   menuOf: (item: CalendarItem, date: IsoDate) => ReactNode;
+  /** Under the selected day, over the week summary on a phone ("Without a day"); full width under both on wider screens. */
+  below?: ReactNode;
 }) {
   const dndId = useId();
   const [dragging, setDragging] = useState<CalendarItem | null>(null);
@@ -227,6 +230,8 @@ export function TrainingCalendar({
           />
           <WeekSummary workouts={planned} day={selected} showRange={!oneWeek} />
         </div>
+
+        {below ? <div className={styles.below}>{below}</div> : null}
 
         <Legend />
       </div>

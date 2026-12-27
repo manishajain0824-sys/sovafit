@@ -5,9 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // of the server's UTC date.
 type Call = { op: string; rpc?: string; payload?: unknown };
 const calls: Call[] = [];
-let rpcError: { code: string; message: string } | null = null;
+let rpcError: { code: string; message: string; hint?: string } | null = null;
 /** How many completed logs the planned workout has (what moveClientWorkout checks before moving). */
 let completedLogs = 0;
+/** The calendar workout clientWorkoutExists finds. */
+let found: { id: string; scheduled_on: string } | null = null;
 
 function query(table: string): unknown {
   const call: Call = { op: 'select' };
@@ -16,6 +18,7 @@ function query(table: string): unknown {
     update: (payload: unknown) => ((call.op = 'update'), (call.payload = payload), builder),
     eq: () => builder,
     not: () => builder,
+    maybeSingle: () => Promise.resolve({ data: found, error: null }),
     then: (ok: (r: unknown) => unknown, fail: (e: unknown) => unknown) => {
       calls.push(call);
       const count = table === 'workout_logs' ? completedLogs : 1;
@@ -36,7 +39,7 @@ vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId: 'ws' }) }));
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve(supabase) }));
 
-import { assignProgram, moveClientWorkout, scheduleWorkout, swapClientWorkout } from './actions';
+import { assignProgram, clientWorkoutExists, giveAnyTimeADay, moveClientWorkout, scheduleWorkout, shareNewWorkoutWithoutADay, swapClientWorkout, takeBackAnyTime } from './actions';
 
 const ASSIGNMENT = '00000000-0000-4000-8000-000000000001';
 const PROGRAM = '00000000-0000-4000-8000-000000000002';
@@ -48,6 +51,7 @@ beforeEach(() => {
   calls.length = 0;
   rpcError = null;
   completedLogs = 0;
+  found = null;
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-11-05T12:00:00Z'));
 });
@@ -156,5 +160,92 @@ describe('swapClientWorkout', () => {
   it('refuses ids that are not ids, without calling the database', async () => {
     expect(await swapClientWorkout({ workoutId: 'nope', libraryId: WORKOUT })).toEqual({ ok: false, code: 'swap_not_allowed' });
     expect(rpcs()).toEqual([]);
+  });
+});
+
+describe('giveAnyTimeADay', () => {
+  const input = { itemId: WORKOUT, newId: NEW_ID, date: '2026-11-06', today: '2026-11-05' };
+
+  it('plans a copy for the day with give_any_time_a_day', async () => {
+    const out = await giveAnyTimeADay(input);
+    expect(out).toEqual({ ok: true });
+    expect(rpcs()).toEqual([{ op: 'rpc', rpc: 'give_any_time_a_day', payload: { p_item_id: WORKOUT, p_new_id: NEW_ID, p_date: '2026-11-06' } }]);
+  });
+
+  it('refuses a past day, a bad device date and bad ids without calling the database', async () => {
+    expect((await giveAnyTimeADay({ ...input, date: '2026-11-04' })).ok).toBe(false);
+    expect((await giveAnyTimeADay({ ...input, today: '2026-12-25' })).ok).toBe(false);
+    expect((await giveAnyTimeADay({ ...input, itemId: 'nope' })).ok).toBe(false);
+    expect(rpcs()).toHaveLength(0);
+  });
+
+  it('says a taken-back item was taken back, and a client no longer the coach\'s is refused', async () => {
+    rpcError = { code: '55000', message: 'taken back', hint: 'taken_back' };
+    const taken = await giveAnyTimeADay(input);
+    expect(taken.ok ? '' : taken.code).toBe('any_time_taken_back');
+    rpcError = { code: '42501', message: 'no' };
+    const gone = await giveAnyTimeADay(input);
+    expect(gone.ok ? '' : gone.code).toBe('client_not_current');
+  });
+});
+
+describe('takeBackAnyTime', () => {
+  it('takes the item back with take_back_any_time', async () => {
+    expect(await takeBackAnyTime({ itemId: WORKOUT })).toEqual({ ok: true });
+    expect(rpcs()).toEqual([{ op: 'rpc', rpc: 'take_back_any_time', payload: { p_item_id: WORKOUT } }]);
+  });
+
+  it('gives a plain message while the client is doing it', async () => {
+    rpcError = { code: '55000', message: 'in progress', hint: 'in_progress' };
+    const out = await takeBackAnyTime({ itemId: WORKOUT });
+    expect(out.ok ? '' : out.code).toBe('any_time_in_progress');
+  });
+
+  it('refuses a bad id and a client no longer the coach\'s', async () => {
+    expect((await takeBackAnyTime({ itemId: 'x' })).ok).toBe(false);
+    expect(rpcs()).toHaveLength(0);
+    rpcError = { code: '42501', message: 'no' };
+    const out = await takeBackAnyTime({ itemId: WORKOUT });
+    expect(out.ok ? '' : out.code).toBe('client_not_current');
+  });
+});
+
+describe('clientWorkoutExists', () => {
+  it('finds a save that landed, and with a day only while it is still on that day', async () => {
+    expect(await clientWorkoutExists(NEW_ID, '2026-11-25')).toBe(false);
+    found = { id: NEW_ID, scheduled_on: '2026-11-25' };
+    expect(await clientWorkoutExists(NEW_ID)).toBe(true);
+    expect(await clientWorkoutExists(NEW_ID, '2026-11-25')).toBe(true);
+    // The coach moved it after the lost answer: it is not "planned for the 25th".
+    found = { id: NEW_ID, scheduled_on: '2026-11-27' };
+    expect(await clientWorkoutExists(NEW_ID, '2026-11-25')).toBe(false);
+    expect(await clientWorkoutExists(NEW_ID)).toBe(true);
+  });
+});
+
+describe('shareNewWorkoutWithoutADay', () => {
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const set = { id: id(14), setType: 'normal', targetRepsMin: 12, targetRepsMax: 12, targetWeightKg: null, targetDurationS: null, targetDistanceM: null, toFailure: false, restSeconds: 45, note: null };
+  const exercise = { id: id(13), exerciseId: id(20), exerciseName: 'Step-Down', trackingType: 'reps', note: null, sets: [set], substitutes: [] };
+  const doc = { id: id(11), name: 'Corrective – John', notes: null, sections: [], blocks: [{ id: id(12), sectionId: null, kind: 'straight', exercises: [exercise] }] };
+  it('puts the workout in the Any time list, in the coach’s own workspace', async () => {
+    expect(await shareNewWorkoutWithoutADay({ clientId: CLIENT, doc })).toEqual({ ok: true });
+    expect(rpcs()).toMatchObject([{ rpc: 'share_new_workout_any_time', payload: { p_workspace_id: 'ws', p_client_id: CLIENT, p_doc: { id: doc.id, name: doc.name } } }]);
+  });
+
+  it('refuses a bad workout or client id before the database', async () => {
+    expect((await shareNewWorkoutWithoutADay({ clientId: CLIENT, doc: { name: 'x' } })).ok).toBe(false);
+    expect((await shareNewWorkoutWithoutADay({ clientId: 'x', doc })).ok).toBe(false);
+    expect(rpcs()).toHaveLength(0);
+  });
+
+  it.each([
+    [{ code: '42501', message: 'no' }, 'client_not_current'],
+    [{ code: '55000', message: 'taken back', hint: 'taken_back' }, 'any_time_taken_back'],
+    [{ code: '23505', message: 'used' }, 'schedule_conflict'],
+    [{ code: 'XX000', message: 'boom' }, 'any_time_save_failed'],
+  ])('says what went wrong: %o', async (error, code) => {
+    rpcError = error;
+    expect(await shareNewWorkoutWithoutADay({ clientId: CLIENT, doc })).toMatchObject({ ok: false, code });
   });
 });
