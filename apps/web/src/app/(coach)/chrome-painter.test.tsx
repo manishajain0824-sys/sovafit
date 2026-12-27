@@ -87,6 +87,7 @@ describe('chrome styles follow the G7 mockup', () => {
     expect(coach).toContain('--coach-bell-top: 28px');
     expect(coach).toContain('--coach-bell-room');
     expect(css('../../components/ui/layout.module.css')).toContain('padding-right: var(--coach-bell-room, 0px)');
+    expect(css('./messages/messages.module.css')).toMatch(/\.threadHead \{[^}]*padding-right: max\([^;]*var\(--coach-bell-room, 0px\)\)/);
     expect(css('./clients/[clientId]/assessments/assessments.module.css')).toMatch(/\.runHead \{[^}]*padding-right: var\(--coach-bell-room, 0px\)/);
   });
 
