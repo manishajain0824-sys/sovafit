@@ -13,6 +13,9 @@ onFlowComplete:
       env: { ACTION: consent-switch, EMAIL: 'off' }
   - runScript:
       file: ../helpers/call.js
+      env: { ACTION: sim-look, EMAIL: light, NAME: large }
+  - runScript:
+      file: ../helpers/call.js
       env: { ACTION: cleanup, EMAIL: '${EMAIL}' }
 ---
 - runScript:
@@ -50,6 +53,10 @@ onFlowComplete:
 - runScript:
     file: ../helpers/call.js
     env: { ACTION: net-up, EMAIL: '-' }
+# A finished workout that couldn't be sent yet (drawing others-8).
+- runFlow:
+    file: parts/unsent-workout.yaml
+    env: { EMAIL: '${EMAIL}' }
 # A workout in progress, app reopened online: straight back to it, no question.
 - runScript:
     file: ../helpers/call.js

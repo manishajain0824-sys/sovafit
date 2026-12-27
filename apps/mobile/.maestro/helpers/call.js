@@ -52,6 +52,7 @@
 //   sim-look           the booted simulator's look (EMAIL = light | dark) and text size (NAME, iOS name; default large)
 //   net-down / net-up  closes / reopens the app's relay to local Supabase (offline test; needs scripts/mobile-e2e.sh)
 //   net-hold           online, but the app's new messages and meals are cut off until net-up
+//   join-late          online, but the answer to a join reaches the app 8 s late, until net-up
 //   sent               "<n> messages, <n> meals, <n> workouts, <n> sets" the server has from EMAIL, waiting up to 45 s for NAME
 //   sim-push           delivers a coach-message push (EMAIL = its text) to the booted simulator (xcrun simctl push)
 var url = HELPER_URL + '/' + ACTION + '?email=' + encodeURIComponent(EMAIL);

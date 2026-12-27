@@ -1232,6 +1232,10 @@ const relaySockets = new Set<Socket>();
 /** net-hold: the app is online, but its new messages and meals are cut off before they reach the server. */
 let holding = false;
 const HELD = /^POST \/rest\/v1\/(messages|meals)\b/;
+/** join-late: the join goes through at once, but its answer reaches the app 8 s later ("Joining..." stays up that long). */
+let joinLate = false;
+const JOIN = /^POST \/functions\/v1\/accept-invite\b/;
+const JOIN_LATE_MS = 8000;
 
 function relayTarget(): { host: string; port: number } {
   const u = new URL(localUrl());
@@ -1252,6 +1256,12 @@ function openRelay(port: number): Promise<void> {
       const held = holding && HELD.test(line);
       // The path only, never what is in it: a failed count can then be explained from the log.
       const post = /^POST (\/rest\/v1\/[\w/]+)/.exec(line);
+      if (joinLate && JOIN.test(line)) {
+        upstream.unpipe(client);
+        setTimeout(() => {
+          if (!client.destroyed && !upstream.destroyed) upstream.pipe(client);
+        }, JOIN_LATE_MS);
+      }
       if (post) console.log(`${new Date().toISOString()} relay ${held ? 'cut off' : 'passed'} ${post[1]}`);
       if (!held) return;
       // The server's side first: the pipe below still hands this same piece on, and it must not arrive.
@@ -1682,10 +1692,15 @@ async function run(action: string, email: string, name: string): Promise<string 
   if (action === 'net-down') return netSwitch(false);
   if (action === 'net-up') {
     holding = false;
+    joinLate = false;
     return netSwitch(true);
   }
   if (action === 'net-hold') {
     holding = true;
+    return netSwitch(true);
+  }
+  if (action === 'join-late') {
+    joinLate = true;
     return netSwitch(true);
   }
   if (action === 'sent') return sent(email, name);

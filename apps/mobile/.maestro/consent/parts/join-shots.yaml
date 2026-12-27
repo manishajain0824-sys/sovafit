@@ -1,4 +1,4 @@
-# Pictures join-1 to join-6 and sizes-1 (its end), then really joins. Inputs (env): EMAIL, PASSWORD, LOOK (names the shots).
+# Pictures join-1 to join-7 and sizes-1 (its end), then really joins. Inputs (env): EMAIL, PASSWORD, LOOK (names the shots).
 appId: app.sovafit.client
 ---
 # Scroll limits are 90 s: at the largest text on the small phone a page is up to 13 swipes long, 2.7 s each (measured).
@@ -201,8 +201,17 @@ appId: app.sovafit.client
 - waitForAnimationToEnd
 - runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-join-7-above-keys
+# The answer comes 8 s late, so the waiting button can be seen. The join itself goes through once.
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: join-late, EMAIL: '-' }
 - tapOn:
     id: join-button
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: 'Joining...'
+    timeout: 6000
+- takeScreenshot: ${LOOK}-join-5-joining
 # iOS may offer to save the password; dismiss it if shown.
 - tapOn:
     text: Not Now
@@ -217,6 +226,9 @@ appId: app.sovafit.client
     timeout: 30000
 - assertNotVisible:
     id: agreement-question
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
 - runScript:
     file: ../../helpers/call.js
     env: { ACTION: agreements, EMAIL: '${EMAIL}', NAME: '3' }
