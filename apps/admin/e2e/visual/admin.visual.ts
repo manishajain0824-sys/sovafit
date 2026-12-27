@@ -1,5 +1,6 @@
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { createUser, serviceClient, signInAdmin, type TestUser } from '../helpers';
+import { standInTurnstile } from '../turnstile';
 
 // Visual (screenshot) regression tests of the admin site: docs/runbooks/visual-tests.md. The same rules as the coach
 // site's (apps/web/e2e/visual/visual-fixtures.ts): the browser clock is frozen, motion reduced, anything that changes
@@ -57,6 +58,7 @@ async function snap(page: Page, name: string, viewport: ViewportName, mask: Loca
 for (const viewport of ['iphone', 'ipad-landscape', 'desktop'] as const) {
   test(`admin sign-in · ${viewport}`, async ({ page }) => {
     await page.setViewportSize(VIEWPORTS[viewport]);
+    await standInTurnstile(page);
     await page.goto('/sign-in');
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled({ timeout: 30_000 });
     await snap(page, 'admin-sign-in', viewport);

@@ -36,6 +36,15 @@ async function audit(page: Page, size: Size, scope?: string) {
   expect(result.found.map((f) => `${f.rule}: ${f.detail}`)).toEqual([]);
 }
 
+/** Home › Needs attention with every row shown. Other tests change this shared list, so "View all" can go by itself. */
+async function showAllAttention(page: Page) {
+  const showAll = page.getByRole('button', { name: /^View all \d+$/ });
+  await expect(async () => {
+    if (await showAll.isVisible()) await showAll.click({ timeout: 1000 });
+    await expect(showAll).toBeHidden({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+}
+
 for (const { size, use } of SIZES) {
   test.describe(size, () => {
     test.use(use);
@@ -73,12 +82,14 @@ for (const { size, use } of SIZES) {
       await signInAsCoach(page);
       await page.goto('/home');
       // Other tests share the demo workspace: find her row by her unique name, past "View all" if the list is long.
-      const showAll = page.getByRole('button', { name: /^View all \d+$/ });
-      if (await showAll.isVisible()) await showAll.click();
+      await expect(page.getByRole('region', { name: 'Needs attention' })).toBeVisible();
+      await showAllAttention(page);
       const row = page.getByRole('listitem').filter({ hasText: `Vale ${tag}` });
       await expect(row).toContainText('Nora added: Right knee · Pain');
       await expect(row).toContainText('“Sharp when I go deep in squats”');
       await shot(page, `${size}-7-home-notice`);
+      // "View all" left the page scrolled down to her row; the audit measures the page from its top, title included.
+      await page.getByRole('heading', { level: 1 }).scrollIntoViewIfNeeded();
       await audit(page, size);
       await row.getByRole('link', { name: /^View .*injuries and limitations$/ }).click();
       await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/limitations$`));
@@ -101,7 +112,7 @@ for (const { size, use } of SIZES) {
       await page.goto('/home');
       // Home is a shell page: wait for its data before looking for (the absence of) a row.
       await expect(page.getByRole('region', { name: 'Needs attention' })).toBeVisible();
-      if (await showAll.isVisible()) await showAll.click();
+      await showAllAttention(page);
       await expect(page.getByRole('listitem').filter({ hasText: `Vale ${tag}` }).filter({ hasText: 'added: Right knee' })).toHaveCount(0);
     });
 

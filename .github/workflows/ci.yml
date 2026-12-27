@@ -84,6 +84,8 @@ jobs:
           bash scripts/ci/test-plan-staging.sh
           bash scripts/ci/test-select-web-specs.sh
           bash scripts/ci/test-reuse-pr-pass.sh
+      - name: No row counts by HEAD (they can make the next save fail with a 502)
+        run: node scripts/ci/check-head-counts.mjs
       - run: pnpm install --frozen-lockfile
       - name: Saved results are never replayed after a change they depend on
         run: node scripts/ci/test-turbo-inputs.mjs
