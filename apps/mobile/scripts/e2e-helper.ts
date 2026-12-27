@@ -1248,7 +1248,12 @@ function openRelay(port: number): Promise<void> {
       s.on('error', () => s.destroy());
     }
     client.on('data', (chunk: Buffer) => {
-      if (holding && HELD.test(chunk.subarray(0, 64).toString('latin1'))) client.destroy();
+      const line = chunk.subarray(0, 64).toString('latin1');
+      const held = holding && HELD.test(line);
+      // The path only, never what is in it: a failed count can then be explained from the log.
+      const post = /^POST (\/rest\/v1\/[\w/]+)/.exec(line);
+      if (post) console.log(`${new Date().toISOString()} relay ${held ? 'cut off' : 'passed'} ${post[1]}`);
+      if (held) client.destroy();
     });
     client.pipe(upstream).pipe(client);
     client.on('close', () => upstream.destroy());
@@ -1651,6 +1656,7 @@ async function sent(email: string, expected: string): Promise<string> {
     if (last === expected) return last;
     await new Promise((r) => setTimeout(r, 500));
   }
+  console.log(`${new Date().toISOString()} sent: expected ${expected}; found ${last}`);
   return last;
 }
 
