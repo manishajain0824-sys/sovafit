@@ -58,8 +58,8 @@ import {
   type FinishedNote,
   type LogSource,
 } from './active-log-logic';
-import { addedStart, type AddedStartFrom } from './added-workouts-logic';
-import { rememberAddedStart } from './added-workouts-api';
+import { addedStart, withAddedLink, type AddedStartFrom } from './added-workouts-logic';
+import { readStartedAdded, rememberAddedStart } from './added-workouts-api';
 import { anyTimeStart } from './any-time-logic';
 import { blankStart, coachPlanStart, pastStart } from './workout-swap-logic';
 import { fetchInProgressLog, fetchInProgressLogHeld, fetchLog, saveLog } from './log-api';
@@ -723,8 +723,10 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       const other = await within(fetchInProgressLog(), REMOTE_CHECK_MS);
       if (other && other.id !== logId) throw new Error(finishOtherFirst(other.name));
       const waiting = await me.store.loadPending();
+      // The server's copy doesn't say which added workout it came from; the phone's own (kind 'local') still does.
+      const again = withAddedLink(server, await readStartedAdded());
       const placed = await me.store.update((s) =>
-        reopenFrom(s, logId, waiting).kind === 'fetch' ? { log: server, lastSyncedRevision: server.revision } : s,
+        reopenFrom(s, logId, waiting).kind === 'fetch' ? { log: again, lastSyncedRevision: server.revision } : s,
       );
       if (placed?.log.id !== logId) throw blocked(placed);
     }

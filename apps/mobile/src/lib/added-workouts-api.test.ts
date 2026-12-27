@@ -8,6 +8,8 @@ interface Fake {
   answer: { data: unknown; error: null | { code: string; message: string; hint?: string } };
   filters: unknown[];
   detail: unknown;
+  me: string;
+  whileReading: () => void;
 }
 const h = vi.hoisted((): Fake => ({
   store: new Map(),
@@ -15,6 +17,8 @@ const h = vi.hoisted((): Fake => ({
   answer: { data: null, error: null },
   filters: [],
   detail: null,
+  me: 'u1',
+  whileReading: () => undefined,
 }));
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
@@ -22,9 +26,9 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
     setItem: (k: string, v: string) => Promise.resolve(void h.store.set(k, v)),
   },
 }));
-vi.mock('./me', () => ({ myUserId: () => Promise.resolve('u1'), requireMyId: () => Promise.resolve('u1') }));
+vi.mock('./me', () => ({ myUserId: () => Promise.resolve(h.me), requireMyId: () => Promise.resolve(h.me), isSignedInAs: (id: string) => id === h.me }));
 vi.mock('./log-api', () => ({ fetchLog: () => Promise.resolve(null) }));
-vi.mock('./workouts-api', () => ({ fetchMyCoachName: () => Promise.resolve(null), fetchWorkoutDetail: () => Promise.resolve(h.detail) }));
+vi.mock('./workouts-api', () => ({ fetchMyCoachName: () => Promise.resolve(null), fetchWorkoutDetail: () => (h.whileReading(), Promise.resolve(h.detail)) }));
 vi.mock('./supabase', () => {
   const q: Record<string, unknown> = {};
   for (const m of ['select', 'eq', 'gte', 'order']) q[m] = (...a: unknown[]) => (h.filters.push([m, ...a]), q);
@@ -47,6 +51,8 @@ beforeEach(() => {
   h.filters.length = 0;
   h.answer = { data: null, error: null };
   h.detail = null;
+  h.me = 'u1';
+  h.whileReading = () => undefined;
 });
 
 describe('added workouts on the server', () => {
@@ -57,7 +63,7 @@ describe('added workouts on the server', () => {
     expect(h.filters).toContainEqual(['eq', 'client_id', 'u1']);
     expect(h.filters).toContainEqual(['gte', 'day', '2026-12-24']);
     expect(await readSavedAddedWorkouts()).toBeNull();
-    await saveAddedWorkouts(rows);
+    await saveAddedWorkouts('u1', rows);
     expect(await readSavedAddedWorkouts()).toEqual([core]);
   });
   it('adds with the phone’s id, and a blank one points at nothing', async () => {
@@ -76,7 +82,7 @@ describe('added workouts on the server', () => {
 
 describe('copies on the phone', () => {
   it('keeps what a card points at while its row is there, and drops a deleted one', async () => {
-    await saveAddedWorkouts([core]);
+    await saveAddedWorkouts('u1', [core]);
     h.detail = { doc: { id: SOURCE, name: 'Core', notes: null, sections: [], blocks: [BLOCK] } };
     const ref = { workoutId: ID, sourceKind: 'coach' as const, sourceId: SOURCE, name: 'Core' };
     expect((await fetchAddedSource(ref))?.kind).toBe('coach');
@@ -84,6 +90,23 @@ describe('copies on the phone', () => {
     h.detail = null;
     expect(await fetchAddedSource(ref)).toBeNull();
     await vi.waitFor(async () => expect(await readAddedSources()).toEqual({}));
+  });
+  it('rows read before an account switch are saved for nobody', async () => {
+    h.me = 'u2';
+    await saveAddedWorkouts('u1', [core]);
+    expect(h.store.size).toBe(0);
+  });
+  it('a workout read while the account switched is saved for nobody', async () => {
+    h.detail = { doc: { id: SOURCE, name: 'Core', notes: null, sections: [], blocks: [BLOCK] } };
+    h.me = 'u2';
+    await saveAddedWorkouts('u2', [core]); // so a wrongly saved one would be kept under the second account
+    h.me = 'u1';
+    h.whileReading = () => (h.me = 'u2');
+    const ref = { workoutId: ID, sourceKind: 'coach' as const, sourceId: SOURCE, name: 'Core' };
+    expect((await fetchAddedSource(ref))?.kind).toBe('coach');
+    await new Promise((r) => setTimeout(r, 20)); // the save is queued behind the read
+    expect([...h.store.keys()]).toHaveLength(1);
+    expect(await readAddedSources()).toEqual({});
   });
   it('remembers which log was started from it', async () => {
     await rememberAddedStart(ID, 'log-1');

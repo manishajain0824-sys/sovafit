@@ -27,6 +27,8 @@ import {
   parseStarted,
   removeAlert,
   removeRefusalText,
+  withAddedLink,
+  withoutReopened,
   type AddedWorkout,
 } from './added-workouts-logic';
 import { extrasForDays, type ExtraLog } from './extra-logs';
@@ -345,5 +347,40 @@ describe('after Discard, once the discarded session has left the phone', () => {
   });
   it('a read begun while it was still uploading settles nothing', () => {
     expect([...keptDiscards(new Set([LOG]), [linked], new Set([LOG]))]).toEqual([LOG]);
+  });
+});
+
+describe('a set-aside session opened again', () => {
+  const started = { [ADDED]: LOG };
+  // As the server gives it back: discarded, and without the added workout's id.
+  const back = logDoc({ status: 'in_progress' });
+  delete back.addedWorkoutId;
+  const show = (local: Parameters<typeof discardedHere>[0], discarded: ReadonlySet<string>, logIds: string[]) =>
+    addedToShow([added()], { today: SUN, local, started, logIds: new Set(logIds), discarded }).map((a) => a.id);
+
+  it('names its added workout again, so the save links the two', () => {
+    expect(withAddedLink(back, started).addedWorkoutId).toBe(ADDED);
+  });
+  it('another session, or one whose added workout was started again since, is left as it is', () => {
+    expect(withAddedLink(back, {})).toBe(back);
+    expect(withAddedLink(back, nextStarted(started, ADDED, SOURCE))).toBe(back);
+    const own = logDoc();
+    expect(withAddedLink(own, { [SOURCE]: LOG })).toBe(own);
+  });
+  it('its card is gone at once, and stays gone after the finished session has uploaded and left the phone', () => {
+    const open = { log: withAddedLink(back, started) };
+    expect(show(open, new Set([LOG]), [LOG])).toEqual([]);
+    const after = withoutReopened(new Set([LOG]), open);
+    expect([...after]).toEqual([]);
+    expect(show({ log: null }, after, [LOG])).toEqual([]);
+  });
+  it('opened again before the server heard of the discard: the row still names it, so the card stays away', () => {
+    const rows = [added({ logId: LOG })];
+    expect(addedToShow(rows, { today: SUN, local: { log: back }, started: {}, logIds: new Set([LOG]), discarded: new Set([LOG]) })).toEqual([]);
+  });
+  it('one still discarded stays so', () => {
+    const d = new Set([LOG]);
+    expect(withoutReopened(d, { log: logDoc({ status: 'discarded' }) })).toBe(d);
+    expect(withoutReopened(d, { log: null })).toBe(d);
   });
 });

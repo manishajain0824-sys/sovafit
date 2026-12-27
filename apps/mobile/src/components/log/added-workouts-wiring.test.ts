@@ -133,3 +133,18 @@ describe('a read that failed, and a discard', () => {
     expect(read('lib/added-days.ts')).not.toMatch(/readSaved|catch/);
   });
 });
+
+describe('opening a set-aside session again, and whose copy is saved', () => {
+  it('Reopen puts the added workout back on the log, and the hook forgets that it was discarded', () => {
+    const reopen = between(read('lib/use-active-log.tsx'), 'const reopen = useCallback(', 'const finish = useCallback(');
+    expect(reopen).toContain('const again = withAddedLink(server, await readStartedAdded());');
+    expect(reopen).toContain('{ log: again, lastSyncedRevision: server.revision }');
+    expect(hook).toContain('setDiscarded((d) => withoutReopened(d, { log, pending, finishedLog }));');
+  });
+  it('the hook takes who is signed in before it reads, and saves only for them', () => {
+    const load = between(hook, 'const load = useCallback(', 'useFocusEffect(');
+    expect(load.indexOf('await myUserId()')).toBeGreaterThan(-1);
+    expect(load.indexOf('await myUserId()')).toBeLessThan(load.indexOf('await fetchAddedWorkouts()'));
+    expect(load).toContain('if (me) await saveAddedWorkouts(me, fresh);');
+  });
+});

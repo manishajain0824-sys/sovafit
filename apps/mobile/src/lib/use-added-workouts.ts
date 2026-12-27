@@ -7,8 +7,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert } from 'react-native';
 import type { IsoDate } from '@caltracker/shared';
 import { addWorkoutToRestDay, fetchAddedSource, fetchAddedWorkouts, readAddedSources, readSavedAddedWorkouts, readStartedAdded, removeAddedWorkout, saveAddedWorkouts } from './added-workouts-api';
-import { ADDED_UNREAD, addPicker, addRefusalText, addedChanged, addedReadFailed, addedReadOk, addedReadSaved, addedSourceRef, addedToShow, addedUndoMessage, addedWithTrade, discardedHere, keptDiscards, removeAlert, removeRefusalText, type AddPick, type AddedRead, type AddedWorkout, type StartedAdded } from './added-workouts-logic';
+import { ADDED_UNREAD, addPicker, addRefusalText, addedChanged, addedReadFailed, addedReadOk, addedReadSaved, addedSourceRef, addedToShow, addedUndoMessage, addedWithTrade, discardedHere, keptDiscards, removeAlert, removeRefusalText, withoutReopened, type AddPick, type AddedRead, type AddedWorkout, type StartedAdded } from './added-workouts-logic';
 import { dayUndoWindowMs } from './day-swap-logic';
+import { myUserId } from './me';
 import { useActiveLog } from './use-active-log';
 import { SWAP_READ_WAIT_MS, swapSourceKey, type SwapSource } from './workout-swap-logic';
 
@@ -39,6 +40,8 @@ export function useAddedWorkouts(p: {
   const [discarded, setDiscarded] = useState<ReadonlySet<string>>(new Set());
   const here = useMemo(() => discardedHere({ log, pending, finishedLog }), [log, pending, finishedLog]);
   const hereNow = useRef(here);
+  // Whose rows these are: who was signed in before they were read. Only that person's copy is ever written.
+  const owner = useRef<string | null>(null);
   const mounted = useRef(true);
   // Counts reads and local changes: a read that began before the newest one is dropped.
   const ticket = useRef(0);
@@ -63,6 +66,9 @@ export function useAddedWorkouts(p: {
     const at = ++ticket.current;
     const current = () => mounted.current && at === ticket.current;
     const still = hereNow.current;
+    const me = await myUserId().catch(() => null);
+    if (!current()) return;
+    owner.current = me;
     const [saved, mine, copies] = await Promise.all([readSavedAddedWorkouts(), readStartedAdded(), readAddedSources()]);
     if (!current()) return;
     setStarted(mine);
@@ -75,7 +81,7 @@ export function useAddedWorkouts(p: {
       if (!current()) return;
       setKnown(addedReadOk(fresh));
       setDiscarded((d) => keptDiscards(d, fresh, still));
-      await saveAddedWorkouts(fresh);
+      if (me) await saveAddedWorkouts(me, fresh);
     } catch {
       // The saved ones stay; the tab itself says it is offline.
       if (current()) setKnown(addedReadFailed);
@@ -103,6 +109,11 @@ export function useAddedWorkouts(p: {
     if (here.size > 0) setDiscarded((d) => ([...here].every((id) => d.has(id)) ? d : new Set([...d, ...here])));
     if (left && on) void load();
   }, [here, load, on]);
+
+  // One opened again here is no longer a discarded one, also once it has uploaded and left the phone.
+  useEffect(() => {
+    setDiscarded((d) => withoutReopened(d, { log, pending, finishedLog }));
+  }, [log, pending, finishedLog]);
 
   const visible = useMemo(
     () => addedToShow(rows, { today, local: { log, pending, finishedLog }, started, logIds, discarded }),
@@ -139,7 +150,7 @@ export function useAddedWorkouts(p: {
     setKnown((r) => {
       const out = addedChanged(r, next);
       // A copy of only some of them would pass for all.
-      if (out.state === 'read') void saveAddedWorkouts(out.rows);
+      if (out.state === 'read' && owner.current) void saveAddedWorkouts(owner.current, out.rows);
       return out;
     });
   }, []);

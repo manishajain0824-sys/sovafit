@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { localToday, type Database, type IsoDate } from '@caltracker/shared';
 import { addedFromRow, isAddedWorkout, nextStarted, parseStarted, type AddPick, type AddedWorkout, type StartedAdded } from './added-workouts-logic';
 import { todayCacheKey } from './device-cache-keys';
-import { myUserId, requireMyId } from './me';
+import { isSignedInAs, myUserId, requireMyId } from './me';
 import { supabase } from './supabase';
 import { readSwapSource } from './workout-swap-api';
 import { fromStoredSwapSource, nextStoredSwapSources, swapSourceKey, toStoredSwapSource, type PlannedSwap, type SwapSource } from './workout-swap-logic';
@@ -29,11 +29,14 @@ export async function fetchAddedWorkouts(today: IsoDate = localToday()): Promise
   return data.flatMap((r) => addedFromRow(r) ?? []);
 }
 
-/** Saves the rows on the phone. Never throws: only a copy. */
-export async function saveAddedWorkouts(rows: readonly AddedWorkout[]): Promise<void> {
+/**
+ * Saves the rows on the phone. `userId`: who was signed in before they were read; nothing is saved once that is someone
+ * else (a read may answer after Sign out or an account switch). Never throws: only a copy.
+ */
+export async function saveAddedWorkouts(userId: string, rows: readonly AddedWorkout[]): Promise<void> {
+  if (!isSignedInAs(userId)) return;
   try {
-    const me = await myUserId();
-    if (me) await AsyncStorage.setItem(rowsKey(me), JSON.stringify(rows));
+    await AsyncStorage.setItem(rowsKey(userId), JSON.stringify(rows));
   } catch {
     // The server read is the truth.
   }
@@ -41,9 +44,13 @@ export async function saveAddedWorkouts(rows: readonly AddedWorkout[]): Promise<
 
 /** The rows as last read on this phone, or null when there is no copy. */
 export async function readSavedAddedWorkouts(): Promise<AddedWorkout[] | null> {
+  const me = await myUserId().catch(() => null);
+  return me ? savedRowsOf(me) : null;
+}
+
+async function savedRowsOf(me: string): Promise<AddedWorkout[] | null> {
   try {
-    const me = await myUserId();
-    const raw = me ? await AsyncStorage.getItem(rowsKey(me)) : null;
+    const raw = await AsyncStorage.getItem(rowsKey(me));
     const v: unknown = raw === null ? null : JSON.parse(raw);
     return Array.isArray(v) ? v.filter(isAddedWorkout) : null;
   } catch {
@@ -94,14 +101,16 @@ export async function readAddedSources(): Promise<Record<string, SwapSource>> {
 
 /** The workout it points at from the server, saved on the phone. Null: deleted. Throws when the server can't be reached. */
 export async function fetchAddedSource(ref: PlannedSwap): Promise<SwapSource | null> {
-  const source = await readSwapSource(ref);
+  // Whose it is: taken before the read, which may answer after Sign out or an account switch (then nothing is saved).
   const me = await myUserId();
+  const source = await readSwapSource(ref);
   if (me) {
     writes = writes.then(async () => {
       try {
-        const saved = (await readSavedAddedWorkouts()) ?? [];
+        const saved = (await savedRowsOf(me)) ?? [];
         const keep = new Set(saved.flatMap((a) => (a.kind === 'blank' || a.sourceId === null ? [] : [swapSourceKey({ sourceKind: a.kind, sourceId: a.sourceId })])));
         const next = nextStoredSwapSources(await sourceCopy(me).catch(() => []), swapSourceKey(ref), source, keep, SOURCES_MAX);
+        if (!isSignedInAs(me)) return;
         await AsyncStorage.setItem(sourcesKey(me), JSON.stringify(next.map((s) => toStoredSwapSource(s.source))));
       } catch {
         // Only a copy for showing (and starting) without signal.
@@ -124,7 +133,9 @@ export async function readStartedAdded(): Promise<StartedAdded> {
 export async function rememberAddedStart(addedId: string, logId: string): Promise<void> {
   try {
     const me = await myUserId();
-    if (me) await AsyncStorage.setItem(startedKey(me), JSON.stringify(nextStarted(await readStartedAdded(), addedId, logId)));
+    if (!me) return;
+    const next = nextStarted(parseStarted(await AsyncStorage.getItem(startedKey(me))), addedId, logId);
+    if (isSignedInAs(me)) await AsyncStorage.setItem(startedKey(me), JSON.stringify(next));
   } catch {
     // Only a guard for a rare failed link on the server.
   }

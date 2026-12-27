@@ -86,6 +86,16 @@ export function nextStarted(all: StartedAdded, addedId: string, logId: string): 
   return Object.fromEntries([...rest, [addedId, logId] as [string, string]].slice(-STARTED_MAX));
 }
 
+/**
+ * A session being opened again names its added workout again: the server's copy of a log doesn't say which one it came
+ * from, and a discarded one was unlinked there. Without it the card would wait beside the session, to be started twice.
+ */
+export function withAddedLink(log: WorkoutLogDoc, started: StartedAdded): WorkoutLogDoc {
+  if (log.addedWorkoutId) return log;
+  const addedId = Object.keys(started).find((id) => started[id] === log.id);
+  return addedId === undefined ? log : { ...log, addedWorkoutId: addedId };
+}
+
 /** The sessions discarded on this phone that are still on it. */
 export const discardedHere = (local: LocalLogs): ReadonlySet<string> => new Set(localDocs(local).filter((d) => d.status === 'discarded').map((d) => d.id));
 
@@ -96,6 +106,12 @@ export const discardedHere = (local: LocalLogs): ReadonlySet<string> => new Set(
 export function keptDiscards(discarded: ReadonlySet<string>, fresh: readonly AddedWorkout[], still: ReadonlySet<string>): ReadonlySet<string> {
   const linked = new Set(fresh.flatMap((r) => r.logId ?? []));
   return new Set([...discarded].filter((id) => still.has(id) || !linked.has(id)));
+}
+
+/** The same without the ones opened again here: a copy on the phone that is not discarded says so, before and after its upload. */
+export function withoutReopened(discarded: ReadonlySet<string>, local: LocalLogs): ReadonlySet<string> {
+  const live = new Set(localDocs(local).filter((d) => d.status !== 'discarded').map((d) => d.id));
+  return [...discarded].some((id) => live.has(id)) ? new Set([...discarded].filter((id) => !live.has(id))) : discarded;
 }
 
 const localDocs = (local: LocalLogs): WorkoutLogDoc[] => [local.finishedLog ?? null, ...(local.pending ?? []), local.log].filter((d): d is WorkoutLogDoc => d !== null);
@@ -119,7 +135,7 @@ export function addedToShow(
   },
 ): AddedWorkout[] {
   const docs = localDocs(p.local);
-  const dropped = new Set([...(p.discarded ?? []), ...discardedHere(p.local)]);
+  const dropped = new Set([...withoutReopened(p.discarded ?? new Set(), p.local), ...discardedHere(p.local)]);
   return rows.flatMap((r) => {
     const row = r.logId !== null && dropped.has(r.logId) ? { ...r, logId: null } : r;
     const startedAs = p.started[row.id];
