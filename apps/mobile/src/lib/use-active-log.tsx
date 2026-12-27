@@ -61,6 +61,7 @@ import {
 import { anyTimeStart } from './any-time-logic';
 import { blankStart, coachPlanStart, pastStart } from './workout-swap-logic';
 import { fetchInProgressLog, fetchInProgressLogHeld, fetchLog, saveLog } from './log-api';
+import { refreshSavedWeekAfterSave } from './week-warm-run';
 import { cancelReminder, hasPermission, initNotifications, onReminderTapped, scheduleReminder } from './log-notifications';
 import { registerDevice } from './push';
 import { reportError } from './error-reporting';
@@ -408,7 +409,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       replaced(next);
     };
     const sync = createLogSync({
-      save: saveLog,
+      // A finish that reaches the server also refreshes the Workouts tab's saved week (week-warm.ts).
+      save: (doc) => saveLog(doc).then(refreshSavedWeekAfterSave),
       fetchLog,
       store,
       // A lost sign-in, or someone else signing in on this phone, is seen here before this effect is torn down.

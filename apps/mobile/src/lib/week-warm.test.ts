@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseCachedPlan, type CachedPlan } from './plan-cache';
-import { createWeekWarmer, NO_SIGNAL_LINE, WEEK_COPY_MAX_AGE_MS, WEEK_WARM_RETRY_MS, weekCopyIsFresh, weekLoadErrorText, type WeekWarmDeps } from './week-warm';
+import { createWeekWarmer, finishReachedServer, NO_SIGNAL_LINE, WEEK_COPY_MAX_AGE_MS, WEEK_WARM_RETRY_MS, weekCopyIsFresh, weekLoadErrorText, type WeekWarmDeps } from './week-warm';
 
 const TODAY = '2026-12-26'; // a Saturday; its week starts Monday 21 Dec
 const WEEK = '2026-12-21';
@@ -153,6 +153,89 @@ describe('the week Today keeps ready for the Workouts tab', () => {
   });
 });
 
+describe('a finished workout reaches the server: the saved week is read again, whatever its age', () => {
+  const done = week({ logs: [{ id: 'log-1' }] as unknown as CachedPlan['logs'] });
+
+  it('a copy saved an hour ago is replaced by one with the finished workout; after that Today reads nothing again', async () => {
+    const p = phone({ saved: { ann: week({ savedAt: T0 - HOUR }) } });
+    p.state.answer = () => Promise.resolve(done);
+    expect(await p.warm(TODAY)).toBe('fresh');
+    expect(await p.warm.finished(TODAY)).toBe('saved');
+    expect(p.state.reads).toBe(1);
+    expect(p.state.saved.ann).toMatchObject({ logs: [{ id: 'log-1' }], savedAt: T0 });
+    p.state.now = T0 + 1000;
+    expect(await p.warm(TODAY)).toBe('fresh');
+    expect(p.state.reads).toBe(1);
+  });
+
+  it('a refresh that fails is owed: the next Today load after the wait reads again, though the copy is young', async () => {
+    const p = phone({ saved: { ann: week({ savedAt: T0 - HOUR }) } });
+    p.state.answer = () => Promise.reject(new Error('Network request failed'));
+    expect(await p.warm.finished(TODAY)).toBe('failed');
+    p.state.now = T0 + 1000;
+    expect(await p.warm(TODAY)).toBe('waiting');
+    p.state.answer = () => Promise.resolve(done);
+    p.state.now = T0 + WEEK_WARM_RETRY_MS;
+    expect(await p.warm(TODAY)).toBe('saved');
+    expect(p.state.saved.ann).toMatchObject({ logs: [{ id: 'log-1' }] });
+    p.state.now += 1000;
+    expect(await p.warm(TODAY)).toBe('fresh');
+  });
+
+  it('a week that was already on its way when the workout finished does not count: it is read once more', async () => {
+    const p = phone();
+    let release: (w: Omit<CachedPlan, 'savedAt'>) => void = () => undefined;
+    p.state.answer = () => new Promise((r) => (release = r));
+    const first = p.warm(TODAY);
+    await Promise.resolve();
+    await Promise.resolve();
+    p.state.now = T0 + 500;
+    expect(await p.warm.finished(TODAY)).toBe('busy');
+    p.state.now = T0 + 900;
+    release(week()); // read before the finish: no finished workout in it
+    expect(await first).toBe('saved');
+    p.state.answer = () => Promise.resolve(done);
+    p.state.now = T0 + 2000;
+    expect(await p.warm(TODAY)).toBe('saved');
+    expect(p.state.reads).toBe(2);
+    expect(p.state.saved.ann).toMatchObject({ logs: [{ id: 'log-1' }] });
+  });
+
+  it('the Workouts tab saving its own week after the finish settles it too', async () => {
+    const p = phone({ saved: { ann: week({ savedAt: T0 - HOUR }) } });
+    p.state.answer = () => Promise.reject(new Error('Network request failed'));
+    expect(await p.warm.finished(TODAY)).toBe('failed');
+    p.state.now = T0 + 60_000;
+    p.state.saved.ann = week({ savedAt: T0 + 60_000 }); // the Workouts tab's own load, after the finish
+    p.state.now = T0 + WEEK_WARM_RETRY_MS;
+    expect(await p.warm(TODAY)).toBe('fresh');
+    expect(p.state.reads).toBe(1);
+  });
+
+  it('one person\'s finish never makes the next person on this phone read', async () => {
+    const p = phone({ saved: { ann: week({ savedAt: T0 - HOUR }), bob: week({ savedAt: T0 - HOUR }) } });
+    p.state.answer = () => Promise.reject(new Error('Network request failed'));
+    await p.warm.finished(TODAY);
+    p.state.user = 'bob';
+    expect(await p.warm(TODAY)).toBe('fresh');
+    expect(p.state.reads).toBe(1);
+  });
+
+  it('nobody signed in: nothing is noted and nothing is read', async () => {
+    const p = phone({ user: null });
+    expect(await p.warm.finished(TODAY)).toBe('signed_out');
+    expect(p.state.reads).toBe(0);
+  });
+
+  it('only a save the server holds as finished counts', () => {
+    expect(finishReachedServer({ applied: true, revision: 4, status: 'completed' })).toBe(true);
+    // The phone's copy was older, but the server's is finished: the week still shows it as done.
+    expect(finishReachedServer({ applied: false, revision: 9, status: 'completed' })).toBe(true);
+    expect(finishReachedServer({ applied: true, revision: 4, status: 'in_progress' })).toBe(false);
+    expect(finishReachedServer({ applied: true, revision: 4, status: 'discarded' })).toBe(false);
+  });
+});
+
 describe('the saved week keeps its time', () => {
   it('parseCachedPlan keeps savedAt, and drops one that is not a number', () => {
     expect(parseCachedPlan(JSON.stringify(week({ savedAt: T0 })))?.savedAt).toBe(T0);
@@ -182,6 +265,14 @@ describe('wiring', () => {
     const today = read('../app/(app)/(tabs)/today.tsx');
     expect(today).toContain("if (uid && (next.kind === 'first-time' || !next.offline)) void warmSavedWeek(day);");
     expect(today).not.toContain('await warmSavedWeek');
+  });
+
+  it('every workout save that reaches the server as finished refreshes the saved week, never waited for', () => {
+    const run = read('./week-warm-run.ts');
+    expect(run).toContain('if (finishReachedServer(result)) void warmSavedWeek.finished(localToday());');
+    const hook = read('./use-active-log.tsx');
+    expect(hook).toContain('save: (doc) => saveLog(doc).then(refreshSavedWeekAfterSave),');
+    expect(hook).not.toContain('save: saveLog,');
   });
 
   it('the real reads are the Workouts tab\'s, every part required, saved under the person it was read for', () => {
