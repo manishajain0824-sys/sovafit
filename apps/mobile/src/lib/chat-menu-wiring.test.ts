@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { errorMessage } from '@caltracker/shared';
 
 // Source-text checks for the press-and-hold menu (chat actions PR 9): both chats wire the same pieces, a message
 // still being sent has no menu, and the build needs nothing native that build 21 does not already have.
@@ -105,8 +106,21 @@ describe('the write box while editing (picture edit-1, rare-1)', () => {
 
   it('removed while editing: the typed words stay as a new message, with the earlier draft after them (rule H)', () => {
     expect(composer).toContain('setBody(notice ? keptAsNewMessage(body, before) : before);');
-    // Never past the longest message (shared rule, tested there).
-    expect(composer).toContain('maxLength={MESSAGE_BODY_MAX}');
+  });
+
+  // Review of PR 9 (26 Dec): the kept words may be longer than a message may be. None are cut: Send stays off and the
+  // "Messages can be up to 4,000 characters." line shows until the person has shortened them.
+  it('words longer than a message may be: all kept, Send off, and a line says why', () => {
+    expect(composer).toContain('const tooLong = bodyTooLong(body);');
+    expect(composer).toContain("const canSend = !busy && !tooLong && (body.trim() !== '' || photos.length > 0);");
+    expect(composer).toContain('{!edit && tooLong ? <ErrorText code="message_too_long" /> : null}');
+    // Typing stops at the longest message as before; the limit is lifted only while the box is already over it, so
+    // the box itself never cuts the kept words (Android applies the limit to words put in the box too).
+    expect(composer).toContain('maxLength={tooLong ? undefined : MESSAGE_BODY_MAX}');
+  });
+
+  it('the line uses the words the app already has for a message that is too long', () => {
+    expect(errorMessage('message_too_long')).toBe('Messages can be up to 4,000 characters.');
   });
 
   it('the box cannot be typed in while a save is on its way (words typed then would vanish)', () => {

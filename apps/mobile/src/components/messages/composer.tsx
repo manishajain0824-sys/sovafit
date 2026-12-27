@@ -2,7 +2,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { borderWidth } from '@caltracker/design-tokens';
-import { MAX_PHOTOS, MESSAGE_BODY_MAX, editSaveState, keptAsNewMessage, type ErrorCode } from '@caltracker/shared';
+import { MAX_PHOTOS, MESSAGE_BODY_MAX, bodyTooLong, editSaveState, keptAsNewMessage, type ErrorCode } from '@caltracker/shared';
 import { CameraIcon } from '@/components/coach/icons';
 import { ErrorText } from '@/components/ui';
 import { CloseIcon } from '@/components/ui/icons';
@@ -97,7 +97,9 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
   const editError: ErrorCode | null = edit ? (saveState === 'over' ? 'message_edit_too_late' : edit.failed) : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ShownError | null>(null);
-  const canSend = !busy && (body.trim() !== '' || photos.length > 0);
+  // Words kept from an edit whose message went can be longer than a message may be: none are cut, Send waits.
+  const tooLong = bodyTooLong(body);
+  const canSend = !busy && !tooLong && (body.trim() !== '' || photos.length > 0);
   const send = sendButtonStyle(edit ? saveState === 'ok' : canSend, scheme);
 
   async function pick() {
@@ -159,6 +161,7 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
       ) : null}
       {editError ? <ErrorText code={editError} /> : null}
       {!edit && notice ? <ErrorText code="message_gone">{notice}</ErrorText> : null}
+      {!edit && tooLong ? <ErrorText code="message_too_long" /> : null}
       {!edit && photos.length > 0 ? (
         <View style={styles.thumbs}>
           {photos.map((p, i) => (
@@ -202,7 +205,8 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
           placeholder={placeholder}
           placeholderTextColor={palette.text2}
           multiline
-          maxLength={MESSAGE_BODY_MAX}
+          // Lifted only while the box is already over the limit, so the box never cuts the kept words itself.
+          maxLength={tooLong ? undefined : MESSAGE_BODY_MAX}
           value={body}
           onChangeText={setBody}
           // Words typed after Save would vanish when the save comes back: the box waits for the answer.

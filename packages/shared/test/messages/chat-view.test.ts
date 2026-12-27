@@ -15,6 +15,7 @@ import {
   deleteAskLine,
   editGoneLine,
   keptAsNewMessage,
+  bodyTooLong,
 } from '../../src/messages/chat-view';
 import { MESSAGE_BODY_MAX, type MessageReactionRow } from '../../src/messages/actions';
 import type { ReactionSummary } from '../../src/community/reactions';
@@ -297,16 +298,26 @@ describe('keptAsNewMessage: the words of an edit whose message went, kept as a n
     expect(keptAsNewMessage('', '')).toBe('');
   });
 
-  it('never longer than a message may be: the earlier draft is cut, the typed words stay whole', () => {
+  // Review of PR 9 (26 Dec): nothing typed is cut silently. Together the two may be longer than a message may be;
+  // the composer then keeps Send off and says so (bodyTooLong) until the person shortens it.
+  it('keeps every word of both, also when together they are longer than a message may be', () => {
     const typed = 'a'.repeat(3000);
-    const kept = keptAsNewMessage(typed, 'b'.repeat(3000));
-    expect(kept).toHaveLength(MESSAGE_BODY_MAX);
-    expect(kept.startsWith(`${typed}\nb`)).toBe(true);
+    const earlier = 'b'.repeat(3000);
+    const kept = keptAsNewMessage(typed, earlier);
+    expect(kept).toBe(`${typed}\n${earlier}`);
+    expect(bodyTooLong(kept)).toBe(true);
   });
 
-  it('the cut never leaves half an emoji', () => {
+  it('an emoji at the limit stays whole', () => {
     const kept = keptAsNewMessage('a'.repeat(MESSAGE_BODY_MAX - 2), '🔥🔥');
-    expect(kept).toBe(`${'a'.repeat(MESSAGE_BODY_MAX - 2)}\n`.trimEnd());
-    expect(kept.length).toBeLessThanOrEqual(MESSAGE_BODY_MAX);
+    expect(kept.endsWith('\n🔥🔥')).toBe(true);
+  });
+});
+
+describe('bodyTooLong: the words in the box are longer than a message may be', () => {
+  it('counts the box as it is, the way the box itself limits typing', () => {
+    expect(bodyTooLong('')).toBe(false);
+    expect(bodyTooLong('a'.repeat(MESSAGE_BODY_MAX))).toBe(false);
+    expect(bodyTooLong('a'.repeat(MESSAGE_BODY_MAX + 1))).toBe(true);
   });
 });

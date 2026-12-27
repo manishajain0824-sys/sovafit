@@ -197,16 +197,16 @@ export function editSaveState(s: { original: string; draft: string; saving: bool
 
 /**
  * Rule H: the message being edited went while its words were in the box. They stay, as a new message, with what was
- * being written before the edit after them. Never longer than a message may be: the earlier draft is what gets cut
- * (and never through the middle of an emoji).
+ * being written before the edit after them. Every word of both is kept: together they may be longer than a message
+ * may be (bodyTooLong), and the composer then keeps Send off and says so until the person has shortened them.
  */
 export function keptAsNewMessage(typed: string, earlier: string): string {
-  const joined = [typed, earlier].filter((t) => t.trim() !== '').join('\n');
-  if (joined.length <= MESSAGE_BODY_MAX) return joined;
-  const cut = joined.slice(0, MESSAGE_BODY_MAX);
-  const last = cut.charCodeAt(cut.length - 1);
-  // A first half of a pair (an emoji cut in two) is dropped.
-  return (last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut).trimEnd();
+  return [typed, earlier].filter((t) => t.trim() !== '').join('\n');
+}
+
+/** The words in the message box are longer than a message may be. Counted as the box itself limits typing. */
+export function bodyTooLong(body: string): boolean {
+  return body.length > MESSAGE_BODY_MAX;
 }
 
 type Versioned = { id: string; createdAt: string; editedAt?: string | null | undefined; deletedAt?: string | null | undefined };

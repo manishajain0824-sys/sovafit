@@ -814,6 +814,7 @@ export {
   editGoneLine,
   editSaveState,
   keptAsNewMessage,
+  bodyTooLong,
   listPreviewLine,
   mergeFresh,
   messageMenuItems,
