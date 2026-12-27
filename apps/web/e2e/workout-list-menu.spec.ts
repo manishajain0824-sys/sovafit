@@ -182,6 +182,27 @@ test("the workout page's Delete workout refuses too while a program uses it, the
   expect((await admin.from('workouts').select('id').eq('id', w.id)).data).toHaveLength(0);
 });
 
+// An empty workout doesn't scroll, so nothing can move the ⋯ out from under the bell: it has to be clear of it.
+test("the workout page's ⋯ is clear of the bell on desktop", async ({ page }) => {
+  const row = await admin.from('workouts').insert({ workspace_id: workspaceId, name: `Clear of the bell ${unique()}` }).select('id, name').single();
+  if (row.error) throw row.error;
+  created.workouts.push(row.data.id);
+  await signInAsCoach(page);
+  const bell = page.getByRole('button', { name: /^Notifications(, \d+ unread)?$/ });
+  for (const width of [1200, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/workouts/${row.data.id}`);
+    const more = page.getByRole('button', { name: `More for ${row.data.name}`, exact: true });
+    await expect(more).toBeVisible();
+    await expect(bell).toHaveCount(1);
+    const [m, b] = [(await more.boundingBox())!, (await bell.boundingBox())!];
+    expect(m.x + m.width, `⋯ and the bell at ${width}`).toBeLessThanOrEqual(b.x);
+    await more.click({ timeout: 5_000 });
+    await expect(page.getByRole('menuitem', { name: 'Delete…', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
+});
+
 test('on the workout page with unsaved edits, Open “<program>” from the blocked delete asks before leaving', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const w = await seed('DirtyOpen');
