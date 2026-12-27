@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 // two places on the shared helpers.
 const read = (file: string) => readFileSync(join(__dirname, '..', file), 'utf8');
 
-describe('largest text: the preview’s History and the Strength page', () => {
+describe('largest text: the preview, its History, the Strength page and Today’s Community row', () => {
   it('puts each exercise’s line under its name, so "Assisted" is not broken inside the word', () => {
     const sheet = read('components/plan/history-sheet.tsx');
     expect(sheet).toContain('style={[{ gap: space[3] }, stackWhenLarge(large)]}');
@@ -18,5 +18,20 @@ describe('largest text: the preview’s History and the Strength page', () => {
     const picker = page.slice(page.indexOf('<Segmented'), page.indexOf('/>', page.indexOf('<Segmented')));
     expect(picker).toContain('testIDPrefix="strength-range"');
     expect(picker).toMatch(/^\s+fit$/m);
+  });
+
+  it('stops the preview’s workout name growing where the other screen titles stop', () => {
+    const title = read('app/(app)/plan/[id].tsx').split('\n').find((l) => l.includes("text('screenTitle'), styles.title, styles.shrink"));
+    expect(title).toContain('maxFontSizeMultiplier={TITLE_MAX_SCALE}');
+  });
+
+  it('gives the Community row’s words a whole line under the icon, so "Community" is not broken', () => {
+    const cards = read('components/today/today-cards.tsx');
+    const peek = cards.slice(cards.indexOf('export function CommunityPeek'), cards.indexOf('const styles'));
+    expect(peek).toContain('large && styles.peekWordsLarge');
+    expect(peek).toContain("{...buttonLabelFit('Community', large)}");
+    expect(peek).toContain('numberOfLines={large ? undefined : 1}');
+    expect(peek.match(/wrapWhenLarge\(large\)/g)).toHaveLength(2);
+    expect(cards).toMatch(/peekWordsLarge: \{ flexGrow: 1, flexShrink: 0, flexBasis: '100%' \}/);
   });
 });

@@ -68,7 +68,7 @@ import {
   type PlannedWorkout,
 } from '@/lib/workouts-plan';
 import { PlanLine } from '@/components/plan/plan-line';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Divider } from '@/components/ui/divider';
@@ -423,7 +423,7 @@ export default function PlanPreview() {
             <OfflineTitle offline={savedStatus === 'offline'} updating={savedStatus === 'updating' ? true : undefined}>
               {/* flexShrink: a long name wraps inside the row instead of running off the screen; two lines at most,
                   except at large accessibility text sizes. */}
-              <Text style={[text('screenTitle'), styles.title, styles.shrink]} numberOfLines={maxLines} accessibilityRole="header">
+              <Text style={[text('screenTitle'), styles.title, styles.shrink]} numberOfLines={maxLines} maxFontSizeMultiplier={TITLE_MAX_SCALE} accessibilityRole="header">
                 {workout.doc.name}
               </Text>
             </OfflineTitle>
