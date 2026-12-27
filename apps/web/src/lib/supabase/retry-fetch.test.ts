@@ -107,4 +107,17 @@ describe('retryingFetch', () => {
     const g = fake(502, 200);
     expect((await retryingFetch(g, 0)(new Request(url))).status).toBe(200);
   });
+
+  it('marks a database read no-store on both tries, so no cache can hand one person another person\'s answer', async () => {
+    const f = fake(502, 200);
+    await retryingFetch(f, 0)('https://x.supabase.co/rest/v1/rpc/coach_home_overview?p_workspace=1', { method: 'GET', cache: 'force-cache' });
+    expect(f.mock.calls.map((c) => c[1]?.cache)).toEqual(['no-store', 'no-store']);
+    const asked = fake(200);
+    await retryingFetch(asked, 0)(new Request(url));
+    expect(asked.mock.calls[0]![1]?.cache).toBe('no-store');
+    // Pictures may be kept by the browser as before.
+    const picture = fake(200);
+    await retryingFetch(picture, 0)('https://x.supabase.co/storage/v1/object/sign/a.jpg?token=t');
+    expect(picture.mock.calls[0]![1]?.cache).toBeUndefined();
+  });
 });
