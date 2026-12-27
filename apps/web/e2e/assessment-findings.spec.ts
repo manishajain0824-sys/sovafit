@@ -295,11 +295,20 @@ for (const { size, use } of SIZES) {
             }
             const oneLine = Math.max(...ends) - Math.min(...ends);
             (button as HTMLElement).style.whiteSpace = before;
+            // The room one line of words has: the button without its edges and padding, and without the icon beside the
+            // words ("Choose a day") and the gap after it.
+            const style = getComputedStyle(button);
+            const px = (value: string) => parseFloat(value) || 0;
+            let beside = 0;
+            for (const child of Array.from(button.children)) {
+              if (child instanceof SVGElement && child.getBoundingClientRect().width > 1) beside += child.getBoundingClientRect().width + px(style.columnGap);
+            }
             return {
               shown: lefts.length,
               // One line of words is about 1.2 times the letter size high, two lines about 2.3 times.
               lines: Math.round((Math.max(...bottoms) - Math.min(...tops)) / (parseFloat(getComputedStyle(button).fontSize) * 1.15)),
               oneLine,
+              room: box.width - px(style.borderLeftWidth) - px(style.borderRightWidth) - px(style.paddingLeft) - px(style.paddingRight) - beside,
               width: box.width,
               left: Math.min(...lefts) - box.left,
               right: box.right - Math.max(...rights),
@@ -315,8 +324,10 @@ for (const { size, use } of SIZES) {
           // Both halves really show words (with none, the check below would pass on nothing).
           for (const h of halves) expect(h.shown).toBeGreaterThan(0);
           for (const h of halves) expect(Math.min(h.left, h.right)).toBeGreaterThanOrEqual(2);
-          // In our own font the words take one line.
-          expect(halves.map((h) => h.lines)).toEqual([1, 1]);
+          // Words that fit their half on one line take one line (never wrapped with room to spare); words that don't
+          // take two. Which it is depends on the font: ours on a Mac fits both halves; on Linux the same font comes out a
+          // little wider and "Share without a day" takes two (the CSS says so: suggested.module.css, "narrower than 390 px").
+          expect(halves.map((h) => h.lines), JSON.stringify(halves)).toEqual(halves.map((h) => (h.oneLine <= h.room ? 1 : 2)));
           await shot(page, `phone-${width}-share-button`);
           // The same in a wider font than ours on a Mac (ours not loaded yet, a phone's own, Linux): here every letter is
           // 1.5 px wider, which is more than "Share without a day" has room for on one line. The halves stay equal and
