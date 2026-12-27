@@ -1,4 +1,4 @@
--- A client adds a workout to a coming rest day (20261224140000_client_added_workouts.sql): client_added_workouts, its
+-- A client adds a workout to a coming rest day (20261228010000_client_added_workouts.sql): client_added_workouts, its
 -- four functions, "gone the next day" in the select policy, the link to the session, and day trades.
 begin;
 select plan(196);
