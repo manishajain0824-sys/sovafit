@@ -1,5 +1,5 @@
 import { AuthRetryableFetchError, FunctionsFetchError } from '@supabase/supabase-js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'x' }));
 vi.mock('./supabase', () => ({ supabase: {} }));
 import { signIn } from './sign-in';
@@ -98,7 +98,10 @@ describe('our own 20 s timeout on a password email, through the guarded fetch an
 });
 
 describe('a timed-out token refresh keeps the saved session (real auth client, our guarded fetch)', () => {
+  afterEach(() => vi.useRealTimers());
   it('the refresh fails as retryable and the session stays in storage', async () => {
+    // supabase-js retries a retryable refresh with a growing pause, for up to 30 s: a fake clock runs through all of it.
+    vi.useFakeTimers();
     const never = ((_i: unknown, init?: RequestInit) =>
       new Promise((_res, rej) => init?.signal?.addEventListener('abort', () => rej(Object.assign(new Error('Aborted'), { name: 'AbortError' }))))) as unknown as typeof fetch;
     const guarded = createGuardedFetch(never, { max: 5, timeoutMs: 30 });
@@ -108,10 +111,12 @@ describe('a timed-out token refresh keeps the saved session (real auth client, o
     store.set(storageKey, JSON.stringify(saved));
     const storage = { getItem: (k: string) => Promise.resolve(store.get(k) ?? null), setItem: (k: string, v: string) => Promise.resolve(void store.set(k, v)), removeItem: (k: string) => Promise.resolve(void store.delete(k)) };
     const client = createClient('http://localhost:54321', 'anon-key', { global: { fetch: guarded.fetch }, auth: { storageKey, storage, persistSession: true, autoRefreshToken: false, detectSessionInUrl: false } });
-    const { error } = await client.auth.refreshSession();
+    const refresh = client.auth.refreshSession();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const { error } = await refresh;
     expect(error).not.toBeNull();
     expect(error?.message).toBe('The request timed out.');
     expect(store.has(storageKey)).toBe(true);
     expect(JSON.parse(store.get(storageKey) ?? '{}')).toMatchObject({ refresh_token: 'r1' });
-  }, 30000); // supabase-js retries a retryable refresh with a growing pause (about 8 s in all)
+  });
 });
