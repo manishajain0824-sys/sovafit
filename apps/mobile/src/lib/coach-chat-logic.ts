@@ -1,6 +1,6 @@
 // Pure rules of the client's private chat with their coach around edited and deleted messages (chat actions, display
 // only: plan chat-actions §3 and §6). Unit tested.
-import type { DeletedBy, Message } from '@caltracker/shared';
+import { mergeFresh, type DeletedBy, type Message } from '@caltracker/shared';
 
 export type CoachMessageRow = {
   id: string;
@@ -45,4 +45,34 @@ export const toCoachMessage = (r: CoachMessageRow): CoachMessage => {
 /** The ids whose reactions to read: every message shown, plus the ones a read has just returned. Each once. */
 export function heldMessageIds(shown: readonly { id: string }[], justRead: readonly string[]): string[] {
   return [...new Set([...shown.map((m) => m.id), ...justRead])];
+}
+
+const at = (m: { createdAt: string }) => Date.parse(m.createdAt);
+
+/**
+ * The thread after a fresh read: what the server returned, plus what a send or Realtime brought while it was being
+ * read. Never a merge with the old list: a message whose delete was missed (phone asleep or offline) only loses its
+ * words this way. `more`: there are older messages than the ones read; then something that arrived for an older
+ * message is left out, so it cannot stand alone above a gap ("Show earlier" reads it).
+ */
+export function replaceCoachThread(fetched: CoachMessage[], arrived: CoachMessage[], more: boolean): CoachMessage[] {
+  const list = mergeFresh([], fetched);
+  const oldest = list[0];
+  return mergeFresh(list, more && oldest ? arrived.filter((m) => at(m) >= at(oldest)) : arrived);
+}
+
+/**
+ * One message from a send or from Realtime: a new one is added, a held one changes (the newer edit or delete stays).
+ * A change to a message older than the ones held, while there are older ones to show, is left out: on its own at the
+ * top it would hide the messages between it and the rest from "Show earlier", which reads back from the oldest held.
+ */
+export function applyLive(list: CoachMessage[], message: CoachMessage, more: boolean): CoachMessage[] {
+  const oldest = list[0];
+  if (more && oldest && at(message) < at(oldest) && !list.some((m) => m.id === message.id)) return list;
+  return mergeFresh(list, [message]);
+}
+
+/** Only where it is already held (an earlier page must not be undone by, or add, anything else). */
+export function applyIfHeld(list: CoachMessage[], message: CoachMessage): CoachMessage[] {
+  return list.some((m) => m.id === message.id) ? mergeFresh(list, [message]) : list;
 }

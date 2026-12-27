@@ -8,13 +8,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { mergeFresh, mergeOutbox, seenMessageId, unreadCount, type OutboxItem } from '@caltracker/shared';
+import { mergeOutbox, seenMessageId, unreadCount, type OutboxItem } from '@caltracker/shared';
 import type { CoachMessage } from './coach-chat-logic';
 import type { ReactionsByMessage } from './group-logic';
 import {
-  PAGE_SIZE,
-  loadEarlier as fetchEarlier,
-  loadMessages,
   loadReads,
   markRead as serverMarkRead,
   openConversation,
@@ -31,6 +28,7 @@ import { backoffDelay, createLoadGate, isServerBusy, RELOAD_GAP_MS } from './bac
 import { sendAsOutbox } from './send-as';
 import { createRecentGuard } from './shared-read';
 import { useCoachReactions } from './use-coach-reactions';
+import { useCoachThread } from './use-coach-thread';
 
 export type ThreadItem = CoachMessage | OutboxItem;
 export type Draft = { body: string; photos: OutboxPhoto[] };
@@ -80,8 +78,6 @@ export function MessagesProvider({ children }: { children: ReactNode }) {
 function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string; children: ReactNode }) {
   const [status, setStatus] = useState<MessagesState['status']>('loading');
   const [conversationId, setConversationId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<CoachMessage[]>([]);
-  const [hasMore, setHasMore] = useState(false);
   const [myReadAt, setMyReadAt] = useState<string | null>(null);
   const [theirReadAt, setTheirReadAt] = useState<string | null>(null);
   const [entries, setEntries] = useState<OutboxEntry[]>([]);
@@ -104,8 +100,9 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     [],
   );
 
-  // mergeFresh: of two copies of one message the newer edit or delete stays, so a slow read never undoes one.
-  const addMessages = useCallback((rows: CoachMessage[]) => setMessages((prev) => mergeFresh(prev, rows)), []);
+  // The messages held (use-coach-thread): a fresh read replaces them, so a missed edit or delete still arrives, and of
+  // two copies of one message the newer edit or delete stays.
+  const { messages, hasMore, live, readAgain, loadEarlier: readEarlier } = useCoachThread();
 
   // Reactions: read and heard only while the chat is on screen (use-coach-reactions).
   const { reactions, syncReactions } = useCoachReactions(conversationId, viewing, messages);
@@ -117,7 +114,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       userId: me,
       send: sendAsOutbox(me, async (entry) => {
         const row = await sendEntry(entry, workspaceId);
-        addMessages([toMessage(row)]);
+        live(toMessage(row));
       }),
       onChange: setEntries,
       // The queued photo files go once the message is on the server or the person deleted it.
@@ -130,17 +127,15 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       box.stop();
       boxRef.current = null;
     };
-  }, [me, workspaceId, addMessages]);
+  }, [me, workspaceId, live]);
 
-  /** Reads the latest page and both read marks. Never throws. */
+  /** Reads the thread again (as far back as it is held) and both read marks. Never throws. */
   const refetch = useCallback(async (id: string): Promise<boolean> => {
     recentFetch.mark();
     gate.started();
     try {
-      const [rows, reads] = await Promise.all([loadMessages(id), loadReads(id, me)]);
-      setMessages((prev) => mergeFresh(prev, rows.map(toMessage)));
-      syncReactions(rows.map((r) => r.id));
-      setHasMore((prev) => prev || rows.length >= PAGE_SIZE);
+      const [ids, reads] = await Promise.all([readAgain(id), loadReads(id, me)]);
+      syncReactions(ids);
       setMyReadAt((prev) => later(prev, reads.mine));
       setTheirReadAt((prev) => later(prev, reads.theirs));
       setStatus('ready');
@@ -163,7 +158,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       if (recentFetch.reset()) void refetch(id);
       return false;
     }
-  }, [me, recentFetch, gate, syncReactions]);
+  }, [me, recentFetch, gate, readAgain, syncReactions]);
 
   // Find the conversation, then the thread.
   useEffect(() => {
@@ -204,7 +199,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       {
         onChange: (table, row) => {
           if (table === 'messages' && typeof row.id === 'string') {
-            addMessages([toMessage(row as unknown as MessageRowLite)]);
+            live(toMessage(row as unknown as MessageRowLite));
           } else if (table === 'conversation_reads' && typeof row.last_read_at === 'string') {
             const at = row.last_read_at;
             if (row.user_id === me) setMyReadAt((prev) => later(prev, at));
@@ -219,7 +214,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
         },
       },
     );
-  }, [conversationId, me, addMessages, refetch, gate]);
+  }, [conversationId, me, live, refetch, gate]);
 
   // Back in the app: catch up and send what is waiting.
   useEffect(() => {
@@ -285,13 +280,10 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
 
   const loadEarlier = useCallback(async () => {
     const id = convRef.current;
-    const oldest = messages[0];
-    if (!id || !oldest) return;
-    const rows = await fetchEarlier(id, oldest.createdAt);
-    addMessages(rows.map(toMessage));
-    syncReactions(rows.map((r) => r.id));
-    if (rows.length < PAGE_SIZE) setHasMore(false);
-  }, [messages, addMessages, syncReactions]);
+    if (!id) return;
+    const ids = await readEarlier(id);
+    if (ids.length > 0) syncReactions(ids);
+  }, [readEarlier, syncReactions]);
 
   const value = useMemo<MessagesState>(() => {
     const outbox: OutboxItem[] = entries.map((e) => ({

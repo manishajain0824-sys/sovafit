@@ -17,14 +17,18 @@ describe('private chat display: wiring', () => {
     expect(api).toContain("loadReactionRows('message_reactions', messageIds)");
   });
 
-  it('messages are merged with mergeFresh everywhere (never mergeById, which lets a slow read undo an edit or delete)', () => {
+  it('the provider holds its messages in useCoachThread: a fresh read replaces them, nothing merges by id', () => {
     expect(hook).not.toContain('mergeById');
-    expect(hook.match(/mergeFresh\(prev, /g)?.length).toBe(2);
+    expect(hook).not.toContain('setMessages');
+    expect(hook).toContain('const { messages, hasMore, live, readAgain, loadEarlier: readEarlier } = useCoachThread();');
+    expect(hook).toContain('const [ids, reads] = await Promise.all([readAgain(id), loadReads(id, me)]);');
+    expect(hook.match(/live\(toMessage\(row/g)?.length).toBe(2);
   });
 
   it('the thread read and "Show earlier" both ask for the reactions of what they returned', () => {
     expect(hook).toContain('useCoachReactions(conversationId, viewing, messages)');
-    expect(hook.match(/syncReactions\(rows\.map\(\(r\) => r\.id\)\);/g)?.length).toBe(2);
+    expect(hook).toContain('syncReactions(ids);');
+    expect(hook).toContain('if (ids.length > 0) syncReactions(ids);');
   });
 
   it('the unread badge counts from the messages that carry deletedAt', () => {

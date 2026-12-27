@@ -112,6 +112,20 @@ describe('useCoachReactions', () => {
     expect(who('1')).toEqual(['coach:fire']);
   });
 
+  it('a newer read that fails does not throw away an older one that worked', async () => {
+    show({ viewing: true });
+    await flush();
+    const slow = later<object[]>();
+    api.loadMessageReactions.mockReturnValueOnce(slow.promise);
+    state().syncReactions();
+    api.loadMessageReactions.mockResolvedValueOnce(null);
+    state().syncReactions();
+    await flush();
+    slow.finish([reaction('1', 'coach', 'fire')]);
+    await flush();
+    expect(who('1')).toEqual(['coach:fire']);
+  });
+
   it('a failed read keeps the pills shown', async () => {
     api.loadMessageReactions.mockResolvedValue([reaction('1', 'coach', 'muscle')]);
     show({ viewing: true });

@@ -15,18 +15,25 @@ export function useCoachReactions(conversationId: string | null, viewing: boolea
     held.current = messages;
     onScreen.current = viewing;
   });
+  // Reads are numbered, and `applied` is the newest one shown.
   const run = useRef(0);
+  const applied = useRef(0);
 
   /**
    * Reads the reactions of every message held, plus the ones a read has just returned (they are not in `messages`
-   * yet). Nothing while the chat is not on screen. The newest read wins: each asks for everything, so an older one
-   * that ends later has nothing to add.
+   * yet). Nothing while the chat is not on screen. Each read asks for everything, so one that ends after a newer one
+   * was shown has nothing to add and is dropped; one that ends after a newer one failed is still shown.
    */
   const syncReactions = useCallback(
     (justRead: readonly string[] = [], now = onScreen.current) => {
       if (!now) return;
       const mine = ++run.current;
-      void readReactions(heldMessageIds(held.current, justRead), () => mine === run.current);
+      // Asked only once the read has worked (a failed read never gets here).
+      void readReactions(heldMessageIds(held.current, justRead), () => {
+        if (mine < applied.current) return false;
+        applied.current = mine;
+        return true;
+      });
     },
     [readReactions],
   );

@@ -58,3 +58,43 @@ describe('heldMessageIds', () => {
     expect(heldMessageIds([], [])).toEqual([]);
   });
 });
+
+describe('replaceCoachThread / applyLive / applyIfHeld', () => {
+  const m = (id: string, over: object = {}) => toCoachMessage(row(id, over));
+  const ids = (list: { id: string }[]) => list.map((x) => x.id);
+
+  it('a fresh read replaces the list: a message the server no longer returns is gone', async () => {
+    const { replaceCoachThread } = await import('./coach-chat-logic');
+    expect(ids(replaceCoachThread([m('3'), m('2')], [], false))).toEqual(['2', '3']);
+  });
+
+  it('what a send or Realtime brought during the read stays, and the newer copy of one message wins', async () => {
+    const { replaceCoachThread } = await import('./coach-chat-logic');
+    const out = replaceCoachThread([m('2'), m('3')], [m('4'), m('2', { body: 'This message was deleted', deleted_at: '2026-12-26T10:30:00Z' })], true);
+    expect(ids(out)).toEqual(['2', '3', '4']);
+    expect(out[0]).toMatchObject({ removed: true });
+  });
+
+  it('with older messages still to show, something that arrived for an older message is left out; with none, it stays', async () => {
+    const { replaceCoachThread } = await import('./coach-chat-logic');
+    expect(ids(replaceCoachThread([m('2'), m('3')], [m('1', { edited_at: '2026-12-26T10:30:00Z' })], true))).toEqual(['2', '3']);
+    expect(ids(replaceCoachThread([m('2'), m('3')], [m('1')], false))).toEqual(['1', '2', '3']);
+  });
+
+  it('live: a new message is added, a held one changes, an older one that is not held is left out while there is more', async () => {
+    const { applyLive } = await import('./coach-chat-logic');
+    const held = [m('2'), m('3')];
+    expect(ids(applyLive(held, m('4'), true))).toEqual(['2', '3', '4']);
+    expect(applyLive(held, m('2', { body: 'new words', edited_at: '2026-12-26T10:30:00Z' }), true)[0]).toMatchObject({ body: 'new words' });
+    expect(applyLive(held, m('1', { edited_at: '2026-12-26T10:30:00Z' }), true)).toBe(held);
+    expect(ids(applyLive(held, m('1'), false))).toEqual(['1', '2', '3']);
+    expect(ids(applyLive([], m('1'), true))).toEqual(['1']);
+  });
+
+  it('applyIfHeld changes a held message and adds nothing', async () => {
+    const { applyIfHeld } = await import('./coach-chat-logic');
+    const held = [m('2'), m('3')];
+    expect(applyIfHeld(held, m('9'))).toBe(held);
+    expect(applyIfHeld(held, m('3', { deleted_at: '2026-12-26T10:30:00Z' }))[1]).toMatchObject({ removed: true });
+  });
+});
