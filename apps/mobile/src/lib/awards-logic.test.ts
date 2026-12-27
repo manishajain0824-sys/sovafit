@@ -17,6 +17,7 @@ import {
   classifyAwardFailure,
   createRevealQueue,
   expired,
+  storedOrAskedAward,
   pendingKey,
   prPills,
   summaryStickers,
@@ -306,6 +307,41 @@ describe('classifyAwardFailure', () => {
     expect(classifyAwardFailure(null, null)).toBe('later');
     expect(classifyAwardFailure(500, null)).toBe('later');
     expect(classifyAwardFailure(401, null)).toBe('later');
+  });
+});
+
+describe('the summary asks for an award the server has not stored yet (owner, 26 Dec 2026: Share never got ready)', () => {
+  const award = { logId: 'L1', prs: [] } as unknown as AwardResult;
+
+  it('uses the stored award and asks nothing', async () => {
+    let asked = 0;
+    const r = await storedOrAskedAward(
+      () => Promise.resolve(award),
+      () => {
+        asked += 1;
+        return Promise.resolve({ kind: 'later' as const });
+      },
+    );
+    expect(r).toEqual({ award, gone: false });
+    expect(asked).toBe(0);
+  });
+
+  it('asks award-workout when none is stored (the reveal gave up: no signal, or the upload was slow)', async () => {
+    const r = await storedOrAskedAward(
+      () => Promise.resolve(null),
+      () => Promise.resolve({ kind: 'ok' as const, result: award }),
+    );
+    expect(r).toEqual({ award, gone: false });
+  });
+
+  it('keeps asking while the log is still uploading or the server cannot be reached', async () => {
+    for (const kind of ['retry', 'later'] as const) {
+      expect(await storedOrAskedAward(() => Promise.resolve(null), () => Promise.resolve({ kind }))).toEqual({ award: null, gone: false });
+    }
+  });
+
+  it('stops for a removed client: no award will ever come', async () => {
+    expect(await storedOrAskedAward(() => Promise.resolve(null), () => Promise.resolve({ kind: 'none' as const }))).toEqual({ award: null, gone: true });
   });
 });
 

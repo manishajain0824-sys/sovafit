@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
@@ -6,11 +6,14 @@ import { localToday } from '@caltracker/shared';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { fetchHistory, readCachedHistory } from '@/lib/history-api';
+import { numberFit, stackedFill, stackWhenLarge, titleFit } from '@/lib/large-text';
 import { useSession } from '@/lib/session';
 import { useCachedLoad } from '@/lib/use-cached-load';
+import { historyBack } from '@/lib/week-stat-boxes';
+import { useLargeText } from '@/lib/use-large-text';
 import { useUnits } from '@/lib/use-units';
 import { historyRow, monthSummary, type CurrentCoach, type HistoryRow } from '@/lib/workout-history';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { fontFamilyFor } from '@/theme/fonts';
 
@@ -28,6 +31,11 @@ export default function History() {
   // reads "Logged by your coach" rather than naming someone who may not have logged it.
   const coach: CurrentCoach | null = null;
   const [refreshKey, setRefreshKey] = useState(0);
+  // Opened from the You page's workouts box: Back names You (week-stat-boxes.ts).
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const backTo = historyBack(from);
+  // Largest text on a small phone: the title broke inside the word and the month numbers ran into each other.
+  const large = useLargeText();
   const history = useCachedLoad(
     userId && workspaceId ? `${userId}.${workspaceId}` : null,
     () => (userId && workspaceId ? readCachedHistory(userId, workspaceId) : Promise.resolve(null)),
@@ -42,10 +50,10 @@ export default function History() {
   return (
     <Screen refreshing={history.refreshing} onRefresh={() => setRefreshKey((k) => k + 1)}>
       <View style={[styles.row, { gap: space[2] }]}>
-        <BackButton testID="back" accessibilityLabel="Back to Workouts" fallback="/workouts" />
+        <BackButton testID="back" accessibilityLabel={backTo.label} fallback={backTo.fallback} />
         <View style={styles.flex}>
           <OfflineTitle offline={history.status === 'offline' && !!data}>
-            <Text style={[text('screenTitle'), styles.title]} accessibilityRole="header">
+            <Text style={[text('screenTitle'), styles.title]} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE} {...titleFit('History', large)}>
               History
             </Text>
           </OfflineTitle>
@@ -63,10 +71,10 @@ export default function History() {
       {summary && data ? (
         <View testID="history-month" style={[styles.month, { borderRadius: radius.card, padding: space[4], gap: space[2.5] }, lift()]}>
           <Text style={[text('caption'), styles.overline]}>{summary.title}</Text>
-          <View style={[styles.row, { gap: space[2] }]}>
-            <Stat value={String(summary.workouts)} label={summary.workouts === 1 ? 'workout' : 'workouts'} />
-            <Stat value={summary.time} label="training" />
-            <Stat value={String(summary.prs)} label={summary.prs === 1 ? 'new PR' : 'new PRs'} />
+          <View style={[styles.row, { gap: space[2] }, stackWhenLarge(large)]}>
+            <Stat large={large} value={String(summary.workouts)} label={summary.workouts === 1 ? 'workout' : 'workouts'} />
+            <Stat large={large} value={summary.time} label="training" />
+            <Stat large={large} value={String(summary.prs)} label={summary.prs === 1 ? 'new PR' : 'new PRs'} />
           </View>
           {data.streak > 0 ? (
             <Text style={[text('sectionHeading'), styles.ink]}>{`🔥 ${data.streak}-week streak`}</Text>
@@ -89,12 +97,13 @@ export default function History() {
   );
 }
 
-function Stat({ value, label }: { value: string; label: string }) {
+/** One month number with its word under it; at large text the three go one under the other, the word beside its number. */
+function Stat({ value, label, large }: { value: string; label: string; large: boolean }) {
   const { text } = useTheme();
   return (
-    <View style={styles.flex} accessible accessibilityLabel={`${value} ${label}`}>
-      <Text style={[text('bigNumber'), styles.ink]}>{value}</Text>
-      <Text style={[text('caption'), styles.ink, styles.bold]}>{label}</Text>
+    <View style={[styles.flex, stackedFill(large), large && styles.statStack]} accessible accessibilityLabel={`${value} ${label}`}>
+      <Text style={[text('bigNumber'), styles.ink, large && styles.statNumber]} {...numberFit(large)}>{value}</Text>
+      <Text style={[text('caption'), styles.ink, styles.bold, large && styles.statWord]}>{label}</Text>
     </View>
   );
 }
@@ -135,6 +144,10 @@ function LogRow({ row, onPress }: { row: HistoryRow; onPress: () => void }) {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
+  // Largest text: number and word on one line, the word dropping below when the two do not fit.
+  statStack: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
+  statNumber: { flexShrink: 1, maxWidth: '100%' },
+  statWord: { flexShrink: 1 },
   pressed: { opacity: pressedOpacity },
   back: {
     width: tapTarget.min,

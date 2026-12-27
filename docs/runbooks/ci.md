@@ -47,6 +47,25 @@ config, lockfile, packages, supabase, `scripts/ci/**` and any other scripts = ev
 only when nothing deployable changed since the newest commit that passed staging; a skipped commit gets no
 `deploy/staging` status, so pass its sha with `allow_unstaged` to promote it. Tests: `scripts/ci/test-*.sh` (run in `check`).
 
+## Reusing the PR's pass on main (shadow only so far)
+
+Every merge repeats on main a round the PR already passed. The plan is to skip the parts that provably passed on the same
+files. Step A1 only **measures**: `scripts/ci/reuse-pr-pass.sh` runs as the last step of the `changes` job on a push to main
+and writes to the run summary which parts it WOULD reuse. It changes no job output, so every part still runs. Mode is the
+one word in `scripts/ci/reuse-mode`: `shadow` (now), `off`, or `on` (not supported yet: treated as no change). Anything
+else counts as `off`.
+
+- Proof (any doubt = full round, shown in the summary): one merged same-repo PR into main for this commit; the PR's base was
+  never changed and no other PR used its branch; main's old tip is in the PR head and main's files equal the PR head's
+  files (checked with git); the part's newest run on that head (`ci.yml` or `e2e-ready.yml`, pull_request, under 24 h old)
+  finished green and holds the part's marker step. API error, odd JSON, more than one page or 60 s = full round.
+- Marker steps (last steps of the jobs, read only from the Actions runs and jobs API, never from check runs or statuses):
+  `Evidence: db full` in `db`; `Evidence: web full` (all specs, all 8 shards), `Evidence: admin full`,
+  `Evidence: visual full` in the aggregate `e2e / e2e` job. Their names are checked against the script by
+  `scripts/ci/test-reuse-pr-pass.sh`.
+- The `changes` job and its two callers got `actions: read` and `pull-requests: read`; nothing else.
+- Way back: put `off` in `scripts/ci/reuse-mode`.
+
 ## Web spec selection (inside the web shards)
 
 `scripts/ci/select-web-specs.sh` runs after the classifier on PRs and only ever narrows the 8 web shards; it never widens anything the classifier skipped. It picks specs for exactly three kinds of change: a top-level spec file that exists (that spec), a path under a **leaf feature** in `scripts/ci/web-feature-map.tsv`, and paths that no web spec can see (docs, mobile, admin UI/e2e, visual files). The smoke set (`sign-in`, `clients`, `titles`, `ui-audit`, `style-order`, `security-headers`) always runs with them. Everything else is the full suite on 8 shards: unknown paths, `e2e/helpers.ts`, fixtures, config, shared components (`components/ui`, `site`, ...), the client page, auth, billing, security, `lib/**`, `packages/**`, `supabase/**`, workflows, a db-affecting change, a selection that is half the suite or more, pushes to `main`, manual runs and any error. Production deploys follow `main`, whose run is always the whole suite.

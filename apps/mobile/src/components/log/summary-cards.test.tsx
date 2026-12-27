@@ -76,7 +76,7 @@ describe('the exercise rows', () => {
   it('are the side-by-side rows at the default size and just below 1.1', () => {
     for (const s of [1, 1.09]) {
       expect(nameCap(s)).toBeUndefined();
-      expect(draw(s).some((e) => e.props.children === 'Last 50 lb × 10')).toBe(true);
+      expect(draw(s).some((e) => e.props.children === 'Last 50 lb ×\u00A010')).toBe(true);
     }
   });
   it('are the stacked rows from 1.1, with words stopping at 2.6 and the set kept together', () => {

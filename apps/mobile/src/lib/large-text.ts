@@ -43,6 +43,22 @@ export function buttonLabelFit(title: string, large: boolean): { numberOfLines?:
   return { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 };
 }
 
+/**
+ * A one-word screen title ("Consistency") at large text shrinks to fit its line instead of breaking inside the word.
+ * Titles of several words already wrap between words; at normal sizes nothing changes.
+ */
+export function titleFit(title: string, large: boolean): { numberOfLines?: 1; adjustsFontSizeToFit?: true; minimumFontScale?: number } {
+  return buttonLabelFit(title, large);
+}
+
+/**
+ * A big number that stays on one line at large text ("12h 40m" on History): it shrinks to its line instead of ending
+ * in "…". At normal sizes nothing changes.
+ */
+export function numberFit(large: boolean): { numberOfLines?: 1; adjustsFontSizeToFit?: true; minimumFontScale?: number } {
+  return large ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 } : {};
+}
+
 // ---- Workout Summary at large text (spec 2026-12-26-largest-text-summary) ----
 
 /** From this scale the summary's exercise rows use the stacked layout (name on its own line); the whole list switches together. */
@@ -77,7 +93,12 @@ export function keepTogether(text: string): string {
   return text.replace(/ /g, NBSP);
 }
 
+/** "× 8" never splits, so the reps don't land alone on a line; the line may still break before the ×. */
+export function keepRepsTogether(detail: string): string {
+  return detail.replace(/× (\d)/g, `×${NBSP}$1`);
+}
+
 /** In "Last 50 lb × 10": "50 lb" and "× 10" each stay in one piece; the line may still break between them. */
 export function keepSetTogether(detail: string): string {
-  return detail.replace(/(\d[\d.,]*) (lb|kg)\b/g, `$1${NBSP}$2`).replace(/× (\d)/g, `×${NBSP}$1`);
+  return keepRepsTogether(detail.replace(/(\d[\d.,]*) (lb|kg)\b/g, `$1${NBSP}$2`));
 }

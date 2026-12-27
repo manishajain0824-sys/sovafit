@@ -383,6 +383,28 @@ export function classifyAwardFailure(status: number | null, hint: string | null)
   return 'later';
 }
 
+/** One answer from award-workout, as the phone reads it (see classifyAwardFailure). */
+export type AwardCall = { kind: 'ok'; result: AwardResult } | { kind: 'none' } | { kind: 'retry' } | { kind: 'later' };
+
+/**
+ * The summary's award for a workout finished on this phone: the stored one, or, when the server has none yet, one
+ * ask to award-workout (it stores and returns the award once the finished log has uploaded). Before (owner, 26 Dec
+ * 2026) the summary only read the stored award: when the reveal's own ask had failed or given up (no signal, an
+ * upload slower than its wait), nothing asked again until the next visit to Today, so Share stayed "not ready" for
+ * as long as the summary was open. `gone`: the client was removed, there never will be an award, stop asking.
+ * Never throws (both reads answer null or a kind).
+ */
+export async function storedOrAskedAward(
+  read: () => Promise<AwardResult | null>,
+  ask: () => Promise<AwardCall>,
+): Promise<{ award: AwardResult | null; gone: boolean }> {
+  const stored = await read();
+  if (stored) return { award: stored, gone: false };
+  const asked = await ask();
+  if (asked.kind === 'ok') return { award: asked.result, gone: false };
+  return { award: null, gone: asked.kind === 'none' };
+}
+
 /** True when a pending entry is too old to keep trying. */
 export const expired = (e: PendingReveal, nowMs: number) => nowMs - Date.parse(e.at) > PENDING_MAX_AGE_MS;
 

@@ -9,7 +9,7 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useLargeText, useStackedRows } from '../../lib/use-large-text';
-import { compareBars, keepSetTogether, keepTogether, ringWordsMaxScale, summaryRing, SUMMARY_MAX_SCALE } from '../../lib/large-text';
+import { compareBars, keepRepsTogether, keepSetTogether, keepTogether, ringWordsMaxScale, summaryRing, SUMMARY_MAX_SCALE } from '../../lib/large-text';
 import type { CompareCardView, ExerciseRowView, StatsView, SummaryHeroView } from '@caltracker/shared';
 
 // The Workout Summary's painter cards (mockup workout-summary.html): ring hero, stats strip, Total load compare card and the
@@ -285,7 +285,7 @@ export function ExerciseList({ rows, inPost }: { rows: ExerciseRowView[]; inPost
               <View accessible accessibilityLabel={a11y} style={[styles.row, styles.flex, { gap: 10 }]}>
                 <View style={styles.exName}>
                   <Text style={ladder('cardTitleSmall')}>{e.name}</Text>
-                  {e.detail ? <Text style={ladder('meta')}>{e.detail}</Text> : null}
+                  {e.detail ? <Text style={ladder('meta')}>{keepRepsTogether(e.detail)}</Text> : null}
                   {e.heaviestYet ? <Text style={[ladder('meta'), { color: c.copperText }]}>{e.yetText ?? 'Heaviest yet'}</Text> : null}
                 </View>
                 {e.pill ? (
