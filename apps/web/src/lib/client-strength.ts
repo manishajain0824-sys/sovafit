@@ -2,9 +2,6 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { LOG_TREE_SELECT, logRowToDoc, safeTimeZone, strengthExercises, strengthSeriesAll } from '@caltracker/shared';
 import type { Database, LogTreeRow, StrengthPoint, WorkoutLogDoc } from '@caltracker/shared';
 
-/** The most recent finished workouts read for the charts. */
-export const STRENGTH_LOG_LIMIT = 300;
-
 /**
  * `weightPerSide`: present (true) when the lift was last logged as Weight per side, so its weights are the plates on
  * each side. The numbers are compared as logged (per side), not doubled (only the total weight lifted doubles them).
@@ -37,34 +34,27 @@ export async function loadClientStrength(supabase: SupabaseClient<Database>, wor
   return (await loadClientStrengthIn(supabase, workspaceId, clientId)).exercises;
 }
 
-/** The same series and the client's time zone (Metrics' Strength: "today" and workout days are the client's own). */
+/**
+ * The same series and the client's time zone (Metrics' Strength: "today" and workout days are the client's own). Every
+ * finished workout is read, page by page: "since the first session", the heaviest weight and the list of lifts are
+ * all-time numbers, so the newest few hundred workouts are not enough for a long-time client.
+ */
 export async function loadClientStrengthIn(
   supabase: SupabaseClient<Database>,
   workspaceId: string,
   clientId: string,
   onlyExerciseId?: string,
 ): Promise<{ exercises: ClientStrength; timeZone: string }> {
-  const [{ data, error }, profile] = await Promise.all([
-    supabase
-    .from('workout_logs')
-    .select(LOG_TREE_SELECT)
-    .eq('workspace_id', workspaceId)
-    .eq('client_id', clientId)
-    .eq('status', 'completed')
-    .order('finished_at', { ascending: false })
-    .order('id', { ascending: false })
-    .limit(STRENGTH_LOG_LIMIT),
+  const [rows, profile] = await Promise.all([
+    readFinishedLogs(supabase, workspaceId, clientId),
     supabase.from('profiles').select('time_zone').eq('id', clientId).maybeSingle(),
   ]);
-  if (error) throw new Error(`Could not load strength history: ${error.message}`);
   // A profile the coach cannot read (or a bad zone) falls back to UTC.
   const timeZone = safeTimeZone(profile.data?.time_zone);
-  // Built by concatenation, so supabase-js cannot infer the shape; LogTreeRow describes it.
-  const logs = (data as unknown as LogTreeRow[]).map(logRowToDoc);
-  return { exercises: buildStrength(logs, timeZone, onlyExerciseId), timeZone };
+  return { exercises: buildStrength(rows.map(logRowToDoc), timeZone, onlyExerciseId), timeZone };
 }
 
-/** Workouts read per request on one exercise's page. */
+/** Workouts read per request (the lists and one exercise's page). */
 export const EXERCISE_LOG_PAGE = 300;
 /** A stop for a read that never ends (30,000 workouts with one exercise): it throws, it never shows a part. */
 const EXERCISE_LOG_MAX_PAGES = 100;
@@ -84,9 +74,31 @@ export async function readAllPages<T extends { id: string }>(page: (from: number
 }
 
 /**
+ * Every finished workout of the client, newest first, however many there are; with `exerciseId`, only the workouts
+ * that have that exercise (the second, inner embed only filters; the first still returns each whole log).
+ */
+async function readFinishedLogs(supabase: SupabaseClient<Database>, workspaceId: string, clientId: string, exerciseId?: string): Promise<LogTreeRow[]> {
+  return readAllPages(async (from, size) => {
+    const all = supabase
+      .from('workout_logs')
+      .select(exerciseId === undefined ? LOG_TREE_SELECT : `${LOG_TREE_SELECT}, only:log_blocks!inner(log_exercises!inner(exercise_id))`)
+      .eq('workspace_id', workspaceId)
+      .eq('client_id', clientId)
+      .eq('status', 'completed');
+    const { data, error } = await (exerciseId === undefined ? all : all.eq('only.log_exercises.exercise_id', exerciseId))
+      .order('finished_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, from + size - 1);
+    if (error) throw new Error(`Could not load strength history: ${error.message}`);
+    // Built by concatenation, so supabase-js cannot infer the shape; LogTreeRow describes it.
+    return data as unknown as LogTreeRow[];
+  });
+}
+
+/**
  * One exercise's whole history for its own page (Metrics › Strength › exercise): every finished workout that has the
- * exercise, however many there are, so "All" and the session list miss nothing (the lists above read the newest
- * STRENGTH_LOG_LIMIT workouts only). The second, inner embed only filters; the first still returns each whole log.
+ * exercise, however many there are, so "All" and the session list miss nothing. Only the workouts with the exercise
+ * are read here.
  */
 export async function loadExerciseStrength(
   supabase: SupabaseClient<Database>,
@@ -94,22 +106,10 @@ export async function loadExerciseStrength(
   clientId: string,
   exerciseId: string,
 ): Promise<{ exercise: ClientStrength[number] | null; timeZone: string }> {
-  const read = async (from: number, size: number) => {
-    const { data, error } = await supabase
-      .from('workout_logs')
-      .select(`${LOG_TREE_SELECT}, only:log_blocks!inner(log_exercises!inner(exercise_id))`)
-      .eq('workspace_id', workspaceId)
-      .eq('client_id', clientId)
-      .eq('status', 'completed')
-      .eq('only.log_exercises.exercise_id', exerciseId)
-      .order('finished_at', { ascending: false })
-      .order('id', { ascending: false })
-      .range(from, from + size - 1);
-    if (error) throw new Error(`Could not load strength history: ${error.message}`);
-    // Built by concatenation, so supabase-js cannot infer the shape; LogTreeRow describes it.
-    return data as unknown as LogTreeRow[];
-  };
-  const [rows, profile] = await Promise.all([readAllPages(read), supabase.from('profiles').select('time_zone').eq('id', clientId).maybeSingle()]);
+  const [rows, profile] = await Promise.all([
+    readFinishedLogs(supabase, workspaceId, clientId, exerciseId),
+    supabase.from('profiles').select('time_zone').eq('id', clientId).maybeSingle(),
+  ]);
   const timeZone = safeTimeZone(profile.data?.time_zone);
   return { exercise: buildStrength(rows.map(logRowToDoc), timeZone, exerciseId)[0] ?? null, timeZone };
 }
