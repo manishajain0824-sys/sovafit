@@ -25,8 +25,8 @@ export function anyTimeRow(entry: AnyTimeEntry, today: IsoDate, timeZone?: strin
   };
 }
 
-/** "9:20": the hour and minute in the time zone, 24-hour, no leading zero. */
+/** "9:20": the hour and minute in the time zone, 24-hour, no leading zero ("0:02" just after midnight, never ":02"). */
 function clock(instant: string, timeZone?: string): string {
   const text = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23', ...(timeZone ? { timeZone } : {}) }).format(new Date(instant));
-  return text.replace(/^0/, '');
+  return text.replace(/^0(?=\d)/, '');
 }

@@ -262,29 +262,67 @@ for (const { size, use } of SIZES) {
         expect(Math.min(left.height, right.height)).toBeGreaterThanOrEqual(44);
         // The smallest phone: still two equal halves, and every word inside its own half.
         await page.setViewportSize({ width: 320, height: 640 });
-        const halves = await page.evaluate(() =>
+        const measureHalves = () => page.evaluate(() =>
           ['suggested-main', 'share-without-a-day'].map((id) => {
             const button = document.querySelector(`[data-testid="${id}"]`)!;
             const box = button.getBoundingClientRect();
             // Only the words on screen: those just for a screen reader sit in a one-pixel box but still measure full width.
             const lefts: number[] = [];
             const rights: number[] = [];
+            const tops: number[] = [];
+            const bottoms: number[] = [];
             const walk = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
             for (let node = walk.nextNode(); node; node = walk.nextNode()) {
               if (!node.textContent?.trim() || node.parentElement!.getBoundingClientRect().width <= 1) continue;
               const words = document.createRange();
               words.selectNodeContents(node);
-              lefts.push(words.getBoundingClientRect().left);
-              rights.push(words.getBoundingClientRect().right);
+              const at = words.getBoundingClientRect();
+              lefts.push(at.left);
+              rights.push(at.right);
+              tops.push(at.top);
+              bottoms.push(at.bottom);
             }
-            return { shown: lefts.length, width: box.width, left: Math.min(...lefts) - box.left, right: box.right - Math.max(...rights) };
+            // How wide the words would be on one line.
+            const before = (button as HTMLElement).style.whiteSpace;
+            (button as HTMLElement).style.whiteSpace = 'nowrap';
+            const ends: number[] = [];
+            const again = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+            for (let node = again.nextNode(); node; node = again.nextNode()) {
+              if (!node.textContent?.trim() || node.parentElement!.getBoundingClientRect().width <= 1) continue;
+              const words = document.createRange();
+              words.selectNodeContents(node);
+              ends.push(words.getBoundingClientRect().left, words.getBoundingClientRect().right);
+            }
+            const oneLine = Math.max(...ends) - Math.min(...ends);
+            (button as HTMLElement).style.whiteSpace = before;
+            return {
+              shown: lefts.length,
+              oneLine,
+              width: box.width,
+              left: Math.min(...lefts) - box.left,
+              right: box.right - Math.max(...rights),
+              top: Math.min(...tops) - box.top,
+              bottom: box.bottom - Math.max(...bottoms),
+            };
           }),
         );
+        const halves = await measureHalves();
         expect(Math.abs(halves[0]!.width - halves[1]!.width)).toBeLessThan(1);
         // Both halves really show words (with none, the check below would pass on nothing).
         for (const h of halves) expect(h.shown).toBeGreaterThan(0);
         for (const h of halves) expect(Math.min(h.left, h.right)).toBeGreaterThanOrEqual(2);
         await shot(page, 'phone-320-share-button');
+        // The same in a wider font than ours on a Mac (ours not loaded yet, a phone's own, Linux): here every letter is
+        // 1.5 px wider, which is more than "Share without a day" has room for on one line. The halves stay equal and the
+        // words stay inside, on two lines.
+        const wider = await page.addStyleTag({ content: '[data-testid="suggested-main"], [data-testid="share-without-a-day"] { letter-spacing: 1.5px !important; }' });
+        const wide = await measureHalves();
+        expect(wide[1]!.oneLine).toBeGreaterThan(wide[1]!.width - 4);
+        expect(Math.abs(wide[0]!.width - wide[1]!.width)).toBeLessThan(1);
+        expect(Math.abs(wide[1]!.width - halves[1]!.width)).toBeLessThan(1);
+        for (const h of wide) expect(Math.min(h.left, h.right, h.top, h.bottom)).toBeGreaterThanOrEqual(2);
+        await shot(page, 'phone-320-share-button-wider-font');
+        await wider.evaluate((style) => (style as HTMLStyleElement).remove());
         await page.setViewportSize(use.viewport);
       }
       // Keyboard and screen readers meet "Choose a day" first, on every size.

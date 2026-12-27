@@ -25,6 +25,11 @@ describe('anyTimeRow', () => {
     expect(row.meta).toBe('4 exercises · Started 9:20 today');
     expect(row.live).toBe(true);
   });
+  it('in progress: the hour after midnight keeps its 0, and a two-digit hour stays whole', () => {
+    const at = (startedAt: string) => anyTimeRow({ ...base, live: { id: 'l', mine: false }, sessions: [{ id: 'l', anyTimeWorkoutId: 'a', workoutId: null, status: 'in_progress' as const, startedAt, finishedAt: null }] }, today, 'UTC').meta;
+    expect(at('2026-12-24T00:02:00Z')).toBe('4 exercises · Started 0:02 today');
+    expect(at('2026-12-24T10:05:00Z')).toBe('4 exercises · Started 10:05 today');
+  });
   it('a copy planned from today on is "Also planned for"; a past or done one is not', () => {
     const planned = [{ id: 'c1', scheduledOn: '2026-12-25', fromAnyTimeId: 'a' }];
     expect(anyTimeRow({ ...base, planned }, today, 'UTC')).toMatchObject({ meta: '4 exercises · Shared 18 Dec · Not started', also: 'Also planned for Fri 25 Dec' });

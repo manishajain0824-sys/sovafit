@@ -184,7 +184,8 @@ test('done sessions are counted, and Take back says they stay in the history', a
   const now = Date.now();
   const iso = (ms: number) => new Date(ms).toISOString();
   await seedListSession(a.client, item.id, a.name, 'completed', iso(now - 3 * 86_400_000), iso(now - 3 * 86_400_000 + 1_800_000));
-  const latest = await seedListSession(a.client, item.id, a.name, 'completed', iso(now - 3_600_000 * 2), iso(now - 3_600_000));
+  // An hour long and finished just now: one that ended an hour ago is "yesterday" in the first hour of a day.
+  const latest = await seedListSession(a.client, item.id, a.name, 'completed', iso(now - 3_600_000 - 5_000), iso(now - 5_000));
 
   const box = await boxOf(page, a.client);
   await expect(box.getByTestId('without-a-day-row').filter({ hasText: a.name })).toContainText('Done 2 times · Last: today');
@@ -205,6 +206,8 @@ test('done sessions are counted, and Take back says they stay in the history', a
   await expect.poll(async () => (await admin.from('workout_logs').select('corrected_at').eq('id', latest).single()).data!.corrected_at).not.toBeNull();
   const kept = await admin.from('workout_logs').select('any_time_workout_id, status').eq('id', latest).single();
   expect(kept.data).toEqual({ any_time_workout_id: item.id, status: 'completed' });
+  // The log page has taken the save in: leaving it mid-way aborted the next page load now and then.
+  await expect(page.getByText('Edited by coach')).toBeVisible({ timeout: 30_000 });
   await boxOf(page, a.client);
   await expect(box.getByTestId('without-a-day-row').filter({ hasText: a.name })).toContainText('Done 2 times · Last: today');
   await box.getByRole('button', { name: `Options for ${a.name}`, exact: true }).click();
@@ -289,6 +292,8 @@ test('Give it a day again after a lost answer plans it once', async ({ page }) =
 });
 
 test('Edit, Copy, Save to Library and Log session work on a workout without a day', async ({ page }) => {
+  // A long one: about twenty page loads and waits of one to three seconds each (30 s was not enough on GitHub).
+  test.slow();
   const a = await setup('Anika');
   await signInAsCoach(page);
   await shareFromLibrary(page, a.name, a.last, [a.full], 'Share');
