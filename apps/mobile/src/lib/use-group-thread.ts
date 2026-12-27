@@ -5,23 +5,12 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { mergeFresh } from '@caltracker/shared';
-import {
-  applyChanged,
-  applyReactionRow,
-  isNewLostSet,
-  replaceReactions,
-  replaceThread,
-  toGroupMessage,
-  withoutReactionsOf,
-  type GroupMessage,
-  type GroupMessageRow,
-  type GroupReactionRow,
-  type ReactionsByMessage,
-} from './group-logic';
+import { applyChanged, isNewLostSet, replaceThread, toGroupMessage, type GroupMessage, type GroupMessageRow, type GroupReactionRow } from './group-logic';
 import { GROUP_PAGE_SIZE, loadGroup, loadGroupMessages, loadGroupReactions, markGroupRead, type GroupInfo } from './groups-api';
 import { shouldMarkRead } from './read-rules';
 import { subscribeChanges } from './realtime';
 import { useGroups } from './use-groups';
+import { useThreadReactions } from './use-thread-reactions';
 
 export function useGroupThread(groupId: string) {
   const groups = useGroups();
@@ -37,12 +26,10 @@ export function useGroupThread(groupId: string) {
   const [viewing, setViewing] = useState(false);
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   const run = useRef(0);
-  const [reactions, setReactions] = useState<ReactionsByMessage>({});
-  // What Realtime or a send brought while a read is on its way: new messages and changed ones; and the live reaction changes.
+  const { reactions, react, dropReactionsOf, readReactions } = useThreadReactions(loadGroupReactions);
+  // What Realtime or a send brought while a read is on its way: new messages and changed ones.
   const arrived = useRef<GroupMessage[]>([]);
   const changed = useRef<GroupMessage[]>([]);
-  const reacted = useRef<{ n: number; row: GroupReactionRow }[]>([]);
-  const reactedCount = useRef(0);
 
   const add = useCallback((message: GroupMessage) => {
     arrived.current.push(message);
@@ -53,32 +40,6 @@ export function useGroupThread(groupId: string) {
     // Kept until the next fresh read: an earlier page that arrives later must not undo it (see loadEarlier).
     changed.current.push(message);
     setMessages((prev) => applyChanged(prev, message));
-  }, []);
-
-  const react = useCallback((row: GroupReactionRow) => {
-    // Numbered, so a read applies only what arrived while it was on its way; the newest 200 are kept.
-    reacted.current = [...reacted.current.slice(-199), { n: ++reactedCount.current, row }];
-    setReactions((prev) => applyReactionRow(prev, row));
-  }, []);
-
-  /** Someone I just blocked: their reactions go at once, whether or not the read that follows works. */
-  const dropReactionsOf = useCallback((userId: string) => {
-    reacted.current = reacted.current.filter((x) => x.row.user_id !== userId);
-    setReactions((prev) => withoutReactionsOf(prev, userId));
-  }, []);
-
-  /**
-   * Reads the reactions of the messages just read. A failed read keeps the pills as they are. Only the live changes
-   * that arrived during this read are put back on top: an earlier one must not bring back what the server no longer
-   * returns (the reaction of someone I have blocked since).
-   */
-  const readReactions = useCallback(async (ids: string[], stillWanted: () => boolean) => {
-    if (ids.length === 0) return;
-    const since = reactedCount.current;
-    const rows = await loadGroupReactions(ids).catch(() => null);
-    if (!rows || !stillWanted()) return;
-    const during = reacted.current.filter((x) => x.n > since).map((x) => x.row);
-    setReactions((prev) => replaceReactions(prev, ids, rows, during));
   }, []);
 
   const refetch = useCallback(async () => {

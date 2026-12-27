@@ -4,7 +4,7 @@ import { randomUUID } from 'expo-crypto';
 import { supabase } from './supabase';
 
 export type ChangeSpec = {
-  table: 'messages' | 'conversation_reads' | 'workout_logs' | 'group_messages' | 'group_message_reactions';
+  table: 'messages' | 'conversation_reads' | 'workout_logs' | 'group_messages' | 'group_message_reactions' | 'message_reactions';
   filter: string;
   /** Which changes to hear; every one ('*') when left out. */
   events?: readonly ('INSERT' | 'UPDATE')[];

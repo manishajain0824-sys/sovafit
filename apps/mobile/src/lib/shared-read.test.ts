@@ -121,3 +121,35 @@ describe('createRecentGuard', () => {
     expect(g.recentlyRan()).toBe(false);
   });
 });
+
+describe('createCatchUp', () => {
+  it('a join with no read running: read now', async () => {
+    const { createCatchUp } = await import('./shared-read');
+    const c = createCatchUp();
+    expect(c.joined()).toBe(true);
+    c.started();
+    expect(c.ended()).toBe(false);
+  });
+
+  it('a join while a read runs is not skipped: one catch-up is owed when that read ends, whatever its result', async () => {
+    const { createCatchUp } = await import('./shared-read');
+    const c = createCatchUp();
+    c.started();
+    expect(c.joined()).toBe(false);
+    expect(c.joined()).toBe(false); // a second join owes no second catch-up
+    expect(c.ended()).toBe(true);
+    c.started(); // the catch-up itself
+    expect(c.ended()).toBe(false);
+  });
+
+  it('with two reads running, the catch-up follows the last one to end', async () => {
+    const { createCatchUp } = await import('./shared-read');
+    const c = createCatchUp();
+    c.started();
+    c.started();
+    expect(c.joined()).toBe(false);
+    expect(c.ended()).toBe(false);
+    expect(c.ended()).toBe(true);
+    expect(c.joined()).toBe(true);
+  });
+});

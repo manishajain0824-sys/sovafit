@@ -54,6 +54,39 @@ const draw = (over: Partial<Props>) =>
   );
 const pill = { emojis: ['💪', '🔥'], countLabel: '3', mine: true, label: '3 reactions: 2 muscle, 1 fire. One is yours' };
 
+describe('Bubble: my message in the private chat (picture private-1 "Edited, seen and with a reaction")', () => {
+  it('"Seen" comes first, then the time with "Edited", then the pill at the bubble\'s own side', () => {
+    const els = draw({ item: { ...message, editedAt: '2026-12-26T17:40:00Z' }, mine: true, seen: true, pill });
+    expect(words(els)).toEqual(['I’ll bring the bands', 'Seen', '5:32 pm · Edited', '💪🔥', '3']);
+    expect(byId(els, 'message-seen')).toBeDefined();
+  });
+
+  it('a seen message with nothing else: "Seen", then the time', () => {
+    expect(words(draw({ mine: true, seen: true }))).toEqual(['I’ll bring the bands', 'Seen', '5:32 pm']);
+  });
+
+  it('the coach\'s message: the pill first, then the time', () => {
+    expect(words(draw({ pill }))).toEqual(['I’ll bring the bands', '💪🔥', '3', '5:32 pm']);
+  });
+
+  it('a message I deleted and the coach had seen: the grey line and the time, without "Seen" (as on the website), no pill, no "Edited"', () => {
+    const item = { ...message, body: 'This message was deleted', removed: true, deleted: 'sender' as const, deletedAt: 't', editedAt: 't' };
+    const els = draw({ item, mine: true, seen: true, pill });
+    expect(words(els)).toEqual(['You deleted this message', '5:32 pm']);
+    expect(byId(els, 'message-seen')).toBeUndefined();
+  });
+
+  it('a deleted line never says "Seen", on either side', () => {
+    const item = { ...message, body: 'This message was deleted', removed: true, deleted: 'sender' as const, deletedAt: 't', editedAt: null };
+    expect(words(draw({ item, seen: true }))).toEqual(['This message was deleted', '5:32 pm']);
+  });
+
+  it('a message the coach deleted says "This message was deleted", not the stored words twice', () => {
+    const item = { ...message, body: 'This message was deleted', removed: true, deleted: 'sender' as const, deletedAt: 't', editedAt: null };
+    expect(words(draw({ item }))).toEqual(['This message was deleted', '5:32 pm']);
+  });
+});
+
 describe('Bubble: edited, deleted and reactions (group chat, display only)', () => {
   it('a plain message shows its words and the time, nothing else', () => {
     const els = draw({});

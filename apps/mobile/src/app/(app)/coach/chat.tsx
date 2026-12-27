@@ -1,10 +1,10 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { KeyboardAvoid } from '@/components/ui/keyboard-avoid';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { thumbPathOf } from '@caltracker/shared';
+import { messageReactionSummary, reactionPillFace, thumbPathOf } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { Bubble } from '@/components/messages/bubble';
 import { CommentCard } from '@/components/messages/comment-card';
@@ -16,6 +16,7 @@ import { BackButton } from '@/components/ui/nav-buttons';
 import { SERVER_BUSY } from '@/lib/backoff';
 import { COACH_PROFILE_HREF, coachProfileHint } from '@/lib/coach-nav';
 import { buildChatRows, coachFirstName, type WorkoutComment } from '@/lib/coach-tab';
+import { photoStillShown } from '@/lib/group-logic';
 import { fetchMyWorkoutComments } from '@/lib/log-api';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useGroups } from '@/lib/use-groups';
@@ -43,7 +44,7 @@ export default function CoachChat() {
   const chat = useMessages();
   const groups = useGroups();
   const refreshGroups = groups?.refresh;
-  const [openPhoto, setOpenPhoto] = useState<string | null>(null);
+  const [openPhoto, setOpenPhoto] = useState<{ url: string; messageId: string } | null>(null);
   const [comments, setComments] = useState<WorkoutComment[]>([]);
   const timeZone = useMemo(zone, []);
 
@@ -68,10 +69,17 @@ export default function CoachChat() {
   const items = chat?.items;
   const paths = useMemo(() => {
     const out = new Set<string>();
-    for (const i of items ?? []) if (!('state' in i)) for (const p of i.imagePaths) out.add(p).add(thumbPathOf(p));
+    for (const i of items ?? []) if (!('state' in i) && !i.removed) for (const p of i.imagePaths) out.add(p).add(thumbPathOf(p));
     return [...out];
   }, [items]);
   const urls = useSignedUrls(paths);
+
+  // A photo open full screen closes when its message is deleted.
+  const sent = useMemo(() => (items ?? []).flatMap((i) => ('state' in i ? [] : [i])), [items]);
+  const photoShown = openPhoto !== null && photoStillShown(sent, openPhoto.messageId);
+  useEffect(() => {
+    if (openPhoto && !photoShown) setOpenPhoto(null);
+  }, [openPhoto, photoShown]);
 
   const hasMore = chat?.hasMore ?? false;
   const rows = useMemo(
@@ -173,7 +181,9 @@ export default function CoachChat() {
                   error={chat.failedError[r.item.clientMsgId]}
                   onRetry={chat.retry}
                   onDelete={chat.remove}
-                  onOpenPhoto={setOpenPhoto}
+                  onOpenPhoto={(url) => 'id' in r.item && setOpenPhoto({ url, messageId: r.item.id })}
+                  // Reactions are only shown here: the client can't react from the phone yet.
+                  pill={'id' in r.item && chat.me ? reactionPillFace(messageReactionSummary(chat.reactions[r.item.id] ?? [], chat.me)) : null}
                 />
               )
             }
@@ -186,9 +196,9 @@ export default function CoachChat() {
           />
         )}
       </KeyboardAvoid>
-      <Modal visible={openPhoto !== null} transparent animationType="fade" onRequestClose={() => setOpenPhoto(null)}>
+      <Modal visible={photoShown} transparent animationType="fade" onRequestClose={() => setOpenPhoto(null)}>
         <Pressable style={styles.viewer} onPress={() => setOpenPhoto(null)} accessibilityRole="button" accessibilityLabel="Close photo">
-          {openPhoto ? <Image source={{ uri: openPhoto }} style={styles.viewerImage} resizeMode="contain" accessibilityIgnoresInvertColors /> : null}
+          {photoShown ? <Image source={{ uri: openPhoto.url }} style={styles.viewerImage} resizeMode="contain" accessibilityIgnoresInvertColors /> : null}
         </Pressable>
       </Modal>
     </View>
