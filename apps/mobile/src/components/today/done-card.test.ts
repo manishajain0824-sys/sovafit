@@ -66,4 +66,13 @@ describe("Today's done card", () => {
     expect(photoShade('light', true)).toContain(`${PHOTO_SHADE_WIDE.light[3][1]}) 100%`);
     expect(photoShade('dark')).toContain(`${PHOTO_SHADE[3][1]}) 100%`);
   });
+  // Offline finish, app opened again (27 Dec 2026): the card counted from the server's older copy ("0 of 3 sets").
+  it("counts sets from the phone's own copy of the workout first, the stored one included", () => {
+    expect(done).toContain('const { log: stored, finishedLog, pending } = useActiveLog();');
+    expect(done).toContain('const local = phoneCopy(logId, stored, finishedLog, pending);');
+    expect(done).toContain('const log = doneCardLog(logId, local, remote, kept);');
+    // The order itself (drop the server's copy, read again once the phone has none) is run in active-log.test.ts.
+    expect(done).toMatch(/useEffect\(\(\) => \{\s*if \(local\) setKept\(local\);\s*return watchServerCopy\(logId, local, fetchLog, setRemote\);\s*\}, \[logId, local\]\);/);
+    expect(done).not.toContain('local ?? remote');
+  });
 });

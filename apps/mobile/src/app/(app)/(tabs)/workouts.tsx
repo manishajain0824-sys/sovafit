@@ -16,7 +16,7 @@ import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
 import { extraPhoto, workoutPhoto, type WorkoutPhoto } from '@/lib/workout-photos';
 import { workoutStatuses, type WorkoutStatus } from '@/lib/active-log-logic';
 import { NO_ANY_TIME, anyTimeRows, copyLinks, sessionsWithLocal, todaysCopy, visibleExtras, type AnyTimeData, type AnyTimeRowView } from '@/lib/any-time-logic';
-import { extraDurationS, extraLogDay, extrasForDays, type ExtraLog } from '@/lib/extra-logs';
+import { extraDurationS, extraLogDay, extraPlanLabel, extrasForDays, type ExtraLog } from '@/lib/extra-logs';
 import { tapHaptic } from '@/lib/log-notifications';
 import { placeRedoneLogs, plannedLogs } from '@/lib/swap-placement';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
@@ -862,7 +862,7 @@ function ExtraDayCard({
       <View style={[styles.row, styles.headRow, { gap: space[2] }]}>
         <Text style={[text('caption'), styles.overline, styles.headText, p && styles.onPhotoHeading]}>{heading}</Text>
         <View style={[styles.weekChip, p && styles.photoChip, styles.pushRight, { borderRadius: radius.pill, paddingHorizontal: space[2.5], paddingVertical: 3 }]}>
-          <Text style={[text('caption'), styles.ink, styles.bold, p && styles.onPhotoInk]}>{extra.anyTimeWorkoutId ? 'Any time' : 'Not on the plan'}</Text>
+          <Text style={[text('caption'), styles.ink, styles.bold, p && styles.onPhotoInk]}>{extraPlanLabel(extra)}</Text>
         </View>
       </View>
       {/* One step below the planned card's title: stacked extras don't repeat the large title, and read as extras. */}

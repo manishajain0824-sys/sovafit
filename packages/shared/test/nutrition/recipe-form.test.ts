@@ -219,6 +219,12 @@ describe('categories and minutes', () => {
     expect(recipeTimesLine(null, 30)).toBe('Cook about 30 min');
     expect(recipeTimesLine(null, null)).toBeNull();
   });
+  it('leaves out a time of 0 minutes, like one that is not set', () => {
+    expect(recipeTimesLine(15, 0)).toBe('Prep about 15 min');
+    expect(recipeTimesLine(0, 30)).toBe('Cook about 30 min');
+    expect(recipeTimesLine(0, 0)).toBeNull();
+    expect(recipeTimesLine(null, 0)).toBeNull();
+  });
 });
 
 describe('recipe description', () => {

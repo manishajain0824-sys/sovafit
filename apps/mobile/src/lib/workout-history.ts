@@ -19,6 +19,7 @@ import {
   type Units,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
+import { keepTogether } from './large-text';
 import { formatDayLabel, weekdayShort } from './workouts';
 
 /** One finished workout, already summed (logVolumeKg, logDurationS, isLoggedByCoach, awardHasPrs). */
@@ -131,7 +132,8 @@ export function historyRow(log: HistoryLog, units: Units, coach: CurrentCoach | 
     log.loggedByCoach ? `Logged by ${by}` : null,
     // The same "17 of 19 sets" as the summary and Today.
     log.sets ? `${log.sets.done} of ${log.sets.total} ${log.sets.total === 1 ? 'set' : 'sets'}` : null,
-    formatLogDuration(log.durationS),
+    // One piece: at large text "1 h 16 min" broke after the 1.
+    keepTogether(formatLogDuration(log.durationS)),
     log.volumeKg > 0 ? formatLogVolume(log.volumeKg, units) : null,
   ]
     .filter(Boolean)
@@ -143,7 +145,7 @@ export function historyRow(log: HistoryLog, units: Units, coach: CurrentCoach | 
     name: log.name,
     meta,
     pr: log.pr,
-    label: [log.name, formatDayLabel(day), meta, log.pr ? 'personal record' : null].filter(Boolean).join(', '),
+    label: [log.name, formatDayLabel(day), meta.replace(/\u00A0/g, ' '), log.pr ? 'personal record' : null].filter(Boolean).join(', '),
   };
 }
 

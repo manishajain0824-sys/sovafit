@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseCachedPlan, type CachedPlan } from './plan-cache';
-import { createWeekWarmer, finishReachedServer, NO_SIGNAL_LINE, WEEK_COPY_MAX_AGE_MS, WEEK_WARM_RETRY_MS, weekCopyIsFresh, weekLoadErrorText, type WeekWarmDeps } from './week-warm';
+import { createWeekChangeWatch, createWeekWarmer, NO_SIGNAL_LINE, WEEK_COPY_MAX_AGE_MS, WEEK_WARM_RETRY_MS, weekCopyIsFresh, weekLoadErrorText, type WeekWarmDeps } from './week-warm';
 
 const TODAY = '2026-12-26'; // a Saturday; its week starts Monday 21 Dec
 const WEEK = '2026-12-21';
@@ -153,14 +153,14 @@ describe('the week Today keeps ready for the Workouts tab', () => {
   });
 });
 
-describe('a finished workout reaches the server: the saved week is read again, whatever its age', () => {
+describe('a finished workout (or a reopened or discarded one) reaches the server: the saved week is read again, whatever its age', () => {
   const done = week({ logs: [{ id: 'log-1' }] as unknown as CachedPlan['logs'] });
 
   it('a copy saved an hour ago is replaced by one with the finished workout; after that Today reads nothing again', async () => {
     const p = phone({ saved: { ann: week({ savedAt: T0 - HOUR }) } });
     p.state.answer = () => Promise.resolve(done);
     expect(await p.warm(TODAY)).toBe('fresh');
-    expect(await p.warm.finished(TODAY)).toBe('saved');
+    expect(await p.warm.changed(TODAY)).toBe('saved');
     expect(p.state.reads).toBe(1);
     expect(p.state.saved.ann).toMatchObject({ logs: [{ id: 'log-1' }], savedAt: T0 });
     p.state.now = T0 + 1000;
@@ -171,7 +171,7 @@ describe('a finished workout reaches the server: the saved week is read again, w
   it('a refresh that fails is owed: the next Today load after the wait reads again, though the copy is young', async () => {
     const p = phone({ saved: { ann: week({ savedAt: T0 - HOUR }) } });
     p.state.answer = () => Promise.reject(new Error('Network request failed'));
-    expect(await p.warm.finished(TODAY)).toBe('failed');
+    expect(await p.warm.changed(TODAY)).toBe('failed');
     p.state.now = T0 + 1000;
     expect(await p.warm(TODAY)).toBe('waiting');
     p.state.answer = () => Promise.resolve(done);
@@ -190,7 +190,7 @@ describe('a finished workout reaches the server: the saved week is read again, w
     await Promise.resolve();
     await Promise.resolve();
     p.state.now = T0 + 500;
-    expect(await p.warm.finished(TODAY)).toBe('busy');
+    expect(await p.warm.changed(TODAY)).toBe('busy');
     p.state.now = T0 + 900;
     release(week()); // read before the finish: no finished workout in it
     expect(await first).toBe('saved');
@@ -201,21 +201,42 @@ describe('a finished workout reaches the server: the saved week is read again, w
     expect(p.state.saved.ann).toMatchObject({ logs: [{ id: 'log-1' }] });
   });
 
-  it('the Workouts tab saving its own week after the finish settles it too', async () => {
+  it('a week the Workouts tab saved after the finish settles nothing (its read may have begun before the finish): Today reads once more', async () => {
     const p = phone({ saved: { ann: week({ savedAt: T0 - HOUR }) } });
     p.state.answer = () => Promise.reject(new Error('Network request failed'));
-    expect(await p.warm.finished(TODAY)).toBe('failed');
-    p.state.now = T0 + 60_000;
-    p.state.saved.ann = week({ savedAt: T0 + 60_000 }); // the Workouts tab's own load, after the finish
+    expect(await p.warm.changed(TODAY)).toBe('failed');
+    // The Workouts tab began its own load before the finish and saved it a minute after: no finished workout in it.
+    p.state.saved.ann = week({ savedAt: T0 + 60_000 });
+    p.state.answer = () => Promise.resolve(done);
     p.state.now = T0 + WEEK_WARM_RETRY_MS;
+    expect(await p.warm(TODAY)).toBe('saved');
+    expect(p.state.reads).toBe(2);
+    expect(p.state.saved.ann).toMatchObject({ logs: [{ id: 'log-1' }] });
+    p.state.now += 1000;
     expect(await p.warm(TODAY)).toBe('fresh');
-    expect(p.state.reads).toBe(1);
+    expect(p.state.reads).toBe(2);
+  });
+
+  it('the Workouts tab saves its week while the owed one is being read: the tab\'s copy stays, and Today reads once more', async () => {
+    const p = phone({ saved: { ann: week({ savedAt: T0 - HOUR }) } });
+    p.state.answer = () => {
+      p.state.saved.ann = week({ savedAt: T0 + 100 }); // lands while this read is on its way
+      return Promise.resolve(done);
+    };
+    expect(await p.warm.changed(TODAY)).toBe('newer_saved');
+    p.state.answer = () => Promise.resolve(done);
+    p.state.now = T0 + 5000;
+    expect(await p.warm(TODAY)).toBe('saved');
+    expect(p.state.saved.ann).toMatchObject({ logs: [{ id: 'log-1' }] });
+    p.state.now += 1000;
+    expect(await p.warm(TODAY)).toBe('fresh');
+    expect(p.state.reads).toBe(2);
   });
 
   it('one person\'s finish never makes the next person on this phone read', async () => {
     const p = phone({ saved: { ann: week({ savedAt: T0 - HOUR }), bob: week({ savedAt: T0 - HOUR }) } });
     p.state.answer = () => Promise.reject(new Error('Network request failed'));
-    await p.warm.finished(TODAY);
+    await p.warm.changed(TODAY);
     p.state.user = 'bob';
     expect(await p.warm(TODAY)).toBe('fresh');
     expect(p.state.reads).toBe(1);
@@ -223,16 +244,62 @@ describe('a finished workout reaches the server: the saved week is read again, w
 
   it('nobody signed in: nothing is noted and nothing is read', async () => {
     const p = phone({ user: null });
-    expect(await p.warm.finished(TODAY)).toBe('signed_out');
+    expect(await p.warm.changed(TODAY)).toBe('signed_out');
     expect(p.state.reads).toBe(0);
   });
 
-  it('only a save the server holds as finished counts', () => {
-    expect(finishReachedServer({ applied: true, revision: 4, status: 'completed' })).toBe(true);
+});
+
+describe('which saves change what the saved week shows', () => {
+  const going = { applied: true, revision: 4, status: 'in_progress' } as const;
+
+  it('a save the server holds as finished counts; an ordinary save of a workout in progress does not', () => {
+    const watch = createWeekChangeWatch();
+    expect(watch.changedBy('log-1', going)).toBe(false);
+    expect(watch.changedBy('log-1', { applied: true, revision: 5, status: 'completed' })).toBe(true);
     // The phone's copy was older, but the server's is finished: the week still shows it as done.
-    expect(finishReachedServer({ applied: false, revision: 9, status: 'completed' })).toBe(true);
-    expect(finishReachedServer({ applied: true, revision: 4, status: 'in_progress' })).toBe(false);
-    expect(finishReachedServer({ applied: true, revision: 4, status: 'discarded' })).toBe(false);
+    expect(watch.changedBy('log-2', { applied: false, revision: 9, status: 'completed' })).toBe(true);
+  });
+
+  it('"Add missed sets": the first save of the reopened workout that reaches the server counts, once', () => {
+    const watch = createWeekChangeWatch();
+    watch.reopened('log-1', 4);
+    // Another workout's save says nothing about the reopened one.
+    expect(watch.changedBy('log-2', going)).toBe(false);
+    expect(watch.changedBy('log-1', going)).toBe(true);
+    expect(watch.changedBy('log-1', { ...going, revision: 5 })).toBe(false);
+  });
+
+  it('a discard that reaches the server counts, also after a reopen has already been read', () => {
+    const watch = createWeekChangeWatch();
+    watch.reopened('log-1', 4);
+    expect(watch.changedBy('log-1', going)).toBe(true);
+    expect(watch.changedBy('log-1', { applied: true, revision: 6, status: 'discarded' })).toBe(true);
+    expect(createWeekChangeWatch().changedBy('log-3', { applied: true, revision: 2, status: 'discarded' })).toBe(true);
+  });
+
+  it('reopened and finished again before anything uploaded: the finish counts and nothing stays noted', () => {
+    const watch = createWeekChangeWatch();
+    watch.reopened('log-1', 6);
+    expect(watch.changedBy('log-1', { applied: true, revision: 7, status: 'completed' })).toBe(true);
+    expect(watch.changedBy('log-1', { ...going, revision: 8 })).toBe(false);
+  });
+
+  it('"Add missed sets" tapped while the finish is still uploading: the finish answers first and the reopen still counts', () => {
+    const watch = createWeekChangeWatch();
+    // The finish (revision 5) is on its way; the reopened workout is revision 6.
+    watch.reopened('log-1', 6);
+    expect(watch.changedBy('log-1', { applied: true, revision: 5, status: 'completed' })).toBe(true);
+    // The reopened workout's own save, the one that takes "done" off the week: it must count.
+    expect(watch.changedBy('log-1', { applied: true, revision: 6, status: 'in_progress' })).toBe(true);
+    expect(watch.changedBy('log-1', { applied: true, revision: 7, status: 'in_progress' })).toBe(false);
+  });
+
+  it('a server that kept its own older copy does not use the note up', () => {
+    const watch = createWeekChangeWatch();
+    watch.reopened('log-1', 6);
+    expect(watch.changedBy('log-1', { applied: false, revision: 5, status: 'in_progress' })).toBe(false);
+    expect(watch.changedBy('log-1', { applied: true, revision: 9, status: 'in_progress' })).toBe(true);
   });
 });
 
@@ -267,12 +334,22 @@ describe('wiring', () => {
     expect(today).not.toContain('await warmSavedWeek');
   });
 
-  it('every workout save that reaches the server as finished refreshes the saved week, never waited for', () => {
+  it('every workout save that reaches the server and changes the week refreshes the saved week, never waited for', () => {
     const run = read('./week-warm-run.ts');
-    expect(run).toContain('if (finishReachedServer(result)) void warmSavedWeek.finished(localToday());');
+    expect(run).toContain('if (weekChanges.changedBy(logId, result)) void warmSavedWeek.changed(localToday());');
     const hook = read('./use-active-log.tsx');
-    expect(hook).toContain('save: (doc) => saveLog(doc).then(refreshSavedWeekAfterSave),');
+    expect(hook).toContain('save: (doc) => saveLog(doc).then((result) => refreshSavedWeekAfterSave(doc.id, result)),');
     expect(hook).not.toContain('save: saveLog,');
+  });
+
+  it('"Add missed sets" notes the reopened workout only once it is back in progress on this phone', () => {
+    const hook = read('./use-active-log.tsx');
+    const refused = hook.indexOf('throw new Error(REOPEN_REFUSED);');
+    // With the revision the reopen gave it: a finish still uploading answers with an older one.
+    const noted = hook.indexOf('savedWeekReopened(logId, s.log.revision);');
+    expect(refused).toBeGreaterThan(-1);
+    expect(noted).toBeGreaterThan(refused);
+    expect(read('./week-warm-run.ts')).toContain('weekChanges.reopened(logId, revision);');
   });
 
   it('the real reads are the Workouts tab\'s, every part required, saved under the person it was read for', () => {

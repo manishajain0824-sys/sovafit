@@ -169,7 +169,7 @@ export async function loadTraining(
     supabase.from('workouts').select('id, name').eq('workspace_id', workspaceId).is('client_id', null).order('name').limit(LIBRARY_LIMIT),
     supabase.from('programs').select('id, name, weeks, program_workouts(week, day)').eq('workspace_id', workspaceId).order('name'),
     loadClientStickers(supabase, workspaceId, clientId),
-    loadClientStrength(supabase, workspaceId, clientId),
+    loadClientStrength(supabase, { workspaceId, userId }, clientId),
     // The pickers' Recent and Most used, and the program picker's default (used only while they can assign). Read
     // with the rest rather than after the client check; a failure here never costs the page.
     loadPickerHistory(supabase, workspaceId, userId).catch(() => null),

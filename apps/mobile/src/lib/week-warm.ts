@@ -2,8 +2,9 @@
 // then loses signal used to get a spinner and an error there. After Today has loaded with signal, this reads the same
 // week the Workouts tab reads and saves it, but only when no copy of this week is saved or the saved one is older than
 // 12 hours. Pure (the reads and the save are passed in), so it is unit tested; week-warm-run.ts wires the real ones.
-// A finished workout that reaches the server makes the saved copy out of date whatever its age: `finished` reads the
-// week again at once (the upload just proved there is signal), and a read that fails stays owed for the next try.
+// A workout that reaches the server finished, reopened ("Add missed sets") or discarded makes the saved copy out of
+// date whatever its age: `changed` reads the week again at once (the upload just proved there is signal), and a read
+// that fails stays owed for the next try.
 import { startOfWeek, type IsoDate } from '@caltracker/shared';
 import { isNoSignal } from './network-failure';
 import type { SaveLogResult } from './log-sync';
@@ -36,10 +37,11 @@ export type WeekWarmDeps = {
 export type WeekWarmResult = 'saved' | 'fresh' | 'busy' | 'waiting' | 'signed_out' | 'user_changed' | 'newer_saved' | 'failed';
 
 /**
- * `warm(today)` is Today's call. `warm.finished(today)` is for a finished workout that has just reached the server:
- * it reads the week again even when the saved copy is young; while that has not worked, every later call tries again.
+ * `warm(today)` is Today's call. `warm.changed(today)` is for a workout that has just reached the server finished,
+ * reopened or discarded: it reads the week again even when the saved copy is young; while that has not worked, every
+ * later call tries again.
  */
-export type WeekWarmer = ((today: IsoDate) => Promise<WeekWarmResult>) & { finished: (today: IsoDate) => Promise<WeekWarmResult> };
+export type WeekWarmer = ((today: IsoDate) => Promise<WeekWarmResult>) & { changed: (today: IsoDate) => Promise<WeekWarmResult> };
 
 /**
  * One warmer for the app: `warm(today)` never throws and never shows anything. It saves nothing when
@@ -52,7 +54,9 @@ export function createWeekWarmer(deps: WeekWarmDeps): WeekWarmer {
   let running = false;
   let failedAt: number | null = null;
   let failedFor: string | null = null;
-  // A finished workout reached the server at `owedAt`: only a copy saved after that, from a read begun after it, will do.
+  // A workout changed on the server at `owedAt`: only this warmer's own read begun after that settles it. A copy the
+  // Workouts tab saved later does not: nothing says when its read began, and one begun before the change shows the
+  // week as it was (27 Dec). One more read here costs little; a week missing a finished workout stays wrong for hours.
   let owedAt: number | null = null;
   let owedFor: string | null = null;
   const warm = async (today: IsoDate): Promise<WeekWarmResult> => {
@@ -66,8 +70,6 @@ export function createWeekWarmer(deps: WeekWarmDeps): WeekWarmer {
       if (failedFor === uid && failedAt !== null && startedAt - failedAt >= 0 && startedAt - failedAt < WEEK_WARM_RETRY_MS) return 'waiting';
       const weekStart = startOfWeek(today);
       const before = await deps.readSaved();
-      // The Workouts tab saved its own week after the finish: nothing is owed any more.
-      if (owedFor === uid && owedAt !== null && before && before.weekStart === weekStart && typeof before.savedAt === 'number' && before.savedAt > owedAt) owedAt = null;
       const owed = owedFor === uid && owedAt !== null;
       if (!owed && weekCopyIsFresh(before, weekStart, startedAt)) return 'fresh';
       const plan = await deps.fetchWeek(weekStart, today);
@@ -77,7 +79,7 @@ export function createWeekWarmer(deps: WeekWarmDeps): WeekWarmer {
       if (saved && saved.weekStart === weekStart && typeof saved.savedAt === 'number' && saved.savedAt >= startedAt) return 'newer_saved';
       if (!(await deps.save(uid, { ...plan, weekStart }))) return 'user_changed';
       failedAt = null;
-      // A week read before the workout finished was saved without it: it stays owed, from now (later than that save).
+      // A week read before the workout changed was saved as it was: it stays owed, from now (later than that save).
       if (owedFor === uid && owedAt !== null) owedAt = startedAt >= owedAt ? null : deps.now();
       return 'saved';
     } catch {
@@ -88,19 +90,38 @@ export function createWeekWarmer(deps: WeekWarmDeps): WeekWarmer {
       running = false;
     }
   };
-  const finished = (today: IsoDate): Promise<WeekWarmResult> => {
+  const changed = (today: IsoDate): Promise<WeekWarmResult> => {
     const uid = deps.userId();
     if (!uid) return Promise.resolve('signed_out');
     owedFor = uid;
     owedAt = deps.now();
     return warm(today);
   };
-  return Object.assign(warm, { finished });
+  return Object.assign(warm, { changed });
 }
 
-/** True when the server now holds this workout as finished (it applied the phone's finish, or already had one). */
-export function finishReachedServer(result: SaveLogResult): boolean {
-  return result.status === 'completed';
+/**
+ * Which workout saves change what the saved week shows, once they are on the server:
+ *  - one the server holds as finished (it applied the phone's finish, or already had one),
+ *  - one it holds as discarded, and
+ *  - the first save of a workout put back in progress by "Add missed sets" that holds the reopened workout
+ *    (`reopened`, with the revision the reopen gave it): the week showed it as done. A save sent before the tap, such
+ *    as a finish still uploading, answers with an older revision and leaves the note for the reopened one.
+ * An ordinary save of a workout in progress changes nothing there. Kept in memory: a reopened workout that uploads
+ * only after the app was closed is picked up by the 12 hour rule instead.
+ */
+export function createWeekChangeWatch(): { reopened: (logId: string, revision: number) => void; changedBy: (logId: string, result: SaveLogResult) => boolean } {
+  const waiting = new Map<string, number>();
+  return {
+    reopened: (logId, revision) => void waiting.set(logId, revision),
+    changedBy: (logId, result) => {
+      const reopenedAt = waiting.get(logId);
+      // The server now holds the reopened workout, or a later state of it.
+      const holdsReopen = reopenedAt !== undefined && result.revision >= reopenedAt;
+      if (holdsReopen) waiting.delete(logId);
+      return result.status !== 'in_progress' || holdsReopen;
+    },
+  };
 }
 
 /** The app's usual line for "this did not reach the server" (Your week, Meal plan, Recipes, Shopping list). */

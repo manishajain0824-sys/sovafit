@@ -45,6 +45,7 @@ import {
 import {
   logLabel,
   makesLine,
+  recipeStarLabel,
   scaledNumbers,
   servingLine,
   stepServings,
@@ -208,11 +209,7 @@ export default function RecipeDetailScreen() {
           <Pressable
             onPress={() => toggleStar(recipe.id)}
             accessibilityRole="button"
-            accessibilityLabel={
-              favourites.has(recipe.id)
-                ? 'Remove from favourites'
-                : 'Add to favourites'
-            }
+            accessibilityLabel={recipeStarLabel(favourites.has(recipe.id))}
             accessibilityState={{ selected: favourites.has(recipe.id) }}
             testID="recipe-star"
             hitSlop={4}

@@ -47,7 +47,8 @@ export type Overview = {
 
 /** The Client overview's numbers for from..to (days in the coach's time zone), in one call. */
 export async function loadOverview(supabase: Supabase, workspaceId: string, range: { from: IsoDate; to: IsoDate }, timeZone: string): Promise<Overview> {
-  const { data, error } = await supabase.rpc('coach_home_overview', { p_workspace: workspaceId, p_from: range.from, p_to: range.to, p_tz: timeZone });
+  // A read with an id, two dates and a time zone in it, so a GET: sent again once after a gateway error (supabase/retry-fetch.ts).
+  const { data, error } = await supabase.rpc('coach_home_overview', { p_workspace: workspaceId, p_from: range.from, p_to: range.to, p_tz: timeZone }, { get: true });
   if (error) throw new Error(`Could not load the client overview: ${error.message}`);
   const r = data[0];
   if (!r) throw new Error('Could not load the client overview: no answer');

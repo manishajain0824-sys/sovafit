@@ -138,11 +138,14 @@
   .pair.pair > button:focus-visible { z-index: 1; position: relative; }
   .nameInPair, .spokenOnPhone { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-/* The smallest phones: "Share without a day" is wider than its half at 15 px. At 13 px it takes one line in our font. In
-   a wider one (before ours has loaded, a phone's own, Linux) it takes two lines instead of running into the edge: the
-   2 px each side is all the room the words may not use. */
+/* Phones narrower than 390 px: in our font the words take one line (15 px from 360 px, 13 px on the smallest, where
+   "Share without a day" is wider than its half at 15 px). In a wider font (before ours has loaded, a phone's own, Linux)
+   they take two lines instead of running into the edge: the 2 px each side is all the room the words may not use. */
+@media (max-width: 389.98px) {
+  .pair.pair > button { padding: 0 2px; line-height: 1.15; white-space: normal; text-wrap: balance; text-align: center; }
+}
 @media (max-width: 359.98px) {
-  .pair.pair > button { padding: 0 2px; font-size: 13px; line-height: 1.15; white-space: normal; text-wrap: balance; text-align: center; }
+  .pair.pair > button { font-size: 13px; }
 }
 /* Wider, with "Share without a day": the three buttons on one line, then "Saved" and the quiet link on their own. */
 @media (min-width: 600px) {

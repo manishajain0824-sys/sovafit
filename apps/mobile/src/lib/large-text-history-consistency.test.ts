@@ -110,6 +110,16 @@ describe('History rows and the Consistency chart and calendar at large text', ()
     expect(consistency).toMatch(/fitLabel: \{ alignSelf: 'stretch', textAlign: 'center' \}/);
   });
 
+  // Small iPhone at the largest text (checks/batch-join-9/phone/sr, 27 Dec 2026): "All planned done" ran off the card's
+  // edge ("All planned do"). An entry is never wider than the card and its words wrap; where it fits nothing moves.
+  it("the chart legend's words wrap inside the card instead of running off its edge", () => {
+    expect(consistency.match(/<View style=\{\[styles\.legendItem, \{ gap: GAP \}\]\}>/g)?.length).toBe(2);
+    expect(consistency.match(/<Text style=\{\[text\('caption'\), styles\.legendLabel, \{ color: colors\.text \}\]\}>/g)?.length).toBe(2);
+    expect(consistency).toMatch(/legendItem: \{ flexDirection: 'row', alignItems: 'center', maxWidth: '100%' \}/);
+    expect(consistency).toMatch(/legendLabel: \{ flexShrink: 1 \}/);
+    expect(consistency).toMatch(/legend: \{ flexDirection: 'row', flexWrap: 'wrap' \}/);
+  });
+
   it('a calendar day fits its box', () => {
     expect(consistency).toMatch(/large && styles\.fitLabel,?\s*\]\}\s*\{\.\.\.dayNumberFit\(large\)\}\s*>\s*\{String\(d\.day\)\}/);
   });

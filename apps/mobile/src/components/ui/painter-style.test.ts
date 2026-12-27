@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { contrastRatio, chartTheme, accentLong, iconTileOnGradient, accentSmall, cardLevels, colors, pill, shadow, tileWash, typeLadder } from '@caltracker/design-tokens';
 
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
-const { chartStyle, chartEmptyStyle, weekBarFill, calendarDayStyle, longCardImage, leftEdgeLine, tileBottomLine, addPillStyle, sectionRuleStyle, accentLine, cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, recipesCardFill, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
+const { chartStyle, chartEmptyStyle, weekBarFill, calendarDayStyle, upcomingDayColor, longCardImage, leftEdgeLine, tileBottomLine, addPillStyle, sectionRuleStyle, accentLine, cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, recipesCardFill, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
 
 const themes = ['light', 'dark'] as const;
 
@@ -182,6 +182,14 @@ describe.each(themes)('chart styles in %s', (t) => {
     expect(calendarDayStyle(true, false, t)).toMatchObject({ box: { backgroundColor: c.primary }, textColor: c.onPrimary });
     expect(calendarDayStyle(false, true, t).box).toMatchObject({ borderWidth: 2, borderColor: c.primary });
     expect(calendarDayStyle(false, false, t)).toMatchObject({ box: { backgroundColor: 'transparent' }, textColor: c.text });
+  });
+  it('upcomingDayColor: the caption grey, readable on the page (AA)', () => {
+    expect(upcomingDayColor(t)).toBe(c.text3);
+    expect(contrastRatio(upcomingDayColor(t), c.bg)).toBeGreaterThanOrEqual(4.5);
+  });
+  it('upcomingDayColor: in Light an upcoming day is clearly greyer than a past one (not Graphite, which reads as the same ink)', () => {
+    expect(upcomingDayColor('light')).not.toBe(colors.light.text2);
+    expect(contrastRatio(upcomingDayColor('light'), colors.light.text)).toBeGreaterThan(contrastRatio(colors.light.text2, colors.light.text) * 1.5);
   });
 });
 
