@@ -9393,6 +9393,7 @@ export type Database = {
       delete_meal_item: { Args: { p_item_id: string }; Returns: undefined }
       delete_my_client_flag: { Args: { p_flag_id: string }; Returns: boolean }
       delete_my_metric: { Args: { p_id: string }; Returns: number }
+      delete_own_message: { Args: { p_message_id: string }; Returns: undefined }
       delete_progress_photo: { Args: { p_id: string }; Returns: string[] }
       detach_client_form: { Args: { p_form: string }; Returns: boolean }
       detach_in_person_assessment: {
@@ -9657,6 +9658,10 @@ export type Database = {
         }[]
       }
       message_image_conversation: { Args: { p_name: string }; Returns: string }
+      message_photo_files_to_prune: {
+        Args: { p_limit?: number }
+        Returns: string[]
+      }
       metric_layout_keys_valid: { Args: { p_keys: string[] }; Returns: boolean }
       move_invite_email: {
         Args: { p_email: string; p_invite_id: string }

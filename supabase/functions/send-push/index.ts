@@ -358,7 +358,8 @@ export function createHandler({
   /**
    * Group chat files to delete, listed by the database (service role only) and removed in pages of 100: photos older
    * than 90 days (bucket group-chat-images) icons that are no group's current icon (bucket group-chat-icons)
-   * and recipe photos no recipe uses, after a day (bucket recipe-photos).
+   * and recipe photos no recipe uses, after a day (bucket recipe-photos), and photos of deleted private messages
+   * (bucket message-images). The last one is asked for hourly too (private.message_photo_prune_hourly).
    */
   async function groupPhotoPruneJob(): Promise<Response> {
     let removed = 0;
@@ -366,6 +367,7 @@ export function createHandler({
       { rpc: 'group_photo_files_to_prune', bucket: 'group-chat-images' },
       { rpc: 'group_icon_files_to_prune', bucket: 'group-chat-icons' },
       { rpc: 'recipe_photo_files_to_prune', bucket: 'recipe-photos' },
+      { rpc: 'message_photo_files_to_prune', bucket: 'message-images' },
     ];
     for (const src of sources) {
       for (let page = 0; page < 50; page++) {
