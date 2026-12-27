@@ -104,9 +104,16 @@ env:
     visible: 'Streak: .* weeks?\. .*'
     timeout: 20000
 - assertNotVisible: '.*None planned.*'
-- assertVisible:
-    id: today-food
+# Food today sits under the two tiles: on a day with a second workout card it starts below the fold.
+- scrollUntilVisible:
+    element:
+      id: today-food
+    direction: DOWN
 - takeScreenshot: today-cards-phone
+- scrollUntilVisible:
+    element:
+      id: today-sticker
+    direction: UP
 - tapOn:
     id: today-sticker
 - assertVisible:
@@ -159,10 +166,13 @@ env:
     id: sign-out
 - tapOn:
     id: sign-out
-# The alert's own Sign out button, beside its Cancel (the screen's Sign out sits behind the alert).
+# The alert's own Sign out button, beside its Cancel. The screen's Sign out sits behind the alert, lower down, and is
+# also right of Cancel here (the tap went to it on the simulator, 27 Dec): the one above it is the alert's.
 - tapOn:
     text: 'Sign out'
     rightOf: 'Cancel'
+    above:
+      id: sign-out
 - extendedWaitUntil:
     visible:
       id: email-input

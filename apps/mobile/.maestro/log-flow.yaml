@@ -126,17 +126,19 @@ env:
     id: page-done
 
 # ---- Page 2: superset A, step by step ----
+# The strip's middle card is one element for VoiceOver, named "<tag>, <name>" ("A1 of 2, Pullups"): the name and the
+# tag inside it are not offered on their own (found on the simulator, 27 Dec).
 - extendedWaitUntil:
     visible:
-      id: strip-current-name
-      text: 'Pullups'
+      id: strip-current
+      text: 'A1 of 2, Pullups'
     timeout: 10000
 - assertVisible:
     id: round-label
     text: 'Superset A · Round 1 of 2'
 - assertVisible:
-    id: strip-current-tag
-    text: 'A1 of 2'
+    id: strip-current
+    text: 'A1 of 2, Pullups'
 # The 2-exercise strip shows only the next card on the right, from the same superset.
 - assertVisible:
     id: strip-next
@@ -150,12 +152,12 @@ env:
     id: tick-1-0-0
 - extendedWaitUntil:
     visible:
-      id: strip-current-name
-      text: 'Pushups'
+      id: strip-current
+      text: 'A2 of 2, Pushups'
     timeout: 5000
 - assertVisible:
-    id: strip-current-tag
-    text: 'A2 of 2'
+    id: strip-current
+    text: 'A2 of 2, Pushups'
 - assertVisible:
     id: round-label
     text: 'Superset A · Round 1 of 2'
@@ -164,15 +166,15 @@ env:
 # Round 1 is done: round 2 starts on Pullups. Round 1's set stays in the card, ticked and editable (no folding).
 - extendedWaitUntil:
     visible:
-      id: strip-current-name
-      text: 'Pullups'
+      id: strip-current
+      text: 'A1 of 2, Pullups'
     timeout: 5000
 - assertVisible:
     id: round-label
     text: 'Superset A · Round 2 of 2'
 - assertVisible:
-    id: strip-current-tag
-    text: 'A1 of 2'
+    id: strip-current
+    text: 'A1 of 2, Pullups'
 - assertVisible:
     id: tick-1-0-0
     text: 'checkbox, checked'
@@ -191,8 +193,8 @@ env:
     id: step-next
 - extendedWaitUntil:
     visible:
-      id: strip-current-name
-      text: 'Pushups'
+      id: strip-current
+      text: 'A2 of 2, Pushups'
     timeout: 5000
 - assertVisible:
     id: round-label
@@ -267,7 +269,12 @@ env:
     visible: 'Finish with 3 sets not ticked?'
     timeout: 3000
 # Finish workout in the box opens the finish sheet, which says what isn't ticked.
-- tapOn: 'Finish workout'
+# The box's own Finish workout, between its two other buttons (the page's button of the same name sits behind the box,
+# and a tap by name alone went to that one on the simulator, 27 Dec).
+- tapOn:
+    text: 'Finish workout'
+    below: 'Go to sets not done'
+    above: 'Keep going'
 - extendedWaitUntil:
     visible:
       id: finish-sheet
@@ -287,16 +294,24 @@ env:
 - extendedWaitUntil:
     visible: 'Finish with 3 sets not ticked?'
     timeout: 3000
-- tapOn: 'Finish workout'
+# The box's own Finish workout, between its two other buttons (the page's button of the same name sits behind the box,
+# and a tap by name alone went to that one on the simulator, 27 Dec).
+- tapOn:
+    text: 'Finish workout'
+    below: 'Go to sets not done'
+    above: 'Keep going'
 - runFlow: helpers/finish-from-sheet.yaml
 - extendedWaitUntil:
     visible:
       id: summary-sets
       text: '8 of 11 sets · 3 skipped.*'
     timeout: 10000
-- assertVisible:
-    id: summary-changes
 - assertVisible: 'E2E Mixed'
+# The changes box sits under the numbers and the exercise list: below the fold on a phone.
+- scrollUntilVisible:
+    element:
+      id: summary-changes
+    direction: DOWN
 - tapOn:
     id: summary-done
 - runScript:
