@@ -6,7 +6,7 @@ import { localToday } from '@caltracker/shared';
 import { Button, Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { fetchHistory, readCachedHistory } from '@/lib/history-api';
-import { numberFit, stackedFill, stackWhenLarge, titleFit } from '@/lib/large-text';
+import { keepTogether, numberFit, stackedFill, stackWhenLarge, titleFit } from '@/lib/large-text';
 import { useSession } from '@/lib/session';
 import { useCachedLoad } from '@/lib/use-cached-load';
 import { historyBack } from '@/lib/week-stat-boxes';
@@ -89,7 +89,7 @@ export default function History() {
       {rows.length > 0 ? (
         <View style={{ gap: space[2] }}>
           {rows.map((r) => (
-            <LogRow key={r.id} row={r} onPress={() => router.push({ pathname: '/log/[id]/summary', params: { id: r.id } })} />
+            <LogRow key={r.id} row={r} large={large} onPress={() => router.push({ pathname: '/log/[id]/summary', params: { id: r.id } })} />
           ))}
         </View>
       ) : null}
@@ -108,7 +108,8 @@ function Stat({ value, label, large }: { value: string; label: string; large: bo
   );
 }
 
-function LogRow({ row, onPress }: { row: HistoryRow; onPress: () => void }) {
+/** One finished workout. At large text the date is one line above the name: its narrow column broke it one letter a line. */
+function LogRow({ row, large, onPress }: { row: HistoryRow; large: boolean; onPress: () => void }) {
   const { text, space, radius } = useTheme();
   return (
     <Pressable
@@ -124,11 +125,14 @@ function LogRow({ row, onPress }: { row: HistoryRow; onPress: () => void }) {
         pressed && styles.pressed,
       ]}
     >
-      <View style={styles.dateCol}>
-        <Text style={[text('caption'), styles.bold]}>{row.dow}</Text>
-        <Text style={[text('sectionHeading'), styles.dayNum]}>{row.num}</Text>
-      </View>
+      {large ? null : (
+        <View style={styles.dateCol}>
+          <Text style={[text('caption'), styles.bold]}>{row.dow}</Text>
+          <Text style={[text('sectionHeading'), styles.dayNum]}>{row.num}</Text>
+        </View>
+      )}
       <View style={[styles.flex, { gap: 2 }]}>
+        {large ? <Text style={[text('caption'), styles.bold]}>{keepTogether(`${row.dow} ${row.num}`)}</Text> : null}
         <Text style={text('sectionHeading')}>{row.name}</Text>
         <Text style={text('caption')}>{row.meta}</Text>
       </View>

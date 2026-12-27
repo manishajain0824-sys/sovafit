@@ -59,6 +59,28 @@ export function numberFit(large: boolean): { numberOfLines?: 1; adjustsFontSizeT
   return large ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 } : {};
 }
 
+/** Chart labels in a narrow column stop growing where "large" begins, so a week's count and name fit above and below its bar. */
+export const CHART_LABEL_MAX_SCALE = LARGE_TEXT_SCALE;
+
+type LabelFit = { numberOfLines?: 1; adjustsFontSizeToFit?: true; minimumFontScale?: number; maxFontSizeMultiplier?: number };
+
+/**
+ * A small label over or under one bar of a chart ("3", "w7", "now"): at large text it stays on one line, grows no
+ * further than CHART_LABEL_MAX_SCALE and shrinks to its column, instead of breaking ("n/ow") or running over what is
+ * above the chart. At normal sizes nothing changes.
+ */
+export function chartLabelFit(large: boolean): LabelFit {
+  return large ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5, maxFontSizeMultiplier: CHART_LABEL_MAX_SCALE } : {};
+}
+
+/** A calendar's day number grows to twice its size at most: two digits still fit a day's box on a small phone. */
+export const DAY_NUMBER_MAX_SCALE = 2;
+
+/** A day number in a month calendar at large text: whole, on one line, inside its box. At normal sizes nothing changes. */
+export function dayNumberFit(large: boolean): LabelFit {
+  return large ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5, maxFontSizeMultiplier: DAY_NUMBER_MAX_SCALE } : {};
+}
+
 // ---- Workout Summary at large text (spec 2026-12-26-largest-text-summary) ----
 
 /** From this scale the summary's exercise rows use the stacked layout (name on its own line); the whole list switches together. */

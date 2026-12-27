@@ -195,6 +195,14 @@ export function stuckNote(name: string, reason: 'busy' | 'refused'): string {
     : `${name} hasn’t saved yet. It’s kept on this phone and we’ll keep trying. Your other workouts still save.`;
 }
 
+/**
+ * The banner after "Add missed sets" opened `before` (the workout as it was, finished automatically) again: its own
+ * "We finished … for you" note goes, because the person is finishing it themselves now. Any other note stays.
+ */
+export function bannerAfterReopen(banner: string | null, before: WorkoutLogDoc): string | null {
+  return banner !== null && banner === autoFinishNote(before) ? null : banner;
+}
+
 /** The stuck note on screen and the workout it is about. */
 export type StuckNoteShown = { logId: string; text: string };
 
