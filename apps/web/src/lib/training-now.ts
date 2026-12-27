@@ -65,7 +65,7 @@ export async function loadTrainingNow(
 ): Promise<TrainingNow> {
   const { data, error } = await supabase
     .from('workout_logs')
-    .select(`client_id, logged_by, any_time_workout_id, ${LOG_TREE_SELECT}`)
+    .select(`client_id, logged_by, ${LOG_TREE_SELECT}`)
     .eq('workspace_id', workspaceId)
     .eq('status', 'in_progress')
     .order('started_at');

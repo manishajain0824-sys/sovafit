@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { WorkoutLogDoc } from '@caltracker/shared';
-import { EXERCISE_LOG_PAGE, buildStrength, readAllPages } from './client-strength';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database, LogTreeRow, WorkoutLogDoc } from '@caltracker/shared';
+import { EXERCISE_LOG_PAGE, buildStrength, loadClientStrengthIn, readAllPages } from './client-strength';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const SQUAT = id(9);
@@ -55,5 +56,63 @@ describe('readAllPages: one exercise page reads every session, not the newest fe
 
   it('never stops quietly: past its limit it fails loudly instead of showing a part', async () => {
     await expect(readAllPages((from, size) => Promise.resolve(rows(size, from)))).rejects.toThrow(/too many/i);
+  });
+});
+
+describe('loadClientStrengthIn: the Training tab and the Metrics list read every finished workout', () => {
+  const DEADLIFT = id(8);
+  // Newest first, as the read orders them: workout n was finished n days before 1 Dec 2026.
+  const row = (n: number, exerciseId: string, name: string, weightKg: number): LogTreeRow => {
+    const at = new Date(Date.UTC(2026, 11, 1) - n * 86_400_000).toISOString();
+    return {
+      id: `log-${n}`, workout_id: null, name: 'Legs', status: 'completed', started_at: at, finished_at: at, last_activity_at: at,
+      auto_finished: false, revision: 0, notes: null,
+      log_blocks: [{ id: `b-${n}`, position: 0, kind: 'straight', section_id: null, section_name: null, picked_exercise_id: null, log_exercises: [{
+        id: `e-${n}`, position: 0, exercise_id: exerciseId, planned_workout_exercise_id: null, swapped_from_exercise_id: null, note: null,
+        exercises: { name, tracking_type: 'weight_reps' },
+        log_sets: [{ id: `s-${n}`, position: 0, set_type: 'normal', target_reps_min: null, target_reps_max: null, target_weight_kg: null, target_duration_s: null,
+          target_distance_m: null, to_failure: false, rest_seconds: null, actual_reps: 5, actual_weight_kg: weightKg, actual_duration_s: null, actual_distance_m: null, completed_at: at }],
+      }] }],
+    };
+  };
+  const fake = (all: LogTreeRow[]) => {
+    const ranges: Array<[number, number]> = [];
+    const db = {
+      from: (table: string) => ({
+        select: () => {
+          let range: [number, number] | null = null;
+          let limit: number | null = null;
+          const rows = () => (table !== 'workout_logs' ? null : range ? all.slice(range[0], range[1] + 1) : all.slice(0, limit ?? 1000));
+          const q: Record<string, unknown> = { then: (ok: (v: unknown) => unknown) => ok({ data: rows(), error: null }) };
+          for (const m of ['eq', 'order']) q[m] = () => q;
+          q.range = (from: number, to: number) => (ranges.push([from, to]), (range = [from, to]), q);
+          q.limit = (n: number) => ((limit = n), q);
+          q.maybeSingle = () => Promise.resolve({ data: { time_zone: 'UTC' }, error: null });
+          return q;
+        },
+      }),
+    } as unknown as SupabaseClient<Database>;
+    return { db, ranges };
+  };
+
+  it('a lift last done more than 300 workouts ago is still there, and the first session is the real first', async () => {
+    // 700 workouts: squats in the newest 699 (the oldest of them the lightest), one deadlift before all of them.
+    const all = [...Array.from({ length: 699 }, (_, n) => row(n, SQUAT, 'Squat', 100 + (698 - n) * 0.1)), row(699, DEADLIFT, 'Deadlift', 180)];
+    const { db, ranges } = fake(all);
+    const { exercises, timeZone } = await loadClientStrengthIn(db, 'w', 'c');
+    expect(timeZone).toBe('UTC');
+    expect(ranges).toEqual([[0, EXERCISE_LOG_PAGE - 1], [EXERCISE_LOG_PAGE, 2 * EXERCISE_LOG_PAGE - 1], [2 * EXERCISE_LOG_PAGE, 3 * EXERCISE_LOG_PAGE - 1]]);
+    expect(exercises.map((e) => e.name).sort()).toEqual(['Deadlift', 'Squat']);
+    const squat = exercises.find((e) => e.exerciseId === SQUAT)!;
+    expect(squat.points).toHaveLength(699);
+    // The oldest squat (workout 698, 100 kg), not the oldest of the newest 300.
+    expect(squat.points.map((p) => p.date).sort()[0]).toBe(new Date(Date.UTC(2026, 11, 1) - 698 * 86_400_000).toISOString().slice(0, 10));
+  });
+
+  it('a client with few workouts is still one read', async () => {
+    const { db, ranges } = fake([row(0, SQUAT, 'Squat', 100), row(1, SQUAT, 'Squat', 95)]);
+    const { exercises } = await loadClientStrengthIn(db, 'w', 'c');
+    expect(exercises[0]!.points).toHaveLength(2);
+    expect(ranges).toEqual([[0, EXERCISE_LOG_PAGE - 1]]);
   });
 });
