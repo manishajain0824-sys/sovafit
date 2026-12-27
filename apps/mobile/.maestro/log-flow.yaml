@@ -26,6 +26,26 @@ env:
 - runFlow:
     file: helpers/sign-in.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+# The superset's rest line. The logger's superset step does not show it (as drawn: mockups/logger-luis-direction), so
+# it is checked where it is shown today: the workout's Preview.
+- extendedWaitUntil:
+    visible: 'E2E Mixed'
+    timeout: 20000
+- tapOn:
+    id: today-preview-.*
+- extendedWaitUntil:
+    visible:
+      id: plan-start
+    timeout: 15000
+- scrollUntilVisible:
+    element: 'Back to back, then rest 1:00'
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      id: back
+    direction: UP
+- tapOn:
+    id: back
 - runFlow:
     file: helpers/start-first-section.yaml
     env: { NAME: 'E2E Mixed' }
