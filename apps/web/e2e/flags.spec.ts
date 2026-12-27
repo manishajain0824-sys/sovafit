@@ -88,6 +88,8 @@ for (const { size, use } of SIZES) {
       await expect(row).toContainText('Nora added: Right knee · Pain');
       await expect(row).toContainText('“Sharp when I go deep in squats”');
       await shot(page, `${size}-7-home-notice`);
+      // "View all" left the page scrolled down to her row; the audit measures the page from its top, title included.
+      await page.getByRole('heading', { level: 1 }).scrollIntoViewIfNeeded();
       await audit(page, size);
       await row.getByRole('link', { name: /^View .*injuries and limitations$/ }).click();
       await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/limitations$`));
