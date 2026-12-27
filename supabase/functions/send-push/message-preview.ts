@@ -30,8 +30,9 @@ export async function planWithPreviews(
 }
 
 /**
- * The newest message the coach sent into each conversation and hasn't deleted (text and photo count). Read at send time, never stored
- * or logged. A failed read just means the generic text for that conversation.
+ * The newest message the coach sent into each conversation (text and photo count). Read at send time, never stored or
+ * logged. A failed read just means the generic text for that conversation, and so does a newest message the coach has
+ * deleted since the push was queued: the one before it isn't news.
  */
 export async function loadMessagePreviews(
   admin: SupabaseClient,
@@ -44,18 +45,17 @@ export async function loadMessagePreviews(
       try {
         const { data, error } = await admin
           .from('messages')
-          .select('body, image_paths')
+          .select('body, image_paths, deleted_at')
           .eq('conversation_id', conversationId)
           .neq('sender_id', clientId)
-          .is('deleted_at', null)
           .order('created_at', { ascending: false })
           .limit(1);
         if (error) {
           logFailure('message preview', { message: error.message });
           return;
         }
-        const m = (data ?? [])[0] as { body: string | null; image_paths: string[] | null } | undefined;
-        if (m) out.set(conversationId, { text: m.body ?? '', photos: m.image_paths?.length ?? 0 });
+        const m = (data ?? [])[0] as { body: string | null; image_paths: string[] | null; deleted_at: string | null } | undefined;
+        if (m && m.deleted_at === null) out.set(conversationId, { text: m.body ?? '', photos: m.image_paths?.length ?? 0 });
       } catch (e) {
         logFailure('message preview', e);
       }

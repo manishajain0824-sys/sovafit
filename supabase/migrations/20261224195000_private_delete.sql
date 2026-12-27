@@ -93,7 +93,9 @@ begin
       raise exception 'That photo was removed' using errcode = '23514';
     end if;
     if (select count(distinct p) from unnest(new.image_paths) p) <> cardinality(new.image_paths)
-      or exists (select 1 from public.messages m where m.image_paths && new.image_paths) then
+      -- Not counting this same send: a retry can store it between the look above and this one, and must end as 23505.
+      or exists (select 1 from public.messages m where m.image_paths && new.image_paths
+                 and (m.sender_id, m.client_msg_id) is distinct from (new.sender_id, new.client_msg_id)) then
       raise exception 'That photo was already sent' using errcode = '23514';
     end if;
   end if;
