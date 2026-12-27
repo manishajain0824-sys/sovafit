@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { TRACKING_TYPES } from '../../src/exercises/tracking';
 import type { TrackingType } from '../../src/exercises/tracking';
 import { completeSet, swapLogExercise, undoSwapLogExercise, updateActual } from '../../src/logs/ops';
@@ -62,9 +62,25 @@ const start = (k: Kind): WorkoutLogDoc => {
   }));
   return { ...log, blocks: [{ ...log.blocks[0]!, exercises: [{ ...e, weightPerSide: k.flag, sets }] }] };
 };
+const freeze = <V>(v: V): V => {
+  if (v !== null && typeof v === 'object' && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const x of Object.values(v)) freeze(x);
+  }
+  return v;
+};
+/**
+ * Saved and read again, as the app does. Many swaps end in the same log, and reading one is most of the time, so each
+ * distinct saved text is read once. (Frozen: a swap that changed the log it was given would fail here.)
+ */
+const readBefore = new Map<string, WorkoutLogDoc>();
 const reread = (l: WorkoutLogDoc): WorkoutLogDoc => {
-  const r = parseWorkoutLogDocLenient(JSON.parse(JSON.stringify(l)));
+  const saved = JSON.stringify(l);
+  const before = readBefore.get(saved);
+  if (before) return before;
+  const r = parseWorkoutLogDocLenient(JSON.parse(saved));
   if (!r.success) throw new Error(JSON.stringify(r.error.issues));
+  readBefore.set(saved, freeze(r.data));
   return r.data;
 };
 const swap = (l: WorkoutLogDoc, to: ExercisePick) => reread(swapLogExercise(l, ex(l).id, to, T1));
@@ -123,54 +139,58 @@ const checkUndone = (now: LogExerciseDoc, original: LogExerciseDoc, where: strin
 };
 
 describe('every kind of exercise swapped to every other', () => {
-  it('keeps every load, and Undo gives back exactly the original', () => {
-    for (const a of KINDS) {
-      const base = reread(start(a));
-      for (const b of KINDS) {
-        const there = swap(base, PICKS2.get(b)!);
-        checkSwap(ex(base), ex(there), ex(base), a, b, `${nameOf(a)} > ${nameOf(b)}`);
-        // Set 7 is empty: only a set done on the exercise as it is may pre-fill it.
-        const last = ex(there).sets[6]!;
-        const fill = usesWeight(b) ? resolveSetValues({ ...ex(there), sets: ex(there).sets.filter((_, i) => i === 0 || i === 6) }, last.id, []).weightKg : null;
-        if (fill !== null) fail('a set done before the swap pre-fills', `${nameOf(a)} > ${nameOf(b)}: ${fill}`);
-        const back = undo(there);
-        checkUndone(ex(back), ex(base), `${nameOf(a)} > ${nameOf(b)} > Undo`);
-        checkUndone(ex(undo(swap(back, PICKS2.get(b)!))), ex(base), `${nameOf(a)} > ${nameOf(b)} > Undo > ${nameOf(b)} > Undo`);
-        checkUndone(ex(swap(there, PICKS.get(a)!)), ex(base), `${nameOf(a)} > ${nameOf(b)} > back by the picker`);
+  beforeEach(() => {
+    failures.clear();
+    known.clear();
+    readBefore.clear();
+  });
+  it.each(KINDS.map((a) => [nameOf(a), a] as const))('from %s: keeps every load, and Undo gives back exactly the original', (_name, a) => {
+    const base = reread(start(a));
+    const again = { ...PICKS.get(a)!, id: uuid() };
+    for (const b of KINDS) {
+      const there = swap(base, PICKS2.get(b)!);
+      checkSwap(ex(base), ex(there), ex(base), a, b, `${nameOf(a)} > ${nameOf(b)}`);
+      // Set 7 is empty: only a set done on the exercise as it is may pre-fill it.
+      const last = ex(there).sets[6]!;
+      const fill = usesWeight(b) ? resolveSetValues({ ...ex(there), sets: ex(there).sets.filter((_, i) => i === 0 || i === 6) }, last.id, []).weightKg : null;
+      if (fill !== null) fail('a set done before the swap pre-fills', `${nameOf(a)} > ${nameOf(b)}: ${fill}`);
+      const back = undo(there);
+      checkUndone(ex(back), ex(base), `${nameOf(a)} > ${nameOf(b)} > Undo`);
+      checkUndone(ex(undo(swap(back, PICKS2.get(b)!))), ex(base), `${nameOf(a)} > ${nameOf(b)} > Undo > ${nameOf(b)} > Undo`);
+      checkUndone(ex(swap(there, PICKS.get(a)!)), ex(base), `${nameOf(a)} > ${nameOf(b)} > back by the picker`);
 
-        // Undo after an edit of a set that had a weight, and of one that had none.
-        if (usesWeight(b) || takesAdded(b)) {
-          for (const i of [0, 4, 6]) {
-            for (const kg of [0, 40]) {
-              for (const tick of [true, false]) {
-                const id = ex(there).sets[i]!.id;
-                let l = updateActual(there, id, { actualWeightKg: kg });
-                if (tick) l = completeSet(l, id, T1);
-                const ticked = ex(l).sets[i]!.completedAt !== null;
-                const got = ex(undo(l)).sets[i]!.actualWeightKg;
-                const was = ex(base).sets[i]!.actualWeightKg;
-                // A reps-only original takes a weight only for a set that had added weight.
-                // On an exercise that measures weight a number typed since is kept, ticked or not.
-                const keeps = (usesWeight(b) || (ticked && kg > 0)) && (usesWeight(a) || (takesAdded(a) && was !== null));
-                const want = keeps ? load(ex(l), kg) : was === null ? null : load(ex(base), was);
-                if (got === null ? want !== null : want === null || !near(load(ex(base), got), want)) fail(keeps ? 'Undo lost the load of an edited, ticked set' : 'Undo did not restore the original weight', `${nameOf(a)} > ${nameOf(b)}: ${STATES[i]}, then ${kg} ${ticked ? 'ticked' : 'not ticked'} > Undo gives ${got}, not ${want} (load)`);
-              }
+      // Undo after an edit of a set that had a weight, and of one that had none.
+      if (usesWeight(b) || takesAdded(b)) {
+        for (const i of [0, 4, 6]) {
+          for (const kg of [0, 40]) {
+            for (const tick of [true, false]) {
+              const id = ex(there).sets[i]!.id;
+              let l = updateActual(there, id, { actualWeightKg: kg });
+              if (tick) l = completeSet(l, id, T1);
+              const ticked = ex(l).sets[i]!.completedAt !== null;
+              const got = ex(undo(l)).sets[i]!.actualWeightKg;
+              const was = ex(base).sets[i]!.actualWeightKg;
+              // A reps-only original takes a weight only for a set that had added weight.
+              // On an exercise that measures weight a number typed since is kept, ticked or not.
+              const keeps = (usesWeight(b) || (ticked && kg > 0)) && (usesWeight(a) || (takesAdded(a) && was !== null));
+              const want = keeps ? load(ex(l), kg) : was === null ? null : load(ex(base), was);
+              if (got === null ? want !== null : want === null || !near(load(ex(base), got), want)) fail(keeps ? 'Undo lost the load of an edited, ticked set' : 'Undo did not restore the original weight', `${nameOf(a)} > ${nameOf(b)}: ${STATES[i]}, then ${kg} ${ticked ? 'ticked' : 'not ticked'} > Undo gives ${got}, not ${want} (load)`);
             }
           }
         }
+      }
 
-        for (const c of KINDS) {
-          const third = swap(there, PICKS.get(c)!.id === ex(base).exerciseId ? { ...PICKS.get(c)!, id: uuid() } : PICKS.get(c)!);
-          const where = `${nameOf(a)} > ${nameOf(b)} > ${nameOf(c)}`;
-          checkSwap(ex(there), ex(third), ex(base), b, c, where);
-          const undone = undo(third);
-          checkUndone(ex(undone), ex(base), `${where} > Undo`);
-          if (undo(undone) !== undone && JSON.stringify(ex(undo(undone))) !== JSON.stringify(ex(undone))) fail('a second Undo changed something', where);
-        }
+      for (const c of KINDS) {
+        const third = swap(there, PICKS.get(c)!.id === ex(base).exerciseId ? again : PICKS.get(c)!);
+        const where = `${nameOf(a)} > ${nameOf(b)} > ${nameOf(c)}`;
+        checkSwap(ex(there), ex(third), ex(base), b, c, where);
+        const undone = undo(third);
+        checkUndone(ex(undone), ex(base), `${where} > Undo`);
+        if (undo(undone) !== undone && JSON.stringify(ex(undo(undone))) !== JSON.stringify(ex(undone))) fail('a second Undo changed something', where);
       }
     }
     expect([...failures].map(([what, f]) => `${what}: ${f.n} times, first ${f.first}`)).toEqual([]);
-    // Nothing else is let through: exactly these, and they all really happen.
-    expect([...known.keys()].sort()).toEqual([KNOWN.toReps]);
+    // Nothing else is let through: exactly these, and they really happen from every kind that can hold a weight.
+    expect([...known.keys()].sort()).toEqual(usesWeight(a) || takesAdded(a) ? [KNOWN.toReps] : []);
   }, 60_000);
 });
