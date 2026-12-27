@@ -1,6 +1,6 @@
 # The phone's tab bar has exactly five tabs (build 12, TH2): Today, Workouts, Community, Food and You (testID
-# tab-progress). The chat bubble on Today opens the chat (build 13); the coach's name in the chat header opens the Coach
-# screen. The Zoo book is no longer a tab: it opens from the Zoo book row on You, below the fold (scrolled to).
+# tab-progress). The chat bubble on Today opens the Chats list (All / Unread / Groups); its coach row opens the chat, and
+# the coach's name in the chat header opens the Coach screen. The Zoo book is no longer a tab: it opens from the Zoo book row on You, below the fold (scrolled to).
 appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
@@ -27,10 +27,23 @@ env:
     id: tab-coach
 - assertNotVisible:
     id: tab-me
-# Top of Today: chat bubble -> the chat itself (build 13), bell -> notifications, initials -> Profile.
-# Chat header (photo + name) -> Coach screen; Back -> the chat; Back -> Today (no loop).
+# Top of Today: chat bubble -> the Chats list -> the coach's row -> the chat, bell -> notifications, initials -> Profile.
+# Chat header (photo + name) -> Coach screen; Back -> the chat; Back -> the Chats list; Back -> Today (no loop).
 - tapOn:
     id: today-coach-bubble
+- extendedWaitUntil:
+    visible:
+      id: chat-row-coach
+    timeout: 10000
+- assertVisible: 'Chats'
+- assertVisible:
+    id: chats-filter-all
+- assertVisible:
+    id: chats-filter-unread
+- assertVisible:
+    id: chats-filter-groups
+- tapOn:
+    id: chat-row-coach
 - extendedWaitUntil:
     visible:
       id: coach-chat-profile
@@ -57,7 +70,8 @@ env:
     timeout: 10000
 - assertNotVisible:
     id: coach-name
-# Message <coach> on the Coach screen returns to the same chat (not a second one): one Back still reaches Today.
+# Message <coach> on the Coach screen returns to the same chat (not a second one): one Back still reaches the Chats
+# list, and one more Today.
 - tapOn:
     id: coach-chat-profile
 - extendedWaitUntil:
@@ -74,10 +88,18 @@ env:
     id: coach-chat-back
 - extendedWaitUntil:
     visible:
-      id: today-coach-bubble
+      id: chat-row-coach
     timeout: 10000
 - assertNotVisible:
     id: coach-chat-profile
+- tapOn:
+    id: groups-back
+- extendedWaitUntil:
+    visible:
+      id: today-coach-bubble
+    timeout: 10000
+- assertNotVisible:
+    id: chat-row-coach
 - tapOn:
     id: today-settings
 - extendedWaitUntil:

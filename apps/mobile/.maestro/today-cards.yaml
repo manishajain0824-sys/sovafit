@@ -1,7 +1,8 @@
 # The Today tab (TD boards, build 13): the mountain hero with "Hi <name>" and the date, the workout photo card
-# (tapping the card opens the preview; no separate Preview button), the Streak and Newest sticker tiles (each opens
-# its own screen), Food today, the Community card, and Sign out behind the profile button. The coach message card is
-# gone from Today: the chat bubble at the top opens the coach.
+# (Start workout and Preview side by side; tapping the card or Preview opens the preview), the Streak and Newest
+# sticker tiles (each opens its own screen), Food today, the Community card, and Sign out behind the profile button.
+# The coach message card is gone from Today: the chat bubble at the top opens the Chats list, whose coach row opens
+# the chat.
 # Run via `pnpm --filter mobile e2e .maestro/today-cards.yaml` (starts the helper bridge and passes HELPER_URL).
 # Seeds its own workout, so it passes on a fresh database (a client with none sees the first-time welcome instead
 # of "Hi <name>"); it is removed at the end.
@@ -33,12 +34,29 @@ env:
     id: today-coach
 - assertVisible:
     id: today-coach-bubble
-# The old separate Preview button is gone.
-- assertNotVisible: 'Preview'
+# Start workout and Preview sit side by side on the card (Swap drawing v7, 24 Dec 2026).
+- assertVisible:
+    id: 'start-.*'
+- assertVisible: 'Start workout.*'
+- assertVisible:
+    id: 'today-preview-.*'
+    text: 'Preview'
 - takeScreenshot: today-cards-top
-# Tapping the card (not Start) opens the workout's preview.
+# Tapping the card (not Start) opens the workout's preview, and so does the Preview button.
 - tapOn:
     id: 'view-workout-.*'
+- extendedWaitUntil:
+    visible:
+      id: plan-start
+    timeout: 20000
+- tapOn:
+    id: back
+- extendedWaitUntil:
+    visible:
+      id: 'today-preview-.*'
+    timeout: 10000
+- tapOn:
+    id: 'today-preview-.*'
 - extendedWaitUntil:
     visible:
       id: plan-start
@@ -49,18 +67,30 @@ env:
 - tapOn:
     id: push-card-later
     optional: true
-# The chat bubble opens the chat directly (build 13); one ‹ goes back to Today. (Back on Today first: a late iOS
-# "Not Now" can land on the tab bar.)
+# The chat bubble opens the Chats list; the coach's row opens the chat; ‹ goes back to the list and ‹ again to Today.
+# (Back on Today first: a late iOS "Not Now" can land on the tab bar.)
 - tapOn:
     id: tab-today
 - tapOn:
     id: today-coach-bubble
 - extendedWaitUntil:
     visible:
+      id: chat-row-coach
+    timeout: 20000
+- tapOn:
+    id: chat-row-coach
+- extendedWaitUntil:
+    visible:
       id: coach-composer-input
     timeout: 20000
 - tapOn:
     id: coach-chat-back
+- extendedWaitUntil:
+    visible:
+      id: chat-row-coach
+    timeout: 10000
+- tapOn:
+    id: groups-back
 - extendedWaitUntil:
     visible:
       id: today-greeting
