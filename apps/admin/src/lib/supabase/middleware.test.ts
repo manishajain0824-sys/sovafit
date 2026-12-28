@@ -51,14 +51,19 @@ describe('updateSession', () => {
     expect(res.headers.get('location')).toBeNull();
     expect(res.headers.get('x-middleware-rewrite')).toBe(`${SITE}/unavailable`);
   });
-  it('out of reach just after a renewal: the new session is kept, and none is ever emptied', async () => {
+  it('out of reach just after a renewal: the new session is kept with the pieces it no longer needs emptied, and nobody is signed out', async () => {
     getUser.mockImplementation(() => {
       opts!.cookies.setAll([{ name: 'sb-a', value: 'fresh', options: { path: '/' } }, { name: 'sb-b', value: '', options: { path: '/', maxAge: 0 } }]);
       return Promise.resolve({ data: { user: null }, error: down(503) });
     });
     for (const r of [page('/overview'), new NextRequest(`${SITE}/overview`, { method: 'POST' })]) {
-      expect((await updateSession(r)).cookies.getAll().map((c) => [c.name, c.value])).toEqual([['sb-a', 'fresh']]);
+      expect((await updateSession(r)).cookies.getAll().map((c) => [c.name, c.value])).toEqual([['sb-a', 'fresh'], ['sb-b', '']]);
     }
+    getUser.mockImplementation(() => {
+      opts!.cookies.setAll([{ name: 'sb-a', value: '', options: { path: '/', maxAge: 0 } }]);
+      return Promise.resolve({ data: { user: null }, error: down(503) });
+    });
+    for (const r of [page('/overview'), new NextRequest(`${SITE}/overview`, { method: 'POST' })]) expect((await updateSession(r)).cookies.getAll()).toEqual([]);
   });
   it('leaves public pages and signing out alone', async () => {
     getUser.mockResolvedValue({ data: { user: null }, error: down(0) });

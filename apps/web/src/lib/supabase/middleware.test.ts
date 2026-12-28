@@ -85,7 +85,7 @@ describe('updateSession', () => {
         expect(res.headers.get('location')).toBeNull();
       }
     });
-    it('keeps a session renewed just before the failure, and never empties one', async () => {
+    it('keeps a session renewed just before the failure, with the pieces it no longer needs emptied', async () => {
       getClaims.mockImplementation(() => {
         opts!.cookies.setAll([
           { name: 'sb-test-auth-token.0', value: 'fresh', options: { path: '/' } },
@@ -95,10 +95,18 @@ describe('updateSession', () => {
       });
       for (const r of [req('/clients', page), req('/clients')]) {
         const res = await updateSession(r);
-        expect(res.cookies.getAll().map((c) => [c.name, c.value])).toEqual([['sb-test-auth-token.0', 'fresh']]);
+        expect(res.cookies.getAll().map((c) => [c.name, c.value])).toEqual([['sb-test-auth-token.0', 'fresh'], ['sb-test-auth-token.1', '']]);
+        expect(res.cookies.get('sb-test-auth-token.1')).toMatchObject({ maxAge: 0 });
         expect(res.cookies.get('sb-test-auth-token.0')).toMatchObject({ secure: true, sameSite: 'lax' });
         expect(res.headers.get('cache-control')).toBe('no-store');
       }
+    });
+    it('never signs anybody out: a session that was only emptied stays', async () => {
+      getClaims.mockImplementation(() => {
+        opts!.cookies.setAll(['.0', '.1'].map((n) => ({ name: `sb-test-auth-token${n}`, value: '', options: { path: '/', maxAge: 0 } })));
+        return Promise.resolve({ data: null, error: new AuthRetryableFetchError('fetch failed', 503) });
+      });
+      for (const r of [req('/clients', page), req('/clients')]) expect((await updateSession(r)).cookies.getAll()).toEqual([]);
     });
     it('leaves public pages and signing out alone', async () => {
       for (const path of ['/sign-in', '/forgot-password', '/invite/abc', '/auth/confirm']) {

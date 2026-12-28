@@ -51,10 +51,12 @@ it('no answer to ending the other sessions: asked once more, and the trusted dev
   expect(bumpEpoch).toHaveBeenCalledOnce();
 });
 
-it('no answer to the new password itself (it may be saved): the trusted devices end, and the page says try again', async () => {
+it('no answer to the new password itself (it may be saved): the other sessions and the trusted devices end, and the page says try again', async () => {
   updateUser.mockResolvedValue({ error: down });
   expect(await save()).toEqual({ code: 'coach_gate_unavailable' });
+  expect(signOut.mock.calls).toEqual([[{ scope: 'others' }]]);
   expect(bumpEpoch.mock.calls).toEqual([['u1', 's1']]);
+  expect(logEvent.mock.calls).toEqual([['u1', 'password_changed', { via: 'email_link', confirmed: false }]]);
 });
 
 it('a refused password changes nothing', async () => {

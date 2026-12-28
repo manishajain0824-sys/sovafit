@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, ProfileInput, codeForMessage, passwordBytes } from '@caltracker/shared';
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, ProfileInput, authUnreachable, codeForMessage, passwordBytes } from '@caltracker/shared';
 import { acceptableAvatarFiles, type AvatarExt } from '@/lib/avatar-files';
 import { fail, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
@@ -136,14 +136,19 @@ export async function changePassword(input: { current: string; next: string; con
   }
   await check.auth.signOut({ scope: 'local' });
   const supabase = await createServerSupabase();
+  // Read before: a new password doesn't change it, and it is needed even when Supabase Auth stops answering halfway.
+  const { data } = await supabase.auth.getClaims();
+  const sessionId = data?.claims ? (sessionClaims(data.claims)?.sessionId ?? null) : null;
   const { error } = await supabase.auth.updateUser({ password: next });
   if (error) {
+    // The answer got lost, so the new password may be saved: whoever knew the old one is out in any case.
+    if (authUnreachable(error)) await afterPasswordChange(coach, sessionId, false);
     // With the authenticator app on, Supabase wants an AAL2 session for a new password (a passkey or trusted-device
     // session is AAL1): the form asks for the 6-digit code and tries again.
     if (error.code === 'insufficient_aal') return { ok: false, code: 'two_step_code_needed' };
     return fail(error.code === 'same_password' ? 'password_reused' : 'password_change_failed', 'action:profile.changePassword');
   }
-  await afterPasswordChange(coach);
+  await afterPasswordChange(coach, sessionId, true);
   return { ok: true };
 }
 
@@ -151,13 +156,13 @@ export async function changePassword(input: { current: string; next: string; con
  * A new password ends every OTHER session and trusted device (whoever knew the old password is out), but not this one.
  * This browser, if it was a trusted device, is trusted again under the new epoch.
  */
-async function afterPasswordChange(coach: Awaited<ReturnType<typeof requireCoach>>): Promise<void> {
+async function afterPasswordChange(coach: Awaited<ReturnType<typeof requireCoach>>, sessionId: string | null, confirmed: boolean): Promise<void> {
   const supabase = await createServerSupabase();
-  await supabase.auth.signOut({ scope: 'others' });
-  const { data } = await supabase.auth.getClaims();
-  const claims = data?.claims ? sessionClaims(data.claims) : null;
-  const epoch = await store.bumpEpoch(coach.userId, claims?.sessionId ?? null);
-  await store.logEvent(coach.userId, 'password_changed');
+  const others = await supabase.auth.signOut({ scope: 'others' });
+  // No answer: once more. If that fails too, bumpEpoch still shuts those sessions out of the coach site.
+  if (authUnreachable(others.error)) await supabase.auth.signOut({ scope: 'others' });
+  const epoch = await store.bumpEpoch(coach.userId, sessionId);
+  await (confirmed ? store.logEvent(coach.userId, 'password_changed') : store.logEvent(coach.userId, 'password_changed', { confirmed: false }));
   if (coach.security.via === 'trusted_device') {
     const h = await headers();
     const expires = await setTrustedDevice(await cookies(), h.get('host'), coach.userId, epoch);

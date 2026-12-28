@@ -29,9 +29,11 @@ function unavailable(request: NextRequest, response: NextResponse): NextResponse
   const answer = pageLoad
     ? NextResponse.rewrite(new URL('/unavailable', request.url), { request: { headers: request.headers }, headers })
     : new NextResponse(null, { status: 503, headers });
-  // A session renewed just before the failure is kept (its old refresh token is used up). An emptied cookie isn't: without
-  // an answer nobody is signed out.
-  for (const c of response.cookies.getAll()) if (c.value !== '') answer.cookies.set(c);
+  // A session renewed just before the failure is kept (its old refresh token is used up): all its pieces, also the emptied
+  // ones, or what's left of a longer old session would break the new one. Only emptied ones is a sign-out, and without an
+  // answer nobody is signed out.
+  const renewed = response.cookies.getAll();
+  if (renewed.some((c) => c.value !== '')) for (const c of renewed) answer.cookies.set(c);
   return answer;
 }
 
