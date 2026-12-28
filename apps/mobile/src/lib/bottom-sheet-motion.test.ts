@@ -9,7 +9,9 @@ import {
   sheetDragRelease,
   sheetMotion,
   sheetPull,
+  sheetPulls,
   sheetReadyToEnter,
+  sheetRowsAtTop,
 } from './bottom-sheet-motion';
 
 describe('bottom sheet motion', () => {
@@ -177,5 +179,125 @@ describe('the pull on a bottom sheet', () => {
     short.pull.onPanResponderMove(null, g(0, 30));
     short.pull.onPanResponderRelease(null, g(0, 30));
     expect(short.seen).toEqual([0, 'back']);
+  });
+});
+
+// Phone, 28 Dec 2026 (small iPhone, largest text): on d56dfa2a the profile card's rows did not scroll and a swipe down
+// on them closed the card. On Fabric iOS a scroll view will not scroll while any view AROUND it is the JS responder
+// (RCTScrollViewComponentView _shouldDisableScrollInteraction), and the whole-sheet pull now claims at touch start.
+// So the rows get their own pull, on a view INSIDE the scroll view (never around it): it holds the touch against the
+// Modal but leaves the native scroll free, and moves the sheet only while the rows are at their top.
+describe('scroll inside a whole-sheet pull', () => {
+  function rig(top = true) {
+    const seen: (number | 'close' | 'back')[] = [];
+    let atTop = top;
+    const pulls = sheetPulls({ follow: (y) => seen.push(y), close: () => seen.push('close'), settle: () => seen.push('back'), reduceMotion: () => false });
+    const rows = pulls.rows(() => atTop);
+    // A new touch: the sheet's capture runs first (React Native's responder pass), then the scroll view's touch start
+    // if the touch is on the rows (also when the scroll view itself took the touch to stop a glide).
+    const touch = (onRows: boolean) => {
+      pulls.sheet.onStartShouldSetPanResponderCapture();
+      if (onRows) rows.onRowsTouchStart();
+    };
+    return { sheet: pulls.sheet, rows, seen, touch, setTop: (v: boolean) => (atTop = v) };
+  }
+  const g = (dx: number, dy: number, vy = 0) => ({ dx, dy, vy });
+
+  it('the rows hold the touch from its start (the Modal would take it) but never block the native scroll', () => {
+    const { rows } = rig();
+    expect(rows.onStartShouldSetPanResponder()).toBe(true);
+    expect(rows.onShouldBlockNativeResponder()).toBe(false);
+  });
+  it('rows at their top: a pull down follows the finger and a long one closes', () => {
+    const { rows, seen, touch } = rig(true);
+    touch(true);
+    rows.onPanResponderGrant();
+    rows.onPanResponderMove(null, g(0, 20));
+    rows.onPanResponderMove(null, g(0, SHEET_CLOSE_DRAG + 20));
+    rows.onPanResponderRelease(null, g(0, SHEET_CLOSE_DRAG + 20));
+    expect(seen).toEqual([20, SHEET_CLOSE_DRAG + 20, 'close']);
+  });
+  it('rows at their top: a short pull springs back', () => {
+    const { rows, seen, touch } = rig(true);
+    touch(true);
+    rows.onPanResponderGrant();
+    rows.onPanResponderMove(null, g(0, 30));
+    rows.onPanResponderRelease(null, g(0, 30));
+    expect(seen).toEqual([30, 'back']);
+  });
+  it('rows at their top: a swipe up moves nothing (the rows scroll)', () => {
+    const { rows, seen, touch } = rig(true);
+    touch(true);
+    rows.onPanResponderGrant();
+    rows.onPanResponderMove(null, g(0, -60));
+    rows.onPanResponderRelease(null, g(0, -60, -1));
+    expect(seen).toEqual([]);
+  });
+  it('rows scrolled down: a pull down never moves the sheet, it scrolls the rows back (no jitter)', () => {
+    const { rows, seen, touch } = rig(false);
+    touch(true);
+    rows.onPanResponderGrant();
+    rows.onPanResponderMove(null, g(0, 20));
+    rows.onPanResponderMove(null, g(0, 200));
+    rows.onPanResponderRelease(null, g(0, 200, 2));
+    expect(seen).toEqual([]);
+  });
+  it('rows that reach their top during the same touch still do not move the sheet: lift and pull again', () => {
+    const { rows, seen, touch, setTop } = rig(false);
+    touch(true);
+    rows.onPanResponderGrant();
+    rows.onPanResponderMove(null, g(0, 20));
+    setTop(true);
+    rows.onPanResponderMove(null, g(0, 150));
+    rows.onPanResponderRelease(null, g(0, 150, 2));
+    expect(seen).toEqual([]);
+    touch(true);
+    rows.onPanResponderGrant();
+    rows.onPanResponderMove(null, g(0, 150));
+    rows.onPanResponderRelease(null, g(0, 150, 2));
+    expect(seen).toEqual([150, 'close']);
+  });
+  it('once the rows start to scroll they take the touch: a pull in progress springs back', () => {
+    const { rows, seen, touch } = rig(true);
+    touch(true);
+    expect(rows.onPanResponderTerminationRequest()).toBe(true);
+    rows.onPanResponderGrant();
+    rows.onPanResponderMove(null, g(0, 40));
+    rows.onPanResponderTerminate();
+    expect(seen).toEqual([40, 'back']);
+  });
+  it('takes a pull down over from a button in the rows only while the rows are at their top', () => {
+    const top = rig(true);
+    expect(top.rows.onMoveShouldSetPanResponder(null, g(0, 12))).toBe(true);
+    expect(top.rows.onMoveShouldSetPanResponder(null, g(0, -12))).toBe(false);
+    expect(top.rows.onMoveShouldSetPanResponder(null, g(30, 12))).toBe(false);
+    expect(rig(false).rows.onMoveShouldSetPanResponder(null, g(0, 12))).toBe(false);
+  });
+  it('the sheet never takes over a touch that began on the rows (holding it would stop the scroll)', () => {
+    const { sheet, touch } = rig(false);
+    touch(true);
+    expect(sheet.onMoveShouldSetPanResponder(null, g(0, 40))).toBe(false);
+  });
+  it('the next touch on the handle or an empty spot is the sheet\'s again: it takes a pull down over from a button there', () => {
+    const { sheet, touch } = rig(false);
+    touch(true);
+    touch(false);
+    expect(sheet.onStartShouldSetPanResponderCapture()).toBe(false);
+    expect(sheet.onMoveShouldSetPanResponder(null, g(0, 40))).toBe(true);
+  });
+  it('the grab handle closes whatever the rows show', () => {
+    const { sheet, seen, touch } = rig(false);
+    touch(false);
+    expect(sheet.onStartShouldSetPanResponder()).toBe(true);
+    sheet.onPanResponderGrant();
+    sheet.onPanResponderMove(null, g(0, SHEET_CLOSE_DRAG + 10));
+    sheet.onPanResponderRelease(null, g(0, SHEET_CLOSE_DRAG + 10));
+    expect(seen).toEqual([SHEET_CLOSE_DRAG + 10, 'close']);
+  });
+  it('the rows count as at their top only at the top (a hair of rounding allowed)', () => {
+    expect(sheetRowsAtTop(0)).toBe(true);
+    expect(sheetRowsAtTop(0.5)).toBe(true);
+    expect(sheetRowsAtTop(-3)).toBe(true);
+    expect(sheetRowsAtTop(4)).toBe(false);
   });
 });
