@@ -38,24 +38,29 @@ export async function fetchWeekPlan(userId: string, workspaceId: string, monday:
 /** Recipe versions (by id) with their recipes' current ingredients and yield, and coach meals' ingredient text (by id). Unreadable ones are left out. */
 export async function fetchShoppingSources(versionIds: string[], coachMealIds: string[]): Promise<{ recipes: Record<string, ShoppingRecipe>; coachMeals: Record<string, string> }> {
   const [versions, meals] = await Promise.all([
-    versionIds.length ? supabase.from('recipe_versions').select('id, recipe_id, total_grams, yield_servings').in('id', versionIds) : null,
+    versionIds.length ? supabase.from('recipe_versions').select('id, recipe_id, total_grams, yield_servings, kcal').in('id', versionIds) : null,
     coachMealIds.length ? supabase.from('coach_meals').select('id, ingredients').in('id', coachMealIds) : null,
   ]);
   if (versions?.error) throw toError(versions.error);
   if (meals?.error) throw toError(meals.error);
   const vrows = versions?.data ?? [];
   const recipeIds = [...new Set(vrows.map((v) => v.recipe_id))];
-  const cur = recipeIds.length ? await supabase.from('recipes').select('id, yield_servings').in('id', recipeIds) : null;
+  const cur = recipeIds.length ? await supabase.from('recipes').select('id, yield_servings, current:recipe_versions!recipes_current_version_id_fkey(kcal, yield_servings)').in('id', recipeIds) : null;
   if (cur?.error) throw toError(cur.error);
-  const curYield = new Map((cur?.data ?? []).map((r) => [r.id, Number(r.yield_servings)]));
+  // The recipe's current version comes embedded in the same read (recipes.current_version_id), so no extra round trip.
+  const curOf = new Map((cur?.data ?? []).map((r) => [r.id, r]));
   const ing = recipeIds.length ? await supabase.from('recipe_ingredients').select('recipe_id, name, grams, serving_label, position').in('recipe_id', recipeIds).order('position').limit(60 * recipeIds.length) : null;
   if (ing?.error) throw toError(ing.error);
   const recipes: Record<string, ShoppingRecipe> = {};
   for (const v of vrows) {
+    const current = curOf.get(v.recipe_id);
+    const currentVersion = current?.current ?? null;
     recipes[v.id] = {
       totalGrams: Number(v.total_grams),
       yieldServings: Number(v.yield_servings),
-      currentYieldServings: curYield.get(v.recipe_id) ?? Number(v.yield_servings),
+      plannedKcal: Number(v.kcal),
+      currentYieldServings: current ? Number(current.yield_servings) : Number(v.yield_servings),
+      ...(currentVersion ? { currentKcal: Number(currentVersion.kcal) } : {}),
       ingredients: (ing?.data ?? []).filter((i) => i.recipe_id === v.recipe_id).map((i) => ({ name: i.name, grams: Number(i.grams), servingLabel: i.serving_label })),
     };
   }

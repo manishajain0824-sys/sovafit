@@ -30,13 +30,37 @@ export type ShoppingMeal =
 /** `servingLabel`: the recipe ingredient's serving ("1 cup", "100 ml", "g"), which tells a liquid from a weighed food. */
 export type ShoppingIngredient = { name: string; grams: number; servingLabel?: string | null };
 /**
- * A recipe version the client can read, with its recipe's CURRENT ingredients. `totalGrams` and `yieldServings` are the
- * planned version's (they turn planned grams into servings); `currentYieldServings` is the recipe's yield now (what the
- * current ingredients make). Left out, it equals the version's, i.e. a recipe never edited.
+ * A recipe version the client can read, with its recipe's CURRENT ingredients. `totalGrams`, `yieldServings` and
+ * `plannedKcal` (kcal per serving) are the planned version's; `currentYieldServings` and `currentKcal` are those of the
+ * recipe's current version. Left out, the current ones equal the planned ones (a recipe never edited).
  */
-export type ShoppingRecipe = { totalGrams: number; yieldServings: number; currentYieldServings?: number; ingredients: readonly ShoppingIngredient[] };
+export type ShoppingRecipe = {
+  totalGrams: number;
+  yieldServings: number;
+  plannedKcal?: number;
+  currentYieldServings?: number;
+  currentKcal?: number;
+  ingredients: readonly ShoppingIngredient[];
+};
 
-/** Servings of the current recipe for one planned meal: planned grams ÷ the old version's grams per serving, or the picked servings. */
+/**
+ * What a planned serving is divided by to scale the current ingredients. Yield unchanged: that yield. Yield changed: the
+ * coach either divided the same batch differently ("makes 2" corrected to "makes 4": whole-batch calories about equal,
+ * so the planned yield) or scaled the batch (calories follow the yield: the current yield). Decided in logs: the batch
+ * calorie ratio r against the yield ratio y. No calories on either side, or no current version: the current yield.
+ */
+export function shoppingServingsDivisor(r: ShoppingRecipe): number {
+  const planned = r.yieldServings;
+  const current = r.currentYieldServings ?? planned;
+  if (current === planned) return planned;
+  const pk = (r.plannedKcal ?? 0) * planned;
+  const ck = (r.currentKcal ?? 0) * current;
+  if (!(pk > 0) || !(ck > 0)) return current;
+  const lr = Math.log(ck / pk);
+  return Math.abs(lr) < Math.abs(lr - Math.log(current / planned)) ? planned : current;
+}
+
+/** Servings of the planned version for one planned meal: planned grams ÷ its weight per serving, or the picked servings. */
 export function shoppingRecipeServings(m: { grams?: number | null; servings?: number | null }, r: ShoppingRecipe): number {
   if (m.grams != null && m.grams > 0) return m.grams / (r.totalGrams / r.yieldServings);
   return m.servings ?? 1;
@@ -102,7 +126,7 @@ export function planShoppingLines(
       }
       const r = m.versionId ? recipes[m.versionId] : undefined;
       if (!r || r.ingredients.length === 0) return whole(true);
-      const scale = shoppingRecipeServings(m, r) / (r.currentYieldServings ?? r.yieldServings);
+      const scale = shoppingRecipeServings(m, r) / shoppingServingsDivisor(r);
       for (const ing of r.ingredients) out.push({ name: cap(ing.name), unit: shoppingIsLiquid(ing.name, ing.servingLabel) ? 'ml' : 'g', qty: ing.grams * scale, meal, occ, unavailable: false });
     }),
   );
