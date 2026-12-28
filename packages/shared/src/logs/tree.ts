@@ -4,8 +4,8 @@ import type { BlockKind, SetType } from '../workouts/schema';
 import { sectionsFromBlocks } from '../workouts/sections';
 import { effectiveTrackingType } from '../workouts/measurements';
 import { validTempo } from '../workouts/tempo';
-import { parseLogSubstituteOptionLenient, parseLogSwapSnapshotLenient } from './schema';
-import type { LogSubstituteOption, LogSwapSnapshot } from './schema';
+import { parseLogSubstituteOptionLenient, parseLogSwapSnapshotLenient, readableAmrapLog } from './schema';
+import type { AmrapLog, LogSubstituteOption, LogSwapSnapshot } from './schema';
 import type { LogStatus, WorkoutLogDoc } from './schema';
 
 /**
@@ -15,7 +15,7 @@ import type { LogStatus, WorkoutLogDoc } from './schema';
  */
 export const LOG_TREE_SELECT =
   'id, workout_id, any_time_workout_id, name, status, started_at, finished_at, last_activity_at, auto_finished, revision, notes, ' +
-  'log_blocks(id, position, kind, section_id, section_name, picked_exercise_id, ' +
+  'log_blocks(id, position, kind, section_id, section_name, picked_exercise_id, amrap_seconds, amrap_name, amrap_rounds, amrap_state, ' +
   'log_exercises(id, position, exercise_id, planned_workout_exercise_id, swapped_from_exercise_id, note, ' +
   'tracking_type, each_side, weight_per_side, tempo, ' +
   'substitute_id, substitute_options, swapped_from, ' +
@@ -71,6 +71,12 @@ export type LogTreeRow = {
     section_id: string | null;
     section_name: string | null;
     picked_exercise_id: string | null;
+    /** The AMRAP's time (null: a normal block). The four AMRAP columns are missing on rows selected before AMRAP. */
+    amrap_seconds?: number | null;
+    amrap_name?: string | null;
+    amrap_rounds?: number | null;
+    /** The jsonb column: the phone's AmrapState, as save_workout_log stored it. */
+    amrap_state?: unknown;
     log_exercises: Array<{
       id: string;
       position: number;
@@ -131,6 +137,17 @@ function readSwappedFrom(raw: unknown): { swappedFrom?: LogSwapSnapshot } {
 }
 
 /**
+ * The block's AMRAP when it has one this build can read; otherwise no key at all (a normal block, a row selected
+ * before AMRAP, or an AMRAP it can't read), so the doc equals what was saved and a save of it keeps the server's copy.
+ */
+function readAmrap(b: LogTreeRow['log_blocks'][number]): { amrap?: AmrapLog } {
+  if (typeof b.amrap_seconds !== 'number') return {};
+  const value = { seconds: b.amrap_seconds, name: b.amrap_name ?? null, rounds: b.amrap_rounds ?? null, state: b.amrap_state ?? null };
+  const amrap = readableAmrapLog(value, b.kind, b.log_exercises.map((e) => e.log_sets.length));
+  return amrap ? { amrap } : {};
+}
+
+/**
  * Unlike workoutRowToDoc, nothing is dropped when the exercise's tracking type has changed since: a log is
  * a record of what was done, and the log schema does not tie targets or actuals to the tracking type.
  */
@@ -154,6 +171,7 @@ export function logRowToDoc(row: LogTreeRow): WorkoutLogDoc {
       sectionId: b.section_id,
       pickedExerciseId: b.picked_exercise_id,
       kind: b.kind,
+      ...readAmrap(b),
       exercises: byPosition(b.log_exercises).map((e) => ({
         id: e.id,
         exerciseId: e.exercise_id,

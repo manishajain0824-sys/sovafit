@@ -221,6 +221,39 @@ export function draftEdits(base: WorkoutLogDoc, draft: WorkoutLogDoc): { edits: 
   return { edits, complete: shape(draft) === shape(base) };
 }
 
+/** The block's AMRAP has no progress at all: not started, no score (the server's copy straight from the plan). */
+const untouched = (b: LogBlockDoc) => !b.amrap || (b.amrap.rounds === null && (b.amrap.state?.startedAt ?? null) === null);
+
+/**
+ * The phone sends its whole copy (log-sync's push) over a server copy that moved on: an AMRAP there that this copy
+ * would overwrite and that is NOT an unfinished earlier save of the same clock (ended, saved or corrected by hand
+ * elsewhere, or started again) stays, with its totals and ticks (review 28 Dec, "two tabs or devices"). `held` names
+ * those blocks, for the usual "not all saved" notice; empty = `local` as it is. Pure.
+ */
+export function keepServerAmraps(local: WorkoutLogDoc, server: WorkoutLogDoc): { log: WorkoutLogDoc; held: string[] } {
+  const there = new Map(server.blocks.map((b) => [b.id, b] as const));
+  const held: string[] = [];
+  const blocks = local.blocks.map((b) => {
+    const s = there.get(b.id);
+    if (!s || !b.amrap || !s.amrap || amrapValue(s) === amrapValue(b)) return b;
+    if (untouched(s) || earlierSaveOf(s, b)) return b;
+    held.push(b.id);
+    const sets = new Map(s.exercises.flatMap((e) => e.sets.map((x) => [x.id, x] as const)));
+    return {
+      ...b,
+      amrap: s.amrap,
+      exercises: b.exercises.map((e) => ({
+        ...e,
+        sets: e.sets.map((x) => {
+          const t = sets.get(x.id);
+          return t ? { ...x, actualReps: t.actualReps, completedAt: t.completedAt } : x;
+        }),
+      })),
+    };
+  });
+  return held.length === 0 ? { log: local, held } : { log: { ...local, blocks }, held };
+}
+
 /** True when some of `draft`'s changes would be held back on `onto`, because it changed the same thing since. */
 export function draftConflicts(base: WorkoutLogDoc, draft: WorkoutLogDoc, onto: WorkoutLogDoc): boolean {
   return changes(base, draft).some((c) => c.state(onto) === 'conflict');

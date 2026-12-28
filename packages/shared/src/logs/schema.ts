@@ -425,20 +425,31 @@ function withReadableLogSwap(raw: RawObject): RawObject {
 }
 
 /**
+ * `value` as an AMRAP this build can read on a block of `kind` whose exercises have these set counts, or null: a bad
+ * clock, or rules the block breaks (a pick-one group, over 8 exercises, not exactly one set each). Used for logs read
+ * from the phone's storage and from the server's rows (logs/tree.ts).
+ */
+export function readableAmrapLog(value: unknown, kind: unknown, setCounts: readonly number[]): AmrapLog | null {
+  if (value === undefined || value === null) return null;
+  const parsed = AmrapLog.safeParse(value);
+  const fits =
+    parsed.success &&
+    kind !== 'choice' &&
+    setCounts.length <= AMRAP_MAX_EXERCISES &&
+    setCounts.every((n) => n === 1) &&
+    amrapStateProblems(parsed.data, setCounts.length).length === 0;
+  return fits ? parsed.data : null;
+}
+
+/**
  * A block's AMRAP as this build can read it: an unreadable one (bad clock, or rules the block breaks) is dropped and its
  * block id put in `dropped`, never the whole log. The sets keep their totals and ticks.
  */
 function withReadableAmrap(b: RawObject, dropped: string[]): RawObject {
   if (b.amrap === undefined || b.amrap === null) return b;
-  const parsed = AmrapLog.safeParse(b.amrap);
   const exercises: unknown[] = Array.isArray(b.exercises) ? b.exercises : [];
-  const fits =
-    parsed.success &&
-    b.kind !== 'choice' &&
-    exercises.length <= AMRAP_MAX_EXERCISES &&
-    exercises.every((e) => isRawObject(e) && Array.isArray(e.sets) && e.sets.length === 1) &&
-    amrapStateProblems(parsed.data, exercises.length).length === 0;
-  if (fits) return b;
+  const setCounts = exercises.map((e) => (isRawObject(e) && Array.isArray(e.sets) ? e.sets.length : 0));
+  if (readableAmrapLog(b.amrap, b.kind, setCounts)) return b;
   dropped.push(typeof b.id === 'string' ? b.id : '');
   const rest = { ...b };
   delete rest.amrap;

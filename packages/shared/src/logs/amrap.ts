@@ -289,6 +289,60 @@ export function fixAmrapClock(log: WorkoutLogDoc, blockId: string, passedMs: num
   );
 }
 
+/** The phone's clock and the monotonic clock may drift this far apart before the AMRAP clock is fixed (section 5). */
+export const AMRAP_CLOCK_SKEW_MS = 2000;
+
+/** A pair of readings taken together: the phone's clock (`Date.now()`) and a monotonic one (`performance.now()`). */
+export type ClockBaseline = { wall: number; mono: number };
+
+/**
+ * How far the phone's clock moved beyond the time that really passed since `base` (the monotonic clock): positive when
+ * it was put forward, negative when back. Only meaningful while the app stayed in the foreground since `base`: on
+ * every resume a new baseline is taken, and nothing is fixed from the gap (review 28 Dec).
+ */
+export function amrapClockSkew(base: ClockBaseline, wall: number, mono: number): number {
+  return wall - base.wall - (mono - base.mono);
+}
+
+/**
+ * The phone's once-a-second AMRAP check. First the clock-change fix: with the phone's clock `skewMs` off the true time
+ * (amrapClockSkew; more than AMRAP_CLOCK_SKEW_MS), each running clock gets back the time that really passed
+ * (fixAmrapClock, BEFORE any time-up end, review 28 Dec). Then an AMRAP whose time really ran out is ended at its real
+ * end (endAmrap). Same log when nothing changed; refused for a log not in progress.
+ */
+export function checkAmrapClocks(log: WorkoutLogDoc, now: number, skewMs: number): WorkoutLogDoc {
+  if (log.status !== 'in_progress') return log;
+  let next = log;
+  if (Math.abs(skewMs) > AMRAP_CLOCK_SKEW_MS) {
+    for (const b of log.blocks) {
+      const st = isLogAmrap(b) ? b.amrap.state : null;
+      if (!st || st.startedAt === null || st.endedAt !== null || st.runAt === null) continue;
+      // The running time as the true clock gives it (unclamped: fixAmrapClock keeps it between the last lap and full).
+      next = fixAmrapClock(next, b.id, st.bankedMs + (now - skewMs - st.runAt), now);
+    }
+  }
+  for (const b of next.blocks) {
+    if (!isLogAmrap(b)) continue;
+    const st = b.amrap.state;
+    if (!st || st.startedAt === null || st.endedAt !== null) continue;
+    const fullMs = b.amrap.seconds * 1000;
+    if (passedOf(st, fullMs, now).raw >= fullMs) next = endAmrap(next, b.id, now);
+  }
+  return next;
+}
+
+/** When the end notification should ring: the earliest end of a running AMRAP in a log in progress, or null (none to set). */
+export function amrapAlarmAt(log: WorkoutLogDoc, now: number): number | null {
+  if (log.status !== 'in_progress') return null;
+  let at: number | null = null;
+  for (const b of log.blocks) {
+    if (!isLogAmrap(b)) continue;
+    const c = amrapClock(b, log.status, now);
+    if (c.phase === 'running' && c.endsAt !== null && (at === null || c.endsAt < at)) at = c.endsAt;
+  }
+  return at;
+}
+
 /**
  * Reps for the round in progress and later ones (Edit reps before or during): one per exercise, 1 to 100. Never
  * touches laps, totals or the clock. All equal to the plan = null (and before the start no clock state at all).

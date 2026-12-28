@@ -1,4 +1,4 @@
-import { amrapLabel, amrapSetDone, isAmrap } from './amrap';
+import { amrapAlarmAt, amrapLabel, amrapSetDone, isAmrap } from './amrap';
 import { blockRoundCount, liveExercises, needsPick } from './flow';
 import { MAX_LOG_BLOCKS, type LogExerciseDoc, type LogSetDoc, type WorkoutLogDoc } from './schema';
 import { setLiftedKg } from './volume';
@@ -6,6 +6,15 @@ import { setLiftedKg } from './volume';
 export const AUTO_FINISH_IDLE_MS = 3 * 60 * 60 * 1000;
 export const REMINDER_DELAY_MS = 20 * 60 * 1000;
 export const REOPEN_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The "Still training?" wait from `now`: REMINDER_DELAY_MS, after the end of a running AMRAP (it waits until the AMRAP
+ * ends; while paused it counts from the pause, section 5).
+ */
+export function amrapReminderDelayMs(log: WorkoutLogDoc, now: number): number {
+  const end = amrapAlarmAt(log, now);
+  return REMINDER_DELAY_MS + (end === null ? 0 : Math.max(0, end - now));
+}
 
 /** Sets of the exercises being done: a pick-one group's unpicked options never count (see liveExercises). */
 function allSets(log: WorkoutLogDoc): { set: LogSetDoc; exercise: LogExerciseDoc }[] {
