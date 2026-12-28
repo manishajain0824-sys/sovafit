@@ -39,6 +39,7 @@ vi.mock('@/lib/log-notifications', () => ({ tapHaptic: () => undefined })); // m
 vi.mock('@/lib/food-items-api', () => ({ FoodCallError: class extends Error {}, addFoodToMeal: () => undefined, fetchMealRefs: () => undefined }));
 vi.mock('@/lib/numeric-keyboard', () => ({ numericInputProps: () => ({}) }));
 vi.mock('@/lib/recipes-api', () => ({ fetchRecipeIngredients: () => Promise.resolve([]), recipePhotoUrls: () => Promise.resolve({}) }));
+vi.mock('@/lib/large-text', () => import('../../lib/large-text'));
 vi.mock('@/lib/recipes-logic', () => import('../../lib/recipes-logic'));
 vi.mock('@/lib/use-recipes', () => ({ useRecipes: () => ({ recipes: [recipe], favourites: new Set<string>(), status: 'ready', reload: () => undefined, toggleStar: () => undefined }) }));
 vi.mock('@/lib/session', () => ({ useSession: () => ({ session: { user: { id: 'me' } }, workspace: { workspaceId: 'w' } }) }));

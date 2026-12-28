@@ -57,6 +57,7 @@ import {
   nameFit,
   nameWords,
 } from '@/lib/recipes-logic';
+import { STEP_NUMBER_MAX_SCALE, stepDotSize } from '@/lib/large-text';
 import { useRecipes } from '@/lib/use-recipes';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
@@ -474,8 +475,8 @@ export default function RecipeDetailScreen() {
               <Card variant="l1" style={styles.steps}>
               {steps.map((s, i) => (
                 <View key={i} style={styles.stepRow}>
-                  <View style={styles.stepDot}>
-                    <Text style={[font(800, 13), styles.num]}>{i + 1}</Text>
+                  <View style={[styles.stepDot, stepDotSize(fontScale)]}>
+                    <Text style={[font(800, 13), styles.num]} maxFontSizeMultiplier={STEP_NUMBER_MAX_SCALE}>{i + 1}</Text>
                   </View>
                   <Text style={[font(500, 16), styles.stepText]}>
                     {s.map((r, k) => (r.bold || r.italic ? <Text key={k} style={runFont(r, 16)}>{r.text}</Text> : r.text))}

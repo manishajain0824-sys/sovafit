@@ -44,4 +44,8 @@ describe('the recipe page in the painter look', () => {
     const measure = hero.slice(hero.indexOf('styles.nameMeasure'), hero.indexOf('testID="recipe-name"'));
     for (const part of ['accessibilityElementsHidden', 'importantForAccessibility="no-hide-descendants"', 'pointerEvents="none"']) expect(measure).toContain(part);
   });
+  it('grows the step circle with the text, so the number is never cut', () => {
+    expect(page).toMatch(/style=\{\[styles\.stepDot, stepDotSize\(fontScale\)\]\}/);
+    expect(page).toMatch(/maxFontSizeMultiplier=\{STEP_NUMBER_MAX_SCALE\}/);
+  });
 });

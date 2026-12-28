@@ -115,6 +115,19 @@ export function legendSwatch(fontScale: number): { width: number; height: number
   return { width: size, height: size, borderRadius: Math.round(size / 4) };
 }
 
+/** A recipe step's number stops growing at twice its size; its circle grows with it (stepDotSize). */
+export const STEP_NUMBER_MAX_SCALE = 2;
+
+/**
+ * The circle around a recipe step's number: 26 pt as drawn at the standard text size, growing with the number up to
+ * STEP_NUMBER_MAX_SCALE (a fixed 26 pt circle cut the number to a stub at the largest text).
+ */
+export function stepDotSize(fontScale: number): { width: number; height: number; borderRadius: number } {
+  const k = Number.isFinite(fontScale) ? Math.min(STEP_NUMBER_MAX_SCALE, Math.max(1, fontScale)) : 1;
+  const size = Math.round(26 * k);
+  return { width: size, height: size, borderRadius: size / 2 };
+}
+
 const NBSP = '\u00A0';
 /** A number and its unit stay on one line: "12,480 lb". */
 export function keepTogether(text: string): string {
