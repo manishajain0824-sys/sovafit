@@ -48,4 +48,13 @@ describe('the recipe page in the painter look', () => {
     expect(page).toMatch(/style=\{\[styles\.stepDot, stepDotSize\(fontScale\)\]\}/);
     expect(page).toMatch(/maxFontSizeMultiplier=\{STEP_NUMBER_MAX_SCALE\}/);
   });
+  it('puts the number above its step at large text: list, row and text all take the stacked layout together', () => {
+    expect(page).toMatch(/const stacked = stepLayout\(fontScale\);/);
+    expect(page).toMatch(/<Card variant="l1" style=\{\[styles\.steps, stacked\?\.list\]\}>/);
+    expect(page).toMatch(/<View key=\{i\} style=\{\[styles\.stepRow, stacked\?\.row\]\}>/);
+    expect(page).toMatch(/<Text style=\{\[font\(500, 16\), styles\.stepText, stacked\?\.text\]\}>/);
+    // As drawn at the normal size: still a row with the 12 gap and the text filling it.
+    expect(page).toContain("stepRow: { flexDirection: 'row', gap: 12 },");
+    expect(page).toContain('stepText: { flex: 1, lineHeight: 22, paddingTop: 2 },');
+  });
 });

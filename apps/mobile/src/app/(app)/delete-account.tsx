@@ -12,7 +12,8 @@ import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { answerDeleteConfirm, type DeleteConfirmAnswer } from '@/lib/delete-confirm';
 import { useCoachProfile } from '@/lib/use-coach-profile';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { useLargeText } from '@/lib/use-large-text';
+import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
 
@@ -36,6 +37,12 @@ export default function DeleteAccountScreen() {
   const [focused, setFocused] = useState(false);
   // Set while a Yes is running, so a double tap on Yes can never send two deletions.
   const running = useRef(false);
+  // When the question opened: from the tap, and again once it is on show (a slow phone draws it later). Not the wall clock,
+  // which can be set back.
+  const askedAt = useRef(0);
+  const opened = () => {
+    askedAt.current = performance.now();
+  };
   const email = useSession().session?.user.email ?? null;
   const ready = canConfirmDelete(typed) && !busy && (reauth === null || password.length > 0);
 
@@ -65,16 +72,20 @@ export default function DeleteAccountScreen() {
     setError({ code: result.status === 'coach_account' ? 'delete_coach_account' : 'delete_account_failed', text: result.message });
   }
 
-  const answer = (a: DeleteConfirmAnswer) => answerDeleteConfirm(a, running, () => setAsking(false), confirm);
+  const answer = (a: DeleteConfirmAnswer) => answerDeleteConfirm(a, running, () => setAsking(false), confirm, performance.now() - askedAt.current);
+  const large = useLargeText();
   const btn = deleteButtonStyle(ready || busy, scheme);
   const callout = deleteCalloutStyle(scheme);
 
   const footer = (
-    <View style={[styles.foot, { gap: space[2] }]}>
-      <Divider edge="top" />
+    <View style={[!large && styles.foot, { gap: space[2] }]}>
+      {large ? null : <Divider edge="top" />}
       <Pressable
         testID="delete-account-confirm"
-        onPress={() => setAsking(true)}
+        onPress={() => {
+          opened();
+          setAsking(true);
+        }}
         disabled={!ready}
         accessibilityRole="button"
         accessibilityLabel="Delete my account"
@@ -96,17 +107,19 @@ export default function DeleteAccountScreen() {
       )}
       {/* A real button, not a "Cancel" link: the way out is the ‹ at the top or this. */}
       <Button testID="delete-account-cancel" variant="secondary" title="Keep my account" onPress={back} />
-      <DeleteConfirmDialog visible={asking} scheme={scheme} onNo={() => answer('no')} onYes={() => answer('yes')} />
+      <DeleteConfirmDialog visible={asking} scheme={scheme} onShow={opened} onNo={() => answer('no')} onYes={() => answer('yes')} />
     </View>
   );
 
   return (
-    <Screen footer={footer}>
+    // At large text the buttons and their line fill a small phone's screen, so they scroll with the page instead of
+    // covering the "type DELETE" field. At normal sizes they stay pinned.
+    <Screen footer={large ? undefined : footer}>
       <View style={{ gap: space[3.5] }}>
         <View style={styles.startSelf}>
           <BackCircle testID="delete-account-back" label="Back to Privacy" fallback="/privacy" />
         </View>
-        <Text style={ladderText('pageTitle', scheme)} accessibilityRole="header">
+        <Text style={ladderText('pageTitle', scheme)} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
           Delete your account?
         </Text>
         {/* The hero (audit G5 section 12B): what is erased, with the coach warning nested in it. */}
@@ -171,6 +184,7 @@ export default function DeleteAccountScreen() {
           </View>
         ) : null}
         </View>
+        {large ? footer : null}
       </View>
     </Screen>
   );

@@ -120,12 +120,27 @@ export const STEP_NUMBER_MAX_SCALE = 2;
 
 /**
  * The circle around a recipe step's number: 26 pt as drawn at the standard text size, growing with the number up to
- * STEP_NUMBER_MAX_SCALE (a fixed 26 pt circle cut the number to a stub at the largest text).
+ * STEP_NUMBER_MAX_SCALE (a fixed 26 pt circle cut the number to a stub at the largest text). `base` is the circle as
+ * drawn on the screen that asks: 26 on the recipe page, 24 on the coach's shared recipe.
  */
-export function stepDotSize(fontScale: number): { width: number; height: number; borderRadius: number } {
+export function stepDotSize(fontScale: number, base = 26): { width: number; height: number; borderRadius: number } {
   const k = Number.isFinite(fontScale) ? Math.min(STEP_NUMBER_MAX_SCALE, Math.max(1, fontScale)) : 1;
-  const size = Math.round(26 * k);
+  const size = Math.round(base * k);
   return { width: size, height: size, borderRadius: size / 2 };
+}
+
+/**
+ * A recipe step at large text (from 1.5, isLargeText): the number sits ABOVE its step, so the words get the card's full
+ * width. Beside a 52 pt circle the largest text had 274 pt on a big phone and broke "vegetable / s.". Null below 1.5:
+ * the page keeps its own styles, exactly as drawn. Steps stand 20 apart then, a number 8 above its own step.
+ */
+export function stepLayout(fontScale: number): {
+  list: { gap: number };
+  row: { flexDirection: 'column'; gap: number };
+  text: { flex: 0; alignSelf: 'stretch'; paddingTop: 0 };
+} | null {
+  if (!isLargeText(fontScale)) return null;
+  return { list: { gap: 20 }, row: { flexDirection: 'column', gap: 8 }, text: { flex: 0, alignSelf: 'stretch', paddingTop: 0 } };
 }
 
 const NBSP = '\u00A0';
@@ -142,4 +157,13 @@ export function keepRepsTogether(detail: string): string {
 /** In "Last 50 lb × 10": "50 lb" and "× 10" each stay in one piece; the line may still break between them. */
 export function keepSetTogether(detail: string): string {
   return keepRepsTogether(detail.replace(/(\d[\d.,]*) (lb|kg)\b/g, `$1${NBSP}$2`));
+}
+
+/**
+ * The "Values per" box on Create a food: 96 wide at normal sizes; from there it grows with the text so "100" stays
+ * whole at the largest size instead of showing "1". The scale is held to 1..3.2 (iOS's largest is about 3.1).
+ */
+export function perBoxWidth(fontScale: number): number {
+  const scale = Number.isFinite(fontScale) ? Math.min(Math.max(fontScale, 1), 3.2) : 1;
+  return Math.max(96, Math.ceil(41 * scale) + 34);
 }

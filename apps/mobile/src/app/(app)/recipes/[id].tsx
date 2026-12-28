@@ -57,7 +57,7 @@ import {
   nameFit,
   nameWords,
 } from '@/lib/recipes-logic';
-import { STEP_NUMBER_MAX_SCALE, stepDotSize } from '@/lib/large-text';
+import { STEP_NUMBER_MAX_SCALE, stepDotSize, stepLayout } from '@/lib/large-text';
 import { useRecipes } from '@/lib/use-recipes';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
@@ -74,6 +74,8 @@ export default function RecipeDetailScreen() {
   const router = useRouter();
   const { scheme } = useTheme();
   const { fontScale } = useWindowDimensions();
+  // Large text: each step's number sits above its words (null at normal sizes, where the styles below stay as drawn).
+  const stacked = stepLayout(fontScale);
   const food = useFood();
   const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ id?: string; day?: string }>();
@@ -472,13 +474,13 @@ export default function RecipeDetailScreen() {
               <Text style={[foodText.overline, styles.label]} accessibilityRole="header">
                 How to make it
               </Text>
-              <Card variant="l1" style={styles.steps}>
+              <Card variant="l1" style={[styles.steps, stacked?.list]}>
               {steps.map((s, i) => (
-                <View key={i} style={styles.stepRow}>
+                <View key={i} style={[styles.stepRow, stacked?.row]}>
                   <View style={[styles.stepDot, stepDotSize(fontScale)]}>
                     <Text style={[font(800, 13), styles.num]} maxFontSizeMultiplier={STEP_NUMBER_MAX_SCALE}>{i + 1}</Text>
                   </View>
-                  <Text style={[font(500, 16), styles.stepText]}>
+                  <Text style={[font(500, 16), styles.stepText, stacked?.text]}>
                     {s.map((r, k) => (r.bold || r.italic ? <Text key={k} style={runFont(r, 16)}>{r.text}</Text> : r.text))}
                   </Text>
                 </View>

@@ -89,6 +89,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Saved results are never replayed after a change they depend on
         run: node scripts/ci/test-turbo-inputs.mjs
+      - name: The passkey tests' sign-in server keeps its settings and stays local
+        run: node scripts/ci/test-passkey-auth.mjs
       # On a PR, only packages the PR changed (and the ones that depend on them, see turbo.json). A change to
       # the lockfile or root config counts as changing everything. Pushes to main check everything.
       - name: Typecheck, lint and unit tests

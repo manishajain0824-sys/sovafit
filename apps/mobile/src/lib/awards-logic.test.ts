@@ -568,6 +568,96 @@ describe('the queued award ask right after the finished workout uploads', () => 
     expect(await queue.list()).toEqual([]);
   });
 
+  describe('joining an older request (one sent before the workout was on the server)', () => {
+    /** The older request is on its way under the shared calls; the ask after the upload then joins it. */
+    async function joined(older: AwardCall, next: AwardCall | null, signedIn: () => boolean = () => true) {
+      const queue = createRevealQueue(memoryStorage(), 'u1');
+      await queue.add(entry('a'));
+      const held = heldAsk();
+      const shared = createSharedCalls<AwardCall>();
+      const ask = (logId: string) => shared(logId, () => held.ask(logId));
+      const reveal = ask('a'); // e.g. the reveal's own ask, sent while the workout was still uploading
+      const upload = askQueuedAward({ logId: 'a', queue, signedIn, ask, joins: shared.going });
+      await tick();
+      expect(held.calls).toEqual(['a']);
+      held.answer('a', older);
+      await reveal;
+      await tick();
+      if (next && held.calls.length === 2) held.answer('a', next);
+      return { out: await upload, calls: held.calls, queue };
+    }
+
+    for (const kind of ['retry', 'later'] as const) {
+      it(`asks once more when that request ends in "${kind}", and keeps the new answer`, async () => {
+        const { out, calls, queue } = await joined({ kind }, { kind: 'ok', result: award });
+        expect(out).toBe('answered');
+        expect(calls).toEqual(['a', 'a']);
+        expect(await queue.list()).toEqual([entry('a', award)]);
+      });
+    }
+
+    it('asks no third time: a second "not yet" leaves the entry for Today', async () => {
+      const { out, calls, queue } = await joined({ kind: 'retry' }, { kind: 'retry' });
+      expect(out).toBe('kept');
+      expect(calls).toEqual(['a', 'a']);
+      expect(await queue.list()).toEqual([entry('a')]);
+    });
+
+    it('the second answer "none" removes the entry, as a first one does', async () => {
+      const { out, queue } = await joined({ kind: 'later' }, { kind: 'none' });
+      expect(out).toBe('removed');
+      expect(await queue.list()).toEqual([]);
+    });
+
+    it('uses the older request\'s answer when it is a real one', async () => {
+      const { out, calls, queue } = await joined({ kind: 'ok', result: award }, null);
+      expect(out).toBe('answered');
+      expect(calls).toEqual(['a']);
+      expect(await queue.list()).toEqual([entry('a', award)]);
+    });
+
+    it('asks no second time after a sign-out', async () => {
+      let signed = true;
+      const queue = createRevealQueue(memoryStorage(), 'u1');
+      await queue.add(entry('a'));
+      const held = heldAsk();
+      const shared = createSharedCalls<AwardCall>();
+      const ask = (logId: string) => shared(logId, () => held.ask(logId));
+      void ask('a');
+      const upload = askQueuedAward({ logId: 'a', queue, signedIn: () => signed, ask, joins: shared.going });
+      await tick();
+      signed = false;
+      held.answer('a', { kind: 'retry' });
+      expect(await upload).toBe('signed-out');
+      expect(held.calls).toEqual(['a']);
+      expect(await queue.list()).toEqual([entry('a')]);
+    });
+
+    it('its own request that ends in "retry" or "later" is not asked again (Today retries, as before)', async () => {
+      for (const kind of ['retry', 'later'] as const) {
+        const queue = createRevealQueue(memoryStorage(), 'u1');
+        await queue.add(entry('a'));
+        const asked: string[] = [];
+        const shared = createSharedCalls<AwardCall>();
+        const ask = (logId: string) => shared(logId, () => says({ kind }, asked)(logId));
+        expect(await askQueuedAward({ logId: 'a', queue, signedIn: () => true, ask, joins: shared.going })).toBe('kept');
+        expect(asked).toEqual(['a']);
+      }
+    });
+  });
+
+  it('shared calls: know whether a request for a workout is on its way', async () => {
+    const shared = createSharedCalls<number>();
+    let done: (n: number) => void = () => undefined;
+    expect(shared.going('a')).toBe(false);
+    const run = shared('a', () => new Promise<number>((resolve) => (done = resolve)));
+    expect(shared.going('a')).toBe(true);
+    expect(shared.going('b')).toBe(false);
+    done(1);
+    await run;
+    expect(shared.going('a')).toBe(false);
+  });
+
   it('shared calls: asks at the same moment for one workout are one request; a later ask is a new one', async () => {
     const shared = createSharedCalls<number>();
     let n = 0;

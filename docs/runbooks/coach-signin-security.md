@@ -153,6 +153,11 @@ Supabase Auth holds the passkey settings per project, so each environment has it
 | Staging project (coach site) | `sovafit.app` (from the coach.sovafit.app cut-over; was `staging.sovafit.app`, before that `staging.caltracker.app`) | `https://coach.sovafit.app`, plus `https://staging.sovafit.app` for the first 7 days (free rollback) |
 | Production | decide at go-live (`sovafit.app` lets passkeys work on every subdomain) | `https://coach.sovafit.app` |
 
+Browser tests: the pinned Supabase CLI's sign-in server has no passkeys, so in the normal run the passkey tests in
+`coach-signin-security.spec.ts` skip. On GitHub, shard 1 then runs `scripts/ci/passkey-auth.mjs` (a pinned newer sign-in
+server on the same stack) and those tests alone, as a required step in which a skip is a failure. Once the CLI brings a
+sign-in server with passkeys, delete that step and the script.
+
 The RP ID is a Supabase Auth setting (`webauthn_rp_id`, `webauthn_rp_origins`, `webauthn_rp_display_name` in the
 Management API's `/v1/projects/<ref>/config/auth`; dashboard: Authentication -> Passkeys), not app code: the site only
 calls `supabase.auth.registerPasskey()` / passkey sign-in, and the browser checks the RP ID against the page's host. The
@@ -178,9 +183,9 @@ where cs.totp_factor_id is null group by u.email;
 **The RP ID can't change later**: every passkey made under one ID stops working under another. Staging passkeys will
 not carry over to production.
 
-Local: the pinned Supabase CLI (2.67.1) doesn't know `[auth.passkey]`, so passkeys are off on the default local and CI
-stacks (their Auth is v2.184 and has no passkeys either; the passkey e2e tests skip themselves there). To try passkeys
-locally, run Auth v2.198+ (`echo -n v2.198.0 > supabase/.temp/gotrue-version` before `supabase start`) and add to the
+Local: the pinned Supabase CLI (2.67.1) doesn't know `[auth.passkey]`, so passkeys are off on the default local stack
+(its Auth is v2.184 and has no passkeys either; the passkey e2e tests skip themselves there). On GitHub they do run: see
+"Browser tests" above. To try passkeys locally, run Auth v2.198+ (`echo -n v2.198.0 > supabase/.temp/gotrue-version` before `supabase start`) and add to the
 auth container `GOTRUE_PASSKEY_ENABLED=true`, `GOTRUE_WEBAUTHN_RP_ID=localhost`,
 `GOTRUE_WEBAUTHN_RP_DISPLAY_NAME=CalTracker`, `GOTRUE_WEBAUTHN_RP_ORIGINS=http://localhost:3000`. Once the CLI is
 upgraded, the same goes in `supabase/config.toml` as `[auth.passkey] enabled = true` and `[auth.webauthn] rp_id …`.

@@ -97,6 +97,10 @@ describe.each(themes)('Pill, Chip and controls in %s', (t) => {
     expect(segmentStyle(true, t).box.flex).toBe(1);
     // Equal options have no width of their own: on a track that is not stretched they collapsed to a sliver (Fable look, 27 Dec 2026).
     expect(segmentStyle(true, t, true).box).toMatchObject({ flexGrow: 0, flexShrink: 1, flexBasis: 'auto', paddingHorizontal: 11 });
+    // A one-letter option ("g") would be about 34 wide when hugged: it keeps the 44 touch width. Equal options need none.
+    expect(segmentStyle(true, t, true).box.minWidth).toBe(44);
+    expect(segmentStyle(false, t, true).box.minWidth).toBe(44);
+    expect(segmentStyle(true, t).box.minWidth).toBeUndefined();
     expect(segmentStyle(true, t, true).box.flex).toBeUndefined();
     expect(segmentStyle(false, t, true).box.minHeight).toBe(segmentStyle(false, t).box.minHeight);
   });

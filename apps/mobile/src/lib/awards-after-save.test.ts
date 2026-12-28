@@ -65,6 +65,22 @@ describe('askAwardAfterSave', () => {
     expect((await pendingQueue('u1').list())[0].result).toBeNull();
   });
 
+  it('joined a request sent before the upload that ends in "not yet": asks once more and keeps that answer', async () => {
+    let older: (v: unknown) => void = () => undefined;
+    h.invoke.mockReturnValueOnce(new Promise((resolve) => (older = resolve))).mockResolvedValueOnce({ data: award, error: null });
+    await pendingQueue('u1').add(entry('a'));
+    const today = collectPending('u1'); // on its way before the workout reached the server
+    await settle();
+    askAwardAfterSave('u1', 'a', saved);
+    await settle();
+    expect(h.invoke).toHaveBeenCalledTimes(1);
+    older({ data: null, error: new Error('not there yet') }); // answers "later"
+    expect(await today).toEqual([]);
+    await settle();
+    expect(h.invoke).toHaveBeenCalledTimes(2);
+    expect((await pendingQueue('u1').list())[0].result).toEqual(award);
+  });
+
   it("joins Today's ask when both happen at the same moment: one request, the surprise ready for Today", async () => {
     let answer: (v: unknown) => void = () => undefined;
     h.invoke.mockReturnValue(new Promise((resolve) => (answer = resolve)));
