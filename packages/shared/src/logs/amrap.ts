@@ -51,6 +51,23 @@ export function isAmrap(block: AnyBlock): boolean {
 
 const isLogAmrap = (b: LogBlockDoc): b is AmrapLogBlock => isAmrap(b);
 
+/** An AMRAP counts as 1 set everywhere (plan section 3): done once any round is in (sets are ticked from round 1). */
+export function amrapSetDone(block: LogBlockDoc): boolean {
+  return block.exercises.some((e) => e.sets.some((s) => s.completedAt !== null));
+}
+
+/**
+ * The AMRAP page is finished: its clock has ended, or it was scored without a clock (in person). A clock past its time
+ * but not yet ended still counts as open: the screen ends it (endAmrap) the moment the time is up.
+ */
+export function amrapDone(block: LogBlockDoc): boolean {
+  const amrap = block.amrap;
+  if (!amrap) return false;
+  const st = amrap.state;
+  if (st && st.startedAt !== null) return st.endedAt !== null;
+  return amrap.rounds !== null;
+}
+
 /** The coach's reps per round, in the block's exercise order (0 where the plan has none: the schema refuses that). */
 function targetsOf(block: LogBlockDoc): number[] {
   return block.exercises.map((e) => {

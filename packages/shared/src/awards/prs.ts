@@ -1,4 +1,5 @@
 import { countsWeightTimesReps } from '../workouts/targets';
+import { isAmrap } from '../logs/amrap';
 import { liveExercises } from '../logs/flow';
 import type { WorkoutLogDoc } from '../logs/schema';
 import { doneBeforeSwapSetIds } from '../logs/swap-weight';
@@ -65,6 +66,8 @@ export type Lift = { weightKg: number; reps: number; at: string };
 export function liftsByExercise(log: WorkoutLogDoc): Map<string, Lift[]> {
   const out = new Map<string, Lift[]>();
   for (const b of log.blocks) {
+    // An AMRAP's sets are round totals with no weight: never a record (plan section 4), even if a weight got in.
+    if (isAmrap(b)) continue;
     for (const { exercise: e } of liveExercises(b)) {
       if (!countsWeightTimesReps(e.trackingType)) continue;
       const other = doneBeforeSwapSetIds(e);
@@ -89,6 +92,7 @@ export function liftsByExercise(log: WorkoutLogDoc): Map<string, Lift[]> {
 export function zeroHelpExercises(log: WorkoutLogDoc): Set<string> {
   const out = new Set<string>();
   for (const b of log.blocks) {
+    if (isAmrap(b)) continue;
     for (const { exercise: e } of liveExercises(b)) {
       if (!countsWeightTimesReps(e.trackingType) || loadStyleOf(e.exerciseName) !== 'assisted') continue;
       const other = doneBeforeSwapSetIds(e);
