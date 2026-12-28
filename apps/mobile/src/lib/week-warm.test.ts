@@ -338,7 +338,8 @@ describe('wiring', () => {
     const run = read('./week-warm-run.ts');
     expect(run).toContain('if (weekChanges.changedBy(logId, result)) void warmSavedWeek.changed(localToday());');
     const hook = read('./use-active-log.tsx');
-    expect(hook).toContain('save: (doc) => saveLog(doc).then((result) => refreshSavedWeekAfterSave(doc.id, result)),');
+    // The award ask after an upload (awards.ts) is chained onto the same answer, after the week refresh.
+    expect(hook).toContain('save: (doc) => saveLog(doc).then((result) => askAwardAfterSave(userId, doc.id, refreshSavedWeekAfterSave(doc.id, result))),');
     expect(hook).not.toContain('save: saveLog,');
   });
 

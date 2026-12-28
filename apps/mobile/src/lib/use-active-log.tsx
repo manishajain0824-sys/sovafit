@@ -69,6 +69,7 @@ import { adoptAfterReclaim, adoptCoachCopy } from './coach-watch';
 import { applyEdit, applyLiveEdit, createLogStore, type LogStore, type StoredLog } from './log-store';
 import { carryOn, closeOnReopen, discardOffer, endOfferOnStart, openOffer, rememberSetAside } from './set-aside';
 import { createLogSync, type LogSync, type SyncStatus } from './log-sync';
+import { askAwardAfterSave } from './awards';
 import { isSignedInAs } from './me';
 import { applyLockTicks, parseLockTicks } from './lock-card-model';
 import { lockCardNative } from './lock-card-native';
@@ -410,7 +411,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     };
     const sync = createLogSync({
       // A finish, reopen or discard that reaches the server also refreshes the Workouts tab's saved week (week-warm.ts).
-      save: (doc) => saveLog(doc).then((result) => refreshSavedWeekAfterSave(doc.id, result)),
+      // A finished workout that reaches the server also sends its award ask, if one is still waiting (awards.ts).
+      save: (doc) => saveLog(doc).then((result) => askAwardAfterSave(userId, doc.id, refreshSavedWeekAfterSave(doc.id, result))),
       fetchLog,
       store,
       // A lost sign-in, or someone else signing in on this phone, is seen here before this effect is torn down.
