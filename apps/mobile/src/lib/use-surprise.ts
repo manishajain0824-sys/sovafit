@@ -31,6 +31,8 @@ export function useSurpriseReveal(): void {
         if (!e.result) continue;
         // Units only matter for the "You lifted" line, which a surprise card doesn't show.
         if (surpriseCards(e.result, 'kg', e.volumeKg).length > 0) {
+          // Left Today while the server was asked: not on top of another screen. It stays queued for the next look.
+          if (!focused.current) return;
           router.push({ pathname: '/log/[id]/reveal', params: { id: e.logId, surprise: '1' } });
           return;
         }
