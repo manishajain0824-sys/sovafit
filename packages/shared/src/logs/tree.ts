@@ -4,8 +4,9 @@ import type { BlockKind, SetType } from '../workouts/schema';
 import { sectionsFromBlocks } from '../workouts/sections';
 import { effectiveTrackingType } from '../workouts/measurements';
 import { validTempo } from '../workouts/tempo';
-import { amrapLogRepsOver, parseLogSubstituteOptionLenient, parseLogSwapSnapshotLenient, readableAmrapLog } from './schema';
-import type { AmrapLog, LogSubstituteOption, LogSwapSnapshot } from './schema';
+import { AmrapLog, amrapLogRepsOver, amrapStateProblems, parseLogSubstituteOptionLenient, parseLogSwapSnapshotLenient } from './schema';
+import { AMRAP_MAX_EXERCISES } from '../workouts/schema';
+import type { LogSubstituteOption, LogSwapSnapshot } from './schema';
 import type { LogStatus, WorkoutLogDoc } from './schema';
 
 /**
@@ -134,6 +135,23 @@ function readSubstituteOptions(
 function readSwappedFrom(raw: unknown): { swappedFrom?: LogSwapSnapshot } {
   const snap = raw === null || raw === undefined ? null : parseLogSwapSnapshotLenient(raw);
   return snap ? { swappedFrom: snap } : {};
+}
+
+/**
+ * `value` as an AMRAP this build can read on a block of `kind` whose exercises have these set counts, or null: a bad
+ * clock, or rules the block breaks (a pick-one group, over 8 exercises, not exactly one set each, plan reps per round
+ * over 100: `repsOver`, from amrapLogRepsOver). The same rules as the lenient read of a stored log (withReadableAmrap).
+ */
+export function readableAmrapLog(value: unknown, kind: unknown, setCounts: readonly number[], repsOver = false): AmrapLog | null {
+  if (value === undefined || value === null || repsOver) return null;
+  const parsed = AmrapLog.safeParse(value);
+  const fits =
+    parsed.success &&
+    kind !== 'choice' &&
+    setCounts.length <= AMRAP_MAX_EXERCISES &&
+    setCounts.every((n) => n === 1) &&
+    amrapStateProblems(parsed.data, setCounts.length).length === 0;
+  return fits ? parsed.data : null;
 }
 
 /**
