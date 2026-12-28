@@ -24,7 +24,7 @@ export type LivePosition = {
   lastTicked: { exerciseId: string; setIndex: number; completedAt: string } | null;
 };
 
-type Entry = { blockIndex: number; exercise: LogExerciseDoc | null; amrap?: { open: boolean; name: string } };
+type Entry = { blockIndex: number; exercise: LogExerciseDoc | null; amrap?: { open: boolean; running: boolean; name: string } };
 
 /**
  * Every exercise being done, in log order; a pick-one group not yet picked is one entry with no exercise. An AMRAP is
@@ -33,7 +33,11 @@ type Entry = { blockIndex: number; exercise: LogExerciseDoc | null; amrap?: { op
 function entries(log: WorkoutLogDoc): Entry[] {
   return log.blocks.flatMap((block, blockIndex): Entry[] => {
     if (needsPick(block)) return [{ blockIndex, exercise: null }];
-    if (isAmrap(block)) return [{ blockIndex, exercise: block.exercises[0] ?? null, amrap: { open: !amrapDone(block), name: amrapLabel(block) } }];
+    if (isAmrap(block)) {
+      const st = block.amrap?.state;
+      const running = st !== null && st !== undefined && st.startedAt !== null && st.endedAt === null;
+      return [{ blockIndex, exercise: block.exercises[0] ?? null, amrap: { open: !amrapDone(block), running, name: amrapLabel(block) } }];
+    }
     return liveExercises(block).map(({ exercise }) => ({ blockIndex, exercise }));
   });
 }
@@ -64,7 +68,8 @@ export function whereTheyAre(log: WorkoutLogDoc): LivePosition | null {
     });
   });
   const order = [...list.slice(start), ...list.slice(0, start)];
-  const here = order.find(hasOpenSet);
+  // A started AMRAP that has not ended is where they are, also at 0 rounds and out of order (plan group 12).
+  const here = list.find((e) => e.amrap?.running) ?? order.find(hasOpenSet);
   if (!here) return null;
   const block = log.blocks[here.blockIndex]!;
   // An AMRAP's rounds are its taps (amrapClock), not superset rounds.
