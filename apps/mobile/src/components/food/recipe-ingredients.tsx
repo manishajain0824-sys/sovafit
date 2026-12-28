@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { Animated, PanResponder, Platform, Pressable, StyleSheet, Text, View, type TextInputProps } from 'react-native';
+import { Animated, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type TextInputProps } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { RECIPE_LIMITS, amountText, parseAmount, servingDisplay, type RecipeTotals } from '@caltracker/shared';
 import { SwitchTrack } from '@/components/metrics/parts';
@@ -7,7 +7,7 @@ import { Card, Divider, Segment, useScrollLock } from '@/components/ui';
 import { dragIndex, dragShift, type RowBox } from '@/lib/drag-reorder';
 import { tapHaptic } from '@/lib/log-notifications';
 import { numericInputProps } from '@/lib/numeric-keyboard';
-import { lineNumbers, nutritionCells, type EditorLine } from '@/lib/recipe-ingredients';
+import { UNIT_LABEL_MAX_SCALE, lineNumbers, nutritionCells, unitBoxWidth, type EditorLine } from '@/lib/recipe-ingredients';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { FoodInput } from './food-input';
@@ -42,6 +42,9 @@ export function RecipeIngredients({
   const [macros, setMacros] = useState(true);
   const full = lines.length >= RECIPE_LIMITS.ingredientsMax;
   const boxes = useRef<RowBox[]>([]);
+  const { fontScale } = useWindowDimensions();
+  // One width for every row's unit box: as drawn for short units, wider when a unit is longer ("1 medium").
+  const unitWidth = useMemo(() => unitBoxWidth(lines.map((l) => servingDisplay(l.servingLabel)), fontScale), [lines, fontScale]);
   const [dragY] = useState(() => new Animated.Value(0));
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
   const dragRef = useRef(drag);
@@ -118,6 +121,7 @@ export function RecipeIngredients({
               index={i}
               count={lines.length}
               macros={macros}
+              unitWidth={unitWidth}
               dragging={drag?.from === i}
               dragY={dragY}
               shift={drag ? dragShift(boxes.current, i, drag.from, drag.to) : 0}
@@ -155,6 +159,7 @@ type RowProps = {
   index: number;
   count: number;
   macros: boolean;
+  unitWidth: number;
   dragging: boolean;
   dragY: Animated.Value;
   shift: number;
@@ -170,7 +175,7 @@ type RowProps = {
   typing: TextInputProps;
 };
 
-function IngredientRow({ line, index, count, macros, dragging, dragY, shift, onBox, onDragStart, onDragMove, onDragEnd, onMove, onQuantity, onUnit, onRemove, held, typing }: RowProps) {
+function IngredientRow({ line, index, count, macros, unitWidth, dragging, dragY, shift, onBox, onDragStart, onDragMove, onDragEnd, onMove, onQuantity, onUnit, onRemove, held, typing }: RowProps) {
   const { lift } = useTheme();
   const lockScroll = useScrollLock();
   const latest = useRef({ index, onDragStart, onDragMove, onDragEnd, lockScroll });
@@ -253,9 +258,9 @@ function IngredientRow({ line, index, count, macros, dragging, dragY, shift, onB
           accessibilityLabel={`Unit of ${name}, ${servingDisplay(line.servingLabel)}`}
           testID={`recipe-ingredient-unit-${index}`}
           hitSlop={{ top: 4, bottom: 4 }}
-          style={({ pressed }) => [styles.box, styles.unit, pressed && { opacity: pressedOpacity }]}
+          style={({ pressed }) => [styles.box, styles.unit, { width: unitWidth }, pressed && { opacity: pressedOpacity }]}
         >
-          <Text style={[font(800, 13), styles.unitText]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+          <Text style={[font(800, 13), styles.unitText]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={UNIT_LABEL_MAX_SCALE}>
             {servingDisplay(line.servingLabel)}
           </Text>
           <CaretIcon size={12} />
@@ -350,7 +355,7 @@ const styles = StyleSheet.create({
   kcal: { color: palette.copperText },
   box: { minHeight: 36, borderRadius: 10, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.card, paddingHorizontal: 4, paddingVertical: 0, alignItems: 'center', justifyContent: 'center' },
   amount: { width: 48, textAlign: 'center' },
-  unit: { width: 62, flexDirection: 'row', gap: 3 },
+  unit: { flexDirection: 'row', gap: 3 },
   unitText: { flexShrink: 1 },
   x: { width: 20, minHeight: 36, alignItems: 'center', justifyContent: 'center' },
   add: { minHeight: 46, borderRadius: 14, borderWidth: 1.5, borderColor: palette.primary, backgroundColor: palette.card, alignItems: 'center', justifyContent: 'center' },

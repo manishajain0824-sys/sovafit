@@ -42,3 +42,30 @@ export function nutritionCells(n: Pick<Nutrients, 'kcal' | 'protein' | 'carbs' |
     { label: 'Fat', value: g(n.fat) },
   ];
 }
+
+/** The unit label in an ingredient row stops growing here. */
+export const UNIT_LABEL_MAX_SCALE = 1.4;
+
+/** About how wide a letter of the 13 px, weight 800 unit label is: thin letters 4.5, "m" and "w" 11, the rest 7.5. */
+function unitLetter(c: string): number {
+  if (" iljtfr.,'/()-".includes(c)) return 4.5;
+  return 'mwMW'.includes(c) ? 11 : 7.5;
+}
+
+/**
+ * Width of the unit boxes in the Recipe Editor's ingredient rows (Fable look, 27 Dec 2026: a fixed 62 cut "1 medium"
+ * to "1 m…"). 62 as drawn for the drawing's short units ("slices", "pc", "g"); wider when a unit is longer, and the
+ * same for every row so the boxes stay in one column; never over 96, so the name keeps its room (a still longer unit
+ * shrinks a little, then ends in "…"). 23 is the box's padding, gap and caret. The label grows with the text size up
+ * to UNIT_LABEL_MAX_SCALE, and the box with it.
+ */
+export function unitBoxWidth(labels: readonly string[], fontScale: number = 1): number {
+  const k = Number.isFinite(fontScale) ? Math.min(UNIT_LABEL_MAX_SCALE, Math.max(1, fontScale)) : 1;
+  let widest = 0;
+  for (const label of labels) {
+    let w = 0;
+    for (const c of label) w += unitLetter(c);
+    widest = Math.max(widest, w);
+  }
+  return Math.min(96, Math.max(62, Math.ceil(widest * k) + 23));
+}
