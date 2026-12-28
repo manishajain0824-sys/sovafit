@@ -24,6 +24,8 @@ export type WeekData = {
   comingUp: PlannedWorkout[];
   /** Shown from the copy saved on the phone (no signal). */
   offline: boolean;
+  /** The week's logs were read from the server just now (not the saved copy, nor saved logs standing in). */
+  logsFresh?: boolean;
   /** The saved copy drawn first while the server's is on its way ("Updating…" beside the title; build 18). */
   saved?: boolean;
 };
@@ -75,7 +77,7 @@ export async function loadWeek(from: IsoDate, today: IsoDate): Promise<WeekData>
     // Whole = the logs, the extras and the Any time list were all read now (not filled in from the saved copy).
     const whole = freshLogs !== null && freshExtras !== null && freshAnyTime !== null;
     if (thisWeek && uid) void saveLoadedPlan(uid, { weekStart: from, week, comingUp, logs, extras, ...(anyTime ? { anyTime } : {}) }, whole);
-    return { weekStart: from, week, logs, extras, anyTime, todayPlan, comingUp, offline: false };
+    return { weekStart: from, week, logs, extras, anyTime, todayPlan, comingUp, offline: false, logsFresh: freshLogs !== null };
   } catch (e) {
     const cached = await readCachedPlan();
     if (!cached || cached.weekStart !== from) throw e;

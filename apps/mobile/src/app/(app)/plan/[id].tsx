@@ -142,7 +142,7 @@ export default function PlanPreview() {
   const maxLines = useMaxLines();
   const units = useUnitPrefs() ?? 'lb';
   const coach = useCoachProfile();
-  const { log: active, finished, finishedLog, listPending } = useActiveLog();
+  const { log: active, finished, finishedRead, finishedLog, listPending } = useActiveLog();
   const { starting, openLog, openSummary, startPlanned, startAnyTime, startCoachPlan, startSwapped, resumeLog } = useStartWorkout();
   // Opened as itself, its own swap log is read too: a workout already done as a swap offers no Start (#68).
   const swapIds = useMemo(() => (swapFor ? [swapFor] : [copyParam, id].filter((x): x is string => !!x)), [swapFor, id, copyParam]);
@@ -182,7 +182,9 @@ export default function PlanPreview() {
       void fetchLastResults(exerciseIdsOf(w)).then(setLast, () => setLast(null));
       // A shared workout has no day: its sessions are read by their link (below), not by a day.
       if (w.scheduledOn) {
-        void fetchLogsForDays(w.scheduledOn, w.scheduledOn)
+        const day = w.scheduledOn;
+        // The server's answer for this workout's day may end its Done ✓ note; the saved logs standing in never do.
+        void finishedRead('planned', () => fetchLogsForDays(day, day), (rows) => ({ covered: [w.doc.id], listed: rows }))
           .catch(() => savedLogs(w.doc.id))
           .then(setLogs, () => undefined);
       }

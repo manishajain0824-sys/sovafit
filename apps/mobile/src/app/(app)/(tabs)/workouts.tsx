@@ -23,6 +23,7 @@ import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { weekdayShort } from '@/lib/workouts';
+import { weekNotesAnswer } from '@/lib/finished-read';
 import { loadWeek, savedWeek, type WeekData } from '@/lib/week-load';
 import { weekLoadErrorText } from '@/lib/week-warm';
 import { LOAD_FAILED, fetchWorkoutDetail } from '@/lib/workouts-api';
@@ -80,7 +81,7 @@ import type { ShownError } from '@/lib/error-shown';
 export default function Workouts() {
   const { text, space, lift, scheme, colors } = useTheme();
   const push = usePushOnce();
-  const { log: active, finished, finishedLog, listPending: pending } = useActiveLog();
+  const { log: active, finished, finishedRead, finishedLog, listPending: pending } = useActiveLog();
   const { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, startCoachPlan, startSwapped, resumeLog } =
     useStartWorkout();
   const [today, setToday] = useState<IsoDate>(() => localToday());
@@ -110,7 +111,7 @@ export default function Workouts() {
       if (saved && ticket === latest.current) setData((d) => (d?.weekStart === from ? d : saved));
     });
     try {
-      const next = await loadWeek(from, now);
+      const next = await finishedRead('planned', () => loadWeek(from, now), weekNotesAnswer);
       if (ticket !== latest.current) return;
       setLoading(false);
       setData(next);

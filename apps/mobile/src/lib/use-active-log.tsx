@@ -48,7 +48,6 @@ import {
   keepEnded,
   keepDiscarded,
   notesAfterReplace,
-  notesAfterRead,
   sameNotes,
   logChange,
   rejectedNote,
@@ -69,6 +68,7 @@ import { registerDevice } from './push';
 import { reportError } from './error-reporting';
 import { adoptAfterReclaim, adoptCoachCopy } from './coach-watch';
 import { applyEdit, applyLiveEdit, createLogStore, type LogStore, type StoredLog } from './log-store';
+import { readJudgingNotes, type NotesAnswer } from './finished-read';
 import { carryOn, closeOnReopen, discardOffer, endOfferOnStart, openOffer, rememberSetAside } from './set-aside';
 import { createLogSync, type LogSync, type SyncStatus } from './log-sync';
 import { askAwardAfterSave } from './awards';
@@ -143,11 +143,11 @@ export type ActiveLog = {
   /** The workouts finished on this phone (the stored Done ✓ notes), planned ones and those done instead of one. */
   finished: readonly FinishedNote[];
   /**
-   * Call when a read of a server list starts; call what it returns with that read's answer, only when the answer
-   * came from the server: the planned workout ids it asked about, and the logs it lists. That is the one way a
-   * list ends a note (notesAfterRead). A failed read, or one answered from a saved copy, calls nothing.
+   * Every read of a server list of logs goes through this (readJudgingNotes): it runs `read`, gives its value back
+   * unchanged (or throws its failure), and lets the answer end the notes of logs that are no longer finished on the
+   * server. `answer`: what the value tells the notes, or null when it did not come from the server just now.
    */
-  finishedRead: (kind: NotesRead['kind']) => (covered: readonly string[], listed: readonly { id: string; status: string }[]) => void;
+  finishedRead: <T>(kind: NotesRead['kind'], read: () => Promise<T>, answer: (value: T) => NotesAnswer | null) => Promise<T>;
   /**
    * The last log finished (or finished automatically) on this phone, kept in memory for its summary, so the
    * summary shows right after Finish with no signal. Replaced by a newer completed copy from the server, and
@@ -942,21 +942,12 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   useEffect(() => () => getFindTodayGate().workout(null), []);
   const listPending = useMemo(() => (discardedLog ? [discardedLog, ...pending] : pending), [discardedLog, pending]);
   const finishedRead = useCallback(
-    (kind: NotesRead['kind']) => {
+    async <T,>(kind: NotesRead['kind'], read: () => Promise<T>, answer: (value: T) => NotesAnswer | null): Promise<T> => {
       const me = current.current;
-      // Taken now, before the read goes out. No notes: nothing that read could end, and nothing to look up.
-      const asked = me && finishedRef.current.length > 0 ? carryOn(() => me.store.finishedOffPhone(), [], (e) => reportError('sync', e)) : null;
-      return (covered: readonly string[], listed: readonly { id: string; status: string }[]) => {
-        if (!me || !asked) return;
-        void asked.then((ids) => {
-          const read: NotesRead = { kind, asked: ids, covered, listed };
-          // Nothing this read ends: the stored notes are not touched.
-          if (current.current !== me || sameNotes(notesAfterRead(finishedRef.current, read), finishedRef.current)) return;
-          void carryOn(() => me.store.updateFinished((notes) => notesAfterRead(notes, read)), null, (e) => reportError('sync', e)).then(
-            (notes) => notes && current.current === me && setFinished(notes),
-          );
-        });
-      };
+      if (!me) return read();
+      const { value, judged } = await readJudgingNotes({ store: me.store, kind, read, answer, onError: (e) => reportError('sync', e) });
+      void judged.then((notes) => notes && current.current === me && setFinished(notes));
+      return value;
     },
     [setFinished],
   );

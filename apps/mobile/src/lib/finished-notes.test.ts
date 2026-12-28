@@ -16,6 +16,8 @@ import {
   type SyncMoment,
 } from './active-log-logic';
 import { keysToForget, unsentCount } from './device-cache-keys';
+import type { LogForDay } from './log-api';
+import { readJudgingNotes, todayNotesAnswer, weekNotesAnswer } from './finished-read';
 import { memoryStorage, sampleLog } from './log-fixtures';
 import { applyEdit, createLogStore, logStoreKey, type KeyValueStorage, type LogStore } from './log-store';
 import { NOT_A_CLIENT, createLogSync, type SaveLogResult } from './log-sync';
@@ -47,7 +49,7 @@ function server() {
   const list = () =>
     [...saved.values()]
       .filter((l) => l.status !== 'discarded' && l.workoutId)
-      .map((l) => ({ id: l.id, workoutId: l.workoutId, status: l.status, startedAt: l.startedAt, finishedAt: l.finishedAt, lastActivityAt: l.lastActivityAt }));
+      .map((l): LogForDay => ({ id: l.id, workoutId: l.workoutId!, scheduledOn: '2026-11-05', status: l.status, name: l.name, startedAt: l.startedAt, finishedAt: l.finishedAt, lastActivityAt: l.lastActivityAt, loggedBy: null }));
   const swapList = (): ServerSwapLog[] =>
     [...saved.values()].filter((l) => l.swap && l.status !== 'discarded').map((l) => ({ id: l.id, name: l.name, replacesWorkoutId: l.swap!.replacesWorkoutId, swapKind: l.swap!.kind, status: l.status }));
   return { saved, state, save, fetchLog, list, swapList };
@@ -68,15 +70,25 @@ async function phone(store: LogStore): Promise<{ moment: SyncMoment; notes: Fini
 }
 
 /**
- * A screen's read of a server list, as the provider's finishedRead runs it: what is off the phone is taken when the
- * read starts, the answer is the server's, and `between` is whatever happens while the answer is on its way.
+ * A screen's read of a server list, through the one helper every screen uses (readJudgingNotes). `between` is
+ * whatever happens while the answer is on its way: the list is the server's as it was when the read went out.
  */
 async function serverRead(store: LogStore, srv: ReturnType<typeof server>, kind: 'planned' | 'swap', covered: readonly string[], between?: () => Promise<unknown>) {
-  const asked = store.finishedOffPhone();
-  const listed = kind === 'planned' ? srv.list() : srv.swapList();
-  await between?.();
-  const ids = await asked;
-  return store.updateFinished((n) => notesAfterRead(n, { kind, asked: ids, covered, listed }));
+  const { judged } = await readJudgingNotes({
+    store,
+    kind,
+    read: async () => {
+      const listed = kind === 'planned' ? srv.list() : srv.swapList();
+      await between?.();
+      return listed;
+    },
+    answer: (listed) => ({ covered, listed }),
+    onError: (e) => {
+      throw e;
+    },
+  });
+  await judged;
+  return store.loadFinished();
 }
 
 const start = (store: LogStore, over: Partial<WorkoutLogDoc>) => store.save({ log: sampleLog({ lastActivityAt: '2026-11-05T09:39:00.000Z', ...over }), lastSyncedRevision: 0 });
@@ -383,6 +395,114 @@ describe('a note ends when its log is no longer a finished workout', () => {
     await applyEdit(store, (l) => ({ ...l, status: 'in_progress', finishedAt: null }));
     expect(await store.loadFinished()).toHaveLength(1);
     expect((await open(storage, srv)).notes).toEqual([]);
+  });
+});
+
+describe('every screen that reads a list from the server can end a note, and only by that read', () => {
+  type Week = Parameters<typeof weekNotesAnswer>[0];
+  type Today = Extract<Parameters<typeof todayNotesAnswer>[0], { kind: 'today' }>;
+  const planned = (id: string, scheduledOn: string) => ({ doc: { id }, scheduledOn });
+  // The parts of a loaded week (WeekData) and a loaded Today (TodayData) the notes look at.
+  const week = (over: Partial<Week>): Week => ({ week: [], logs: [], offline: false, ...over });
+  const todayOf = (workoutIds: string[], logs: LogForDay[], over: Partial<Today> = {}): Today => ({ kind: 'today', workouts: workoutIds.map((id) => ({ id })), logs, offline: false, ...over });
+  /** One screen's load through the helper, with that screen's own answer function. */
+  async function screen<T>(store: LogStore, value: T, answer: (v: T) => ReturnType<typeof weekNotesAnswer>) {
+    const { judged } = await readJudgingNotes({ store, kind: 'planned', read: () => Promise.resolve(value), answer, onError: (e) => { throw e; } });
+    await judged;
+    return store.loadFinished();
+  }
+  /** A missed workout (scheduled on an earlier day than today) finished here and uploaded. */
+  async function missedDone() {
+    const storage = memoryStorage();
+    const srv = server();
+    srv.state.online = true;
+    const { store, sync } = await open(storage, srv);
+    await start(store, { id: L1, workoutId: W1 });
+    await finish(store);
+    await sync.flushNow();
+    sync.stop();
+    return { storage, srv, store };
+  }
+
+  it("A. a missed workout discarded on another phone: Today's list never covers it; Workouts offers it again after its read", async () => {
+    const { srv, store } = await missedDone();
+    srv.saved.set(L1, { ...srv.saved.get(L1)!, status: 'discarded' });
+    // Today reads only the workouts scheduled today (W2): nothing is said about the missed one.
+    const afterToday = await screen(store, todayOf([W2], srv.list()), todayNotesAnswer);
+    expect(afterToday.map((n) => n.logId)).toEqual([L1]);
+    expect(workoutStatuses(srv.list(), null, afterToday, [])[W1]).toMatchObject({ kind: 'done' }); // until a read covers it
+    // The Workouts tab reads the week the missed workout is in.
+    const afterWeek = await screen(store, week({ week: [planned(W1, '2026-11-03'), planned(W2, '2026-11-05')], logs: srv.list(), logsFresh: true }), weekNotesAnswer);
+    expect(afterWeek).toEqual([]);
+    expect(workoutStatuses(srv.list(), null, afterWeek, [])[W1]).toBeUndefined(); // offered again
+  });
+
+  it("A. the same on Preview: its read of that workout's day ends the note", async () => {
+    const { srv, store } = await missedDone();
+    srv.saved.set(L1, { ...srv.saved.get(L1)!, status: 'discarded' });
+    const { judged } = await readJudgingNotes({ store, kind: 'planned', read: () => Promise.resolve(srv.list()), answer: (rows) => ({ covered: [W1], listed: rows }), onError: (e) => { throw e; } });
+    expect(await judged).toEqual([]);
+    expect(workoutStatuses(srv.list(), null, await store.loadFinished(), [])[W1]).toBeUndefined();
+  });
+
+  it('B. Workouts with no signal after a restart still says Done: its own saved week is older than the finish', async () => {
+    const { storage, srv, store } = await missedDone();
+    // Today has read its list from the server since (the log is there, completed): the note stays.
+    expect(await screen(store, todayOf([W1], srv.list()), todayNotesAnswer)).toHaveLength(1);
+    // Closed and opened with no signal. The Workouts tab shows the week it saved before the finish: no log of W1.
+    srv.state.online = false;
+    const again = await open(storage, srv);
+    const savedLogs: LogForDay[] = [];
+    const savedWeek = week({ week: [planned(W1, '2026-11-05')], logs: savedLogs, offline: true });
+    const notes = await screen(again.store, savedWeek, weekNotesAnswer);
+    expect(workoutStatuses(savedLogs, null, notes, [])[W1]).toEqual({ kind: 'done', logId: L1, durationS: 40 * 60 });
+    expect(workoutStatuses(savedLogs, null, [], [])[W1]).toBeUndefined(); // without the note: "Start workout" again
+  });
+
+  it('a saved copy or saved logs standing in never answer for the server', () => {
+    const logs: LogForDay[] = [];
+    expect(weekNotesAnswer(week({ week: [planned(W1, '2026-11-05')], logs, logsFresh: true }))).toEqual({ covered: [W1], listed: logs });
+    expect(weekNotesAnswer(week({ week: [planned(W1, '2026-11-05')], offline: true, logsFresh: true }))).toBeNull(); // no signal
+    expect(weekNotesAnswer(week({ week: [planned(W1, '2026-11-05')], saved: true, logsFresh: true }))).toBeNull(); // drawn first from the saved week
+    expect(weekNotesAnswer(week({ week: [planned(W1, '2026-11-05')], logsFresh: false }))).toBeNull(); // the logs' read failed
+    expect(weekNotesAnswer(week({ week: [planned(W1, '2026-11-05')] }))).toBeNull();
+    expect(todayNotesAnswer(todayOf([W1], logs))).toEqual({ covered: [W1], listed: logs });
+    expect(todayNotesAnswer(todayOf([W1], logs, { offline: true }))).toBeNull();
+    expect(todayNotesAnswer(todayOf([W1], logs, { logsStale: true }))).toBeNull();
+    expect(todayNotesAnswer({ kind: 'first-time' })).toBeNull();
+  });
+
+  it('the helper: what is off the phone is taken before the read goes out, and a failed read judges nothing', async () => {
+    const storage = memoryStorage();
+    const srv = server();
+    srv.state.online = true;
+    const { store, sync } = await open(storage, srv);
+    await start(store, { id: L1, workoutId: W1 });
+    await finish(store);
+    const order: string[] = [];
+    const spied = { finishedOffPhone: () => (order.push('asked'), store.finishedOffPhone()), updateFinished: (change: Parameters<LogStore['updateFinished']>[0]) => store.updateFinished(change) };
+    // The upload lands inside the read: the answer (no logs) is older than it.
+    const during = await readJudgingNotes({
+      store: spied,
+      kind: 'planned',
+      read: async () => (order.push('read'), await sync.flushNow(), [] as LogForDay[]),
+      answer: (rows) => ({ covered: [W1], listed: rows }),
+      onError: (e) => { throw e; },
+    });
+    expect(order).toEqual(['asked', 'read']);
+    expect(await during.judged).toBeNull();
+    expect(await store.loadFinished()).toHaveLength(1);
+    // A failed read is thrown on as it is.
+    await expect(readJudgingNotes({ store, kind: 'planned', read: () => Promise.reject(new Error('no signal')), answer: () => ({ covered: [W1], listed: [] }), onError: () => undefined })).rejects.toThrow('no signal');
+    expect(await store.loadFinished()).toHaveLength(1);
+    // Storage failing while judging never fails the screen's read.
+    const errors: unknown[] = [];
+    const broken = { finishedOffPhone: () => Promise.reject(new Error('disk')), updateFinished: (change: Parameters<LogStore['updateFinished']>[0]) => store.updateFinished(change) };
+    const ok = await readJudgingNotes({ store: broken, kind: 'planned', read: () => Promise.resolve('value'), answer: () => ({ covered: [W1], listed: [] }), onError: (e) => errors.push(e) });
+    expect(ok.value).toBe('value');
+    expect(await ok.judged).toBeNull();
+    expect(errors).toHaveLength(1);
+    expect(await store.loadFinished()).toHaveLength(1);
   });
 });
 

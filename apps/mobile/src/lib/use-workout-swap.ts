@@ -179,16 +179,14 @@ export function useWorkoutSwap(
         (rows) => ticket === latest.current && setAlternates(rows),
         () => undefined,
       );
-      const notesRead = finishedRead('swap');
-      const logsRead = fetchSwapLogs(ids);
+      // Its answer may end the note of a swap log that is no longer finished on the server. One it lists as finished
+      // keeps its note: these logs are not saved on the phone, so without signal the note is what still says the
+      // planned workout was done.
+      const logsRead = finishedRead('swap', () => fetchSwapLogs(ids), (rows) => ({ covered: ids, listed: rows }));
       void logsRead.then(
         (rows) => {
           if (ticket !== latest.current) return;
           setServer(rows);
-          // Read from the server just now: a note whose swap log this list no longer has as completed ends here.
-          // One it does list keeps its note: these logs are not saved on the phone, so without signal the note is
-          // what still says the planned workout was done.
-          notesRead(ids, rows);
         },
         () => undefined,
       );
