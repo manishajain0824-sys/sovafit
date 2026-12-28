@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { MealMacros } from '@caltracker/shared';
 import {
@@ -8,6 +9,7 @@ import {
   restNextText,
   stickerTile,
   streakTile,
+  tilesShow,
   todayCards,
   newCountLabel,
   nextUpDay,
@@ -190,6 +192,27 @@ describe('sticker tile', () => {
       caption: 'Log your first workout to get a sticker',
       label: 'Newest sticker: none yet. Log your first workout to get a sticker',
     });
+  });
+});
+
+describe('what the Streak and Newest sticker tiles show', () => {
+  it('"Updating…" while the latest workout is uploading or being awarded, else the numbers', () => {
+    expect(tilesShow({ updating: true, behind: false })).toBe('updating');
+    expect(tilesShow({ updating: false, behind: false })).toBe('numbers');
+  });
+
+  it('offline with a finished workout still on the phone: no saved numbers (they are behind it), the tiles\' own "Shows when you’re online."', () => {
+    expect(tilesShow({ updating: false, behind: true })).toBe('online-only');
+    const cards = readFileSync(new URL('../components/today/today-cards.tsx', import.meta.url), 'utf8');
+    const tiles = cards.slice(cards.indexOf('export function TodayTiles('), cards.indexOf('// ---- Community (TD1)'));
+    expect(tiles).toContain('const show = tilesShow(facts, afterUpload);');
+    // Both tiles: the same words as when there is nothing saved to show, and no new ones.
+    expect(tiles.split("show === 'online-only' ? (\n          onlineOnly\n        ) : ").length - 1).toBe(2);
+    expect(tiles.split('Shows when you’re online.').length - 1).toBe(1);
+    // The saved sticker is not the tile's picture then, and the saved streak is not spoken.
+    expect(tiles).toContain("icon={newest && show === 'numbers' ? null : <PawIcon color={colors.primary} />}");
+    expect(tiles).toContain("label={show === 'updating' ? 'Streak: updating' : show === 'numbers' ? (streak?.label ?? 'Streak') : 'Streak'}");
+    expect(tiles).toContain("label={show === 'updating' ? 'Newest sticker: updating' : show === 'numbers' ? (sticker?.label ?? 'Newest sticker') : 'Newest sticker'}");
   });
 });
 

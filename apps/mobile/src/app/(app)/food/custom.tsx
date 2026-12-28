@@ -4,7 +4,8 @@ import { Alert, StyleSheet, Text, View } from 'react-native';
 import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, foodLoadErrorMessage, isUuid, naturalSugar, switchFoodMode, type CustomFoodField, type CustomFoodForm, type FoodMode, type LoggableFood } from '@caltracker/shared';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { painterCardStyle } from '@/components/ui/painter-style';
-import { isMoreField, NutrientCards, PerAmountCard } from '@/components/food/custom-food-fields';
+import { isMoreField, LabelNumbersCard, NutrientCards, PerAmountCard } from '@/components/food/custom-food-fields';
+import { LabelNote } from '@/components/food/label-ui';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
@@ -12,6 +13,8 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { cleanBarcode } from '@/lib/barcode-scan';
 import { afterSaveTarget, customFormDirty, errorsAfterChange, errorsFromSave, formNotes, type FieldErrors } from '@/lib/custom-food-form';
 import { setCreatedNote, setPickedFood } from '@/lib/food-pick';
+import { takeLabelDraft } from '@/lib/label-draft-store';
+import { formFromDraft, labelNote, marksAfterChange, type LabelMarks } from '@/lib/label-flow';
 import { FoodCallError, fetchCustomFood, fetchCustomFoodByVersion, saveCustomFood } from '@/lib/food-items-api';
 import { useSession } from '@/lib/session';
 import { useDiscardGuard } from '@/lib/use-discard-guard';
@@ -29,10 +32,12 @@ const BASICS: { key: 'name' | 'brand'; label: string; placeholder?: string }[] =
  * (customFoodPayload). Needs a signal.
  * `?barcode=` (a scan that found nothing): the food is saved with the barcode, so the next scan in this workspace finds it.
  * `?edit=<food id>`: edit or delete my own food (the server refuses anyone else's).
+ * `?label=1` (from "Photograph the label"): the boxes are filled from the photo's reading, which is taken once from
+ * memory; a note on top says to check it, unsure boxes carry a "Check" tag, and nothing is saved until Save food.
  */
 export default function CustomFoodScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ barcode?: string; edit?: string; day?: string }>();
+  const params = useLocalSearchParams<{ barcode?: string; edit?: string; day?: string; label?: string }>();
   const editId = isUuid(params.edit) ? params.edit : null;
   const { scheme } = useTheme();
   const { session, workspace } = useSession();
@@ -49,6 +54,18 @@ export default function CustomFoodScreen() {
   const [loading, setLoading] = useState(editId !== null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const saving = useRef(false);
+  // Set only when the form was filled from a label photo: which boxes say "Check". Typing in a box takes its tag away.
+  const [marks, setMarks] = useState<LabelMarks | null>(null);
+  const fromLabel = !editId && params.label === '1';
+  useEffect(() => {
+    if (!fromLabel) return;
+    // Taken once: a form reopened later starts empty. `start` stays empty, so Close asks before the reading is lost.
+    const draft = takeLabelDraft();
+    if (!draft) return;
+    const filled = formFromDraft(draft);
+    setForm(filled.form);
+    setMarks(filled.marks);
+  }, [fromLabel]);
   // A new food: the scanned digits, saved with it (not shown on the page). An edit sends none, so the saved one is kept.
   const barcode = editId ? null : cleanBarcode(params.barcode);
   const guard = useDiscardGuard(!loading && !loadError && customFormDirty(start, form));
@@ -140,6 +157,7 @@ export default function CustomFoodScreen() {
     // Typing under "More from the label" keeps it open, even if clearing the box would otherwise fold it shut.
     if (isMoreField(key)) setMoreOpen(true);
     setForm((p) => ({ ...p, [key]: v }));
+    setMarks((m) => (m ? marksAfterChange(m, key) : m));
     setFieldErrors((e) => errorsAfterChange(e, key));
     if (problems.length > 0) setProblems([]);
   };
@@ -199,9 +217,14 @@ export default function CustomFoodScreen() {
       ) : null}
       {loading || loadError ? null : (
         <>
+          {marks ? <LabelNote body={labelNote(marks)} scheme={scheme} /> : null}
           {basics}
-          <PerAmountCard form={form} errors={fieldErrors} onChange={change} onUnit={(u) => change('perUnit', u)} onPiece={(p) => change('piece', p)} onMode={changeMode} scheme={scheme} />
-          <NutrientCards form={form} errors={fieldErrors} onChange={change} onBlur={() => setChecked(true)} natural={natural} scheme={scheme} moreOpen={moreOpen} onToggleMore={() => setMoreOpen((o) => !o)} />
+          {marks ? (
+            <LabelNumbersCard form={form} errors={fieldErrors} marks={marks} onChange={change} onBlur={() => setChecked(true)} onUnit={(u) => change('perUnit', u)} onPiece={(p) => change('piece', p)} onMode={changeMode} scheme={scheme} />
+          ) : (
+            <PerAmountCard form={form} errors={fieldErrors} onChange={change} onUnit={(u) => change('perUnit', u)} onPiece={(p) => change('piece', p)} onMode={changeMode} scheme={scheme} />
+          )}
+          <NutrientCards form={form} errors={fieldErrors} marks={marks ?? undefined} withoutMain={marks !== null} onChange={change} onBlur={() => setChecked(true)} natural={natural} scheme={scheme} moreOpen={moreOpen} onToggleMore={() => setMoreOpen((o) => !o)} />
         </>
       )}
       {summary ? (

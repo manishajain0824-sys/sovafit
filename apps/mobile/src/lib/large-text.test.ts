@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { legendSwatch, addPillLargeStyle, buttonLabelFit, compareBars, composerDirection, isLargeText, isStackedRows, keepSetTogether, keepTogether, ringWordsMaxScale, stackedFill, stackWhenLarge, STACK_ROWS_SCALE, SUMMARY_MAX_SCALE, summaryRing, LARGE_TEXT_SCALE, TITLE_MAX_SCALE, wrapWhenLarge } from './large-text';
+import { legendSwatch, stepDotSize, STEP_NUMBER_MAX_SCALE, addPillLargeStyle, buttonLabelFit, compareBars, composerDirection, isLargeText, isStackedRows, keepSetTogether, keepTogether, ringWordsMaxScale, stackedFill, stackWhenLarge, STACK_ROWS_SCALE, SUMMARY_MAX_SCALE, summaryRing, LARGE_TEXT_SCALE, TITLE_MAX_SCALE, wrapWhenLarge } from './large-text';
 
 describe('isLargeText', () => {
   it('is false at normal and moderately large sizes', () => {
@@ -98,5 +98,19 @@ describe('legendSwatch: a chart legend\'s colour square grows with the words bes
   it('follows the text size, so it is not a dot beside the largest text', () => {
     expect(legendSwatch(2)).toEqual({ width: 24, height: 24, borderRadius: 6 });
     expect(legendSwatch(3.1)).toEqual({ width: 37, height: 37, borderRadius: 9 });
+  });
+});
+
+describe("a recipe step's number circle", () => {
+  it('is 26 pt at the standard text size and smaller ones, as drawn', () => {
+    expect(stepDotSize(1)).toEqual({ width: 26, height: 26, borderRadius: 13 });
+    expect(stepDotSize(0.8)).toEqual({ width: 26, height: 26, borderRadius: 13 });
+    expect(stepDotSize(Number.NaN)).toEqual({ width: 26, height: 26, borderRadius: 13 });
+  });
+  it('grows with the number up to twice its size, where the number stops growing too', () => {
+    expect(STEP_NUMBER_MAX_SCALE).toBe(2);
+    expect(stepDotSize(1.5)).toEqual({ width: 39, height: 39, borderRadius: 19.5 });
+    expect(stepDotSize(2)).toEqual({ width: 52, height: 52, borderRadius: 26 });
+    expect(stepDotSize(3.1)).toEqual({ width: 52, height: 52, borderRadius: 26 });
   });
 });

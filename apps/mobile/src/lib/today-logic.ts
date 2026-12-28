@@ -18,6 +18,7 @@ import {
 } from '@caltracker/shared';
 import type { AlbumAward } from './album-logic';
 import type { FeedPost } from './community-api';
+import type { AfterUpload } from './progress-hub-logic';
 import { feedStickerCard } from './sticker-card-logic';
 import { formatDayLabel } from './workouts';
 import type { ProgramDay } from './workouts-plan';
@@ -353,6 +354,20 @@ export function streakTile(w: Pick<WeekCounts, 'done' | 'planned' | 'extra' | 's
     caption = w.streak > 0 ? 'Keep it up' : 'Finish 1 this week';
   }
   return { big, caption, marks, label: `Streak: ${big}. ${caption}` };
+}
+
+/**
+ * What the Streak and Newest sticker tiles show: "Updating…" while the latest workout is uploading or being awarded;
+ * their own "Shows when you're online." when the phone is offline with a finished workout still on it (the saved
+ * numbers do not count it: the tiles said "0 of 1 this week" and "Log your first workout" under the done card);
+ * else the numbers. `afterUpload` (use-progress-facts.ts): once that workout has uploaded, the numbers on the phone are
+ * still from before it until a load that started after the upload has succeeded: "Updating…" while it is out, the
+ * tiles' own words when it couldn't reach the server.
+ */
+export function tilesShow(facts: { updating: boolean; behind: boolean }, afterUpload: AfterUpload = 'none'): 'updating' | 'online-only' | 'numbers' {
+  if (facts.updating) return 'updating';
+  if (facts.behind) return 'online-only';
+  return afterUpload === 'loading' ? 'updating' : afterUpload === 'failed' ? 'online-only' : 'numbers';
 }
 
 /** The Newest sticker tile: the sticker's name, or how to earn the first one. */

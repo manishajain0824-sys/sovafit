@@ -359,6 +359,8 @@ export const revealGlows = {
 
 /** The past-workout picker's small "Changed" tag tint: the warning tint, a step lighter in dark so it reads on the card. */
 export const changedTint = dynamicColor(colors.light.warningBg, '#4A3A2C');
+/** The label photo's small "Check" tag: the same calm warning tag as "Changed". */
+export const checkTint = changedTint;
 
 // ---- The sticker card (approved mockup, 2026-12-03) --------------------------------------------------------------
 
@@ -475,7 +477,7 @@ export function recapColors(scheme: 'light' | 'dark'): RecapColors {
 }
 
 /** The barcode scanner's viewfinder: dark in both themes because it shows the camera, with a white frame and label. */
-export const viewfinder = { fill: '#000000', ink: '#FFFFFF', scrim: 'rgba(0,0,0,0.55)' } as const;
+export const viewfinder = { fill: '#000000', ink: '#FFFFFF', scrim: 'rgba(0,0,0,0.55)', readingScrim: 'rgba(0,0,0,0.8)' } as const;
 
 /** The meal icon tile (Food tab meal cards, the Add-to card): the kit's slate tint in Light, the dark fill in Dark (the icon on it is the accent: slate in Light, orange in Dark). One token for every meal icon. */
 export const mealIconTile = dynamicColor(colors.light.track, colors.dark.fill);

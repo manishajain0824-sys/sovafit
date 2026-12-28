@@ -56,9 +56,9 @@ describe('recipe filters', () => {
     expect(FILTER_QUICK_PICKS.map((q) => QUICK_PICK_LABELS[q])).toEqual(['High protein', '15 min or less', '30 min or less']);
     expect(HIGH_PROTEIN_G).toBe(30);
     expect(FILTER_DIETS).toEqual(['vegetarian', 'vegan', 'keto', 'gluten_free', 'dairy_free']);
-    expect(FILTER_PROTEINS).toEqual(['chicken', 'turkey', 'beef', 'fish', 'eggs']);
-    expect(FILTER_MEALS).toEqual(['breakfast', 'lunch', 'dinner', 'snack']);
-    expect(FILTER_DISHES).toEqual(['soup', 'salad', 'pasta', 'bowl', 'wraps', 'tacos', 'burgers', 'pizza', 'shakes', 'desserts']);
+    expect(FILTER_PROTEINS).toEqual(['chicken', 'turkey', 'beef', 'fish', 'eggs', 'pork', 'lamb', 'shrimp_seafood', 'paneer', 'tofu_soy', 'lentils_beans', 'yogurt_dairy', 'protein_powder', 'nuts_seeds']);
+    expect(FILTER_MEALS).toEqual(['breakfast', 'lunch', 'dinner', 'snack', 'brunch', 'pre_workout', 'post_workout']);
+    expect(FILTER_DISHES).toEqual(['soup', 'salad', 'pasta', 'bowl', 'wraps', 'tacos', 'burgers', 'pizza', 'shakes', 'desserts', 'sandwich', 'curry', 'stir_fry', 'rice_dishes', 'oats_porridge', 'eggs_omelettes', 'smoothies', 'baked_goods']);
     expect(FILTER_BAR_PICKS).toEqual(['vegetarian', 'chicken', 'turkey', 'beef', 'fish']);
   });
 

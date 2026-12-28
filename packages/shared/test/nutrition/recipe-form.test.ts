@@ -4,6 +4,7 @@ import {
   RECIPE_LIMITS,
   emptyRecipeForm,
   filterShareClients,
+  firstRecipeProblem,
   idsToShare,
   ingredientGrams,
   parseCookedWeight,
@@ -149,6 +150,22 @@ describe('saveRecipeArgs', () => {
   });
 });
 
+describe('saveRecipeArgs: notes and bold', () => {
+  it('sends the styles for the trimmed text, counted as the database counts, and trimmed notes', () => {
+    const { p_recipe } = saveRecipeArgs('ws', 'rid', form({ howTo: ' 🍳 Fry ', howToMarks: [{ from: 4, to: 7, style: 'b' }], notes: ' Rest it. ' }), null);
+    expect(p_recipe).toMatchObject({ how_to: '🍳 Fry', how_to_marks: [{ from: 2, to: 5, style: 'b' }], notes: 'Rest it.' });
+  });
+  it('no styles and blank notes clear them; left out is not sent, so the server keeps them', () => {
+    expect(saveRecipeArgs('ws', 'rid', form({ howToMarks: [], notes: ' ' }), null).p_recipe).toMatchObject({ how_to_marks: [], notes: null });
+    const { p_recipe } = saveRecipeArgs('ws', 'rid', form(), null);
+    expect('notes' in p_recipe || 'how_to_marks' in p_recipe).toBe(false);
+  });
+  it('notes can be up to 1000 characters', () => {
+    expect(recipeFieldProblems(form({ notes: 'x'.repeat(1001) }))).toEqual(['Notes can be up to 1000 characters.']);
+    expect(recipeFieldProblems(form({ notes: 'x'.repeat(1000) }))).toEqual([]);
+  });
+});
+
 describe('share picker', () => {
   const clients: ShareClient[] = [
     { id: 'a', name: 'Ana Silva', hasIt: false },
@@ -242,5 +259,26 @@ describe('recipe description', () => {
     expect(RECIPE_LIMITS.descriptionMax).toBe(500);
     expect(recipeFieldProblems(form({ description: 'x'.repeat(500) }))).toEqual([]);
     expect(recipeFieldProblems(form({ description: 'x'.repeat(501) }))).toContain('The description can be up to 500 characters.');
+  });
+});
+
+describe('firstRecipeProblem: Save goes to the first step with something missing', () => {
+  it('nothing missing', () => expect(firstRecipeProblem(form())).toBeNull());
+  it('no name: Details, even when the ingredients are missing too', () => {
+    expect(firstRecipeProblem(form({ name: ' ', ingredients: [] }))).toEqual({ step: 1, message: 'Give the recipe a name.' });
+  });
+  it('no ingredients: Ingredients', () => {
+    expect(firstRecipeProblem(form({ ingredients: [] }))).toEqual({ step: 2, message: 'Add at least one ingredient.' });
+  });
+  it('a too long description is on Details, so it comes before the ingredients', () => {
+    expect(firstRecipeProblem(form({ description: 'x'.repeat(501), ingredients: [] }))?.step).toBe(1);
+  });
+  it('a serving the food no longer lists: Ingredients', () => {
+    const f = form();
+    expect(firstRecipeProblem({ ...f, ingredients: f.ingredients.map((i) => ({ ...i, servingLabel: 'gone' })) })).toEqual({ step: 2, message: 'Every ingredient needs an amount.' });
+  });
+  it('too long instructions or notes: Instructions', () => {
+    expect(firstRecipeProblem(form({ howTo: 'x'.repeat(4001) }))?.step).toBe(3);
+    expect(firstRecipeProblem(form({ notes: 'x'.repeat(1001) }))?.step).toBe(3);
   });
 });

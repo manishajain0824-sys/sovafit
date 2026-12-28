@@ -7,7 +7,7 @@ import { useIsFocused } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { awaitingLogIds, localToday, progressFacts, type ProgressFacts } from '@caltracker/shared';
 import { deviceZone, fetchAwardedLogIds } from './progress-hub-api';
-import { updatingRetryDelay } from './progress-hub-logic';
+import { afterUpload, updatingRetryDelay } from './progress-hub-logic';
 import { useSession } from './session';
 import { useActiveLog } from './use-active-log';
 import { useAlbum, useHub } from './use-progress-data';
@@ -47,11 +47,19 @@ export function useProgressFacts(refreshKey: number) {
   );
 
   // An upload just finished: read the training data again, so the new workout (and whether it is awarded) shows.
-  const wasUploading = useRef(uploading);
-  useEffect(() => {
-    if (wasUploading.current && !uploading) setReload((r) => r + 1);
-    wasUploading.current = uploading;
-  }, [uploading]);
+  // `need` is that load's refresh key: until a load that started with it (or later) has succeeded, the numbers here
+  // are from before the workout (after an offline finish `offline` above is still the old answer, too). Today's tiles
+  // show no numbers meanwhile (afterUpload, below); the other screens are as before.
+  const [need, setNeed] = useState<number | null>(null);
+  // Noticed while drawing, not in an effect: the tiles never get one frame of the old numbers in between.
+  const [wasUploading, setWasUploading] = useState(uploading);
+  if (wasUploading !== uploading) {
+    setWasUploading(uploading);
+    if (wasUploading) {
+      setReload(reload + 1);
+      setNeed(refreshKey + reload + 1);
+    }
+  }
 
   // Waiting for an award: on the screen in view, and online, ask for just those award rows, waiting longer each time.
   const waitingFor = useMemo(() => (hub.data && !offline ? awaitingLogIds(hub.data.finished, clock) : []), [hub.data, offline, clock]);
@@ -82,5 +90,5 @@ export function useProgressFacts(refreshKey: number) {
     };
   }, [focused, key, userId, workspaceId, clock]);
 
-  return { facts, hub, album };
+  return { facts, hub, album, afterUpload: afterUpload(need, [hub, album]) };
 }

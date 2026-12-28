@@ -39,6 +39,7 @@ import {
   restNextText,
   stickerTile,
   streakTile,
+  tilesShow,
   type UpNext,
   workoutFacts,
   zooHref,
@@ -736,13 +737,15 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
   const stacked = useStacked();
   // The app's one source for these numbers (useProgressFacts), so Today, Progress and the Zoo book always agree. While
   // the latest workout is still syncing or being awarded it says "Updating…" instead of numbers that are about to change.
-  const { facts, hub, album } = useProgressFacts(refreshKey);
-  const updating = facts.updating;
+  const { facts, hub, album, afterUpload } = useProgressFacts(refreshKey);
+  const show = tilesShow(facts, afterUpload);
   const streak = useMemo(() => (facts.week ? streakTile(facts.week) : null), [facts.week]);
   const newest = facts.stickers?.newest ?? null;
   const sticker = facts.stickers ? stickerTile(newest) : null;
   const big = [text('screenTitle'), styles.tileBig];
   const quiet = [text('caption'), styles.muted];
+  // Nothing saved to show, or (offline with a finished workout still on the phone) the saved numbers are behind it.
+  const onlineOnly = <Text style={quiet}>Shows when you’re online.</Text>;
 
   return (
     <View style={[stacked ? styles.column : styles.row, styles.stretch, { gap: space[2.5] }]}>
@@ -750,14 +753,16 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
         testID="today-week"
         icon={<FlameIcon color={colors.primary} />}
         title="Streak"
-        label={updating ? 'Streak: updating' : (streak?.label ?? 'Streak')}
+        label={show === 'updating' ? 'Streak: updating' : show === 'numbers' ? (streak?.label ?? 'Streak') : 'Streak'}
         hint="Opens You"
         onPress={() => router.navigate('/progress')}
       >
-        {updating ? (
+        {show === 'updating' ? (
           <Text style={big} testID="today-week-updating">
             Updating…
           </Text>
+        ) : show === 'online-only' ? (
+          onlineOnly
         ) : streak ? (
           <>
             <Text style={big} maxFontSizeMultiplier={1.6} testID="today-streak">
@@ -775,21 +780,23 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
         ) : hub.status === 'loading' ? (
           <ActivityIndicator color={colors.text} accessibilityLabel="Loading your streak" style={styles.start} />
         ) : (
-          <Text style={quiet}>Shows when you’re online.</Text>
+          onlineOnly
         )}
       </Tile>
       <Tile
         testID="today-sticker"
-        icon={newest && !updating ? null : <PawIcon color={colors.primary} />}
+        icon={newest && show === 'numbers' ? null : <PawIcon color={colors.primary} />}
         title="Newest sticker"
-        label={updating ? 'Newest sticker: updating' : (sticker?.label ?? 'Newest sticker')}
+        label={show === 'updating' ? 'Newest sticker: updating' : show === 'numbers' ? (sticker?.label ?? 'Newest sticker') : 'Newest sticker'}
         hint="Opens your zoo book"
         onPress={() => router.navigate(zooHref())}
       >
-        {updating ? (
+        {show === 'updating' ? (
           <Text style={big} testID="today-sticker-updating">
             Updating…
           </Text>
+        ) : show === 'online-only' ? (
+          onlineOnly
         ) : sticker?.name && newest ? (
           // The sticker is the hero: large, with its name small and secondary under it.
           <View style={[styles.stickerHero, { gap: 2 }]}>
@@ -808,7 +815,7 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
         ) : album.status === 'loading' ? (
           <ActivityIndicator color={colors.text} accessibilityLabel="Loading your stickers" style={styles.start} />
         ) : (
-          <Text style={quiet}>Shows when you’re online.</Text>
+          onlineOnly
         )}
       </Tile>
     </View>

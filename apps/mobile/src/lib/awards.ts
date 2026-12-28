@@ -8,9 +8,12 @@ import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
 import type { AwardResult, LadderAward } from '@caltracker/shared';
 import { within } from './active-log-logic';
 import {
+  askQueuedAward,
   classifyAwardFailure,
+  collectQueued,
   createRevealQueue,
-  expired,
+  createSharedCalls,
+  finishedLogSaved,
   ladderAwardsFrom,
   ladderCacheKey,
   parseLadderCache,
@@ -22,6 +25,7 @@ import {
   type LadderCache,
   type PendingReveal,
 } from './awards-logic';
+import { isSignedInAs } from './me';
 import { supabase } from './supabase';
 
 /** The reveal waits this long for the server before moving on (the award is queued instead). */
@@ -33,10 +37,20 @@ const RETRY_EVERY_MS = 800;
 type Call = AwardCall;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-const queueFor = (userId: string) => createRevealQueue(AsyncStorage, userId);
+// One queue per user for the whole app: every reader and writer shares its "one write at a time" line.
+const queues = new Map<string, ReturnType<typeof createRevealQueue>>();
+function queueFor(userId: string) {
+  let q = queues.get(userId);
+  if (!q) queues.set(userId, (q = createRevealQueue(AsyncStorage, userId)));
+  return q;
+}
 
-/** One call to award-workout with the signed-in user's JWT. Never throws. */
-async function callAward(logId: string): Promise<Call> {
+// Asks for one workout at the same moment (the reveal, the summary, Today, the ask after an upload) are one request.
+const sharedAward = createSharedCalls<Call>();
+/** One call to award-workout with the signed-in user's JWT; joins a call for the same log already on its way. Never throws. */
+const callAward = (logId: string): Promise<Call> => sharedAward(logId, () => sendAward(logId));
+
+async function sendAward(logId: string): Promise<Call> {
   try {
     const res = await supabase.functions.invoke<AwardResult>('award-workout', { body: { logId } });
     // functions-js types the error as any.
@@ -104,24 +118,18 @@ export async function requestAward(
  * Awards waiting to be shown: asks the server for the ones it hasn't answered yet and returns those it has.
  * Entries that are too old are dropped; an entry whose log still hasn't reached the server stays queued.
  */
-export async function collectPending(userId: string): Promise<PendingReveal[]> {
-  const queue = queueFor(userId);
-  const ready: PendingReveal[] = [];
-  for (const e of await queue.list()) {
-    if (e.result) {
-      ready.push(e);
-      continue;
-    }
-    const r = await callAward(e.logId);
-    if (r.kind === 'ok') {
-      const done = { ...e, result: r.result };
-      await queue.add(done);
-      ready.push(done);
-    } else if (r.kind === 'none' || expired(e, Date.now())) {
-      await queue.remove(e.logId);
-    }
-  }
-  return ready;
+export function collectPending(userId: string): Promise<PendingReveal[]> {
+  return collectQueued({ queue: queueFor(userId), ask: callAward, now: Date.now });
+}
+
+/**
+ * After every workout save (use-active-log.tsx): when the server now holds the client's finished workout and its
+ * award is still waiting in this user's queue unanswered, asks for it now (askQueuedAward) instead of leaving it to
+ * Today's next look. Hands the save's answer on unchanged; never waits, never throws.
+ */
+export function askAwardAfterSave<R extends { applied: boolean; status: string; loggedByOther?: boolean }>(userId: string, logId: string, result: R): R {
+  if (finishedLogSaved(result)) void askQueuedAward({ logId, queue: queueFor(userId), ask: callAward, signedIn: () => isSignedInAs(userId) });
+  return result;
 }
 
 /** The awards waiting to be shown as "Surprise!" (see collectPending). */

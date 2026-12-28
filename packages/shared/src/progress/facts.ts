@@ -51,6 +51,11 @@ export type ProgressFactsInput = {
 export type ProgressFacts = {
   /** The latest workout is still syncing or being awarded: show "Updating…", not the numbers below. */
   updating: boolean;
+  /**
+   * Offline with a finished workout still on this phone: the saved numbers below are behind it (they do not count it)
+   * until it has uploaded. Today's tiles show no numbers then; the other screens show the saved ones with the offline note.
+   */
+  behind: boolean;
   /** Null until the training data is in. */
   streak: { current: number; best: number } | null;
   week: WeekSummary | null;
@@ -93,6 +98,7 @@ export function streakFrom(stats: StoredStreak | null, trainedDays: readonly Iso
 export function progressFacts(input: ProgressFactsInput): ProgressFacts {
   const { hub, album, today, timeZone, units } = input;
   const updating = !input.offline && (input.uploading || (hub !== null && awaitingAward(hub.finished, input.nowMs)));
+  const behind = input.offline === true && input.uploading;
   const trained = hub ? hub.finished.map((f) => f.day) : [];
   const streak = hub ? streakFrom(album?.stats ?? null, trained, today) : null;
   const prs = hub && input.userId ? prsThisWeek(hub.prEvents, new Set([input.userId]), today, timeZone) : 0;
@@ -141,7 +147,7 @@ export function progressFacts(input: ProgressFactsInput): ProgressFacts {
     };
   }
 
-  return { updating, streak, week, bests, stickers };
+  return { updating, behind, streak, week, bests, stickers };
 }
 
 export const UPDATING = 'Updating…';

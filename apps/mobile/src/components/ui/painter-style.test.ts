@@ -93,6 +93,13 @@ describe.each(themes)('Pill, Chip and controls in %s', (t) => {
     expect(segmentStyle(true, t)).toMatchObject({ box: { backgroundColor: colors[t].primary }, text: { color: colors[t].onPrimary } });
     expect(segmentStyle(false, t).box.backgroundColor).toBe('transparent');
   });
+  it('segment: options share the track equally, or hug their words where the track sits beside a heading', () => {
+    expect(segmentStyle(true, t).box.flex).toBe(1);
+    // Equal options have no width of their own: on a track that is not stretched they collapsed to a sliver (Fable look, 27 Dec 2026).
+    expect(segmentStyle(true, t, true).box).toMatchObject({ flexGrow: 0, flexShrink: 1, flexBasis: 'auto', paddingHorizontal: 11 });
+    expect(segmentStyle(true, t, true).box.flex).toBeUndefined();
+    expect(segmentStyle(false, t, true).box.minHeight).toBe(segmentStyle(false, t).box.minHeight);
+  });
   it('skeleton uses the loading fill', () => {
     expect(skeletonStyle(t, 100, 12)).toMatchObject({ backgroundColor: colors[t].loading, width: 100, height: 12 });
   });
