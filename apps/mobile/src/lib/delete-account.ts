@@ -1,6 +1,7 @@
-import { FunctionsHttpError } from '@supabase/supabase-js';
 import { errorMessage } from '@caltracker/shared';
 import { coachFirstName } from './coach-tab';
+import { functionAnswer } from './function-answer';
+import { isNetworkFailure, isNoSignal } from './network-failure';
 
 // Settings -> Delete account (the approved account-canvas Delete and Deleted boards). Pure copy and the call to the
 // delete-account Edge Function, unit tested; the screens are delete-account.tsx and account-deleted.tsx.
@@ -30,8 +31,8 @@ export type DeleteResult =
   /** A coach signed in on the phone: their account is closed by email (the server's message says how). */
   | { status: 'coach_account'; message: string }
   /**
-   * The server wants a fresh sign-in first (403 `reauth_required`): ask for the password, then deleteWithReauth().
-   * Today's function never sends it, and a deletion that just works still comes back `deleted`.
+   * The server wants a fresh sign-in first (403 `reauth_required`, when the last one is over 10 minutes old): ask for
+   * the password, then deleteWithReauth().
    */
   | { status: 'reauth_required'; message: string }
   /** The password typed for that fresh sign-in didn't work: nothing was deleted. */
@@ -42,14 +43,6 @@ export type DeleteClient = {
   functions: { invoke: (name: string, options?: { method?: 'POST' }) => Promise<{ data: unknown; error: unknown }> };
 };
 
-async function bodyOf(error: FunctionsHttpError): Promise<unknown> {
-  try {
-    return await (error.context as Response).json();
-  } catch {
-    return null;
-  }
-}
-
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
 /** Deletes the signed-in client's account. Never throws: anything but a clear answer is "try again". */
@@ -57,18 +50,18 @@ export async function deleteMyAccount(client: DeleteClient): Promise<DeleteResul
   const retry: DeleteResult = { status: 'retry', message: DELETE_FAILED };
   try {
     const { data, error } = await client.functions.invoke('delete-account', { method: 'POST' });
-    if (error instanceof FunctionsHttpError) {
-      const body = await bodyOf(error);
+    if (error) {
+      const answer = await functionAnswer(error);
+      const body = answer?.body;
       if (isRecord(body) && body.error === 'coach_account' && typeof body.message === 'string') {
         return { status: 'coach_account', message: body.message };
       }
-      if (error.context instanceof Response && error.context.status === 403 && isRecord(body) && body.error === 'reauth_required') {
+      if (answer?.status === 403 && isRecord(body) && body.error === 'reauth_required') {
         const message = typeof body.message === 'string' && body.message.trim() ? body.message : errorMessage('delete_reauth_required');
         return { status: 'reauth_required', message };
       }
       return retry;
     }
-    if (error) return retry;
     return isRecord(data) && data.deleted === true ? { status: 'deleted' } : retry;
   } catch {
     return retry;
@@ -79,25 +72,38 @@ export type ReauthClient = {
   auth: { signInWithPassword: (credentials: { email: string; password: string }) => Promise<{ error: unknown }> };
 };
 
+/** `other`: the sign-in failed for a reason that says nothing about the password. */
+type SignInFailure = { ok: false; message: string; other?: true };
+
+const WRONG_PASSWORD: SignInFailure = { ok: false, message: errorMessage('delete_reauth_failed') };
+
+/** Too many tries, no signal and a server fault are never called a wrong password. */
+function signInFailure(error: unknown): SignInFailure {
+  const status = (error as { status?: unknown }).status;
+  if (status === 429) return { ok: false, message: errorMessage('reset_rate_limited'), other: true };
+  if (isNoSignal(error)) return { ok: false, message: errorMessage('network_offline'), other: true };
+  if (isNetworkFailure(error) || (typeof status === 'number' && status >= 500)) return { ok: false, message: DELETE_FAILED, other: true };
+  return WRONG_PASSWORD;
+}
+
 /** Signs in again with the account's email and the typed password (a fresh session for delete-account). Never throws. */
 export async function reauthenticate(
   client: ReauthClient,
   email: string | null | undefined,
   password: string,
-): Promise<{ ok: true } | { ok: false; message: string }> {
-  const wrong = { ok: false as const, message: errorMessage('delete_reauth_failed') };
-  if (!email || !password) return wrong;
+): Promise<{ ok: true } | SignInFailure> {
+  if (!email || !password) return WRONG_PASSWORD;
   try {
     const { error } = await client.auth.signInWithPassword({ email, password });
-    return error ? wrong : { ok: true };
+    return error ? signInFailure(error) : { ok: true };
   } catch {
-    return { ok: false, message: DELETE_FAILED };
+    return { ok: false, message: DELETE_FAILED, other: true };
   }
 }
 
-/** After `reauth_required`: sign in again, then retry the deletion. Nothing is deleted when the password is wrong. */
+/** After `reauth_required`: sign in again, then retry the deletion. Nothing is deleted when the sign-in fails. */
 export async function deleteWithReauth(client: DeleteClient & ReauthClient, email: string | null | undefined, password: string): Promise<DeleteResult> {
   const signedIn = await reauthenticate(client, email, password);
-  if (!signedIn.ok) return { status: 'reauth_failed', message: signedIn.message };
+  if (!signedIn.ok) return { status: signedIn.other ? 'retry' : 'reauth_failed', message: signedIn.message };
   return deleteMyAccount(client);
 }
