@@ -4,7 +4,14 @@ import { AuthRetryableFetchError, AuthSessionMissingError } from '@supabase/supa
 
 const getUser = vi.fn();
 const getAuthenticatorAssuranceLevel = vi.fn();
-vi.mock('@supabase/ssr', () => ({ createServerClient: () => ({ auth: { getUser, mfa: { getAuthenticatorAssuranceLevel } } }) }));
+type CookieOpts = { cookies: { setAll: (c: { name: string; value: string; options: Record<string, unknown> }[]) => void } };
+let opts: CookieOpts | null = null;
+vi.mock('@supabase/ssr', () => ({
+  createServerClient: (_url: string, _key: string, o: CookieOpts) => {
+    opts = o;
+    return { auth: { getUser, mfa: { getAuthenticatorAssuranceLevel } } };
+  },
+}));
 vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_unit_test');
 
 import { updateSession } from './middleware';
@@ -43,6 +50,15 @@ describe('updateSession', () => {
     const res = await updateSession(page('/overview'));
     expect(res.headers.get('location')).toBeNull();
     expect(res.headers.get('x-middleware-rewrite')).toBe(`${SITE}/unavailable`);
+  });
+  it('out of reach just after a renewal: the new session is kept, and none is ever emptied', async () => {
+    getUser.mockImplementation(() => {
+      opts!.cookies.setAll([{ name: 'sb-a', value: 'fresh', options: { path: '/' } }, { name: 'sb-b', value: '', options: { path: '/', maxAge: 0 } }]);
+      return Promise.resolve({ data: { user: null }, error: down(503) });
+    });
+    for (const r of [page('/overview'), new NextRequest(`${SITE}/overview`, { method: 'POST' })]) {
+      expect((await updateSession(r)).cookies.getAll().map((c) => [c.name, c.value])).toEqual([['sb-a', 'fresh']]);
+    }
   });
   it('leaves public pages and signing out alone', async () => {
     getUser.mockResolvedValue({ data: { user: null }, error: down(0) });

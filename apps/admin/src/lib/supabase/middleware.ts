@@ -16,11 +16,16 @@ function redirectTo(request: NextRequest, response: NextResponse, pathname: stri
  * Supabase Auth can't be reached: the page stays shut. A page load gets the try-again page (app/unavailable) at its own
  * address; anything else (an in-app navigation, which Next.js then turns into a page load, a server action) a plain 503.
  */
-function unavailable(request: NextRequest): NextResponse {
+function unavailable(request: NextRequest, response: NextResponse): NextResponse {
   const headers = { 'Cache-Control': 'no-store' };
   const pageLoad = (request.method === 'GET' || request.method === 'HEAD') && (request.headers.get('accept') ?? '').includes('text/html');
-  if (!pageLoad) return new NextResponse(null, { status: 503, headers });
-  return NextResponse.rewrite(new URL('/unavailable', request.url), { request: { headers: request.headers }, headers });
+  const answer = pageLoad
+    ? NextResponse.rewrite(new URL('/unavailable', request.url), { request: { headers: request.headers }, headers })
+    : new NextResponse(null, { status: 503, headers });
+  // A session renewed just before the failure is kept (its old refresh token is used up). An emptied cookie isn't: without
+  // an answer nobody is signed out.
+  for (const c of response.cookies.getAll()) if (c.value !== '') answer.cookies.set(c);
+  return answer;
 }
 
 /**
@@ -52,11 +57,11 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   const isPublic = path === '/sign-in' || path === '/not-authorised' || path === '/set-up-two-step' || path === '/csp-report' || path.startsWith('/auth/');
 
   if (isPublic) return response;
-  if (!data.user && authUnreachable(error)) return unavailable(request);
+  if (!data.user && authUnreachable(error)) return unavailable(request, response);
   if (!data.user) return redirectTo(request, response, '/sign-in');
   if (path !== '/mfa') {
     const aal = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-    if (authUnreachable(aal.error)) return unavailable(request);
+    if (authUnreachable(aal.error)) return unavailable(request, response);
     if (aal.data?.currentLevel !== 'aal2') return redirectTo(request, response, '/mfa');
   }
   return response;

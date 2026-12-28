@@ -15,6 +15,7 @@ const state = {
 const deletedFactors: string[] = [];
 const deletedPasskeys: string[] = [];
 const upserts: Array<Record<string, unknown>> = [];
+const updates: Array<{ table: string; set: Record<string, unknown>; where: Record<string, unknown> }> = [];
 
 function table(name: string) {
   const rows = () => {
@@ -23,9 +24,18 @@ function table(name: string) {
     if (name === 'admin_users') return { data: state.isAdmin ? { user_id: 'u1' } : null, error: null };
     return { data: null, error: null };
   };
+  let change: (typeof updates)[number] | null = null;
   const q = {
     select: () => q,
-    eq: () => q,
+    eq: (column: string, value: unknown) => {
+      if (change) change.where[column] = value;
+      return q;
+    },
+    update: (set: Record<string, unknown>) => {
+      change = { table: name, set, where: {} };
+      updates.push(change);
+      return q;
+    },
     maybeSingle: () => Promise.resolve(rows()),
     upsert: (v: Record<string, unknown>) => {
       upserts.push(v);
@@ -76,6 +86,12 @@ beforeEach(() => {
   deletedFactors.length = 0;
   deletedPasskeys.length = 0;
   upserts.length = 0;
+  updates.length = 0;
+});
+
+it('a slot goes back only while it is still the last one taken, and a lock is never touched', async () => {
+  await store.giveBackAttempt('u1', 4);
+  expect(updates).toEqual([{ table: 'coach_security', set: { failed_attempts: 3 }, where: { user_id: 'u1', failed_attempts: 4 } }]);
 });
 
 describe('removing the authenticator touches only CalTracker’s own', () => {

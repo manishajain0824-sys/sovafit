@@ -23,11 +23,16 @@ export function skipsSecurityCheck(path: string): boolean {
  * the try-again page (app/unavailable) at its own address; anything else (an in-app navigation, which Next.js then turns
  * into a page load, a server action, /api/vouch) a plain 503.
  */
-function unavailable(request: NextRequest): NextResponse {
+function unavailable(request: NextRequest, response: NextResponse): NextResponse {
   const headers = { 'Cache-Control': 'no-store' };
   const pageLoad = (request.method === 'GET' || request.method === 'HEAD') && (request.headers.get('accept') ?? '').includes('text/html');
-  if (!pageLoad) return new NextResponse(null, { status: 503, headers });
-  return NextResponse.rewrite(new URL('/unavailable', request.url), { request: { headers: request.headers }, headers });
+  const answer = pageLoad
+    ? NextResponse.rewrite(new URL('/unavailable', request.url), { request: { headers: request.headers }, headers })
+    : new NextResponse(null, { status: 503, headers });
+  // A session renewed just before the failure is kept (its old refresh token is used up). An emptied cookie isn't: without
+  // an answer nobody is signed out.
+  for (const c of response.cookies.getAll()) if (c.value !== '') answer.cookies.set(c);
+  return answer;
 }
 
 /**
@@ -76,7 +81,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   if (!data?.claims && !isPublic) {
     // No answer from Supabase Auth is not "signed out". Signing out itself goes on: its route ends this browser's
     // session with or without Supabase.
-    if (authUnreachable(error)) return path === '/auth/sign-out' ? response : unavailable(request);
+    if (authUnreachable(error)) return path === '/auth/sign-out' ? response : unavailable(request, response);
     const next = request.method === 'GET' || request.method === 'HEAD' ? path + request.nextUrl.search : '/';
     return redirectTo('/sign-in', signInPath(next) === '/sign-in' ? undefined : next);
   }
