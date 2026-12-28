@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 // Builds throwaway git repos and runs scripts/review-record-eval.sh against them, the way
 // .github/workflows/review-record.yml does (base branch at refs/heads/main, PR commits as plain objects).
@@ -60,13 +60,22 @@ const run = (head: string, records: string[], prBase = 'main') => {
 };
 const rec = (sha: string, verdict = 'approve', scope = 'full') => `${sha} ${scope} ${verdict} fable`;
 
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'rr-eval-'));
-  git('init', '-q', '-b', 'main');
+// The starting repo (one commit, branches main and pr) is made once; every test gets its own copy.
+let sample: string;
+beforeAll(() => {
+  sample = dir = mkdtempSync(join(tmpdir(), 'rr-eval-sample-'));
+  git('init', '-q', '--template=', '-b', 'main');
+  mkdirSync(join(dir, '.git', 'info'), { recursive: true });
+  git('config', 'maintenance.auto', 'false'); // no clean-up process after every commit and merge
   writeFileSync(join(dir, '.git', 'info', 'exclude'), '.records\n');
   commit({ 'a.txt': '1\n2\n3\n4\n5\n6\n7\n8\n', 'b.txt': 'b\n' }, 'root');
   git('checkout', '-q', '-b', 'pr');
   git('checkout', '-q', 'main');
+});
+afterAll(() => rmSync(sample, { recursive: true, force: true }));
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'rr-eval-'));
+  cpSync(sample, dir, { recursive: true });
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
