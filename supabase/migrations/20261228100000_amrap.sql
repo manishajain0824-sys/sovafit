@@ -5,8 +5,8 @@
 -- optional name. A log keeps a snapshot of both plus the score (amrap_rounds) and the phone's clock (amrap_state).
 -- The rules are PR 2's shared schemas (packages/shared/src/workouts/schema.ts AmrapPlan and the WorkoutDoc refine,
 -- logs/schema.ts AmrapLog, AmrapState and amrapStateProblems); this file checks the same, never more on a log (a
--- refused log save rolls back the whole save, and the phone would then drop the workout), with one agreed exception:
--- plan reps per round over 100 are refused in a log too (review 28 Dec, ruling a).
+-- refused log save rolls back the whole save, and the phone would then drop the workout). That includes plan reps per
+-- round over 100, refused in a log (review 28 Dec, ruling a): the log refine checks the same (amrapLogRepsOver).
 --
 -- Old phones (plan section 2): a doc without the "amrap" key keeps what is stored (workout and log saves alike).
 -- A client whose phone runs older code (a push device or a log they saved themselves, and no workout_level) can't be
@@ -186,7 +186,7 @@ grant execute on function public.clients_needing_update(uuid, uuid[]) to authent
 -- 5. A log's AMRAP score and clock ------------------------------------------------------------------------------------
 -- Called by private.save_workout_log_as after a save was applied (the client's or their coach's). For each block of
 -- the doc: no "amrap" key, or null, keeps what is stored (older builds); otherwise it is checked as PR 2's AmrapLog and
--- the log refine (amrapStateProblems) do, plus plan reps per round at most 100 (review 28 Dec), and stored (the clock
+-- the log refine (amrapStateProblems, amrapLogRepsOver: plan reps per round at most 100) do, and stored (the clock
 -- with only its known keys). Anything wrong refuses the whole save (23514).
 create function private.apply_log_amrap(p_log_id uuid, p_client uuid, p_blocks jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
