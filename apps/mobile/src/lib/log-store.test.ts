@@ -6,6 +6,27 @@ import { applyEdit, applyLiveEdit, createLogStore, logStoreKey, parkAction } fro
 
 vi.mock('./error-reporting', () => ({ reportError: vi.fn() }));
 
+describe('a waiting workout that can never be sent (PR 5 point 3)', () => {
+  it('is kept once under .pending.corrupt even when the write that removes it from the list fails the first time', async () => {
+    const storage = memoryStorage();
+    const bad = { log: { id: 'x', blocks: [{ amrap: {}, exercises: [{ sets: [{ target: { repsMin: 101, repsMax: 101 } }] }] }] }, lastSyncedRevision: 0 };
+    storage.map.set('caltracker.activeLog.user-1.pending', JSON.stringify([bad]));
+    const realRemove = storage.removeItem;
+    let failNext = true;
+    storage.removeItem = (k) => {
+      if (k === 'caltracker.activeLog.user-1.pending' && failNext) {
+        failNext = false;
+        return Promise.reject(new Error('disk full'));
+      }
+      return realRemove(k);
+    };
+    const store = createLogStore(storage, 'user-1');
+    await store.loadPending().catch(() => undefined);
+    await store.loadPending();
+    expect(JSON.parse(storage.map.get('caltracker.activeLog.user-1.pending.corrupt')!)).toHaveLength(1);
+  });
+});
+
 describe('createLogStore', () => {
   beforeEach(() => vi.mocked(reportError).mockClear());
 

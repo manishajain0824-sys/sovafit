@@ -241,7 +241,9 @@ export function createLogStore(storage: KeyValueStorage, userId: string): LogSto
       // Never sendable: kept under .pending.corrupt first, then out of the list, so it never waits there forever.
       await sayUnread();
       const kept = parseKeptRaw(await storage.getItem(`${pendingKey}.corrupt`));
-      await storage.setItem(`${pendingKey}.corrupt`, JSON.stringify([...kept, ...read.neverSent.map((e) => JSON.stringify(e))]));
+      // Not added again when an earlier try kept it but failed to take it out of the list (a second write failing).
+      const fresh = read.neverSent.map((e) => JSON.stringify(e)).filter((raw) => !kept.includes(raw));
+      await storage.setItem(`${pendingKey}.corrupt`, JSON.stringify([...kept, ...fresh]));
       await writePending(read.logs);
     } else if (unread.length > 0) await sayUnread();
     return read.logs;
