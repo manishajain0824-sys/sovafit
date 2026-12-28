@@ -263,15 +263,19 @@ export function tapRound(log: WorkoutLogDoc, blockId: string, now: number): Work
   });
 }
 
-/** The phone's clock was changed: `passedMs` is the true running time (kept between the last lap and the full time). Not activity. */
+/**
+ * The phone's clock was changed: `passedMs` is the true running time (kept between the last lap and the full time). Not
+ * activity. Needs only a started, running clock that has not ended: a jump forward past the full time reads as time
+ * up, so this is called BEFORE any time-up end (review 28 Dec), and brings the clock back.
+ */
 export function fixAmrapClock(log: WorkoutLogDoc, blockId: string, passedMs: number, now: number): WorkoutLogDoc {
   return mapAmrap(
     log,
     blockId,
     now,
     (b) => {
-      const st = live(b, now);
-      if (!st || st.runAt === null || !Number.isFinite(passedMs)) return b;
+      const st = b.amrap.state;
+      if (!st || st.startedAt === null || st.endedAt !== null || st.runAt === null || !Number.isFinite(passedMs)) return b;
       const fullMs = b.amrap.seconds * 1000;
       const p = Math.min(fullMs, Math.max(st.bankedMs, lastMeasured(st), Math.round(passedMs)));
       const runAt = now - (p - st.bankedMs);
