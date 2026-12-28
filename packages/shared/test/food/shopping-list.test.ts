@@ -317,3 +317,47 @@ describe('planShoppingLines after a recipe edit (PR 8b)', () => {
     expect(qty({ kind: 'recipe', name: 'Bake', versionId: 'v1', servings: 2 }, old)).toEqual({ Rice: 400, Beans: 400 });
   });
 });
+
+describe('shoppingServingsDivisor (same batch divided differently, or a scaled batch)', () => {
+  const q = (meal: ShoppingMeal, r: ShoppingRecipe) =>
+    Object.fromEntries(planShoppingLines([[meal]], { v1: r }, {}).map((l) => [l.name, Math.round(l.qty ?? -1)]));
+  const g200: ShoppingMeal = { kind: 'recipe', name: 'Bake', versionId: 'v1', grams: 200 };
+  const pick1: ShoppingMeal = { kind: 'recipe', name: 'Bake', versionId: 'v1', servings: 1 };
+  const ing = (k: number) => [{ name: 'Rice', grams: 400 * k }, { name: 'Beans', grams: 400 * k }];
+  // Old: makes 2, 800 g, 300 kcal a serving (600 a batch).
+  const base = { totalGrams: 800, yieldServings: 2, plannedKcal: 300 };
+
+  it('2 to 4, same ingredients: a quarter of the batch, 100 g of each', () => {
+    const r = { ...base, currentYieldServings: 4, currentKcal: 150, ingredients: ing(1) };
+    expect(q(g200, r)).toEqual({ Rice: 100, Beans: 100 });
+    expect(q(pick1, r)).toEqual({ Rice: 200, Beans: 200 }); // 1 serving of the old 2: half the batch
+  });
+  it('2 to 4, doubled ingredients: 100 g', () => {
+    const r = { ...base, currentYieldServings: 4, currentKcal: 300, ingredients: ing(2) };
+    expect(q(g200, r)).toEqual({ Rice: 100, Beans: 100 });
+    expect(q(pick1, r)).toEqual({ Rice: 200, Beans: 200 }); // 1 serving of the new 4: a quarter of 800
+  });
+  it('4 to 2, both ways', () => {
+    const old = { totalGrams: 800, yieldServings: 4, plannedKcal: 150 };
+    expect(q(g200, { ...old, currentYieldServings: 2, currentKcal: 300, ingredients: ing(1) })).toEqual({ Rice: 100, Beans: 100 });
+    expect(q(g200, { ...old, currentYieldServings: 2, currentKcal: 150, ingredients: ing(0.5) })).toEqual({ Rice: 50, Beans: 50 });
+  });
+  it('2 to 4, doubled plus one small ingredient changed: still a scaled batch', () => {
+    const r = { ...base, currentYieldServings: 4, currentKcal: 310, ingredients: ing(2) };
+    expect(q(g200, r)).toEqual({ Rice: 100, Beans: 100 });
+  });
+  it('cooked weight only and ingredient only (yield unchanged): servings divided by the yield', () => {
+    expect(q(g200, { ...base, currentYieldServings: 2, currentKcal: 300, ingredients: ing(1) })).toEqual({ Rice: 100, Beans: 100 });
+    expect(q(g200, { ...base, currentYieldServings: 2, currentKcal: 450, ingredients: ing(1.5) })).toEqual({ Rice: 150, Beans: 150 });
+  });
+  it('zero batch calories, or no current version: the current yield', () => {
+    const doubled = ing(2);
+    expect(q(g200, { ...base, plannedKcal: 0, currentYieldServings: 4, currentKcal: 300, ingredients: doubled })).toEqual({ Rice: 100, Beans: 100 });
+    expect(q(g200, { ...base, currentYieldServings: 4, currentKcal: 0, ingredients: ing(1) })).toEqual({ Rice: 50, Beans: 50 });
+    expect(q(g200, { ...base, currentYieldServings: 4, ingredients: ing(1) })).toEqual({ Rice: 50, Beans: 50 });
+  });
+  it('a tick key has no amount in it, so ticks survive an edit', () => {
+    const lines = (k: number) => mergeShoppingLines(planShoppingLines([[g200]], { v1: { ...base, currentYieldServings: 2, currentKcal: 300, ingredients: ing(k) } }, {}));
+    expect(lines(1).map((l) => l.key)).toEqual(lines(3).map((l) => l.key));
+  });
+});
