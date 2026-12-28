@@ -26,7 +26,25 @@
 --   private.save_workout_log_as      20261129100000_workout_swap.sql
 -- Rest day (20261228010000_client_added_workouts.sql, not on this branch) replaces private.save_workout_log_as too:
 -- whichever ships second must carry the other's step (tree -> apply_log_amrap -> apply_log_swap -> link_added_workout).
+-- Gyms (feature/gym-definer-scope, 20261228090000_gym_function_scope.sql, not on this branch) replaces
+-- public.progression_history too, swapping public.is_coach_of(w.workspace_id) for
+-- private.can_coach_client(w.workspace_id, w.client_id): whichever ships second carries the other's change. Once
+-- private.can_coach_client is live, public.clients_needing_update must use it in place of is_coach_of, and join the gym
+-- inventory test that lists every definer function.
 -- Provisional number: renumber above main's newest migration when it ships (above rest day's).
+
+-- A lock limit: a migration that waits on a busy table must fail fast, not hold every save behind it.
+set local lock_timeout = '5s';
+
+-- Every table this file changes, locked once and up front, in the order a save takes them: a log save starts on
+-- workout_logs, a plan save on workouts, and each reaches log_blocks or workout_blocks (and, through the new trigger,
+-- profiles) only after that; app_config is read on its own. Taking workout_logs and workouts first means no save that
+-- already holds a block table can be running, so this can't deadlock with one. In a do block because "lock table" on
+-- its own is refused unless the migration runner opened an explicit transaction (as 20261224070000_any_time_workouts.sql).
+do $$ begin
+  lock table public.workout_logs, public.workouts, public.workout_blocks, public.log_blocks, public.profiles,
+    public.app_config in access exclusive mode;
+end $$;
 
 -- 1. Columns and checks ------------------------------------------------------------------------------------------
 alter table public.workout_blocks
@@ -857,10 +875,10 @@ language sql stable security definer set search_path = '' as $$
                 ), '[]'::jsonb)) order by e.position)
               from public.log_exercises e where e.block_id = b.id
             ), '[]'::jsonb))
-            -- AMRAP (20261228100000): the block's time, name, score and clock, only on an AMRAP block, so every other
-            -- block reads exactly as before.
+            -- AMRAP (20261228100000): the block's time, name and score, only on an AMRAP block, so every other block
+            -- reads exactly as before. Never the clock (amrap_state, up to 40 KB a block): no award reads it.
             || case when b.amrap_seconds is not null then jsonb_build_object('amrap_seconds', b.amrap_seconds,
-                 'amrap_name', b.amrap_name, 'amrap_rounds', b.amrap_rounds, 'amrap_state', b.amrap_state)
+                 'amrap_name', b.amrap_name, 'amrap_rounds', b.amrap_rounds)
                else '{}'::jsonb end order by b.position)
           from public.log_blocks b where b.log_id = l.id
         ), '[]'::jsonb)) order by l.finished_at, l.id)
