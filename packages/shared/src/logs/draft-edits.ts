@@ -84,12 +84,15 @@ function amrapChange(base: LogBlockDoc, draft: LogBlockDoc, at: string): Change 
   const was = amrapValue(base);
   const want = amrapValue(draft);
   const blockOn = (l: WorkoutLogDoc) => l.blocks.find((b) => b.id === draft.id);
+  // A draft that lost the AMRAP (read with it unreadable: parseWorkoutLogDocLenient) never saves the loss: held back.
+  const lost = !!base.amrap && !draft.amrap;
   return {
     state: (l) => {
       const now = blockOn(l);
       if (!now) return 'same';
       const v = amrapValue(now);
       if (v === want) return 'same';
+      if (lost) return 'conflict';
       return v === was || earlierSaveOf(now, draft) ? 'apply' : 'conflict';
     },
     apply: (l) => {

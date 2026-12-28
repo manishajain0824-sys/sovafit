@@ -424,15 +424,50 @@ function withReadableLogSwap(raw: RawObject): RawObject {
   return rest;
 }
 
-/** A log saved on the phone or sent by the server, with unknown tracking types read as the fallback. */
+/**
+ * A block's AMRAP as this build can read it: an unreadable one (bad clock, or rules the block breaks) is dropped and its
+ * block id put in `dropped`, never the whole log. The sets keep their totals and ticks.
+ */
+function withReadableAmrap(b: RawObject, dropped: string[]): RawObject {
+  if (b.amrap === undefined || b.amrap === null) return b;
+  const parsed = AmrapLog.safeParse(b.amrap);
+  const exercises: unknown[] = Array.isArray(b.exercises) ? b.exercises : [];
+  const fits =
+    parsed.success &&
+    b.kind !== 'choice' &&
+    exercises.length <= AMRAP_MAX_EXERCISES &&
+    exercises.every((e) => isRawObject(e) && Array.isArray(e.sets) && e.sets.length === 1) &&
+    amrapStateProblems(parsed.data, exercises.length).length === 0;
+  if (fits) return b;
+  dropped.push(typeof b.id === 'string' ? b.id : '');
+  const rest = { ...b };
+  delete rest.amrap;
+  return rest;
+}
+
+/**
+ * A log saved on the phone or sent by the server, with unknown tracking types read as the fallback. An unreadable
+ * AMRAP is dropped, not the log; `amrapDropped` names those blocks (review 28 Dec). A log read with a drop must never
+ * be saved back as it is: the save would lose that AMRAP (amrapsLost; draft-edits holds such a change back).
+ */
 export function parseWorkoutLogDocLenient(raw: unknown) {
-  if (!isRawObject(raw)) return WorkoutLogDoc.safeParse(raw);
+  const amrapDropped: string[] = [];
+  if (!isRawObject(raw)) return Object.assign(WorkoutLogDoc.safeParse(raw), { amrapDropped });
   const fixed = mapRawArray(withReadableLogSwap(raw), 'blocks', (b) =>
-    mapRawArray(b, 'exercises', (e) =>
+    mapRawArray(withReadableAmrap(b, amrapDropped), 'exercises', (e) =>
       mapRawArray(withReadableSwap(withReadableExerciseOptions(withKnownTrackingType(e))), 'substituteOptions', (o) =>
         withReadableExerciseOptions(withKnownTrackingType(o)),
       ),
     ),
   );
-  return WorkoutLogDoc.safeParse(fixed);
+  return Object.assign(WorkoutLogDoc.safeParse(fixed), { amrapDropped });
+}
+
+/** The blocks that had an AMRAP in `before` and lost it in `after` (same block id, no AMRAP now): a save must not do that. */
+export function amrapsLost(before: WorkoutLogDoc, after: WorkoutLogDoc): string[] {
+  const now = new Map(after.blocks.map((b) => [b.id, b] as const));
+  return before.blocks.flatMap((b) => {
+    const a = now.get(b.id);
+    return b.amrap && a && !a.amrap ? [b.id] : [];
+  });
 }

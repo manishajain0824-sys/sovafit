@@ -446,6 +446,7 @@ export {
   AmrapLog,
   AmrapState,
   amrapStateProblems,
+  amrapsLost,
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
 export {
