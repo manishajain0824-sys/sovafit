@@ -12,6 +12,7 @@ import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { answerDeleteConfirm, type DeleteConfirmAnswer } from '@/lib/delete-confirm';
 import { useCoachProfile } from '@/lib/use-coach-profile';
+import { useLargeText } from '@/lib/use-large-text';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
@@ -66,12 +67,13 @@ export default function DeleteAccountScreen() {
   }
 
   const answer = (a: DeleteConfirmAnswer) => answerDeleteConfirm(a, running, () => setAsking(false), confirm);
+  const large = useLargeText();
   const btn = deleteButtonStyle(ready || busy, scheme);
   const callout = deleteCalloutStyle(scheme);
 
   const footer = (
-    <View style={[styles.foot, { gap: space[2] }]}>
-      <Divider edge="top" />
+    <View style={[!large && styles.foot, { gap: space[2] }]}>
+      {large ? null : <Divider edge="top" />}
       <Pressable
         testID="delete-account-confirm"
         onPress={() => setAsking(true)}
@@ -101,7 +103,9 @@ export default function DeleteAccountScreen() {
   );
 
   return (
-    <Screen footer={footer}>
+    // At large text the buttons and their line fill a small phone's screen, so they scroll with the page instead of
+    // covering the "type DELETE" field. At normal sizes they stay pinned.
+    <Screen footer={large ? undefined : footer}>
       <View style={{ gap: space[3.5] }}>
         <View style={styles.startSelf}>
           <BackCircle testID="delete-account-back" label="Back to Privacy" fallback="/privacy" />
@@ -171,6 +175,7 @@ export default function DeleteAccountScreen() {
           </View>
         ) : null}
         </View>
+        {large ? footer : null}
       </View>
     </Screen>
   );
