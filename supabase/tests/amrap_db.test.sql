@@ -1,5 +1,5 @@
 begin;
-select plan(123);
+select plan(129);
 
 -- AMRAP, database part (plan amrap.md, PR 3): the new columns, their checks and grants, the app level a client's phone
 -- reports (profiles.workout_level), clients_needing_update, the plan and log saves (save_workout, apply_log_amrap through
@@ -183,6 +183,13 @@ select ok(not has_function_privilege('authenticated', 'private.apply_log_amrap(u
 select ok(has_function_privilege('authenticated', 'public.clients_needing_update(uuid, uuid[])', 'execute')
   and not has_function_privilege('anon', 'public.clients_needing_update(uuid, uuid[])', 'execute'),
   'clients_needing_update: signed-in only');
+select is((select count(*)::int from unnest(array[
+      'private.amrap_whole(jsonb, numeric, numeric)', 'private.amrap_trim(text)', 'private.amrap_name_ok(jsonb)',
+      'private.amrap_reps_ok(jsonb, integer)', 'private.client_needs_update(uuid)', 'private.amrap_client_check()',
+      'private.apply_log_amrap(uuid, uuid, jsonb)', 'public.clients_needing_update(uuid, uuid[])']) f,
+    unnest(array['service_role', 'anon']) r
+    where has_function_privilege(r, f, 'execute')), 0,
+  'service_role (and anon) can call none of the AMRAP helpers, nor clients_needing_update (fix round 1)');
 select tests.act_as(:'a1');
 select throws_ok(format('select private.apply_log_amrap(%L, %L, %L)', :'a4_log', :'a1', '[]'), '42501', null,
   'a client cannot call apply_log_amrap');
@@ -477,6 +484,10 @@ select is((select b -> 'amrap_seconds' || (b -> 'amrap_rounds') from jsonb_array
 select is((select count(*)::int from jsonb_array_elements(public.award_inputs(:'l1') -> 'logs') l,
     jsonb_array_elements(l -> 'log_blocks') b where b ? 'amrap_seconds' and l ->> 'id' <> :'l1'), 0,
   '… and a normal block''s data is exactly as before (no AMRAP keys)');
+select is((select array_agg(k order by k) from jsonb_array_elements(public.award_inputs(:'l1') -> 'logs') l,
+    jsonb_array_elements(l -> 'log_blocks') b, jsonb_object_keys(b) k where l ->> 'id' = :'l1' and k like 'amrap%'),
+  array['amrap_name', 'amrap_rounds', 'amrap_seconds'],
+  'award_inputs sends an AMRAP''s name, rounds and time only, never its clock (fix round 1)');
 select tests.act_as(:'a1');
 select is((select count(*)::int from public.last_results(array[:'ex1', :'ex2']::uuid[])), 0,
   '"Last time" skips AMRAP sets (pull-ups would say 20 a set)');
@@ -484,6 +495,51 @@ select tests.act_as(:'coach_a');
 select is((select count(*)::int from public.coach_last_results(:'a1', array[:'ex1', :'ex2']::uuid[])), 0,
   '… on the coach''s page too');
 reset role;
+
+-- progression_history (automatic progression) skips AMRAP sets too: l1 (completed, an AMRAP of ex1 and ex2) is a1's
+-- only finished history of them. With its AMRAP taken off, the same log counts: the filter is what hides it.
+select gen_random_uuid() as am_prog \gset
+select gen_random_uuid() as am_asg \gset
+insert into public.programs (id, workspace_id, name, weeks, live_sync) values (:'am_prog', :'ws_a', 'AM Prog', 4, false);
+insert into public.program_assignments (id, workspace_id, client_id, program_id, program_name, weeks, start_date)
+  values (:'am_asg', :'ws_a', :'a1', :'am_prog', 'AM Prog', 4, current_date);
+select tests.create_workout(:'ws_a', 'AM Prog day', :'a1', current_date, :'ex1') as am_pw \gset
+update public.workouts set assignment_id = :'am_asg' where id = :'am_pw';
+select tests.act_as(:'a1');
+select is((select count(*)::int from public.progression_history(:'am_pw', array[:'ex1', :'ex2']::uuid[])), 0,
+  'progression_history skips AMRAP sets (fix round 1)');
+reset role;
+update public.log_blocks set amrap_seconds = null, amrap_name = null, amrap_rounds = null, amrap_state = null
+  where log_id = :'l1';
+select tests.act_as(:'a1');
+select ok((select count(*)::int from public.progression_history(:'am_pw', array[:'ex1', :'ex2']::uuid[])) > 0,
+  '… while the same sets outside an AMRAP count');
+reset role;
+
+-- The largest valid clock (fix round 1): a 2-hour AMRAP of 8 exercises, 500 rounds of 100 reps each, every time set.
+-- It must fit the 40 KB check with Postgres's own text form (spaces after ":" and ","), not only JSON.stringify's.
+select array_agg(tests.create_exercise(null, 'AM Big ' || i, 'reps') order by i)::text as big_ex
+  from generate_series(1, 8) i \gset
+\set l3 '5a000000-0000-4000-8000-000000000103'
+select jsonb_build_object('seconds', 7200, 'name', 'Big', 'rounds', 500, 'state', jsonb_build_object(
+    'startedAt', 1798000000000::bigint, 'runAt', null, 'bankedMs', 7200000,
+    'laps', (select jsonb_agg(jsonb_build_object('ms', i * 14399, 'reps', to_jsonb(array_fill(100, array[8]))) order by i)
+      from generate_series(1, 500) i),
+    'roundReps', to_jsonb(array_fill(100, array[8])), 'endedAt', 1798007200000::bigint,
+    'savedAt', 1798007210000::bigint)) as big_score \gset
+select jsonb_set(tests.am_ldoc(:'l3', 1, :'big_score'::jsonb), '{blocks,0,exercises}',
+    (select jsonb_agg(jsonb_set(jsonb_set(jsonb_set(tests.am_ldoc(:'l3', 1, null) #> '{blocks,0,exercises,0}',
+        '{id}', to_jsonb(md5(:'l3' || 'e' || u.i)::uuid)), '{exerciseId}', to_jsonb(u.x)),
+        '{sets,0,id}', to_jsonb(md5(:'l3' || 's' || u.i)::uuid)) order by u.i)
+      from unnest(:'big_ex'::uuid[]) with ordinality u(x, i))) as big_doc \gset
+select tests.act_as(:'a3');
+select is(public.save_workout_log(:'big_doc'::jsonb) ->> 'applied', 'true',
+  'the largest valid AMRAP clock (8 exercises, 500 rounds) is accepted');
+reset role;
+select is((select amrap_rounds || ' ' || jsonb_array_length(amrap_state -> 'laps') || ' '
+      || (octet_length(amrap_state::text) < 40960)
+    from public.log_blocks where log_id = :'l3'), '500 500 true',
+  '… and stored whole, under the 40 KB limit');
 
 select * from finish();
 rollback;
