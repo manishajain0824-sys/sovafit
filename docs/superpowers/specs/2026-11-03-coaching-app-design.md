@@ -98,12 +98,12 @@ A coaching platform where coaches build and assign workout programs, log in-pers
 - **Owner and managers** see every client's training side: programs, logs, sessions, tasks, body numbers, food. **Trainers** see only their own clients.
 - **Private items** are progress photos, private messages, injuries, form answers, documents and coach notes. Only that client's own trainers see them. An owner or manager can add themselves as a client's trainer, and the client is told.
 - **A new trainer in the same gym** sees training history, injuries and forms at once. They see photos too: the client is told and can hide them with one tap. An earlier trainer's private messages stay hidden.
-- **A covering trainer** sees injuries, but not forms, documents, coach notes, photos or earlier messages.
-- **When a trainer leaves,** the gym keeps the clients, and each one gets a new trainer first. A client can follow the trainer only by their own yes.
+- **A covering trainer** steps in for set dates. For the clients they cover they see the training side and injuries, but not forms, documents, coach notes, photos or earlier messages.
+- **When a trainer leaves,** the gym keeps the clients, and each one gets a new trainer first. A client can follow the trainer, only by their own yes, and takes a copy of their record. The gym keeps its copy and can't block the move.
 - **Moving between businesses** always takes a copy, and the move itself deletes nothing. Photos are copied only if the client chooses. Moves aren't offered until copying is built.
-- **Seats:** the owner is free, each trainer uses one, a manager uses one only if they have clients.
-- **Closing a gym:** 90 days' notice, then its clients, programs and history are deleted for good. Clients are told the exact day and reminded, and can first move their record or save a copy.
-- **Still open** (product owner and lawyer): whether a gym keeps a client's photos after the client leaves, and for how long. The rule for clients who follow a trainer also needs the lawyer before gyms are sold.
+- **Seats:** the owner is free, each trainer uses one, a manager uses one only if they have clients. When every place is taken, a client's yes changes nothing and the screen says so; there is no waiting list.
+- **Closing a gym:** 90 days' notice, then its clients, programs and history are deleted for good. Clients are told the exact day and reminded, and before then each client can move their record to a trainer's own space or save a copy, also when their trainer has no space of their own.
+- **Still open:** whether a gym keeps a client's photos after the client leaves, and for how long.
 
 ### Sign-in
 - Email + password
