@@ -85,6 +85,7 @@ Related: the product spec `docs/superpowers/specs/2026-11-03-coaching-app-design
 - **Coach-managed clients** (no app; the coach logs everything): a real client account with no login, consent via a printable form plus a required "client agreed on [date]" checkbox, and they count toward the coach's plan.
 - **Stickers:** landmark stickers follow a streak journey, where each week with at least one workout moves the client to the next landmark. Missing a week keeps what's collected but restarts the journey. Repeats show ×N, with a 1-in-20 shiny chance.
 - **Group chats, broadcasts and client documents (2026-12-21):** all three stay in Version 1. The product owner approved them; the spec had still listed group chats and broadcasts as "not in Version 1". Client documents: a PDF up to 5 MB or an image, kept on the client's record. Voice notes stay out of Version 1.
+- **Gyms and teams (2026-12-24):** staff accounts move into Version 1, built switched off. One workspace per business; a person can belong to several. The rules are in the spec, section 3, "Gyms and teams". Going live with anything that changes who can see data, signing in or billing needs the product owner's own yes, and so does the first real gym.
 - **Fitness assessment** (post-launch, large): see the assessment specs and plans in `docs/superpowers/`. Content must be reviewed by the coach. Avoid diagnosis wording.
 
 ## 8. Backlog (not started or partly done)

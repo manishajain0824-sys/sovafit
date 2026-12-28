@@ -49,6 +49,7 @@ A coaching platform where coaches build and assign workout programs, log in-pers
 16. Progress photos (product owner, 2026-12-14; moved out of "not in Version 1"): the client opts in (and can opt out, which deletes every photo), takes front, side and back photos at check-ins (at most 24 check-ins, one photo per angle each), compressed on the phone like other photos. Private: only the client and their coach see them, through short-lived links; never in the community, analytics or anything public.
 17. Scheduled check-ins and ready-made automations (product owner, 2026-12-15; moved out of "not in Version 1"; plan in `a1-i1-plan.md`): all start OFF, per client or "all clients" (which creates a separate message to each client, never a broadcast). Clients see only neutral or positive nudges, even when behind on a goal; weight, eating and effort alerts go to the coach only. Luis approves the client wording. A hard workout never switches the day's target automatically: the coach gets a suggestion to try the Training/rest pattern and decides. The finish-sheet "How did it feel?" answer (Easy to Max) is stored as a real 1-5 column, with the old answers backfilled and no new questions for the client. A weekly check-in draft is generated Sunday 18:00 and is never sent without the coach pressing Send. Coach alerts appear only as the web bell and the Insights page: no push and no email.
 18. Meal plans (product owner, 2026-12-17; moved out of "not in Version 1"; plan in `n4-plan.md`): the coach builds a 1-4 week repeating meal plan on the web and assigns it to clients the coach picks, with per-day changes. Assigning shares the plan's recipes with those clients only (once per client and recipe). Clients see the plan read-only, can log items as planned, log something else, or swap a planned meal for another meal in the same plan (the coach gets one bell line, no push), and can pick from the recipe book where a slot allows it. Plans never change a client's targets; the plan is checked against each day's target (within 10% per calorie and macro, per meal and per day) and a plan below the client minimum shows a light warning but is not blocked. Wording stays neutral: no fasting, skipping, eating windows or "missed". Shopping lists are in Version 1 (product owner, 2026-12-19: the list from the meal plan, plus lists and items the client makes; client-only: a coach never sees them; plan in `docs/superpowers/plans/2026-12-20-shopping-list.md`). Not in Version 1: auto-generated plans, client-built plans.
+19. Staff accounts for gyms and teams (product owner, 2026-12-24; moved out of "not in Version 1"): built switched off, in small steps. Coaches working alone see no change. The rules are in section 3, "Gyms and teams". Each step that changes who can see data, signing in or billing needs the product owner's own yes before it goes live. Gym plans aren't sold until coach billing is live.
 
 ### Explicitly not in Version 1
 - Coach self-sign-up and subscription billing (launch coach's workspace is created manually). **Planned before the second coach** (product owner, 2026-11-05):
@@ -59,7 +60,6 @@ A coaching platform where coaches build and assign workout programs, log in-pers
 
     It shows counts and status, never clients' workouts or body data.
   - **Billing through Stripe Billing and its customer portal.** No billing UI of our own. The app stores each coach's plan and paid status.
-- Assistant coaches / staff accounts (data model allows them)
 - Video uploads of any kind (chat, community, exercise demos)
 - Voice notes (group chats and broadcast messages moved into Version 1, approved by the product owner; recorded 2026-12-21)
 - AMRAP, EMOM, interval-timer blocks *(pending coach confirmation — see Open Questions)*
@@ -83,7 +83,7 @@ A coaching platform where coaches build and assign workout programs, log in-pers
 |---|---|---|
 | Coach | Owns one workspace | Web dashboard (laptop), mobile app (iPad/phone) |
 | Client | Exactly one workspace | Mobile app (phone) |
-| Staff (future) | A workspace | Not built in V1; schema leaves room |
+| Staff: manager or trainer (not live yet) | One or more workspaces | Web dashboard |
 
 ### Workspaces and isolation
 - Every piece of business data (clients, programs, workouts, logs, measurements, messages, posts, comments, files) belongs to exactly one workspace.
@@ -92,6 +92,18 @@ A coaching platform where coaches build and assign workout programs, log in-pers
   - A client can read/write only their own data, plus read/write their workspace's community.
   - Clients cannot see other clients' private data (logs, measurements, messages).
 - Automated database tests attempt cross-workspace and cross-client access on every change and must fail to access.
+
+### Gyms and teams (product owner, 2026-12-24; not live yet)
+- **One workspace per business.** A gym is one workspace with one owner, managers and trainers. A person can work in several workspaces and keep their own; a client is still in exactly one.
+- **Owner and managers** see every client's training side: programs, logs, sessions, tasks, body numbers, food. **Trainers** see only their own clients.
+- **Private items** are progress photos, private messages, injuries, form answers, documents and coach notes. Only that client's own trainers see them. An owner or manager can add themselves as a client's trainer, and the client is told.
+- **A new trainer in the same gym** sees training history, injuries and forms at once. They see photos too: the client is told and can hide them with one tap. An earlier trainer's private messages stay hidden.
+- **A covering trainer** sees injuries, but not forms, documents, coach notes, photos or earlier messages.
+- **When a trainer leaves,** the gym keeps the clients, and each one gets a new trainer first. A client can follow the trainer only by their own yes.
+- **Moving between businesses** always takes a copy, and the move itself deletes nothing. Photos are copied only if the client chooses. Moves aren't offered until copying is built.
+- **Seats:** the owner is free, each trainer uses one, a manager uses one only if they have clients.
+- **Closing a gym:** 90 days' notice, then its clients, programs and history are deleted for good. Clients are told the exact day and reminded, and can first move their record or save a copy.
+- **Still open** (product owner and lawyer): whether a gym keeps a client's photos after the client leaves, and for how long. The rule for clients who follow a trainer also needs the lawyer before gyms are sold.
 
 ### Sign-in
 - Email + password
