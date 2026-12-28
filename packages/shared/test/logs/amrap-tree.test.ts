@@ -134,6 +134,18 @@ describe('LOG_TREE_SELECT and logRowToDoc with AMRAP (PR 4)', () => {
     expect('amrap' in logRowToDoc(row2).blocks.find((x) => x.id === blockId)!).toBe(false);
   });
 
+  it('an AMRAP with plan reps per round over 100 (the log check refuses it) is left out, never the log (PR 3 fix round 1)', () => {
+    const { log, blockId } = midway();
+    const row = rowOf(log);
+    const b = row.log_blocks.find((x) => x.id === blockId)!;
+    b.log_exercises[0]!.log_sets[0]!.target_reps_min = 101;
+    b.log_exercises[0]!.log_sets[0]!.target_reps_max = 101;
+    const back = logRowToDoc(row);
+    expect('amrap' in back.blocks.find((x) => x.id === blockId)!).toBe(false);
+    expect(back.blocks).toHaveLength(2);
+    expect(WorkoutLogDoc.safeParse(back).success).toBe(true);
+  });
+
   it('an AMRAP scored in person (no clock) reads back with its rounds', () => {
     const { log, blockId } = amrapLog();
     const scored = { ...log, blocks: log.blocks.map((b) => (b.id === blockId ? { ...b, amrap: { ...b.amrap!, rounds: 9 } } : b)) };

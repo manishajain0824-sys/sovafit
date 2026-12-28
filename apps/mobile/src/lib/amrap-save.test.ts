@@ -19,7 +19,8 @@ import {
 } from '@caltracker/shared';
 import { amrapAlarmChange, amrapTick, createAmrapAlarm, reminderAfterUndo, reminderDelaySeconds, staleCheck } from './active-log-logic';
 import { reportError } from './error-reporting';
-import { amrapPlan, amrapSampleLog, memoryStorage } from './log-fixtures';
+import { unsentCount } from './device-cache-keys';
+import { amrapPlan, amrapSampleLog, memoryStorage, sampleLog } from './log-fixtures';
 import { applyLiveEdit, createLogStore, type LogStore } from './log-store';
 import { createLogSync, type SaveLogResult } from './log-sync';
 import { parseCachedPlan } from './plan-cache';
@@ -126,6 +127,64 @@ describe('stored on the phone (log-store)', () => {
     const store = createLogStore(storage, 'user-1');
     expect(await store.loadPending()).toEqual([]);
     expect(JSON.parse(storage.map.get(`${KEY}.pending`)!)).toEqual([entry]);
+  });
+});
+
+describe('plan reps per round over 100 (the log check refuses them: PR 3 fix round 1)', () => {
+  /** midway(), its AMRAP's first exercise planned at 101 reps per round: no build's save is ever accepted. */
+  function over(status: WorkoutLogDoc['status'] = 'in_progress') {
+    const { log } = midway();
+    const bad = structuredClone(log);
+    const target = bad.blocks[1].exercises[0].sets[0].target;
+    target.repsMin = 101;
+    target.repsMax = 101;
+    return { ...bad, status, ...(status === 'completed' ? { finishedAt: new Date(T0 + 30 * MIN).toISOString() } : {}) };
+  }
+  beforeEach(() => vi.mocked(reportError).mockClear());
+  const applied = (doc: WorkoutLogDoc): SaveLogResult => ({ applied: true, revision: doc.revision, status: doc.status });
+
+  it('the active workout is set aside at the first read and kept, never sent, and nothing retries it', async () => {
+    const storage = memoryStorage();
+    const raw = JSON.stringify({ log: over(), lastSyncedRevision: 0 });
+    storage.map.set(KEY, raw);
+    const store = createLogStore(storage, 'user-1');
+    const save = vi.fn();
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store });
+    for (let i = 0; i < 3; i++) expect((await sync.flushNow()).status).toBe('synced');
+    expect(save).not.toHaveBeenCalled();
+    expect(JSON.parse(storage.map.get(`${KEY}.corrupt`)!)).toEqual([raw]);
+    expect(storage.map.has(KEY)).toBe(false);
+    expect(vi.mocked(reportError).mock.calls.map((c) => c[2])).toEqual([{ step: 'store_corrupt' }]);
+    // Not counted as waiting to be sent (Sign out's warning).
+    expect(unsentCount([...storage.map.entries()])).toBe(0);
+  });
+
+  it('a finished workout waiting to be sent is moved out of the queue and kept; the others are sent; nothing retries it', async () => {
+    const storage = memoryStorage();
+    const bad = { log: over('completed'), lastSyncedRevision: 0 };
+    const good = { log: { ...sampleLog({ revision: 2 }), status: 'completed' as const, finishedAt: new Date(T0).toISOString() }, lastSyncedRevision: 0 };
+    storage.map.set(`${KEY}.pending`, JSON.stringify([bad, good]));
+    const store = createLogStore(storage, 'user-1');
+    const save = vi.fn((d: WorkoutLogDoc) => Promise.resolve(applied(d)));
+    const sync = createLogSync({ save, fetchLog: vi.fn(), store });
+    for (let i = 0; i < 3; i++) expect((await sync.flushNow()).status).toBe('synced');
+    expect(save.mock.calls.map((c) => (c[0]).id)).toEqual([good.log.id]);
+    expect(storage.map.has(`${KEY}.pending`)).toBe(false);
+    expect((JSON.parse(storage.map.get(`${KEY}.pending.corrupt`)!) as string[]).map((r) => JSON.parse(r) as unknown)).toEqual([bad]);
+    expect(unsentCount([...storage.map.entries()])).toBe(0);
+  });
+
+  it('an entry unreadable for another reason (a newer build’s AMRAP) still stays in the list for that build', async () => {
+    const storage = memoryStorage();
+    const { log } = midway();
+    const newer = structuredClone(log) as unknown as { blocks: { amrap?: { rounds: number } }[] };
+    newer.blocks[1].amrap!.rounds = 99;
+    const entry = { log: { ...newer, status: 'completed' }, lastSyncedRevision: 0 };
+    storage.map.set(`${KEY}.pending`, JSON.stringify([entry]));
+    const store = createLogStore(storage, 'user-1');
+    expect(await store.loadPending()).toEqual([]);
+    expect(JSON.parse(storage.map.get(`${KEY}.pending`)!)).toEqual([entry]);
+    expect(storage.map.has(`${KEY}.pending.corrupt`)).toBe(false);
   });
 });
 

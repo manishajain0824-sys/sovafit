@@ -4,7 +4,7 @@ import type { BlockKind, SetType } from '../workouts/schema';
 import { sectionsFromBlocks } from '../workouts/sections';
 import { effectiveTrackingType } from '../workouts/measurements';
 import { validTempo } from '../workouts/tempo';
-import { parseLogSubstituteOptionLenient, parseLogSwapSnapshotLenient, readableAmrapLog } from './schema';
+import { amrapLogRepsOver, parseLogSubstituteOptionLenient, parseLogSwapSnapshotLenient, readableAmrapLog } from './schema';
 import type { AmrapLog, LogSubstituteOption, LogSwapSnapshot } from './schema';
 import type { LogStatus, WorkoutLogDoc } from './schema';
 
@@ -143,7 +143,11 @@ function readSwappedFrom(raw: unknown): { swappedFrom?: LogSwapSnapshot } {
 function readAmrap(b: LogTreeRow['log_blocks'][number]): { amrap?: AmrapLog } {
   if (typeof b.amrap_seconds !== 'number') return {};
   const value = { seconds: b.amrap_seconds, name: b.amrap_name ?? null, rounds: b.amrap_rounds ?? null, state: b.amrap_state ?? null };
-  const amrap = readableAmrapLog(value, b.kind, b.log_exercises.map((e) => e.log_sets.length));
+  // Plan reps per round over 100 (the log check refuses them): read with the same rule, on the first set by position.
+  const repsOver = b.log_exercises.some((e) =>
+    amrapLogRepsOver(byPosition(e.log_sets).slice(0, 1).map((s) => ({ target: { repsMin: s.target_reps_min, repsMax: s.target_reps_max } }))),
+  );
+  const amrap = readableAmrapLog(value, b.kind, b.log_exercises.map((e) => e.log_sets.length), repsOver);
   return amrap ? { amrap } : {};
 }
 
