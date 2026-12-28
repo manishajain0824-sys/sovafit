@@ -55,8 +55,18 @@ describe('the BottomSheet shell', () => {
   });
   it('offers drag to dismiss, on the whole sheet or only its grab-bar strip', () => {
     expect(shell).toContain('PanResponder');
-    expect(shell).toContain('sheetDragRelease(');
+    // The release rule (distance or flick) runs inside the shared pull the shell hands to its PanResponder.
+    expect(shell).toContain('sheetPull(');
+    expect(read('lib/bottom-sheet-motion.ts')).toMatch(/export function sheetPull\([\s\S]*sheetDragRelease\(g\.dy, g\.vy\) === 'close'/);
     expect(shell).toContain("dragToDismiss === 'handle'");
+  });
+  it('runs the pull by the one shared rule, which claims the touch at its start (inside a Modal a later claim is never asked)', () => {
+    expect(shell).toContain('PanResponder.create(sheetPull(');
+    expect(shell).not.toContain('onMoveShouldSetPanResponder');
+  });
+  it('gives the strip nothing to cover but the grab bar: every strip-only sheet starts its content under it', () => {
+    // The strip is the top 24 pt of the sheet and takes every touch there.
+    expect(shell).toMatch(/handleZone: \{ position: 'absolute', top: 0, left: 0, right: 0, height: 24 \}/);
   });
   it('is exported from the kit', () => {
     expect(read('components/ui/index.ts')).toContain("from './bottom-sheet'");

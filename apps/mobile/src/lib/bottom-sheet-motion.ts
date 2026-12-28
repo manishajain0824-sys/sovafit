@@ -44,6 +44,53 @@ export function sheetDragRelease(dy: number, vy: number): 'close' | 'stay' {
   return dy > SHEET_CLOSE_DRAG || vy > SHEET_CLOSE_VELOCITY ? 'close' : 'stay';
 }
 
+/** What a pull reads from the gesture (React Native's PanResponder gesture state). */
+export interface SheetPullGesture {
+  dx: number;
+  dy: number;
+  vy: number;
+}
+
+/**
+ * The pull-down-to-close gesture, as the callbacks of the sheet's PanResponder.
+ *
+ * It claims the touch at its START. React Native's Modal takes every touch that nothing inside it claims at touch
+ * start, and from then on no view inside the Modal is asked again on move; a pull that only claimed on move was never
+ * asked when it began on the grab bar or an empty spot, so the handle did nothing. Rows and buttons are deeper than the
+ * sheet and are asked first, so they keep their taps; the sheet only gets the touches the Modal would have swallowed.
+ *
+ * Because it now holds touches that are not pulls (a tap on the handle, a sideways move), the sheet moves only once
+ * the touch has become a downward drag; a touch that never did changes nothing. Another view may take the touch away
+ * at any time (a list starting to scroll): the sheet then goes back to its place.
+ */
+export function sheetPull({ follow, close, settle, reduceMotion }: { follow: (offset: number) => void; close: () => void; settle: () => void; reduceMotion: () => boolean }) {
+  let pulling = false;
+  return {
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: (_e: unknown, g: SheetPullGesture) => claimsSheetDrag(g.dx, g.dy),
+    onPanResponderGrant: () => {
+      pulling = false;
+    },
+    onPanResponderMove: (_e: unknown, g: SheetPullGesture) => {
+      if (!pulling && !claimsSheetDrag(g.dx, g.dy)) return;
+      pulling = true;
+      follow(sheetDragOffset(g.dy, reduceMotion()));
+    },
+    onPanResponderRelease: (_e: unknown, g: SheetPullGesture) => {
+      if (!pulling) return;
+      pulling = false;
+      if (sheetDragRelease(g.dy, g.vy) === 'close') close();
+      else settle();
+    },
+    onPanResponderTerminationRequest: () => true,
+    onPanResponderTerminate: () => {
+      if (!pulling) return;
+      pulling = false;
+      settle();
+    },
+  };
+}
+
 /** Room under the sheet's content: the home-indicator inset plus `extra`, never less than `min`. */
 export function sheetBottomPad(inset: number, { min = 0, extra = 0 }: { min?: number; extra?: number } = {}): number {
   return Math.max(Math.max(0, inset) + extra, min);

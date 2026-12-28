@@ -8,6 +8,7 @@ import {
   sheetDragOffset,
   sheetDragRelease,
   sheetMotion,
+  sheetPull,
   sheetReadyToEnter,
 } from './bottom-sheet-motion';
 
@@ -70,5 +71,111 @@ describe('bottom sheet bottom padding', () => {
   });
   it('treats a negative inset as none', () => {
     expect(sheetBottomPad(-5)).toBe(0);
+  });
+});
+
+// The pull, as the sheet's PanResponder runs it. React Native's Modal takes every touch nobody inside it claims at
+// touch START, and after that no view inside the Modal is asked again on move: a pull that only claimed on move was
+// never asked at all when it began on the grab bar or an empty spot (phone, 28 Dec 2026: the handle pull did nothing).
+describe('the pull on a bottom sheet', () => {
+  function rig(reduceMotion = false) {
+    const seen: (number | 'close' | 'back')[] = [];
+    const pull = sheetPull({ follow: (y) => seen.push(y), close: () => seen.push('close'), settle: () => seen.push('back'), reduceMotion: () => reduceMotion });
+    return { pull, seen };
+  }
+  const g = (dx: number, dy: number, vy = 0) => ({ dx, dy, vy });
+
+  it('claims the touch at its start, so the Modal does not take it away', () => {
+    expect(rig().pull.onStartShouldSetPanResponder()).toBe(true);
+  });
+  it('still takes a downward drag over from a row that claimed the start (whole-sheet pull)', () => {
+    const { pull } = rig();
+    expect(pull.onMoveShouldSetPanResponder(null, g(0, 12))).toBe(true);
+    expect(pull.onMoveShouldSetPanResponder(null, g(0, 4))).toBe(false);
+    expect(pull.onMoveShouldSetPanResponder(null, g(30, 12))).toBe(false);
+    expect(pull.onMoveShouldSetPanResponder(null, g(0, -20))).toBe(false);
+  });
+  it('a plain tap on the handle does nothing: no move, no close', () => {
+    const { pull, seen } = rig();
+    pull.onPanResponderGrant();
+    pull.onPanResponderRelease(null, g(0, 0));
+    expect(seen).toEqual([]);
+  });
+  it('a small wobble or a sideways move does not drag the sheet', () => {
+    const { pull, seen } = rig();
+    pull.onPanResponderGrant();
+    pull.onPanResponderMove(null, g(0, 5));
+    pull.onPanResponderMove(null, g(40, 12));
+    pull.onPanResponderMove(null, g(0, -30));
+    pull.onPanResponderRelease(null, g(40, 12));
+    expect(seen).toEqual([]);
+  });
+  it('a sideways move that is released far down still does not close (it never became a pull)', () => {
+    const { pull, seen } = rig();
+    pull.onPanResponderGrant();
+    pull.onPanResponderMove(null, g(200, 100));
+    pull.onPanResponderRelease(null, g(200, 100, 2));
+    expect(seen).toEqual([]);
+  });
+  it('a long pull follows the finger and closes', () => {
+    const { pull, seen } = rig();
+    pull.onPanResponderGrant();
+    pull.onPanResponderMove(null, g(0, 20));
+    pull.onPanResponderMove(null, g(2, SHEET_CLOSE_DRAG + 30));
+    pull.onPanResponderRelease(null, g(2, SHEET_CLOSE_DRAG + 30));
+    expect(seen).toEqual([20, SHEET_CLOSE_DRAG + 30, 'close']);
+  });
+  it('once it is a pull it keeps following, also back up and sideways, and never above its place', () => {
+    const { pull, seen } = rig();
+    pull.onPanResponderGrant();
+    pull.onPanResponderMove(null, g(0, 40));
+    pull.onPanResponderMove(null, g(60, 30));
+    pull.onPanResponderMove(null, g(60, -10));
+    expect(seen).toEqual([40, 30, 0]);
+  });
+  it('a short pull springs back', () => {
+    const { pull, seen } = rig();
+    pull.onPanResponderGrant();
+    pull.onPanResponderMove(null, g(0, 30));
+    pull.onPanResponderRelease(null, g(0, 30));
+    expect(seen).toEqual([30, 'back']);
+  });
+  it('a quick flick down closes', () => {
+    const { pull, seen } = rig();
+    pull.onPanResponderGrant();
+    pull.onPanResponderMove(null, g(0, 25));
+    pull.onPanResponderRelease(null, g(0, 25, 1.5));
+    expect(seen).toEqual([25, 'close']);
+  });
+  it('lets another view take the touch mid-pull, and then springs back: never left half open', () => {
+    const { pull, seen } = rig();
+    expect(pull.onPanResponderTerminationRequest()).toBe(true);
+    pull.onPanResponderGrant();
+    pull.onPanResponderMove(null, g(0, 60));
+    pull.onPanResponderTerminate();
+    expect(seen).toEqual([60, 'back']);
+    // And the next touch starts clean: a tap after it does nothing.
+    pull.onPanResponderGrant();
+    pull.onPanResponderRelease(null, g(0, 0));
+    expect(seen).toEqual([60, 'back']);
+  });
+  it('a touch taken away before it became a pull changes nothing', () => {
+    const { pull, seen } = rig();
+    pull.onPanResponderGrant();
+    pull.onPanResponderMove(null, g(0, 3));
+    pull.onPanResponderTerminate();
+    expect(seen).toEqual([]);
+  });
+  it('with Reduce Motion the sheet does not follow; a long pull still closes, a short one changes nothing visible', () => {
+    const long = rig(true);
+    long.pull.onPanResponderGrant();
+    long.pull.onPanResponderMove(null, g(0, 120));
+    long.pull.onPanResponderRelease(null, g(0, 120));
+    expect(long.seen).toEqual([0, 'close']);
+    const short = rig(true);
+    short.pull.onPanResponderGrant();
+    short.pull.onPanResponderMove(null, g(0, 30));
+    short.pull.onPanResponderRelease(null, g(0, 30));
+    expect(short.seen).toEqual([0, 'back']);
   });
 });

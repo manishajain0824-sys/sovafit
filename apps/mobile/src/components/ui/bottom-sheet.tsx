@@ -4,11 +4,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   SHEET_ENTER_MS,
   SHEET_EXIT_MS,
-  claimsSheetDrag,
   sheetBottomPad,
-  sheetDragOffset,
-  sheetDragRelease,
   sheetMotion,
+  sheetPull,
   sheetReadyToEnter,
 } from '@/lib/bottom-sheet-motion';
 import { palette } from '@/theme/theme';
@@ -107,16 +105,13 @@ export function BottomSheet({
   reduce.current = reduceMotion;
   const pan = useMemo(
     () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_e, g) => claimsSheetDrag(g.dx, g.dy),
-        onPanResponderMove: (_e, g) => drag.setValue(sheetDragOffset(g.dy, reduce.current)),
-        onPanResponderRelease: (_e, g) => {
-          if (sheetDragRelease(g.dy, g.vy) === 'close') close.current();
-          else if (reduce.current) drag.setValue(0);
-          else Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start();
-        },
-        onPanResponderTerminate: () => (reduce.current ? drag.setValue(0) : Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start()),
-      }),
+      // The rule (claims at touch start; why: lib/bottom-sheet-motion.ts) is shared by the whole-sheet and the strip pull.
+      PanResponder.create(sheetPull({
+        follow: (offset) => drag.setValue(offset),
+        close: () => close.current(),
+        settle: () => (reduce.current ? drag.setValue(0) : Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start()),
+        reduceMotion: () => reduce.current,
+      })),
     [drag],
   );
 
