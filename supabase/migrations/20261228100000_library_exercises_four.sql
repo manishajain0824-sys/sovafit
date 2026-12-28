@@ -21,12 +21,13 @@ select gen_random_uuid(), null, 'builtin', v.external_id, v.name, v.tracking_typ
 from (values
   ('caltracker:torso-rotation-machine', 'Torso Rotation Machine', 'weight_reps', null, array['abdominals'], array['lower back'], 'machine', 'strength',
    array[
-     'Sit tall on the machine and set the seat so your hips and knees are at about 90 degrees. Set the starting angle so you can turn to both sides, and pick a light weight to begin with.',
-     'Rest your arms or hands on the pads as the machine shows, and keep your feet flat on the floor or foot plate.',
-     'Turn your chest slowly to one side, moving from your ribs and core. Your hips and legs stay still.',
-     'Pause briefly at the end of your range, then return to the middle and turn to the other side. One turn each way counts as one rep, or count each side on its own.',
-     'Do not jerk the weight or twist further than feels comfortable. Keep your breathing steady and your neck relaxed.'
-   ], null, null),
+     'Sit tall on the machine and set the seat so your hips and knees are at about 90 degrees. Pick a light weight to begin with and keep your feet flat on the floor or foot plate.',
+     'Set the starting position to one side, and rest your arms or hands on the pads as the machine shows.',
+     'Turn your chest slowly toward the other side, moving from your ribs and core. Your hips and legs stay still.',
+     'Pause briefly at the end of your range, then return slowly to the start without jerking the weight. Finish all your reps this way.',
+     'Reset the machine to start on the other side and do the same number of reps. Keep your breathing steady and your neck relaxed.',
+     'Do not twist further than feels comfortable, and choose a weight you can control both ways.'
+   ], 'side', null),
   ('caltracker:lateral-raise-machine', 'Lateral Raise Machine', 'weight_reps', null, array['shoulders'], array['traps'], 'machine', 'strength',
    array[
      'Adjust the seat so the pivot of the machine lines up with your shoulder joints. Sit with your back against the pad and your chest up.',
@@ -38,7 +39,7 @@ from (values
   ('caltracker:dragon-flag', 'Dragon Flag', 'reps', null, array['abdominals'], array['lower back', 'lats', 'glutes'], 'body only', 'strength',
    array[
      'Lie on your back on a bench and reach over your head to hold the edge of the bench, or a sturdy upright, behind you. Your hands grip firmly.',
-     'Pull your shoulder blades down and lift your legs and hips up until your weight rests on your upper back and shoulders. Your body is one straight line.',
+     'Pull your shoulder blades down and lift your legs and hips up until your weight rests on your upper back and shoulders, never on your neck. Your body is one straight line.',
      'Keep your body straight from shoulders to toes and lower it slowly toward the bench. Do not bend at the hips and do not let your lower back arch.',
      'Stop just above the bench, then raise back up with control. Bend your knees or lower only part of the way if the full movement is too hard for now.',
      'This is an advanced move. Build up with tucked or one-leg versions first, and stop if you feel pain in your neck or lower back.'
@@ -50,7 +51,7 @@ from (values
      'Keep your back flat and your hips square to the floor. Do not let your hip open up toward the ceiling.',
      'Lower until you feel a strong stretch in the hamstring of your standing leg, or until your back would start to round.',
      'Squeeze your glute to stand back up. Finish your reps on one leg, then switch.'
-   ], 'leg', null)
+   ], null, null)
 ) as v (external_id, name, tracking_type, tracking_type_v2, primary_muscles, secondary_muscles, equipment, category, instructions, per_side, default_rows)
 where not exists (
   select 1 from public.exercises x

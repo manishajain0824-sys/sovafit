@@ -29,7 +29,7 @@ const NO_BOOSTS: SearchBoosts = { favourites: new Set(), recent: [] };
 const index = buildExerciseIndex(LIBRARY);
 const search = (q: string) => searchExercises(index, q, NO_FILTERS, NO_BOOSTS).map((h) => h.row.name);
 
-describe('the 4 added library exercises', () => {
+describe('the four added library exercises', () => {
   it('are the four asked for, with fixed unique ids, each once in the names fixture and none under another name already', () => {
     expect(DEFS.map((d) => d.name)).toEqual(NAMES);
     expect(new Set(DEFS.map((d) => d.externalId)).size).toBe(4);
