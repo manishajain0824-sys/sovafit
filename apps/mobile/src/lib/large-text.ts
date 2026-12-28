@@ -120,11 +120,12 @@ export const STEP_NUMBER_MAX_SCALE = 2;
 
 /**
  * The circle around a recipe step's number: 26 pt as drawn at the standard text size, growing with the number up to
- * STEP_NUMBER_MAX_SCALE (a fixed 26 pt circle cut the number to a stub at the largest text).
+ * STEP_NUMBER_MAX_SCALE (a fixed 26 pt circle cut the number to a stub at the largest text). `base` is the circle as
+ * drawn on the screen that asks: 26 on the recipe page, 24 on the coach's shared recipe.
  */
-export function stepDotSize(fontScale: number): { width: number; height: number; borderRadius: number } {
+export function stepDotSize(fontScale: number, base = 26): { width: number; height: number; borderRadius: number } {
   const k = Number.isFinite(fontScale) ? Math.min(STEP_NUMBER_MAX_SCALE, Math.max(1, fontScale)) : 1;
-  const size = Math.round(26 * k);
+  const size = Math.round(base * k);
   return { width: size, height: size, borderRadius: size / 2 };
 }
 

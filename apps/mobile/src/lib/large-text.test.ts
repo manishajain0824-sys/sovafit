@@ -148,3 +148,12 @@ describe('a recipe step: number beside its text, or above it at large text', () 
     expect(l?.list.gap ?? 0).toBeGreaterThan(2 * (l?.row.gap ?? 99));
   });
 });
+
+describe("the coach recipe's step number (24 pt as drawn)", () => {
+  it('uses the same growth from its own size', () => {
+    expect(stepDotSize(1, 24)).toEqual({ width: 24, height: 24, borderRadius: 12 });
+    expect(stepDotSize(0.8, 24)).toEqual({ width: 24, height: 24, borderRadius: 12 });
+    expect(stepDotSize(1.5, 24)).toEqual({ width: 36, height: 36, borderRadius: 18 });
+    expect(stepDotSize(3.1, 24)).toEqual({ width: 48, height: 48, borderRadius: 24 });
+  });
+});
