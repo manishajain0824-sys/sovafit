@@ -17,7 +17,7 @@ import {
   type LogTreeRow,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
-import { amrapAlarmChange, amrapTick, reminderAfterUndo, reminderDelaySeconds } from './active-log-logic';
+import { amrapAlarmChange, amrapTick, createAmrapAlarm, reminderAfterUndo, reminderDelaySeconds, staleCheck } from './active-log-logic';
 import { reportError } from './error-reporting';
 import { amrapPlan, amrapSampleLog, memoryStorage } from './log-fixtures';
 import { applyLiveEdit, createLogStore, type LogStore } from './log-store';
@@ -107,7 +107,7 @@ describe('stored on the phone (log-store)', () => {
     storage.map.set(KEY, raw);
     const store = createLogStore(storage, 'user-1');
     expect(await store.load()).toBeNull();
-    expect(storage.map.get(`${KEY}.corrupt`)).toBe(raw);
+    expect(JSON.parse(storage.map.get(`${KEY}.corrupt`)!)).toEqual([raw]);
     expect(storage.map.has(KEY)).toBe(false);
     expect(vi.mocked(reportError).mock.calls[0]?.[2]).toEqual({ step: 'store_corrupt' });
     const save = vi.fn();
@@ -419,15 +419,63 @@ describe('the saved week (plan-cache)', () => {
   });
 });
 
+describe('on open (staleCheck, what the provider runs on the stored log)', () => {
+  it('an AMRAP that ran out while closed or locked ends at its real end, with no clock fix from the gap', () => {
+    const { log } = midway();
+    const r = staleCheck(log, T0 + 40 * MIN);
+    expect(r.finished).toBe(false);
+    expect(block(r.log).amrap!.state!.endedAt).toBe(T0 + 20 * MIN);
+    expect(block(r.log).amrap!.rounds).toBe(3);
+    expect(r.log.lastActivityAt).toBe(new Date(T0 + 20 * MIN).toISOString());
+  });
+
+  it('a forgotten AMRAP opened more than 3 h later is finished, with the usual note (fix round 1)', () => {
+    const { log } = midway();
+    const r = staleCheck(log, T0 + 20 * MIN + 3 * 60 * MIN + MIN);
+    expect(r.finished).toBe(true);
+    expect(r.log.status).toBe('completed');
+    expect(r.log.autoFinished).toBe(true);
+    expect(r.banner).toMatch(/^We finished .* for you at /);
+    expect(block(r.log).amrap!.state!.endedAt).toBe(T0 + 20 * MIN);
+  });
+});
+
+describe('the end notification as the provider drives it (createAmrapAlarm)', () => {
+  it('follows the stored log: set once, cancelled by Edit, set again on resume and back in the foreground, cancelled at sign-out and at the end', () => {
+    const schedule = vi.fn();
+    const cancel = vi.fn();
+    const alarm = createAmrapAlarm(schedule, cancel);
+    const { log, blockId } = midway();
+    alarm.follow(log, false, T0 + 4 * MIN);
+    alarm.follow(log, false, T0 + 4 * MIN + S);
+    expect(schedule.mock.calls).toEqual([[16 * 60]]);
+    const editing = pauseAmrap(log, blockId, T0 + 5 * MIN);
+    alarm.follow(editing, false, T0 + 5 * MIN);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    const again = resumeAmrap(editing, blockId, T0 + 6 * MIN);
+    alarm.follow(again, false, T0 + 6 * MIN);
+    expect(schedule.mock.calls.at(-1)).toEqual([15 * 60]);
+    // Back in the foreground: set again from the stored clock.
+    alarm.forget();
+    alarm.follow(again, false, T0 + 7 * MIN);
+    expect(schedule.mock.calls.at(-1)).toEqual([14 * 60]);
+    // Signed out.
+    alarm.cancel();
+    expect(cancel).toHaveBeenCalledTimes(2);
+    alarm.follow(again, false, T0 + 7 * MIN);
+    expect(schedule).toHaveBeenCalledTimes(4);
+    // Opened after the end: staleCheck ends it, and the notification goes.
+    alarm.follow(staleCheck(again, T0 + 30 * MIN).log, false, T0 + 30 * MIN);
+    expect(cancel).toHaveBeenCalledTimes(3);
+    // Someone else logs it.
+    alarm.follow(again, false, T0 + 8 * MIN);
+    alarm.follow(again, true, T0 + 8 * MIN);
+    expect(cancel).toHaveBeenCalledTimes(4);
+  });
+});
+
 describe('wiring in use-active-log.tsx (the provider is not rendered in unit tests)', () => {
   const hook = readFileSync(new URL('./use-active-log.tsx', import.meta.url), 'utf8');
-  it('ends an AMRAP that ran out while closed or locked when the app opens, with no clock fix from the gap', () => {
-    expect(hook).toContain('const l = checkAmrapClocks(withLockTicks(stored, applied), Date.now(), 0);');
-  });
-  it('the end notification follows the log, and is cancelled with the reminder and at sign-out', () => {
-    expect(hook).toContain('const c = amrapAlarmChange(alarmAt.current, log, heldByOther, Date.now());');
-    expect(hook.match(/cancelAmrapEnd\(\);/g)?.length).toBeGreaterThanOrEqual(3);
-  });
   it('a finish adds its AMRAP scores to the offline list at once, and nothing reports workout_level', () => {
     expect(hook).toContain('void amrapScores.add(uid, finishedDoc)');
     expect(hook).not.toContain('workout_level');

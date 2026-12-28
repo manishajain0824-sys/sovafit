@@ -794,6 +794,50 @@ export function amrapAlarmChange(scheduledAt: number | null, log: WorkoutLogDoc 
 }
 
 /**
+ * What opening the app does to the stored log (the provider's checkStale, after the lock-screen ticks): an AMRAP whose
+ * time ran out while closed or locked ends at its real end (no clock fix from the gap; not activity), then a forgotten
+ * workout is finished (foregroundCheck), with its note. `finished` says the second happened. Pure.
+ */
+export function staleCheck(log: WorkoutLogDoc, nowMs: number): { log: WorkoutLogDoc; banner: string | null; finished: boolean } {
+  const l = checkAmrapClocks(log, nowMs, 0);
+  const checked = foregroundCheck(l, nowMs);
+  return checked ? { log: checked.log, banner: checked.banner, finished: true } : { log: l, banner: null, finished: false };
+}
+
+/** The AMRAP end notification as the provider drives it: one per app (its id is fixed). */
+export type AmrapAlarm = {
+  /** Brings the notification in line with the log as stored (amrapAlarmChange). */
+  follow(log: WorkoutLogDoc | null, held: boolean, nowMs: number): void;
+  /** Back in the foreground: the next follow sets it again from the stored clock. */
+  forget(): void;
+  /** Sign-out, another user, or notifications cleared. */
+  cancel(): void;
+};
+
+export function createAmrapAlarm(schedule: (seconds: number) => unknown, cancel: () => unknown): AmrapAlarm {
+  let at: number | null = null;
+  return {
+    follow(log, held, nowMs) {
+      const c = amrapAlarmChange(at, log, held, nowMs);
+      if (c.kind === 'set') {
+        at = c.at;
+        schedule(c.seconds);
+      } else if (c.kind === 'cancel') {
+        at = null;
+        cancel();
+      }
+    },
+    forget() {
+      at = null;
+    },
+    cancel() {
+      at = null;
+      cancel();
+    },
+  };
+}
+
+/**
  * The once-a-second AMRAP check while the app is in the foreground: `wall` is Date.now(), `mono` performance.now().
  * The first call (null `base`: just opened, or back from the background) only takes the baseline, so nothing is fixed
  * from a gap (review 28 Dec); a later one fixes a changed phone clock (over AMRAP_CLOCK_SKEW_MS apart) and takes a new

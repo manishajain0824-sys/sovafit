@@ -23,7 +23,6 @@ import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import {
-  checkAmrapClocks,
   completeSetWith,
   completedSetCount,
   discardLog,
@@ -36,7 +35,7 @@ import {
   type WorkoutLogDoc,
 } from '@caltracker/shared';
 import {
-  amrapAlarmChange,
+  createAmrapAlarm,
   reminderDelaySeconds,
   foregroundCheck,
   goneNote,
@@ -56,6 +55,7 @@ import {
   rejectedNote,
   reopenFrom,
   reminderAfterUndo,
+  staleCheck,
   startOrResume,
   within,
   type FinishedNote,
@@ -121,6 +121,8 @@ export class NothingToResume extends Error {
 
 /** Wait for the server this long at most before starting without its answer. */
 const REMOTE_CHECK_MS = 4000;
+// The AMRAP end notification: one per app (a fixed id), following the stored log (createAmrapAlarm).
+const amrapAlarm = createAmrapAlarm(scheduleAmrapEnd, cancelAmrapEnd);
 const UPLOAD_BEFORE_START_MS = 8000;
 
 export type ActiveLog = {
@@ -327,12 +329,9 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     setLogState(next);
   }, []);
 
-  // The AMRAP end notification set now (its time, to the second), or null: set again only when it moves.
-  const alarmAt = useRef<number | null>(null);
   const clearNotifications = useCallback(() => {
     cancelReminder();
-    cancelAmrapEnd();
-    alarmAt.current = null;
+    amrapAlarm.cancel();
   }, []);
 
   /**
@@ -384,9 +383,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       const s = await applyEdit(store, (stored) => {
         applied.length = 0;
         // An AMRAP whose time ran out while the app was closed or locked ends at its real end (no clock fix from the gap).
-        const l = checkAmrapClocks(withLockTicks(stored, applied), Date.now(), 0);
-        const checked = foregroundCheck(l, Date.now());
-        if (!checked) return l;
+        const checked = staleCheck(withLockTicks(stored, applied), Date.now());
+        if (!checked.finished) return checked.log;
         note.banner = checked.banner;
         note.changed = true;
         return checked.log;
@@ -549,7 +547,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     const sub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') return;
       // Back in the foreground: the AMRAP end is set again from the stored clock (wake reads it).
-      alarmAt.current = null;
+      amrapAlarm.forget();
       void wake();
     });
 
@@ -559,8 +557,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       desk.close(store);
       // Signed out or another user: this user's reminder and AMRAP end must not fire.
       cancelReminder();
-      cancelAmrapEnd();
-      alarmAt.current = null;
+      amrapAlarm.cancel();
       if (current.current === me) current.current = null;
       starting.current = null;
     };
@@ -985,17 +982,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   const heldByOther = log !== null && heldId === log.id;
   // The AMRAP end notification follows the log as stored: set while a clock runs; cancelled by a pause (Edit pauses
   // first), the end, a finish or discard, and while someone else logs it (the other phone, at its next sync); set again
-  // when it moves (the clock really started again, a clock fix, back in the foreground). See amrapAlarmChange.
-  useEffect(() => {
-    const c = amrapAlarmChange(alarmAt.current, log, heldByOther, Date.now());
-    if (c.kind === 'set') {
-      alarmAt.current = c.at;
-      scheduleAmrapEnd(c.seconds);
-    } else if (c.kind === 'cancel') {
-      alarmAt.current = null;
-      cancelAmrapEnd();
-    }
-  }, [log, heldByOther]);
+  // when it moves (the clock really started again, a clock fix, back in the foreground). See createAmrapAlarm.
+  useEffect(() => amrapAlarm.follow(log, heldByOther, Date.now()), [log, heldByOther]);
   // "Find today's workout" never starts while a workout is in progress; null until the saved workout is read.
   const inProgress = gateWorkoutState(ready, log);
   useEffect(() => getFindTodayGate().workout(inProgress), [inProgress]);

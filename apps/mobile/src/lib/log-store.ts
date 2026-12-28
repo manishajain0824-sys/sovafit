@@ -8,8 +8,8 @@
 //   * .rejected: the phone's copy of the logs the server refused for good (a coach correction, a finish
 //     on another device, the client removed, an exercise that is gone), kept so support can recover their sets.
 //     A list of the latest 5, newest last.
-//   * .corrupt: a stored value this version of the app could not read (also one with an AMRAP it can't read), kept
-//     instead of deleted.
+//   * .corrupt: every stored value this version of the app could not read (also one with an AMRAP it can't read),
+//     kept instead of deleted: a list, oldest first (an older build's single value stays as the first entry).
 //   * .pending.corrupt: the same for a pending list that is not a list at all (every such value, oldest first).
 //     One entry of the list that can't be read (written by a newer version, before an update was rolled back) stays
 //     in the list, in front, through every write: the version that wrote it finds it there and uploads it.
@@ -139,6 +139,16 @@ function parsePending(raw: string | null): PendingRead {
   return { logs, unread, broken: false };
 }
 
+/** A value written as a list of raw strings (.corrupt since fix round 1, .pending.corrupt), not one raw value. */
+function isRawList(raw: string): boolean {
+  try {
+    const v: unknown = JSON.parse(raw);
+    return Array.isArray(v) && v.every((x) => typeof x === 'string');
+  } catch {
+    return false;
+  }
+}
+
 /** The raw values kept under .pending.corrupt: a list of strings; anything else there counts as none. */
 function parseKeptRaw(raw: string | null): string[] {
   if (raw === null) return [];
@@ -178,7 +188,11 @@ export function createLogStore(storage: KeyValueStorage, userId: string): LogSto
     await import('./error-reporting')
       .then((m) => m.reportError('sync', new Error('stored log unreadable'), { step: 'store_corrupt' }))
       .catch(() => undefined);
-    await storage.setItem(`${key}.corrupt`, raw);
+    // A list, oldest first, so a second unreadable workout never erases the first (fix round 1, 28 Dec). An older
+    // build kept one raw value here: it stays, as the first entry.
+    const before = await storage.getItem(`${key}.corrupt`);
+    const kept = before === null ? [] : isRawList(before) ? parseKeptRaw(before) : [before];
+    await storage.setItem(`${key}.corrupt`, JSON.stringify([...kept, raw]));
     await storage.removeItem(key);
     return null;
   }
