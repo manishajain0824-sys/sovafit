@@ -1,8 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page, type Request, type TestInfo } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { demoWorkspace, freshClient, seedLibraryWorkout, seedProgram, unique } from './assign-helpers';
 import type { Database } from '@caltracker/shared';
-import { popUpStill, seedLog, seedLoggerWorkout, serviceClient, signInAsCoach } from './helpers';
+import { seedLog, seedLoggerWorkout, serviceClient, signInAsCoach } from './helpers';
 import { AXE_ALLOW, UI_ALLOW, type AxeAllow, type Size, type UiAllow } from './ui-audit-allowlist';
 import { SIZES, auditInPage, type Found } from './ui-audit-rules';
 import { THEME_COOKIE } from '../src/lib/theme';
@@ -50,9 +50,8 @@ type Group = {
 /** Opens a pop-up by its button and waits until it has finished opening. */
 const openPopUp = (button: RegExp | string, dialog: RegExp | string) => async (page: Page) => {
   await page.getByRole('button', { name: button }).click();
-  const popUp = page.getByRole('dialog', { name: dialog });
-  await popUp.waitFor({ state: 'visible' });
-  await popUpStill(popUp);
+  await page.getByRole('dialog', { name: dialog }).waitFor({ state: 'visible' });
+  await page.waitForTimeout(300);
 };
 
 const GROUPS: Group[] = [
@@ -103,11 +102,6 @@ const GROUPS: Group[] = [
       { name: 'Exercise', path: '/exercises/:exercise' },
       { name: 'Programs', path: '/programs' },
       { name: 'Program', path: '/programs/:program' },
-    ],
-  },
-  {
-    name: 'library tools',
-    pages: [
       { name: 'Calculators', path: '/calculators' },
       { name: 'Body fat calculator', path: '/calculators/body-fat' },
       { name: 'VO2 max calculator', path: '/calculators/vo2-max' },
@@ -127,13 +121,6 @@ const GROUPS: Group[] = [
       { name: 'Assessment findings (done)', path: '/clients/:client/assessments/:done/findings' },
       { name: 'Assessment suggested workout', path: '/clients/:client/assessments/:done/exercises' },
       { name: 'Assessment compare', path: '/clients/:client/assessments/compare/:cycle' },
-    ],
-  },
-  {
-    // The same seeded data as the group above, so the lists in the Assessments section are as full as before.
-    name: 'assessments section',
-    assessment: true,
-    pages: [
       { name: 'Assessment templates', path: '/assessments/corrective/templates' },
       { name: 'Assessment limitations step', path: '/clients/:client/assessments/:draft/limitations' },
       // The Assessments section (AS1–AS5).
@@ -282,62 +269,12 @@ const applies = (e: { pages: string[] | '*'; sizes?: Size[] }, page: string, siz
 
 const entryId = (e: UiAllow | AxeAllow) => `${e.rule} | ${e.pages === '*' ? '*' : e.pages.join(', ')} | ${e.selector ?? '(page)'}`;
 
-/** The page's own requests (reads and actions) still waiting for an answer; Next's prefetches of other pages don't count. */
-const waiting = new WeakMap<Page, Set<Request>>();
-function watchRequests(page: Page) {
-  const open = new Set<Request>();
-  waiting.set(page, open);
-  page.on('request', (r) => {
-    if (['fetch', 'xhr'].includes(r.resourceType()) && !('next-router-prefetch' in r.headers())) open.add(r);
-  });
-  // A new document has arrived: reads of the page just left may never be reported as finished or failed.
-  page.on('response', (r) => {
-    if (r.request().isNavigationRequest() && r.frame() === page.mainFrame()) open.clear();
-  });
-  page.on('requestfinished', (r) => void open.delete(r));
-  page.on('requestfailed', (r) => void open.delete(r));
-}
-
-/**
- * Waits until the page has stopped changing: nothing says it is loading (aria-busy), no read is on its way, no animation with an
- * end is running, and nothing was added, removed or resized for 100 ms (450 ms on an iPad, whose rail shows its bell only after a
- * page has been still for 400 ms: bell.tsx). Gives up after 5 s and says so in the report.
- */
-async function settled(page: Page, testInfo: TestInfo, name: string, size: Size) {
-  const reads = waiting.get(page)!;
-  const until = Date.now() + 5000;
-  for (;;) {
-    const still = await page.evaluate(
-      (quiet) =>
-        new Promise<boolean>((done) => {
-          let changed = false;
-          const saw = () => (changed = true);
-          const nodes = new MutationObserver(saw);
-          nodes.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
-          const height = document.documentElement.scrollHeight;
-          setTimeout(() => {
-            nodes.disconnect();
-            // The loading shapes' own wrapper has no box (display: contents), so what is inside it counts too.
-            const busy = [...document.querySelectorAll('[aria-busy="true"], [aria-busy="true"] *')].some((el) => el.checkVisibility());
-            const moving = document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity);
-            done(!changed && !busy && !moving && height === document.documentElement.scrollHeight);
-          }, quiet);
-        }),
-      size === 'tablet' ? 450 : 100,
-    );
-    if (still && reads.size === 0) return;
-    if (Date.now() > until) {
-      testInfo.annotations.push({ type: 'page never settled', description: `${name}: ${[...reads].map((r) => new URL(r.url()).pathname).join(', ') || 'it kept changing'}` });
-      return;
-    }
-  }
-}
-
 async function open(page: Page, path: string) {
   await page.goto(path);
   // The main heading is the "page is ready" sign; a page without one is reported by the heading rule.
   await page.locator('h1').first().waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {});
   await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(300); // client-side lists and the Library/tab bars settle
 }
 
 async function axeProblems(page: Page, pageName: string, size: Size, used: Set<AxeAllow>): Promise<string[]> {
@@ -369,11 +306,7 @@ async function auditGroup(page: Page, size: Size, pages: AuditPage[], testInfo: 
   for (const p of pages) {
     if (p.sizes && !p.sizes.includes(size)) continue;
     await open(page, p.path);
-    await settled(page, testInfo, p.name, size);
-    if (p.act) {
-      await p.act(page);
-      await settled(page, testInfo, p.name, size);
-    }
+    if (p.act) await p.act(page);
     const entries = UI_ALLOW.filter((e) => applies(e, p.name, size));
     const allow = entries.map((e, i) => ({ i, rule: e.rule, ...(e.selector ? { selector: e.selector } : {}) }));
     const { found, used } = await page.evaluate(auditInPage, { minTarget, allow });
@@ -409,7 +342,6 @@ for (const { size, use } of SIZES) {
       test(`${group.name} follow the UI rules`, async ({ page }, testInfo) => {
         testInfo.setTimeout(120_000);
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        watchRequests(page);
         const admin = serviceClient();
         const ids: Record<string, string> = {};
         const cleanup: (() => PromiseLike<unknown>)[] = [];
