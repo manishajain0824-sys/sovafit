@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { amrapDone, endAmrap, saveAmrap, startAmrap, tapRound } from '../../src/logs/amrap';
 import { completeAllSets } from '../../src/logs/coach-session';
+import { addDropSet, supersetDropState } from '../../src/logs/drops';
 import { afterDone, isBlockDone, nextOpenBlock } from '../../src/logs/flow';
 import { blockHeading, whereTheyAre } from '../../src/logs/live';
 import { exerciseStop, loggerStops, skipSupersetStop } from '../../src/logs/logger-v2';
@@ -92,6 +93,10 @@ describe('ops: no set, tick, superset or swap change inside an AMRAP', () => {
     expect(supersetPartners(log, blockId)).toEqual([]);
     expect(addLogRound(log, blockId, uuid, NOW)).toBe(log);
     expect(roundRemoval(block, 1)).toBeNull();
+    // Even an AMRAP exercise counted by weight gets no drop set.
+    const weighted = { ...block, exercises: block.exercises.map((e) => ({ ...e, trackingType: 'weight_reps' as const })) };
+    expect(supersetDropState(weighted, 'kg', () => [])).toEqual({ kind: 'blocked', reason: 'not_weighted' });
+    expect(addDropSet(log, ex.id, set.id, uuid(), 'kg', [], NOW)).toBe(log);
   });
 
   it('never joins a normal exercise into an AMRAP from outside', () => {
