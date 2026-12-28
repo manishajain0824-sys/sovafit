@@ -20,6 +20,19 @@ describe('iosPresentationStyle', () => {
     expect(iosPresentationStyle('ios', { transparent: true })).toBeUndefined();
     expect(iosPresentationStyle('ios', { transparent: true, presentationStyle: 'fullScreen' })).toBe('fullScreen');
   });
+  it('keeps a real full-screen pop-up when asked (the dark viewer, for its clock colour)', () => {
+    expect(iosPresentationStyle('ios', { presentationStyle: 'fullScreen', realFullScreen: true })).toBe('fullScreen');
+    expect(iosPresentationStyle('ios', { presentationStyle: 'fullScreen', realFullScreen: false })).toBe('overFullScreen');
+  });
+  it('does not pass realFullScreen on to React Native, nor wrap the content, when opted out', () => {
+    const src = readFileSync(join(__dirname, 'app-modal.tsx'), 'utf8');
+    expect(src).toMatch(/Modal\(\{ realFullScreen, \.\.\.props \}: ModalProps\)/);
+    expect(src).toMatch(/iosPresentationStyle\(Platform\.OS, \{ \.\.\.props, realFullScreen \}\)/);
+  });
+  it('is asked for by the dark viewer only', () => {
+    expect(readFileSync(join(__dirname, 'dark-viewer.tsx'), 'utf8')).toMatch(/presentationStyle="fullScreen"\s+realFullScreen/);
+    expect(readFileSync(join(__dirname, '../log-v2/big-timer-view.tsx'), 'utf8')).not.toContain('realFullScreen');
+  });
   it('leaves Android alone', () => {
     expect(iosPresentationStyle('android', { presentationStyle: 'fullScreen' })).toBe('fullScreen');
     expect(iosPresentationStyle('android', {})).toBeUndefined();
@@ -31,6 +44,6 @@ describe('iosPresentationStyle', () => {
   });
   it('is used by the Modal wrapper', () => {
     const src = readFileSync(join(__dirname, 'app-modal.tsx'), 'utf8');
-    expect(src).toMatch(/presentationStyle = iosPresentationStyle\(Platform\.OS, props\)/);
+    expect(src).toMatch(/presentationStyle = iosPresentationStyle\(Platform\.OS, \{ \.\.\.props, realFullScreen \}\)/);
   });
 });
