@@ -12,7 +12,7 @@ import {
   tapRound,
 } from '../../src/logs/amrap';
 import { finishLog } from '../../src/logs/ops';
-import { REMINDER_DELAY_MS, amrapReminderDelayMs } from '../../src/logs/summary';
+import { REMINDER_DELAY_MS, amrapReminderDelayMs, shouldAutoFinish } from '../../src/logs/summary';
 import { T0, amrapBlockOf, amrapLog, iso } from './amrap-fixture';
 
 const S = 1000;
@@ -71,6 +71,26 @@ describe('checkAmrapClocks (the clock-change check, then time up)', () => {
     expect(st.endedAt).toBe(T0 + 20 * MIN);
     expect(st.bankedMs).toBe(20 * MIN);
     expect(amrapClock(amrapBlockOf(ended), ended.status, T0 + 21 * MIN).phase).toBe('ended');
+  });
+
+  it('an automatic end is not activity: lastActivityAt becomes the later of what it was and the real end (fix round 1)', () => {
+    const { log, blockId } = running();
+    const one = tapRound(log, blockId, T0 + MIN);
+    expect(one.lastActivityAt).toBe(iso(T0 + MIN));
+    expect(checkAmrapClocks(one, T0 + 5 * 60 * MIN, 0).lastActivityAt).toBe(iso(T0 + 20 * MIN));
+    // A set ticked on the lock screen after the end (withLockTicks goes first) is later: it stays.
+    const later = { ...one, lastActivityAt: iso(T0 + 40 * MIN) };
+    expect(checkAmrapClocks(later, T0 + 5 * 60 * MIN, 0).lastActivityAt).toBe(iso(T0 + 40 * MIN));
+  });
+
+  it('a forgotten AMRAP opened more than 3 h after its end is finished on open (idle counts from the real end)', () => {
+    const { log, blockId } = running();
+    const one = tapRound(log, blockId, T0 + MIN);
+    const open = T0 + 20 * MIN + 3 * 60 * MIN + MIN;
+    const checked = checkAmrapClocks(one, open, 0);
+    expect(shouldAutoFinish(checked, open)).toBe(true);
+    // Opened within 3 h of the end: not yet.
+    expect(shouldAutoFinish(checkAmrapClocks(one, T0 + 3 * 60 * MIN, 0), T0 + 3 * 60 * MIN)).toBe(false);
   });
 
   it('locked past full time = ended: on resume the baseline is new (skew 0), so the gap is never "fixed"', () => {

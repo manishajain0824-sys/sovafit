@@ -308,7 +308,7 @@ export function amrapClockSkew(base: ClockBaseline, wall: number, mono: number):
  * The phone's once-a-second AMRAP check. First the clock-change fix: with the phone's clock `skewMs` off the true time
  * (amrapClockSkew; more than AMRAP_CLOCK_SKEW_MS), each running clock gets back the time that really passed
  * (fixAmrapClock, BEFORE any time-up end, review 28 Dec). Then an AMRAP whose time really ran out is ended at its real
- * end (endAmrap). Same log when nothing changed; refused for a log not in progress.
+ * end (endAtTimeUp: not activity). Same log when nothing changed; refused for a log not in progress.
  */
 export function checkAmrapClocks(log: WorkoutLogDoc, now: number, skewMs: number): WorkoutLogDoc {
   if (log.status !== 'in_progress') return log;
@@ -326,9 +326,31 @@ export function checkAmrapClocks(log: WorkoutLogDoc, now: number, skewMs: number
     const st = b.amrap.state;
     if (!st || st.startedAt === null || st.endedAt !== null) continue;
     const fullMs = b.amrap.seconds * 1000;
-    if (passedOf(st, fullMs, now).raw >= fullMs) next = endAmrap(next, b.id, now);
+    if (passedOf(st, fullMs, now).raw >= fullMs) next = endAtTimeUp(next, b.id, now);
   }
   return next;
+}
+
+/**
+ * Time up found by the check (not a tap): not activity, so a forgotten AMRAP opened hours later still finishes on
+ * open; lastActivityAt becomes the later of what it was and the real end (fix round 1, 28 Dec).
+ */
+function endAtTimeUp(log: WorkoutLogDoc, blockId: string, now: number): WorkoutLogDoc {
+  const next = mapAmrap(
+    log,
+    blockId,
+    now,
+    (b) => {
+      const st = b.amrap.state;
+      if (!st || st.startedAt === null || st.endedAt !== null) return b;
+      return withState(b, stoppedState(st, b.amrap.seconds * 1000, now));
+    },
+    false,
+  );
+  const block = next.blocks.find((b) => b.id === blockId);
+  const endedAt = block && isLogAmrap(block) ? (block.amrap.state?.endedAt ?? null) : null;
+  if (next === log || endedAt === null || endedAt <= Date.parse(next.lastActivityAt)) return next;
+  return { ...next, lastActivityAt: new Date(endedAt).toISOString() };
 }
 
 /** When the end notification should ring: the earliest end of a running AMRAP in a log in progress, or null (none to set). */
