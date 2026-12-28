@@ -160,7 +160,11 @@ export function SwapSheet({
   const searchY = useRef(0);
   useEffect(() => {
     if (keyboardPad <= 0) return;
-    const t = setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, searchY.current - space[3]), animated: true }), 250);
+    const t = setTimeout(() => {
+      scrollRef.current?.scrollTo({ y: Math.max(0, searchY.current - space[3]), animated: true });
+      // The name step: down to its button, after iOS has scrolled to the field by itself.
+      nameScroll.current?.scrollToEnd({ animated: true });
+    }, 250);
     return () => clearTimeout(t);
   }, [keyboardPad]);
 
@@ -465,13 +469,12 @@ export function SwapSheet({
                 </View>
               </View>
             </View>
-            {/* Large text with the keyboard up is taller than the sheet: it scrolls, and opens at the name and its button. */}
+            {/* Large text with the keyboard up is taller than the sheet: it scrolls, down to its button once the keyboard is up. */}
             <ScrollView
               ref={nameScroll}
               testID="swap-name-scroll"
               contentContainerStyle={[styles.column, { padding: space[4], gap: space[4] }]}
               keyboardShouldPersistTaps="handled"
-              onLayout={() => { if (keyboardPad > 0) nameScroll.current?.scrollToEnd({ animated: false }); }}
             >
               {forDay && dayCopy ? (
                 <>
