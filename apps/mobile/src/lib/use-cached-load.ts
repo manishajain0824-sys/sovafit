@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { currentScreen, track } from './analytics/client';
 import { answeredFresh, answeredOffline, firstState, savedCopy, type LoadState } from './cached-load-logic';

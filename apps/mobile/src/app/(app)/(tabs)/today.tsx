@@ -1,5 +1,6 @@
 import { useSurpriseReveal } from '@/lib/use-surprise';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@/lib/use-focus-effect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
 import { localToday, logSetCount, type ClientTask, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
@@ -33,7 +34,7 @@ import { useTasks } from '@/lib/use-tasks';
 import { SectionLabel } from '@/components/ui/kit-parts';
 import { TODAY_GAP, TodayBackdrop, TodayHeader } from '@/components/today/today-header';
 import { Button, Card, ErrorText, Screen, Toast } from '@/components/ui';
-import { finishedIsLoaded, offerOpen, setAsideText, workoutStatuses } from '@/lib/active-log-logic';
+import { offerOpen, setAsideText, todayReloadAfterSync, workoutStatuses } from '@/lib/active-log-logic';
 import { extrasForDays } from '@/lib/extra-logs';
 import { readCachedToday, type CachedDetail } from '@/lib/log-api';
 import { useSession } from '@/lib/session';
@@ -79,6 +80,7 @@ export default function Today() {
   const units = useUnits() ?? 'lb';
   const {
     log: active,
+    pending,
     listPending,
     banner,
     dismissBanner,
@@ -88,7 +90,7 @@ export default function Today() {
     start,
     finished,
     finishedLog,
-    forgetFinished,
+    finishedRead,
     syncStatus,
     heldByOther,
     refreshFromServer,
@@ -129,10 +131,6 @@ export default function Today() {
   const ticketsRef = useRef<ReturnType<typeof createLoadTickets> | null>(null);
   ticketsRef.current ??= createLoadTickets();
   const latest = ticketsRef.current;
-  const finishedRef = useRef(finished);
-  useEffect(() => {
-    finishedRef.current = finished;
-  }, [finished]);
   // Set when the logging screen is opened, cleared when Today is back in view: one tap, one screen.
   const navigating = useRef(false);
 
@@ -171,7 +169,7 @@ export default function Today() {
     const day = localToday();
     setLoading(true);
     try {
-      const next = await loadToday(day);
+      const next = await finishedRead.today(() => loadToday(day));
       // A load that only produced the offline copy must not stop the channel join from trying again.
       // Only the saved copy (offline) or saved logs: a channel join skipped meanwhile gets its reload now, once.
       if (next.kind === 'today' && (next.offline || next.logsStale)) {
@@ -209,8 +207,6 @@ export default function Today() {
       setLoading(false);
       setData(next);
       setError(null);
-      // The workout just finished here is now in the server's list: Done ✓ no longer needs the phone's memory.
-      if (next.kind === 'today' && finishedIsLoaded(finishedRef.current, next.logs)) forgetFinished();
     } catch (e) {
       gate.failed();
       const owed = recentLoad.reset(); // a failed load must not swallow the reload a channel join skipped
@@ -247,7 +243,7 @@ export default function Today() {
     }
     // Today (or its error) is on screen: the welcome fades into it.
     welcomeGate.todayReady();
-  }, [gate]);
+  }, [gate, finishedRead]);
 
   // Launch speed (build 18): draw Today from the copy saved at the last load (and the saved plans for the cards'
   // times and muscles), then the load above replaces it. The welcome fades as soon as something is on screen.
@@ -288,14 +284,15 @@ export default function Today() {
     }, [load, gate]),
   );
 
-  // A finished workout has just uploaded (the phone's copy is cleared then): read Today again so its Done ✓
-  // comes from the server. Until then the provider remembers it.
-  const lastStatus = useRef(syncStatus);
+  // A finished or discarded workout has just uploaded (the phone's copy is cleared then; `pending`, not the list's
+  // copy, which keeps a discarded one): read Today again so the server's list is the one on screen. The Done ✓
+  // itself never waits for that read: the phone's stored note says it, also across a restart (todayReloadAfterSync).
+  const lastSync = useRef({ status: syncStatus, log: active, pending });
   useEffect(() => {
-    const was = lastStatus.current;
-    lastStatus.current = syncStatus;
-    if (syncStatus === 'synced' && was !== 'synced' && finished) void load();
-  }, [syncStatus, finished, load]);
+    const was = lastSync.current;
+    lastSync.current = { status: syncStatus, log: active, pending };
+    if (todayReloadAfterSync(was, lastSync.current, finished)) void load();
+  }, [syncStatus, active, pending, finished, load]);
 
   async function refresh() {
     setRefreshing(true);

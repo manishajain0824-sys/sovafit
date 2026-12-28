@@ -67,7 +67,7 @@ import { dragOffset, finish, layerOpacity, layerX, layerXRange, positionAt, sett
 import { useReduceMotion, useScreenReaderSetting } from '@/components/ui/button';
 import { holdStop, stepOnScreen, type HeldStop } from '@/lib/logger-v2-hold';
 import { useSetTimer } from '@/lib/use-set-timer';
-import { STOPWATCH_IDLE, stopwatchReset, stopwatchToggle, type Stopwatch } from '@/lib/stopwatch';
+import { heldStopwatchPress, STOPWATCH_HELD_IDLE, stopwatchOf, type HeldStopwatch } from '@/lib/stopwatch';
 import { supersetLetters } from '@/lib/workouts';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -237,9 +237,13 @@ export function LoggerV2Pages({
   const [menuOpen, setMenuOpen] = useState(false);
   const [pairOpen, setPairOpen] = useState(false);
   // The stopwatch between History and Notes: one for the screen, so it runs on while moving between steps.
-  const [stopwatch, setStopwatch] = useState<Stopwatch>(STOPWATCH_IDLE);
+  // It belongs to this workout: time and laps are in memory only, gone with the screen (leave, finish, discard, sign
+  // out), and not carried along if this screen is reused for another workout.
+  const [heldStopwatch, setHeldStopwatch] = useState<HeldStopwatch>(STOPWATCH_HELD_IDLE);
+  const stopwatchOwner = log.id;
+  const stopwatch = useMemo(() => stopwatchOf(heldStopwatch, stopwatchOwner), [heldStopwatch, stopwatchOwner]);
   const { timer: setTimer, startTimer: onTimerStart, stopTimer: onTimerStop } = useSetTimer();
-  const onStopwatch = useCallback((action: 'toggle' | 'reset') => setStopwatch((w) => (action === 'reset' ? stopwatchReset() : stopwatchToggle(w, Date.now()))), []);
+  const onStopwatch = useCallback((action: 'toggle' | 'lap' | 'reset') => setHeldStopwatch((h) => heldStopwatchPress(h, stopwatchOwner, action, Date.now())), [stopwatchOwner]);
 
   const blockOrder = useMemo(() => sections.flatMap((s) => s.pages.map((p) => p.blockIndex)), [sections]);
   const blockOrderRef = useRef(blockOrder);

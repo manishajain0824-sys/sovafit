@@ -2,7 +2,7 @@
 // which of the planned workouts on screen were swapped (the server's swap logs plus the phone's own), and the workout
 // chosen for one without starting it (planned_swaps: saved copy first, then the server's), with its Undo.
 // Each screen's instance owns its own Undo.
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert } from 'react-native';
 import { useActiveLog } from './use-active-log';
@@ -25,6 +25,7 @@ import {
   swapPickAction,
   swapSourceKey as sourceKey,
   swapReadSettled,
+  endedSwapLogs,
   swapsByWorkout,
   undoTarget,
   type PlannedSwap,
@@ -97,7 +98,15 @@ export function useWorkoutSwap(
    */
   withoutStart: boolean = false,
 ): WorkoutSwapState {
-  const { log, listPending: pending } = useActiveLog();
+  const { log, listPending: pending, finished, finishedRead } = useActiveLog();
+  // Bumped when a finished swap log has left the phone (uploaded): the reads below run again.
+  const [left, setLeft] = useState(0);
+  const endedHere = useRef<string[]>([]);
+  useEffect(() => {
+    const now = endedSwapLogs(endedHere.current, log, pending);
+    endedHere.current = now.ended;
+    if (now.left) setLeft((n) => n + 1);
+  }, [log, pending]);
   const [allowSwap, setAllowSwap] = useState(false);
   const [alternates, setAlternates] = useState<Record<string, SwapAlternate[]>>({});
   const [server, setServer] = useState<ServerSwapLog[]>([]);
@@ -170,9 +179,15 @@ export function useWorkoutSwap(
         (rows) => ticket === latest.current && setAlternates(rows),
         () => undefined,
       );
-      const logsRead = fetchSwapLogs(ids);
+      // Its answer may end the note of a swap log that is no longer finished on the server. One it lists as finished
+      // keeps its note: these logs are not saved on the phone, so without signal the note is what still says the
+      // planned workout was done.
+      const logsRead = finishedRead.swapLogs(ids, fetchSwapLogs);
       void logsRead.then(
-        (rows) => ticket === latest.current && setServer(rows),
+        (rows) => {
+          if (ticket !== latest.current) return;
+          setServer(rows);
+        },
         () => undefined,
       );
       // Answered, failed or slow (offline): the preview's Start comes back (swapReadSettled).
@@ -188,9 +203,10 @@ export function useWorkoutSwap(
       // A "gone" answer isn't kept: it is asked again.
       setSourceByKey((prev) => Object.fromEntries(Object.entries(prev).filter(([, v]) => v !== null)));
       setSourceRound(round.current);
-      // refreshKey only re-runs the reads.
+      // refreshKey and `left` only re-run the reads.
       void refreshKey;
-    }, [key, refreshKey, readPlanned, withoutStart]),
+      void left;
+    }, [key, refreshKey, left, readPlanned, withoutStart, finishedRead]),
   );
 
   // Each chosen workout's source, read once per source (a failed read is tried again on the next change).
@@ -312,7 +328,7 @@ export function useWorkoutSwap(
     [put, showUndo, withoutStart],
   );
 
-  const swaps = useMemo(() => swapsByWorkout(server, log, pending), [server, log, pending]);
+  const swaps = useMemo(() => swapsByWorkout(server, log, pending, finished), [server, log, pending, finished]);
   const views = useMemo(
     () => Object.fromEntries(Object.entries(planned).map(([id, s]) => [id, swapCardView(s, sourceByKey[sourceKey(s)] ?? null)])),
     [planned, sourceByKey],

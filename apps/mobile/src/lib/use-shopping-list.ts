@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { localToday, mergeShoppingLines, newOwnItems, planShoppingLines, shoppingWeek, type IsoDate, type ShoppingLine } from '@caltracker/shared';
 import { FoodCallError } from './food-items-api';

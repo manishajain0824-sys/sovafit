@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from '@/lib/use-focus-effect';
 import { usePushOnce } from '@/lib/use-push-once';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -80,7 +80,7 @@ import type { ShownError } from '@/lib/error-shown';
 export default function Workouts() {
   const { text, space, lift, scheme, colors } = useTheme();
   const push = usePushOnce();
-  const { log: active, finished, finishedLog, listPending: pending } = useActiveLog();
+  const { log: active, finished, finishedRead, finishedLog, listPending: pending } = useActiveLog();
   const { starting, inProgress, isFree, openLog, openSummary, startPlanned, startUnplanned, startPast, startCoachPlan, startSwapped, resumeLog } =
     useStartWorkout();
   const [today, setToday] = useState<IsoDate>(() => localToday());
@@ -110,7 +110,7 @@ export default function Workouts() {
       if (saved && ticket === latest.current) setData((d) => (d?.weekStart === from ? d : saved));
     });
     try {
-      const next = await loadWeek(from, now);
+      const next = await finishedRead.week(() => loadWeek(from, now));
       if (ticket !== latest.current) return;
       setLoading(false);
       setData(next);

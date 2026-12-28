@@ -24,6 +24,7 @@ import {
   isEmptyMeal,
 } from '@caltracker/shared';
 import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, LABEL_NUMBERS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, NEWEST_VERSIONS_SELECT, RECENT_FOODS_SELECT, SCANNED_FOODS_SELECT, VERSIONS_BY_ID_SELECT } from './food-queries';
+import { functionAnswer } from './function-answer';
 import { isNetworkFailure, isNoSignal } from './network-failure';
 import { supabase } from './supabase';
 
@@ -54,18 +55,10 @@ function toError(e: { code?: string | undefined; message?: string } | null | und
 
 /** The function's own error code (its body is `{ error: 'food_search_busy' }`), else the HTTP status. */
 async function functionCode(error: unknown): Promise<string | null> {
-  const ctx = (error as { context?: unknown } | null)?.context;
-  if (ctx instanceof Response) {
-    try {
-      const body: unknown = await ctx.clone().json();
-      const code = (body as { error?: unknown } | null)?.error;
-      if (typeof code === 'string') return code;
-    } catch {
-      // not JSON
-    }
-    return String(ctx.status);
-  }
-  return null;
+  const answer = await functionAnswer(error);
+  if (!answer) return null;
+  const code = (answer.body as { error?: unknown } | null)?.error;
+  return typeof code === 'string' ? code : String(answer.status);
 }
 
 async function callSearch(body: Record<string, unknown>): Promise<unknown> {

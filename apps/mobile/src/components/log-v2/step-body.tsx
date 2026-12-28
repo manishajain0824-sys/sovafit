@@ -113,7 +113,7 @@ export type StepBodyProps = {
   tickedHere: (stepKey: string) => string | null;
   /** The screen's stopwatch (one for the whole workout screen, so it runs on while moving between steps). */
   stopwatch: Stopwatch;
-  onStopwatch: (action: 'toggle' | 'reset') => void;
+  onStopwatch: (action: 'toggle' | 'lap' | 'reset') => void;
   /** The screen's set timer (Luis #72), with its start and stop. */
   setTimer: SetTimer;
   onTimerStart: (seconds: number) => void;
@@ -271,7 +271,7 @@ function StepBodyView(props: StepBodyProps): ReactNode {
               <SegmentBar name={ex.name} hasNote={doc.note !== null && doc.note.trim() !== ''} onHistory={() => handlers.onLastTime(ex)} onNotes={readOnly ? null : () => handlers.onMessage(ex)}
                 middle={readOnly ? null : (
                   <>
-                    <StopwatchPill watch={stopwatch} onToggle={() => onStopwatch('toggle')} onReset={() => onStopwatch('reset')} />
+                    <StopwatchPill watch={stopwatch} onToggle={() => onStopwatch('toggle')} onLap={() => onStopwatch('lap')} onReset={() => onStopwatch('reset')} />
                     <TimerPill timer={setTimer} onStart={onTimerStart} onStop={onTimerStop} lastSeconds={setTimer.total > 0 ? setTimer.total : null} />
                   </>
                 )}

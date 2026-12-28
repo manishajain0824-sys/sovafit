@@ -60,6 +60,16 @@ export function useProgressFacts(refreshKey: number) {
       setNeed(refreshKey + reload + 1);
     }
   }
+  // The award arrived (below): the same reload, and the same `need`. An upload sets `need` already, but that is lost
+  // when the app closes or Today mounts again; without it the training data's answer (the new streak) would show
+  // beside the sticker book from before the award until the book answered too.
+  const [awardsIn, setAwardsIn] = useState(0);
+  const [awardsRead, setAwardsRead] = useState(0);
+  if (awardsRead !== awardsIn) {
+    setAwardsRead(awardsIn);
+    setReload(reload + 1);
+    setNeed(refreshKey + reload + 1);
+  }
 
   // Waiting for an award: on the screen in view, and online, ask for just those award rows, waiting longer each time.
   const waitingFor = useMemo(() => (hub.data && !offline ? awaitingLogIds(hub.data.finished, clock) : []), [hub.data, offline, clock]);
@@ -74,7 +84,7 @@ export function useProgressFacts(refreshKey: number) {
           if (!alive) return;
           if (awarded.size > 0) {
             attempt.current = 0;
-            setReload((r) => r + 1);
+            setAwardsIn((n) => n + 1);
           } else attempt.current += 1;
         })
         .catch(() => {

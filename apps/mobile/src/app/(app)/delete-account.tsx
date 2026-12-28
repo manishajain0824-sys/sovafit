@@ -37,6 +37,8 @@ export default function DeleteAccountScreen() {
   const [focused, setFocused] = useState(false);
   // Set while a Yes is running, so a double tap on Yes can never send two deletions.
   const running = useRef(false);
+  // The password worked but the deletion gave no clear answer: the next Yes asks the server again before signing in.
+  const signedIn = useRef(false);
   // When the question opened: from the tap, and again once it is on show (a slow phone draws it later). Not the wall clock,
   // which can be set back.
   const askedAt = useRef(0);
@@ -52,7 +54,8 @@ export default function DeleteAccountScreen() {
     setBusy(true);
     setError(null);
     // After a reauth_required answer: sign in again with the password, then retry the deletion.
-    const result: DeleteResult = reauth === null ? await deleteMyAccount(supabase) : await deleteWithReauth(supabase, email, password);
+    const result: DeleteResult = reauth === null ? await deleteMyAccount(supabase) : await deleteWithReauth(supabase, email, password, signedIn.current);
+    signedIn.current = result.status === 'retry' && result.signedIn === true;
     if (result.status === 'deleted') {
       grantAccountDeletedPass();
       router.replace('/account-deleted');

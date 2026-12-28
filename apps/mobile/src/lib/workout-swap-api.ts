@@ -216,11 +216,16 @@ async function readSwapSource(swap: PlannedSwap): Promise<SwapSource | null> {
   return { kind: 'past', log, usable };
 }
 
-/** The client's logs (not discarded) done instead of any of these planned workouts. */
+/**
+ * The client's logs (not discarded) done instead of any of these planned workouts. An empty list is the server's
+ * answer (or no ids to ask about): with nobody signed in it throws, like any read that could not be made, so
+ * "none" is never mistaken for "the server has none" (that ended a swap's Done ✓ note at an offline start).
+ */
 export async function fetchSwapLogs(workoutIds: readonly string[]): Promise<ServerSwapLog[]> {
   const ids = [...new Set(workoutIds)].filter((id) => UUID.test(id));
+  if (ids.length === 0) return [];
   const me = await myId();
-  if (ids.length === 0 || !me) return [];
+  if (!me) throw new Error('swap logs: not signed in');
   const { data, error } = await supabase
     .from('workout_logs')
     .select('id, name, status, replaces_workout_id, swap_kind')

@@ -1,5 +1,5 @@
 import { randomUUID } from 'expo-crypto';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { localToday, startOfWeek, addDays, type IsoDate } from '@caltracker/shared';
 import { FoodCallError } from './food-items-api';
