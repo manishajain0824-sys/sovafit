@@ -54,9 +54,19 @@ function canon(v: unknown): string {
   );
 }
 
-/** What an AMRAP block holds as one value: its rounds and clock (missing = null), and each set's total and tick. */
+/** A tick time as an instant: the server writes "+00:00" where the phone writes "Z" (review 28 Dec, round 2). */
+function instant(t: string | null): number | string | null {
+  if (t === null) return null;
+  const ms = Date.parse(t);
+  return Number.isNaN(ms) ? t : ms;
+}
+
+/**
+ * What an AMRAP block holds as one value: its rounds and clock (missing = null; its times are already numbers), and
+ * each set's total and tick (as an instant).
+ */
 function amrapValue(b: LogBlockDoc): string {
-  return canon([b.amrap ?? null, b.exercises.map((e) => e.sets.map((s) => [s.id, s.actualReps, s.completedAt]))]);
+  return canon([b.amrap ?? null, b.exercises.map((e) => e.sets.map((s) => [s.id, s.actualReps, instant(s.completedAt)]))]);
 }
 
 /**
