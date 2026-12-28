@@ -463,6 +463,7 @@ export default async function Page({ searchParams }: SitePageProps) {
       site={site}
       current="terms"
       title="Terms of Service"
+      updated="20 December 2026"
       lede="The agreement between you and Sovafit: for coaches who use the website and clients who use the iPhone and Android app."
       short={
         <ul>

@@ -179,6 +179,7 @@ export default async function Page({ searchParams }: SitePageProps) {
       site={site}
       current="refund"
       title="Refund and Cancellation Policy"
+      updated="20 December 2026"
       lede="How cancelling works for coaches’ plans, and when we give refunds."
       short={
         <ul>
