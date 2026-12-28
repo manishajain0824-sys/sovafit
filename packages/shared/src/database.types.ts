@@ -130,6 +130,7 @@ export type Database = {
       app_config: {
         Row: {
           admin_db_two_step: boolean
+          amrap_enabled: boolean
           android_latest_build: number | null
           android_min_build: number | null
           android_update_url: string | null
@@ -157,6 +158,7 @@ export type Database = {
         }
         Insert: {
           admin_db_two_step?: boolean
+          amrap_enabled?: boolean
           android_latest_build?: number | null
           android_min_build?: number | null
           android_update_url?: string | null
@@ -184,6 +186,7 @@ export type Database = {
         }
         Update: {
           admin_db_two_step?: boolean
+          amrap_enabled?: boolean
           android_latest_build?: number | null
           android_min_build?: number | null
           android_update_url?: string | null
@@ -5405,6 +5408,10 @@ export type Database = {
       }
       log_blocks: {
         Row: {
+          amrap_name: string | null
+          amrap_rounds: number | null
+          amrap_seconds: number | null
+          amrap_state: Json | null
           client_id: string
           created_at: string
           id: string
@@ -5418,6 +5425,10 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          amrap_name?: string | null
+          amrap_rounds?: number | null
+          amrap_seconds?: number | null
+          amrap_state?: Json | null
           client_id: string
           created_at?: string
           id?: string
@@ -5431,6 +5442,10 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          amrap_name?: string | null
+          amrap_rounds?: number | null
+          amrap_seconds?: number | null
+          amrap_state?: Json | null
           client_id?: string
           created_at?: string
           id?: string
@@ -6969,6 +6984,7 @@ export type Database = {
           time_zone: string
           units: string
           updated_at: string | null
+          workout_level: number | null
         }
         Insert: {
           avatar_path?: string | null
@@ -6984,6 +7000,7 @@ export type Database = {
           time_zone?: string
           units?: string
           updated_at?: string | null
+          workout_level?: number | null
         }
         Update: {
           avatar_path?: string | null
@@ -6999,6 +7016,7 @@ export type Database = {
           time_zone?: string
           units?: string
           updated_at?: string | null
+          workout_level?: number | null
         }
         Relationships: []
       }
@@ -8226,6 +8244,8 @@ export type Database = {
       }
       workout_blocks: {
         Row: {
+          amrap_name: string | null
+          amrap_seconds: number | null
           client_id: string | null
           created_at: string
           id: string
@@ -8238,6 +8258,8 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          amrap_name?: string | null
+          amrap_seconds?: number | null
           client_id?: string | null
           created_at?: string
           id?: string
@@ -8250,6 +8272,8 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          amrap_name?: string | null
+          amrap_seconds?: number | null
           client_id?: string | null
           created_at?: string
           id?: string
@@ -9707,6 +9731,10 @@ export type Database = {
       client_zone: {
         Args: { p_client: string; p_workspace: string }
         Returns: string
+      }
+      clients_needing_update: {
+        Args: { p_client_ids: string[]; p_workspace_id: string }
+        Returns: string[]
       }
       coach_home_overview: {
         Args: {
