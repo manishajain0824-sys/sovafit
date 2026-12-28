@@ -17,8 +17,15 @@ export type PastWorkout = { logId: string; name: string; finishedAt: string };
 export type ExerciseUsable = (exerciseId: string) => boolean;
 const ANY_EXERCISE: ExerciseUsable = () => true;
 
-/** The past log's blocks the swap copies: only exercises the client did and can still use (see swapLogFromPast). */
+/**
+ * The past log's blocks the swap copies: only exercises the client did and can still use (see swapLogFromPast). An
+ * AMRAP done at all (any one tick: 0 rounds and some reps leave the other exercises unticked) comes whole when every
+ * exercise of it can still be used.
+ */
 function copiedExercises(b: LogBlockDoc, usable: ExerciseUsable) {
+  if (b.amrap && isAmrap(b) && b.exercises.every((e) => usable(e.exerciseId)) && b.exercises.some((e) => e.sets.some((s) => s.completedAt !== null))) {
+    return b.exercises;
+  }
   return b.exercises.filter(
     (e) =>
       usable(e.exerciseId) && e.sets.some((s) => s.completedAt !== null) && (b.kind !== 'choice' || e.id === b.pickedExerciseId),
