@@ -3,6 +3,7 @@
 // day; the new log records which one it replaced (LogSwap). Pure functions, shared by the phone and the coach website.
 import { diffDays, localDateOf } from '../dates/dates';
 import { formatPlainDayMonthInYear, formatPlainWeekday } from '../dates/format';
+import { isAmrap } from './amrap';
 import type { LogBlockDoc, LogSwap, WorkoutLogDoc } from './schema';
 import { emptyLog } from './start';
 
@@ -98,11 +99,15 @@ export function swapLogFromPast(
       sectionId = sectionIds.get(b.sectionId) ?? makeId();
       sectionIds.set(b.sectionId, sectionId);
     }
+    // An AMRAP comes along whole as a plan (time and name; no rounds, clock or ticks), but only when every exercise
+    // of it can still be logged: a part of it would be a different AMRAP, so then its usable exercises come as plain sets.
+    const whole = b.amrap && isAmrap(b) && done.length === b.exercises.length ? b.amrap : null;
     blocks.push({
       id: makeId(),
       sectionId,
       pickedExerciseId: null,
       kind: b.kind === 'superset' && done.length >= 2 ? 'superset' : 'straight',
+      ...(whole ? { amrap: { seconds: whole.seconds, name: whole.name, rounds: null, state: null } } : {}),
       exercises: done.map((e) => ({
         id: makeId(),
         exerciseId: e.exerciseId,
