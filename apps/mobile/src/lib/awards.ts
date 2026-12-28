@@ -107,8 +107,10 @@ export async function requestAward(
 
   // Too slow, or offline: remember it, and keep what the server says if it says it later.
   if (first === null || first.kind === 'later') await queue.add(entry(null));
+  // answer, not add: only while it still waits unanswered. Today may have shown it as "Surprise!" meanwhile and the
+  // client put the card away; adding it again would open the same card a second time.
   void run.then(async (late) => {
-    if (late.kind === 'ok') await queue.add(entry(late.result));
+    if (late.kind === 'ok') await queue.answer(logId, late.result);
     else if (late.kind === 'none') await queue.remove(logId);
   });
   return null;
