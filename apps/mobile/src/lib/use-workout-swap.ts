@@ -182,7 +182,7 @@ export function useWorkoutSwap(
       // Its answer may end the note of a swap log that is no longer finished on the server. One it lists as finished
       // keeps its note: these logs are not saved on the phone, so without signal the note is what still says the
       // planned workout was done.
-      const logsRead = finishedRead('swap', () => fetchSwapLogs(ids), (rows) => ({ covered: ids, listed: rows }));
+      const logsRead = finishedRead.swapLogs(ids, fetchSwapLogs);
       void logsRead.then(
         (rows) => {
           if (ticket !== latest.current) return;

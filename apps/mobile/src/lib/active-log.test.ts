@@ -583,44 +583,23 @@ describe('the fix is wired in', () => {
     expect(write.indexOf('await noteFinished(s.log);')).toBeLessThan(write.indexOf('await storage.setItem(key, JSON.stringify(s));'));
   });
 
-  it('Today reads again by that rule, looks at the waiting logs too, and judges the notes only by a read from the server', () => {
+  // What the four reads of logs do to the notes (Today, Workouts, Preview, swaps) is tested by behaviour in
+  // finished-notes.test.ts; the screens are handed nothing else to judge with (finished-read.ts notesReads).
+  it('Today reads again by that rule and looks at the waiting logs too', () => {
     const src = read('../app/(app)/(tabs)/today.tsx');
     expect(src).toContain('if (todayReloadAfterSync(was, lastSync.current, finished)) void load();');
     // The logs really waiting, not the lists' copy (which keeps a discarded one, so its upload would never read Today again).
     expect(src).toContain('lastSync.current = { status: syncStatus, log: active, pending };');
-    // Its load goes through the one helper, with the answer that refuses the saved copy and saved logs.
-    expect(src).toContain("const next = await finishedRead('planned', () => loadToday(day), todayNotesAnswer);");
     expect(src).not.toContain("was !== 'synced' && finished) void load();");
   });
 
-  it('the swap logs are read again when a finished swap log leaves the phone, and only that read judges a swap note', () => {
+  it('the swap logs are read again when a finished swap log leaves the phone', () => {
     const src = read('use-workout-swap.ts');
     expect(src).toContain('if (now.left) setLeft((n) => n + 1);');
     expect(src).toContain('}, [key, refreshKey, left, readPlanned, withoutStart, finishedRead]),');
-    expect(src).toContain("const logsRead = finishedRead('swap', () => fetchSwapLogs(ids), (rows) => ({ covered: ids, listed: rows }));");
     expect(src).toContain('swapsByWorkout(server, log, pending, finished)');
     // The Swap page's locked days know the notes too.
     expect(read('use-swap-week.ts')).toContain('swapsByWorkout(loaded.marks.swaps, active, pending, finished)');
-  });
-
-  it('Workouts and Preview read their logs through the same helper, the saved fallback outside it', () => {
-    expect(read('../app/(app)/(tabs)/workouts.tsx')).toContain("const next = await finishedRead('planned', () => loadWeek(from, now), weekNotesAnswer);");
-    const preview = read('../app/(app)/plan/[id].tsx');
-    const at = preview.indexOf("void finishedRead('planned', () => fetchLogsForDays(day, day), (rows) => ({ covered: [w.doc.id], listed: rows }))");
-    expect(at).toBeGreaterThan(-1);
-    expect(preview.slice(at, at + 220)).toContain('.catch(() => savedLogs(w.doc.id))');
-  });
-
-  it('no screen judges the notes itself: the rule and the store call live in the helper only', () => {
-    const helper = read('finished-read.ts');
-    expect(helper.indexOf('o.store.finishedOffPhone()')).toBeGreaterThan(-1);
-    expect(helper.indexOf('o.store.finishedOffPhone()')).toBeLessThan(helper.indexOf('await o.read()'));
-    expect(helper).toContain('o.store.updateFinished((notes) => notesAfterRead(notes, read))');
-    const provider = read('use-active-log.tsx');
-    expect(provider).toContain('await readJudgingNotes({ store: me.store, kind, read, answer,');
-    for (const file of ['use-active-log.tsx', 'use-workout-swap.ts', 'use-swap-week.ts', '../app/(app)/(tabs)/today.tsx', '../app/(app)/(tabs)/workouts.tsx', '../app/(app)/plan/[id].tsx']) {
-      expect(read(file)).not.toMatch(/notesAfterRead|finishedOffPhone|forgetFinished/);
-    }
   });
 });
 

@@ -17,7 +17,7 @@ import {
 } from './active-log-logic';
 import { keysToForget, unsentCount } from './device-cache-keys';
 import type { LogForDay } from './log-api';
-import { readJudgingNotes, todayNotesAnswer, weekNotesAnswer } from './finished-read';
+import { createNotesDesk, notesReads, todayNotesAnswer, weekNotesAnswer, type FinishedRead, type NotesAnswer } from './finished-read';
 import { memoryStorage, sampleLog } from './log-fixtures';
 import { applyEdit, createLogStore, logStoreKey, type KeyValueStorage, type LogStore } from './log-store';
 import { NOT_A_CLIENT, createLogSync, type SaveLogResult } from './log-sync';
@@ -69,8 +69,21 @@ async function phone(store: LogStore): Promise<{ moment: SyncMoment; notes: Fini
   return { moment: { status: 'synced', log: s?.log ?? null, pending: pending.map((p) => p.log) }, notes };
 }
 
+/** One read through the provider's desk (createNotesDesk), its store already made: the usual case once the app is up. */
+function readJudgingNotes<T>(o: {
+  store: Pick<LogStore, 'finishedOffPhone' | 'updateFinished'>;
+  kind: 'planned' | 'swap';
+  read: () => Promise<T>;
+  answer: (value: T) => NotesAnswer | null;
+  onError: (e: unknown) => void;
+}) {
+  const desk = createNotesDesk(o.onError);
+  desk.open(ME, o.store);
+  return desk.read(ME, o.kind, o.read, o.answer);
+}
+
 /**
- * A screen's read of a server list, through the one helper every screen uses (readJudgingNotes). `between` is
+ * A screen's read of a server list, through the desk every screen's read goes through (readJudgingNotes above). `between` is
  * whatever happens while the answer is on its way: the list is the server's as it was when the read went out.
  */
 async function serverRead(store: LogStore, srv: ReturnType<typeof server>, kind: 'planned' | 'swap', covered: readonly string[], between?: () => Promise<unknown>) {
@@ -566,5 +579,293 @@ describe('the notes on the phone', () => {
     const good: FinishedNote = { logId: L1, workoutId: W1, swap: null, durationS: 60, finishedAt: FINISHED_AT, owner: ME };
     await storage.setItem(key, JSON.stringify([good, { ...good, logId: L2, workoutId: null }, { ...good, owner: 'user-2' }]));
     expect(await store.loadFinished()).toEqual([good]);
+  });
+});
+
+// Round 4: the screens as they really call. Each screen has only the four reads of notesReads (the provider hands
+// out nothing else), over the provider's desk; these tests drive those reads in the order the app does.
+describe('the four reads the screens are given, in the order the app runs them', () => {
+  const THU = '2026-11-05';
+  const FRI = '2026-11-06';
+  const SOMEONE_ELSE = 'user-2';
+  /**
+   * The provider's side, as use-active-log.tsx wires it: who is signed in is known from the first render; the store
+   * is made later, in the provider's effect (`mount`), which React runs AFTER the effects of the screens inside it.
+   */
+  function app(storage: KeyValueStorage, srv: ReturnType<typeof server>, signedIn: string | null = ME) {
+    const errors: unknown[] = [];
+    const desk = createNotesDesk((e) => errors.push(e));
+    const who = { current: signedIn };
+    const judging: Promise<unknown>[] = [];
+    const judge: FinishedRead = (kind, read, answer) => {
+      const call = desk.read(who.current, kind, read, answer);
+      judging.push(call.then((r) => r.judged, () => null));
+      return call.then((r) => r.value);
+    };
+    return {
+      reads: notesReads(judge),
+      who,
+      errors,
+      /** The provider's effect: the store, handed to the desk before the sync starts. */
+      async mount(userId: string = ME) {
+        const store = createLogStore(storage, userId);
+        const sync = createLogSync({ save: srv.save, fetchLog: srv.fetchLog, store, now: () => NOW, schedule: () => () => undefined });
+        desk.open(userId, store);
+        await store.tidyFinished(NOW);
+        return { store, sync };
+      },
+      /** Every read made so far has judged (or decided not to). */
+      settled: () => Promise.all(judging),
+    };
+  }
+  /** A workout finished and uploaded in an earlier run of the app; the app is closed. */
+  async function doneEarlier(over: Partial<WorkoutLogDoc> = { id: L1, workoutId: W1 }, online = true) {
+    const storage = memoryStorage();
+    const srv = server();
+    srv.state.online = online;
+    const { store, sync } = await open(storage, srv);
+    await start(store, over);
+    await finish(store);
+    await sync.flushNow();
+    sync.stop();
+    return { storage, srv };
+  }
+  const discardElsewhere = (srv: ReturnType<typeof server>, id = L1) => srv.saved.set(id, { ...srv.saved.get(id)!, status: 'discarded' });
+  const todayOf = (srv: ReturnType<typeof server>, ids: string[], over: { offline?: boolean; logsStale?: boolean } = {}) =>
+    Promise.resolve({ kind: 'today' as const, workouts: ids.map((id) => ({ id })), logs: srv.list(), offline: false, ...over });
+  const weekOf = (srv: ReturnType<typeof server>, ids: string[], over: { offline?: boolean; saved?: boolean; logsFresh?: boolean } = {}) =>
+    Promise.resolve({ week: ids.map((id) => ({ doc: { id } })), logs: srv.list(), offline: false, logsFresh: true, ...over });
+  const notesOf = (storage: KeyValueStorage, userId = ME) => createLogStore(storage, userId).loadFinished();
+  const ids = (notes: readonly FinishedNote[]) => notes.map((n) => n.logId);
+  const swapped: Partial<WorkoutLogDoc> = { id: L1, workoutId: null, name: 'Hotel gym', swap: { replacesWorkoutId: W1, kind: 'own' } };
+  /** The server refusing a request that carries no signed-in person: an error (workout_logs grants anon nothing), never []. */
+  const refused = () => Promise.reject(Object.assign(new Error('permission denied for table workout_logs'), { code: '42501' }));
+
+  describe('a cold start: Today reads before the provider has made the store', () => {
+    it('a workout discarded on another phone is offered again after the relaunch', async () => {
+      const { storage, srv } = await doneEarlier();
+      discardElsewhere(srv);
+      const run = app(storage, srv);
+      // Today's effect first: its read goes out, and its value comes back, while no store exists yet.
+      const loaded = await run.reads.today(() => todayOf(srv, [W1]));
+      expect(loaded.logs).toEqual([]);
+      expect(ids(await notesOf(storage))).toEqual([L1]); // nothing judged yet
+      // Then the provider's effect.
+      await run.mount();
+      await run.settled();
+      const notes = await notesOf(storage);
+      expect(notes).toEqual([]);
+      expect(workoutStatuses(loaded.logs, null, notes, [])[W1]).toBeUndefined();
+      expect(run.errors).toEqual([]);
+    });
+
+    it('the same for the Workouts tab, Preview and a swap day, whichever screen the app opened on', async () => {
+      for (const read of ['week', 'preview', 'swap'] as const) {
+        const { storage, srv } = await doneEarlier(read === 'swap' ? swapped : undefined);
+        expect(ids(await notesOf(storage)), read).toEqual([L1]);
+        discardElsewhere(srv);
+        const run = app(storage, srv);
+        if (read === 'week') await run.reads.week(() => weekOf(srv, [W1]));
+        if (read === 'preview') await run.reads.previewLogs({ workoutId: W1, day: THU, fetchLogs: () => Promise.resolve(srv.list()), server: Promise.resolve({ doc: { id: W1 }, scheduledOn: THU }) });
+        if (read === 'swap') await run.reads.swapLogs([W1], () => Promise.resolve(srv.swapList()));
+        await run.mount();
+        await run.settled();
+        expect(await notesOf(storage), read).toEqual([]);
+      }
+    });
+
+    it('a workout finished with no signal and still on the phone stays Done, also when it uploads right after', async () => {
+      const { storage, srv } = await doneEarlier(undefined, false);
+      expect(srv.saved.size).toBe(0);
+      srv.state.online = true;
+      const run = app(storage, srv);
+      await run.reads.today(() => todayOf(srv, [W1])); // the list as it was before the upload: empty
+      const { sync } = await run.mount();
+      await sync.flushNow();
+      sync.stop();
+      await run.settled();
+      expect(srv.saved.get(L1)?.status).toBe('completed');
+      expect(ids(await notesOf(storage))).toEqual([L1]);
+    });
+
+    it('a read made for one person never judges another person\'s notes', async () => {
+      const { storage, srv } = await doneEarlier();
+      discardElsewhere(srv);
+      const run = app(storage, srv);
+      await run.reads.today(() => todayOf(srv, [W1])); // made while ME was signed in
+      run.who.current = SOMEONE_ELSE; // signed out, another person in, before ME's store was ever made
+      await run.mount(SOMEONE_ELSE);
+      await run.settled();
+      expect(ids(await notesOf(storage))).toEqual([L1]);
+      expect(await notesOf(storage, SOMEONE_ELSE)).toEqual([]);
+    });
+
+    it('with nobody signed in a read is only run', async () => {
+      const { storage, srv } = await doneEarlier();
+      discardElsewhere(srv);
+      const run = app(storage, srv, null);
+      expect((await run.reads.today(() => todayOf(srv, [W1]))).logs).toEqual([]);
+      await run.settled();
+      expect(ids(await notesOf(storage))).toEqual([L1]);
+    });
+  });
+
+  describe('Today', () => {
+    it('ends the note of a workout discarded elsewhere only with a list read from the server just now', async () => {
+      const { storage, srv } = await doneEarlier();
+      discardElsewhere(srv);
+      const run = app(storage, srv);
+      await run.mount();
+      await run.reads.today(() => todayOf(srv, [W1], { offline: true })); // the saved copy, no signal
+      await run.reads.today(() => todayOf(srv, [W1], { logsStale: true })); // saved logs standing in
+      await run.reads.today(() => Promise.resolve({ kind: 'first-time' as const }));
+      await run.reads.today(() => todayOf(srv, [W2])); // a day this workout is not on
+      await run.settled();
+      expect(ids(await notesOf(storage))).toEqual([L1]);
+      await run.reads.today(() => todayOf(srv, [W1]));
+      await run.settled();
+      expect(await notesOf(storage)).toEqual([]);
+    });
+
+    it('a failed load is thrown on to the screen and judges nothing', async () => {
+      const { storage, srv } = await doneEarlier();
+      discardElsewhere(srv);
+      const run = app(storage, srv);
+      await run.mount();
+      await expect(run.reads.today(refused)).rejects.toThrow('permission denied');
+      await run.settled();
+      expect(ids(await notesOf(storage))).toEqual([L1]);
+    });
+  });
+
+  describe('Workouts', () => {
+    it('ends the note only with a week whose logs were read from the server just now', async () => {
+      const { storage, srv } = await doneEarlier();
+      discardElsewhere(srv);
+      const run = app(storage, srv);
+      await run.mount();
+      await run.reads.week(() => weekOf(srv, [W1], { saved: true })); // the saved week, drawn first
+      await run.reads.week(() => weekOf(srv, [W1], { offline: true }));
+      await run.reads.week(() => weekOf(srv, [W1], { logsFresh: false })); // saved logs standing in
+      await run.reads.week(() => weekOf(srv, [W2])); // another week
+      await run.settled();
+      expect(ids(await notesOf(storage))).toEqual([L1]);
+      await run.reads.week(() => weekOf(srv, [W1]));
+      await run.settled();
+      expect(await notesOf(storage)).toEqual([]);
+    });
+
+    it('a workout still finished on the server stays Done', async () => {
+      const { storage, srv } = await doneEarlier();
+      const run = app(storage, srv);
+      await run.mount();
+      await run.reads.week(() => weekOf(srv, [W1]));
+      await run.settled();
+      expect(ids(await notesOf(storage))).toEqual([L1]);
+    });
+  });
+
+  describe('Preview', () => {
+    /** The logs of one day as the server lists them: a log is listed under its workout's day. */
+    const logsOn = (srv: ReturnType<typeof server>, workoutDay: string) => (day: string) => Promise.resolve(day === workoutDay ? srv.list() : []);
+
+    it('the coach moved the workout from Thursday to Friday during an offline finish: the saved copy\'s Thursday ends nothing', async () => {
+      const { storage, srv } = await doneEarlier(); // finished, then uploaded once there was signal
+      const run = app(storage, srv);
+      await run.mount();
+      const server = Promise.resolve({ doc: { id: W1 }, scheduledOn: FRI });
+      // The copy saved on the phone still says Thursday: its logs are read (and shown), and Thursday has none.
+      expect(await run.reads.previewLogs({ workoutId: W1, day: THU, fetchLogs: logsOn(srv, FRI), server })).toEqual([]);
+      await run.settled();
+      expect(ids(await notesOf(storage))).toEqual([L1]); // Done ✓ stays; Start is not offered again
+      // The server's copy differs, so Preview reads again for Friday: the log is there.
+      const friday = await run.reads.previewLogs({ workoutId: W1, day: FRI, fetchLogs: logsOn(srv, FRI), server });
+      await run.settled();
+      const notes = await notesOf(storage);
+      expect(ids(notes)).toEqual([L1]);
+      expect(workoutStatuses(friday, null, notes, [])[W1]).toMatchObject({ kind: 'done', logId: L1 });
+    });
+
+    it('once the server confirms the day, a workout discarded elsewhere is offered again', async () => {
+      const { storage, srv } = await doneEarlier();
+      discardElsewhere(srv);
+      const run = app(storage, srv);
+      await run.mount();
+      await run.reads.previewLogs({ workoutId: W1, day: THU, fetchLogs: logsOn(srv, THU), server: Promise.resolve({ doc: { id: W1 }, scheduledOn: THU }) });
+      await run.settled();
+      expect(await notesOf(storage)).toEqual([]);
+    });
+
+    it('nothing is judged when the workout did not come from the server (the saved copy stood in, or it is gone)', async () => {
+      const { storage, srv } = await doneEarlier();
+      discardElsewhere(srv);
+      const run = app(storage, srv);
+      await run.mount();
+      await run.reads.previewLogs({ workoutId: W1, day: THU, fetchLogs: logsOn(srv, THU), server: Promise.resolve(null) });
+      await run.reads.previewLogs({ workoutId: W1, day: THU, fetchLogs: logsOn(srv, THU), server: Promise.resolve({ doc: { id: W2 }, scheduledOn: THU }) });
+      await run.settled();
+      expect(ids(await notesOf(storage))).toEqual([L1]);
+    });
+
+    it('the logs are handed to the screen at once; only the judging waits for the workout', async () => {
+      const { storage, srv } = await doneEarlier();
+      discardElsewhere(srv);
+      const run = app(storage, srv);
+      await run.mount();
+      let confirm: (w: { doc: { id: string }; scheduledOn: string } | null) => void = () => undefined;
+      const server = new Promise<{ doc: { id: string }; scheduledOn: string } | null>((resolve) => (confirm = resolve));
+      expect(await run.reads.previewLogs({ workoutId: W1, day: THU, fetchLogs: logsOn(srv, THU), server })).toEqual([]);
+      expect(ids(await notesOf(storage))).toEqual([L1]);
+      confirm({ doc: { id: W1 }, scheduledOn: THU });
+      await run.settled();
+      expect(await notesOf(storage)).toEqual([]);
+    });
+
+    it('a failed read of the logs is thrown on (the screen falls back to its saved logs) and judges nothing', async () => {
+      const { storage, srv } = await doneEarlier();
+      discardElsewhere(srv);
+      const run = app(storage, srv);
+      await run.mount();
+      await expect(run.reads.previewLogs({ workoutId: W1, day: THU, fetchLogs: refused, server: Promise.resolve({ doc: { id: W1 }, scheduledOn: THU }) })).rejects.toThrow('permission denied');
+      await run.settled();
+      expect(ids(await notesOf(storage))).toEqual([L1]);
+    });
+  });
+
+  describe('a swap day', () => {
+    it('the read for the planned workout it replaced ends the note of a swap discarded elsewhere; other reads do not', async () => {
+      const { storage, srv } = await doneEarlier(swapped);
+      discardElsewhere(srv);
+      const run = app(storage, srv);
+      await run.mount();
+      await run.reads.swapLogs([W2], () => Promise.resolve(srv.swapList()));
+      await run.reads.today(() => todayOf(srv, [W1])); // a planned list says nothing about a swap
+      await run.settled();
+      expect(ids(await notesOf(storage))).toEqual([L1]);
+      expect(await run.reads.swapLogs([W1], () => Promise.resolve(srv.swapList()))).toEqual([]);
+      await run.settled();
+      expect(await notesOf(storage)).toEqual([]);
+    });
+
+    it('a swap still finished on the server stays Done', async () => {
+      const { storage, srv } = await doneEarlier(swapped);
+      const run = app(storage, srv);
+      await run.mount();
+      const rows = await run.reads.swapLogs([W1], () => Promise.resolve(srv.swapList()));
+      await run.settled();
+      const notes = await notesOf(storage);
+      expect(ids(notes)).toEqual([L1]);
+      expect(swapsByWorkout(rows, null, [], notes)[W1]).toMatchObject({ logId: L1 });
+    });
+
+    it('a request refused for want of a signed-in person is an error, never an empty list: the note stays', async () => {
+      const { storage, srv } = await doneEarlier(swapped);
+      discardElsewhere(srv);
+      const run = app(storage, srv);
+      await run.mount();
+      await expect(run.reads.swapLogs([W1], refused)).rejects.toThrow('permission denied');
+      await run.settled();
+      expect(ids(await notesOf(storage))).toEqual([L1]);
+    });
   });
 });

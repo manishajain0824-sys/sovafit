@@ -50,7 +50,7 @@ export type LogStore = {
   loadSetAside(): Promise<SetAsideOffer | null>;
   /** Remembers (or with null, forgets) that offer. */
   saveSetAside(offer: SetAsideOffer | null): Promise<void>;
-  /** The notes of workouts finished here that no list from the server has shown yet, oldest first. */
+  /** The Done ✓ notes of workouts finished here, oldest first (kept after a list has their log: notesAfterRead). */
   loadFinished(): Promise<FinishedNote[]>;
   /** Read, change and write back the notes as one step. Returns the notes now kept. */
   updateFinished(change: (notes: FinishedNote[]) => FinishedNote[]): Promise<FinishedNote[]>;

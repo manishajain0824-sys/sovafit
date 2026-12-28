@@ -23,7 +23,6 @@ import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useActiveLog } from '@/lib/use-active-log';
 import { useStartWorkout } from '@/lib/use-start-workout';
 import { weekdayShort } from '@/lib/workouts';
-import { weekNotesAnswer } from '@/lib/finished-read';
 import { loadWeek, savedWeek, type WeekData } from '@/lib/week-load';
 import { weekLoadErrorText } from '@/lib/week-warm';
 import { LOAD_FAILED, fetchWorkoutDetail } from '@/lib/workouts-api';
@@ -111,7 +110,7 @@ export default function Workouts() {
       if (saved && ticket === latest.current) setData((d) => (d?.weekStart === from ? d : saved));
     });
     try {
-      const next = await finishedRead('planned', () => loadWeek(from, now), weekNotesAnswer);
+      const next = await finishedRead.week(() => loadWeek(from, now));
       if (ticket !== latest.current) return;
       setLoading(false);
       setData(next);

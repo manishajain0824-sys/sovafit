@@ -56,7 +56,6 @@ import {
   startOrResume,
   within,
   type FinishedNote,
-  type NotesRead,
   type LogSource,
 } from './active-log-logic';
 import { anyTimeStart } from './any-time-logic';
@@ -68,7 +67,7 @@ import { registerDevice } from './push';
 import { reportError } from './error-reporting';
 import { adoptAfterReclaim, adoptCoachCopy } from './coach-watch';
 import { applyEdit, applyLiveEdit, createLogStore, type LogStore, type StoredLog } from './log-store';
-import { readJudgingNotes, type NotesAnswer } from './finished-read';
+import { createNotesDesk, notesReads, type FinishedRead, type NotesReads } from './finished-read';
 import { carryOn, closeOnReopen, discardOffer, endOfferOnStart, openOffer, rememberSetAside } from './set-aside';
 import { createLogSync, type LogSync, type SyncStatus } from './log-sync';
 import { askAwardAfterSave } from './awards';
@@ -143,11 +142,11 @@ export type ActiveLog = {
   /** The workouts finished on this phone (the stored Done ✓ notes), planned ones and those done instead of one. */
   finished: readonly FinishedNote[];
   /**
-   * Every read of a server list of logs goes through this (readJudgingNotes): it runs `read`, gives its value back
-   * unchanged (or throws its failure), and lets the answer end the notes of logs that are no longer finished on the
-   * server. `answer`: what the value tells the notes, or null when it did not come from the server just now.
+   * Every read of a server list of logs goes through one of these (finished-read.ts notesReads: today, week,
+   * previewLogs, swapLogs): it runs the read, gives its value back unchanged (or throws its failure), and lets an
+   * answer from the server end the notes of logs that are no longer finished there.
    */
-  finishedRead: <T>(kind: NotesRead['kind'], read: () => Promise<T>, answer: (value: T) => NotesAnswer | null) => Promise<T>;
+  finishedRead: NotesReads;
   /**
    * The last log finished (or finished automatically) on this phone, kept in memory for its summary, so the
    * summary shows right after Finish with no signal. Replaced by a newer completed copy from the server, and
@@ -264,6 +263,10 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   const coachName = useRef<string | null>(null);
   coachName.current = session.removedFromWorkspace ?? session.workspace?.workspaceName ?? coachName.current;
   const current = useRef<Instance | null>(null);
+  // Who is signed in, known as soon as this renders: a screen's effect runs before the effect below makes the store.
+  const who = useRef(userId);
+  who.current = userId;
+  const [desk] = useState(() => createNotesDesk((e) => reportError('sync', e)));
   const userRef = useRef(userId);
   userRef.current = userId;
   const starting = useRef<Promise<WorkoutLogDoc> | null>(null);
@@ -296,8 +299,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   }, []);
   // Audit R1: the workout set aside with numbers typed that Today offers to reopen (kept in the store too).
   const [setAside, setSetAside] = useState<SetAsideOffer | null>(null);
-  // The workouts finished here that no list from the server has shown yet: a mirror of the store's notes
-  // (.finished, written with the finished log itself), so it is the same after a restart.
+  // The workouts finished here: a mirror of the store's Done ✓ notes (.finished, written with the finished log
+  // itself), so it is the same after a restart. A note outlives the lists that have its log (finished-read.ts).
   const [finished, setFinishedState] = useState<readonly FinishedNote[]>(NO_NOTES);
   const finishedRef = useRef<readonly FinishedNote[]>(NO_NOTES);
   const setFinished = useCallback((next: readonly FinishedNote[]) => {
@@ -502,6 +505,8 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     });
     const me: Instance = { store, sync, reload };
     current.current = me;
+    // Before the sync starts below: the reads the screens made while there was no store get their snapshot now.
+    desk.open(userId, store);
 
     const wake = async () => {
       // Launched in the background (iOS runs the lock-screen ✓ in the app's process, starting it if needed): no
@@ -533,12 +538,13 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     return () => {
       sub.remove();
       sync.stop();
+      desk.close(store);
       // Signed out or another user: this user's reminder must not fire.
       cancelReminder();
       if (current.current === me) current.current = null;
       starting.current = null;
     };
-  }, [userId, checkStale, setLog, setFinished, ended, clearNotifications]);
+  }, [userId, checkStale, setLog, setFinished, ended, clearNotifications, desk]);
 
   // The coach link changed (removed, or another coach): send the log once to learn whether it can still be saved.
   const sessionLoading = session.loading;
@@ -941,16 +947,17 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   useEffect(() => getFindTodayGate().workout(inProgress), [inProgress]);
   useEffect(() => () => getFindTodayGate().workout(null), []);
   const listPending = useMemo(() => (discardedLog ? [discardedLog, ...pending] : pending), [discardedLog, pending]);
-  const finishedRead = useCallback(
-    async <T,>(kind: NotesRead['kind'], read: () => Promise<T>, answer: (value: T) => NotesAnswer | null): Promise<T> => {
-      const me = current.current;
-      if (!me) return read();
-      const { value, judged } = await readJudgingNotes({ store: me.store, kind, read, answer, onError: (e) => reportError('sync', e) });
-      void judged.then((notes) => notes && current.current === me && setFinished(notes));
+  const judgeNotes = useCallback<FinishedRead>(
+    async (kind, read, answer) => {
+      // For the person signed in as this read starts; their store may not exist yet (a cold start: see the desk).
+      const uid = who.current;
+      const { value, judged } = await desk.read(uid, kind, read, answer);
+      void judged.then((notes) => notes && who.current === uid && current.current && setFinished(notes));
       return value;
     },
-    [setFinished],
+    [desk, setFinished],
   );
+  const finishedRead = useMemo(() => notesReads(judgeNotes), [judgeNotes]);
 
   const value = useMemo<ActiveLog>(
     () => ({

@@ -40,7 +40,6 @@ import { useSession } from '@/lib/session';
 import { askToSignOut } from '@/lib/sign-out-prompt';
 import { cacheFirstTime, fetchFirstName, readCachedFirstName } from '@/lib/today-api';
 import { cacheTodayData, readCachedTodayData } from '@/lib/today-cache';
-import { todayNotesAnswer } from '@/lib/finished-read';
 import { createLoadTickets, failureView, loadToday, plansOf, workoutToStart, type Plans, type TodayData } from '@/lib/today-load';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useWelcomeState, welcomeGate } from '@/lib/welcome-gate';
@@ -169,7 +168,7 @@ export default function Today() {
     const day = localToday();
     setLoading(true);
     try {
-      const next = await finishedRead('planned', () => loadToday(day), todayNotesAnswer);
+      const next = await finishedRead.today(() => loadToday(day));
       // A load that only produced the offline copy must not stop the channel join from trying again.
       // Only the saved copy (offline) or saved logs: a channel join skipped meanwhile gets its reload now, once.
       if (next.kind === 'today' && (next.offline || next.logsStale)) {
