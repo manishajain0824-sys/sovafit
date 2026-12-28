@@ -28,7 +28,7 @@
 // first, oldest first, with the same rules; the active log follows. A pending log the server refuses is skipped
 // for the rest of the run (never removed), so the logs behind it and the active log still upload (audit R2,
 // 19 Dec 2026: one refused log used to block every later one, forever).
-import { autoFinish, shouldAutoFinish, type LogStatus, type WorkoutLogDoc } from '@caltracker/shared';
+import { autoFinish, keepServerAmraps, shouldAutoFinish, type LogStatus, type WorkoutLogDoc } from '@caltracker/shared';
 import { isPausedRefusal } from './access';
 import { notesAfterReplace, notesWithout } from './active-log-logic';
 import type { LogStore, StoredLog } from './log-store';
@@ -574,9 +574,17 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
         // only replaced when the server's doc really wins.
         let decision: RefusalResolution | null = null;
         let replaced: { local: WorkoutLogDoc; lost: string[] } | null = null;
+        let heldBack: WorkoutLogDoc | null = null;
         await store.update((s) => {
           if (s === null || s.log.id !== sent.id) return s; // the log is gone from the phone
           decision = resolveRefusal(s.log, server, result.loggedByOther === true);
+          if (decision.kind === 'push' && server) {
+            // Pushed again over the server's copy: an AMRAP ended, saved or corrected there stays (review 28 Dec).
+            const kept = keepServerAmraps(s.log, server);
+            if (kept.held.length === 0) return s;
+            heldBack = s.log;
+            return { ...s, log: kept.log };
+          }
           if (decision.kind !== 'adopt') return s;
           const lost = lostCompletedSets(s.log, decision.stored.log);
           if (lost.length > 0) replaced = { local: s.log, lost };
@@ -589,6 +597,10 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
           scheduleRetry();
           return finish('pending');
         }
+        // The phone's own AMRAP was held back: its copy is kept, and the client hears "not all saved", as for any
+        // refused change.
+        const h = heldBack as WorkoutLogDoc | null;
+        if (d?.kind === 'push' && h) await reject(h, []);
         if (d?.kind === 'adopt') {
           adopted = d.stored.log;
           failures = 0;

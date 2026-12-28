@@ -1,7 +1,12 @@
 // Pure decisions behind the active workout (use-active-log.tsx) and Today. No React, storage or network here,
 // so they run in unit tests. Workout rules themselves (auto-finish, duration) come from @caltracker/shared.
-import type { PlanChangeItem, UnitsLike } from '@caltracker/shared';
+import type { ClockBaseline, PlanChangeItem, UnitsLike } from '@caltracker/shared';
 import {
+  AMRAP_CLOCK_SKEW_MS,
+  amrapAlarmAt,
+  amrapClockSkew,
+  amrapReminderDelayMs,
+  checkAmrapClocks,
   parseDecimalText,
   AUTO_FINISH_IDLE_MS,
   autoFinish,
@@ -757,6 +762,46 @@ export function reminderAfterUndo(log: WorkoutLogDoc, nowMs: number): { kind: 'c
         if (!Number.isNaN(at) && at > latest) latest = at;
       }
   if (latest === -Infinity) return { kind: 'cancel' };
+  // A running AMRAP: never before it ends (AMRAP plan, section 5).
+  if (amrapAlarmAt(log, nowMs) !== null) return { kind: 'schedule', seconds: reminderDelaySeconds(log, nowMs) };
   const ms = latest + REMINDER_DELAY_MS - nowMs;
   return ms > 0 ? { kind: 'schedule', seconds: Math.ceil(ms / 1000) } : { kind: 'cancel' };
+}
+
+/**
+ * The "Still training?" wait after a change made now, in seconds: REMINDER_DELAY_MS, after the end of a running AMRAP
+ * (while paused it counts from the pause; amrapReminderDelayMs). Pure.
+ */
+export function reminderDelaySeconds(log: WorkoutLogDoc, nowMs: number): number {
+  return Math.ceil(amrapReminderDelayMs(log, nowMs) / 1000);
+}
+
+/** What to do with the AMRAP end notification (fixed id) after the log changed: `at` rounded to the second. */
+export type AmrapAlarmChange = { kind: 'keep' } | { kind: 'cancel' } | { kind: 'set'; at: number; seconds: number };
+
+/**
+ * The AMRAP end notification for `log` as it is now, against the one set before (`scheduledAt`, null = none). Set
+ * while a clock runs; cancelled by a pause (Edit pauses first), the end, a finish, a discard (no log), and while
+ * someone else logs the workout (`held`); set again when the clock really starts, or when its end moved (a clock fix,
+ * a resume). `keep` when nothing changed, so it is not set again every second. Pure.
+ */
+export function amrapAlarmChange(scheduledAt: number | null, log: WorkoutLogDoc | null, held: boolean, nowMs: number): AmrapAlarmChange {
+  const end = log && !held ? amrapAlarmAt(log, nowMs) : null;
+  const at = end === null ? null : Math.round(end / 1000) * 1000;
+  if (at === scheduledAt) return { kind: 'keep' };
+  if (end === null || at === null) return { kind: 'cancel' };
+  return { kind: 'set', at, seconds: Math.max(1, Math.ceil((end - nowMs) / 1000)) };
+}
+
+/**
+ * The once-a-second AMRAP check while the app is in the foreground: `wall` is Date.now(), `mono` performance.now().
+ * The first call (null `base`: just opened, or back from the background) only takes the baseline, so nothing is fixed
+ * from a gap (review 28 Dec); a later one fixes a changed phone clock (over AMRAP_CLOCK_SKEW_MS apart) and takes a new
+ * baseline. Then an AMRAP whose time ran out is ended at its real end (checkAmrapClocks). Pure.
+ */
+export function amrapTick(log: WorkoutLogDoc, base: ClockBaseline | null, wall: number, mono: number): { log: WorkoutLogDoc; base: ClockBaseline } {
+  if (!base) return { log: checkAmrapClocks(log, wall, 0), base: { wall, mono } };
+  const skew = amrapClockSkew(base, wall, mono);
+  if (Math.abs(skew) > AMRAP_CLOCK_SKEW_MS) return { log: checkAmrapClocks(log, wall, skew), base: { wall, mono } };
+  return { log: checkAmrapClocks(log, wall, 0), base };
 }

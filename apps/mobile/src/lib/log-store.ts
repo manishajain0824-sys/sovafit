@@ -8,7 +8,8 @@
 //   * .rejected: the phone's copy of the logs the server refused for good (a coach correction, a finish
 //     on another device, the client removed, an exercise that is gone), kept so support can recover their sets.
 //     A list of the latest 5, newest last.
-//   * .corrupt: a stored value this version of the app could not read, kept instead of deleted.
+//   * .corrupt: a stored value this version of the app could not read (also one with an AMRAP it can't read), kept
+//     instead of deleted.
 //   * .pending.corrupt: the same for a pending list that is not a list at all (every such value, oldest first).
 //     One entry of the list that can't be read (written by a newer version, before an update was rolled back) stays
 //     in the list, in front, through every write: the version that wrote it finds it there and uploads it.
@@ -104,6 +105,10 @@ function parseStored(value: unknown): StoredLog | null {
   const { log, lastSyncedRevision } = value as { log?: unknown; lastSyncedRevision?: unknown };
   if (typeof lastSyncedRevision !== 'number' || !Number.isInteger(lastSyncedRevision) || lastSyncedRevision < 0) return null;
   const parsed = parseWorkoutLogDocLenient(log);
+  // An AMRAP this build can't read (written by a newer one) is unreadable as a whole here (review 28 Dec): read
+  // without it, the log would upload with its totals but not its rounds and clock. So it is set aside at the first
+  // read (the active slot, .corrupt) or kept as it is in the pending list, and never uploaded by this build.
+  if (parsed.amrapDropped.length > 0) return null;
   return parsed.success ? { log: parsed.data, lastSyncedRevision } : null;
 }
 
