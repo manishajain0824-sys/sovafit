@@ -24,10 +24,41 @@ mkdirSync(outDir, { recursive: true });
 
 type Clip = { x: number; y: number; width: number; height: number };
 /** Saves a css-pixel clip of the page as WebP, resized to exactly w x h (the size the site's page code expects). */
-async function save(page: Page, file: string, clip: Clip, w: number, h: number, theme: 'light' | 'dark') {
-  const png = await page.screenshot({ clip, fullPage: true });
+/**
+ * No page shows these since the home page became "Follow one client" (#864), and their files are deleted. Their crops
+ * stay below so they are not lost: take a name out of this list to make that picture again.
+ */
+const NOT_SHOWN = new Set([
+  'cw-correctives',
+  'cw-correctives-phone',
+  'cw-cycle',
+  'cw-cycle-phone',
+  'cw-findings-phone',
+  'cw-flags',
+  'cw-score',
+  'cw-score-phone',
+  'cw-strength',
+  'cw-weight',
+]);
+
+/** `cut`: a piece of the finished w x h picture to keep instead of all of it (in its pixels). */
+async function save(
+  page: Page,
+  file: string,
+  clip: Clip,
+  w: number,
+  h: number,
+  theme: 'light' | 'dark',
+  cut?: { left: number; top: number; width: number; height: number },
+) {
   const name = `${file}${theme === 'dark' ? '-dark' : ''}.webp`;
-  await sharp(png).resize(w, h, { fit: 'fill' }).webp({ quality: QUALITY, effort: 6 }).toFile(join(outDir, name));
+  if (NOT_SHOWN.has(file)) {
+    console.log('not shown any more, not written', name);
+    return;
+  }
+  const png = await page.screenshot({ clip, fullPage: true });
+  const sized = sharp(png).resize(w, h, { fit: 'fill' });
+  await (cut ? sized.extract(cut) : sized).webp({ quality: QUALITY, effort: 6 }).toFile(join(outDir, name));
   console.log('wrote', name);
 }
 
@@ -151,7 +182,9 @@ for (const theme of ['light', 'dark'] as const) {
   await open(p, '/assessments/forms', 'Goals & Motivation');
   const { x: cx, y: cy } = await anchor(p, 'Initial client interview', 17, 17);
   await save(p, 'cw-intake', { x: cx, y: cy, width: 578, height: 396 }, 1234, 845, theme);
-  await save(p, 'cw-intake-phone', { x: cx + 10, y: cy + 124, width: 470, height: 334 }, 873, 621, theme);
+  // #864 recut this one by hand from the 873 x 621 picture: less 13 px left, 10 px top and the bottom 145 px. The page
+  // gives it 860 x 466, so the same cut is made here, or a re-run would put the old size back.
+  await save(p, 'cw-intake-phone', { x: cx + 10, y: cy + 124, width: 470, height: 334 }, 873, 621, theme, { left: 13, top: 10, width: 860, height: 466 });
 
   // Phone findings review
   const f = phone.page;
