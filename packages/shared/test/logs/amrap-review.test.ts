@@ -184,3 +184,25 @@ describe('review 6: an AMRAP started but nothing counted', () => {
     expect(amrapScoresOf(log)).toEqual([]);
   });
 });
+
+describe('review round 2: tick times compare as instants, not text', () => {
+  /** The server's way of writing the same instant ("+00:00" in place of "Z"). */
+  const asServer = (t: string | null) => (t === null ? null : t.replace('Z', '+00:00'));
+
+  it('an ended, saved draft whose reply was lost matches the server copy written as "+00:00": no conflict', () => {
+    const { log: s, blockId } = started();
+    const base = taps(s, blockId, [MIN]);
+    const draft = saveAmrap(endAmrap(taps(base, blockId, [2 * MIN]), blockId, T0 + 4 * MIN), blockId, T0 + 4 * MIN);
+    const server: WorkoutLogDoc = {
+      ...draft,
+      revision: 9,
+      blocks: draft.blocks.map((b) => ({
+        ...b,
+        exercises: b.exercises.map((e) => ({ ...e, sets: e.sets.map((x) => ({ ...x, completedAt: asServer(x.completedAt) })) })),
+      })),
+    };
+    expect(ticks(server)[0]).toMatch(/\+00:00$/);
+    expect(draftConflicts(base, draft, server)).toBe(false);
+    expect(merged(base, draft, server)).toBe(server);
+  });
+});
