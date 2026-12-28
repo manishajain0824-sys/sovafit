@@ -11,6 +11,7 @@ import { MAX_SUPERSET_EXERCISES } from '../workouts/superset-marks';
 import { canReopen } from './summary';
 import type { UnitsLike } from '../units/units';
 import { LOG_NOTES_MAX } from './finish-note';
+import { stopAmrapClocks } from './amrap';
 
 const DEFAULT_SETS = 3;
 /** The most sets one exercise of a log holds (the server refuses more). */
@@ -815,7 +816,7 @@ const hasCompletedSet = (log: WorkoutLogDoc) =>
 export function finishLog(log: WorkoutLogDoc, nowIso: string): WorkoutLogDoc {
   if (log.status !== 'in_progress' || !hasCompletedSet(log)) return log;
   return {
-    ...log,
+    ...stopAmrapClocks(log, Date.parse(nowIso)),
     status: 'completed',
     finishedAt: nowIso,
     lastActivityAt: nowIso,
@@ -843,8 +844,10 @@ export function discardLog(log: WorkoutLogDoc, nowIso: string): WorkoutLogDoc {
  */
 export function reopenLog(log: WorkoutLogDoc, nowIso: string): WorkoutLogDoc {
   if (!canReopen(log, Date.parse(nowIso))) return log;
+  // An AMRAP clock still going when the log was finished stops as of that finish: it never runs again.
+  const stopAt = Math.min(Date.parse(nowIso), Date.parse(log.finishedAt ?? log.lastActivityAt));
   return {
-    ...log,
+    ...stopAmrapClocks(log, stopAt),
     status: 'in_progress',
     finishedAt: null,
     autoFinished: false,
