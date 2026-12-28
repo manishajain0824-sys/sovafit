@@ -1,4 +1,4 @@
-// The "Last updated" dates in the page headers. Change a date whenever that page's text changes.
+// The "Last updated" dates in the page headers (the privacy date is also on sovafit.app/privacy). Change a date whenever that page's text changes.
 export const PRIVACY_LAST_UPDATED = '21 December 2026';
 export const TERMS_LAST_UPDATED = '10 November 2026';
 

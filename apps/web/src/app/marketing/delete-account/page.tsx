@@ -61,6 +61,7 @@ export default async function Page({ searchParams }: SitePageProps) {
       site={site}
       current="privacy"
       title="Delete your Sovafit account"
+      updated="20 December 2026"
       lede="How to delete your Sovafit account and the data in it, in the iPhone and Android app or without it."
       short={
         <ul>
