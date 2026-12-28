@@ -41,7 +41,7 @@ import { palette } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { ClassicHeader } from './classic-header';
-import { ProgressionLine, SubstituteLine } from './coach-lines';
+import { FailureLine, ProgressionLine, SubstituteLine } from './coach-lines';
 import { ExerciseStrip, type StripNeighbour } from './exercise-strip';
 import type { PageScrollComponent } from './logger-v2-pages';
 import { SegmentBar } from './segment-bar';
@@ -295,7 +295,12 @@ function StepBodyView(props: StepBodyProps): ReactNode {
                   }
                   drop={!readOnly && drop.show ? () => handlers.onDrop(ex, drop.afterSetId) : null}
                   onAddSet={readOnly ? null : () => handlers.onAddSet(ex)}
-                  subline={<ProgressionLine line={ex.progression} idKey={idKey} />}
+                  subline={
+                    <>
+                      <ProgressionLine line={ex.progression} idKey={idKey} />
+                      <FailureLine sets={doc.sets} idKey={idKey} />
+                    </>
+                  }
                 />
               </View>
             </>

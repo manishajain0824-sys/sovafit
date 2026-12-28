@@ -5,6 +5,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { tapTarget } from '@caltracker/design-tokens';
+import { failureSetsParts, type LogExerciseDoc } from '@caltracker/shared';
 import { logControls } from '@/lib/coach-watch';
 import type { SubstituteModel } from '@/lib/log-flow-model';
 import { substituteLine } from '@/lib/logger-v2-coach-lines';
@@ -86,6 +87,22 @@ export function ProgressionLine({ line, idKey }: { line: string | null; idKey: s
   return (
     <Text testID={`progression-${idKey}`} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.soft]} accessibilityLabel={`Auto progression: ${line}`}>
       {line}
+    </Text>
+  );
+}
+
+/** "Sets 2 and 3: go to failure." under the Sets card's header (numbers bold, same style as the line above it); none without one. */
+export function FailureLine({ sets, idKey }: { sets: LogExerciseDoc['sets']; idKey: string }) {
+  const { logText: text } = useTheme();
+  const parts = failureSetsParts(sets);
+  if (!parts) return null;
+  return (
+    <Text testID={`failure-sets-${idKey}`} maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.soft]}>
+      {parts.map((p, i) => (
+        <Text key={i} style={p.bold ? styles.strong : undefined}>
+          {p.text}
+        </Text>
+      ))}
     </Text>
   );
 }
