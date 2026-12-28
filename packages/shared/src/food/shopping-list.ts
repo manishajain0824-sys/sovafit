@@ -29,8 +29,18 @@ export type ShoppingMeal =
 
 /** `servingLabel`: the recipe ingredient's serving ("1 cup", "100 ml", "g"), which tells a liquid from a weighed food. */
 export type ShoppingIngredient = { name: string; grams: number; servingLabel?: string | null };
-/** A recipe version the client can read, with its recipe's ingredients. */
-export type ShoppingRecipe = { totalGrams: number; yieldServings: number; ingredients: readonly ShoppingIngredient[] };
+/**
+ * A recipe version the client can read, with its recipe's CURRENT ingredients. `totalGrams` and `yieldServings` are the
+ * planned version's (they turn planned grams into servings); `currentYieldServings` is the recipe's yield now (what the
+ * current ingredients make). Left out, it equals the version's, i.e. a recipe never edited.
+ */
+export type ShoppingRecipe = { totalGrams: number; yieldServings: number; currentYieldServings?: number; ingredients: readonly ShoppingIngredient[] };
+
+/** Servings of the current recipe for one planned meal: planned grams ÷ the old version's grams per serving, or the picked servings. */
+export function shoppingRecipeServings(m: { grams?: number | null; servings?: number | null }, r: ShoppingRecipe): number {
+  if (m.grams != null && m.grams > 0) return m.grams / (r.totalGrams / r.yieldServings);
+  return m.servings ?? 1;
+}
 
 /** One ingredient of one meal on one day. `occ` names that meal (day:index), so a meal counts once per line. */
 export type ShoppingRawLine = { name: string; unit: ShoppingUnit; qty: number | null; meal: string; occ: string; unavailable: boolean };
@@ -62,7 +72,7 @@ const cap = (name: string): string => name.trim().replace(/\s+/g, ' ').slice(0, 
 
 /**
  * The week's meals as raw lines: a food is one line of its grams; a recipe is its ingredients scaled to the amount
- * planned (grams / total grams, or servings / yield); a coach meal is its ingredient lines as the coach wrote them.
+ * planned (servings ÷ the recipe's current yield; planned grams become servings by the planned version's weight per serving); a coach meal is its ingredient lines as the coach wrote them.
  * A recipe or coach meal the client cannot read becomes one line with its own name.
  * `recipes` by recipe version id, `coachMeals` (ingredients text) by coach meal id.
  */
@@ -92,7 +102,7 @@ export function planShoppingLines(
       }
       const r = m.versionId ? recipes[m.versionId] : undefined;
       if (!r || r.ingredients.length === 0) return whole(true);
-      const scale = m.grams != null && m.grams > 0 ? m.grams / r.totalGrams : (m.servings ?? 1) / r.yieldServings;
+      const scale = shoppingRecipeServings(m, r) / (r.currentYieldServings ?? r.yieldServings);
       for (const ing of r.ingredients) out.push({ name: cap(ing.name), unit: shoppingIsLiquid(ing.name, ing.servingLabel) ? 'ml' : 'g', qty: ing.grams * scale, meal, occ, unavailable: false });
     }),
   );
