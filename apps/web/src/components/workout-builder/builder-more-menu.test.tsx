@@ -316,6 +316,21 @@ describe('the look of the More menu (as drawn)', () => {
     expect(r).toContain('min-height: var(--ct-tap-min)');
   });
 
+  it('row icons use the accent text colour, grey when the row is off', () => {
+    expect(rule('.moreMenuRow svg, .moreRow svg')).toContain('color: var(--ct-accent-text)');
+    expect(rule('.moreMenuRow:disabled svg, .moreRow:disabled svg')).toContain('color: var(--ct-text2)');
+  });
+
+  it('the open panel and the phone sheet have the thin accent outline', () => {
+    expect(rule('.moreMenu')).toContain('border: 1px solid var(--ct-hero-border)');
+    expect(rule('.sheet:has(.moreSheetTitle)')).toContain('border-top: 1px solid var(--ct-hero-border)');
+  });
+
+  it("the phone bar's More button has the card fill and bold dots", () => {
+    expect(rule('.moreButtonBig')).toContain('background: var(--ct-card)');
+    expect(rule('.moreButtonBig svg')).toContain('stroke-width: 4');
+  });
+
   it('a turned-off row is dimmed and not-allowed', () => {
     expect(rule('.moreRow:disabled')).toContain('opacity: 0.6');
     expect(rule('.moreMenuRow:disabled')).toContain('opacity: 0.6');
