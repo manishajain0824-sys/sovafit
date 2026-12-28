@@ -34,4 +34,14 @@ describe('the recipe page in the painter look', () => {
     for (const id of ['recipe-back', 'recipe-star', 'recipe-name', 'recipe-description', 'recipe-times', 'recipe-serving-line', 'recipe-less', 'recipe-servings', 'recipe-more', 'recipe-kcal', 'recipe-macro-', 'recipe-total-line', 'recipe-ingredients', 'recipe-how-to', 'recipe-notes', 'recipe-edit', 'recipe-log'])
       expect(page).toContain(id);
   });
+  // Fable look, 27 Dec 2026: at the largest text the name broke inside words ("Sunda / y / vegeta / ble").
+  it('fits the recipe name to its card: the widest word is measured and the name shrinks to keep it whole', () => {
+    const hero = page.slice(page.indexOf('testID="recipe-hero"'), page.indexOf('</Card>', page.indexOf('testID="recipe-hero"')));
+    expect(hero).toMatch(/testID="recipe-name-measure"/);
+    expect(hero).toMatch(/nameWords\(recipe\.name\)\.join\('\\n'\)/);
+    expect(page).toMatch(/nameFit\(/);
+    // The measuring copy is never read out and never takes a tap.
+    const measure = hero.slice(hero.indexOf('styles.nameMeasure'), hero.indexOf('testID="recipe-name"'));
+    for (const part of ['accessibilityElementsHidden', 'importantForAccessibility="no-hide-descendants"', 'pointerEvents="none"']) expect(measure).toContain(part);
+  });
 });

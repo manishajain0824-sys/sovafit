@@ -54,6 +54,8 @@ import {
   totalLine,
   DESCRIPTION_LINES,
   descriptionIsLong,
+  nameFit,
+  nameWords,
 } from '@/lib/recipes-logic';
 import { useRecipes } from '@/lib/use-recipes';
 import { useSession } from '@/lib/session';
@@ -128,6 +130,10 @@ export default function RecipeDetailScreen() {
   const [cardOpen, setCardOpen] = useState(false);
   const [descOpen, setDescOpen] = useState(false);
   const [descLong, setDescLong] = useState(false);
+  // The name's widest word and the width the name has in its card: the name shrinks until that word fits (nameFit).
+  const [nameWord, setNameWord] = useState<number | null>(null);
+  const [nameWidth, setNameWidth] = useState<number | null>(null);
+  const fit = nameFit(nameWord, nameWidth);
   const [busy, setBusy] = useState(false);
   const adding = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -261,8 +267,19 @@ export default function RecipeDetailScreen() {
             </View>
           ) : null}
           <Card variant="hero" testID="recipe-hero" style={styles.gap4}>
+            {/* Measures the name's words, one to a line on a line wide enough for any word. Never shown, read out or tapped. */}
+            <View style={styles.nameMeasure} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
+              <Text
+                style={[foodText.title, styles.nameMeasureText]}
+                onTextLayout={(e) => setNameWord(e.nativeEvent.lines.reduce((w, l) => Math.max(w, l.width), 0))}
+                testID="recipe-name-measure"
+              >
+                {nameWords(recipe.name).join('\n')}
+              </Text>
+            </View>
             <Text
-              style={foodText.title}
+              style={[foodText.title, fit < 1 && { fontSize: foodText.title.fontSize * fit, lineHeight: foodText.title.lineHeight * fit }]}
+              onLayout={(e) => setNameWidth(e.nativeEvent.layout.width)}
               accessibilityRole="header"
               testID="recipe-name"
             >
@@ -520,6 +537,8 @@ const styles = StyleSheet.create({
   },
   gap4: { gap: 6 },
   measure: { position: 'absolute', left: 0, right: 0, opacity: 0 },
+  nameMeasure: { position: 'absolute', left: 0, top: 0, width: 4000, opacity: 0 },
+  nameMeasureText: { alignSelf: 'flex-start' },
   notes: { gap: 6 },
   notesText: { lineHeight: 22 },
   sub: {

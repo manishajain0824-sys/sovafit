@@ -210,6 +210,29 @@ export function servingsBoxWidth(text: string, fontScale: number = 1): number {
   return Math.max(44, Math.ceil(w * Math.max(1, fontScale)) + 28);
 }
 
+/**
+ * The recipe name on the page's top card, at any text size: its words, each measured alone (a line may break at a
+ * space and after a hyphen, nowhere else).
+ */
+export function nameWords(name: string): string[] {
+  return name.replace(/-/g, '- ').split(/\s+/).filter((w) => w !== '');
+}
+
+/** The name never shrinks under this part of its size: a word still too wide then breaks, as it did before. */
+export const NAME_MIN_FIT = 0.4;
+
+/**
+ * How far the recipe name shrinks so that its widest word stays whole on one line of the card (Fable look, 27 Dec
+ * 2026: at the largest text it broke inside words, "Sunda / y / vegeta / ble"). `widestWord` and `available` are in
+ * points at the phone's text size; 1 (nothing changes) while either is unknown and whenever the word fits.
+ */
+export function nameFit(widestWord: number | null, available: number | null): number {
+  if (widestWord === null || available === null || !(widestWord > 0) || !(available > 0)) return 1;
+  // One point spare: a measured word that is exactly as wide as the line can still wrap.
+  if (widestWord <= available - 1) return 1;
+  return Math.max(NAME_MIN_FIT, Math.floor(((available - 1) / widestWord) * 100) / 100);
+}
+
 /** How many lines of a recipe's description show before "See more". */
 export const DESCRIPTION_LINES = 2;
 /** Whether the whole description (its line count when nothing is cut off) needs "See more". */

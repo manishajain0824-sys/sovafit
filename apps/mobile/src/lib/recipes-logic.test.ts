@@ -262,3 +262,33 @@ describe('servingsBoxWidth (recipe page stepper)', () => {
     expect(servingsBoxWidth('1.5', 0.8)).toBe(60);
   });
 });
+
+describe('the recipe name at the largest text (Fable look, 27 Dec 2026)', () => {
+  it('measures each word alone: a break is allowed at a space and after a hyphen', async () => {
+    const { nameWords } = await import('./recipes-logic');
+    expect(nameWords('Sunday vegetable stew')).toEqual(['Sunday', 'vegetable', 'stew']);
+    expect(nameWords('  Strawberry-rhubarb   crumble ')).toEqual(['Strawberry-', 'rhubarb', 'crumble']);
+    expect(nameWords('')).toEqual([]);
+  });
+  it('leaves the name alone when its widest word fits the card', async () => {
+    const { nameFit } = await import('./recipes-logic');
+    expect(nameFit(120, 330)).toBe(1);
+    expect(nameFit(329, 330)).toBe(1);
+    expect(nameFit(null, 330)).toBe(1);
+    expect(nameFit(500, null)).toBe(1);
+    expect(nameFit(0, 330)).toBe(1);
+    expect(nameFit(500, 0)).toBe(1);
+  });
+  it('shrinks the name just enough that its widest word stays whole on one line', async () => {
+    const { nameFit } = await import('./recipes-logic');
+    const fit = nameFit(500, 330);
+    expect(fit).toBeLessThan(1);
+    expect(500 * fit).toBeLessThanOrEqual(330 - 1);
+    expect(500 * fit).toBeGreaterThan(330 - 8);
+  });
+  it('never shrinks under 0.4 of its size (an absurdly long word then breaks, as before)', async () => {
+    const { nameFit, NAME_MIN_FIT } = await import('./recipes-logic');
+    expect(NAME_MIN_FIT).toBe(0.4);
+    expect(nameFit(5000, 330)).toBe(0.4);
+  });
+});
