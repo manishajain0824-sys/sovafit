@@ -96,7 +96,7 @@ const cap = (name: string): string => name.trim().replace(/\s+/g, ' ').slice(0, 
 
 /**
  * The week's meals as raw lines: a food is one line of its grams; a recipe is its ingredients scaled to the amount
- * planned (servings ÷ the recipe's current yield; planned grams become servings by the planned version's weight per serving); a coach meal is its ingredient lines as the coach wrote them.
+ * planned (servings ÷ `shoppingServingsDivisor`; planned grams become servings by the planned version's weight per serving); a coach meal is its ingredient lines as the coach wrote them.
  * A recipe or coach meal the client cannot read becomes one line with its own name.
  * `recipes` by recipe version id, `coachMeals` (ingredients text) by coach meal id.
  */
