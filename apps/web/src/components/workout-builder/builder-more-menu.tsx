@@ -46,9 +46,10 @@ type Props = {
 };
 
 /**
- * The builder's round "..." button (computer and iPad) and its menu: Pick one, Section, Reorder. Section opens the
- * workspace's section types in the same panel. Keyboard like the other ⋯ menus: arrows move, Escape closes and returns
- * focus, a tap outside or Back closes.
+ * The builder's round "..." button (computer and iPad) and its panel: Pick one, Section, Reorder. Section opens the
+ * workspace's section types in the same panel. The panel is a labelled group opened by the button (not role="menu":
+ * it can hold the Custom text box, which a menu may not). Keyboard like the other ⋯ menus: arrows move between
+ * buttons, Escape closes and returns focus, a tap outside or Back closes.
  */
 export function BuilderMoreMenu({ full, sectionsFull, canReorder, onPickOne, onReorder, onAddSection, types: given }: Props) {
   const [open, setOpen] = useState(false);
@@ -59,7 +60,7 @@ export function BuilderMoreMenu({ full, sectionsFull, canReorder, onPickOne, onR
   const [editing, setEditing] = useState(false);
   const menuId = useId();
   const wrapRef = useRef<HTMLDivElement>(null);
-  const panelRef = useRef<HTMLUListElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   const enabled = () => [...(panelRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
@@ -74,7 +75,15 @@ export function BuilderMoreMenu({ full, sectionsFull, canReorder, onPickOne, onR
     return () => document.removeEventListener('pointerdown', outside);
   }, [open]);
 
-  function onKey(e: KeyboardEvent<HTMLUListElement>) {
+  // A row that turns off while the panel is open (the workout fills up, or drops under two items) must not take the
+  // keyboard's place with it: focus moves to the first row still on.
+  useEffect(() => {
+    if (!open) return;
+    const at = document.activeElement;
+    if (!at || !panelRef.current?.contains(at) || (at as HTMLButtonElement).disabled) enabled()[0]?.focus();
+  }, [open, full, sectionsFull, canReorder]);
+
+  function onKey(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key === 'Escape') {
       e.preventDefault();
       setOpen(false);
@@ -87,10 +96,16 @@ export function BuilderMoreMenu({ full, sectionsFull, canReorder, onPickOne, onR
     }
   }
 
-  const pick = (action: () => void) => () => {
+  // Closing hands focus back to the "..." button first; an action that opens a window (Reorder, the exercise picker)
+  // then takes focus on purpose, and gives it back to the button when it closes.
+  function closeToButton() {
     setOpen(false);
+    buttonRef.current?.focus();
+  }
+  function pick(action: () => void) {
+    closeToButton();
     action();
-  };
+  }
 
   return (
     <div
@@ -106,7 +121,6 @@ export function BuilderMoreMenu({ full, sectionsFull, canReorder, onPickOne, onR
         ref={buttonRef}
         className={styles.moreMenuButton}
         aria-label="More"
-        aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((o) => !o)}
@@ -115,50 +129,47 @@ export function BuilderMoreMenu({ full, sectionsFull, canReorder, onPickOne, onR
         <Icon name="dots" size={20} />
       </button>
       {open ? (
-        <ul id={menuId} ref={panelRef} role="menu" aria-label="More" className={styles.moreMenu} onKeyDown={onKey}>
-          <li role="none">
+        <div id={menuId} ref={panelRef} role="group" aria-label="More" className={styles.moreMenu} onKeyDown={onKey}>
+          <div className={styles.moreMenuItem}>
             <button
               type="button"
-              role="menuitem"
               className={styles.moreMenuRow}
               disabled={full}
-              onClick={pick(onPickOne)}
+              onClick={() => pick(onPickOne)}
               data-ph-capture-attribute-label="workout_add_pick_one"
               data-ph-safe=""
             >
               <MoreRowBody id="pickOne" />
             </button>
-          </li>
-          <li role="none">
+          </div>
+          <div className={styles.moreMenuItem}>
             <AddSectionMenu
               full={sectionsFull}
               types={types ?? undefined}
               onAdd={(name) => {
-                setOpen(false);
+                closeToButton();
                 onAddSection(name);
               }}
               onEditList={() => {
-                setOpen(false);
+                closeToButton();
                 setEditing(true);
               }}
               trigger={<MoreRowBody id="section" />}
               triggerClassName={cx(styles.moreMenuRow)}
-              triggerRole="menuitem"
             />
-          </li>
-          <li role="none">
+          </div>
+          <div className={styles.moreMenuItem}>
             <button
               type="button"
-              role="menuitem"
               className={styles.moreMenuRow}
               disabled={!canReorder}
-              onClick={pick(onReorder)}
+              onClick={() => pick(onReorder)}
               data-ph-capture-attribute-label="workout_reorder"
             >
               <MoreRowBody id="reorder" />
             </button>
-          </li>
-        </ul>
+          </div>
+        </div>
       ) : null}
       {editing ? (
         <SectionTypesDialog initial={types ?? []} onSaved={(t) => setTypes(t)} onClose={() => setEditing(false)} />

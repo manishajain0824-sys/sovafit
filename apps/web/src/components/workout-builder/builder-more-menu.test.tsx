@@ -46,9 +46,11 @@ function mount(over: Partial<{ full: boolean; sectionsFull: boolean; canReorder:
   });
 }
 const button = () => host.querySelector<HTMLButtonElement>('button[aria-label="More"]')!;
-const menu = () => host.querySelector('[role="menu"]');
-const items = () => [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-const item = (title: string) => items().find((b) => b.textContent?.startsWith(title))!;
+const menu = () => host.querySelector('[role="group"][aria-label="More"]');
+const ROWS = ['Pick one', 'Section', 'Reorder'];
+const item = (title: string) => [...menu()!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.startsWith(title))!;
+const items = () => ROWS.map(item);
+const typeButton = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Add a section"] button')].find((b) => b.textContent === label)!;
 const click = (el: Element) => act(() => el.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 const key = (el: Element, k: string) => act(() => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })));
 
@@ -66,11 +68,12 @@ afterEach(() => {
 describe('the builder More menu (computer and iPad)', () => {
   it('has a closed round "More" button, then lists Pick one, Section, Reorder with a subtitle each', () => {
     mount();
-    expect(button().getAttribute('aria-haspopup')).toBe('menu');
+    expect(button().getAttribute('aria-haspopup')).toBeNull();
     expect(button().getAttribute('aria-expanded')).toBe('false');
     expect(menu()).toBeNull();
     click(button());
     expect(button().getAttribute('aria-expanded')).toBe('true');
+    expect(menu()!.querySelector('[role="menu"], [role="menuitem"]')).toBeNull();
     expect(items().map((b) => b.querySelector('strong')?.textContent)).toEqual(['Pick one', 'Section', 'Reorder']);
     expect(items().map((b) => b.querySelector('span span')?.textContent)).toEqual([
       'Client picks one of a few exercises',
@@ -86,10 +89,12 @@ describe('the builder More menu (computer and iPad)', () => {
     click(item('Pick one'));
     expect(calls).toEqual(['pick']);
     expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(button());
     click(button());
     click(item('Reorder'));
     expect(calls).toEqual(['pick', 'reorder']);
     expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(button());
   });
 
   it('turns rows off: Pick one when full, Reorder with fewer than 2 items, Section at its limit', () => {
@@ -112,11 +117,12 @@ describe('the builder More menu (computer and iPad)', () => {
     click(button());
     click(item('Section'));
     const panel = menu()!;
-    const group = panel.querySelector('[role="group"]')!;
+    const group = panel.querySelector('[role="group"][aria-label="Add a section"]')!;
     expect([...group.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Warm-Up', 'Mobility', 'Custom…', 'Edit list…']);
-    click([...group.querySelectorAll('button')].find((b) => b.textContent === 'Mobility')!);
+    click(typeButton('Mobility'));
     expect(calls).toEqual(['section:Mobility']);
     expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(button());
   });
 
   it('Edit list closes the menu, then opens its window', () => {
@@ -126,6 +132,93 @@ describe('the builder More menu (computer and iPad)', () => {
     click([...host.querySelectorAll('button')].find((b) => b.textContent === 'Edit list…')!);
     expect(menu()).toBeNull();
     expect(host.querySelector('[data-testid="types-dialog"]')).not.toBeNull();
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('follows the workout while open: rows turn off and on, and focus is not left on a row that turned off', () => {
+    mount();
+    click(button());
+    act(() => item('Reorder').focus());
+    mount({ canReorder: false });
+    expect(item('Reorder').disabled).toBe(true);
+    expect(document.activeElement).toBe(item('Pick one'));
+    mount({ canReorder: false, full: true });
+    expect(items().map((b) => b.disabled)).toEqual([true, false, true]);
+    expect(document.activeElement).toBe(item('Section'));
+    mount({ canReorder: true, full: false });
+    expect(items().map((b) => b.disabled)).toEqual([false, false, false]);
+    expect(document.activeElement).toBe(item('Section'));
+  });
+
+  it('leaves focus alone on a row that stays on when another turns off', () => {
+    mount();
+    click(button());
+    act(() => item('Section').focus());
+    mount({ full: true });
+    expect(item('Pick one').disabled).toBe(true);
+    expect(document.activeElement).toBe(item('Section'));
+  });
+
+  describe('the Custom box', () => {
+    const open = () => {
+      mount();
+      click(button());
+      click(item('Section'));
+      click(typeButton('Custom…'));
+    };
+    const box = () => host.querySelector<HTMLInputElement>('input[aria-label="Custom section name"]')!;
+    const type = (v: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), v);
+        box().dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    const addButton = () => [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Add section')!;
+    const submit = () => act(() => box().form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+
+    it('takes focus; a typed name is added with Enter (submit), and the menu closes', () => {
+      open();
+      expect(document.activeElement).toBe(box());
+      type('Finisher');
+      submit();
+      expect(calls).toEqual(['section:Finisher']);
+      expect(menu()).toBeNull();
+    });
+
+    it('refuses an empty or blank name: Add section is off and Enter adds nothing', () => {
+      open();
+      expect(addButton().disabled).toBe(true);
+      submit();
+      type('   ');
+      expect(addButton().disabled).toBe(true);
+      submit();
+      expect(calls).toEqual([]);
+      expect(menu()).not.toBeNull();
+      type('Core');
+      expect(addButton().disabled).toBe(false);
+    });
+
+    it('Escape in the box goes back to the list (menu stays); Escape again closes the menu', () => {
+      open();
+      type('Fin');
+      key(box(), 'Escape');
+      expect(menu()).not.toBeNull();
+      expect(box()).toBeNull();
+      expect(typeButton('Custom…')).toBeDefined();
+      expect(document.activeElement).toBe(typeButton('Custom…'));
+      click(typeButton('Custom…'));
+      expect(box().value).toBe('');
+      key(box(), 'Escape');
+      key(document.activeElement!, 'Escape');
+      expect(menu()).toBeNull();
+      expect(document.activeElement).toBe(button());
+      expect(calls).toEqual([]);
+    });
+
+    it('arrow keys inside the box stay in the box (they are for the cursor)', () => {
+      open();
+      key(box(), 'ArrowDown');
+      expect(document.activeElement).toBe(box());
+    });
   });
 
   it('puts focus on the first row, moves with the arrows and wraps', () => {
@@ -161,7 +254,7 @@ describe('the builder More menu (computer and iPad)', () => {
     mount();
     click(button());
     click(item('Section'));
-    key(host.querySelector('[role="group"] button')!, 'Escape');
+    key(typeButton('Mobility'), 'Escape');
     expect(menu()).toBeNull();
     expect(document.activeElement).toBe(button());
   });
@@ -169,7 +262,7 @@ describe('the builder More menu (computer and iPad)', () => {
   it('a tap outside closes it; a tap inside does not', () => {
     mount();
     click(button());
-    act(() => host.querySelector('[role="menu"]')!.dispatchEvent(new Event('pointerdown', { bubbles: true })));
+    act(() => menu()!.dispatchEvent(new Event('pointerdown', { bubbles: true })));
     expect(menu()).not.toBeNull();
     act(() => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })));
     expect(menu()).toBeNull();

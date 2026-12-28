@@ -376,7 +376,7 @@ test.describe('computer: the builder More menu', () => {
     await signInAsCoach(page);
     await openFromList(page, w);
     const more = page.getByRole('button', { name: 'More', exact: true });
-    const menu = page.getByRole('menu', { name: 'More' });
+    const menu = page.getByRole('group', { name: 'More', exact: true });
 
     await more.click();
     await expect(menu).toBeVisible();

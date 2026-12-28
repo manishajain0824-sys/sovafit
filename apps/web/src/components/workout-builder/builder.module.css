@@ -378,7 +378,7 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   background: var(--ctx-elevated, var(--ct-card));
   box-shadow: var(--ctx-lift-elevated, var(--ct-shadow-sticker));
 }
-.moreMenu > li + li { border-top: 1px solid var(--ct-divider); }
+.moreMenu > .moreMenuItem + .moreMenuItem { border-top: 1px solid var(--ct-divider); }
 .moreMenu .sectionMenu { align-items: stretch; gap: 0; }
 .moreMenuRow {
   display: flex;
@@ -402,19 +402,6 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .addExercise, .saveButton { min-height: 54px; padding-left: var(--ct-space-4-5); padding-right: var(--ct-space-4-5); font-size: 18px; }
 /* "+ Exercise" is the page's big button: 19 px in the light refresh (lib/light-refresh.ts). */
 .addExercise { font-size: var(--ctx-size-big-button, 18px); }
-.sectionPopover { position: relative; }
-.sectionPopover .sectionChoices {
-  position: absolute;
-  z-index: 12;
-  top: calc(100% + var(--ct-space-1));
-  left: 0;
-  width: min(320px, calc(100vw - 32px));
-  padding: var(--ct-space-3);
-  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
-  border-radius: var(--ct-radius-card);
-  background: var(--ct-bg);
-  box-shadow: var(--ct-shadow-sticker);
-}
 
 /* Superset exercises: blue outline, and each exercise's number on its own exercise colour (1 blue, 2 orange, 3 teal,
    4 olive; tokens --ct-exercise1…4 via data-tone). The same colour and number in the list, the cards, the editors,

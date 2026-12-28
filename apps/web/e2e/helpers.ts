@@ -203,7 +203,7 @@ export async function openMoreRow(page: Page, title: 'Pick one' | 'Section' | 'R
   const phone = (page.viewportSize()?.width ?? 1280) < 600;
   const name = new RegExp(`^${title}`);
   if (phone) await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name }).click();
-  else await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name }).click();
+  else await page.getByRole('group', { name: 'More', exact: true }).getByRole('button', { name }).click();
 }
 
 /** Adds a section at the end of the builder: a preset by its name, anything else through "Custom…". */
