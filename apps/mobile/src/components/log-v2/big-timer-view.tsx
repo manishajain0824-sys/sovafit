@@ -4,6 +4,7 @@
 // Stopwatch laps (MJ, 28 Dec 2026; feedback/2026-12-28-stopwatch-laps): `side` puts a second button left of the main
 // one (Lap, or Reset while paused) and `laps` draws the lap list in a hero card under the time, which moves up. The
 // Timer passes neither, so it is drawn exactly as before.
+import { memo } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { tapTarget } from '@caltracker/design-tokens';
@@ -30,8 +31,16 @@ function LapCell({ children, style }: { children: string; style: StyleProp<TextS
   );
 }
 
-/** One lap: "Lap 4 | 0:14 | 2:31". The lap being timed is in the accent colour; VoiceOver reads the row as one line. */
-function LapLine({ row }: { row: LapRow }) {
+/** The same row on screen: a finished lap never changes, so only the lap being timed is drawn again as it counts. */
+function sameLapLine({ row: a }: { row: LapRow }, { row: b }: { row: LapRow }): boolean {
+  return a.n === b.n && a.time === b.time && a.total === b.total && a.current === b.current && a.spoken === b.spoken;
+}
+
+/**
+ * One lap: "Lap 4 | 0:14 | 2:31". The lap being timed is in the accent colour; VoiceOver reads the row as one line.
+ * Memo: the view is drawn again four times a second while it runs, and only the counting row has anything new.
+ */
+const LapLine = memo(function LapLine({ row }: { row: LapRow }) {
   return (
     <View testID={`lap-row-${row.n}`} accessible accessibilityLabel={row.spoken} style={styles.lapRow}>
       <Divider edge="top" />
@@ -40,7 +49,9 @@ function LapLine({ row }: { row: LapRow }) {
       <LapCell style={[styles.lapNumber, styles.lapTotal]}>{row.total}</LapCell>
     </View>
   );
-}
+}, sameLapLine);
+const lapKey = (row: LapRow): string => String(row.n);
+const renderLap = ({ item }: { item: LapRow }) => <LapLine row={item} />;
 
 export function BigTimerView({
   visible,
@@ -123,7 +134,7 @@ export function BigTimerView({
               <LapCell style={[styles.lapHeadText, styles.lapNumber]}>Total</LapCell>
             </View>
             {/* The list scrolls inside the card; the time above and the buttons below stay put. */}
-            <FlatList testID={`${testID}-lap-list`} data={laps} keyExtractor={(r) => String(r.n)} renderItem={({ item }) => <LapLine row={item} />} style={styles.lapList} />
+            <FlatList testID={`${testID}-lap-list`} data={laps} keyExtractor={lapKey} renderItem={renderLap} style={styles.lapList} />
           </Card>
         ) : null}
         {presets ? (

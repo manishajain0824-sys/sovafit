@@ -20,6 +20,9 @@ type El = { type: unknown; props: Record<string, unknown> & { children?: unknown
 const kids = (c: unknown): El[] => (Array.isArray(c) ? c.flat(Infinity) : [c]).filter((x): x is El => typeof x === 'object' && x !== null);
 function find(el: El, pred: (e: El) => boolean, out: El[] = []): El[] {
   if (typeof el.type === 'function') return find((el.type as (p: unknown) => El)(el.props), pred, out);
+  // React.memo: the component is under `.type`.
+  const inner = (el.type as { type?: unknown } | null)?.type;
+  if (typeof inner === 'function') return find((inner as (p: unknown) => El)(el.props), pred, out);
   if (pred(el)) out.push(el);
   for (const k of kids(el.props.children)) find(k, pred, out);
   return out;
@@ -125,6 +128,19 @@ describe('the full-screen stopwatch: the lap list', () => {
     expect(three.props.accessible).toBe(true);
     expect(three.props.accessibilityLabel).toBe('Lap 3, 44 seconds, total 2 minutes 17 seconds');
     expect((find(line(4), (e) => e.props.testID === 'lap-row-4')[0]).props.accessibilityLabel).toBe('Lap 4, being timed');
+  });
+  it('a row is memoised on what it shows: a tick redraws only the row whose time changed', () => {
+    const same = (line(3).type as { compare?: (a: unknown, b: unknown) => boolean }).compare;
+    if (!same) throw new Error('LapLine is not memoised with its own comparison');
+    const later = stopwatchLapRows(watch, 152_000);
+    expect(same({ row: rows[1] }, { row: later[1] })).toBe(true);
+    expect(same({ row: rows[0] }, { row: later[0] })).toBe(false);
+    expect(same({ row: rows[0] }, { row: stopwatchLapRows(watch, 151_400)[0] })).toBe(true);
+    // Pause: the top row changes (colour and words), a finished one does not.
+    const paused = stopwatchLapRows(stopwatchToggle(watch, 151_000), 0);
+    expect(same({ row: rows[0] }, { row: paused[0] })).toBe(false);
+    expect(same({ row: rows[1] }, { row: paused[1] })).toBe(true);
+    expect(rows[1]).not.toBe(later[1]);
   });
   it('numbers are one line and shrink to their column, so an hour ("1:01:01") is never cut off', () => {
     for (const c of cells(line(4))) expect([c.lines, c.fit]).toEqual([1, true]);

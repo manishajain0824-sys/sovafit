@@ -127,7 +127,11 @@ export const stopwatchSideButton = (running: boolean, ms: number): { id: 'lap' |
  */
 export const lapButtonsStacked = (fontScale: number, width: number): boolean => isLargeText(fontScale) || (width < 350 && fontScale > 1.2);
 
-/** The screen's stopwatch together with the workout it was used in. */
+/**
+ * The screen's stopwatch together with the workout it was used in. `owner` is the workout log's id: made on the phone
+ * at Start (shared logs/start.ts, `makeId`), before anything is sent, and the same id for good: a workout started
+ * without signal is uploaded under it, and Resume gives back the same log. So it never changes while a workout is open.
+ */
 export type HeldStopwatch = { owner: string | null; watch: Stopwatch };
 export const STOPWATCH_HELD_IDLE: HeldStopwatch = { owner: null, watch: STOPWATCH_IDLE };
 
