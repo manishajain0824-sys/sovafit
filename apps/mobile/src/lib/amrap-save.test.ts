@@ -10,6 +10,7 @@ import {
   logRowToDoc,
   pauseAmrap,
   resumeAmrap,
+  saveAmrap,
   setRoundReps,
   startAmrap,
   tapRound,
@@ -271,6 +272,58 @@ describe('upload (log-sync)', () => {
     });
     await sync.flushNow();
     expect(block(sent[1]).amrap).toEqual(block(log).amrap);
+    expect(onRejected).not.toHaveBeenCalled();
+  });
+
+  /** The client taps Save score on the stored log (one store write, as the provider's `amrap` op does). */
+  const tapSave = (store: LogStore, blockId: string) =>
+    store.update((s) => (s ? { ...s, log: saveAmrap(s.log, blockId, T0 + 5 * MIN) } : s));
+
+  it('lost answer, sent again: the server holds the phone’s own ended AMRAP, so Save score tapped meanwhile is sent, not replaced (fix round 1)', async () => {
+    const { log, blockId } = midway();
+    const ended = endAmrap(log, blockId, T0 + 4 * MIN);
+    const store = await storeWith(ended, log.revision);
+    const sent: WorkoutLogDoc[] = [];
+    const onRejected = vi.fn();
+    const save = vi.fn(async (d: WorkoutLogDoc): Promise<SaveLogResult> => {
+      sent.push(d);
+      // 1: the save lands but the answer is lost. 2: the same revision again, refused; the client taps Save score meanwhile.
+      if (sent.length === 1) throw new TypeError('Network request failed');
+      if (sent.length === 2) {
+        await tapSave(store, blockId);
+        return { applied: false, revision: ended.revision, status: 'in_progress' };
+      }
+      return applied(d);
+    });
+    const sync = createLogSync({ save, fetchLog: vi.fn(() => Promise.resolve(ended)), store, onRejected });
+    expect((await sync.flushNow()).status).toBe('pending');
+    await sync.flushNow();
+    expect(sent).toHaveLength(3);
+    expect(sent[1].revision).toBe(ended.revision);
+    expect(block(sent[2]).amrap!.state!.savedAt).toBe(T0 + 5 * MIN);
+    expect(block((await store.load())!.log).amrap!.state!.savedAt).toBe(T0 + 5 * MIN);
+    expect(onRejected).not.toHaveBeenCalled();
+  });
+
+  it('recheck (coach link changed) sends the saved revision again: Save score tapped meanwhile is sent, not replaced (fix round 1)', async () => {
+    const { log, blockId } = midway();
+    const ended = endAmrap(log, blockId, T0 + 4 * MIN);
+    const store = await storeWith(ended, ended.revision); // already saved
+    const sent: WorkoutLogDoc[] = [];
+    const onRejected = vi.fn();
+    const save = vi.fn(async (d: WorkoutLogDoc): Promise<SaveLogResult> => {
+      sent.push(d);
+      if (sent.length === 1) {
+        await tapSave(store, blockId);
+        return { applied: false, revision: ended.revision, status: 'in_progress' };
+      }
+      return applied(d);
+    });
+    const sync = createLogSync({ save, fetchLog: vi.fn(() => Promise.resolve(ended)), store, onRejected });
+    await sync.recheck();
+    expect(sent).toHaveLength(2);
+    expect(sent[0].revision).toBe(ended.revision);
+    expect(block(sent[1]).amrap!.state!.savedAt).toBe(T0 + 5 * MIN);
     expect(onRejected).not.toHaveBeenCalled();
   });
 

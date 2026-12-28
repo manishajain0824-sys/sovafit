@@ -227,16 +227,26 @@ const untouched = (b: LogBlockDoc) => !b.amrap || (b.amrap.rounds === null && (b
 /**
  * The phone sends its whole copy (log-sync's push) over a server copy that moved on: an AMRAP there that this copy
  * would overwrite and that is NOT an unfinished earlier save of the same clock (ended, saved or corrected by hand
- * elsewhere, or started again) stays, with its totals and ticks (review 28 Dec, "two tabs or devices"). `held` names
- * those blocks, for the usual "not all saved" notice; empty = `local` as it is. Pure.
+ * elsewhere, or started again) stays, with its totals and ticks (review 28 Dec, "two tabs or devices"). Not when the
+ * server's value is the one in `sent` (what this phone sent: its own older value), and never when it would untick every
+ * done set of a finished log (fix round 1). `held` names those blocks, for the usual "not all saved" notice; empty =
+ * `local` as it is. Pure.
  */
-export function keepServerAmraps(local: WorkoutLogDoc, server: WorkoutLogDoc): { log: WorkoutLogDoc; held: string[] } {
+export function keepServerAmraps(
+  local: WorkoutLogDoc,
+  server: WorkoutLogDoc,
+  sent?: WorkoutLogDoc,
+): { log: WorkoutLogDoc; held: string[] } {
   const there = new Map(server.blocks.map((b) => [b.id, b] as const));
+  const mine = new Map((sent?.blocks ?? []).map((b) => [b.id, b] as const));
   const held: string[] = [];
   const blocks = local.blocks.map((b) => {
     const s = there.get(b.id);
     if (!s || !b.amrap || !s.amrap || amrapValue(s) === amrapValue(b)) return b;
     if (untouched(s) || earlierSaveOf(s, b)) return b;
+    // The server holds what this phone sent (a save whose answer was lost, sent again; a recheck): its own older value.
+    const m = mine.get(b.id);
+    if (m && amrapValue(m) === amrapValue(s)) return b;
     held.push(b.id);
     const sets = new Map(s.exercises.flatMap((e) => e.sets.map((x) => [x.id, x] as const)));
     return {
@@ -251,7 +261,12 @@ export function keepServerAmraps(local: WorkoutLogDoc, server: WorkoutLogDoc): {
       })),
     };
   });
-  return held.length === 0 ? { log: local, held } : { log: { ...local, blocks }, held };
+  if (held.length === 0) return { log: local, held };
+  const log = { ...local, blocks };
+  // A finished log keeps a done set: a server AMRAP with 0 rounds never unticks the only ones (fix round 1, 28 Dec).
+  const anyDone = log.blocks.some((b) => b.exercises.some((e) => e.sets.some((x) => x.completedAt !== null)));
+  if (local.status === 'completed' && !anyDone) return { log: local, held: [] };
+  return { log, held };
 }
 
 /** True when some of `draft`'s changes would be held back on `onto`, because it changed the same thing since. */

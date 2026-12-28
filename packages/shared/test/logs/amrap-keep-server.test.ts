@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applyAmrapEnd, amrapEndDraft, draftTotal, endAmrap, saveAmrap, startAmrap, tapRound } from '../../src/logs/amrap';
+import { completeSet, finishLog } from '../../src/logs/ops';
 import { keepServerAmraps } from '../../src/logs/draft-edits';
-import { T0, amrapBlockOf, amrapLog } from './amrap-fixture';
+import { T0, amrapBlockOf, amrapLog, iso } from './amrap-fixture';
 
 const MIN = 60_000;
 
@@ -48,5 +49,37 @@ describe('keepServerAmraps (a phone pushing over a server copy that moved on)', 
     const { base, local, blockId } = phone();
     const other = startAmrap(base, blockId, T0 + 30_000);
     expect(keepServerAmraps(local, other).held).toEqual([blockId]);
+  });
+
+  it('a server value the phone itself sent (lost answer retried, or a recheck) never holds back what the client did since (fix round 1)', () => {
+    const { local, blockId } = phone();
+    // Ended on this phone and sent; the save landed but the answer was lost. Meanwhile: Save score.
+    const sent = endAmrap(local, blockId, T0 + 4 * MIN);
+    const savedNow = saveAmrap(sent, blockId, T0 + 5 * MIN);
+    expect(keepServerAmraps(savedNow, sent, sent)).toEqual({ log: savedNow, held: [] });
+    // ... or the reps corrected by hand.
+    const corrected = applyAmrapEnd(sent, blockId, draftTotal(amrapEndDraft(amrapBlockOf(sent))!, 0, 9), T0 + 5 * MIN);
+    expect(keepServerAmraps(corrected, sent, sent)).toEqual({ log: corrected, held: [] });
+    // A server value that is not the one sent (ended elsewhere) still stays.
+    expect(keepServerAmraps(savedNow, sent, local).held).toEqual([blockId]);
+    expect(keepServerAmraps(savedNow, sent).held).toEqual([blockId]);
+  });
+
+  it('a 0-round server AMRAP never unticks the only done sets of a finished log (fix round 1)', () => {
+    const { log, blockId } = amrapLog();
+    const started = startAmrap(log, blockId, T0);
+    const done = finishLog(tapRound(started, blockId, T0 + MIN), iso(T0 + 2 * MIN));
+    expect(done.status).toBe('completed');
+    const zeroThere = endAmrap(started, blockId, T0 + 30_000);
+    expect(amrapBlockOf(zeroThere).amrap!.rounds).toBe(0);
+    expect(keepServerAmraps(done, zeroThere)).toEqual({ log: done, held: [] });
+    // With another done set in the log, the server's AMRAP stays as before.
+    const two = amrapLog({ withStraight: true });
+    const s2 = startAmrap(two.log, two.blockId, T0);
+    const bench = completeSet(tapRound(s2, two.blockId, T0 + MIN), two.log.blocks[0]!.exercises[0]!.sets[0]!.id, iso(T0 + MIN));
+    const done2 = finishLog(bench, iso(T0 + 2 * MIN));
+    const r = keepServerAmraps(done2, endAmrap(s2, two.blockId, T0 + 30_000));
+    expect(r.held).toEqual([two.blockId]);
+    expect(r.log.blocks[0]).toBe(done2.blocks[0]);
   });
 });

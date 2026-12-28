@@ -579,8 +579,9 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
           if (s === null || s.log.id !== sent.id) return s; // the log is gone from the phone
           decision = resolveRefusal(s.log, server, result.loggedByOther === true);
           if (decision.kind === 'push' && server) {
-            // Pushed again over the server's copy: an AMRAP ended, saved or corrected there stays (review 28 Dec).
-            const kept = keepServerAmraps(s.log, server);
+            // Pushed again over the server's copy: an AMRAP ended, saved or corrected there stays (review 28 Dec),
+            // unless the server holds what this phone sent (a lost answer sent again, a recheck): fix round 1.
+            const kept = keepServerAmraps(s.log, server, sent);
             if (kept.held.length === 0) return s;
             heldBack = s.log;
             return { ...s, log: kept.log };
