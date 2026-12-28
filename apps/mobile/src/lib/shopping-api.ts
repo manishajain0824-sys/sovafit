@@ -45,7 +45,7 @@ export async function fetchShoppingSources(versionIds: string[], coachMealIds: s
   if (meals?.error) throw toError(meals.error);
   const vrows = versions?.data ?? [];
   const recipeIds = [...new Set(vrows.map((v) => v.recipe_id))];
-  const cur = recipeIds.length ? await supabase.from('recipes').select('id, yield_servings, current:recipe_versions!recipes_current_version_id_fkey(kcal, yield_servings)').in('id', recipeIds) : null;
+  const cur = recipeIds.length ? await supabase.from('recipes').select('id, yield_servings, current:recipe_versions!recipes_current_version_fk(kcal, yield_servings)').in('id', recipeIds) : null;
   if (cur?.error) throw toError(cur.error);
   // The recipe's current version comes embedded in the same read (recipes.current_version_id), so no extra round trip.
   const curOf = new Map((cur?.data ?? []).map((r) => [r.id, r]));
