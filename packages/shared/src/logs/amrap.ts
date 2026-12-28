@@ -163,8 +163,12 @@ function mapAmrap(log: WorkoutLogDoc, blockId: string, now: number, fn: (b: Amra
 
 const withState = (b: AmrapLogBlock, state: AmrapState | null, rounds = b.amrap.rounds): AmrapLogBlock => ({ ...b, amrap: { ...b.amrap, state, rounds } });
 
-/** The block's sets with these totals: ticked while there are rounds or reps (0 rounds and 0 reps clears the ticks). */
-function withTotals(b: AmrapLogBlock, rounds: number, totals: readonly number[], nowIso: string): AmrapLogBlock['exercises'] {
+/**
+ * The block's sets with these totals: ticked while there are rounds or reps (0 rounds and 0 reps clears the ticks). A
+ * tapped round (`tap`) moves every tick to now, so the tick time is the latest round (auto-finish and the server's
+ * latest completed_at read it); a correction keeps the tick time it had.
+ */
+function withTotals(b: AmrapLogBlock, rounds: number, totals: readonly number[], nowIso: string, tap = false): AmrapLogBlock['exercises'] {
   return b.exercises.map((e, i) => {
     const total = Math.min(AMRAP_MAX_TOTAL, totals[i] ?? 0);
     const done = rounds > 0 || total > 0;
@@ -172,7 +176,7 @@ function withTotals(b: AmrapLogBlock, rounds: number, totals: readonly number[],
       ...e,
       sets: e.sets.map((s, si) =>
         si === 0
-          ? { ...s, actualReps: done ? total : null, completedAt: done ? (s.completedAt ?? nowIso) : null }
+          ? { ...s, actualReps: done ? total : null, completedAt: done ? (tap ? nowIso : (s.completedAt ?? nowIso)) : null }
           : s,
       ),
     };
@@ -259,7 +263,7 @@ export function tapRound(log: WorkoutLogDoc, blockId: string, now: number): Work
     if (reps.length !== b.exercises.length || reps.some((r) => r < 1 || r > AMRAP_MAX_ROUND_REPS)) return b;
     const laps = [...st.laps, { ms: passed, reps: [...reps] }];
     const next = withState(b, { ...st, laps }, laps.length);
-    return { ...next, exercises: withTotals(next, laps.length, sumLaps(laps, b.exercises.length), nowIso) };
+    return { ...next, exercises: withTotals(next, laps.length, sumLaps(laps, b.exercises.length), nowIso, true) };
   });
 }
 
