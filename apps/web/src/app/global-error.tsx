@@ -1,8 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
 import { toThemedCssVariables } from '@caltracker/design-tokens';
-import { reportClientError } from '@/lib/analytics/client';
+import { useCrashRecovery } from '@/lib/use-crash-recovery';
 
 // The themed tokens, so the crash screen is painted from the palette (no hand-written colours) and follows the
 // computer's Light/Dark setting. The root layout is what normally injects them and it is what crashed here.
@@ -14,9 +13,8 @@ const TOKENS_CSS = toThemedCssVariables();
  * any other crash (only when PostHog already runs on this page and the coach shares usage statistics).
  */
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
-  useEffect(() => {
-    reportClientError(error, 'page:boundary');
-  }, [error]);
+  const { reloading, retry } = useCrashRecovery(error, reset);
+  if (reloading) return <html lang="en"><body /></html>;
   return (
     <html lang="en" data-theme="system">
       <head>
@@ -28,7 +26,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
           <p style={{ margin: '0 0 20px', color: 'var(--ct-text2)' }}>Something went wrong. Please try again.</p>
           <button
             type="button"
-            onClick={reset}
+            onClick={retry}
             style={{ font: 'inherit', fontWeight: 600, minHeight: 'var(--ct-tap-min)', padding: '10px 18px', borderRadius: 'var(--ct-radius-pill)', border: 0, background: 'var(--ct-primary)', color: 'var(--ct-on-primary)', cursor: 'pointer' }}
           >
             Try again
