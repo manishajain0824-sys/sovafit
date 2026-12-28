@@ -313,15 +313,16 @@ export function amrapEndDraft(block: LogBlockDoc): AmrapEndDraft | null {
 /**
  * Rounds - / + in the end editor. - takes off the last round with its time and reps; + first brings back rounds taken
  * off in this sheet (with their times), then adds a round with the reps set last and no time. Every tap sums all
- * totals again (replacing totals corrected by hand); in person (no laps) totals = rounds x the coach's reps. 0 to 500.
+ * totals again (replacing totals corrected by hand); in person (no laps) totals = rounds x the reps in force
+ * (amrapRoundReps: the client's or coach's reps set before the start, else the plan's). 0 to 500.
  */
 export function draftRounds(block: LogBlockDoc, draft: AmrapEndDraft, step: 1 | -1): AmrapEndDraft {
   const rounds = draft.rounds + step;
   if (rounds < 0 || rounds > AMRAP_MAX_ROUNDS) return draft;
   const n = block.exercises.length;
   if (draft.laps === null) {
-    const targets = targetsOf(block);
-    return { ...draft, rounds, totals: targets.map((t) => Math.min(AMRAP_MAX_TOTAL, rounds * t)).slice(0, n) };
+    const reps = amrapRoundReps(block);
+    return { ...draft, rounds, totals: reps.map((t) => Math.min(AMRAP_MAX_TOTAL, rounds * t)).slice(0, n) };
   }
   let laps: AmrapLap[];
   let removed: AmrapLap[];
@@ -345,7 +346,10 @@ export function draftTotal(draft: AmrapEndDraft, index: number, reps: number): A
   return { ...draft, totals: draft.totals.map((t, i) => (i === index ? reps : t)) };
 }
 
-/** Done in the end editor: the draft's rounds, laps and totals go into the log. Refused while the clock runs or for a draft that doesn't fit. */
+/**
+ * Done in the end editor: the draft's rounds, laps and totals go into the log. Refused while the clock runs or for a
+ * draft that doesn't fit. Without a clock, 0 rounds and 0 reps is "not started" again (rounds null), so Start works.
+ */
 export function applyAmrapEnd(log: WorkoutLogDoc, blockId: string, draft: AmrapEndDraft, now: number): WorkoutLogDoc {
   return mapAmrap(log, blockId, now, (b, nowIso) => {
     const current = amrapEndDraft(b);
@@ -353,10 +357,12 @@ export function applyAmrapEnd(log: WorkoutLogDoc, blockId: string, draft: AmrapE
     if ((current.laps === null) !== (draft.laps === null)) return b;
     if (draft.totals.length !== b.exercises.length || draft.rounds < 0 || draft.rounds > AMRAP_MAX_ROUNDS) return b;
     if (draft.laps !== null && draft.laps.length !== draft.rounds) return b;
+    const notStarted = draft.laps === null && draft.rounds === 0 && draft.totals.every((t) => t === 0);
+    const rounds = notStarted ? null : draft.rounds;
     const sameLaps = JSON.stringify(current.laps) === JSON.stringify(draft.laps);
-    if (sameLaps && current.rounds === draft.rounds && sameList(current.totals, draft.totals) && b.amrap.rounds !== null) return b;
+    if (sameLaps && current.rounds === draft.rounds && sameList(current.totals, draft.totals) && b.amrap.rounds === rounds) return b;
     const st = b.amrap.state;
-    const next = draft.laps !== null && st ? withState(b, { ...st, laps: draft.laps.map((l) => ({ ms: l.ms, reps: [...l.reps] })) }, draft.rounds) : withState(b, st, draft.rounds);
+    const next = draft.laps !== null && st ? withState(b, { ...st, laps: draft.laps.map((l) => ({ ms: l.ms, reps: [...l.reps] })) }, draft.rounds) : withState(b, st, rounds);
     return { ...next, exercises: withTotals(next, draft.rounds, draft.totals, nowIso) };
   });
 }
