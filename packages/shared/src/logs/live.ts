@@ -5,6 +5,7 @@ import { toTrackingType } from '../exercises/tracking';
 import { formatClock, fromKg, weightUnitOf } from '../units/units';
 import type { UnitsLike } from '../units/units';
 import { formatSetsSummary, targetFieldsFor } from '../workouts/targets';
+import { amrapDone, amrapLabel, isAmrap } from './amrap';
 import { blockRoundCount, cursorStep, liveExercises, needsPick } from './flow';
 import { formatResult, stepName } from './format';
 import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
@@ -23,16 +24,21 @@ export type LivePosition = {
   lastTicked: { exerciseId: string; setIndex: number; completedAt: string } | null;
 };
 
-type Entry = { blockIndex: number; exercise: LogExerciseDoc | null };
+type Entry = { blockIndex: number; exercise: LogExerciseDoc | null; amrap?: { open: boolean; name: string } };
 
-/** Every exercise being done, in log order; a pick-one group not yet picked is one entry with no exercise. */
+/**
+ * Every exercise being done, in log order; a pick-one group not yet picked is one entry with no exercise. An AMRAP is
+ * one entry (its first exercise), open until its clock ends: its sets are ticked from round 1.
+ */
 function entries(log: WorkoutLogDoc): Entry[] {
-  return log.blocks.flatMap((block, blockIndex): Entry[] =>
-    needsPick(block) ? [{ blockIndex, exercise: null }] : liveExercises(block).map(({ exercise }) => ({ blockIndex, exercise })),
-  );
+  return log.blocks.flatMap((block, blockIndex): Entry[] => {
+    if (needsPick(block)) return [{ blockIndex, exercise: null }];
+    if (isAmrap(block)) return [{ blockIndex, exercise: block.exercises[0] ?? null, amrap: { open: !amrapDone(block), name: amrapLabel(block) } }];
+    return liveExercises(block).map(({ exercise }) => ({ blockIndex, exercise }));
+  });
 }
 
-const hasOpenSet = (e: Entry) => e.exercise === null || e.exercise.sets.some((s) => s.completedAt === null);
+const hasOpenSet = (e: Entry) => (e.amrap ? e.amrap.open : e.exercise === null || e.exercise.sets.some((s) => s.completedAt === null));
 
 /**
  * Where they are: starting at the exercise of the most recently ticked set (the first exercise before any tick), the
@@ -61,7 +67,8 @@ export function whereTheyAre(log: WorkoutLogDoc): LivePosition | null {
   const here = order.find(hasOpenSet);
   if (!here) return null;
   const block = log.blocks[here.blockIndex]!;
-  const superset = block.kind === 'superset';
+  // An AMRAP's rounds are its taps (amrapClock), not superset rounds.
+  const superset = block.kind === 'superset' && !isAmrap(block);
   const rounds = superset ? blockRoundCount(block) : null;
   return {
     blockIndex: here.blockIndex,
@@ -99,9 +106,10 @@ export function upNext(log: WorkoutLogDoc, limit = 3): UpNextItem[] {
   return order
     .filter(hasOpenSet)
     .slice(0, Math.max(0, limit))
-    .map(({ blockIndex, exercise }) => {
+    .map(({ blockIndex, exercise, amrap }) => {
       const block = log.blocks[blockIndex]!;
       const section = log.sections.find((s) => s.id === block.sectionId)?.name ?? null;
+      if (amrap) return { blockIndex, exerciseId: exercise?.id ?? null, name: amrap.name, setsLeft: 1, section };
       if (exercise) return { blockIndex, exerciseId: exercise.id, name: exercise.exerciseName, setsLeft: open(exercise.sets), section };
       return {
         blockIndex,
@@ -274,6 +282,7 @@ export function orderTrainingTabs<T extends { logId: string; firstName: string; 
  */
 export function blockHeading(block: LogBlockDoc): string | null {
   if (block.kind === 'choice') return 'PICK ONE';
+  if (isAmrap(block)) return amrapLabel(block).toUpperCase();
   if (block.kind !== 'superset') return null;
   const rounds = blockRoundCount(block);
   if (rounds === 0) return 'SUPERSET';
