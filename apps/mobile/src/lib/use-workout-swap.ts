@@ -98,7 +98,7 @@ export function useWorkoutSwap(
    */
   withoutStart: boolean = false,
 ): WorkoutSwapState {
-  const { log, listPending: pending, finished, forgetFinished } = useActiveLog();
+  const { log, listPending: pending, finished, finishedRead } = useActiveLog();
   // Bumped when a finished swap log has left the phone (uploaded): the reads below run again.
   const [left, setLeft] = useState(0);
   const endedHere = useRef<string[]>([]);
@@ -179,13 +179,16 @@ export function useWorkoutSwap(
         (rows) => ticket === latest.current && setAlternates(rows),
         () => undefined,
       );
+      const notesRead = finishedRead('swap');
       const logsRead = fetchSwapLogs(ids);
       void logsRead.then(
         (rows) => {
           if (ticket !== latest.current) return;
           setServer(rows);
-          // The swap logs finished here that the server now lists: Done no longer needs the phone's note.
-          forgetFinished(rows);
+          // Read from the server just now: a note whose swap log this list no longer has as completed ends here.
+          // One it does list keeps its note: these logs are not saved on the phone, so without signal the note is
+          // what still says the planned workout was done.
+          notesRead(ids, rows);
         },
         () => undefined,
       );
@@ -205,7 +208,7 @@ export function useWorkoutSwap(
       // refreshKey and `left` only re-run the reads.
       void refreshKey;
       void left;
-    }, [key, refreshKey, left, readPlanned, withoutStart, forgetFinished]),
+    }, [key, refreshKey, left, readPlanned, withoutStart, finishedRead]),
   );
 
   // Each chosen workout's source, read once per source (a failed read is tried again on the next change).

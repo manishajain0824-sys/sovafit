@@ -79,6 +79,7 @@ export default function Today() {
   const units = useUnits() ?? 'lb';
   const {
     log: active,
+    pending,
     listPending,
     banner,
     dismissBanner,
@@ -88,7 +89,7 @@ export default function Today() {
     start,
     finished,
     finishedLog,
-    forgetFinished,
+    finishedRead,
     syncStatus,
     heldByOther,
     refreshFromServer,
@@ -166,6 +167,7 @@ export default function Today() {
     const ticket = latest.next();
     const day = localToday();
     setLoading(true);
+    const notesRead = finishedRead('planned');
     try {
       const next = await loadToday(day);
       // A load that only produced the offline copy must not stop the channel join from trying again.
@@ -205,8 +207,8 @@ export default function Today() {
       setLoading(false);
       setData(next);
       setError(null);
-      // The workouts finished here that are now in the server's list: Done ✓ no longer needs the phone's note.
-      if (next.kind === 'today') forgetFinished(next.logs);
+      // Read from the server just now: a Done ✓ note whose log this list no longer has as completed ends here.
+      if (next.kind === 'today' && !next.offline && !next.logsStale) notesRead(next.workouts.map((w) => w.id), next.logs);
     } catch (e) {
       gate.failed();
       const owed = recentLoad.reset(); // a failed load must not swallow the reload a channel join skipped
@@ -243,7 +245,7 @@ export default function Today() {
     }
     // Today (or its error) is on screen: the welcome fades into it.
     welcomeGate.todayReady();
-  }, [gate]);
+  }, [gate, finishedRead]);
 
   // Launch speed (build 18): draw Today from the copy saved at the last load (and the saved plans for the cards'
   // times and muscles), then the load above replaces it. The welcome fades as soon as something is on screen.
@@ -284,14 +286,15 @@ export default function Today() {
     }, [load, gate]),
   );
 
-  // A finished workout has just uploaded (the phone's copy is cleared then): read Today again so its Done ✓
-  // comes from the server. Until then the provider remembers it, also across a restart (todayReloadAfterSync).
-  const lastSync = useRef({ status: syncStatus, log: active, pending: listPending });
+  // A finished or discarded workout has just uploaded (the phone's copy is cleared then; `pending`, not the list's
+  // copy, which keeps a discarded one): read Today again so the server's list is the one on screen. The Done ✓
+  // itself never waits for that read: the phone's stored note says it, also across a restart (todayReloadAfterSync).
+  const lastSync = useRef({ status: syncStatus, log: active, pending });
   useEffect(() => {
     const was = lastSync.current;
-    lastSync.current = { status: syncStatus, log: active, pending: listPending };
+    lastSync.current = { status: syncStatus, log: active, pending };
     if (todayReloadAfterSync(was, lastSync.current, finished)) void load();
-  }, [syncStatus, active, listPending, finished, load]);
+  }, [syncStatus, active, pending, finished, load]);
 
   async function refresh() {
     setRefreshing(true);

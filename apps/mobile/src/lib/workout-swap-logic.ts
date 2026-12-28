@@ -139,9 +139,10 @@ export type SwapLog = { logId: string; name: string; kind: LogSwap['kind']; stat
 export type ServerSwapLog = { id: string; name: string; replacesWorkoutId: string; swapKind: LogSwap['kind']; status: LogStatus };
 
 /**
- * Per planned workout id: the log done instead of it, from the server's logs, the ones finished on this phone that
- * no server list has shown yet (`finished`: the upload cleared the phone's copy and the swap logs are read again only
- * later, so without them the planned card offered its workout again), the finished ones still waiting to upload, and
+ * Per planned workout id: the log done instead of it, from the server's logs, the notes of the ones finished on this
+ * phone (`finished`: the server's swap logs are never saved on the phone, so after the upload cleared the phone's
+ * copy, and after any restart with no signal, the note is what keeps the planned card from offering its workout
+ * again), the finished ones still waiting to upload, and
  * the phone's own log (which wins: it may be newer). A discarded swap gives the planned workout back.
  */
 export function swapsByWorkout(

@@ -302,11 +302,12 @@ function statusOf(l: LogTimes): WorkoutStatus | null {
 }
 
 /**
- * A workout finished on this phone, remembered until a list read from the server has its log as completed. Kept in
- * the log store (.finished), so it survives the app being closed: it is written in the same step that stores the
- * finished log, and it is the one thing that says "done" between the upload clearing the phone's copy and Today's
- * list catching up. Without it Today offered "Start workout" for a workout already done, and a tap there began a
- * second log of it (27 Dec 2026).
+ * A workout finished on this phone, remembered in the log store (.finished) so it survives the app being closed:
+ * it is written in the same step that stores the finished log, and it is what says "done" once the upload has
+ * cleared the phone's copy, whatever the lists on screen hold (an older answer, nothing after a restart with no
+ * signal). It ends when its log is reopened, discarded or refused here, by notesAfterRead, or after
+ * FINISHED_MAX_AGE_MS. Without it Today offered "Start workout" for a workout already done, and a tap there began
+ * a second log of it (27 Dec 2026).
  */
 export type FinishedNote = {
   logId: string;
@@ -384,19 +385,44 @@ export function notesAfterReplace(notes: readonly FinishedNote[], doc: WorkoutLo
 }
 
 /**
- * The notes a list read from the server still leaves to remember: a note goes once the list has its log as
- * completed. A log the list shows as still in progress is an older answer than the finish; the note stays.
+ * The logs of the notes that are no longer on the phone (neither the active log nor one waiting to upload): their
+ * upload has cleared them, so the server has them. Taken when a read of a server list STARTS: only these notes can
+ * be ended by that read's answer. An answer that began while the log was still here may be older than its upload.
  */
-export function notesNotListed(notes: readonly FinishedNote[], listed: readonly { id: string; status: string }[]): FinishedNote[] {
-  const done = new Set(listed.filter((l) => l.status === 'completed').map((l) => l.id));
-  return notes.filter((n) => !done.has(n.logId));
+export function notesOffPhone(notes: readonly FinishedNote[], onPhone: readonly { id: string }[]): string[] {
+  const here = new Set(onPhone.map((l) => l.id));
+  return notes.filter((n) => !here.has(n.logId)).map((n) => n.logId);
+}
+
+/**
+ * One read of a server list, as the notes see it. `kind`: Today's list of logs by planned workout, or the list of
+ * the logs done instead of planned workouts. `asked`: notesOffPhone when the read started. `covered`: the planned
+ * workout ids the read asked the server about. `listed`: its answer, from the server (never a saved copy).
+ */
+export type NotesRead = { kind: 'planned' | 'swap'; asked: readonly string[]; covered: readonly string[]; listed: readonly { id: string; status: string }[] };
+
+/**
+ * The one rule that ends a note (besides its log changing on this phone, and FINISHED_MAX_AGE_MS): a read from the
+ * server that began after the log left the phone, and that covers the note's workout, does not have the log as
+ * completed. It was discarded or reopened somewhere else. A log the read does list as completed keeps its note:
+ * the lists themselves are not all saved on the phone (the swap logs are not), so after a restart with no signal
+ * the note is what still says Done.
+ */
+export function notesAfterRead(notes: readonly FinishedNote[], read: NotesRead): FinishedNote[] {
+  const asked = new Set(read.asked);
+  const covered = new Set(read.covered);
+  const done = new Set(read.listed.filter((l) => l.status === 'completed').map((l) => l.id));
+  return notes.filter((n) => {
+    const workout = read.kind === 'planned' ? n.workoutId : (n.swap?.replacesWorkoutId ?? null);
+    return !(workout !== null && asked.has(n.logId) && covered.has(workout) && !done.has(n.logId));
+  });
 }
 
 /**
  * The notes put right against the logs on the phone (the active one and those waiting to upload), when the app
  * starts: every finished one of them has its note (also one finished by an app version from before the notes, or
  * closed before its note was written); a log that is here and no longer completed loses its note; and a note whose
- * log has left the phone and that no list has shown for FINISHED_MAX_AGE_MS is forgotten.
+ * log has left the phone is forgotten FINISHED_MAX_AGE_MS after the finish.
  */
 export function tidyNotes(notes: readonly FinishedNote[], onPhone: readonly WorkoutLogDoc[], owner: string, nowMs: number): FinishedNote[] {
   const here = new Map(onPhone.map((l) => [l.id, l]));
@@ -607,7 +633,7 @@ export function reopenFrom(
 /**
  * Per planned workout id: done (with its duration) or in progress. Server logs are matched by the planned
  * workout they belong to (fetched by its scheduled date, never by the finish time). Workouts finished on this
- * phone keep their Done ✓ after the phone's copy is cleared on upload and before Today's list catches up, and so
+ * phone keep their Done ✓ after the phone's copy is cleared on upload (their notes, `finished`), and so
  * do finished logs still waiting to upload (pending), so they are never started twice; the phone's own copy
  * wins over all of them, since it may be newer than what has uploaded.
  */

@@ -15,10 +15,10 @@
 //   * .setAside: the latest workout set aside with numbers typed (audit R1), so Today keeps offering "Reopen"
 //     after a restart until it is reopened, discarded or 24 h old (SetAsideOffer).
 //   * .finished: a note per workout finished here (FinishedNote), written in the same step that stores the finished
-//     log and kept until a list read from the server has that log, so Today shows it as done after the upload has
-//     cleared the phone's copy and after a restart, and never offers to start it again.
+//     log, so Today shows it as done after the upload has cleared the phone's copy and after a restart, and never
+//     offers to start it again. Ended only by the log changing, a server read without it (notesAfterRead), or age.
 import { hasTypedData, parseWorkoutLogDocLenient, type WorkoutLogDoc } from '@caltracker/shared';
-import { finishedFrom, notesWith, parseFinishedNotes, sameNotes, tidyNotes, type FinishedNote, type SetAsideOffer } from './active-log-logic';
+import { finishedFrom, notesOffPhone, notesWith, parseFinishedNotes, sameNotes, tidyNotes, type FinishedNote, type SetAsideOffer } from './active-log-logic';
 
 export type KeyValueStorage = {
   getItem(key: string): Promise<string | null>;
@@ -54,6 +54,8 @@ export type LogStore = {
   loadFinished(): Promise<FinishedNote[]>;
   /** Read, change and write back the notes as one step. Returns the notes now kept. */
   updateFinished(change: (notes: FinishedNote[]) => FinishedNote[]): Promise<FinishedNote[]>;
+  /** The logs of the notes that are not stored here any more (notesOffPhone), as of this call's turn in the queue. */
+  finishedOffPhone(): Promise<string[]>;
   /** The notes put right against the logs stored now (tidyNotes), as one step; for when the app starts. */
   tidyFinished(nowMs: number): Promise<FinishedNote[]>;
 };
@@ -284,6 +286,13 @@ export function createLogStore(storage: KeyValueStorage, userId: string): LogSto
       ),
     loadFinished: () => serial(readFinished),
     updateFinished: (change) => serial(() => changeFinished(change)),
+    finishedOffPhone: () =>
+      serial(async () => {
+        const notes = await readFinished();
+        if (notes.length === 0) return [];
+        const active = await read();
+        return notesOffPhone(notes, [...(await readPending()), ...(active ? [active] : [])].map((p) => p.log));
+      }),
     tidyFinished: (nowMs) =>
       serial(async () => {
         const active = await read();

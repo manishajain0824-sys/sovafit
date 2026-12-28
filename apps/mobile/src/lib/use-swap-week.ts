@@ -55,7 +55,7 @@ export function useSwapWeek({ on, allowSwap }: { on: boolean; allowSwap: boolean
   const ctx: DayDragContext | null = useMemo(() => {
     if (!loaded?.marks) return null;
     const statuses = workoutStatuses(loaded.marks.logs, active, finished, pending);
-    const swaps = swapsByWorkout(loaded.marks.swaps, active, pending);
+    const swaps = swapsByWorkout(loaded.marks.swaps, active, pending, finished);
     return { today: loaded.today, allowSwap, week: loaded.rows, locked: lockedWorkoutIds(loaded.rows, statuses, swaps) };
   }, [loaded, active, finished, pending, allowSwap]);
   // "Swapping" marks today: the page only swaps today's workout, whichever that is after a trade.

@@ -2,12 +2,14 @@
 // real sync with a made-up server, and a "restart" that is a brand-new store and sync on the same storage, with
 // nothing carried over in memory. Each case is one way Today used to offer "Start workout" for a workout already
 // done (reviews/today-done-note.md, 27 Dec 2026); a tap there began a second log of it.
+// A note is ended by a list only one way (notesAfterRead): a read from the server that began after the log left the
+// phone, covers its workout, and does not have the log as completed.
 import { describe, expect, it } from 'vitest';
 import type { WorkoutLogDoc } from '@caltracker/shared';
 import {
   FINISHED_MAX_AGE_MS,
+  notesAfterRead,
   notesAfterReplace,
-  notesNotListed,
   todayReloadAfterSync,
   workoutStatuses,
   type FinishedNote,
@@ -47,7 +49,7 @@ function server() {
       .filter((l) => l.status !== 'discarded' && l.workoutId)
       .map((l) => ({ id: l.id, workoutId: l.workoutId, status: l.status, startedAt: l.startedAt, finishedAt: l.finishedAt, lastActivityAt: l.lastActivityAt }));
   const swapList = (): ServerSwapLog[] =>
-    [...saved.values()].filter((l) => l.swap).map((l) => ({ id: l.id, name: l.name, replacesWorkoutId: l.swap!.replacesWorkoutId, swapKind: l.swap!.kind, status: l.status }));
+    [...saved.values()].filter((l) => l.swap && l.status !== 'discarded').map((l) => ({ id: l.id, name: l.name, replacesWorkoutId: l.swap!.replacesWorkoutId, swapKind: l.swap!.kind, status: l.status }));
   return { saved, state, save, fetchLog, list, swapList };
 }
 
@@ -65,11 +67,23 @@ async function phone(store: LogStore): Promise<{ moment: SyncMoment; notes: Fini
   return { moment: { status: 'synced', log: s?.log ?? null, pending: pending.map((p) => p.log) }, notes };
 }
 
+/**
+ * A screen's read of a server list, as the provider's finishedRead runs it: what is off the phone is taken when the
+ * read starts, the answer is the server's, and `between` is whatever happens while the answer is on its way.
+ */
+async function serverRead(store: LogStore, srv: ReturnType<typeof server>, kind: 'planned' | 'swap', covered: readonly string[], between?: () => Promise<unknown>) {
+  const asked = store.finishedOffPhone();
+  const listed = kind === 'planned' ? srv.list() : srv.swapList();
+  await between?.();
+  const ids = await asked;
+  return store.updateFinished((n) => notesAfterRead(n, { kind, asked: ids, covered, listed }));
+}
+
 const start = (store: LogStore, over: Partial<WorkoutLogDoc>) => store.save({ log: sampleLog({ lastActivityAt: '2026-11-05T09:39:00.000Z', ...over }), lastSyncedRevision: 0 });
 const finish = (store: LogStore) => applyEdit(store, (l) => ({ ...l, status: 'completed', finishedAt: FINISHED_AT, lastActivityAt: FINISHED_AT }));
 
 describe('a planned workout finished with no signal, the app closed, then the upload', () => {
-  it('stays Done at every moment, as the one same log, and the note goes once the list has it', async () => {
+  it('stays Done at every moment, as the one same log, and the note outlives the list that has it', async () => {
     const storage = memoryStorage();
     const srv = server();
     const first = await open(storage, srv);
@@ -97,16 +111,76 @@ describe('a planned workout finished with no signal, the app closed, then the up
     // Today reads again at that moment.
     expect(todayReloadAfterSync(before.moment, after.moment, after.notes)).toBe(true);
 
-    // The list has caught up: the note goes, the same log stays the workout's one Done.
-    const kept = await second.store.updateFinished((n) => notesNotListed(n, srv.list()));
-    expect(kept).toEqual([]);
+    // The list has caught up: list and note name the same one log.
+    const kept = await serverRead(second.store, srv, 'planned', [W1]);
+    expect(kept.map((n) => n.logId)).toEqual([L1]);
     expect(workoutStatuses(srv.list(), null, kept, [])[W1]).toMatchObject({ kind: 'done', logId: L1 });
-    expect(storage.map.has(`${logStoreKey(ME)}.finished`)).toBe(false);
+    expect(storage.map.has(`${logStoreKey(ME)}.finished`)).toBe(true);
+  });
+
+  it('an answer that began before the upload never ends the note', async () => {
+    const storage = memoryStorage();
+    const srv = server();
+    const { store, sync } = await open(storage, srv);
+    await start(store, { id: L1, workoutId: W1 });
+    await finish(store);
+    srv.state.online = true;
+    // Today's read goes out; the upload lands and clears the phone's copy while that answer (without the log) is on its way.
+    const kept = await serverRead(store, srv, 'planned', [W1], () => sync.flushNow());
+    expect((await store.load()) ?? null).toBeNull();
+    expect(kept.map((n) => n.logId)).toEqual([L1]);
+    // The same answer judged as if it had begun after the upload would have ended it: that is the difference.
+    expect(notesAfterRead(kept, { kind: 'planned', asked: [L1], covered: [W1], listed: [] })).toEqual([]);
+    // The next read, begun after the upload, has the log: still one Done.
+    expect((await serverRead(store, srv, 'planned', [W1])).map((n) => n.logId)).toEqual([L1]);
+  });
+
+  it('discarded on another phone after it uploaded: the next read from the server ends the note', async () => {
+    const storage = memoryStorage();
+    const srv = server();
+    srv.state.online = true;
+    const { store, sync } = await open(storage, srv);
+    await start(store, { id: L1, workoutId: W1 });
+    await finish(store);
+    await sync.flushNow();
+    expect(await serverRead(store, srv, 'planned', [W1])).toHaveLength(1);
+    srv.saved.set(L1, { ...srv.saved.get(L1)!, status: 'discarded' });
+    // A read of other workouts says nothing about this one.
+    expect(await serverRead(store, srv, 'planned', [W2])).toHaveLength(1);
+    // Nor does the swap logs' list: this is a planned log.
+    expect(await serverRead(store, srv, 'swap', [W1])).toHaveLength(1);
+    expect(await serverRead(store, srv, 'planned', [W1])).toEqual([]);
+    expect(workoutStatuses(srv.list(), null, [], [])[W1]).toBeUndefined(); // the workout can be done again
+  });
+
+  it('reopened on another phone ("Add missed sets"): the read that lists it in progress ends the note', async () => {
+    const storage = memoryStorage();
+    const srv = server();
+    srv.state.online = true;
+    const { store, sync } = await open(storage, srv);
+    await start(store, { id: L1, workoutId: W1 });
+    await finish(store);
+    await sync.flushNow();
+    srv.saved.set(L1, { ...srv.saved.get(L1)!, status: 'in_progress', finishedAt: null });
+    expect(await serverRead(store, srv, 'planned', [W1])).toEqual([]);
+  });
+
+  it('while the finished log is still on the phone, no list ends its note', async () => {
+    const storage = memoryStorage();
+    const srv = server();
+    const { store } = await open(storage, srv);
+    await start(store, { id: L1, workoutId: W1 });
+    await finish(store);
+    expect(await store.finishedOffPhone()).toEqual([]);
+    expect(await serverRead(store, srv, 'planned', [W1])).toHaveLength(1);
+    await store.park();
+    expect(await store.finishedOffPhone()).toEqual([]);
+    expect(await serverRead(store, srv, 'planned', [W1])).toHaveLength(1);
   });
 });
 
 describe('a swap day: the workout done instead, finished with no signal, the app closed, then the upload', () => {
-  it('keeps the planned card as swapped and done until the server lists the swap log', async () => {
+  it('keeps the planned card as swapped and done: before the list has it, after, and after a restart with no signal', async () => {
     const storage = memoryStorage();
     const srv = server();
     const first = await open(storage, srv);
@@ -131,9 +205,32 @@ describe('a swap day: the workout done instead, finished with no signal, the app
     expect(endedSwapLogs(ended.ended, after.moment.log, after.moment.pending ?? []).left).toBe(true);
     expect(todayReloadAfterSync(before.moment, after.moment, after.notes)).toBe(true);
 
-    const kept = await second.store.updateFinished((n) => notesNotListed(n, srv.swapList()));
-    expect(kept).toEqual([]);
+    // The swap logs' list has it now. The note stays: that list is never saved on the phone.
+    const kept = await serverRead(second.store, srv, 'swap', [W1]);
+    expect(kept.map((n) => n.logId)).toEqual([L1]);
     expect(swapsByWorkout(srv.swapList(), null, [], kept)[W1]).toMatchObject({ logId: L1, status: 'completed' });
+    second.sync.stop();
+
+    // Listed, then the app is closed and opened with no signal: no swap logs can be read. Still swapped and done.
+    srv.state.online = false;
+    const third = await open(storage, srv);
+    const offline = await phone(third.store);
+    expect(offline.moment).toMatchObject({ log: null, pending: [] });
+    expect(swapsByWorkout([], null, [], offline.notes)[W1]).toEqual({ logId: L1, name: 'Hotel gym', kind: 'own', status: 'completed' });
+    expect(swapsByWorkout([], null, [], [])[W1]).toBeUndefined(); // round 1 of this fix: the planned workout was offered again here
+  });
+
+  it('a swap log discarded on another phone: the next swap read from the server gives the planned workout back', async () => {
+    const storage = memoryStorage();
+    const srv = server();
+    srv.state.online = true;
+    const { store, sync } = await open(storage, srv);
+    await start(store, { id: L1, workoutId: null, swap: { replacesWorkoutId: W1, kind: 'past' } });
+    await finish(store);
+    await sync.flushNow();
+    srv.saved.set(L1, { ...srv.saved.get(L1)!, status: 'discarded' });
+    expect(await serverRead(store, srv, 'swap', [W2])).toHaveLength(1); // a read for other workouts
+    expect(await serverRead(store, srv, 'swap', [W1])).toEqual([]);
   });
 
   it("Today's own list never ends a swap note: only the swap logs' list has that log", async () => {
@@ -141,8 +238,13 @@ describe('a swap day: the workout done instead, finished with no signal, the app
     const { store } = await open(storage, server());
     await start(store, { id: L1, workoutId: null, swap: { replacesWorkoutId: W1, kind: 'past' } });
     await finish(store);
-    expect(await store.updateFinished((n) => notesNotListed(n, []))).toHaveLength(1);
-    expect(await store.updateFinished((n) => notesNotListed(n, [{ id: L2, status: 'completed' }]))).toHaveLength(1);
+    const srv = server();
+    srv.state.online = true;
+    const sync = createLogSync({ save: srv.save, fetchLog: srv.fetchLog, store, now: () => NOW, schedule: () => () => undefined });
+    await sync.flushNow();
+    // Today's list never has a swap log (it has no planned workout of its own): its absence there means nothing.
+    expect(srv.list()).toEqual([]);
+    expect(await serverRead(store, srv, 'planned', [W1, W2])).toHaveLength(1);
   });
 });
 
@@ -180,9 +282,10 @@ describe('two workouts finished with no signal, the app closed, then the uploads
     expect(todayReloadAfterSync(before.moment, between, before.notes)).toBe(true);
     expect(todayReloadAfterSync({ status: 'synced', log: before.moment.log }, between, before.notes)).toBe(false); // before: the waiting list was not looked at
 
-    // A list that has only one of them ends only that one's note.
-    const one = srv.list().filter((l) => l.id === L2);
-    expect((await second.store.updateFinished((n) => notesNotListed(n, one))).map((n) => n.logId)).toEqual([L1]);
+    // A read that covers only one of the two workouts judges only that one's note.
+    srv.saved.delete(L1);
+    expect((await serverRead(second.store, srv, 'planned', [W2])).map((n) => n.logId).sort()).toEqual([L1, L2]);
+    expect((await serverRead(second.store, srv, 'planned', [W1, W2])).map((n) => n.logId)).toEqual([L2]);
   });
 });
 
@@ -210,7 +313,9 @@ describe("the app closed between the upload and Today's list", () => {
     srv.state.online = false;
     await second.sync.flushNow();
     expect((await phone(second.store)).notes).toHaveLength(1);
-    expect(await second.store.updateFinished((n) => notesNotListed(n, srv.list()))).toEqual([]);
+    // With signal the list has it: one Done, from the list and the note alike.
+    const kept = await serverRead(second.store, srv, 'planned', [W1]);
+    expect(workoutStatuses(srv.list(), null, kept, [])[W1]).toMatchObject({ kind: 'done', logId: L1 });
   });
 });
 

@@ -15,7 +15,8 @@ import {
   phoneCopy,
   watchServerCopy,
   notesAfterReplace,
-  notesNotListed,
+  notesAfterRead,
+  notesOffPhone,
   notesWith,
   tidyNotes,
   FINISHED_KEPT,
@@ -464,10 +465,10 @@ describe('the Done ✓ notes of workouts finished on this phone', () => {
     expect(workoutStatuses(stale, null, [note])[W]).toEqual({ kind: 'done', logId: done.id, durationS: 40 * 60 });
     // Without the note this was undefined, which Today draws as "Start workout".
     expect(workoutStatuses(stale, null, [])[W]).toBeUndefined();
-    // 3. Today's list has caught up: the note can go, the same log stays the workout's one Done.
+    // 3. Today's list has caught up: the note stays, and list and note name the same one log.
     const listed = [{ id: done.id, workoutId: W, status: 'completed' as const, startedAt: done.startedAt, finishedAt: done.finishedAt, lastActivityAt: done.lastActivityAt }];
-    expect(notesNotListed([note], listed)).toEqual([]);
-    expect(workoutStatuses(listed, null, [])[W]).toMatchObject({ kind: 'done', logId: done.id });
+    expect(notesAfterRead([note], { kind: 'planned', asked: [done.id], covered: [W], listed })).toEqual([note]);
+    expect(workoutStatuses(listed, null, [note])[W]).toMatchObject({ kind: 'done', logId: done.id });
   });
 
   it('is the same single log in every step, so one workout, one sticker', () => {
@@ -475,12 +476,30 @@ describe('the Done ✓ notes of workouts finished on this phone', () => {
     expect(new Set(ids)).toEqual(new Set([done.id]));
   });
 
-  it('a list ends only the notes whose log it has as completed', () => {
+  it('only a note whose log has left the phone can be ended by a read', () => {
     const other = { ...note, logId: 'other', workoutId: 'w-other' };
-    expect(notesNotListed([note, other], [{ id: done.id, status: 'completed' }])).toEqual([other]);
-    // An answer older than the finish (still in progress), or a list without the log, ends nothing.
-    expect(notesNotListed([note], [{ id: done.id, status: 'in_progress' }])).toEqual([note]);
-    expect(notesNotListed([note], [])).toEqual([note]);
+    expect(notesOffPhone([note, other], [done])).toEqual(['other']);
+    expect(notesOffPhone([note, other], [])).toEqual([done.id, 'other']);
+    expect(notesOffPhone([], [done])).toEqual([]);
+  });
+
+  it('a read ends a note only when it began after the log left the phone, covers the workout, and lacks the log as completed', () => {
+    const read = { kind: 'planned' as const, asked: [done.id], covered: [W], listed: [] as { id: string; status: string }[] };
+    // Missing (discarded or deleted somewhere else) or listed but not completed (reopened somewhere else): ended.
+    expect(notesAfterRead([note], read)).toEqual([]);
+    expect(notesAfterRead([note], { ...read, listed: [{ id: done.id, status: 'in_progress' }] })).toEqual([]);
+    // Listed as completed: kept.
+    expect(notesAfterRead([note], { ...read, listed: [{ id: done.id, status: 'completed' }] })).toEqual([note]);
+    // The read began while the log was still on the phone: its answer may be older than the upload.
+    expect(notesAfterRead([note], { ...read, asked: [] })).toEqual([note]);
+    // The read did not ask about this workout.
+    expect(notesAfterRead([note], { ...read, covered: ['w-other'] })).toEqual([note]);
+    // The swap logs' list says nothing about a planned log, and Today's list nothing about a swap log.
+    expect(notesAfterRead([note], { ...read, kind: 'swap' })).toEqual([note]);
+    const swapped = { ...note, workoutId: null, swap: { replacesWorkoutId: W, kind: 'own' as const, name: 'Hotel gym' } };
+    expect(notesAfterRead([swapped], read)).toEqual([swapped]);
+    expect(notesAfterRead([swapped], { ...read, kind: 'swap' })).toEqual([]);
+    expect(notesAfterRead([swapped], { ...read, kind: 'swap', listed: [{ id: done.id, status: 'completed' }] })).toEqual([swapped]);
   });
 
   it('keeps one note per log, newest last, and at most FINISHED_KEPT', () => {
@@ -564,20 +583,39 @@ describe('the fix is wired in', () => {
     expect(write.indexOf('await noteFinished(s.log);')).toBeLessThan(write.indexOf('await storage.setItem(key, JSON.stringify(s));'));
   });
 
-  it('Today reads again by that rule, looks at the waiting logs too, and ends the notes its list has', () => {
+  it('Today reads again by that rule, looks at the waiting logs too, and judges the notes only by a read from the server', () => {
     const src = read('../app/(app)/(tabs)/today.tsx');
     expect(src).toContain('if (todayReloadAfterSync(was, lastSync.current, finished)) void load();');
-    expect(src).toContain('lastSync.current = { status: syncStatus, log: active, pending: listPending };');
-    expect(src).toContain("if (next.kind === 'today') forgetFinished(next.logs);");
+    // The logs really waiting, not the lists' copy (which keeps a discarded one, so its upload would never read Today again).
+    expect(src).toContain('lastSync.current = { status: syncStatus, log: active, pending };');
+    const load = src.slice(src.indexOf('const load = useCallback(async () => {'));
+    // Asked before the read goes out; answered only by a list that is neither the saved copy nor saved logs.
+    expect(load.indexOf("const notesRead = finishedRead('planned');")).toBeGreaterThan(-1);
+    expect(load.indexOf("const notesRead = finishedRead('planned');")).toBeLessThan(load.indexOf('await loadToday(day)'));
+    expect(src).toContain("if (next.kind === 'today' && !next.offline && !next.logsStale) notesRead(next.workouts.map((w) => w.id), next.logs);");
     expect(src).not.toContain("was !== 'synced' && finished) void load();");
   });
 
-  it('the swap logs are read again when a finished swap log leaves the phone, and that list ends its note', () => {
+  it('the swap logs are read again when a finished swap log leaves the phone, and only that read judges a swap note', () => {
     const src = read('use-workout-swap.ts');
     expect(src).toContain('if (now.left) setLeft((n) => n + 1);');
-    expect(src).toContain('}, [key, refreshKey, left, readPlanned, withoutStart, forgetFinished]),');
-    expect(src).toContain('forgetFinished(rows);');
+    expect(src).toContain('}, [key, refreshKey, left, readPlanned, withoutStart, finishedRead]),');
+    expect(src.indexOf("const notesRead = finishedRead('swap');")).toBeGreaterThan(-1);
+    expect(src.indexOf("const notesRead = finishedRead('swap');")).toBeLessThan(src.indexOf('const logsRead = fetchSwapLogs(ids);'));
+    expect(src).toContain('notesRead(ids, rows);');
     expect(src).toContain('swapsByWorkout(server, log, pending, finished)');
+    // The Swap page's locked days know the notes too.
+    expect(read('use-swap-week.ts')).toContain('swapsByWorkout(loaded.marks.swaps, active, pending, finished)');
+  });
+
+  it('the provider takes what is off the phone when the read starts, from the store, and ends notes only by notesAfterRead', () => {
+    const src = read('use-active-log.tsx');
+    const at = src.indexOf('const finishedRead = useCallback(');
+    const body = src.slice(at, src.indexOf('const value = useMemo<ActiveLog>(', at));
+    expect(body.indexOf('me.store.finishedOffPhone()')).toBeGreaterThan(-1);
+    expect(body.indexOf('me.store.finishedOffPhone()')).toBeLessThan(body.indexOf('return (covered'));
+    expect(body).toContain('me.store.updateFinished((notes) => notesAfterRead(notes, read))');
+    expect(src).not.toContain('forgetFinished');
   });
 });
 

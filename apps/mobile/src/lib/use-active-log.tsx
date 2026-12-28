@@ -48,7 +48,7 @@ import {
   keepEnded,
   keepDiscarded,
   notesAfterReplace,
-  notesNotListed,
+  notesAfterRead,
   sameNotes,
   logChange,
   rejectedNote,
@@ -57,6 +57,7 @@ import {
   startOrResume,
   within,
   type FinishedNote,
+  type NotesRead,
   type LogSource,
 } from './active-log-logic';
 import { anyTimeStart } from './any-time-logic';
@@ -139,9 +140,14 @@ export type ActiveLog = {
    */
   setAside: SetAsideOffer | null;
   discardSetAside: () => Promise<void>;
-  /** The planned workout last finished here, until Today's list from the server includes it. */
+  /** The workouts finished on this phone (the stored Done ✓ notes), planned ones and those done instead of one. */
   finished: readonly FinishedNote[];
-  forgetFinished: (listed: readonly { id: string; status: string }[]) => void;
+  /**
+   * Call when a read of a server list starts; call what it returns with that read's answer, only when the answer
+   * came from the server: the planned workout ids it asked about, and the logs it lists. That is the one way a
+   * list ends a note (notesAfterRead). A failed read, or one answered from a saved copy, calls nothing.
+   */
+  finishedRead: (kind: NotesRead['kind']) => (covered: readonly string[], listed: readonly { id: string; status: string }[]) => void;
   /**
    * The last log finished (or finished automatically) on this phone, kept in memory for its summary, so the
    * summary shows right after Finish with no signal. Replaced by a newer completed copy from the server, and
@@ -935,14 +941,22 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   useEffect(() => getFindTodayGate().workout(inProgress), [inProgress]);
   useEffect(() => () => getFindTodayGate().workout(null), []);
   const listPending = useMemo(() => (discardedLog ? [discardedLog, ...pending] : pending), [discardedLog, pending]);
-  const forgetFinished = useCallback(
-    (listed: readonly { id: string; status: string }[]) => {
+  const finishedRead = useCallback(
+    (kind: NotesRead['kind']) => {
       const me = current.current;
-      // Nothing listed that a note waits for: the stored notes are not touched.
-      if (!me || sameNotes(notesNotListed(finishedRef.current, listed), finishedRef.current)) return;
-      void carryOn(() => me.store.updateFinished((notes) => notesNotListed(notes, listed)), null, (e) => reportError('sync', e)).then(
-        (notes) => notes && current.current === me && setFinished(notes),
-      );
+      // Taken now, before the read goes out. No notes: nothing that read could end, and nothing to look up.
+      const asked = me && finishedRef.current.length > 0 ? carryOn(() => me.store.finishedOffPhone(), [], (e) => reportError('sync', e)) : null;
+      return (covered: readonly string[], listed: readonly { id: string; status: string }[]) => {
+        if (!me || !asked) return;
+        void asked.then((ids) => {
+          const read: NotesRead = { kind, asked: ids, covered, listed };
+          // Nothing this read ends: the stored notes are not touched.
+          if (current.current !== me || sameNotes(notesAfterRead(finishedRef.current, read), finishedRef.current)) return;
+          void carryOn(() => me.store.updateFinished((notes) => notesAfterRead(notes, read)), null, (e) => reportError('sync', e)).then(
+            (notes) => notes && current.current === me && setFinished(notes),
+          );
+        });
+      };
     },
     [setFinished],
   );
@@ -958,7 +972,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       setAside,
       discardSetAside,
       finished,
-      forgetFinished,
+      finishedRead,
       start,
       startEmpty,
       startPast,
@@ -991,7 +1005,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       setAside,
       discardSetAside,
       finished,
-      forgetFinished,
+      finishedRead,
       start,
       startEmpty,
       startPast,
