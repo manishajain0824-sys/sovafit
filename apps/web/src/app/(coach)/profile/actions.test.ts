@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { AuthApiError, AuthRetryableFetchError } from '@supabase/supabase-js';
+import { errorMessage } from '@caltracker/shared';
 
 // Profile > Change password: whoever knew the old password is out, also when the answer to the new one is lost.
 
@@ -48,10 +49,11 @@ it('ends the other sessions and trusted devices, and keeps this session', async 
   expect(addTrustedDevice).not.toHaveBeenCalled();
 });
 
-it('no answer to the new password (it may be saved): the others end all the same, and the coach gets the error', async () => {
+it('no answer to the new password (it may be saved): the others end all the same, and the coach reads that it may work', async () => {
   updateUser.mockResolvedValue({ error: down });
   coach.security.via = 'trusted_device';
-  expect(await save()).toMatchObject({ ok: false, code: 'password_change_failed' });
+  expect(await save()).toMatchObject({ ok: false, code: 'password_change_unconfirmed' });
+  expect(errorMessage('password_change_unconfirmed')).toBe("We couldn't confirm the change. Your new password may already work.");
   expect(signOut.mock.calls).toEqual([[{ scope: 'others' }]]);
   expect(bumpEpoch.mock.calls).toEqual([['u1', 's1']]);
   expect(logEvent.mock.calls).toEqual([['u1', 'password_changed', { confirmed: false }]]);

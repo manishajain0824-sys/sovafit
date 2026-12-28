@@ -139,6 +139,7 @@ export const ERROR_CODES = {
   password_current_wrong: "That's not your current password.",
   password_reused: 'Choose a password you have not used before.',
   password_change_failed: "We couldn't change your password. Please try again.",
+  password_change_unconfirmed: "We couldn't confirm the change. Your new password may already work.",
   profile_save_failed: "Couldn't save your profile. Please try again.",
   avatar_save_failed: "Couldn't save your photo. Please try again.",
   avatar_remove_failed: "Couldn't remove your photo. Please try again.",

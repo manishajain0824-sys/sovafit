@@ -142,7 +142,10 @@ export async function changePassword(input: { current: string; next: string; con
   const { error } = await supabase.auth.updateUser({ password: next });
   if (error) {
     // The answer got lost, so the new password may be saved: whoever knew the old one is out in any case.
-    if (authUnreachable(error)) await afterPasswordChange(coach, sessionId, false);
+    if (authUnreachable(error)) {
+      await afterPasswordChange(coach, sessionId, false);
+      return fail('password_change_unconfirmed', 'action:profile.changePassword');
+    }
     // With the authenticator app on, Supabase wants an AAL2 session for a new password (a passkey or trusted-device
     // session is AAL1): the form asks for the 6-digit code and tries again.
     if (error.code === 'insufficient_aal') return { ok: false, code: 'two_step_code_needed' };
