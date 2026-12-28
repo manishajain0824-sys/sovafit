@@ -11,23 +11,39 @@ export function useBrowserSupabase(): SupabaseClient<Database> {
   return client;
 }
 
+/** Coming back to a tab sends both events, a moment apart. */
+const SAME_WAKE_MS = 1000;
+
+/**
+ * Calls `onWake` once each time the tab becomes visible or the window gets focus. Browsers send both events for one
+ * return, in either order: the second kind right after the first is the same return, unless the tab was hidden between.
+ */
+export function listenForWake(onWake: () => void, now: () => number = Date.now): () => void {
+  let last: { type: string; at: number } | null = null;
+  const wake = (e: Event) => {
+    if (document.visibilityState !== 'visible') {
+      last = null;
+      return;
+    }
+    const same = last !== null && last.type !== e.type && now() - last.at < SAME_WAKE_MS;
+    last = same ? null : { type: e.type, at: now() };
+    if (!same) onWake();
+  };
+  document.addEventListener('visibilitychange', wake);
+  window.addEventListener('focus', wake);
+  return () => {
+    document.removeEventListener('visibilitychange', wake);
+    window.removeEventListener('focus', wake);
+  };
+}
+
 /** Calls `onWake` when the tab becomes visible or the window gets focus (Realtime may have dropped meanwhile). */
 export function useOnWake(onWake: () => void): void {
   const ref = useRef(onWake);
   useEffect(() => {
     ref.current = onWake;
   });
-  useEffect(() => {
-    const wake = () => {
-      if (document.visibilityState === 'visible') ref.current();
-    };
-    document.addEventListener('visibilitychange', wake);
-    window.addEventListener('focus', wake);
-    return () => {
-      document.removeEventListener('visibilitychange', wake);
-      window.removeEventListener('focus', wake);
-    };
-  }, []);
+  useEffect(() => listenForWake(() => ref.current()), []);
 }
 
 export type ChangeSpec = { table: 'messages' | 'conversation_reads' | 'coach_notifications' | 'workout_logs' | 'group_messages'; filter: string };
