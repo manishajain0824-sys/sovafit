@@ -340,7 +340,7 @@ describe('shoppingServingsDivisor (same batch divided differently, or a scaled b
   it('4 to 2, both ways', () => {
     const old = { totalGrams: 800, yieldServings: 4, plannedKcal: 150 };
     expect(q(g200, { ...old, currentYieldServings: 2, currentKcal: 300, ingredients: ing(1) })).toEqual({ Rice: 100, Beans: 100 });
-    expect(q(g200, { ...old, currentYieldServings: 2, currentKcal: 150, ingredients: ing(0.5) })).toEqual({ Rice: 50, Beans: 50 });
+    expect(q(g200, { ...old, currentYieldServings: 2, currentKcal: 150, ingredients: ing(0.5) })).toEqual({ Rice: 100, Beans: 100 }); // 1 serving of 2, 200 g each
   });
   it('2 to 4, doubled plus one small ingredient changed: still a scaled batch', () => {
     const r = { ...base, currentYieldServings: 4, currentKcal: 310, ingredients: ing(2) };
