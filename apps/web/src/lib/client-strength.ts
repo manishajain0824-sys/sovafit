@@ -29,8 +29,11 @@ export function buildStrength(logs: readonly WorkoutLogDoc[], timeZone: string, 
     }));
 }
 
-/** A client's finished workouts as last read, and the mark of the server's state they were read at. */
-type KeptHistory = { mark: string; readAt: number; logs: Promise<WorkoutLogDoc[]> };
+/**
+ * A client's finished workouts as last read, and the mark of the server's state they were read at. `answered`: the
+ * read has come back (a failed one is not kept at all).
+ */
+type KeptHistory = { mark: string; readAt: number; logs: Promise<WorkoutLogDoc[]>; answered: boolean };
 /**
  * Kept in memory only, under the connection they were read with (so nothing outlives a sign-in made with another one,
  * and a server request never shares with the next) and the coach, workspace and client they belong to.
@@ -43,6 +46,11 @@ const KEPT_CLIENTS = 3;
  * beside it (a lift of the workspace renamed): that one shows after this long at most.
  */
 const KEPT_MS = 5 * 60_000;
+/**
+ * The longest a reload waits with a read that has not answered yet (reloads at the same moment share one read). A
+ * read that hangs without an error would otherwise hold every reload of the tab for the five minutes above.
+ */
+const UNANSWERED_MS = 20_000;
 
 /**
  * The mark of a client's finished workouts: how many there are and which one changed last, and when. A finished
@@ -87,11 +95,14 @@ export async function loadClientStrength(supabase: SupabaseClient<Database>, coa
   const key = JSON.stringify([userId, workspaceId, clientId]);
   let kept = mine.get(key);
   const now = Date.now();
-  if (!kept || kept.mark !== mark || now - kept.readAt > KEPT_MS) {
-    const fresh: KeptHistory = { mark, readAt: now, logs: read() };
+  if (!kept || kept.mark !== mark || now - kept.readAt > (kept.answered ? KEPT_MS : UNANSWERED_MS)) {
+    const fresh: KeptHistory = { mark, readAt: now, logs: read(), answered: false };
     kept = fresh;
-    // A read that failed is not kept (unless a newer one has taken its place meanwhile).
-    fresh.logs.catch(() => void (mine.get(key) === fresh && mine.delete(key)));
+    fresh.logs.then(
+      () => void (fresh.answered = true),
+      // A read that failed is not kept (unless a newer one has taken its place meanwhile).
+      () => void (mine.get(key) === fresh && mine.delete(key)),
+    );
   }
   // Last opened, last dropped.
   mine.delete(key);
