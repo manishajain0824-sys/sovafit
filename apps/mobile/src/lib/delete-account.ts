@@ -37,7 +37,8 @@ export type DeleteResult =
   | { status: 'reauth_required'; message: string }
   /** The password typed for that fresh sign-in didn't work: nothing was deleted. */
   | { status: 'reauth_failed'; message: string }
-  | { status: 'retry'; message: string };
+  /** `signedIn`: the password had worked, so the deletion may have too, with its answer lost. */
+  | { status: 'retry'; message: string; signedIn?: true };
 
 export type DeleteClient = {
   functions: { invoke: (name: string, options?: { method?: 'POST' }) => Promise<{ data: unknown; error: unknown }> };
@@ -66,6 +67,11 @@ export async function deleteMyAccount(client: DeleteClient): Promise<DeleteResul
   } catch {
     return retry;
   }
+}
+
+async function deleteSignedIn(client: DeleteClient): Promise<DeleteResult> {
+  const result = await deleteMyAccount(client);
+  return result.status === 'retry' ? { ...result, signedIn: true } : result;
 }
 
 export type ReauthClient = {
@@ -101,9 +107,22 @@ export async function reauthenticate(
   }
 }
 
-/** After `reauth_required`: sign in again, then retry the deletion. Nothing is deleted when the sign-in fails. */
-export async function deleteWithReauth(client: DeleteClient & ReauthClient, email: string | null | undefined, password: string): Promise<DeleteResult> {
+/**
+ * After `reauth_required`: sign in again, then retry the deletion. Nothing is deleted when the sign-in fails.
+ * `alreadySignedIn` (the last try was a `retry` with `signedIn`): the deletion goes first. If that try did delete the
+ * account, its password works nowhere any more, while the server still answers `deleted`.
+ */
+export async function deleteWithReauth(
+  client: DeleteClient & ReauthClient,
+  email: string | null | undefined,
+  password: string,
+  alreadySignedIn = false,
+): Promise<DeleteResult> {
+  if (alreadySignedIn) {
+    const again = await deleteSignedIn(client);
+    if (again.status !== 'reauth_required') return again;
+  }
   const signedIn = await reauthenticate(client, email, password);
   if (!signedIn.ok) return { status: signedIn.other ? 'retry' : 'reauth_failed', message: signedIn.message };
-  return deleteMyAccount(client);
+  return deleteSignedIn(client);
 }
