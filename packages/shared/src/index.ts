@@ -450,6 +450,8 @@ export {
 export type { LogStatus } from './logs/schema';
 export { doneBeforeSwapSetIds, isAssistedName, liftedBeforeSwapSetIds, weightReadsEach } from './logs/swap-weight';
 export { emptyLog, planWeightPerSide, startLogFromWorkout } from './logs/start';
+export { failureSetsLine, failureSetsParts } from './logs/failure-sets';
+export type { FailurePart } from './logs/failure-sets';
 export { loggedWorkoutDoc } from './logs/to-library';
 export type { LoggedWorkoutDocResult } from './logs/to-library';
 export {
