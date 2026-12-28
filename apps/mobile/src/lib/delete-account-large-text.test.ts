@@ -12,6 +12,10 @@ describe('Delete account at large text', () => {
     expect(screen.match(/\{large \? footer : null\}/g)).toHaveLength(1);
   });
 
+  it('stops the title growing at the size every page title stops at, before "account" breaks in two', () => {
+    expect(screen).toMatch(/accessibilityRole="header" maxFontSizeMultiplier=\{TITLE_MAX_SCALE\}>\s+Delete your account\?/);
+  });
+
   it('puts them last, after the field and the password', () => {
     const inPage = screen.indexOf('{large ? footer : null}');
     expect(inPage).toBeGreaterThan(screen.indexOf('testID="delete-account-input"'));

@@ -13,7 +13,7 @@ import { supabase } from '@/lib/supabase';
 import { answerDeleteConfirm, type DeleteConfirmAnswer } from '@/lib/delete-confirm';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useLargeText } from '@/lib/use-large-text';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
 
@@ -110,7 +110,7 @@ export default function DeleteAccountScreen() {
         <View style={styles.startSelf}>
           <BackCircle testID="delete-account-back" label="Back to Privacy" fallback="/privacy" />
         </View>
-        <Text style={ladderText('pageTitle', scheme)} accessibilityRole="header">
+        <Text style={ladderText('pageTitle', scheme)} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
           Delete your account?
         </Text>
         {/* The hero (audit G5 section 12B): what is erased, with the coach warning nested in it. */}
