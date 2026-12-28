@@ -219,6 +219,19 @@ export const AmrapLog = AmrapPlan.extend({
 export type AmrapLog = z.infer<typeof AmrapLog>;
 
 /**
+ * True when an AMRAP exercise's plan reps per round, read from its sets as stored in a log, are over the limit: the first
+ * set's target repsMin when it is a number, else its repsMax. Exactly the database's check (private.apply_log_amrap,
+ * review 28 Dec ruling a), so a log this build accepts is never refused there. Takes raw data too (the lenient read).
+ */
+export function amrapLogRepsOver(sets: unknown): boolean {
+  const first: unknown = Array.isArray(sets) ? sets[0] : null;
+  const target = isRawObject(first) && isRawObject(first.target) ? first.target : null;
+  if (!target) return false;
+  const reps = typeof target.repsMin === 'number' ? target.repsMin : typeof target.repsMax === 'number' ? target.repsMax : null;
+  return reps !== null && reps > AMRAP_MAX_ROUND_REPS;
+}
+
+/**
  * What is wrong with a log block's AMRAP score and clock (empty when fine): every reps list as long as the exercise
  * list; lap times rising, at most the full time, and blank (null) only at the end; once started, rounds = number of
  * laps (with no clock, as in person, there are no laps and rounds is free).
@@ -326,6 +339,13 @@ export const WorkoutLogDoc = z
         block.exercises.forEach((ex, ei) => {
           if (ex.sets.length !== 1) {
             ctx.addIssue({ code: 'custom', message: 'Each AMRAP exercise has one set.', path: ['blocks', bi, 'exercises', ei, 'sets'] });
+          }
+          if (amrapLogRepsOver(ex.sets)) {
+            ctx.addIssue({
+              code: 'custom',
+              message: `Set the reps per round (1 to ${AMRAP_MAX_ROUND_REPS}).`,
+              path: ['blocks', bi, 'exercises', ei, 'sets', 0, 'target'],
+            });
           }
         });
         for (const message of amrapStateProblems(block.amrap, block.exercises.length)) {
@@ -436,7 +456,7 @@ function withReadableAmrap(b: RawObject, dropped: string[]): RawObject {
     parsed.success &&
     b.kind !== 'choice' &&
     exercises.length <= AMRAP_MAX_EXERCISES &&
-    exercises.every((e) => isRawObject(e) && Array.isArray(e.sets) && e.sets.length === 1) &&
+    exercises.every((e) => isRawObject(e) && Array.isArray(e.sets) && e.sets.length === 1 && !amrapLogRepsOver(e.sets)) &&
     amrapStateProblems(parsed.data, exercises.length).length === 0;
   if (fits) return b;
   dropped.push(typeof b.id === 'string' ? b.id : '');

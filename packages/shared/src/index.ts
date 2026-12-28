@@ -445,6 +445,7 @@ export {
   AmrapLap,
   AmrapLog,
   AmrapState,
+  amrapLogRepsOver,
   amrapStateProblems,
   amrapsLost,
 } from './logs/schema';
