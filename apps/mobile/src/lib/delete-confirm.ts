@@ -12,8 +12,12 @@ export const DELETE_CONFIRM_COPY = {
 
 export type DeleteConfirmAnswer = 'yes' | 'no';
 
+/** How long Yes is ignored after the question opens: it can open under the finger that tapped "Delete my account". */
+export const YES_WAIT_MS = 500;
+
 /**
- * Answers the dialog. Both answers close it; nothing else is touched (the typed DELETE and any password stay).
+ * Answers the dialog. Yes in the first half second does nothing at all (`openFor`: ms since the question opened), so the
+ * second tap of a fast double tap can't delete; No works at once. Otherwise both answers close it; nothing else is touched (the typed DELETE and any password stay).
  * Yes then runs `deleteNow` (the screen's existing confirm()) once: a second Yes while one is running does nothing,
  * so a double tap can never send two deletions. `running` is the screen's ref, cleared when the run settles.
  */
@@ -22,7 +26,9 @@ export function answerDeleteConfirm(
   running: { current: boolean },
   close: () => void,
   deleteNow: () => Promise<void>,
+  openFor: number,
 ): void {
+  if (answer === 'yes' && !(openFor >= YES_WAIT_MS)) return;
   close();
   if (answer !== 'yes' || running.current) return;
   running.current = true;

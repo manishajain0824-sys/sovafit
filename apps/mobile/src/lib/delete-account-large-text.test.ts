@@ -41,7 +41,15 @@ describe('Delete account at large text', () => {
 
   it('is the same block in both places: one delete button, off until it is ready, that only opens the question', () => {
     expect(screen.match(/testID="delete-account-confirm"/g)).toHaveLength(1);
-    expect(screen).toMatch(/testID="delete-account-confirm"\s+onPress=\{\(\) => setAsking\(true\)\}\s+disabled=\{!ready\}/);
+    expect(screen).toMatch(/testID="delete-account-confirm"\s+onPress=\{\(\) => \{\s+opened\(\);\s+setAsking\(true\);\s+\}\}\s+disabled=\{!ready\}/);
     expect(screen.match(/testID="delete-account-cancel"/g)).toHaveLength(1);
+  });
+});
+
+describe('the question, at every text size', () => {
+  it('counts the time Yes waits from the tap, and again from when it is on show', () => {
+    expect(screen).toContain('askedAt.current = performance.now();');
+    expect(screen).toContain('confirm, performance.now() - askedAt.current)');
+    expect(screen).toContain('onShow={opened}');
   });
 });

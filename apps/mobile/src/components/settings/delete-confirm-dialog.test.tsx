@@ -25,13 +25,20 @@ describe('the "Are you sure?" dialog', () => {
   const render = (visible: boolean) => {
     const onNo = vi.fn();
     const onYes = vi.fn();
-    const root = DeleteConfirmDialog({ visible, scheme: 'dark', onNo, onYes }) as unknown as El;
-    return { root, onNo, onYes };
+    const onShow = vi.fn();
+    const root = DeleteConfirmDialog({ visible, scheme: 'dark', onShow, onNo, onYes }) as unknown as El;
+    return { root, onShow, onNo, onYes };
   };
 
   it('shows only when asked', () => {
     expect(render(false).root.props.visible).toBe(false);
     expect(render(true).root.props.visible).toBe(true);
+  });
+
+  it('tells the screen when it is on show, for the half second Yes waits', () => {
+    const { root, onShow } = render(true);
+    (root.props.onShow as () => void)();
+    expect(onShow).toHaveBeenCalledTimes(1);
   });
 
   it('No calls onNo only; Android Back and the screen-reader escape are No too', () => {

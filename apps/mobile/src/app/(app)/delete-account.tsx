@@ -37,6 +37,12 @@ export default function DeleteAccountScreen() {
   const [focused, setFocused] = useState(false);
   // Set while a Yes is running, so a double tap on Yes can never send two deletions.
   const running = useRef(false);
+  // When the question opened: from the tap, and again once it is on show (a slow phone draws it later). Not the wall clock,
+  // which can be set back.
+  const askedAt = useRef(0);
+  const opened = () => {
+    askedAt.current = performance.now();
+  };
   const email = useSession().session?.user.email ?? null;
   const ready = canConfirmDelete(typed) && !busy && (reauth === null || password.length > 0);
 
@@ -66,7 +72,7 @@ export default function DeleteAccountScreen() {
     setError({ code: result.status === 'coach_account' ? 'delete_coach_account' : 'delete_account_failed', text: result.message });
   }
 
-  const answer = (a: DeleteConfirmAnswer) => answerDeleteConfirm(a, running, () => setAsking(false), confirm);
+  const answer = (a: DeleteConfirmAnswer) => answerDeleteConfirm(a, running, () => setAsking(false), confirm, performance.now() - askedAt.current);
   const large = useLargeText();
   const btn = deleteButtonStyle(ready || busy, scheme);
   const callout = deleteCalloutStyle(scheme);
@@ -76,7 +82,10 @@ export default function DeleteAccountScreen() {
       {large ? null : <Divider edge="top" />}
       <Pressable
         testID="delete-account-confirm"
-        onPress={() => setAsking(true)}
+        onPress={() => {
+          opened();
+          setAsking(true);
+        }}
         disabled={!ready}
         accessibilityRole="button"
         accessibilityLabel="Delete my account"
@@ -98,7 +107,7 @@ export default function DeleteAccountScreen() {
       )}
       {/* A real button, not a "Cancel" link: the way out is the ‹ at the top or this. */}
       <Button testID="delete-account-cancel" variant="secondary" title="Keep my account" onPress={back} />
-      <DeleteConfirmDialog visible={asking} scheme={scheme} onNo={() => answer('no')} onYes={() => answer('yes')} />
+      <DeleteConfirmDialog visible={asking} scheme={scheme} onShow={opened} onNo={() => answer('no')} onYes={() => answer('yes')} />
     </View>
   );
 
