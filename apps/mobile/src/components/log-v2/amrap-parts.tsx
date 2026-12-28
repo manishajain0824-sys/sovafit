@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { AccentEdge } from '@/components/ui/accent-edge';
 import { CloseIcon } from '@/components/ui/icons';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
@@ -125,7 +126,9 @@ export function RoundList({ rows, own, long, largest }: { rows: readonly ExRow[]
       {long ? (
         <View style={styles.cols}>
           {columns.map((col, c) => (
-            <View key={c} style={[styles.col, c === 1 && styles.colRule]}>
+            <View key={c} style={styles.colWrap}>
+              {c === 1 ? <View style={styles.colRule} /> : null}
+              <View style={styles.col}>
               {col.map((r) => {
                 const n = rows.indexOf(r) + 1;
                 return (
@@ -138,6 +141,7 @@ export function RoundList({ rows, own, long, largest }: { rows: readonly ExRow[]
                   </View>
                 );
               })}
+              </View>
             </View>
           ))}
         </View>
@@ -181,6 +185,7 @@ export function RoundTimes({ rows, right, empty }: { rows: readonly RoundTimeRow
   const { logText, space } = useTheme();
   return (
     <View testID="amrap-round-times" style={[styles.times, { padding: space[3] }]}>
+      <AccentEdge radius={16} width={3} tint={palette.primary} />
       <View style={styles.between}>
         <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.strong]}>Round times</Text>
         {right ? <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.strong]}>{right}</Text> : null}
@@ -192,6 +197,7 @@ export function RoundTimes({ rows, right, empty }: { rows: readonly RoundTimeRow
       ) : (
         rows.map((r) => (
           <View key={r.label} accessible accessibilityLabel={r.spoken} style={styles.timeRow}>
+            <View style={styles.rowLine} />
             <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.strong]}>{r.label}</Text>
             <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.strong, styles.tabular]}>{r.time}</Text>
           </View>
@@ -270,7 +276,8 @@ const styles = StyleSheet.create({
   reps: { color: palette.copperText, fontFamily: fontFamilyFor('sans', 800), fontVariant: ['tabular-nums'] },
   cols: { flexDirection: 'row', alignSelf: 'stretch', gap: 12 },
   col: { flex: 1, gap: 6 },
-  colRule: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: palette.line, paddingLeft: 12 },
+  colWrap: { flex: 1, flexDirection: 'row', gap: 12 },
+  colRule: { width: StyleSheet.hairlineWidth, backgroundColor: palette.line },
   longRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   num: { width: 18, height: 18, borderRadius: 9, backgroundColor: palette.track, alignItems: 'center', justifyContent: 'center' },
   numText: { fontSize: 10, color: palette.text2, fontFamily: fontFamilyFor('sans', 700) },
@@ -278,9 +285,10 @@ const styles = StyleSheet.create({
   halo: { position: 'absolute' },
   button: { position: 'absolute', width: 146, height: 146, borderRadius: 73, alignItems: 'center', justifyContent: 'center' },
   bigCount: { fontSize: 64, lineHeight: 70, fontFamily: fontFamilyFor('sans', 800), fontVariant: ['tabular-nums'] },
-  times: { borderRadius: 16, backgroundColor: palette.card, borderLeftWidth: 3, borderLeftColor: palette.primary },
+  times: { borderRadius: 16, backgroundColor: palette.card, overflow: 'hidden' },
   emptyTimes: { minHeight: 96, alignItems: 'center', justifyContent: 'center' },
-  timeRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.line },
+  timeRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8 },
+  rowLine: { position: 'absolute', top: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: palette.line },
   tabular: { fontVariant: ['tabular-nums'] },
   stepRow: { flexDirection: 'row', alignItems: 'center', minHeight: 56 },
   stepBtn: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },

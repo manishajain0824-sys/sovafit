@@ -23,6 +23,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AccentEdge } from '@/components/ui/accent-edge';
 import { Modal } from '@/components/ui/app-modal';
 import { Button, Hero } from '@/components/ui';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
@@ -241,6 +242,7 @@ export function AmrapScreen({
             </Hero>
             {!own && cmp.last ? (
               <View testID="amrap-last-time" style={[styles.lastRow, { padding: space[3] }]}>
+                <AccentEdge radius={14} width={3} tint={palette.primary} />
                 <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.strong, styles.flex]}>{`Last time · ${dayText(cmp.last.at)}`}</Text>
                 <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.strong]}>{roundsText(cmp.last.rounds)}</Text>
               </View>
@@ -455,7 +457,7 @@ const styles = StyleSheet.create({
   link: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40 },
   linkText: { color: palette.copperText, fontFamily: fontFamilyFor('sans', 700) },
   planRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
-  lastRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, backgroundColor: palette.card, borderLeftWidth: 3, borderLeftColor: palette.primary },
+  lastRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, backgroundColor: palette.card, overflow: 'hidden' },
   hint: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   hintIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   card: { borderRadius: 16, backgroundColor: palette.card },
