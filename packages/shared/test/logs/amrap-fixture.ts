@@ -13,7 +13,7 @@ export const LIB = [
   '00000000-0000-4000-8000-a00000000003',
   '00000000-0000-4000-8000-a00000000004',
 ];
-const NAMES = ['Pull-up', 'Push-up', 'Air squat', 'Burpee'];
+const NAMES = ['Pull-up', 'Push-up', 'Air squat', 'Burpee', 'Sit-up', 'Lunge', 'Box jump', 'Jumping jack'];
 
 export type AmrapOpts = { seconds?: number; reps?: number[]; lib?: string[]; name?: string | null; withStraight?: boolean };
 
