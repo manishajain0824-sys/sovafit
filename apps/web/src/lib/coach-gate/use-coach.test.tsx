@@ -63,7 +63,7 @@ describe('useCoachGate', () => {
     state.claims = null;
     act(() => root.render(createElement(Probe)));
     await flush();
-    expect(replace).toHaveBeenCalledWith('/sign-in');
+    expect(replace).toHaveBeenCalledWith('/sign-in?next=%2Factivity%3Fpage%3D2');
     expect(seen.every((k) => k === 'checking')).toBe(true);
     expect(fetchMock).not.toHaveBeenCalled();
   });

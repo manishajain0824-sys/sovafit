@@ -21,6 +21,7 @@ const refreshThen = (result: unknown) => () => {
   return Promise.resolve(result);
 };
 
+import { AuthRetryableFetchError } from '@supabase/supabase-js';
 import { updateSession } from './middleware';
 import { SESSION_STEP_COOKIE, sessionStepToken } from '@/lib/coach-security/tokens';
 
@@ -59,7 +60,38 @@ describe('updateSession', () => {
   it('sends a visitor without a valid session to /sign-in', async () => {
     getClaims.mockResolvedValue({ data: null, error: new Error('invalid JWT') });
     const res = await updateSession(req('/workouts?x=1'));
-    expect(res.headers.get('location')).toBe('https://caltracker.test/sign-in');
+    expect(res.headers.get('location')).toBe('https://caltracker.test/sign-in?next=%2Fworkouts%3Fx%3D1');
+    // Nothing to come back to: the two pages everyone lands on, and anything that isn't a page being opened.
+    for (const path of ['/', '/home']) expect((await updateSession(req(path))).headers.get('location')).toBe('https://caltracker.test/sign-in');
+    const post = new NextRequest('https://caltracker.test/workouts', { method: 'POST' });
+    expect((await updateSession(post)).headers.get('location')).toBe('https://caltracker.test/sign-in');
+  });
+  describe('Supabase Auth out of reach (a dropped connection, a server error)', () => {
+    const page = { accept: 'text/html,application/xhtml+xml' };
+    beforeEach(() => getClaims.mockResolvedValue({ data: null, error: new AuthRetryableFetchError('fetch failed', 503) }));
+    it('shows the try-again page at the same address: not /sign-in, and never the page itself', async () => {
+      for (const path of ['/clients/abc?tab=x', '/security/verify', '/set-password', '/home']) {
+        const res = await updateSession(req(path, page));
+        expect(res.headers.get('location'), path).toBeNull();
+        expect(res.headers.get('x-middleware-rewrite'), path).toBe('https://caltracker.test/unavailable');
+        expect(res.headers.get('cache-control'), path).toBe('no-store');
+      }
+    });
+    it('answers 503 to everything that isn\'t a page load (in-app navigation, a server action, /api/vouch)', async () => {
+      for (const r of [req('/clients'), req('/clients', { 'next-action': 'abc123' }), new NextRequest('https://caltracker.test/api/vouch', { method: 'POST', headers: page })]) {
+        const res = await updateSession(r);
+        expect(res.status).toBe(503);
+        expect(res.headers.get('x-middleware-next')).toBeNull();
+        expect(res.headers.get('location')).toBeNull();
+      }
+    });
+    it('leaves public pages and signing out alone', async () => {
+      for (const path of ['/sign-in', '/forgot-password', '/invite/abc', '/auth/confirm']) {
+        expect((await updateSession(req(path, page))).headers.get('x-middleware-next'), path).toBe('1');
+      }
+      const out = new NextRequest('https://caltracker.test/auth/sign-out', { method: 'POST', headers: page });
+      expect((await updateSession(out)).headers.get('x-middleware-next')).toBe('1');
+    });
   });
   it('leaves public pages open', async () => {
     getClaims.mockResolvedValue({ data: null, error: null });
@@ -84,7 +116,7 @@ describe('updateSession', () => {
   it('keeps the refreshed cookies on the sign-in redirect too', async () => {
     getClaims.mockImplementation(refreshThen({ data: null, error: new Error('refresh token revoked') }));
     const res = await updateSession(req('/workouts'));
-    expect(res.headers.get('location')).toBe('https://caltracker.test/sign-in');
+    expect(res.headers.get('location')).toBe('https://caltracker.test/sign-in?next=%2Fworkouts');
     expect(res.cookies.get('sb-test-auth-token')?.value).toBe('fresh');
   });
 

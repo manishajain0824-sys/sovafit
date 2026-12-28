@@ -1,6 +1,7 @@
 import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import type { User } from '@supabase/supabase-js';
+import { authUnreachable } from '@caltracker/shared';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { roleAtLeast, type AdminRole } from '@/lib/roles';
 import { sessionState } from '@/lib/admin-security/store';
@@ -17,6 +18,11 @@ function displayName(user: User): string {
   return (user.email ?? '').split('@')[0] ?? '';
 }
 
+/** Supabase Auth gave no answer: an error, never "signed out" or "no two-step" (the proxy normally got there first). */
+function mustAnswer(error: unknown): void {
+  if (authUnreachable(error)) throw new Error('Could not check the session: Supabase Auth did not answer');
+}
+
 /**
  * Who is signed in, once per request. Signed out → /sign-in; not an admin → "Not authorised" (with a sign-out button);
  * password only (aal1), or aal2 without a code this server checked (codes guessed straight against Supabase Auth), →
@@ -25,7 +31,8 @@ function displayName(user: User): string {
  */
 const loadAdmin = cache(async (): Promise<AdminContext> => {
   const supabase = await createServerSupabase();
-  const { data: auth } = await supabase.auth.getUser();
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  mustAnswer(authError);
   if (!auth.user) redirect('/sign-in');
 
   const me = await supabase.rpc('admin_me');
@@ -34,8 +41,10 @@ const loadAdmin = cache(async (): Promise<AdminContext> => {
   if (!row) redirect('/not-authorised?reason=account');
 
   const aal = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  mustAnswer(aal.error);
   if (aal.data?.currentLevel !== 'aal2') redirect('/mfa');
-  const { data: claims } = await supabase.auth.getClaims();
+  const { data: claims, error: claimsError } = await supabase.auth.getClaims();
+  mustAnswer(claimsError);
   const sessionId = typeof claims?.claims.session_id === 'string' ? claims.claims.session_id : null;
   const state = await sessionState(auth.user.id, sessionId);
   if (state !== 'ok') redirect(state === 'expired' ? '/mfa?ended=1' : '/mfa');

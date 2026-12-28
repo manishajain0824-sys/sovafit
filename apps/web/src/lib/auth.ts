@@ -1,7 +1,7 @@
 import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { DistanceUnit, UnitPrefs, Units } from '@caltracker/shared';
+import { authUnreachable, type DistanceUnit, type UnitPrefs, type Units } from '@caltracker/shared';
 import { coachUnits } from '@/lib/coach-units';
 import { createServerSupabase } from '@/lib/supabase/server';
 import type { Verdict } from '@/lib/coach-security/rule';
@@ -43,7 +43,9 @@ export const requireCoach = cache(async (): Promise<CoachContext> => {
   // The token's signature is verified locally (getClaims, with the project's public signing key), not with a round
   // trip to Supabase Auth: the proxy has already refreshed the session, and every query below is still checked by
   // the database's row-level security with this same token.
-  const { data: auth } = await supabase.auth.getClaims();
+  const { data: auth, error: authError } = await supabase.auth.getClaims();
+  // Out of reach is not signed out: the page stays shut and offers to try again (the proxy normally got there first).
+  if (authUnreachable(authError)) throw new Error('Could not check the session: Supabase Auth did not answer');
   const user = auth?.claims;
   const claims = user ? sessionClaims(user) : null;
   if (!user?.sub || !claims) redirect('/sign-in');

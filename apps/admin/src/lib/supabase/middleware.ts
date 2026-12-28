@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { supabasePublicKey } from './keys';
-import { ADMIN_SESSION_COOKIE_SECONDS, sessionCookieOptions, type Database } from '@caltracker/shared';
+import { ADMIN_SESSION_COOKIE_SECONDS, authUnreachable, sessionCookieOptions, type Database } from '@caltracker/shared';
 import { NextResponse, type NextRequest } from 'next/server';
 
 function redirectTo(request: NextRequest, response: NextResponse, pathname: string): NextResponse {
@@ -10,6 +10,17 @@ function redirectTo(request: NextRequest, response: NextResponse, pathname: stri
   const redirect = NextResponse.redirect(url);
   for (const c of response.cookies.getAll()) redirect.cookies.set(c);
   return redirect;
+}
+
+/**
+ * Supabase Auth can't be reached: the page stays shut. A page load gets the try-again page (app/unavailable) at its own
+ * address; anything else (an in-app navigation, which Next.js then turns into a page load, a server action) a plain 503.
+ */
+function unavailable(request: NextRequest): NextResponse {
+  const headers = { 'Cache-Control': 'no-store' };
+  const pageLoad = (request.method === 'GET' || request.method === 'HEAD') && (request.headers.get('accept') ?? '').includes('text/html');
+  if (!pageLoad) return new NextResponse(null, { status: 503, headers });
+  return NextResponse.rewrite(new URL('/unavailable', request.url), { request: { headers: request.headers }, headers });
 }
 
 /**
@@ -36,14 +47,16 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     },
   );
 
-  const { data } = await supabase.auth.getUser();
+  const { data, error } = await supabase.auth.getUser();
   const path = request.nextUrl.pathname;
   const isPublic = path === '/sign-in' || path === '/not-authorised' || path === '/set-up-two-step' || path === '/csp-report' || path.startsWith('/auth/');
 
   if (isPublic) return response;
+  if (!data.user && authUnreachable(error)) return unavailable(request);
   if (!data.user) return redirectTo(request, response, '/sign-in');
   if (path !== '/mfa') {
     const aal = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (authUnreachable(aal.error)) return unavailable(request);
     if (aal.data?.currentLevel !== 'aal2') return redirectTo(request, response, '/mfa');
   }
   return response;

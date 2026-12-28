@@ -14,3 +14,9 @@ export function coachNextPath(next: string | null | undefined): string {
     return '/home';
   }
 }
+
+/** /sign-in, coming back to the page (path and query) the visitor asked for; Home needs no telling. */
+export function signInPath(next: string): string {
+  const to = coachNextPath(next);
+  return to === '/home' || to === '/' ? '/sign-in' : `/sign-in?next=${encodeURIComponent(to)}`;
+}

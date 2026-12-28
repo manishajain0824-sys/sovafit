@@ -795,6 +795,21 @@ test.describe('the iPhone app and invite flows are untouched', () => {
   });
 });
 
+/** A finger pulling down from `from`, for the browsers whose real touches Playwright can't move (all but Chromium). */
+async function pullDown(page: Page, from: { x: number; y: number }) {
+  await page.evaluate(async ({ x, y }) => {
+    const target = document.elementFromPoint(x, y)!;
+    const send = (type: string, touches: { clientX: number; clientY: number }[]) =>
+      target.dispatchEvent(Object.defineProperty(new Event(type, { bubbles: true, cancelable: true }), 'touches', { value: touches }));
+    send('touchstart', [{ clientX: x, clientY: y }]);
+    for (let i = 1; i <= 8; i++) {
+      await new Promise((r) => setTimeout(r, 30));
+      send('touchmove', [{ clientX: x, clientY: y + i * 30 }]);
+    }
+    send('touchend', []);
+  }, from);
+}
+
 // Closing the new recovery codes by accident (pull down, ×, Esc) asks first; "I saved them" does not. 390 by touch.
 const CODE_SHOTS = process.env.SHEET_PULL_SHOTS ? join(process.env.HOME ?? '', 'sovafit-ops/checks/sheet-pull-close') : '';
 for (const [label, viewport, touch] of [
@@ -805,7 +820,7 @@ for (const [label, viewport, touch] of [
     test.use({ viewport, hasTouch: touch, isMobile: touch });
     test.setTimeout(150_000);
 
-    test('a pull, the × and Esc ask first and keep the same codes; "I saved them" closes without asking', async ({ page }) => {
+    test('a pull, the × and Esc ask first and keep the same codes; "I saved them" closes without asking', async ({ page, browserName }) => {
       const coach = await newCoach('codes-ask');
       const used = new Set<string>();
       try {
@@ -861,16 +876,20 @@ for (const [label, viewport, touch] of [
         await keep();
         // A pull down asks (phone only).
         if (touch) {
-          const cdp = await page.context().newCDPSession(page);
           const b = (await codesDialog.boundingBox())!;
           const from = { x: b.x + b.width / 2, y: b.y + 24 };
-          const t0 = Date.now() / 1000;
-          await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from], timestamp: t0 });
-          for (let i = 1; i <= 8; i++) {
-            await new Promise((r) => setTimeout(r, 30));
-            await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x, y: from.y + i * 30 }], timestamp: t0 + i * 0.03 });
+          if (browserName === 'chromium') {
+            const cdp = await page.context().newCDPSession(page);
+            const t0 = Date.now() / 1000;
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from], timestamp: t0 });
+            for (let i = 1; i <= 8; i++) {
+              await new Promise((r) => setTimeout(r, 30));
+              await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x, y: from.y + i * 30 }], timestamp: t0 + i * 0.03 });
+            }
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: t0 + 0.25 });
+          } else {
+            await pullDown(page, from);
           }
-          await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: t0 + 0.25 });
           await expect(question).toBeVisible();
           await new Promise((r) => setTimeout(r, 500)); // a click right after a pull is swallowed on purpose
           await keep();

@@ -1390,6 +1390,7 @@ export {
 } from './email/brand';
 export * from './auth/session-cookies';
 export * from './auth/csp';
+export * from './auth/auth-unreachable';
 
 // Supabase API keys: publishable/secret keys with the legacy anon/service_role keys as fallback (docs/runbooks/supabase-api-keys.md).
 export { namedSupabaseKey, publicSupabaseKey, secretSupabaseKey, supabaseKeyKind } from './supabase-keys';

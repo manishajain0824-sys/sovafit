@@ -1,7 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { PASSWORD_MIN_LENGTH, type ErrorCode } from '@caltracker/shared';
+import { PASSWORD_MIN_LENGTH, authUnreachable, type ErrorCode } from '@caltracker/shared';
 import { landingPath } from '@/lib/coach-security/landing';
 import { linkSignInFresh } from '@/lib/coach-security/rule';
 import { sessionClaims } from '@/lib/coach-security/server';
@@ -23,6 +23,7 @@ export async function setPassword(_prev: SetPasswordState, formData: FormData): 
   // trusted-device sign-in) changes the password from Profile, which asks for the current one: otherwise someone with
   // only the password could set a new one here and sign the real coach out everywhere.
   const before = await supabase.auth.getClaims();
+  if (authUnreachable(before.error)) return { code: 'coach_gate_unavailable' };
   const signedIn = before.data?.claims ? sessionClaims(before.data.claims) : null;
   if (!signedIn) return { code: 'session_expired' };
   if (!linkSignInFresh(signedIn.amr, Math.floor(Date.now() / 1000))) return { code: 'set_password_link_needed' };

@@ -40,6 +40,7 @@ vi.mock('@/lib/coach-security/store', () => ({ vouchForSession: (...a: unknown[]
 // cache() needs a React server request; outside one, call straight through.
 vi.mock('react', () => ({ cache: <T,>(fn: T) => fn }));
 
+import { AuthRetryableFetchError } from '@supabase/supabase-js';
 import { requireCoach } from './auth';
 import { SESSION_STEP_COOKIE, sessionStepToken } from './coach-security/tokens';
 
@@ -76,6 +77,13 @@ describe('requireCoach', () => {
   it('sends a visitor without a valid session to sign in', async () => {
     getClaims.mockResolvedValue({ data: null, error: new Error('invalid JWT') });
     await expect(requireCoach()).rejects.toThrow('redirect /sign-in');
+  });
+  it('stays shut when Supabase Auth is out of reach: an error, not "signed out" and not the page', async () => {
+    for (const status of [0, 503]) {
+      getClaims.mockResolvedValue({ data: null, error: new AuthRetryableFetchError('fetch failed', status) });
+      await expect(requireCoach()).rejects.toThrow('Could not check the session');
+    }
+    expect(vouchForSession).not.toHaveBeenCalled();
   });
   it('sends a signed-in non-coach to /not-a-coach', async () => {
     getClaims.mockResolvedValue({ data: { claims: secureClaims('u2', 'c@example.com') }, error: null });

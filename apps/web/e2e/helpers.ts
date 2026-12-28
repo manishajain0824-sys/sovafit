@@ -68,14 +68,15 @@ export async function submitSignIn(page: Page) {
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
 }
 
-/** Fills and sends the sign-in form on this (trusted) device. Where it lands is up to the caller to check. */
-export async function fillSignIn(page: Page, email: string, password: string) {
+/** Fills and sends the sign-in form on this (trusted) device. Where it lands is up to the caller to check.
+ * `from`: the page to open first; a coach page sends a signed-out visitor to /sign-in and back afterwards. */
+export async function fillSignIn(page: Page, email: string, password: string, from = '/sign-in') {
   // An email with no account (the "unknown email" check) just signs in without the cookie.
   await trustThisDevice(page.context(), email).catch((e: unknown) => {
     if (!(e instanceof Error && e.message.startsWith('No account'))) throw e;
   });
   await standInTurnstile(page);
-  await page.goto('/sign-in');
+  await page.goto(from);
   await signInReady(page);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
