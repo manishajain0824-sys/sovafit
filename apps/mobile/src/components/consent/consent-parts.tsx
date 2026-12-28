@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { AccessibilityInfo, Linking, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
+import { AccessibilityInfo, Linking, Pressable, StyleSheet, Text, useWindowDimensions, View, type HostInstance } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { tapTarget } from '@caltracker/design-tokens';
 import { PRIVACY_URL, TERMS_URL, type ErrorCode } from '@caltracker/shared';
@@ -8,8 +8,9 @@ import { useShowInScreen } from '@/components/ui/screen';
 import { ladderText } from '@/components/ui/painter-style';
 import { reportErrorShown } from '@/lib/error-shown';
 import { useLargeText } from '@/lib/use-large-text';
+import { longWordMaxScale } from '@/lib/word-fit';
 import { fontFamilyFor } from '@/theme/fonts';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { contentMaxWidth, palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 // Join consent's shared pieces (drawn 24 Dec 2026, ~/sovafit-ops/feedback/2026-12-24-join-consent): the join screen,
@@ -159,13 +160,21 @@ const TONES = {
   plain: { fill: palette.track, text: palette.text },
 } as const;
 
+/** What stands beside a banner's words, both sides together: the page's gutter (16), the card's padding (18) and line, the banner's padding (12). */
+const BESIDE_BANNER_TEXT = 96;
+
 /** The message just above the button. `code`: count it as a shown error. */
 export function ConsentBanner({ tone, code, children, testID }: { tone: keyof typeof TONES; code?: ErrorCode; children: string; testID: string }) {
   const { text } = useTheme();
+  const { width, fontScale } = useWindowDimensions();
+  // At the largest text a long word ("connection") stops growing where it fills its line, instead of breaking inside.
+  const maxScale = longWordMaxScale(children, text('body').fontSize ?? 0, Math.min(width, contentMaxWidth) - BESIDE_BANNER_TEXT, fontScale);
   useSaid(children, code);
   return (
     <View testID={testID} style={[styles.banner, { backgroundColor: TONES[tone].fill }]}>
-      <Text style={[text('body'), styles.bannerText, { color: TONES[tone].text }]}>{children}</Text>
+      <Text {...(maxScale ? { maxFontSizeMultiplier: maxScale } : {})} style={[text('body'), styles.bannerText, { color: TONES[tone].text }]}>
+        {children}
+      </Text>
     </View>
   );
 }

@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The components are called as functions (no renderer): React Native's primitives are plain tags here.
-const env = vi.hoisted(() => ({ large: false, openURL: vi.fn(() => Promise.resolve()), shown: vi.fn(), announced: vi.fn(), show: vi.fn() }));
+const env = vi.hoisted(() => ({ large: false, window: { width: 375, fontScale: 1 }, openURL: vi.fn(() => Promise.resolve()), shown: vi.fn(), announced: vi.fn(), show: vi.fn() }));
 vi.mock('react', async (original) => ({ ...(await original<object>()), useEffect: (f: () => unknown) => void f(), useRef: () => ({ current: 'the message' }) }));
 vi.mock('react-native', () => ({
   StyleSheet: { create: (s: unknown) => s },
   View: 'View',
   Text: 'Text',
   Pressable: 'Pressable',
+  useWindowDimensions: () => env.window,
   Linking: { openURL: env.openURL },
   AccessibilityInfo: { announceForAccessibility: env.announced },
 }));
@@ -16,12 +17,14 @@ vi.mock('@/components/forms/form-icons', () => ({ TickIcon: 'TickIcon' }));
 vi.mock('@/components/ui/screen', () => ({ useShowInScreen: () => env.show }));
 vi.mock('@/lib/error-shown', () => ({ reportErrorShown: env.shown }));
 vi.mock('@/lib/use-large-text', () => ({ useLargeText: () => env.large }));
+vi.mock('@/lib/word-fit', () => import('../../lib/word-fit'));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
 vi.mock('@/theme/theme', () => ({
   palette: { line: 'line', error: 'error', errorBg: 'errorBg', primary: 'primary', onPrimary: 'onPrimary', card: 'card', fill: 'fill', track: 'track', text: 'text', text2: 'text2' },
   pressedOpacity: 0.75,
+  contentMaxWidth: 480,
 }));
-vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ text: (role: string) => ({ role }), scheme: 'light', space: { 1: 4, 2: 8, 3: 12, 4: 16 } }) }));
+vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ text: (role: string) => ({ role, fontSize: 16 }), scheme: 'light', space: { 1: 4, 2: 8, 3: 12, 4: 16 } }) }));
 vi.mock('@/components/ui/painter-style', () => ({ ladderText: (role: string) => ({ ladder: role }) }));
 
 const { AgreementAsk, ConsentBanner, ConsentTick, PageLink, QuietButton } = await import('./consent-parts');
@@ -42,6 +45,7 @@ const byId = (els: El[], id: string) => els.find((e) => e.props.testID === id)!;
 
 beforeEach(() => {
   env.large = false;
+  env.window = { width: 375, fontScale: 1 };
   vi.clearAllMocks();
 });
 
@@ -113,6 +117,17 @@ describe('the banners', () => {
     expect(env.shown).not.toHaveBeenCalled();
     expect(env.announced).toHaveBeenCalledWith('Later.');
     expect(flat(all(ConsentBanner({ tone: 'plain', testID: 'b', children: 'x' }))[0].props.style).backgroundColor).toBe('track');
+  });
+
+  it('keep a long word whole on a small phone at the largest text, and change nothing at normal text', () => {
+    const cap = () => all(ConsentBanner({ tone: 'note', testID: 'b', children: 'No connection. You can carry on.' })).find((e) => e.type === 'Text')!.props.maxFontSizeMultiplier;
+    expect(cap()).toBeUndefined();
+    env.window = { width: 375, fontScale: 3.12 };
+    // "connection" is ten letters: at this size it is no wider than the 279 pt line.
+    expect(cap()).toBeGreaterThan(2);
+    expect(cap()).toBeLessThan(3.12);
+    env.window = { width: 1024, fontScale: 3.12 };
+    expect(cap()).toBeUndefined();
   });
 });
 
