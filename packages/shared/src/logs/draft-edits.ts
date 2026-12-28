@@ -178,8 +178,8 @@ function changes(base: WorkoutLogDoc, draft: WorkoutLogDoc): Change[] {
         state: (l) => {
           const now = on(l);
           if (!now) return setsById(l).has(set.id) ? 'conflict' : 'same';
-          if ((now.completedAt === null) === (tick === null) && (tick === null || now.completedAt === tick)) return 'same';
-          return now.completedAt === was ? 'apply' : 'conflict';
+          if ((now.completedAt === null) === (tick === null) && (tick === null || instant(now.completedAt) === instant(tick))) return 'same';
+          return instant(now.completedAt) === instant(was) ? 'apply' : 'conflict';
         },
         apply: (l) => (tick ? completeSet(l, set.id, tick) : uncompleteSet(l, set.id, at)),
       });
