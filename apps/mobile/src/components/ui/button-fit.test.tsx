@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // The Button is called as a function (no renderer): React Native's primitives are plain tags, hooks do nothing.
-const win = { fontScale: 1 };
-vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), useState: (v: unknown) => [v, () => undefined], useEffect: () => undefined }));
+// `face`: the measured width of the pill, the only state that starts at 0.
+const win = { fontScale: 1, face: 0 };
+vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), useState: (v: unknown) => [v === 0 ? win.face : v, () => undefined], useEffect: () => undefined }));
 vi.mock('react-native', () => ({
   AccessibilityInfo: { isReduceMotionEnabled: () => Promise.resolve(false), addEventListener: () => ({ remove: () => undefined }) },
   ActivityIndicator: 'ActivityIndicator',
@@ -22,6 +23,7 @@ vi.mock('@/theme/use-theme', () => ({
 }));
 vi.mock('@/lib/use-large-text', () => import('../../lib/use-large-text'));
 vi.mock('@/lib/large-text', () => import('../../lib/large-text'));
+vi.mock('@/lib/word-fit', () => import('../../lib/word-fit'));
 vi.mock('./button-state', () => import('./button-state'));
 
 const { Button } = await import('./button');
@@ -60,5 +62,34 @@ describe('the shared Button label at large text', () => {
     expect(p).toMatchObject({ numberOfLines: 1, adjustsFontSizeToFit: true, maxFontSizeMultiplier: 2.6 });
     expect(labelProps('Done', 1, 2.6).maxFontSizeMultiplier).toBe(2.6);
     expect(labelProps('Done', 2.6).maxFontSizeMultiplier).toBeUndefined();
+  });
+
+  describe('of several words, on a small phone', () => {
+    // 200 pt of pill, less 24 pt each side.
+    const cap = (title: string, fontScale: number, max?: number, face = 200) => {
+      win.face = face;
+      try {
+        return labelProps(title, fontScale, max).maxFontSizeMultiplier as number | undefined;
+      } finally {
+        win.face = 0;
+      }
+    };
+    it('stops growing before its longest word breaks, and still wraps between words', () => {
+      expect(cap('Join Demo Coaching', 3.12)).toBeLessThan(3.12);
+      expect(cap('Join Demo Coaching', 3.12)).toBeGreaterThan(1);
+      win.face = 200;
+      expect(labelProps('Join Demo Coaching', 3.12).numberOfLines).toBeUndefined();
+      win.face = 0;
+    });
+    it('changes nothing at normal text, before it is measured, or where the word fits', () => {
+      expect(cap('Join Demo Coaching', 1.35)).toBeUndefined();
+      expect(cap('Join Demo Coaching', 3.12, undefined, 0)).toBeUndefined();
+      expect(cap('Join Demo Coaching', 3.12, undefined, 600)).toBeUndefined();
+    });
+    it('keeps the smaller of the two when the screen gave a limit', () => {
+      const own = cap('Join Demo Coaching', 3.12)!;
+      expect(cap('Join Demo Coaching', 3.12, 2.6)).toBe(Math.min(2.6, own));
+      expect(cap('Join Demo Coaching', 3.12, 1.2)).toBe(1.2);
+    });
   });
 });
