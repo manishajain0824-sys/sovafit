@@ -319,10 +319,16 @@ for (const [label, viewport] of [
   });
 }
 
-/** Is passkey sign-in switched on in this Supabase (Auth v2.188+ with passkeys enabled)? CI's older stack has none. */
+/**
+ * Is passkey sign-in switched on in this Supabase (Auth v2.188+ with passkeys enabled)? The pinned CLI's older Auth has
+ * none, so these tests skip in the normal run. CI's "Passkey tests" step (e2e.yml) swaps in a newer Auth and sets
+ * E2E_PASSKEYS=required: there a stack without passkeys is a failure, never a skip.
+ */
 async function passkeysEnabled(): Promise<boolean> {
   const res = await fetch(`${process.env.SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: process.env.SUPABASE_ANON_KEY! } });
-  return ((await res.json()) as { passkeys_enabled?: boolean }).passkeys_enabled === true;
+  const enabled = ((await res.json()) as { passkeys_enabled?: boolean }).passkeys_enabled === true;
+  if (process.env.E2E_PASSKEYS === 'required') expect(enabled, 'this run needs a Supabase with passkeys on').toBe(true);
+  return enabled;
 }
 
 /**
@@ -401,7 +407,7 @@ for (const [label, viewport] of [
     });
 
     test('passkeys: set up with Face ID, sign in with it, add one in Profile, authenticator off', async ({ page }) => {
-      test.skip(!(await passkeysEnabled()), 'This Supabase has no passkeys (CI runs an older Auth); run locally with passkeys on.');
+      test.skip(!(await passkeysEnabled()), 'This Supabase has no passkeys; CI runs these in its "Passkey tests" step.');
       await virtualAuthenticator(page);
       const coach = await newCoach('passkey');
       try {
@@ -550,7 +556,7 @@ test.describe('passkeys: someone with only the password', () => {
   test.setTimeout(120_000);
 
   test('a passkey added straight through the Supabase API (no Sovafit set-up) is removed and does not sign in', async ({ browser }) => {
-    test.skip(!(await passkeysEnabled()), 'This Supabase has no passkeys (CI runs an older Auth); run locally with passkeys on.');
+    test.skip(!(await passkeysEnabled()), 'This Supabase has no passkeys; CI runs these in its "Passkey tests" step.');
     const coach = await newCoach('intruder');
     // The coach sets up a passkey on their own device.
     const own = await browser.newContext({ baseURL: WEB_URL });
