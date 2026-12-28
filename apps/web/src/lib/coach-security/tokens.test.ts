@@ -156,6 +156,25 @@ describe('coachNextPath', () => {
       expect(coachNextPath(bad)).toBe('/home');
     }
   });
+  it.each([
+    '/.//x.test', '/././/x.test', '/a/..//x.test', '/a/b/../..//x.test/y?z=1', '/%2e//x.test', '/%2E//x.test', '/a/%2e%2e//x.test', '/a/.%2e//x.test',
+    '/.\\/x.test', '/.\\\\x.test', '/\\x.test', '/\\/x.test', '/./\\x.test', '/a/..\\/x.test', '/%2e\\\\x.test', '/.\t//x.test', '/.\n/\r/x.test', '/.///x.test',
+    '/..//security/verify', '/.//caltracker.invalid/clients',
+  ])('more odd input: %j', (next) => {
+    expect(coachNextPath(next)).toBe('/home');
+  });
+  it('what it gives back is always a page of this site, also read a second time', () => {
+    const parts = ['/', '//', '.', '..', '%2e', '%2E%2e', '\\', '\t', 'x.test', '@', ':', '?', '#', 'clients', '%2f', '%5c'];
+    for (const a of parts) for (const b of parts) for (const c of parts) for (const d of parts) {
+      const to = coachNextPath(`/${a}${b}${c}${d}`);
+      expect(to).toMatch(/^\/(?![/\\])/);
+      expect(new URL(to, 'https://coach.test').origin).toBe('https://coach.test');
+    }
+  });
+  it('keeps double slashes and encoded signs further on', () => {
+    expect(coachNextPath('/clients//abc?u=//x')).toBe('/clients//abc?u=//x');
+    expect(coachNextPath('/clients/../library')).toBe('/library');
+  });
 });
 
 import { sessionClaims } from './server';
