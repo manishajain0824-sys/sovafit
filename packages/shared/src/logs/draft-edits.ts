@@ -1,6 +1,7 @@
+import { isAmrap } from './amrap';
 import { activeSwap, completeSet, setExerciseNote, setLogNotes, uncompleteSet, updateActual } from './ops';
 import type { LogEdit } from './rebase';
-import type { LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
+import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
 import { convertedWeightSetIds, swapMarks, swapSnapshot, swapUnmarked } from './swap-weight';
 
 const ACTUALS = ['actualReps', 'actualWeightKg', 'actualDurationS', 'actualDistanceM', 'actualInclinePct', 'actualLevel'] as const;
@@ -44,6 +45,67 @@ function markConvertedWeight(log: WorkoutLogDoc, setId: string): WorkoutLogDoc {
   return { ...log, blocks };
 }
 
+/** JSON with sorted keys, so two copies of the same value compare equal whatever order their keys came in. */
+function canon(v: unknown): string {
+  return JSON.stringify(v, (_k, x: unknown) =>
+    x !== null && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : x,
+  );
+}
+
+/** What an AMRAP block holds as one value: its rounds and clock (missing = null), and each set's total and tick. */
+function amrapValue(b: LogBlockDoc): string {
+  return canon([b.amrap ?? null, b.exercises.map((e) => e.sets.map((s) => [s.id, s.actualReps, s.completedAt]))]);
+}
+
+/** `l`'s clock is the draft's own, saved earlier: the same start, and its rounds are the first of the draft's. */
+function earlierSaveOf(l: LogBlockDoc, draft: LogBlockDoc): boolean {
+  const a = l.amrap?.state;
+  const d = draft.amrap?.state;
+  if (!a || !d || a.startedAt === null || a.startedAt !== d.startedAt || a.laps.length > d.laps.length) return false;
+  return a.laps.every((lap, i) => canon(lap) === canon(d.laps[i]));
+}
+
+/**
+ * An AMRAP block's rounds, clock, totals and ticks as ONE change (AMRAP plan, PR 2 addition 1): the per-set changes
+ * would keep the totals but lose the rounds and the clock. It applies where the copy still has the starting value, or
+ * an earlier save of the same clock; anything else there (another tab counted, a clock started again) is a conflict.
+ */
+function amrapChange(base: LogBlockDoc, draft: LogBlockDoc, at: string): Change {
+  const was = amrapValue(base);
+  const want = amrapValue(draft);
+  const blockOn = (l: WorkoutLogDoc) => l.blocks.find((b) => b.id === draft.id);
+  return {
+    state: (l) => {
+      const now = blockOn(l);
+      if (!now) return 'same';
+      const v = amrapValue(now);
+      if (v === want) return 'same';
+      return v === was || earlierSaveOf(now, draft) ? 'apply' : 'conflict';
+    },
+    apply: (l) => {
+      const sets = new Map(draft.exercises.flatMap((e) => e.sets.map((s) => [s.id, s] as const)));
+      const blocks = l.blocks.map((b) =>
+        b.id !== draft.id
+          ? b
+          : {
+              ...b,
+              amrap: draft.amrap ?? null,
+              exercises: b.exercises.map((e) => ({
+                ...e,
+                sets: e.sets.map((s) => {
+                  const d = sets.get(s.id);
+                  return d ? { ...s, actualReps: d.actualReps, completedAt: d.completedAt } : s;
+                }),
+              })),
+            },
+      );
+      return { ...l, blocks, lastActivityAt: at > l.lastActivityAt ? at : l.lastActivityAt, revision: l.revision + 1 };
+    },
+  };
+}
+
 /**
  * One change a device copy made: on another copy it is `apply` (that copy still has the old value), `same` (it has
  * the new one already, or the thing is gone) or `conflict` (it has a third value: changed there since, so it stays).
@@ -54,9 +116,18 @@ function changes(base: WorkoutLogDoc, draft: WorkoutLogDoc): Change[] {
   const out: Change[] = [];
   const at = draft.lastActivityAt;
   const before = setsById(base);
+  // An AMRAP's sets go with its rounds and clock, as one change (amrapChange), never set by set.
+  const amrapSets = new Set<string>();
+  for (const log of [base, draft]) {
+    for (const b of log.blocks) if (isAmrap(b)) for (const e of b.exercises) for (const s of e.sets) amrapSets.add(s.id);
+  }
+  for (const b of draft.blocks) {
+    const old = base.blocks.find((x) => x.id === b.id);
+    if (old && (isAmrap(b) || isAmrap(old)) && amrapValue(old) !== amrapValue(b)) out.push(amrapChange(old, b, at));
+  }
   for (const { set, exercise } of setsById(draft).values()) {
     const old = before.get(set.id);
-    if (!old || !sameExercise(old.exercise, exercise)) continue;
+    if (!old || !sameExercise(old.exercise, exercise) || amrapSets.has(set.id)) continue;
     /** The set on `l`, or null when it is gone or now belongs to another exercise (swapped, substituted). */
     const on = (l: WorkoutLogDoc) => {
       const now = setsById(l).get(set.id);
@@ -116,7 +187,8 @@ function changes(base: WorkoutLogDoc, draft: WorkoutLogDoc): Change[] {
 
 /**
  * What `draft` (a device's copy of a log) changed since `base` (the server copy it grew from), as log edits that
- * redo each change on any other copy: typed numbers, ticks and unticks, the session note and exercise notes. An edit
+ * redo each change on any other copy: typed numbers, ticks and unticks, an AMRAP's rounds and clock (one change per
+ * AMRAP), the session note and exercise notes. An edit
  * applies only where that copy still has the base value, so with rebaseEdits a device copy whose save was lost
  * merges onto a server copy that moved on (another tab) without overwriting anything changed there since; sets of an
  * exercise swapped since are left alone (draftConflicts says when anything was held back). Changes of shape (sets
