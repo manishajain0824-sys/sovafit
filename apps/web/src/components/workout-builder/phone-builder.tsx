@@ -18,6 +18,7 @@ import {
   type BlockActions,
 } from './block-editor';
 import { BlockMenu, MoveToDialog, type MenuItem } from './block-menu';
+import { MoreRowBody } from './builder-more-menu';
 import { Icon } from './icons';
 import { MeasurementChips, focusMeasurementChips } from './measurements-menu';
 import { SupersetAddSet } from './superset-add-set';
@@ -280,10 +281,11 @@ export function phoneCardHasErrors(card: Card, errors: ReadonlyMap<string, strin
   return cardHasErrors(card.block, exs, errors, card.member === undefined || card.member === 0);
 }
 
-/** The phone's "More" sheet: Reorder, + Pick one and + Section, as three big rows. */
+/** The phone's "More" sheet: Pick one, Section and Reorder, as three big rows (the computer's More menu has the same). */
 export function MoreSheet({
   onReorder,
   onPickOne,
+  canReorder,
   full,
   sectionsFull,
   onAddSection,
@@ -291,6 +293,7 @@ export function MoreSheet({
 }: {
   onReorder: () => void;
   onPickOne: () => void;
+  canReorder: boolean;
   full: boolean;
   sectionsFull: boolean;
   onAddSection: (name: string) => void;
@@ -317,19 +320,9 @@ export function MoreSheet({
     >
       <div className={styles.sheetInner}>
         <span className={styles.sheetGrab} aria-hidden="true" />
-        <button type="button" className={styles.moreRow} onClick={onReorder}>
-          <Icon name="reorder" />
-          <span className={styles.moreText}>
-            <strong>Reorder</strong>
-            <span className={styles.caption}>Change the order of exercises and sections</span>
-          </span>
-        </button>
+        <h2 className={styles.moreSheetTitle}>More</h2>
         <button type="button" className={styles.moreRow} disabled={full} onClick={onPickOne}>
-          <Icon name="pickOne" />
-          <span className={styles.moreText}>
-            <strong>+ Pick one</strong>
-            <span className={styles.caption}>Client chooses one of a few options</span>
-          </span>
+          <MoreRowBody id="pickOne" />
         </button>
         <AddSectionMenu
           full={sectionsFull}
@@ -337,17 +330,12 @@ export function MoreSheet({
             onAddSection(name);
             onClose();
           }}
-          trigger={
-            <>
-              <Icon name="section" />
-              <span className={styles.moreText}>
-                <strong>+ Section</strong>
-                <span className={styles.caption}>Warm-Up, Main, Finisher…</span>
-              </span>
-            </>
-          }
+          trigger={<MoreRowBody id="section" />}
           triggerClassName={cx(styles.moreRow)}
         />
+        <button type="button" className={styles.moreRow} disabled={!canReorder} onClick={onReorder}>
+          <MoreRowBody id="reorder" />
+        </button>
       </div>
     </dialog>
   );

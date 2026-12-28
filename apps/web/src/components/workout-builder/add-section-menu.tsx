@@ -9,40 +9,15 @@ import styles from './builder.module.css';
 import { useBackLayer } from '@/lib/open-layer';
 import { SectionTypesDialog } from './section-types-dialog';
 
-type Props = {
-  /** True when the workout already has the most sections it can hold. */
-  full: boolean;
-  onAdd: (name: string) => void;
-  /** The top bar: the choices open in a small panel below the button instead of pushing the page down. */
-  popover?: boolean;
-  /** The phone's More sheet: a big row instead of the button. */
-  trigger?: ReactNode;
-  triggerClassName?: string;
-  /** The workspace's section types when the page already has them (else they are read once the menu mounts). */
-  types?: SectionType[] | undefined;
-  /** Opens with its choices showing (screenshots and tests). */
-  defaultOpen?: boolean;
-};
-
 /**
- * "+ Section": a small panel with the workspace's section types (coach feedback #9: the coach picks which show and
- * adds their own; the built-in five until then), a "Custom…" text box, and "Edit list…" to change the types (a
- * workspace setting, SectionTypesDialog). Not in the phone's More sheet: a pop-up can't open from inside that sheet,
- * so the list is edited on a wider screen; the phone shows the same list.
+ * The workspace's section types: the ones the page already has, else read once on mount (the built-in five if that
+ * fails, so the menu still works).
  */
-export function AddSectionMenu({ full, onAdd, popover = false, trigger, triggerClassName, types: given, defaultOpen = false }: Props) {
-  const [open, setOpen] = useState(defaultOpen);
-  // Back (and iOS swipe-back) closes the menu, not the page.
-  useBackLayer(open, () => setOpen(false));
-  const [custom, setCustom] = useState(false);
-  const [name, setName] = useState('');
+export function useSectionTypes(given?: SectionType[]): [SectionType[] | null, (t: SectionType[]) => void] {
   const [types, setTypes] = useState<SectionType[] | null>(given ?? null);
-  const [editing, setEditing] = useState(false);
-
   useEffect(() => {
     if (given) return;
     let live = true;
-    // The built-in five if this fails (offline, an old deploy): the menu still works.
     loadSectionTypes()
       .then((t) => {
         if (live) setTypes(t);
@@ -54,6 +29,42 @@ export function AddSectionMenu({ full, onAdd, popover = false, trigger, triggerC
       live = false;
     };
   }, [given]);
+  return [types, setTypes];
+}
+
+type Props = {
+  /** True when the workout already has the most sections it can hold. */
+  full: boolean;
+  onAdd: (name: string) => void;
+  /** The top bar: the choices open in a small panel below the button instead of pushing the page down. */
+  popover?: boolean;
+  /** The phone's More sheet: a big row instead of the button. */
+  trigger?: ReactNode;
+  triggerClassName?: string;
+  /** The workspace's section types when the page already has them (else they are read once the menu mounts). */
+  types?: SectionType[] | undefined;
+  /** The trigger's ARIA role when the menu sits inside another menu. */
+  triggerRole?: 'menuitem';
+  /** With a trigger: shows "Edit list…" and calls this after closing (the parent opens the window, so it outlives this menu). */
+  onEditList?: () => void;
+  /** Opens with its choices showing (screenshots and tests). */
+  defaultOpen?: boolean;
+};
+
+/**
+ * "+ Section": a small panel with the workspace's section types (coach feedback #9: the coach picks which show and
+ * adds their own; the built-in five until then), a "Custom…" text box, and "Edit list…" to change the types (a
+ * workspace setting, SectionTypesDialog). Not in the phone's More sheet: a pop-up can't open from inside that sheet,
+ * so the list is edited on a wider screen; the phone shows the same list.
+ */
+export function AddSectionMenu({ full, onAdd, popover = false, trigger, triggerClassName, triggerRole, onEditList, types: given, defaultOpen = false }: Props) {
+  const [open, setOpen] = useState(defaultOpen);
+  // Back (and iOS swipe-back) closes the menu, not the page.
+  useBackLayer(open, () => setOpen(false));
+  const [custom, setCustom] = useState(false);
+  const [name, setName] = useState('');
+  const [types, setTypes] = useSectionTypes(given);
+  const [editing, setEditing] = useState(false);
 
   const close = () => {
     setOpen(false);
@@ -69,7 +80,7 @@ export function AddSectionMenu({ full, onAdd, popover = false, trigger, triggerC
   return (
     <div className={cx(styles.sectionMenu, popover && styles.sectionPopover)} onKeyDown={(e) => (e.key === 'Escape' ? close() : undefined)}>
       {trigger ? (
-        <button type="button" className={triggerClassName} aria-expanded={open} disabled={full} onClick={() => (open ? close() : setOpen(true))}>
+        <button type="button" role={triggerRole} className={triggerClassName} aria-expanded={open} disabled={full} onClick={() => (open ? close() : setOpen(true))}>
           {trigger}
         </button>
       ) : (
@@ -112,14 +123,15 @@ export function AddSectionMenu({ full, onAdd, popover = false, trigger, triggerC
               </button>
             </form>
           )}
-          {trigger ? null : (
+          {trigger && !onEditList ? null : (
             <button
               type="button"
               className={styles.sectionTypesEdit}
               data-ph-capture-attribute-label="workout_section_types_edit"
               onClick={() => {
                 close();
-                setEditing(true);
+                if (onEditList) onEditList();
+                else setEditing(true);
               }}
             >
               Edit list…

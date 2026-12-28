@@ -30,6 +30,13 @@ describe('"+ Section" menu', () => {
     expect(html).toContain('>Mobility<');
     expect(html).not.toContain('Edit list');
   });
+
+  it('inside the computer’s More menu it offers Edit list… too (the menu opens the window after it closes)', () => {
+    const html = renderToStaticMarkup(
+      <AddSectionMenu full={false} onAdd={() => {}} types={types} defaultOpen trigger={<span>Section</span>} onEditList={() => {}} />,
+    );
+    expect(html).toContain('Edit list…');
+  });
 });
 
 describe('Section types window', () => {

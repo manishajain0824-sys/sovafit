@@ -367,3 +367,28 @@ test.describe('pages that change their own address, and code that navigates, wit
     await tab.close();
   });
 });
+
+test.describe('computer: the builder More menu', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('Back and Escape close the menu, not the page; focus returns to the button', async ({ page }) => {
+    const w = await seedWorkout();
+    await signInAsCoach(page);
+    await openFromList(page, w);
+    const more = page.getByRole('button', { name: 'More', exact: true });
+    const menu = page.getByRole('menu', { name: 'More' });
+
+    await more.click();
+    await expect(menu).toBeVisible();
+    await page.goBack();
+    await expect(menu).toBeHidden();
+    expect(path(page)).toBe(`/workouts/${w.id}`);
+
+    await more.click();
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(more).toBeFocused();
+    expect(path(page)).toBe(`/workouts/${w.id}`);
+  });
+});
