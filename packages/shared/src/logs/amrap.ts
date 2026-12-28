@@ -431,12 +431,12 @@ function logKey(block: LogBlockDoc, ended: boolean): string | null {
   );
 }
 
-/** The scores a finished log adds: one per scored AMRAP with a key (own reps never). */
+/** The scores a finished log adds: one per scored AMRAP with a key (own reps never; nothing counted, no score). */
 export function amrapScoresOf(log: WorkoutLogDoc): AmrapScore[] {
   if (log.status !== 'completed') return [];
   const at = log.finishedAt ?? log.startedAt;
   return log.blocks.flatMap((b) => {
-    if (!isLogAmrap(b) || b.amrap.rounds === null) return [];
+    if (!isLogAmrap(b) || b.amrap.rounds === null || !amrapSetDone(b)) return [];
     const key = logKey(b, true);
     return key === null ? [] : [{ key, logId: log.id, at, rounds: b.amrap.rounds }];
   });
