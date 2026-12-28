@@ -1,0 +1,84 @@
+// AMRAP phone screens: the small pure rules the screen draws from (AMRAP plan section 5; PR 5). The clock, the rounds,
+// the guard and every total are @caltracker/shared's (amrapClock, tapRound, setRoundReps ...) and use-amrap's; nothing
+// of that is worked out again here. This file only decides what a touch, a countdown second or a column means.
+import { AMRAP_MAX_ROUND_REPS, isAmrap, type AmrapPhase, type WorkoutLogDoc } from '@caltracker/shared';
+
+/** A press that moved more than this (px) between finger down and up is a drag, not a round. */
+export const PRESS_SLOP = 10;
+/** Pressed this long (ms) is a long press: it counts nothing. */
+export const LONG_PRESS_MS = 1000;
+export const COUNTDOWN_FROM = 3;
+export const COUNTDOWN_STEP_MS = 1000;
+/** Skip ignores touches for its first 0.5 s, so a double tap on Done cannot skip. */
+export const SKIP_DEAD_MS = 500;
+/** Reps per exercise in one round (Edit reps). */
+export const MIN_ROUND_REPS = 1;
+
+/** "12:18" from milliseconds; `up` rounds a partial second up (time left), else down (time passed). */
+export function clockText(ms: number, up: 'up' | 'down' = 'down'): string {
+  const s = Math.max(0, up === 'up' ? Math.ceil(ms / 1000) : Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+type Point = { x: number; y: number } | null;
+
+/** Finger up counts a round when it stayed within 10 px and was not a long press. No positions (VoiceOver): counts. */
+export function pressCounts(down: Point, up: Point, long: boolean): boolean {
+  if (long) return false;
+  if (!down || !up) return true;
+  return Math.abs(up.x - down.x) <= PRESS_SLOP && Math.abs(up.y - down.y) <= PRESS_SLOP;
+}
+
+/** The one big Pressable takes a round only while the clock runs and nothing else (countdown, sheet, question) is open. */
+export function touchAreaLive(s: { phase: AmrapPhase; countdown: boolean; sheet: boolean; ask: boolean }): boolean {
+  return s.phase === 'running' && !s.countdown && !s.sheet && !s.ask;
+}
+
+/** The number on the countdown screen after `elapsedMs`: 3, 2, 1, then 0 = over. */
+export function countdownNumber(elapsedMs: number): number {
+  return Math.max(0, COUNTDOWN_FROM - Math.floor(elapsedMs / COUNTDOWN_STEP_MS));
+}
+
+/** How full the ring still is, 1 down to 0. */
+export function countdownLeft(elapsedMs: number): number {
+  return Math.min(1, Math.max(0, 1 - elapsedMs / (COUNTDOWN_FROM * COUNTDOWN_STEP_MS)));
+}
+
+export const skipLive = (sinceShownMs: number): boolean => sinceShownMs >= SKIP_DEAD_MS;
+
+/** One column up to 4 exercises; 5 or more split in half (the extra one goes left); one column at the largest text. */
+export function splitColumns<T>(items: readonly T[], largestText = false): T[][] {
+  if (largestText || items.length <= 4) return [[...items]];
+  const left = Math.ceil(items.length / 2);
+  return [items.slice(0, left), items.slice(left)];
+}
+
+/** One exercise's reps up or down, 1 to 100; the others stay. */
+export function stepReps(reps: readonly number[], index: number, step: 1 | -1): number[] {
+  return reps.map((r, i) => (i === index ? Math.min(AMRAP_MAX_ROUND_REPS, Math.max(MIN_ROUND_REPS, r + step)) : r));
+}
+
+/** "3 Pull-ups · 10 Push-ups · 15 Air squats". */
+export const repsLine = (reps: readonly number[], names: readonly string[]): string => reps.map((r, i) => `${r} ${names[i] ?? ''}`.trim()).join(' · ');
+
+export type RoundTimeRow = { label: string; time: string; spoken: string };
+
+/** The Round times rows: newest first, at most `limit`; a round without a time shows "–" (spoken "no time"). */
+export function roundTimeRows(times: ReadonlyArray<{ round: number; seconds: number | null }>, limit: number): RoundTimeRow[] {
+  return [...times]
+    .reverse()
+    .slice(0, limit)
+    .map((t) => {
+      const label = `Round ${t.round}`;
+      if (t.seconds === null) return { label, time: '–', spoken: `${label}, no time` };
+      const time = clockText(t.seconds * 1000);
+      return { label, time, spoken: `${label}, ${time}` };
+    });
+}
+
+/** The AMRAP window covers a step while its block is an AMRAP not yet saved, in a workout in progress, and the page is not read only. */
+export function amrapPageOpen(log: Pick<WorkoutLogDoc, 'status' | 'blocks'>, blockIndex: number, readOnly: boolean): boolean {
+  const block = log.blocks[blockIndex];
+  if (readOnly || log.status !== 'in_progress' || !block || !isAmrap(block)) return false;
+  return (block.amrap?.state?.savedAt ?? null) === null;
+}

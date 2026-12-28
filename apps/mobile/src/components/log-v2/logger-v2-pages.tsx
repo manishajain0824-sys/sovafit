@@ -74,6 +74,9 @@ import { palette, pressedOpacity } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { StepBody, placeOfBlock } from './step-body';
+import { useSession } from '@/lib/session';
+import { amrapPageOpen } from './amrap-logic';
+import { AmrapScreen } from './amrap-screen';
 import { StepFooter } from './step-footer';
 import { StripMotionContext, type StripMotion } from './strip-motion';
 
@@ -231,6 +234,7 @@ export function LoggerV2Pages({
   const layout = useMemo(() => loggerV2Layout(base, windowWidth, windowHeight), [base, windowWidth, windowHeight]);
   const compact = isCompact(windowWidth, windowHeight);
   const insets = useSafeAreaInsets();
+  const { session } = useSession();
   const elapsed = useElapsed(log.startedAt);
   const [footerHeight, setFooterHeight] = useState(0);
   const [toastHeight, setToastHeight] = useState(0);
@@ -877,6 +881,17 @@ export function LoggerV2Pages({
               bottomInset={insets.bottom}
             />
           </View>
+          {/* An AMRAP block: its own full-screen window over the step (before, running, paused, time is up, Edit reps). */}
+          {amrapPageOpen(log, blockIndex, readOnly) ? (
+            <AmrapScreen
+              blockId={log.blocks[blockIndex]!.id}
+              title={title}
+              details={details}
+              userId={session?.user.id ?? null}
+              onClose={onClose}
+              onSaved={() => (next ? onMove(next, 1) : onFinish())}
+            />
+          ) : null}
           <ActionMenu title={menuOpen && ex ? ex.name : null} items={menuItems} onClose={() => setMenuOpen(false)} />
           <ActionMenu title={pairOpen && ex ? 'Superset with…' : null} items={pairItems} onClose={() => setPairOpen(false)} />
         </View>

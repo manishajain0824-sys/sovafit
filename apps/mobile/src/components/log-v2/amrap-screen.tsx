@@ -1,0 +1,464 @@
+// The AMRAP page on the phone (AMRAP plan PR 5): before, running, paused, time is up, Edit reps and its countdown, in one
+// full-screen window like big-timer-view (so the logger's sideways swipe can't start). Every number comes from the saved
+// log: amrapClock for the time, use-amrap for every action (saved at once), @caltracker/shared for rounds and totals.
+// Only what the pictures draw is here (drawing-v16, v12, v9); what is not drawn is listed in checks/amrap-phone-screens/NOTES.md.
+import {
+  AMRAP_MAX_TOTAL,
+  amrapClock,
+  amrapEndDraft,
+  amrapKey,
+  amrapLabel,
+  amrapRoundReps,
+  amrapRoundTimes,
+  canSaveAmrap,
+  compareAmrap,
+  draftRounds,
+  draftTotal,
+  hasOwnReps,
+  roundsText,
+  type AmrapEndDraft,
+  type AmrapScore,
+  type LogBlockDoc,
+} from '@caltracker/shared';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, AppState, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Modal } from '@/components/ui/app-modal';
+import { Button, Hero } from '@/components/ui';
+import { ExerciseThumb } from '@/components/log/exercise-thumb';
+import type { ExerciseDetail } from '@/lib/exercise-detail';
+import { playAmrapTick } from '@/lib/amrap-sound';
+import { amrapScores } from '@/lib/amrap-scores-run';
+import { timerEndHaptic } from '@/lib/log-notifications';
+import { useActiveLog } from '@/lib/use-active-log';
+import { useAmrap } from '@/lib/use-amrap';
+import { fontFamilyFor } from '@/theme/fonts';
+import { palette } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
+import { AmrapCountdown } from './amrap-countdown';
+import { clockText, pressCounts, repsLine, roundTimeRows, stepReps, touchAreaLive, LONG_PRESS_MS } from './amrap-logic';
+import { AMRAP_MAX_FONT, ClockBlock, HandIcon, Note, OWN_REPS_NOTE, PAUSED_NOTE, PencilIcon, PlayIcon, RoundButton, RoundList, RoundTimes, SheetFrame, StepRow, TopBar, type ExRow } from './amrap-parts';
+
+/** Nothing for Save score and Edit reps for this long after the time is up (a late slap can't save or open anything). */
+const TIME_UP_DEAD_MS = 2000;
+const LARGE_TEXT_SCALE = 1.5;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayText = (iso: string): string => {
+  const d = new Date(iso);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+};
+
+/**
+ * HOOK POINT: keep the screen awake while the clock runs. PR 5 is built on the base without feature/timer-screen-awake
+ * (it changes package.json and conflicts), so this does nothing yet. When that branch is in, call its keep-awake here
+ * with `active`, and nothing else in this file changes.
+ */
+export function useAmrapAwake(active: boolean): void {
+  void active;
+}
+
+function useNow(ms: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+  return now;
+}
+
+export function AmrapScreen({
+  blockId,
+  title,
+  details,
+  userId,
+  onClose,
+  onSaved,
+}: {
+  blockId: string;
+  /** The workout's name, shown beside the X before the start and at the end. */
+  title: string;
+  details: Record<string, ExerciseDetail>;
+  userId: string | null;
+  /** X where there is nothing to end: leaves the workout screen as its own X does. */
+  onClose: () => void;
+  /** Save score done: on to the next exercise, or the workout's summary. */
+  onSaved: () => void;
+}) {
+  const { log } = useActiveLog();
+  const a = useAmrap(blockId);
+  const { logText, space } = useTheme();
+  const { fontScale, height } = useWindowDimensions();
+  const largest = fontScale >= LARGE_TEXT_SCALE;
+  const now = useNow(250);
+  const block: LogBlockDoc | undefined = log?.blocks.find((b) => b.id === blockId);
+  const clock = block && log ? amrapClock(block, log.status, now) : null;
+  const phase = clock?.phase ?? 'before';
+
+  // Screen-only state: never in the log (plan section 5).
+  const [sheet, setSheet] = useState<null | 'reps' | 'end'>(null);
+  const [draft, setDraft] = useState<number[]>([]);
+  const [endDraft, setEndDraft] = useState<AmrapEndDraft | null>(null);
+  const [restart, setRestart] = useState(false);
+  const [countdown, setCountdown] = useState(false);
+  const [ask, setAsk] = useState(false);
+  const [scores, setScores] = useState<AmrapScore[]>([]);
+  const endedSince = useRef<number | null>(null);
+  const down = useRef<{ x: number; y: number } | null>(null);
+  const long = useRef(false);
+  const [contentH, setContentH] = useState(0);
+
+  useAmrapAwake(phase === 'running');
+
+  useEffect(() => {
+    if (!userId) return;
+    let alive = true;
+    void amrapScores.load(userId).then((l) => alive && setScores(l)).catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
+
+  // Phone locked, app put away or killed during the countdown: dropped; the log stays paused and waits for Resume.
+  useEffect(() => {
+    if (!countdown) return;
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') setCountdown(false);
+    });
+    return () => sub.remove();
+  }, [countdown]);
+
+  // The time ran out under the question: it closes and Time is up shows. Time up also closes the Edit sheet's countdown.
+  useEffect(() => {
+    if (phase === 'ended') {
+      setAsk(false);
+      setCountdown(false);
+      if (sheet === 'reps') setSheet(null);
+      endedSince.current ??= Date.now();
+    }
+  }, [phase, sheet]);
+
+  const rows: ExRow[] = useMemo(() => {
+    if (!block) return [];
+    const reps = amrapRoundReps(block);
+    return block.exercises.map((e, i) => ({ id: e.id, name: e.exerciseName, reps: reps[i] ?? 0, detail: details[e.exerciseId] }));
+  }, [block, details]);
+
+  if (!block || !log || !clock) return null;
+  const st = block.amrap?.state ?? null;
+  const rounds = st && st.startedAt !== null ? st.laps.length : (block.amrap?.rounds ?? 0);
+  const times = amrapRoundTimes(block);
+  const own = hasOwnReps(block);
+  const cmp = compareAmrap(amrapKey(block), scores, log.id, log.startedAt, phase === 'ended' ? rounds : null);
+  const names = rows.map((r) => r.name);
+  const seconds = block.amrap?.seconds ?? 0;
+  const long8 = rows.length >= 5;
+  const lastTime = times.at(-1)?.seconds ?? null;
+  const dead = phase === 'ended' && endedSince.current !== null && now - endedSince.current < TIME_UP_DEAD_MS;
+
+  const openReps = () => {
+    setDraft(rows.map((r) => r.reps));
+    setSheet('reps');
+  };
+  const onEdit = () => {
+    if (phase === 'ended' || sheet) return;
+    if (phase === 'running') {
+      // Pause at once (its own save); the touch area is off from this moment, so no round can be tapped under the sheet.
+      setRestart(true);
+      void a.beginEdit();
+    } else setRestart(false);
+    openReps();
+  };
+  const closeReps = (keep: boolean) => {
+    setSheet(null);
+    const after = () => {
+      if (restart) setCountdown(true);
+      setRestart(false);
+    };
+    if (keep) void a.setReps(draft).then(after);
+    else after();
+  };
+  const finishCountdown = () => {
+    setCountdown(false);
+    void a.startAfterCountdown();
+  };
+  const onRound = async () => {
+    if (!touchAreaLive({ phase, countdown, sheet: sheet !== null, ask })) return;
+    const before = st?.laps.length ?? 0;
+    const next = await a.tap();
+    const after = next?.blocks.find((b) => b.id === blockId)?.amrap?.state?.laps.length ?? before;
+    if (after > before) {
+      timerEndHaptic();
+      void playAmrapTick();
+      const t = amrapRoundTimes(next!.blocks.find((b) => b.id === blockId)!).at(-1)?.seconds;
+      AccessibilityInfo.announceForAccessibility(`Round ${after} done${t != null ? ` in ${clockText(t * 1000)}` : ''}`);
+    }
+  };
+  const onX = () => {
+    if (phase === 'before' || phase === 'ended') onClose();
+    else setAsk(true);
+  };
+  const openEnd = () => {
+    if (dead) return;
+    setEndDraft(amrapEndDraft(block));
+    setSheet('end');
+  };
+
+  const stateText = phase === 'paused' ? 'Paused' : null;
+  const clockPaused = phase === 'paused';
+  const passed = clockText(clock.passedMs);
+  const left = clockText(clock.leftMs, 'up');
+  const infoRight = own ? 'Your reps today' : cmp.last ? `Last time: ${roundsText(cmp.last.rounds)}` : null;
+  const roundTimesCard = <RoundTimes rows={roundTimeRows(times, long8 || largest ? 1 : 3)} right={infoRight} empty={times.length === 0} />;
+  const touchLive = touchAreaLive({ phase, countdown, sheet: sheet !== null, ask });
+  void stateText;
+
+  const body = (() => {
+    if (countdown) {
+      return <AmrapCountdown round={clock.roundInProgress ?? rounds + 1} reps={repsLine(rows.map((r) => r.reps), names)} onDone={finishCountdown} onSkip={finishCountdown} />;
+    }
+    if (phase === 'before') {
+      return (
+        <>
+          <TopBar title={title} onClose={onX} closeLabel="Leave workout" edit={null} pause={null} />
+          <ScrollView contentContainerStyle={{ padding: space[4], gap: space[3], flexGrow: 1 }} bounces={false}>
+            <Hero testID="amrap-plan">
+              <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.caps]}>{amrapLabel(block)}</Text>
+              <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={styles.serif}>As many rounds as you can</Text>
+              <View style={styles.between}>
+                <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.strong]}>{own ? 'One round · your reps' : 'One round'}</Text>
+                <Pressable testID="amrap-edit-reps" onPress={openReps} accessibilityRole="button" accessibilityLabel="Edit reps" hitSlop={8} style={styles.link}>
+                  <PencilIcon size={14} />
+                  <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.linkText]}>Edit reps</Text>
+                </Pressable>
+              </View>
+              {rows.map((r) => (
+                <View key={r.id} style={styles.planRow}>
+                  <ExerciseThumb name={r.name} detail={r.detail} testID={`amrap-thumb-${r.id}`} size={44} rounded={10} />
+                  <Text numberOfLines={2} maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.strong, styles.flex]}>{r.name}</Text>
+                  <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('sectionHeading'), styles.strong]}>{r.reps}</Text>
+                </View>
+              ))}
+            </Hero>
+            {!own && cmp.last ? (
+              <View testID="amrap-last-time" style={[styles.lastRow, { padding: space[3] }]}>
+                <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.strong, styles.flex]}>{`Last time · ${dayText(cmp.last.at)}`}</Text>
+                <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.strong]}>{roundsText(cmp.last.rounds)}</Text>
+              </View>
+            ) : null}
+            <View style={styles.flex} />
+            <View style={styles.hint}>
+              <View style={styles.hintIcon}><HandIcon size={20} color={palette.onPrimary} /></View>
+              <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.flex, { color: palette.text }]}>
+                {'When it runs, '}
+                <Text style={styles.strong}>tap anywhere</Text>
+                {' on the screen after each round. We keep the time.'}
+              </Text>
+            </View>
+            <Button testID="amrap-start" title="Start" size="logging" onPress={() => void a.start()} />
+          </ScrollView>
+        </>
+      );
+    }
+    if (phase === 'ended') {
+      const total = (i: number) => block.exercises[i]?.sets[0]?.actualReps ?? 0;
+      const canSave = canSaveAmrap(block);
+      return (
+        <>
+          <TopBar title={title} onClose={onX} closeLabel="Leave workout" edit={null} pause={null} />
+          <ScrollView contentContainerStyle={{ padding: space[4], gap: space[3], flexGrow: 1 }} bounces={false}>
+            <Hero testID="amrap-score">
+              <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.caps]}>Time is up</Text>
+              <Text testID="amrap-score-rounds" maxFontSizeMultiplier={AMRAP_MAX_FONT} style={styles.serifBig}>{roundsText(rounds)}</Text>
+              {own ? (
+                <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.soft]}>With your own reps today. Not compared with earlier scores.</Text>
+              ) : cmp.last ? (
+                <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.soft]}>{`Last time: ${roundsText(cmp.last.rounds)}`}</Text>
+              ) : null}
+            </Hero>
+            <View style={[styles.card, { padding: space[3] }]}>
+              <View style={styles.between}>
+                <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.strong]}>Reps in total</Text>
+                <Pressable testID="amrap-edit-end" onPress={openEnd} accessibilityRole="button" accessibilityLabel="Edit reps" hitSlop={8} style={styles.link}>
+                  <PencilIcon size={14} />
+                  <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.linkText]}>Edit reps</Text>
+                </Pressable>
+              </View>
+              {rows.map((r, i) => (
+                <View key={r.id} style={styles.planRow}>
+                  <ExerciseThumb name={r.name} detail={r.detail} testID={`amrap-total-thumb-${r.id}`} size={44} rounded={10} />
+                  <Text numberOfLines={2} maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.strong, styles.flex]}>{r.name}</Text>
+                  <Text testID={`amrap-total-${i}`} maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('sectionHeading'), styles.strong]}>{total(i)}</Text>
+                </View>
+              ))}
+            </View>
+            <View style={styles.flex} />
+            {!canSave ? <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.soft, styles.centre]}>Add your reps with Edit reps to save a score.</Text> : null}
+            <Button
+              testID="amrap-save"
+              title="Save score"
+              size="logging"
+              ariaDisabled={!canSave || dead}
+              onPress={() => {
+                if (!canSave || dead) return;
+                void a.save().then(onSaved);
+              }}
+            />
+          </ScrollView>
+        </>
+      );
+    }
+    // Running or paused (frames 3 to 6): the touch area is one Pressable under the top bar and the clock.
+    const green = clock.green && !clockPaused;
+    const card = (
+      <Hero testID="amrap-round-card">
+        <RoundList rows={rows} own={own} long={long8} largest={largest} />
+        <RoundButton rounds={rounds} green={green} paused={clockPaused} />
+        {clockPaused ? (
+          <Button testID="amrap-resume" title="Resume" size="logging" icon={<PlayIcon size={14} />} iconFirst onPress={() => void a.resume()} />
+        ) : green ? (
+          <Text testID="amrap-green" maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.greenText]}>{`✓ Round ${rounds} done${lastTime !== null ? ` in ${clockText(lastTime * 1000)}` : ''}`}</Text>
+        ) : (
+          <View style={styles.tapHint}>
+            <HandIcon size={20} />
+            <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.linkText]}>Tap anywhere after each round</Text>
+          </View>
+        )}
+      </Hero>
+    );
+    const content = (
+      <View style={{ padding: space[4], gap: space[3] }}>
+        {card}
+        {roundTimesCard}
+      </View>
+    );
+    // Scrolls only when the content is taller (small phone, large text); the ScrollView is AROUND the Pressable, so a scroll cancels the press by itself.
+    const scrolls = contentH > height - 220;
+    return (
+      <>
+        <TopBar title={null} onClose={onX} closeLabel="End this AMRAP" edit={onEdit} pause={clockPaused ? null : () => void a.pause()} />
+        <ClockBlock passed={passed} left={left} fraction={seconds > 0 ? clock.passedMs / (seconds * 1000) : 0} paused={clockPaused} />
+        <ScrollView style={styles.flex} scrollEnabled={scrolls} bounces={false} onContentSizeChange={(_w, h) => setContentH(h)} contentContainerStyle={styles.grow}>
+          {touchLive ? (
+            <Pressable
+              testID="amrap-touch-area"
+              style={styles.grow}
+              delayLongPress={LONG_PRESS_MS}
+              onPressIn={(e) => {
+                long.current = false;
+                down.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+              }}
+              onLongPress={() => {
+                long.current = true;
+              }}
+              onPress={(e) => {
+                const up = e.nativeEvent.pageX === undefined ? null : { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+                const counts = pressCounts(down.current, up, long.current);
+                down.current = null;
+                if (counts) void onRound();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Round done"
+              accessibilityValue={{ text: `${roundsText(rounds)} done` }}
+              accessibilityActions={[{ name: 'timeLeft', label: `${left} left` }]}
+              onAccessibilityAction={() => AccessibilityInfo.announceForAccessibility(`${left} left`)}
+            >
+              <View pointerEvents="none" style={styles.grow}>{content}</View>
+            </Pressable>
+          ) : (
+            <View style={styles.grow}>{content}</View>
+          )}
+        </ScrollView>
+      </>
+    );
+  })();
+
+  return (
+    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => (countdown ? undefined : sheet ? (sheet === 'reps' ? closeReps(false) : setSheet(null)) : ask ? setAsk(false) : onX())}>
+      <SafeAreaView testID="amrap-screen" style={[styles.flex, { backgroundColor: countdown ? palette.primary : palette.bg }]} edges={['top', 'bottom', 'left', 'right']}>
+        {body}
+        <SheetFrame
+          testID="amrap-reps-sheet"
+          visible={sheet === 'reps'}
+          title="Edit reps"
+          sub={phase === 'before' ? 'Reps in one round. Only for today.' : `From round ${clock.roundInProgress ?? rounds + 1} on. The rounds you finished keep their reps.`}
+          onClose={() => closeReps(false)}
+        >
+          {rows.map((r, i) => (
+            <StepRow key={r.id} testID={`amrap-step-${i}`} name={r.name} detail={r.detail} value={draft[i] ?? r.reps} onStep={(s) => setDraft((d) => stepReps(d, i, s))} />
+          ))}
+          <Note>{phase === 'before' ? OWN_REPS_NOTE : PAUSED_NOTE}</Note>
+          <Button testID="amrap-reps-done" title="Done" size="logging" onPress={() => closeReps(true)} />
+        </SheetFrame>
+        <SheetFrame
+          testID="amrap-end-sheet"
+          visible={sheet === 'end' && endDraft !== null}
+          title="Edit reps"
+          sub="Fix the rounds, or add reps from a round you did not finish."
+          onClose={() => setSheet(null)}
+        >
+          {endDraft ? (
+            <>
+              <StepRow testID="amrap-end-rounds" name="Rounds" value={endDraft.rounds} canDown={endDraft.rounds > 0} onStep={(s) => setEndDraft((d) => (d ? draftRounds(block, d, s) : d))} />
+              {rows.map((r, i) => (
+                <StepRow
+                  key={r.id}
+                  testID={`amrap-end-${i}`}
+                  name={r.name}
+                  detail={r.detail}
+                  value={endDraft.totals[i] ?? 0}
+                  canDown={(endDraft.totals[i] ?? 0) > 0}
+                  canUp={(endDraft.totals[i] ?? 0) < AMRAP_MAX_TOTAL}
+                  onStep={(s) => setEndDraft((d) => (d ? draftTotal(d, i, (d.totals[i] ?? 0) + s) : d))}
+                />
+              ))}
+              <Button
+                testID="amrap-end-done"
+                title="Done"
+                size="logging"
+                onPress={() => {
+                  const d = endDraft;
+                  setSheet(null);
+                  void a.applyEnd(d);
+                }}
+              />
+            </>
+          ) : null}
+        </SheetFrame>
+        <SheetFrame testID="amrap-ask-sheet" visible={ask && phase !== 'ended'} title="End this AMRAP?" sub={`Your ${roundsText(rounds)} so far become your score.`} onClose={() => setAsk(false)}>
+          <Button testID="amrap-keep-going" title="Keep going" size="logging" onPress={() => setAsk(false)} />
+          <Button
+            testID="amrap-end-now"
+            title="End now"
+            variant="secondary"
+            size="logging"
+            onPress={() => {
+              setAsk(false);
+              void a.end();
+            }}
+          />
+        </SheetFrame>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  grow: { flexGrow: 1 },
+  centre: { textAlign: 'center' },
+  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  caps: { color: palette.text2, letterSpacing: 1, textTransform: 'uppercase', fontFamily: fontFamilyFor('sans', 700) },
+  strong: { color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
+  soft: { color: palette.text2 },
+  serif: { fontSize: 26, lineHeight: 32, color: palette.text, fontFamily: fontFamilyFor('serif', 700) },
+  serifBig: { fontSize: 40, lineHeight: 48, color: palette.text, fontFamily: fontFamilyFor('serif', 700) },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40 },
+  linkText: { color: palette.primary, fontFamily: fontFamilyFor('sans', 700) },
+  planRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
+  lastRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, backgroundColor: palette.card, borderLeftWidth: 3, borderLeftColor: palette.primary },
+  hint: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  hintIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
+  card: { borderRadius: 16, backgroundColor: palette.card },
+  tapHint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  greenText: { textAlign: 'center', color: palette.successText, fontFamily: fontFamilyFor('sans', 700) },
+});
