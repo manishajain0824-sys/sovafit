@@ -76,8 +76,8 @@ const SECTIONS: LegalSection[] = [
             <b>Forms:</b> your answers to forms your coach sends. These may include health questions your coach asks.
           </li>
           <li>
-            <b>Messages and community:</b> messages and photos you send your coach; posts, photos, comments, reactions,
-            reports and blocks in your coach’s community.
+            <b>Messages and community:</b> messages and photos you send your coach or in your coach’s group chats;
+            posts, photos, comments and reactions in your coach’s community; and your reports and blocks.
           </li>
           <li>
             <b>Notifications:</b> your phone’s notification token, the app version and your notification choices.
@@ -222,7 +222,8 @@ const SECTIONS: LegalSection[] = [
           form answers and messages.
         </li>
         <li>
-          <b>Other clients</b> of your coach see only what you post in the community, with your name and photo.
+          <b>Other clients</b> of your coach see only what you post in the community, and in group chats you are both in, with
+          your name and photo.
         </li>
         <li>
           <b>Sovafit staff</b> look at accounts only to fix problems or answer your requests, and we keep a log of key staff
@@ -333,6 +334,9 @@ const SECTIONS: LegalSection[] = [
             months. One extra encrypted backup made by hand in November 2026 is kept offline by us and will be deleted by
             28 November 2027. Backups are used only
             to recover from a disaster; if we ever restore one, we erase again any account that had been deleted.
+          </li>
+          <li>
+            <b>Photos in group chats:</b> 90 days, then deleted.
           </li>
           <li>
             <b>Usage statistics:</b> up to 12 months; erased within 30 days when you delete your account.
