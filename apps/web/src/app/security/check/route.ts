@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 import { NextResponse, type NextRequest } from 'next/server';
 import { coachNextPath } from '@/lib/coach-security/next-path';
 import { clearLookHints } from '@/lib/dark-refresh';
+import { rememberEndedSession } from '@/lib/ended-session';
 import { clearSessionStep, freshStepExpiry, setFreshProof, setSessionStep, vouch } from '@/lib/coach-security/server';
 import * as store from '@/lib/coach-security/store';
 import { loadSecurityContext } from '../context';
@@ -37,6 +38,7 @@ export async function GET(request: NextRequest) {
     await ctx.supabase.auth.signOut({ scope: 'local' });
     clearSessionStep(jar, ctx.host);
     clearLookHints(jar);
+    rememberEndedSession(jar, ctx.host, { userId: ctx.claims.userId, chosen: false });
     const error = result.reason === 'planted' ? 'method-removed' : result.reason === 'passkeys_off' ? 'passkeys-off' : 'two-step-again';
     return go(`/sign-in?error=${error}`);
   }

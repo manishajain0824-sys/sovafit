@@ -1,13 +1,19 @@
 // A copy of a workout's unsaved edits in this browser (localStorage), per coach and workout id, so a save that keeps
 // failing (or a closed tab, a crashed browser) never costs the work. Unlike the page draft (page-draft.ts: this tab,
 // reloads only), it survives closing the tab and works inside the program's day sheet. It is written a moment after
-// the last edit, offered back on reopen ("Restore unsaved changes" / "Discard"), and removed after a good save.
+// the last edit, offered back on reopen ("Restore unsaved changes" / "Discard"), and removed after a good save or when
+// the coach signs out (device-copies.ts).
 
 export const WORKOUT_DRAFT_PREFIX = 'sovafit:workout-draft:';
 export const WORKOUT_DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+/** After the server ended the session nobody was asked about it: then it goes as soon as a live session's copy does. */
+export const WORKOUT_DRAFT_SIGNED_OUT_MAX_AGE_MS = 2 * 24 * 60 * 60 * 1000;
 export const WORKOUT_DRAFT_DEBOUNCE_MS = 800;
 
-export type WorkoutDraft = { userId: string; savedAt: number; base: string; doc: unknown };
+export type WorkoutDraft = { userId: string; savedAt: number; base: string; doc: unknown; signedOut?: boolean };
+
+export const workoutDraftExpired = (d: WorkoutDraft, now: number) =>
+  now - d.savedAt > (d.signedOut ? WORKOUT_DRAFT_SIGNED_OUT_MAX_AGE_MS : WORKOUT_DRAFT_MAX_AGE_MS);
 
 export const workoutDraftKey = (userId: string, workoutId: string) => `${WORKOUT_DRAFT_PREFIX}${userId}:${workoutId}`;
 
@@ -16,7 +22,7 @@ export function decodeWorkoutDraft(raw: string | null): WorkoutDraft | null {
   try {
     const v = JSON.parse(raw) as Partial<Record<keyof WorkoutDraft, unknown>> | null;
     if (!v || typeof v.userId !== 'string' || typeof v.savedAt !== 'number' || typeof v.base !== 'string' || !v.doc || typeof v.doc !== 'object') return null;
-    return { userId: v.userId, savedAt: v.savedAt, base: v.base, doc: v.doc };
+    return { userId: v.userId, savedAt: v.savedAt, base: v.base, doc: v.doc, ...(v.signedOut === true ? { signedOut: true } : {}) };
   } catch {
     return null;
   }
@@ -32,7 +38,7 @@ export function offerableDraft(
   o: { userId: string; savedJson: string; base: string; now: number },
 ): { doc: unknown; savedAt: number; changedSince: boolean } | null {
   const d = decodeWorkoutDraft(raw);
-  if (!d || d.userId !== o.userId || o.now - d.savedAt > WORKOUT_DRAFT_MAX_AGE_MS || d.savedAt > o.now + 60_000) return null;
+  if (!d || d.userId !== o.userId || workoutDraftExpired(d, o.now) || d.savedAt > o.now + 60_000) return null;
   if (JSON.stringify(d.doc) === o.savedJson) return null;
   return { doc: d.doc, savedAt: d.savedAt, changedSince: d.base !== o.base };
 }
@@ -75,7 +81,7 @@ export function staleWorkoutDraftKeys(stored: readonly { key: string; raw: strin
     .filter((s) => s.key.startsWith(WORKOUT_DRAFT_PREFIX))
     .filter((s) => {
       const d = decodeWorkoutDraft(s.raw);
-      return !d || d.userId !== o.userId || o.now - d.savedAt > WORKOUT_DRAFT_MAX_AGE_MS;
+      return !d || d.userId !== o.userId || workoutDraftExpired(d, o.now);
     })
     .map((s) => s.key);
 }

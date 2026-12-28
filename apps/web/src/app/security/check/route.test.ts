@@ -8,9 +8,10 @@ import { NextRequest } from 'next/server';
 const checkMethods = vi.fn<(...a: unknown[]) => Promise<unknown>>();
 const vouch = vi.fn<(...a: unknown[]) => Promise<void>>();
 const setSessionStep = vi.fn<(...a: unknown[]) => Promise<void>>();
+const setCookie = vi.fn<(...a: unknown[]) => void>();
 let ctx: Record<string, unknown>;
 
-vi.mock('next/headers', () => ({ cookies: () => Promise.resolve({ set: vi.fn(), get: vi.fn() }) }));
+vi.mock('next/headers', () => ({ cookies: () => Promise.resolve({ set: (...a: unknown[]) => setCookie(...a), get: vi.fn(), delete: vi.fn() }) }));
 vi.mock('../context', () => ({ loadSecurityContext: () => Promise.resolve(ctx) }));
 vi.mock('@/lib/coach-security/store', () => ({ checkMethods: (...a: unknown[]) => checkMethods(...a), recordSignIn: vi.fn() }));
 vi.mock('@/lib/coach-security/server', () => ({
@@ -21,6 +22,8 @@ vi.mock('@/lib/coach-security/server', () => ({
   vouch: (...a: unknown[]) => vouch(...a),
 }));
 
+import { ENDED_SESSION_COOKIE } from '@/lib/ended-session';
+import { GET as signedOut } from '../signed-out/route';
 import { GET } from './route';
 
 const NOW = Math.floor(Date.now() / 1000);
@@ -37,6 +40,7 @@ beforeEach(() => {
   checkMethods.mockReset().mockResolvedValue({ ok: true, removed: 0 });
   vouch.mockReset();
   setSessionStep.mockReset();
+  setCookie.mockReset();
 });
 
 describe('GET /security/check', () => {
@@ -57,5 +61,27 @@ describe('GET /security/check', () => {
     expect(checkMethods).toHaveBeenCalledWith('u1', { usedPasskey: true, usedCode: false, codeProven: false });
     expect(setSessionStep).toHaveBeenCalled();
     expect(vouch).toHaveBeenCalledWith(expect.anything(), 'passkey', expect.any(Date));
+  });
+
+  it.each([['planted', 'method-removed'], ['passkeys_off', 'passkeys-off'], ['admin_code', 'two-step-again']])(
+    'refused (%s): ends the session and tells the sign-in page whose it was, not that they chose it',
+    async (reason, error) => {
+      ctx = makeCtx([{ method: 'passkey', timestamp: NOW }]);
+      checkMethods.mockResolvedValue({ ok: false, reason });
+      const res = await GET(new NextRequest('https://coach.test/security/check'));
+      expect(res.headers.get('location')).toBe(`/sign-in?error=${error}`);
+      expect(setCookie).toHaveBeenCalledWith(ENDED_SESSION_COOKIE, 'u1', expect.objectContaining({ httpOnly: true, maxAge: 60 }));
+    },
+  );
+});
+
+describe('GET /security/signed-out', () => {
+  it('only ends a session from before "Sign out everywhere", and says whose it was', async () => {
+    ctx = makeCtx([]);
+    expect((await signedOut()).headers.get('location')).toBe('/security');
+    expect(setCookie).not.toHaveBeenCalled();
+    ctx = { ...makeCtx([]), state: { verdict: { kind: 'stale' } } };
+    expect((await signedOut()).headers.get('location')).toBe('/sign-in?error=signed-out');
+    expect(setCookie).toHaveBeenCalledWith(ENDED_SESSION_COOKIE, 'u1', expect.objectContaining({ httpOnly: true, maxAge: 60 }));
   });
 });

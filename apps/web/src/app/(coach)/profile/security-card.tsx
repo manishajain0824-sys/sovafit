@@ -7,6 +7,8 @@ import { AdaptiveDialog, Button, Card, ErrorText, TextField, type AdaptiveDialog
 import { checkFreshProof, createRecoveryCodes, stepUpCode } from '@/app/security/actions';
 import { AuthenticatorEnrol } from '@/app/security/authenticator-enrol';
 import { addPasskey } from '@/app/security/passkey-client';
+import { UNSENT_LINE } from '@/components/sign-out/sign-out-question';
+import { unsentWork, type Unsent } from '@/lib/device-copies';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { RecoveryCodesPanel } from '@/app/security/recovery-codes-panel';
 import { removePasskey, signOutEverywhere, turnOffAuthenticator, type SecurityOutcome } from './security-actions';
@@ -25,7 +27,7 @@ type Dialog =
   | { kind: 'authOn' }
   | { kind: 'authOff' }
   | { kind: 'codes' }
-  | { kind: 'everywhere' }
+  | { kind: 'everywhere'; unsent: Unsent }
   | { kind: 'stepUp' }
   /** Changing methods needs a fresh check (a code or passkey in the last 10 minutes); then `after` runs. */
   | { kind: 'fresh'; after: () => void };
@@ -45,7 +47,7 @@ const LaptopIcon = () => (
 const isPhone = (name: string) => /iPhone|iPad|Android/.test(name);
 
 /** Profile › Sign-in security (SEC3): passkeys, authenticator app, recovery codes, trusted devices. */
-export function SecurityCard({ data }: { data: SecurityCardData }) {
+export function SecurityCard({ data, userId }: { data: SecurityCardData; userId: string }) {
   const router = useRouter();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
@@ -152,7 +154,7 @@ export function SecurityCard({ data }: { data: SecurityCardData }) {
           <span className={styles.name}>Trusted devices</span>
           <span className={styles.sub}>{data.trustedDevices} · for 30 days</span>
         </span>
-        <Button variant="secondary" size="compact" onClick={() => setDialog({ kind: 'everywhere' })}>Sign out everywhere</Button>
+        <Button variant="secondary" size="compact" onClick={() => setDialog({ kind: 'everywhere', unsent: unsentWork(userId) })}>Sign out everywhere</Button>
       </div>
 
       {dialog?.kind === 'remove' ? (
@@ -184,6 +186,7 @@ export function SecurityCard({ data }: { data: SecurityCardData }) {
           historyId="sign-out-everywhere"
           title="Sign out everywhere?"
           body="Every browser and app signed in to your account is signed out, and trusted devices ask for a code again. That includes this one."
+          note={dialog.unsent === 'none' ? undefined : UNSENT_LINE[dialog.unsent]}
           confirmLabel="Sign out everywhere"
           onConfirm={async () => {
             await signOutEverywhere();
@@ -211,8 +214,8 @@ export function SecurityCard({ data }: { data: SecurityCardData }) {
   );
 }
 
-function Confirm({ historyId, title, body, confirmLabel, onConfirm, onFreshNeeded, onClose, onDone }: {
-  historyId: string; title: string; body: string; confirmLabel: string;
+function Confirm({ historyId, title, body, note, confirmLabel, onConfirm, onFreshNeeded, onClose, onDone }: {
+  historyId: string; title: string; body: string; note?: string | undefined; confirmLabel: string;
   onConfirm: () => Promise<SecurityOutcome>; onFreshNeeded?: () => void; onClose: () => void; onDone: () => void;
 }) {
   const ref = useRef<AdaptiveDialogHandle>(null);
@@ -253,7 +256,10 @@ function Confirm({ historyId, title, body, confirmLabel, onConfirm, onFreshNeede
         </>
       }
     >
-      <p id={bodyId} className={styles.dialogBody}>{body}</p>
+      <div id={bodyId} className={styles.dialogBody}>
+        <p>{body}</p>
+        {note ? <p>{note}</p> : null}
+      </div>
       {error ? <ErrorText code={error} /> : null}
     </AdaptiveDialog>
   );

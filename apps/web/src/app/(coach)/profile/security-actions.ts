@@ -7,6 +7,7 @@ import { requireCoach } from '@/lib/auth';
 import { clearSessionStep, clearTrustedDevice, hasFreshProof, loadSecurityRow, sessionClaims, setSessionStep } from '@/lib/coach-security/server';
 import * as store from '@/lib/coach-security/store';
 import { clearLookHints } from '@/lib/dark-refresh';
+import { rememberEndedSession } from '@/lib/ended-session';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 // Profile › Sign-in security (SEC3). requireCoach first: only a secure session may change how it signs in.
@@ -87,5 +88,7 @@ export async function signOutEverywhere(): Promise<never> {
   clearSessionStep(jar, host);
   clearTrustedDevice(jar, host);
   clearLookHints(jar);
+  // The sign-in page clears this coach's copies on this device: they were asked first (security-card.tsx).
+  rememberEndedSession(jar, host, { userId: coach.userId, chosen: true });
   redirect('/sign-in?error=signed-out');
 }
