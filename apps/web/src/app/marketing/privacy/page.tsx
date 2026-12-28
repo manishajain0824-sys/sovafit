@@ -77,7 +77,7 @@ const SECTIONS: LegalSection[] = [
             <b>Forms:</b> your answers to forms your coach sends. These may include health questions your coach asks.
           </li>
           <li>
-            <b>Messages and community:</b> messages and photos you send your coach or in your coach’s group chats;
+            <b>Messages and community:</b> messages, photos and reactions you send your coach or in your coach’s group chats;
             posts, photos, comments and reactions in your coach’s community; and your reports and blocks.
           </li>
           <li>
@@ -225,7 +225,7 @@ const SECTIONS: LegalSection[] = [
         <li>
           <b>Other clients</b> of your coach see your posts, comments and reactions in the community, with your name and
           photo, and anything you switch on for your profile card. In a group chat, the other members see your first name
-          and photo, even if you never write, and the messages you send. Those messages stay in the chat after you leave it.
+          and photo, even if you never write, and the messages and reactions you send. Those messages stay in the chat after you leave it.
         </li>
         <li>
           <b>Sovafit staff</b> look at accounts only to fix problems or answer your requests, and we keep a log of key staff
@@ -339,11 +339,30 @@ const SECTIONS: LegalSection[] = [
             Single messages or posts deleted after that backup was made could come back.
           </li>
           <li>
+            <b>A message you delete:</b> its words, photos and reactions are erased from the chat right away, and from
+            backups as they expire. The chat still shows that you deleted a message, and when it was sent. Someone who
+            already had a photo open may still see it for up to an hour, and a notification already on a phone can’t be
+            taken back.
+          </li>
+          <li>
+            <b>A message you edit in a group chat:</b> the words from before the edit are kept for 30 days. Only your coach
+            can read them, and only if a client in the group reports the message. In the chat with only your coach, earlier
+            words are not kept.
+          </li>
+          <li>
+            <b>A reported group message:</b> your coach has a copy of its words, from before any edit too, and of the note
+            sent with the report. Both are kept while a report on the message is open and for 90 days after the last one is
+            closed, even if the message is deleted. Reports closed before this rule began count from the day it began.
+            After that we keep only who wrote the message, how many photos it had, who reported it, when and why, and who
+            closed the report, when and how it ended. A report is erased when the person who wrote the message
+            or the person who made that report deletes their account.
+          </li>
+          <li>
             <b>Photos in group chats:</b> 90 days, then deleted.
           </li>
           <li>
-            <b>Reports:</b> when someone reports a community post, a comment or a group message, your coach gets a copy of
-            its words. The copy stays even if the post, comment or message is removed. A report is erased when the person
+            <b>A reported community post or comment:</b> your coach gets a copy of its words. The copy stays even if the
+            post or comment is removed. A report is erased when the person
             who wrote the words or the person who made that report deletes their account.
           </li>
           <li>
