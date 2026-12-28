@@ -290,6 +290,10 @@ function watchRequests(page: Page) {
   page.on('request', (r) => {
     if (['fetch', 'xhr'].includes(r.resourceType()) && !('next-router-prefetch' in r.headers())) open.add(r);
   });
+  // A new document has arrived: reads of the page just left may never be reported as finished or failed.
+  page.on('response', (r) => {
+    if (r.request().isNavigationRequest() && r.frame() === page.mainFrame()) open.clear();
+  });
   page.on('requestfinished', (r) => void open.delete(r));
   page.on('requestfailed', (r) => void open.delete(r));
 }
