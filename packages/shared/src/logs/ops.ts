@@ -11,7 +11,14 @@ import { MAX_SUPERSET_EXERCISES } from '../workouts/superset-marks';
 import { canReopen } from './summary';
 import type { UnitsLike } from '../units/units';
 import { LOG_NOTES_MAX } from './finish-note';
-import { stopAmrapClocks } from './amrap';
+import { isAmrap, stopAmrapClocks } from './amrap';
+
+// An AMRAP is changed only through amrap.ts (its rounds, totals and ticks move together): no set, tick, superset or
+// swap change here touches one (AMRAP plan section 3). Refused changes give the same object back.
+const inAmrapSet = (log: Pick<WorkoutLogDoc, 'blocks'>, setId: string): boolean =>
+  log.blocks.some((b) => isAmrap(b) && b.exercises.some((e) => e.sets.some((s) => s.id === setId)));
+const inAmrapExercise = (log: Pick<WorkoutLogDoc, 'blocks'>, logExerciseId: string): boolean =>
+  log.blocks.some((b) => isAmrap(b) && b.exercises.some((e) => e.id === logExerciseId));
 
 const DEFAULT_SETS = 3;
 /** The most sets one exercise of a log holds (the server refuses more). */
@@ -80,7 +87,7 @@ function mapSet(
 }
 
 export function completeSet(log: WorkoutLogDoc, setId: string, nowIso: string): WorkoutLogDoc {
-  if (isUnpickedSet(log, setId)) return log;
+  if (isUnpickedSet(log, setId) || inAmrapSet(log, setId)) return log;
   const r = mapSet(log, setId, (s) => ({ ...s, completedAt: nowIso }));
   return r.found ? { ...r.log, lastActivityAt: nowIso, revision: log.revision + 1 } : log;
 }
@@ -92,7 +99,7 @@ export function completeSetWith(
   values: SetValues,
   nowIso: string,
 ): WorkoutLogDoc {
-  if (isUnpickedSet(log, setId)) return log;
+  if (isUnpickedSet(log, setId) || inAmrapSet(log, setId)) return log;
   let skip = false;
   const r = mapSet(log, setId, (s) => {
     if (s.completedAt !== null) {
@@ -114,13 +121,14 @@ export function completeSetWith(
 }
 
 export function uncompleteSet(log: WorkoutLogDoc, setId: string, nowIso: string): WorkoutLogDoc {
+  if (inAmrapSet(log, setId)) return log;
   const r = mapSet(log, setId, (s) => ({ ...s, completedAt: null }));
   return r.found ? { ...r.log, lastActivityAt: nowIso, revision: log.revision + 1 } : log;
 }
 
 /** Typing into a field is not "activity" for the idle timers, so only the revision moves. */
 export function updateActual(log: WorkoutLogDoc, setId: string, patch: ActualPatch): WorkoutLogDoc {
-  if (isUnpickedSet(log, setId)) return log;
+  if (isUnpickedSet(log, setId) || inAmrapSet(log, setId)) return log;
   const r = mapSet(log, setId, (s) => ({ ...s, ...patch }));
   if (!r.found) return log;
   const typed = patch.actualWeightKg !== undefined && patch.actualWeightKg !== null;
@@ -155,7 +163,7 @@ export function stepActual(
   units: UnitsLike,
   shown: number | null,
 ): WorkoutLogDoc {
-  if (isUnpickedSet(log, setId)) return log;
+  if (isUnpickedSet(log, setId) || inAmrapSet(log, setId)) return log;
   const key = ACTUAL_KEY[field];
   const set = log.blocks.flatMap((b) => b.exercises.flatMap((e) => e.sets)).find((s) => s.id === setId);
   if (!set) return log;
@@ -180,6 +188,7 @@ export function addLogSet(
   /** The exercise's `substituteId` when the tap was made: if it has been switched since, the set is not added (a retry after a lost reply). */
   expectSubstituteId?: string | null,
 ): WorkoutLogDoc {
+  if (inAmrapExercise(log, logExerciseId)) return log;
   return mapExercise(
     log,
     logExerciseId,
@@ -214,6 +223,7 @@ export function addLogDrop(
   makeId: () => string,
   nowIso: string,
 ): WorkoutLogDoc {
+  if (inAmrapExercise(log, logExerciseId)) return log;
   return mapExercise(
     log,
     logExerciseId,
@@ -246,6 +256,7 @@ export function removeLogSet(
   setId: string,
   nowIso: string,
 ): WorkoutLogDoc {
+  if (inAmrapExercise(log, logExerciseId)) return log;
   return mapExercise(
     log,
     logExerciseId,
@@ -298,6 +309,7 @@ export function swapLogExercise(
   ex: ExercisePick,
   nowIso: string,
 ): WorkoutLogDoc {
+  if (inAmrapExercise(log, logExerciseId)) return log;
   const current = log.blocks.flatMap((b) => b.exercises).find((e) => e.id === logExerciseId);
   // Already that exercise (a swap back applied again after a lost reply, or made in two tabs): swapping it for itself
   // would only throw away the coach's options, Each side and Tempo.
@@ -537,7 +549,7 @@ export const SUPERSET_FULL = `A superset holds at most ${MAX_SUPERSET_EXERCISES}
 /** The block can take one more exercise mid-workout: a superset with fewer than MAX_SUPERSET_EXERCISES. */
 export function canAddToSuperset(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string): boolean {
   const block = log.blocks.find((b) => b.id === blockId);
-  return block?.kind === 'superset' && block.exercises.length < MAX_SUPERSET_EXERCISES;
+  return block?.kind === 'superset' && !isAmrap(block) && block.exercises.length < MAX_SUPERSET_EXERCISES;
 }
 
 /**
@@ -603,7 +615,7 @@ export function addLogExerciseToSuperset(
 /** "Superset with a new exercise" is possible: the block is a single (straight) exercise. */
 export function canSupersetWithNew(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string): boolean {
   const block = log.blocks.find((b) => b.id === blockId);
-  return block?.kind === 'straight' && block.exercises.length === 1;
+  return block?.kind === 'straight' && !isAmrap(block) && block.exercises.length === 1;
 }
 
 /**
@@ -637,7 +649,7 @@ export function supersetWithNextTarget(log: Pick<WorkoutLogDoc, 'blocks'>, block
   if (at < 0) return null;
   const block = log.blocks[at]!;
   const next = log.blocks[at + 1];
-  if (!next || block.kind !== 'straight' || block.exercises.length !== 1) return null;
+  if (!next || block.kind !== 'straight' || block.exercises.length !== 1 || isAmrap(block) || isAmrap(next)) return null;
   if (next.sectionId !== block.sectionId) return null;
   if (next.kind === 'straight') return next.exercises.length === 1 ? next : null;
   if (next.kind === 'superset') return next.exercises.length < MAX_SUPERSET_EXERCISES ? next : null;
@@ -679,10 +691,10 @@ export type SupersetPartner = { logExerciseId: string; blockId: string; name: st
  */
 export function supersetPartners(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string): SupersetPartner[] {
   const block = log.blocks.find((b) => b.id === blockId);
-  if (!block || block.kind === 'choice') return [];
+  if (!block || block.kind === 'choice' || isAmrap(block)) return [];
   if (block.kind === 'straight' ? block.exercises.length !== 1 : block.exercises.length >= MAX_SUPERSET_EXERCISES) return [];
   return log.blocks
-    .filter((b) => b.id !== blockId && b.sectionId === block.sectionId && (b.kind === 'straight' || b.kind === 'superset'))
+    .filter((b) => b.id !== blockId && b.sectionId === block.sectionId && (b.kind === 'straight' || b.kind === 'superset') && !isAmrap(b))
     .flatMap((b) => b.exercises.map((e) => ({ logExerciseId: e.id, blockId: b.id, name: e.exerciseName, inSuperset: b.kind === 'superset' })));
 }
 
@@ -711,7 +723,7 @@ export function supersetWith(log: WorkoutLogDoc, blockId: string, logExerciseId:
 /** "Remove from superset" is possible: the exercise is in a superset and the workout has room for one more block. */
 export function canSplitFromSuperset(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string, logExerciseId: string): boolean {
   const block = log.blocks.find((b) => b.id === blockId);
-  return block?.kind === 'superset' && block.exercises.some((e) => e.id === logExerciseId) && log.blocks.length < MAX_LOG_BLOCKS;
+  return block?.kind === 'superset' && !isAmrap(block) && block.exercises.some((e) => e.id === logExerciseId) && log.blocks.length < MAX_LOG_BLOCKS;
 }
 
 /**
@@ -743,6 +755,8 @@ export function splitFromSuperset(
 
 export function removeLogExercise(log: WorkoutLogDoc, logExerciseId: string, nowIso: string): WorkoutLogDoc {
   if (!log.blocks.some((b) => b.exercises.some((e) => e.id === logExerciseId))) return log;
+  // Taking one exercise out of an AMRAP would make it a different AMRAP mid-way; a one-exercise AMRAP goes whole.
+  if (log.blocks.some((b) => isAmrap(b) && b.exercises.length > 1 && b.exercises.some((e) => e.id === logExerciseId))) return log;
   const blocks: LogBlockDoc[] = [];
   for (const b of log.blocks) {
     // Taking one option out of a pick-one group takes the whole group out.
@@ -869,7 +883,7 @@ export function toggleSet(
     for (const e of b.exercises) {
       const s = e.sets.find((x) => x.id === setId);
       if (!s) continue;
-      if (s.completedAt === null && isUnpickedSet(log, setId)) return { log, completed: null };
+      if ((s.completedAt === null && isUnpickedSet(log, setId)) || inAmrapSet(log, setId)) return { log, completed: null };
       return s.completedAt === null
         ? { log: completeSet(log, setId, nowIso), completed: true }
         : { log: uncompleteSet(log, setId, nowIso), completed: false };
