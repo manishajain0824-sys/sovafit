@@ -46,11 +46,13 @@ alter table public.log_blocks
   add constraint log_blocks_amrap_seconds_range check (amrap_seconds between 60 and 7200),
   add constraint log_blocks_amrap_name_length check (char_length(amrap_name) between 1 and 100),
   add constraint log_blocks_amrap_rounds_range check (amrap_rounds between 0 and 500),
+  -- "is null or": without it a row with no state fails (null and false is false), which is every ordinary block.
   add constraint log_blocks_amrap_state_shape check (
-    jsonb_typeof(amrap_state) = 'object'
-    and octet_length(amrap_state::text) <= 40960
-    and case when jsonb_typeof(amrap_state -> 'laps') = 'array' then jsonb_array_length(amrap_state -> 'laps') <= 500
-        else false end),
+    amrap_state is null
+    or (jsonb_typeof(amrap_state) = 'object'
+      and octet_length(amrap_state::text) <= 40960
+      and case when jsonb_typeof(amrap_state -> 'laps') = 'array' then jsonb_array_length(amrap_state -> 'laps') <= 500
+          else false end)),
   add constraint log_blocks_amrap_needs_time check (
     amrap_seconds is not null or (amrap_name is null and amrap_rounds is null and amrap_state is null));
 
@@ -277,8 +279,9 @@ begin
         end if;
         v_last := (v_lap ->> 'ms')::numeric::bigint;
       end loop;
-      if case when jsonb_typeof(v_state -> 'startedAt') = 'null' then jsonb_array_length(v_state -> 'laps') > 0
-              else v_rounds is distinct from jsonb_array_length(v_state -> 'laps') end then
+      -- In brackets: PL/pgSQL ends an IF condition at the first bare THEN, and the CASE has one.
+      if (case when jsonb_typeof(v_state -> 'startedAt') = 'null' then jsonb_array_length(v_state -> 'laps') > 0
+              else v_rounds is distinct from jsonb_array_length(v_state -> 'laps') end) then
         raise exception 'The rounds must match the rounds done.' using errcode = '23514';
       end if;
       v_clean := jsonb_build_object('startedAt', v_state -> 'startedAt', 'runAt', v_state -> 'runAt',
@@ -370,11 +373,12 @@ begin
     -- or no key is a normal block (no key keeps a stored one). The rest is checked on the stored rows after the writes.
     if jsonb_typeof(v_block -> 'amrap') is distinct from 'null' and v_block ? 'amrap' then
       -- (Inline: save_workout runs as the coach, who has no access to the private schema.)
+      -- The CASE is in brackets: PL/pgSQL ends an IF condition at the first bare THEN.
       if jsonb_typeof(v_block -> 'amrap') <> 'object'
-         or case when jsonb_typeof(v_block -> 'amrap' -> 'seconds') = 'number'
+         or (case when jsonb_typeof(v_block -> 'amrap' -> 'seconds') = 'number'
               then (v_block -> 'amrap' ->> 'seconds')::numeric <> trunc((v_block -> 'amrap' ->> 'seconds')::numeric)
                 or (v_block -> 'amrap' ->> 'seconds')::numeric not between 60 and 7200
-              else true end then
+              else true end) then
         raise exception 'Set the AMRAP time (1 to 120 minutes).' using errcode = '23514';
       end if;
       if coalesce(jsonb_typeof(v_block -> 'amrap' -> 'name'), 'null') <> 'null'
