@@ -5,6 +5,22 @@ import { describe, expect, it } from 'vitest';
 // The phone tests have no renderer: this reads the screen's source, as the other large-text tests do.
 const screen = readFileSync(join(__dirname, '..', 'app', '(app)', 'delete-account.tsx'), 'utf8');
 
+const deleted = readFileSync(join(__dirname, '..', 'app', 'account-deleted.tsx'), 'utf8');
+
+describe('"Your account has been deleted" at large text', () => {
+  it('scrolls when it does not fit, with the way back to sign in inside the scrolling part', () => {
+    const [from, to, button] = ['<ScrollView', '</ScrollView>', 'testID="account-deleted-sign-in"'].map((s) => deleted.indexOf(s));
+    expect(from).toBeGreaterThan(0);
+    expect(button).toBeGreaterThan(from);
+    expect(button).toBeLessThan(to);
+    expect(deleted).toContain("column: { flexGrow: 1, alignItems: 'center', justifyContent: 'center' }");
+  });
+
+  it('stops the title at the size every page title stops at', () => {
+    expect(deleted).toMatch(/maxFontSizeMultiplier=\{TITLE_MAX_SCALE\} testID="account-deleted-title"/);
+  });
+});
+
 describe('Delete account at large text', () => {
   it('scrolls the buttons with the page, so they never cover the field to type DELETE in', () => {
     expect(screen).toContain('const large = useLargeText();');
