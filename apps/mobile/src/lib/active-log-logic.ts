@@ -324,6 +324,33 @@ export function keepFinished(note: FinishedNote | null, doc: WorkoutLogDoc | nul
 }
 
 /**
+ * The Done ✓ note when the provider starts (app opened again, or its signed-in part started again): a finished
+ * planned log still waiting on the phone is remembered again. The note lives only in memory, so without this the
+ * upload that clears the phone's copy left Today with nothing to show the workout as done until its next read, and
+ * a tap on "Start workout" in between began a second log of the same workout. A log that has already uploaded is in
+ * Today's list and needs no note.
+ */
+export function restoreFinished(note: FinishedNote | null, stored: WorkoutLogDoc | null, waitingToUpload: boolean): FinishedNote | null {
+  return (waitingToUpload ? finishedFrom(stored) : null) ?? note;
+}
+
+/** What Today knows about the sync at one moment: its status and the log on the phone. */
+export type SyncMoment = { status: 'synced' | 'pending' | 'offline'; log: WorkoutLogDoc | null };
+
+/**
+ * Whether Today reads the server's list again after this change. Yes the moment a finished or discarded log leaves
+ * the phone (its upload cleared it), whatever the status said: after a restart the status starts at synced and may
+ * never pass through another value. Yes too, as before, when the sync settles while a Done ✓ note is held for a log
+ * that is not on the phone. Never for the uploads of a workout in progress (one per ticked set).
+ */
+export function todayReloadAfterSync(was: SyncMoment, now: SyncMoment, note: FinishedNote | null): boolean {
+  const ended = (l: WorkoutLogDoc | null) => l !== null && l.status !== 'in_progress';
+  if (ended(was.log) && (now.log === null || now.log.id !== was.log?.id)) return true;
+  // A finished log still here reads when it leaves (above), not twice.
+  return now.status === 'synced' && was.status !== 'synced' && note !== null && !ended(now.log);
+}
+
+/**
  * The finished log remembered for its summary, after a newer copy of a log arrives: that newer copy while it is
  * still completed (a coach correction, say), forgotten when it no longer is, unchanged for any other log.
  */

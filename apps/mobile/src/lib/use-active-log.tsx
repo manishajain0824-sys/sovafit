@@ -49,6 +49,7 @@ import {
   keepEnded,
   keepDiscarded,
   keepFinished,
+  restoreFinished,
   logChange,
   rejectedNote,
   reopenFrom,
@@ -487,6 +488,9 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       setSetAside(offer);
       setLog(s?.log ?? null);
       replaced(s?.log ?? null);
+      // A workout finished before this start and still waiting to upload: its Done ✓ note again, before the upload
+      // below clears the phone's copy (restoreFinished says why).
+      setFinished((f) => restoreFinished(f, s?.log ?? null, unsynced(s)));
       setPending((await store.loadPending()).map((p) => p.log));
       setReady(true);
       await sync.flushNow();

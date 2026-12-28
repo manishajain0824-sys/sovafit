@@ -33,7 +33,7 @@ import { useTasks } from '@/lib/use-tasks';
 import { SectionLabel } from '@/components/ui/kit-parts';
 import { TODAY_GAP, TodayBackdrop, TodayHeader } from '@/components/today/today-header';
 import { Button, Card, ErrorText, Screen, Toast } from '@/components/ui';
-import { finishedIsLoaded, offerOpen, setAsideText, workoutStatuses } from '@/lib/active-log-logic';
+import { finishedIsLoaded, offerOpen, setAsideText, todayReloadAfterSync, workoutStatuses } from '@/lib/active-log-logic';
 import { extrasForDays } from '@/lib/extra-logs';
 import { readCachedToday, type CachedDetail } from '@/lib/log-api';
 import { useSession } from '@/lib/session';
@@ -289,13 +289,13 @@ export default function Today() {
   );
 
   // A finished workout has just uploaded (the phone's copy is cleared then): read Today again so its Done ✓
-  // comes from the server. Until then the provider remembers it.
-  const lastStatus = useRef(syncStatus);
+  // comes from the server. Until then the provider remembers it, also across a restart (todayReloadAfterSync).
+  const lastSync = useRef({ status: syncStatus, log: active });
   useEffect(() => {
-    const was = lastStatus.current;
-    lastStatus.current = syncStatus;
-    if (syncStatus === 'synced' && was !== 'synced' && finished) void load();
-  }, [syncStatus, finished, load]);
+    const was = lastSync.current;
+    lastSync.current = { status: syncStatus, log: active };
+    if (todayReloadAfterSync(was, lastSync.current, finished)) void load();
+  }, [syncStatus, active, finished, load]);
 
   async function refresh() {
     setRefreshing(true);

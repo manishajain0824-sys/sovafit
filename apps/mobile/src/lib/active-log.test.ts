@@ -44,6 +44,8 @@ import {
   unstartableNote,
   within,
   workoutStatuses,
+  restoreFinished,
+  todayReloadAfterSync,
 } from './active-log-logic';
 import { sampleLog } from './log-fixtures';
 
@@ -439,6 +441,98 @@ describe('workoutStatuses', () => {
 
     const discarded = sampleLog({ workoutId: W1, status: 'discarded' });
     expect(workoutStatuses(server, discarded)[W1]).toBeUndefined();
+  });
+});
+
+// The "Start workout" dip (27 Dec 2026): a workout finished with no signal, the app started again before the
+// upload. The Done ✓ note lived only in memory, so once the upload cleared the phone's copy, Today offered Start for
+// a workout already done, and a tap there began a second log of it.
+describe('the Done ✓ of a workout finished before a restart', () => {
+  const W = '00000000-0000-4000-8000-000000000903';
+  const done = sampleLog({ workoutId: W, status: 'completed', finishedAt: '2026-11-05T09:40:00.000Z' });
+  const stale = [] as const; // the server's list as Today last read it: without this log
+
+  it('remembers a finished planned log that still waits on the phone', () => {
+    expect(restoreFinished(null, done, true)).toEqual({ logId: done.id, workoutId: W, durationS: 40 * 60 });
+  });
+
+  it('leaves the note alone for anything else', () => {
+    const held = { logId: 'x', workoutId: W, durationS: 60 };
+    expect(restoreFinished(held, null, false)).toBe(held);
+    expect(restoreFinished(held, sampleLog({ workoutId: W }), true)).toBe(held); // still in progress
+    expect(restoreFinished(null, sampleLog({ workoutId: W, status: 'discarded' }), true)).toBeNull();
+    expect(restoreFinished(null, sampleLog({ workoutId: null, status: 'completed', finishedAt: '2026-11-05T09:40:00.000Z' }), true)).toBeNull();
+    // Already uploaded (a finished copy taken from the server): Today's list has it, nothing to remember.
+    expect(restoreFinished(null, done, false)).toBeNull();
+  });
+
+  it('never offers Start again: on the phone, after the upload cleared it, and once the server lists it', () => {
+    const note = restoreFinished(null, done, true);
+    // 1. After the restart, still on the phone.
+    expect(workoutStatuses(stale, done, note)[W]).toMatchObject({ kind: 'done', logId: done.id });
+    // 2. The upload has cleared the phone's copy and Today's list is still the old one: the moment of the dip.
+    expect(workoutStatuses(stale, null, note)[W]).toEqual({ kind: 'done', logId: done.id, durationS: 40 * 60 });
+    // Without the note this was undefined, which Today draws as "Start workout".
+    expect(workoutStatuses(stale, null, null)[W]).toBeUndefined();
+    // 3. Today's list has caught up: the note can go, the same log stays the workout's one Done.
+    const listed = [{ id: done.id, workoutId: W, status: 'completed' as const, startedAt: done.startedAt, finishedAt: done.finishedAt, lastActivityAt: done.lastActivityAt }];
+    expect(finishedIsLoaded(note, listed)).toBe(true);
+    expect(workoutStatuses(listed, null, null)[W]).toMatchObject({ kind: 'done', logId: done.id });
+  });
+
+  it('is the same single log in every step, so one workout, one sticker', () => {
+    const note = restoreFinished(null, done, true);
+    const ids = [workoutStatuses(stale, done, note)[W], workoutStatuses(stale, null, note)[W]].map((s) => (s?.kind === 'done' ? s.logId : null));
+    expect(new Set(ids)).toEqual(new Set([done.id]));
+  });
+});
+
+describe('todayReloadAfterSync', () => {
+  const W = '00000000-0000-4000-8000-000000000904';
+  const done = sampleLog({ workoutId: W, status: 'completed', finishedAt: '2026-11-05T09:40:00.000Z' });
+  const going = sampleLog({ workoutId: W });
+  const note = { logId: done.id, workoutId: W, durationS: 40 * 60 };
+
+  it('reads Today again the moment a finished log leaves the phone, whatever the sync status said', () => {
+    // After a restart the status starts at synced and may never pass through another value.
+    expect(todayReloadAfterSync({ status: 'synced', log: done }, { status: 'synced', log: null }, note)).toBe(true);
+    expect(todayReloadAfterSync({ status: 'pending', log: done }, { status: 'synced', log: null }, null)).toBe(true);
+    expect(todayReloadAfterSync({ status: 'synced', log: sampleLog({ workoutId: W, status: 'discarded' }) }, { status: 'synced', log: null }, null)).toBe(true);
+  });
+
+  it('waits for the log to leave rather than reading twice', () => {
+    expect(todayReloadAfterSync({ status: 'pending', log: done }, { status: 'synced', log: done }, note)).toBe(false);
+  });
+
+  it('keeps the old signal for a note whose log is not on the phone', () => {
+    expect(todayReloadAfterSync({ status: 'pending', log: null }, { status: 'synced', log: null }, note)).toBe(true);
+    expect(todayReloadAfterSync({ status: 'pending', log: null }, { status: 'synced', log: null }, null)).toBe(false);
+  });
+
+  it('never reads Today for the uploads of a workout in progress', () => {
+    expect(todayReloadAfterSync({ status: 'pending', log: going }, { status: 'synced', log: going }, null)).toBe(false);
+    expect(todayReloadAfterSync({ status: 'synced', log: going }, { status: 'pending', log: going }, null)).toBe(false);
+    expect(todayReloadAfterSync({ status: 'synced', log: null }, { status: 'synced', log: going }, null)).toBe(false);
+    // In progress to finished is not "left the phone": it is still here, waiting to upload.
+    expect(todayReloadAfterSync({ status: 'synced', log: going }, { status: 'pending', log: { ...going, status: 'completed' } }, null)).toBe(false);
+  });
+});
+
+describe('the fix is wired in', () => {
+  const read = (rel: string) => readFileSync(join(__dirname, rel), 'utf8');
+
+  it('the provider restores the note when it starts, before the upload can clear the log', () => {
+    const src = read('use-active-log.tsx');
+    const wake = src.slice(src.indexOf('const wake = async () => {'));
+    const restore = wake.indexOf('setFinished((f) => restoreFinished(f, s?.log ?? null, unsynced(s)));');
+    expect(restore).toBeGreaterThan(-1);
+    expect(restore).toBeLessThan(wake.indexOf('await sync.flushNow();'));
+  });
+
+  it('Today reads again by that rule', () => {
+    const src = read('../app/(app)/(tabs)/today.tsx');
+    expect(src).toContain('if (todayReloadAfterSync(was, lastSync.current, finished)) void load();');
+    expect(src).not.toContain("was !== 'synced' && finished) void load();");
   });
 });
 
