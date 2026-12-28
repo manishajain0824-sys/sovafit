@@ -128,7 +128,7 @@ export function collectPending(userId: string): Promise<PendingReveal[]> {
  * Today's next look. Hands the save's answer on unchanged; never waits, never throws.
  */
 export function askAwardAfterSave<R extends { applied: boolean; status: string; loggedByOther?: boolean }>(userId: string, logId: string, result: R): R {
-  if (finishedLogSaved(result)) void askQueuedAward({ logId, queue: queueFor(userId), ask: callAward, signedIn: () => isSignedInAs(userId) });
+  if (finishedLogSaved(result)) void askQueuedAward({ logId, queue: queueFor(userId), ask: callAward, signedIn: () => isSignedInAs(userId), joins: sharedAward.going });
   return result;
 }
 
