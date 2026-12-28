@@ -152,6 +152,10 @@ describe('opening a set-aside session again, and whose copy is saved', () => {
     const name = sheet.slice(sheet.indexOf("{step === 'name' ? ("), sheet.indexOf(') : (\n          <>'));
     expect(name).toMatch(/<ScrollView[\s\S]*testID="swap-name-scroll"[\s\S]*<NameForm[\s\S]*<\/ScrollView>/);
     expect(name).toContain('keyboardShouldPersistTaps="handled"');
-    expect(name).toMatch(/onLayout=.*keyboardPad > 0.*scrollToEnd/);
+    // To the box itself, both as the sheet makes room and once the keyboard is up; both forms say where it is.
+    expect(name).toMatch(/onLayout=.*keyboardPad > 0.*showName/);
+    expect(sheet).toMatch(/setTimeout\(\(\) => showName\(true\), 250\)/);
+    expect(sheet).toMatch(/showName = .*scrollTo\(\{ y: Math\.max\(0, nameY\.current/);
+    expect(name.match(/onFieldTop=/g)).toHaveLength(2);
   });
 });

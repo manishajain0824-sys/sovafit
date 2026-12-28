@@ -1,6 +1,7 @@
 // The blank workout's name step ("Build my own"), used inside the Swap / Log a workout sheet, and for a coming rest day
 // (then it is only named and put on the day: nothing starts).
-import { Text } from 'react-native';
+import { useRef } from 'react';
+import { Text, View } from 'react-native';
 import { Button, TextField } from '@/components/ui';
 import { useTheme } from '@/theme/use-theme';
 
@@ -21,6 +22,7 @@ export function NameForm({
   intro = 'A blank workout: add the exercises as you go.',
   button = 'Start workout',
   fallback = DEFAULT_UNPLANNED_NAME,
+  onFieldTop,
 }: {
   draft: string;
   onChange: (name: string) => void;
@@ -30,12 +32,21 @@ export function NameForm({
   button?: string;
   /** The name used when the field is left empty. */
   fallback?: string;
+  /** Where the box to type in starts, in the form around this one (large text: what to scroll to). */
+  onFieldTop?: (y: number) => void;
 }) {
   const { text } = useTheme();
+  // The label and the box together, and the box alone: the box is the lower part.
+  const at = useRef({ bottom: 0, box: 0 });
+  const measured = (part: Partial<typeof at.current>) => {
+    at.current = { ...at.current, ...part };
+    if (at.current.bottom > 0 && at.current.box > 0) onFieldTop?.(at.current.bottom - at.current.box);
+  };
   const submit = () => onStart(draft.trim() || fallback);
   return (
     <>
       <Text style={text('body')}>{intro}</Text>
+      <View onLayout={(e) => measured({ bottom: e.nativeEvent.layout.y + e.nativeEvent.layout.height })}>
       <TextField
         label="Workout name"
         testID="unplanned-name"
@@ -46,7 +57,9 @@ export function NameForm({
         selectTextOnFocus
         returnKeyType="go"
         onSubmitEditing={submit}
+        onLayout={(e) => measured({ box: e.nativeEvent.layout.height })}
       />
+      </View>
       <Button testID="unplanned-start" title={button} busy={busy} onPress={submit} />
     </>
   );

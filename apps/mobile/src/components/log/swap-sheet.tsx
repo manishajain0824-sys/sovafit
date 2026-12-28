@@ -13,7 +13,7 @@
 // other workout of the program) follows, with the choices above; with it off, only the coach's picks show.
 // A coming rest day (`forDay`, approved 24 Dec 2026): "Log a workout"'s choices as radio rows, one picked at a time, then
 // "Add Core to Sunday". Nothing starts; the workout waits on that day. A refusal shows above the button, the page stays.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { useKeyboardPad } from '@/components/metrics/log-metric-sheet';
@@ -158,6 +158,16 @@ export function SwapSheet({
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const nameScroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const searchY = useRef(0);
+  // The name step at large text: the box at the top and as much of the button as fits. Never further: iOS scrolls back to
+  // a box that is cut, and then the button is behind the keyboard. A short form stops at its end by itself.
+  const nameY = useRef(0);
+  const showName = useCallback((animated: boolean) => nameScroll.current?.scrollTo({ y: Math.max(0, nameY.current - space[2]), animated }), []);
+  useEffect(() => {
+    if (keyboardPad <= 0 || step !== 'name') return;
+    // Again once the keyboard is up: iOS moved the page for the box alone.
+    const t = setTimeout(() => showName(true), 250);
+    return () => clearTimeout(t);
+  }, [keyboardPad, step, showName]);
   useEffect(() => {
     if (keyboardPad <= 0) return;
     const t = setTimeout(() => scrollRef.current?.scrollTo({ y: Math.max(0, searchY.current - space[3]), animated: true }), 250);
@@ -465,14 +475,13 @@ export function SwapSheet({
                 </View>
               </View>
             </View>
-            {/* Large text with the keyboard up is taller than the sheet: it scrolls, and opens at the name and its button. As the
-                sheet makes room, not later: once the keyboard is up, iOS keeps the field in view and a scroll is lost. */}
+            {/* Large text with the keyboard up is taller than the sheet: it scrolls, and opens at the name and its button. */}
             <ScrollView
               ref={nameScroll}
               testID="swap-name-scroll"
               contentContainerStyle={[styles.column, { padding: space[4], gap: space[4] }]}
               keyboardShouldPersistTaps="handled"
-              onLayout={() => { if (keyboardPad > 0) nameScroll.current?.scrollToEnd({ animated: false }); }}
+              onLayout={() => { if (keyboardPad > 0) showName(false); }}
             >
               {forDay && dayCopy ? (
                 <>
@@ -487,11 +496,12 @@ export function SwapSheet({
                     intro={dayCopy.ownIntro}
                     button={dayCopy.ownButton}
                     fallback={DEFAULT_ADDED_NAME}
+                    onFieldTop={(y) => { nameY.current = y; }}
                   />
                   {addError}
                 </>
               ) : (
-                <NameForm draft={draft} onChange={setDraft} busy={starting === 'unplanned'} onStart={onBuild} />
+                <NameForm draft={draft} onChange={setDraft} busy={starting === 'unplanned'} onStart={onBuild} onFieldTop={(y) => { nameY.current = y; }} />
               )}
             </ScrollView>
           </View>
