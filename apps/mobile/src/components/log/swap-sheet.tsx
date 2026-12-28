@@ -156,6 +156,7 @@ export function SwapSheet({
   // so pad by what the keyboard covers (as the metric sheets) and scroll the field into view once it is up.
   const keyboardPad = useKeyboardPad(visible);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const nameScroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const searchY = useRef(0);
   useEffect(() => {
     if (keyboardPad <= 0) return;
@@ -455,32 +456,43 @@ export function SwapSheet({
     >
         <View style={[styles.flex, { paddingBottom: keyboardPad }]}>
         {step === 'name' ? (
-          <View style={[styles.column, { padding: space[4], gap: space[4] }]}>
-            <View style={[styles.row, { gap: space[2] }]}>
-              <BackButton testID="swap-back" accessibilityLabel={copy.back} onPress={() => setStep('choose')} />
-              <View style={styles.flex}>
-                <SheetHeader title="Build my own" closeTestID="swap-close" onClose={close} />
+          <View style={styles.flex}>
+            <View style={[styles.column, { paddingHorizontal: space[4], paddingTop: space[4] }]}>
+              <View style={[styles.row, { gap: space[2] }]}>
+                <BackButton testID="swap-back" accessibilityLabel={copy.back} onPress={() => setStep('choose')} />
+                <View style={styles.flex}>
+                  <SheetHeader title="Build my own" closeTestID="swap-close" onClose={close} />
+                </View>
               </View>
             </View>
-            {forDay && dayCopy ? (
-              <>
-                <NameForm
-                  draft={draft}
-                  onChange={(name) => {
-                    setDraft(name);
-                    forDay.onPick();
-                  }}
-                  busy={forDay.busy}
-                  onStart={(name) => forDay.onAdd({ day: forDay.day, kind: 'blank', sourceId: null, name })}
-                  intro={dayCopy.ownIntro}
-                  button={dayCopy.ownButton}
-                  fallback={DEFAULT_ADDED_NAME}
-                />
-                {addError}
-              </>
-            ) : (
-              <NameForm draft={draft} onChange={setDraft} busy={starting === 'unplanned'} onStart={onBuild} />
-            )}
+            {/* Large text with the keyboard up is taller than the sheet: it scrolls, and opens at the name and its button. */}
+            <ScrollView
+              ref={nameScroll}
+              testID="swap-name-scroll"
+              contentContainerStyle={[styles.column, { padding: space[4], gap: space[4] }]}
+              keyboardShouldPersistTaps="handled"
+              onLayout={() => { if (keyboardPad > 0) nameScroll.current?.scrollToEnd({ animated: false }); }}
+            >
+              {forDay && dayCopy ? (
+                <>
+                  <NameForm
+                    draft={draft}
+                    onChange={(name) => {
+                      setDraft(name);
+                      forDay.onPick();
+                    }}
+                    busy={forDay.busy}
+                    onStart={(name) => forDay.onAdd({ day: forDay.day, kind: 'blank', sourceId: null, name })}
+                    intro={dayCopy.ownIntro}
+                    button={dayCopy.ownButton}
+                    fallback={DEFAULT_ADDED_NAME}
+                  />
+                  {addError}
+                </>
+              ) : (
+                <NameForm draft={draft} onChange={setDraft} busy={starting === 'unplanned'} onStart={onBuild} />
+              )}
+            </ScrollView>
           </View>
         ) : (
           <>

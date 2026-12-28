@@ -147,4 +147,11 @@ describe('opening a set-aside session again, and whose copy is saved', () => {
     expect(load.indexOf('await myUserId()')).toBeLessThan(load.indexOf('await fetchAddedWorkouts()'));
     expect(load).toContain('if (me) await saveAddedWorkouts(me, fresh);');
   });
+
+  it('scrolls the name step: large text with the keyboard up is taller than the sheet', () => {
+    const name = sheet.slice(sheet.indexOf("{step === 'name' ? ("), sheet.indexOf(') : (\n          <>'));
+    expect(name).toMatch(/<ScrollView[\s\S]*testID="swap-name-scroll"[\s\S]*<NameForm[\s\S]*<\/ScrollView>/);
+    expect(name).toContain('keyboardShouldPersistTaps="handled"');
+    expect(name).toMatch(/onLayout=.*keyboardPad > 0.*scrollToEnd/);
+  });
 });
