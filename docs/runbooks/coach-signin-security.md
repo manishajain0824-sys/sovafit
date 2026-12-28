@@ -153,6 +153,11 @@ Supabase Auth holds the passkey settings per project, so each environment has it
 | Staging project (coach site) | `sovafit.app` (from the coach.sovafit.app cut-over; was `staging.sovafit.app`, before that `staging.caltracker.app`) | `https://coach.sovafit.app`, plus `https://staging.sovafit.app` for the first 7 days (free rollback) |
 | Production | decide at go-live (`sovafit.app` lets passkeys work on every subdomain) | `https://coach.sovafit.app` |
 
+Browser tests: the pinned Supabase CLI's sign-in server has no passkeys, so in the normal run the passkey tests in
+`coach-signin-security.spec.ts` skip. On GitHub, shard 1 then runs `scripts/ci/passkey-auth.mjs` (a pinned newer sign-in
+server on the same stack) and those tests alone, as a required step in which a skip is a failure. Once the CLI brings a
+sign-in server with passkeys, delete that step and the script.
+
 The RP ID is a Supabase Auth setting (`webauthn_rp_id`, `webauthn_rp_origins`, `webauthn_rp_display_name` in the
 Management API's `/v1/projects/<ref>/config/auth`; dashboard: Authentication -> Passkeys), not app code: the site only
 calls `supabase.auth.registerPasskey()` / passkey sign-in, and the browser checks the RP ID against the page's host. The
