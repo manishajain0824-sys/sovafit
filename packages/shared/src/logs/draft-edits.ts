@@ -1,4 +1,4 @@
-import { isAmrap } from './amrap';
+import { AMRAP_MAX_TOTAL, isAmrap } from './amrap';
 import { activeSwap, completeSet, setExerciseNote, setLogNotes, uncompleteSet, updateActual } from './ops';
 import type { LogEdit } from './rebase';
 import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
@@ -59,12 +59,20 @@ function amrapValue(b: LogBlockDoc): string {
   return canon([b.amrap ?? null, b.exercises.map((e) => e.sets.map((s) => [s.id, s.actualReps, s.completedAt]))]);
 }
 
-/** `l`'s clock is the draft's own, saved earlier: the same start, and its rounds are the first of the draft's. */
+/**
+ * `l`'s clock is an UNFINISHED earlier save of the draft's own (review 28 Dec): the same start, its rounds the first of
+ * the draft's, not ended or saved, and its rounds and totals still the ones the laps give. A copy ended or corrected
+ * by hand elsewhere is never replaced whole: that is a conflict, and it stays.
+ */
 function earlierSaveOf(l: LogBlockDoc, draft: LogBlockDoc): boolean {
   const a = l.amrap?.state;
   const d = draft.amrap?.state;
   if (!a || !d || a.startedAt === null || a.startedAt !== d.startedAt || a.laps.length > d.laps.length) return false;
-  return a.laps.every((lap, i) => canon(lap) === canon(d.laps[i]));
+  if (a.endedAt !== null || a.savedAt !== null || l.amrap?.rounds !== a.laps.length) return false;
+  const counted = l.exercises.every(
+    (e, i) => (e.sets[0]?.actualReps ?? 0) === Math.min(AMRAP_MAX_TOTAL, a.laps.reduce((sum, lap) => sum + (lap.reps[i] ?? 0), 0)),
+  );
+  return counted && a.laps.every((lap, i) => canon(lap) === canon(d.laps[i]));
 }
 
 /**
