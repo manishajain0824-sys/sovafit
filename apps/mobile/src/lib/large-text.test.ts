@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { legendSwatch, perBoxWidth, stepDotSize, STEP_NUMBER_MAX_SCALE, addPillLargeStyle, buttonLabelFit, compareBars, composerDirection, isLargeText, isStackedRows, keepSetTogether, keepTogether, ringWordsMaxScale, stackedFill, stackWhenLarge, STACK_ROWS_SCALE, SUMMARY_MAX_SCALE, summaryRing, LARGE_TEXT_SCALE, TITLE_MAX_SCALE, wrapWhenLarge } from './large-text';
+import { legendSwatch, perBoxWidth, stepDotSize, stepLayout, STEP_NUMBER_MAX_SCALE, addPillLargeStyle, buttonLabelFit, compareBars, composerDirection, isLargeText, isStackedRows, keepSetTogether, keepTogether, ringWordsMaxScale, stackedFill, stackWhenLarge, STACK_ROWS_SCALE, SUMMARY_MAX_SCALE, summaryRing, LARGE_TEXT_SCALE, TITLE_MAX_SCALE, wrapWhenLarge } from './large-text';
 
 describe('isLargeText', () => {
   it('is false at normal and moderately large sizes', () => {
@@ -127,5 +127,24 @@ describe('perBoxWidth', () => {
     expect(perBoxWidth(10)).toBe(perBoxWidth(3.2));
     expect(perBoxWidth(Number.NaN)).toBe(96);
     expect(perBoxWidth(0)).toBe(96);
+  });
+});
+
+describe('a recipe step: number beside its text, or above it at large text', () => {
+  it('normal sizes: the number sits beside the step, exactly as drawn (nothing is overridden)', () => {
+    for (const scale of [0.8, 1, 1.2, 1.49, Number.NaN]) expect(stepLayout(scale)).toBeNull();
+  });
+  it('from text scale 1.5 the number sits above its step, so the text gets the full width', () => {
+    for (const scale of [1.5, 1.51, 2, 3.1]) {
+      const l = stepLayout(scale);
+      expect(l?.row).toEqual({ flexDirection: 'column', gap: 8 });
+      // Beside the number the text fills the row (flex: 1); in a column that would squeeze its height to nothing.
+      expect(l?.text).toEqual({ flex: 0, alignSelf: 'stretch', paddingTop: 0 });
+    }
+  });
+  it('stacked steps stand further apart than a number from its own step, so each number reads with the step below it', () => {
+    const l = stepLayout(2);
+    expect(l?.list.gap).toBe(20);
+    expect(l?.list.gap ?? 0).toBeGreaterThan(2 * (l?.row.gap ?? 99));
   });
 });

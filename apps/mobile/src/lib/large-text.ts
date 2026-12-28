@@ -128,6 +128,20 @@ export function stepDotSize(fontScale: number): { width: number; height: number;
   return { width: size, height: size, borderRadius: size / 2 };
 }
 
+/**
+ * A recipe step at large text (from 1.5, isLargeText): the number sits ABOVE its step, so the words get the card's full
+ * width. Beside a 52 pt circle the largest text had 274 pt on a big phone and broke "vegetable / s.". Null below 1.5:
+ * the page keeps its own styles, exactly as drawn. Steps stand 20 apart then, a number 8 above its own step.
+ */
+export function stepLayout(fontScale: number): {
+  list: { gap: number };
+  row: { flexDirection: 'column'; gap: number };
+  text: { flex: 0; alignSelf: 'stretch'; paddingTop: 0 };
+} | null {
+  if (!isLargeText(fontScale)) return null;
+  return { list: { gap: 20 }, row: { flexDirection: 'column', gap: 8 }, text: { flex: 0, alignSelf: 'stretch', paddingTop: 0 } };
+}
+
 const NBSP = '\u00A0';
 /** A number and its unit stay on one line: "12,480 lb". */
 export function keepTogether(text: string): string {
