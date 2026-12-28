@@ -176,11 +176,12 @@ export function iconButtonStyle(scheme: ThemeName): { box: ViewStyle; hitSlop: n
  * Segment (rule 27: the selected segment may use primary): a track with equal 44 px options; the selected one is a primary fill.
  * `hug`: each option is as wide as its words plus 11 px a side (the Recipe Editor drawing's Nutrition switch), for a track
  * that sits beside a heading and is not stretched. Equal options have no width of their own, so there they collapsed.
+ * A hugged option is never narrower than the 44 px touch width ("g" alone would be about 34).
  */
 export function segmentStyle(selected: boolean, scheme: ThemeName, hug: boolean = false): { box: ViewStyle; text: TextStyle } {
   const c = colors[scheme];
   return {
-    box: { ...(hug ? { flexGrow: 0, flexShrink: 1, flexBasis: 'auto', paddingHorizontal: 11 } : { flex: 1 }), minHeight: iconButtonSize.hit - 8, borderRadius: pill.radius, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? c.primary : 'transparent' },
+    box: { ...(hug ? { flexGrow: 0, flexShrink: 1, flexBasis: 'auto', paddingHorizontal: 11, minWidth: iconButtonSize.hit } : { flex: 1 }), minHeight: iconButtonSize.hit - 8, borderRadius: pill.radius, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? c.primary : 'transparent' },
     text: { color: selected ? c.onPrimary : c.text2, fontFamily: fontFamilyFor('sans', 800), fontSize: 13, lineHeight: 18 },
   };
 }
