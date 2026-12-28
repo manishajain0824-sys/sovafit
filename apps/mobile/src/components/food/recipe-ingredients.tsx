@@ -303,6 +303,7 @@ export function RecipeNutritionCard({ totals }: { totals: RecipeTotals }) {
         </Text>
         <View style={styles.segment}>
           <Segment
+            hug
             testID="recipe-nutrition-view"
             value={view}
             onChange={setView}
@@ -355,7 +356,7 @@ const styles = StyleSheet.create({
   add: { minHeight: 46, borderRadius: 14, borderWidth: 1.5, borderColor: palette.primary, backgroundColor: palette.card, alignItems: 'center', justifyContent: 'center' },
   addText: { color: palette.copperText },
   nutrition: { padding: 14, gap: 10 },
-  segment: { flexShrink: 1 },
+  segment: { flexShrink: 1, maxWidth: '100%' },
   cells: { flexDirection: 'row' },
   cell: { flex: 1, alignItems: 'center', paddingHorizontal: 2 },
   big: { fontSize: 22, lineHeight: 28, letterSpacing: 0, fontVariant: ['lining-nums'] },

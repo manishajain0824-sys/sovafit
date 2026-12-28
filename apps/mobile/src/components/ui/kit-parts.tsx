@@ -86,13 +86,13 @@ export function IconButton({ children, onPress, accessibilityLabel, testID }: { 
 }
 
 /** Segmented control: equal options on a track, the selected one filled with primary. */
-export function Segment<T extends string>({ options, value, onChange, testID }: { options: ReadonlyArray<{ value: T; label: string }>; value: T; onChange: (v: T) => void; testID?: string }) {
+export function Segment<T extends string>({ options, value, onChange, testID, hug = false }: { options: ReadonlyArray<{ value: T; label: string }>; value: T; onChange: (v: T) => void; testID?: string; hug?: boolean }) {
   const { scheme } = useTheme();
   return (
     <View testID={testID} accessibilityRole="tablist" style={segmentTrackStyle(scheme)}>
       {options.map((o) => {
         const selected = o.value === value;
-        const s = segmentStyle(selected, scheme);
+        const s = segmentStyle(selected, scheme, hug);
         return (
           <Pressable key={o.value} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={o.label} onPress={() => onChange(o.value)} style={s.box}>
             <Text style={s.text}>{o.label}</Text>
