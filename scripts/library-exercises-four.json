@@ -1,0 +1,78 @@
+[
+  {
+    "externalId": "caltracker:torso-rotation-machine",
+    "name": "Torso Rotation Machine",
+    "equipment": "machine",
+    "category": "strength",
+    "trackingType": "weight_reps",
+    "trackingTypeV2": null,
+    "primaryMuscles": ["abdominals"],
+    "secondaryMuscles": ["lower back"],
+    "perSide": null,
+    "defaultRows": null,
+    "instructions": [
+      "Sit tall on the machine and set the seat so your hips and knees are at about 90 degrees. Set the starting angle so you can turn to both sides, and pick a light weight to begin with.",
+      "Rest your arms or hands on the pads as the machine shows, and keep your feet flat on the floor or foot plate.",
+      "Turn your chest slowly to one side, moving from your ribs and core. Your hips and legs stay still.",
+      "Pause briefly at the end of your range, then return to the middle and turn to the other side. One turn each way counts as one rep, or count each side on its own.",
+      "Do not jerk the weight or twist further than feels comfortable. Keep your breathing steady and your neck relaxed."
+    ]
+  },
+  {
+    "externalId": "caltracker:lateral-raise-machine",
+    "name": "Lateral Raise Machine",
+    "equipment": "machine",
+    "category": "strength",
+    "trackingType": "weight_reps",
+    "trackingTypeV2": null,
+    "primaryMuscles": ["shoulders"],
+    "secondaryMuscles": ["traps"],
+    "perSide": null,
+    "defaultRows": null,
+    "instructions": [
+      "Adjust the seat so the pivot of the machine lines up with your shoulder joints. Sit with your back against the pad and your chest up.",
+      "Place your forearms or elbows against the pads, as your machine is built, and take a light weight to start.",
+      "Raise your arms out to the sides until your upper arms are about level with your shoulders. Lead with your elbows, not your hands.",
+      "Pause for a moment at the top, then lower the weight slowly. Do not let the stack drop between reps.",
+      "Keep your shoulders down away from your ears and do not lean back to swing the weight up."
+    ]
+  },
+  {
+    "externalId": "caltracker:dragon-flag",
+    "name": "Dragon Flag",
+    "equipment": "body only",
+    "category": "strength",
+    "trackingType": "reps",
+    "trackingTypeV2": null,
+    "primaryMuscles": ["abdominals"],
+    "secondaryMuscles": ["lower back", "lats", "glutes"],
+    "perSide": null,
+    "defaultRows": null,
+    "instructions": [
+      "Lie on your back on a bench and reach over your head to hold the edge of the bench, or a sturdy upright, behind you. Your hands grip firmly.",
+      "Pull your shoulder blades down and lift your legs and hips up until your weight rests on your upper back and shoulders. Your body is one straight line.",
+      "Keep your body straight from shoulders to toes and lower it slowly toward the bench. Do not bend at the hips and do not let your lower back arch.",
+      "Stop just above the bench, then raise back up with control. Bend your knees or lower only part of the way if the full movement is too hard for now.",
+      "This is an advanced move. Build up with tucked or one-leg versions first, and stop if you feel pain in your neck or lower back."
+    ]
+  },
+  {
+    "externalId": "caltracker:barbell-single-leg-romanian-deadlift",
+    "name": "Barbell Single-Leg Romanian Deadlift",
+    "equipment": "barbell",
+    "category": "strength",
+    "trackingType": "weight_reps",
+    "trackingTypeV2": null,
+    "primaryMuscles": ["hamstrings"],
+    "secondaryMuscles": ["glutes", "lower back"],
+    "perSide": "leg",
+    "defaultRows": null,
+    "instructions": [
+      "Hold a barbell in front of your thighs with an overhand grip and stand on one leg with a soft bend in that knee. Start with a light bar.",
+      "Brace your core and hinge at the hip, sending your hips back. Your free leg lifts straight behind you as the bar slides down close to your standing leg.",
+      "Keep your back flat and your hips square to the floor. Do not let your hip open up toward the ceiling.",
+      "Lower until you feel a strong stretch in the hamstring of your standing leg, or until your back would start to round.",
+      "Squeeze your glute to stand back up. Finish your reps on one leg, then switch."
+    ]
+  }
+]
