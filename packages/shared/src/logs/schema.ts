@@ -3,7 +3,7 @@ import { isRawObject, mapRawArray, withKnownTrackingType, withReadableExerciseOp
 import { TRACKING_TYPES } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
 import { MAX_CHOICE_OPTIONS, MIN_CHOICE_OPTIONS } from '../workouts/sections';
-import { BLOCK_KINDS, SET_TYPES, WorkoutSectionDoc } from '../workouts/schema';
+import { AMRAP_MAX_EXERCISES, AMRAP_MAX_ROUND_REPS, AMRAP_MAX_SECONDS, AmrapPlan, BLOCK_KINDS, SET_TYPES, WorkoutSectionDoc } from '../workouts/schema';
 import { MAX_INCLINE_PCT, MAX_LEVEL } from '../workouts/cardio';
 
 /** Incline % (cardio_incline only). Optional: logs from before cardio, and older builds' saves, have no key. */
@@ -172,6 +172,83 @@ export const LogExerciseDoc = z.object({
 });
 export type LogExerciseDoc = z.infer<typeof LogExerciseDoc>;
 
+/** The most rounds one AMRAP counts (the database checks the same). */
+export const AMRAP_MAX_ROUNDS = 500;
+
+/** A time on the phone's clock (ms since 1970). */
+const EpochMs = z.number().int().min(0);
+/** Running time of an AMRAP (ms): never more than its longest length. */
+const RunMs = z.number().int().min(0).max(AMRAP_MAX_SECONDS * 1000);
+/** Reps per round of each exercise, in the block's exercise order (1 to 100 each). */
+const RoundReps = z.array(z.number().int().min(1).max(AMRAP_MAX_ROUND_REPS)).min(1).max(AMRAP_MAX_EXERCISES);
+
+/**
+ * One finished round: `ms` = running time passed at the tap (null for a round added by hand at the end), `reps` =
+ * the reps per round that were set at that tap.
+ */
+export const AmrapLap = z.object({ ms: RunMs.nullable(), reps: RoundReps });
+export type AmrapLap = z.infer<typeof AmrapLap>;
+
+/**
+ * The AMRAP clock as the phone keeps it (logs/amrap.ts reads and writes it). All times are RUNNING time, so pauses
+ * are left out by design: while running, time passed = bankedMs + (now - runAt); paused, runAt is null.
+ * - `startedAt`: when Start was pressed (null before it, while only `roundReps` is set).
+ * - `bankedMs`: time passed at the last start, pause or resume.
+ * - `laps`: one per finished round, oldest first; a round's time is the difference between two `ms`.
+ * - `roundReps`: reps for the round in progress and later ones; null = the coach's.
+ * - `endedAt`: when the time ran out or End was pressed (the clock never runs again after it).
+ * - `savedAt`: when Save score was pressed.
+ * The block's `rounds` is the number of laps. amrapStateProblems lists the rules that need the block.
+ */
+export const AmrapState = z.object({
+  startedAt: EpochMs.nullable(),
+  runAt: EpochMs.nullable(),
+  bankedMs: RunMs,
+  laps: z.array(AmrapLap).max(AMRAP_MAX_ROUNDS),
+  roundReps: RoundReps.nullable(),
+  endedAt: EpochMs.nullable(),
+  savedAt: EpochMs.nullable(),
+});
+export type AmrapState = z.infer<typeof AmrapState>;
+
+/** A log's AMRAP: the plan's time and name (a snapshot), the score (null: not started) and the clock (null: none yet, or logged in person). */
+export const AmrapLog = AmrapPlan.extend({
+  rounds: z.number().int().min(0).max(AMRAP_MAX_ROUNDS).nullable(),
+  state: AmrapState.nullable(),
+});
+export type AmrapLog = z.infer<typeof AmrapLog>;
+
+/**
+ * What is wrong with a log block's AMRAP score and clock (empty when fine): every reps list as long as the exercise
+ * list; lap times rising, at most the full time, and blank (null) only at the end; once started, rounds = number of
+ * laps (with no clock, as in person, there are no laps and rounds is free).
+ */
+export function amrapStateProblems(amrap: AmrapLog, exerciseCount: number): string[] {
+  const out: string[] = [];
+  const st = amrap.state;
+  if (!st) return out;
+  const full = amrap.seconds * 1000;
+  if (st.roundReps !== null && st.roundReps.length !== exerciseCount) out.push('Reps per round need one number per exercise.');
+  let last = -1;
+  let blank = false;
+  for (const lap of st.laps) {
+    if (lap.reps.length !== exerciseCount) out.push("A round's reps need one number per exercise.");
+    if (lap.ms === null) {
+      blank = true;
+      continue;
+    }
+    if (blank) out.push('A round with a time must come before the rounds added by hand.');
+    if (lap.ms <= last) out.push('Round times must rise.');
+    if (lap.ms > full) out.push('A round time is past the end.');
+    last = lap.ms;
+  }
+  if (st.bankedMs > full) out.push('The clock is past the end.');
+  if (st.startedAt === null ? st.laps.length > 0 : amrap.rounds !== st.laps.length) {
+    out.push('The rounds must match the rounds done.');
+  }
+  return [...new Set(out)];
+}
+
 export const LogBlockDoc = z.object({
   id: z.uuid(),
   sectionId: z.uuid().nullable().default(null),
@@ -179,6 +256,8 @@ export const LogBlockDoc = z.object({
   pickedExerciseId: z.uuid().nullable().default(null),
   kind: z.enum(BLOCK_KINDS),
   exercises: z.array(LogExerciseDoc).min(1).max(10),
+  /** Set: an AMRAP (AmrapLog). Nullable and optional with no default, so a log without it parses to what it did before. */
+  amrap: AmrapLog.nullable().optional(),
 });
 export type LogBlockDoc = z.infer<typeof LogBlockDoc>;
 
@@ -235,6 +314,22 @@ export const WorkoutLogDoc = z
             message: "The pick must be one of the group's exercises.",
             path: ['blocks', bi, 'pickedExerciseId'],
           });
+        }
+      }
+      if (block.amrap) {
+        if (block.kind === 'choice') {
+          ctx.addIssue({ code: 'custom', message: "A pick-one group can't be an AMRAP.", path: ['blocks', bi, 'kind'] });
+        }
+        if (block.exercises.length > AMRAP_MAX_EXERCISES) {
+          ctx.addIssue({ code: 'custom', message: `An AMRAP holds at most ${AMRAP_MAX_EXERCISES} exercises.`, path: ['blocks', bi, 'exercises'] });
+        }
+        block.exercises.forEach((ex, ei) => {
+          if (ex.sets.length !== 1) {
+            ctx.addIssue({ code: 'custom', message: 'Each AMRAP exercise has one set.', path: ['blocks', bi, 'exercises', ei, 'sets'] });
+          }
+        });
+        for (const message of amrapStateProblems(block.amrap, block.exercises.length)) {
+          ctx.addIssue({ code: 'custom', message, path: ['blocks', bi, 'amrap', 'state'] });
         }
       }
       if (block.kind === 'superset' && block.exercises.length < 2) {
