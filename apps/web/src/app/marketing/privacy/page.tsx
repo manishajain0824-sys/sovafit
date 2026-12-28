@@ -336,14 +336,15 @@ const SECTIONS: LegalSection[] = [
             to 12 months. One extra encrypted backup made by hand in November 2026 is kept offline by us and will be deleted by
             28 November 2027. Backups are used only
             to recover from a disaster; if we ever restore one, we erase again any account that had been deleted.
+            Single messages or posts deleted after that backup was made could come back.
           </li>
           <li>
             <b>Photos in group chats:</b> 90 days, then deleted.
           </li>
           <li>
             <b>Reports:</b> when someone reports a community post, a comment or a group message, your coach gets a copy of
-            its words. The copy stays even if the post, comment or message is removed. It is erased when the person who
-            wrote it or the person who reported it deletes their account.
+            its words. The copy stays even if the post, comment or message is removed. A report is erased when the person
+            who wrote the words or the person who made that report deletes their account.
           </li>
           <li>
             <b>Usage statistics:</b> up to 12 months; erased within 30 days when you delete your account.

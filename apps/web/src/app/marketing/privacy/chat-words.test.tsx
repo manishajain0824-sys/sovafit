@@ -52,6 +52,7 @@ describe('privacy policy: chat messages', () => {
 
   it('says deleted messages and photos stay in backups for a while', () => {
     expect(item('Backups')).toContain('a deleted account, message, post or photo can remain in a backup');
+    expect(item('Backups')).toContain('deleted after that backup was made could come back');
   });
 
   it('shows the date both privacy pages share', () => {
