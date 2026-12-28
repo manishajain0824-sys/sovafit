@@ -17,7 +17,16 @@ import {
   type LogTreeRow,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
-import { amrapAlarmChange, amrapTick, createAmrapAlarm, reminderAfterUndo, reminderDelaySeconds, staleCheck } from './active-log-logic';
+import {
+  UnstartableWorkoutError,
+  amrapAlarmChange,
+  amrapTick,
+  createAmrapAlarm,
+  reminderAfterUndo,
+  reminderDelaySeconds,
+  staleCheck,
+  startOrResume,
+} from './active-log-logic';
 import { reportError } from './error-reporting';
 import { unsentCount } from './device-cache-keys';
 import { amrapPlan, amrapSampleLog, memoryStorage, sampleLog } from './log-fixtures';
@@ -172,6 +181,35 @@ describe('plan reps per round over 100 (the log check refuses them: PR 3 fix rou
     expect(storage.map.has(`${KEY}.pending`)).toBe(false);
     expect((JSON.parse(storage.map.get(`${KEY}.pending.corrupt`)!) as string[]).map((r) => JSON.parse(r) as unknown)).toEqual([bad]);
     expect(unsentCount([...storage.map.entries()])).toBe(0);
+  });
+
+  it('a plan whose AMRAP this build could not read back is never started (the store would set it aside at once)', () => {
+    const plan = structuredClone(amrapPlan());
+    const target = plan.blocks[1].exercises[0].sets[0];
+    target.targetRepsMin = 101;
+    target.targetRepsMax = 101;
+    let n = 0;
+    expect(() => startOrResume(null, plan, () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`, new Date(T0).toISOString())).toThrow(
+      UnstartableWorkoutError,
+    );
+    // The plan as it should be starts.
+    expect(startOrResume(null, amrapPlan(), () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`, new Date(T0).toISOString()).blocks[1].amrap).toBeTruthy();
+  });
+
+  it('rounds never uploaded are never erased: the raw text set aside at the first read survives the next writes, and is never sent', async () => {
+    const storage = memoryStorage();
+    const raw = JSON.stringify({ log: over(), lastSyncedRevision: 0 });
+    storage.map.set(KEY, raw);
+    const store = createLogStore(storage, 'user-1');
+    expect(await store.load()).toBeNull();
+    // A new workout is started and written over the slot, twice.
+    const next = { ...sampleLog({ revision: 1 }), id: '00000000-0000-4000-8000-000000000999' };
+    await store.save({ log: next, lastSyncedRevision: 0 });
+    await store.save({ log: { ...next, revision: 2 }, lastSyncedRevision: 0 });
+    expect(JSON.parse(storage.map.get(`${KEY}.corrupt`)!)).toEqual([raw]);
+    const save = vi.fn((d: WorkoutLogDoc) => Promise.resolve(applied(d)));
+    await createLogSync({ save, fetchLog: vi.fn(), store }).flushNow();
+    expect(save.mock.calls.map((c) => (c[0]).id)).toEqual([next.id]);
   });
 
   it('an entry unreadable for another reason (a newer build’s AMRAP) still stays in the list for that build', async () => {

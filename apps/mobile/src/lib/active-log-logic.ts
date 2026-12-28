@@ -56,8 +56,10 @@ export function startOrResume(
         : startLogFromWorkout(from, makeId, nowIso);
   const log = { ...fresh, revision: 1 };
   // A new log the store could not read back would be moved aside as corrupt a second after it opened (a plan
-  // with an exercise that has no sets): refuse it here instead, before anything is saved or sent.
-  if (!parseWorkoutLogDocLenient(log).success) {
+  // with an exercise that has no sets, or an AMRAP it can't read back: the store sets such a log aside): refuse it
+  // here instead, before anything is saved or sent.
+  const read = parseWorkoutLogDocLenient(log);
+  if (!read.success || read.amrapDropped.length > 0) {
     const empty = log.blocks.flatMap((b) => b.exercises).find((e) => e.sets.length === 0);
     throw new UnstartableWorkoutError(log.name, empty?.exerciseName ?? null);
   }
