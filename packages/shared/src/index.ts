@@ -445,6 +445,7 @@ export {
   AmrapLap,
   AmrapLog,
   AmrapState,
+  amrapLogRepsOver,
   amrapStateProblems,
   readableAmrapLog,
   amrapsLost,

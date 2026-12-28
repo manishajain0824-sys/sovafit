@@ -5,8 +5,8 @@
 -- optional name. A log keeps a snapshot of both plus the score (amrap_rounds) and the phone's clock (amrap_state).
 -- The rules are PR 2's shared schemas (packages/shared/src/workouts/schema.ts AmrapPlan and the WorkoutDoc refine,
 -- logs/schema.ts AmrapLog, AmrapState and amrapStateProblems); this file checks the same, never more on a log (a
--- refused log save rolls back the whole save, and the phone would then drop the workout), with one agreed exception:
--- plan reps per round over 100 are refused in a log too (review 28 Dec, ruling a).
+-- refused log save rolls back the whole save, and the phone would then drop the workout). That includes plan reps per
+-- round over 100, refused in a log (review 28 Dec, ruling a): the log refine checks the same (amrapLogRepsOver).
 --
 -- Old phones (plan section 2): a doc without the "amrap" key keeps what is stored (workout and log saves alike).
 -- A client whose phone runs older code (a push device or a log they saved themselves, and no workout_level) can't be
@@ -26,7 +26,25 @@
 --   private.save_workout_log_as      20261129100000_workout_swap.sql
 -- Rest day (20261228010000_client_added_workouts.sql, not on this branch) replaces private.save_workout_log_as too:
 -- whichever ships second must carry the other's step (tree -> apply_log_amrap -> apply_log_swap -> link_added_workout).
+-- Gyms (feature/gym-definer-scope, 20261228090000_gym_function_scope.sql, not on this branch) replaces
+-- public.progression_history too, swapping public.is_coach_of(w.workspace_id) for
+-- private.can_coach_client(w.workspace_id, w.client_id): whichever ships second carries the other's change. Once
+-- private.can_coach_client is live, public.clients_needing_update must use it in place of is_coach_of, and join the gym
+-- inventory test that lists every definer function.
 -- Provisional number: renumber above main's newest migration when it ships (above rest day's).
+
+-- A lock limit: a migration that waits on a busy table must fail fast, not hold every save behind it.
+set local lock_timeout = '5s';
+
+-- Every table this file changes, locked once and up front, in the order a save takes them: a log save starts on
+-- workout_logs, a plan save on workouts, and each reaches log_blocks or workout_blocks (and, through the new trigger,
+-- profiles) only after that; app_config is read on its own. Taking workout_logs and workouts first means no save that
+-- already holds a block table can be running, so this can't deadlock with one. In a do block because "lock table" on
+-- its own is refused unless the migration runner opened an explicit transaction (as 20261224070000_any_time_workouts.sql).
+do $$ begin
+  lock table public.workout_logs, public.workouts, public.workout_blocks, public.log_blocks, public.profiles,
+    public.app_config in access exclusive mode;
+end $$;
 
 -- 1. Columns and checks ------------------------------------------------------------------------------------------
 alter table public.workout_blocks
@@ -168,7 +186,7 @@ grant execute on function public.clients_needing_update(uuid, uuid[]) to authent
 -- 5. A log's AMRAP score and clock ------------------------------------------------------------------------------------
 -- Called by private.save_workout_log_as after a save was applied (the client's or their coach's). For each block of
 -- the doc: no "amrap" key, or null, keeps what is stored (older builds); otherwise it is checked as PR 2's AmrapLog and
--- the log refine (amrapStateProblems) do, plus plan reps per round at most 100 (review 28 Dec), and stored (the clock
+-- the log refine (amrapStateProblems, amrapLogRepsOver: plan reps per round at most 100) do, and stored (the clock
 -- with only its known keys). Anything wrong refuses the whole save (23514).
 create function private.apply_log_amrap(p_log_id uuid, p_client uuid, p_blocks jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -857,10 +875,10 @@ language sql stable security definer set search_path = '' as $$
                 ), '[]'::jsonb)) order by e.position)
               from public.log_exercises e where e.block_id = b.id
             ), '[]'::jsonb))
-            -- AMRAP (20261228100000): the block's time, name, score and clock, only on an AMRAP block, so every other
-            -- block reads exactly as before.
+            -- AMRAP (20261228100000): the block's time, name and score, only on an AMRAP block, so every other block
+            -- reads exactly as before. Never the clock (amrap_state, up to 40 KB a block): no award reads it.
             || case when b.amrap_seconds is not null then jsonb_build_object('amrap_seconds', b.amrap_seconds,
-                 'amrap_name', b.amrap_name, 'amrap_rounds', b.amrap_rounds, 'amrap_state', b.amrap_state)
+                 'amrap_name', b.amrap_name, 'amrap_rounds', b.amrap_rounds)
                else '{}'::jsonb end order by b.position)
           from public.log_blocks b where b.log_id = l.id
         ), '[]'::jsonb)) order by l.finished_at, l.id)
