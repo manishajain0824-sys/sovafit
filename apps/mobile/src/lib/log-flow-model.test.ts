@@ -323,7 +323,7 @@ describe('start page lists', () => {
 });
 
 describe('set rows', () => {
-  it('a normal set to failure (the builder\'s F) is tagged F but not indented, and keeps its set number', () => {
+  it('a normal set to failure (the builder\'s F) shows its number only, not indented, and keeps its set number', () => {
     const drop = { targetWeightKg: null, restSeconds: 0 };
     const sets = [set(), set('normal', { toFailure: true }), set('drop', drop), set()].map((x) => ({ ...x, targetWeightKg: null }));
     const doc = WorkoutDoc.parse({

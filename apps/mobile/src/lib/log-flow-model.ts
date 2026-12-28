@@ -508,7 +508,7 @@ export type RowTag = 'normal' | 'warmup' | 'drop' | 'failure';
 export type RowModel = {
   setId: string;
   setIndex: number;
-  /** "1", "W", "↓ Drop" or "F" (to failure): the first column. */
+  /** "1", "W" or "↓ Drop" (a set to failure shows its number only): the first column. */
   tag: string;
   tagKind: RowTag;
   /** A drop (to failure or not) sits indented under the set above. */
