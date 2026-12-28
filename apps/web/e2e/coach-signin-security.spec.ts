@@ -389,7 +389,9 @@ for (const [label, viewport] of [
         expect(hashes.data).toHaveLength(10);
 
         // Sign out everywhere: this browser is signed out, and the trusted device asks for a code again. It says so first
-        // when a workout isn't saved, and then removes it; another browser of this coach was never asked and keeps it.
+        // when a workout isn't saved, and then removes it. Another browser of this coach was never asked. Its token is
+        // refused before the site can tell that apart from a session that ran out, so there everything is kept (the
+        // other case, "You were signed out", is in sign-out-question.spec).
         const keepWork = (p: Page) => p.evaluate((id) => {
           localStorage.setItem(`sovafit:workout-draft:${id}:w1`, JSON.stringify({ userId: id, savedAt: Date.now(), base: 'b', doc: { name: 'Legs' } }));
           sessionStorage.setItem(`ct-message-draft:${id}:c1`, 'See you Monday');
@@ -411,8 +413,9 @@ for (const [label, viewport] of [
         await expect(page.getByText('You were signed out on every device.')).toBeVisible();
         await expect.poll(() => workLeft(page)).toEqual([false, false]);
         await otherPage.goto('/clients');
-        await expect(otherPage).toHaveURL(/\/sign-in\?error=signed-out$/);
-        await expect.poll(() => workLeft(otherPage)).toEqual([true, false]);
+        await expect(otherPage).toHaveURL(/\/sign-in$/);
+        await expect(otherPage.getByLabel('Email')).toBeVisible();
+        expect(await workLeft(otherPage)).toEqual([true, true]);
         await elsewhere.close();
         expect(await trustedCookie(page.context())).toBeUndefined();
         const epoch = await admin.from('coach_security').select('device_epoch').eq('user_id', coach.id).single();

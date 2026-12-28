@@ -144,6 +144,17 @@ for (const [label, viewport] of Object.entries(SIZES)) {
         await window.getByRole('button', { name: 'Sign out', exact: true }).click();
         await expect(page).toHaveURL(/\/sign-in$/);
         expect(await left(page, id)).toEqual([]);
+
+        // Ended from elsewhere (as "Sign out everywhere" or an admin's reset does it): nobody was asked here, so the
+        // workout stays, marked for two days at most, and the message goes.
+        await signIn();
+        await leaveWork(page, id);
+        const ended = await admin.from('coach_security').upsert({ user_id: id, epoch_at: new Date(Date.now() + 60_000).toISOString() }, { onConflict: 'user_id' });
+        if (ended.error) throw ended.error;
+        await page.goto('/security');
+        await expect(page).toHaveURL(/\/sign-in\?error=signed-out$/);
+        await expect.poll(() => left(page, id)).toEqual(['workout-draft']);
+        expect(await page.evaluate((u) => (JSON.parse(localStorage.getItem(`sovafit:workout-draft:${u}:w1`)!) as { signedOut?: boolean }).signedOut, id)).toBe(true);
       } finally {
         await context.close();
         await admin.from('workspaces').delete().eq('id', ws.data.id);
