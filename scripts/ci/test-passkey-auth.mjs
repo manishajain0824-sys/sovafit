@@ -1,7 +1,7 @@
 // Tests for passkey-auth.mjs (ci.yml runs it): node scripts/ci/test-passkey-auth.mjs
 import assert from 'node:assert/strict';
 import console from 'node:console';
-import { IMAGE, passkeyEnv, runArgs } from './passkey-auth.mjs';
+import { IMAGE, passkeyEnv, retry, runArgs, withoutValues } from './passkey-auth.mjs';
 
 const old = {
   HostConfig: { NetworkMode: 'supabase_network_x' },
@@ -23,4 +23,23 @@ assert.deepEqual(args.slice(-2), [IMAGE, 'gotrue']);
 assert.ok(args.includes('com.supabase.cli.project=x'), 'keeps the labels, so `supabase stop` finds it');
 assert.ok(!args.some((a) => a.includes('a=b')), 'no setting value on the command line');
 assert.equal(args[args.indexOf('GOTRUE_JWT_SECRET') - 1], '-e');
+
+const waits = [];
+const wait = async (ms) => void waits.push(ms);
+let calls = 0;
+const failing = (times) => () => {
+  if (++calls <= times) throw new Error(`no ${calls}`);
+  return 'pulled';
+};
+assert.equal(await retry(failing(2), { wait }), 'pulled', 'the third try counts');
+assert.deepEqual(waits, [5000, 10000]);
+calls = 0;
+await assert.rejects(retry(failing(3), { wait }), /no 3/, 'gives up after three');
+assert.equal(calls, 3);
+
+assert.equal(
+  withoutValues('dial postgres://u:secret@db failed, port 9999', ['DB=postgres://u:secret@db', 'KEY=secret', 'PORT=9999', 'EMPTY=']),
+  'dial *** failed, port 9999',
+  'no setting value in the public log',
+);
 console.log('ok   passkey-auth');
