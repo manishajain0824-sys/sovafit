@@ -1,4 +1,5 @@
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect } from '@/lib/use-focus-effect';
 import {
   buildSummaryView,
   canReopen,

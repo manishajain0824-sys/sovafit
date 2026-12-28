@@ -10,6 +10,19 @@ const noHeadCount = {
   message: "Count with .select('id', { count: 'exact' }).limit(1): a HEAD count can make the next save fail with a 502.",
 };
 
+const analyticsWrapperOnly = {
+  group: ['posthog-js', 'posthog-js/*', 'posthog-react-native', 'posthog-react-native/*'],
+  message: 'Use @/lib/analytics/client instead.',
+};
+
+// expo-router's own useFocusEffect never runs on a screen that a guard shows in place of a closed one (expo/expo issue
+// 55445). The shared hook wraps it and covers that case.
+const focusHookMessage = 'Use useFocusEffect from @/lib/use-focus-effect: the router\'s own misses a screen that a guard opens.';
+const routerFocusHook = [
+  { name: 'expo-router', importNames: ['useFocusEffect'], message: focusHookMessage },
+  { name: '@react-navigation/native', importNames: ['useFocusEffect'], message: focusHookMessage },
+];
+
 export default tseslint.config(
   {
     ignores: [
@@ -70,8 +83,18 @@ export default tseslint.config(
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [{ group: ['posthog-js', 'posthog-js/*', 'posthog-react-native', 'posthog-react-native/*'], message: 'Use @/lib/analytics/client instead.' }] },
+        { patterns: [analyticsWrapperOnly] },
       ],
+    },
+  },
+  {
+    // The phone app's screens take useFocusEffect from one place. Remove this block and `routerFocusHook` together with
+    // apps/mobile/src/lib/use-focus-effect.ts once expo-router has the fix (https://github.com/expo/expo/pull/55455).
+    files: ['apps/mobile/**/*.{ts,tsx}'],
+    ignores: ['apps/mobile/src/lib/use-focus-effect.ts', 'apps/mobile/src/lib/analytics/**'],
+    rules: {
+      // analyticsWrapperOnly repeated: this block replaces the one above for the phone app
+      'no-restricted-imports': ['error', { paths: routerFocusHook, patterns: [analyticsWrapperOnly] }],
     },
   },
   {

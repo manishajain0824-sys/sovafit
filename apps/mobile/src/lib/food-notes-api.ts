@@ -1,6 +1,6 @@
 // Food notes (nutrition screen 4): the caller's own row, saved only through save_my_food_notes. Allergy answers are
 // health information: nothing here logs or reports the notes themselves, only error codes.
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useState } from 'react';
 import { CLIENT_PAUSED_MESSAGE, foodNotesFromRow, foodNotesRpcArgs, type Database, type FoodNotes } from '@caltracker/shared';
 import { isPausedRefusal, reportPausedRefusal } from './access';

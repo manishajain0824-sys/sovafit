@@ -2,7 +2,8 @@
 // was slow). Checked when Today comes into view and when the app returns to the foreground; the first award
 // that has something to show opens the reveal screen in its surprise mode. Then a workout the coach finished that
 // this phone hasn't revealed yet (coach-reveal.ts) opens the full reveal (?coach=1), animal and all.
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { collectPending, pendingQueue } from './awards';

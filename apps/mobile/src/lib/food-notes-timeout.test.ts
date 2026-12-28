@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-vi.mock('expo-router', () => ({ useFocusEffect: () => undefined }));
+vi.mock('./use-focus-effect', () => ({ useFocusEffect: () => undefined }));
 
 const result = vi.hoisted((): { error: unknown } => ({ error: null }));
 vi.mock('./supabase', () => {
