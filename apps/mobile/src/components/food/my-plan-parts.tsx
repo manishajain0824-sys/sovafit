@@ -1,7 +1,7 @@
 import { Image, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { MEAL_PLAN_TEXT, MY_PLAN_TEXT, futureLogReason, itemFacts, sheetDayLabel, stripDayNote, type IsoDate } from '@caltracker/shared';
-import { BottomSheet, Divider, Skeleton } from '@/components/ui';
+import { BottomSheet, Divider, SheetScrollView, Skeleton } from '@/components/ui';
 import { bottomSheetStyle } from '@/components/ui/painter-logger';
 import type { MealCard } from '@/lib/my-meal-plan-cards';
 import type { MobilePlanItem } from '@/lib/meal-plan-logic';
@@ -238,7 +238,7 @@ export function MealSheet({
   return (
     <BottomSheet visible={card !== null} onClose={onClose} dragToDismiss sheetTestID="meal-sheet" sheetStyle={[styles.sheet, bottomSheetStyle(scheme)]}>
       {card && s ? (
-        <View style={styles.sheetBody}>
+        <SheetScrollView contentContainerStyle={styles.sheetBody}>
           <View style={styles.grab} {...hidden} />
           {choose ? (
             <View style={styles.chooseCard} testID="meal-sheet-choose">
@@ -355,7 +355,7 @@ export function MealSheet({
             </View>
           </View>
           )}
-        </View>
+        </SheetScrollView>
       ) : null}
     </BottomSheet>
   );
