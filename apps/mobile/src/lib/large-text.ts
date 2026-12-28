@@ -143,3 +143,12 @@ export function keepRepsTogether(detail: string): string {
 export function keepSetTogether(detail: string): string {
   return keepRepsTogether(detail.replace(/(\d[\d.,]*) (lb|kg)\b/g, `$1${NBSP}$2`));
 }
+
+/**
+ * The "Values per" box on Create a food: 96 wide at normal sizes; from there it grows with the text so "100" stays
+ * whole at the largest size instead of showing "1". The scale is held to 1..3.2 (iOS's largest is about 3.1).
+ */
+export function perBoxWidth(fontScale: number): number {
+  const scale = Number.isFinite(fontScale) ? Math.min(Math.max(fontScale, 1), 3.2) : 1;
+  return Math.max(96, Math.ceil(41 * scale) + 34);
+}

@@ -8,6 +8,7 @@ import { CheckTag, PreparedNotice } from '@/components/food/label-ui';
 import { Card, Divider, ErrorText, Segment } from '@/components/ui';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import type { LabelMarks } from '@/lib/label-flow';
+import { isLargeText, perBoxWidth } from '@/lib/large-text';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { inputFill, palette } from '@/theme/theme';
 
@@ -47,8 +48,12 @@ const PIECES: ReadonlyArray<{ value: PieceChoice; label: string }> = [
 /** Whether a field lives under "More from the label" (typing in one pins that section open). */
 export const isMoreField = (key: CustomFoodField) => MORE_NUMBERS.some((f) => f.key === key);
 
-/** `marks`: only on a form filled from a label photo. What the photo's reading was not sure of (see label-flow.ts). */
-type Common = { form: CustomFoodForm; errors: FieldErrors; onChange: (key: CustomFoodField, value: string) => void; onBlur: () => void; marks?: LabelMarks };
+/**
+ * `marks`: only on a form filled from a label photo. What the photo's reading was not sure of (see label-flow.ts).
+ * `fontScale`: the phone's text size (the screen passes it; these parts use no hooks). At large text the 2-column grid
+ * becomes one column and the "Values per" box and its g / ml switch get the room their text needs.
+ */
+type Common = { form: CustomFoodForm; errors: FieldErrors; onChange: (key: CustomFoodField, value: string) => void; onBlur: () => void; marks?: LabelMarks; fontScale?: number };
 /** A marked box that is still empty gets the amber edge: the person has a number to type there. A filled one only has the tag. */
 const needsNumber = (marks: LabelMarks | undefined, key: CustomFoodField, value: string) => !!marks?.check.includes(key) && value === '';
 const decimalKeys = () => numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad);
@@ -100,17 +105,18 @@ const PER_HINT = "The amount the label's column is for. This also becomes 1 serv
 const PER_NOT_READ = "We couldn't read this. Look for the amount or serving size on the pack.";
 
 /** What the numbers are for. "An amount": "Values per [100] [g|ml]". "1 piece": what one is called and its weight. Either becomes 1 serving when logging. */
-export function PerAmountCard({ form, errors, onChange, onUnit, onMode, onPiece, scheme }: PerCardProps) {
+export function PerAmountCard({ form, errors, onChange, onUnit, onMode, onPiece, scheme, fontScale }: PerCardProps) {
   return (
     <View style={[painterCardStyle('l1', scheme), styles.block]} testID="custom-per-card">
       <Segment testID="custom-mode" options={MODES} value={form.mode} onChange={onMode} />
-      {form.mode === 'piece' ? pieceFields({ form, errors, onChange, onPiece }) : amountFields({ form, errors, onChange, onUnit })}
+      {form.mode === 'piece' ? pieceFields({ form, errors, onChange, onPiece }) : amountFields({ form, errors, onChange, onUnit, fontScale })}
     </View>
   );
 }
 
-function amountFields({ form, errors, onChange, onUnit, marks, scheme }: Pick<PerCardProps, 'form' | 'errors' | 'onChange' | 'onUnit' | 'marks'> & { scheme?: ThemeName }) {
+function amountFields({ form, errors, onChange, onUnit, marks, scheme, fontScale = 1 }: Pick<PerCardProps, 'form' | 'errors' | 'onChange' | 'onUnit' | 'marks' | 'fontScale'> & { scheme?: ThemeName }) {
   const error = errors.per;
+  const large = isLargeText(fontScale);
   const marked = !!marks?.check.includes('per');
   const notRead = needsNumber(marks, 'per', form.per);
   // From a photo: the amount that was not read says so; a label for the prepared food says that in place of the usual line.
@@ -134,11 +140,12 @@ function amountFields({ form, errors, onChange, onUnit, marks, scheme }: Pick<Pe
           value={form.per}
           onChangeText={(v) => onChange('per', v)}
           {...decimalKeys()}
-          wrapStyle={styles.perInputWrap}
+          wrapStyle={{ width: perBoxWidth(fontScale) }}
           style={[font(800, 22), styles.input, styles.perInput, notRead ? styles.inputCheck : null, error ? styles.inputError : null]}
         />
-        <View style={styles.unitWrap}>
-          <Segment testID="custom-per-unit" options={UNITS} value={form.perUnit} onChange={onUnit} />
+        {/* At large text a fixed 112 cut "ml" off: the switch takes the width of its own words there. */}
+        <View style={large ? styles.unitWrapLarge : styles.unitWrap}>
+          <Segment testID="custom-per-unit" options={UNITS} value={form.perUnit} onChange={onUnit} hug={large} />
         </View>
       </View>
       {hint}
@@ -201,10 +208,13 @@ function pieceFields({ form, errors, onChange, onPiece }: Pick<PerCardProps, 'fo
   );
 }
 
-/** Calories, protein, carbs and fat, two to a row, and the piece check line under them. */
+/**
+ * Calories, protein, carbs and fat, two to a row, and the piece check line under them. At large text one to a row, in
+ * the same order: half a card is too narrow there ("Calori / es", and "kcal" ended up on top of the number).
+ */
 function MainGrid(common: Common) {
   const check = pieceCheckLine(common.form);
-  const rows = [MAIN_NUMBERS.slice(0, 2), MAIN_NUMBERS.slice(2, 4)];
+  const rows = isLargeText(common.fontScale ?? 1) ? MAIN_NUMBERS.map((f) => [f]) : [MAIN_NUMBERS.slice(0, 2), MAIN_NUMBERS.slice(2, 4)];
   return (
     <>
       {rows.map((row) => (
@@ -231,11 +241,11 @@ function MainGrid(common: Common) {
  * keeps today's heading. Use with `<NutrientCards withoutMain />` for "More from the label".
  */
 export function LabelNumbersCard({ scheme, onUnit, onMode, onPiece, ...common }: Common & Pick<PerCardProps, 'onUnit' | 'onMode' | 'onPiece' | 'scheme'>) {
-  const { form, errors, onChange, marks } = common;
+  const { form, errors, onChange, marks, fontScale } = common;
   return (
     <Card variant="hero" style={styles.block} testID="custom-label-main">
       <Segment testID="custom-mode" options={MODES} value={form.mode} onChange={onMode} />
-      {form.mode === 'piece' ? pieceFields({ form, errors, onChange, onPiece }) : amountFields({ form, errors, onChange, onUnit, marks, scheme })}
+      {form.mode === 'piece' ? pieceFields({ form, errors, onChange, onPiece }) : amountFields({ form, errors, onChange, onUnit, marks, scheme, fontScale })}
       <Divider />
       {form.mode === 'piece' ? (
         <Text style={font(800, 17)} accessibilityRole="header">
@@ -291,9 +301,9 @@ const styles = StyleSheet.create({
   gridRow: { flexDirection: 'row', gap: 12 },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   perRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
-  perInputWrap: { width: 96 },
   perInput: { minHeight: 56, textAlign: 'center' },
   unitWrap: { width: 112 },
+  unitWrapLarge: { flexShrink: 1, maxWidth: '100%' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   input: { minHeight: 50, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill, paddingHorizontal: 14 },
   // A box the photo left empty and marked: the calm warning edge (danger stays for a real mistake).

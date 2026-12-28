@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, foodLoadErrorMessage, isUuid, naturalSugar, switchFoodMode, type CustomFoodField, type CustomFoodForm, type FoodMode, type LoggableFood } from '@caltracker/shared';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { painterCardStyle } from '@/components/ui/painter-style';
@@ -18,7 +18,7 @@ import { formFromDraft, labelNote, marksAfterChange, type LabelMarks } from '@/l
 import { FoodCallError, fetchCustomFood, fetchCustomFoodByVersion, saveCustomFood } from '@/lib/food-items-api';
 import { useSession } from '@/lib/session';
 import { useDiscardGuard } from '@/lib/use-discard-guard';
-import { inputFill, palette } from '@/theme/theme';
+import { inputFill, palette, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const BASICS: { key: 'name' | 'brand'; label: string; placeholder?: string }[] = [
@@ -40,6 +40,7 @@ export default function CustomFoodScreen() {
   const params = useLocalSearchParams<{ barcode?: string; edit?: string; day?: string; label?: string }>();
   const editId = isUuid(params.edit) ? params.edit : null;
   const { scheme } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const { session, workspace } = useSession();
   const me = session?.user.id ?? null;
   const [form, setForm] = useState<CustomFoodForm>(emptyCustomFoodForm);
@@ -201,7 +202,8 @@ export default function CustomFoodScreen() {
       inSheet
       header={
         <View style={styles.header}>
-          <Text style={[foodText.title, styles.flex]} accessibilityRole="header">
+          {/* The app's title cap: uncapped, the largest text broke it mid-word ("Creat / e a / food") and left the form a strip. */}
+          <Text style={[foodText.title, styles.flex]} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
             {editId ? 'Edit food' : 'Create a food'}
           </Text>
           <CloseButton testID="custom-close" onPress={() => router.back()} />
@@ -220,11 +222,11 @@ export default function CustomFoodScreen() {
           {marks ? <LabelNote body={labelNote(marks)} scheme={scheme} /> : null}
           {basics}
           {marks ? (
-            <LabelNumbersCard form={form} errors={fieldErrors} marks={marks} onChange={change} onBlur={() => setChecked(true)} onUnit={(u) => change('perUnit', u)} onPiece={(p) => change('piece', p)} onMode={changeMode} scheme={scheme} />
+            <LabelNumbersCard form={form} errors={fieldErrors} marks={marks} onChange={change} onBlur={() => setChecked(true)} onUnit={(u) => change('perUnit', u)} onPiece={(p) => change('piece', p)} onMode={changeMode} scheme={scheme} fontScale={fontScale} />
           ) : (
-            <PerAmountCard form={form} errors={fieldErrors} onChange={change} onUnit={(u) => change('perUnit', u)} onPiece={(p) => change('piece', p)} onMode={changeMode} scheme={scheme} />
+            <PerAmountCard form={form} errors={fieldErrors} onChange={change} onUnit={(u) => change('perUnit', u)} onPiece={(p) => change('piece', p)} onMode={changeMode} scheme={scheme} fontScale={fontScale} />
           )}
-          <NutrientCards form={form} errors={fieldErrors} marks={marks ?? undefined} withoutMain={marks !== null} onChange={change} onBlur={() => setChecked(true)} natural={natural} scheme={scheme} moreOpen={moreOpen} onToggleMore={() => setMoreOpen((o) => !o)} />
+          <NutrientCards form={form} errors={fieldErrors} marks={marks ?? undefined} withoutMain={marks !== null} onChange={change} onBlur={() => setChecked(true)} natural={natural} scheme={scheme} moreOpen={moreOpen} onToggleMore={() => setMoreOpen((o) => !o)} fontScale={fontScale} />
         </>
       )}
       {summary ? (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { legendSwatch, stepDotSize, STEP_NUMBER_MAX_SCALE, addPillLargeStyle, buttonLabelFit, compareBars, composerDirection, isLargeText, isStackedRows, keepSetTogether, keepTogether, ringWordsMaxScale, stackedFill, stackWhenLarge, STACK_ROWS_SCALE, SUMMARY_MAX_SCALE, summaryRing, LARGE_TEXT_SCALE, TITLE_MAX_SCALE, wrapWhenLarge } from './large-text';
+import { legendSwatch, perBoxWidth, stepDotSize, STEP_NUMBER_MAX_SCALE, addPillLargeStyle, buttonLabelFit, compareBars, composerDirection, isLargeText, isStackedRows, keepSetTogether, keepTogether, ringWordsMaxScale, stackedFill, stackWhenLarge, STACK_ROWS_SCALE, SUMMARY_MAX_SCALE, summaryRing, LARGE_TEXT_SCALE, TITLE_MAX_SCALE, wrapWhenLarge } from './large-text';
 
 describe('isLargeText', () => {
   it('is false at normal and moderately large sizes', () => {
@@ -112,5 +112,20 @@ describe("a recipe step's number circle", () => {
     expect(stepDotSize(1.5)).toEqual({ width: 39, height: 39, borderRadius: 19.5 });
     expect(stepDotSize(2)).toEqual({ width: 52, height: 52, borderRadius: 26 });
     expect(stepDotSize(3.1)).toEqual({ width: 52, height: 52, borderRadius: 26 });
+  });
+});
+
+describe('perBoxWidth', () => {
+  it('is 96 at normal sizes, as drawn', () => {
+    for (const scale of [1, 1.2, 1.5]) expect(perBoxWidth(scale)).toBe(96);
+  });
+  it('grows with the text so "100" stays whole at the largest size', () => {
+    expect(perBoxWidth(2)).toBe(116);
+    expect(perBoxWidth(3.1)).toBe(162);
+  });
+  it('stops growing past the largest size and survives a bad scale', () => {
+    expect(perBoxWidth(10)).toBe(perBoxWidth(3.2));
+    expect(perBoxWidth(Number.NaN)).toBe(96);
+    expect(perBoxWidth(0)).toBe(96);
   });
 });

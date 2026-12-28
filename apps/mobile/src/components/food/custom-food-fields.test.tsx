@@ -9,6 +9,7 @@ vi.mock('@/components/food/food-ui', () => ({ FoodChip: 'FoodChip' }));
 vi.mock('@/components/food/label-ui', () => ({ CheckTag: 'CheckTag', PreparedNotice: 'PreparedNotice' }));
 vi.mock('@/components/ui', () => ({ Card: 'Card', Divider: 'Divider', ErrorText: 'ErrorText', Segment: 'Segment' }));
 vi.mock('@/components/ui/painter-style', () => ({ painterCardStyle: () => ({}) }));
+vi.mock('@/lib/large-text', () => import('../../lib/large-text'));
 vi.mock('@/lib/numeric-keyboard', () => ({ numericInputProps: () => ({ keyboardType: 'decimal-pad' }) }));
 vi.mock('@/theme/theme', () => ({ inputFill: 'fill', palette: { line: 'line', danger: 'danger', warning: 'warning' } }));
 
@@ -171,6 +172,43 @@ describe('Create a food form', () => {
     expect(onPiece).toHaveBeenCalledWith('slice');
     (byId(els, 'custom-weight')?.props.onChangeText as (v: string) => void)('40');
     expect(c.onChange).toHaveBeenCalledWith('weight', '40');
+  });
+});
+
+describe('Create a food form at large text', () => {
+  const LARGEST = 3.1;
+  const grid = (fontScale?: number) => walk(NutrientCards({ ...common(), natural: null, fontScale }));
+  const inputRows = (els: El[]) => els.filter((e) => e.type === 'View' && (e.props.style as { flexDirection?: string; gap?: number } | undefined)?.gap === 12);
+
+  it('puts the four main numbers one to a row, in the same order', () => {
+    const rows = inputRows(grid(LARGEST));
+    expect(rows.map((r) => walk(r.props.children).filter((e) => e.type === 'FoodInput').map((e) => e.props.testID))).toEqual([['custom-kcal'], ['custom-protein'], ['custom-carbs'], ['custom-fat']]);
+  });
+
+  it('keeps two to a row below the large sizes', () => {
+    for (const scale of [undefined, 1, 1.35, 1.49]) {
+      expect(inputRows(grid(scale)).map((r) => walk(r.props.children).filter((e) => e.type === 'FoodInput').length)).toEqual([2, 2]);
+    }
+  });
+
+  it('gives the "Values per" box and its g / ml switch the room their text needs', () => {
+    const per = (fontScale?: number) => walk(PerAmountCard({ ...common(), onUnit: vi.fn(), onMode: vi.fn(), onPiece: vi.fn(), fontScale }));
+    const normal = per();
+    expect(byId(normal, 'custom-per')?.props.wrapStyle).toEqual({ width: 96 });
+    expect(byId(normal, 'custom-per-unit')?.props.hug).toBe(false);
+    const big = per(LARGEST);
+    expect((byId(big, 'custom-per')?.props.wrapStyle as { width: number }).width).toBeGreaterThan(150);
+    expect(byId(big, 'custom-per-unit')?.props.hug).toBe(true);
+    // The switch's holder no longer has the fixed 112 that cut "ml" off.
+    const holder = big.find((e) => e.type === 'View' && [e.props.children].flat().some((c) => (c as El | null)?.props?.testID === 'custom-per-unit'));
+    expect((holder?.props.style as { width?: number }).width).toBeUndefined();
+  });
+
+  it('the label photo card follows the same rules', () => {
+    const marks = { check: [], kcalFrom: null, prepared: false } as never;
+    const card = walk(LabelNumbersCard({ ...common({ per: '100', kcal: '380' }), marks, onUnit: vi.fn(), onMode: vi.fn(), onPiece: vi.fn(), fontScale: LARGEST }));
+    expect(inputRows(card).map((r) => walk(r.props.children).filter((e) => e.type === 'FoodInput').map((e) => e.props.testID))).toEqual([['custom-kcal'], ['custom-protein'], ['custom-carbs'], ['custom-fat']]);
+    expect(byId(card, 'custom-per-unit')?.props.hug).toBe(true);
   });
 });
 
