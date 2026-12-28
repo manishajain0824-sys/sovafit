@@ -117,10 +117,10 @@ const serverLog = (n: number, exerciseId: string, name: string, weightKg: number
 /**
  * A server holding `held.all` (any order): it answers the two reads of finished workouts as PostgREST does (the
  * filters, the order, "after this one", the limit and the exact count) and counts them. `held.fail` fails the next
- * read of whole workouts once.
+ * read of whole workouts once; `held.hang` leaves the next one without any answer, ever.
  */
 function server(all: ServerLog[]) {
-  const held = { all, fail: false };
+  const held = { all, fail: false, hang: false };
   const reads = { whole: 0, marks: 0, after: [] as Array<string | null> };
   const db = {
     from: (table: string) => ({
@@ -140,6 +140,7 @@ function server(all: ServerLog[]) {
           reads.whole += 1;
           reads.after.push(after?.id ?? null);
           if (held.fail) return (held.fail = false), { data: null, error: { message: 'boom' } };
+          if (held.hang) return (held.hang = false), new Promise<never>(() => undefined);
           const sorted = [...mine].sort((a, b) => (a.finished_at! < b.finished_at! ? 1 : a.finished_at! > b.finished_at! ? -1 : a.id < b.id ? 1 : -1));
           return { data: sorted.filter(olderThan(after)).slice(0, limit), error: null };
         };
@@ -248,6 +249,50 @@ describe('loadClientStrength: the Training tab keeps a client\'s history between
     await expect(loadClientStrength(db, coach, 'c')).rejects.toThrow(/Could not load strength history/);
     expect(await sessions(db)).toBe(650);
     expect(reads.whole).toBe(4);
+  });
+
+  it('a read that hangs without an answer is shared for 20 seconds only, then the workouts are read again', async () => {
+    const now = vi.spyOn(Date, 'now');
+    const started = () => new Promise((r) => setTimeout(r, 0));
+    try {
+      const start = Date.UTC(2026, 11, 27, 10);
+      now.mockReturnValue(start);
+      const { db, held, reads } = server(history());
+      held.hang = true;
+      void loadClientStrength(db, coach, 'c');
+      await started();
+      expect(reads.whole).toBe(1);
+      // A reload soon after waits for the same read (as two reloads at once do).
+      now.mockReturnValue(start + 19_000);
+      void loadClientStrength(db, coach, 'c');
+      await started();
+      expect(reads.whole).toBe(1);
+      // Later the stuck read is given up on: before, every reload waited for it for five minutes.
+      now.mockReturnValue(start + 20_001);
+      expect(await sessions(db)).toBe(650);
+      expect(reads.whole).toBe(4);
+      // The read that answered is kept as usual.
+      now.mockReturnValue(start + 4 * 60_000);
+      expect(await sessions(db)).toBe(650);
+      expect(reads.whole).toBe(4);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('a read that answered is not read again after 20 seconds', async () => {
+    const now = vi.spyOn(Date, 'now');
+    try {
+      const start = Date.UTC(2026, 11, 27, 10);
+      now.mockReturnValue(start);
+      const { db, reads } = server(history());
+      await sessions(db);
+      now.mockReturnValue(start + 21_000);
+      await sessions(db);
+      expect(reads.whole).toBe(3);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it('two reloads at once share one read', async () => {

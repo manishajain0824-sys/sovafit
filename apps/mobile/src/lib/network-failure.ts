@@ -1,3 +1,5 @@
+import { isAnswer } from './function-answer';
+
 // Tells a dropped connection (try again later) from an answer the server gave (refused, bad request).
 // "fetch failed: The network connection was lost." and "Could not connect to the server." are what this React Native's
 // fetch reports on iOS when a connection drops or is refused (seen on the simulator, build 18).
@@ -46,8 +48,8 @@ export function isNoSignal(e: unknown): boolean {
     // A fetch error reads "TypeError: …" or is an Error object; a bare text body from a gateway is an answer.
     return NO_SIGNAL.test(message) && (e instanceof Error || /^\w*Error: /.test(message));
   }
-  // supabase-js reports a dropped function call as FunctionsFetchError with the fetch error in `context` (a Response there is an answer).
-  return isNoSignal(x.cause) || (!(x.context instanceof Response) && isNoSignal(x.context));
+  // supabase-js reports a dropped function call as FunctionsFetchError with the fetch error in `context` (an answer there means it did arrive).
+  return isNoSignal(x.cause) || (!isAnswer(x.context) && isNoSignal(x.context));
 }
 
 /**
