@@ -189,7 +189,7 @@ export function SecurityCard({ data, userId }: { data: SecurityCardData; userId:
           note={dialog.unsent === 'none' ? undefined : UNSENT_LINE[dialog.unsent]}
           confirmLabel="Sign out everywhere"
           onConfirm={async () => {
-            await signOutEverywhere();
+            await signOutEverywhere(userId);
             return { ok: true };
           }}
           onClose={close}

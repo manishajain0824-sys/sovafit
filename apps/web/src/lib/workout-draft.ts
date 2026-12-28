@@ -6,14 +6,14 @@
 
 export const WORKOUT_DRAFT_PREFIX = 'sovafit:workout-draft:';
 export const WORKOUT_DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-/** After the server ended the session nobody was asked about it: then it goes as soon as a live session's copy does. */
+/** Counted from a sign-out the coach wasn't asked about, not from the typing: work that was there gets two days. */
 export const WORKOUT_DRAFT_SIGNED_OUT_MAX_AGE_MS = 2 * 24 * 60 * 60 * 1000;
 export const WORKOUT_DRAFT_DEBOUNCE_MS = 800;
 
-export type WorkoutDraft = { userId: string; savedAt: number; base: string; doc: unknown; signedOut?: boolean };
+export type WorkoutDraft = { userId: string; savedAt: number; base: string; doc: unknown; signedOutAt?: number };
 
 export const workoutDraftExpired = (d: WorkoutDraft, now: number) =>
-  now - d.savedAt > (d.signedOut ? WORKOUT_DRAFT_SIGNED_OUT_MAX_AGE_MS : WORKOUT_DRAFT_MAX_AGE_MS);
+  now - d.savedAt > WORKOUT_DRAFT_MAX_AGE_MS || (d.signedOutAt !== undefined && now - d.signedOutAt > WORKOUT_DRAFT_SIGNED_OUT_MAX_AGE_MS);
 
 export const workoutDraftKey = (userId: string, workoutId: string) => `${WORKOUT_DRAFT_PREFIX}${userId}:${workoutId}`;
 
@@ -22,7 +22,7 @@ export function decodeWorkoutDraft(raw: string | null): WorkoutDraft | null {
   try {
     const v = JSON.parse(raw) as Partial<Record<keyof WorkoutDraft, unknown>> | null;
     if (!v || typeof v.userId !== 'string' || typeof v.savedAt !== 'number' || typeof v.base !== 'string' || !v.doc || typeof v.doc !== 'object') return null;
-    return { userId: v.userId, savedAt: v.savedAt, base: v.base, doc: v.doc, ...(v.signedOut === true ? { signedOut: true } : {}) };
+    return { userId: v.userId, savedAt: v.savedAt, base: v.base, doc: v.doc, ...(typeof v.signedOutAt === 'number' ? { signedOutAt: v.signedOutAt } : {}) };
   } catch {
     return null;
   }

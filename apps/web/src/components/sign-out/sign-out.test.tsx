@@ -7,12 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keep, kept, ME, OTHER, planned } from '@/lib/device-copies-fixtures.test-data';
 
 const openRef = vi.fn<(ref: { current: HTMLDialogElement | null }) => void>();
-const signOutEverywhere = vi.fn<() => Promise<unknown>>();
+const signOutEverywhere = vi.fn<(shownTo: string) => Promise<unknown>>();
 const verifyCode = vi.fn<() => Promise<unknown>>();
 vi.mock('@/lib/open-layer', async (real) => ({ ...(await real<object>()), openRef: (r: { current: HTMLDialogElement | null }) => openRef(r) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), usePathname: () => '/', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/supabase/client', () => ({ createBrowserSupabase: vi.fn() }));
-vi.mock('@/app/(coach)/profile/security-actions', () => ({ removePasskey: vi.fn(), turnOffAuthenticator: vi.fn(), signOutEverywhere: () => signOutEverywhere() }));
+vi.mock('@/app/(coach)/profile/security-actions', () => ({ removePasskey: vi.fn(), turnOffAuthenticator: vi.fn(), signOutEverywhere: (shownTo: string) => signOutEverywhere(shownTo) }));
 vi.mock('@/app/security/actions', () => ({ verifyCode: () => verifyCode(), redeemRecoveryCode: vi.fn(), createRecoveryCodes: vi.fn(), confirmCodesSaved: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve({ auth: { getClaims: () => Promise.resolve({ data: { claims: { sub: ME } } }) } }) }));
 vi.mock('@/lib/coach-security/server', () => ({ sessionClaims: (c: { sub: string }) => ({ userId: c.sub }) }));
@@ -138,6 +138,17 @@ describe.each(DIRECT)('%s', (_name, page, label) => {
 });
 
 describe('Profile › Sign out', () => {
+  it('a double tap, on the button or in the window, opens one window and keeps nothing', async () => {
+    keep(ME);
+    await show(<SignOut userId={ME} />);
+    await press(button('Sign out'));
+    await press(button('Sign out'));
+    expect(document.querySelectorAll('dialog[open]')).toHaveLength(1);
+    await press(button('Sign out', openDialog()!));
+    await press(button('Sign out', openDialog()!));
+    expect(kept(ME)).toEqual([]);
+  });
+
   it('asks as before; the line only when something is unsent', async () => {
     await show(<SignOut userId={ME} />);
     await press(button('Sign out'));
@@ -173,6 +184,9 @@ describe('Sign out everywhere', () => {
     await press(button('Sign out everywhere'));
     expect(document.body.textContent).toContain(UNSENT_LINE.some);
     expect(kept(ME)).toEqual(['message', 'page', 'planned', 'sets']);
+    // The server hears whose page asked: another tab may have switched the account since.
+    await press([...document.querySelectorAll('button')].filter((b) => b.textContent === 'Sign out everywhere').at(-1)!);
+    expect(signOutEverywhere).toHaveBeenCalledWith(ME);
   });
 });
 
@@ -180,14 +194,29 @@ describe('the sign-in page', () => {
   it('chosen here: everything goes', async () => {
     keep(ME);
     keep(OTHER);
-    await show(<AfterSignOut ended={{ userId: ME, chosen: true }} />);
+    await show(<AfterSignOut ended={{ userId: ME, chosen: true, mark: 'm1' }} />);
     expect(kept(ME)).toEqual([]);
     expect(kept(OTHER)).toEqual(['message', 'page', 'planned', 'sets']);
   });
   it('ended by the server or from another browser: unsent work stays', async () => {
     keep(ME);
-    await show(<AfterSignOut ended={{ userId: ME, chosen: false }} />);
+    await show(<AfterSignOut ended={{ userId: ME, chosen: false, mark: 'm1' }} />);
     expect(kept(ME)).toEqual(['planned', 'sets']);
+  });
+  it('once per sign-out: Back or a reload clears nothing new, the next sign-out does', async () => {
+    const visit = async (mark: string) => {
+      act(() => root.unmount());
+      root = createRoot(host);
+      await show(<AfterSignOut ended={{ userId: ME, chosen: true, mark }} />);
+    };
+    keep(ME);
+    await visit('m1');
+    expect(kept(ME)).toEqual([]);
+    keep(ME);
+    await visit('m1');
+    expect(kept(ME)).toEqual(['message', 'page', 'planned', 'sets']);
+    await visit('m2');
+    expect(kept(ME)).toEqual([]);
   });
   it('a session that ran out: nothing goes', async () => {
     keep(ME);

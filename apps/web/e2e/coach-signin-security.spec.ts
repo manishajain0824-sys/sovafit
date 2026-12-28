@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { TRUSTED_DEVICE_COOKIE } from '../src/lib/coach-security/tokens';
 import { WEB_URL, popUpStill, proveEmail, serviceClient, signInReady, submitSignIn, expectHome } from './helpers';
+import { shots } from './sign-out-shots';
 import { standInTurnstile } from './turnstile';
 
 // Coach sign-in security (mockups SEC1–SEC3), at iPhone (390), iPad (820) and desktop (1280) widths. Every coach here
@@ -412,6 +413,12 @@ for (const [label, viewport] of [
         await expect(page).toHaveURL(/\/sign-in\?error=signed-out$/);
         await expect(page.getByText('You were signed out on every device.')).toBeVisible();
         await expect.poll(() => workLeft(page)).toEqual([false, false]);
+        // Once per sign-out: work typed after it survives a reload of that same page.
+        await keepWork(page);
+        await page.reload();
+        await expect(page.getByText('You were signed out on every device.')).toBeVisible();
+        await signInReady(page);
+        expect(await workLeft(page)).toEqual([true, true]);
         await otherPage.goto('/clients');
         await expect(otherPage).toHaveURL(/\/sign-in$/);
         await expect(otherPage.getByLabel('Email')).toBeVisible();
@@ -422,6 +429,21 @@ for (const [label, viewport] of [
         expect(epoch.data?.device_epoch).toBe(1);
         await passwordSignIn(page, coach.email);
         await expect(page).toHaveURL(/\/security\/verify$/);
+        // "Back" at the code step signs out, so it asks about that work first.
+        const back = page.getByRole('button', { name: 'Back', exact: true });
+        const ask = page.getByRole('dialog', { name: 'Sign out?' });
+        await back.click();
+        await expect(ask).toContainText("Some workout changes on this device aren't saved yet. Signing out removes them.");
+        await shots(page, 'code-step', ask);
+        await popUpStill(ask);
+        await ask.getByRole('button', { name: 'Stay signed in' }).click();
+        await expect(page).toHaveURL(/\/security\/verify$/);
+        expect(await workLeft(page)).toEqual([true, true]);
+        await back.click();
+        await popUpStill(ask);
+        await ask.getByRole('button', { name: 'Sign out', exact: true }).click();
+        await expect(page).toHaveURL(/\/sign-in$/);
+        expect(await workLeft(page)).toEqual([false, false]);
       } finally {
         await removeCoach(coach);
       }

@@ -23,7 +23,15 @@ import { ENDED_SESSION_COOKIE } from '@/lib/ended-session';
 import { signOutEverywhere } from './security-actions';
 
 it('Sign out everywhere: ends every session, then the sign-in page hears the coach chose it in this browser', async () => {
-  await expect(signOutEverywhere()).rejects.toThrow('redirected');
+  await expect(signOutEverywhere('u1')).rejects.toThrow('redirected');
   expect(steps).toEqual(['global', '/sign-in?error=signed-out']);
-  expect(setCookie).toHaveBeenCalledWith(ENDED_SESSION_COOKIE, 'u1.chosen', expect.objectContaining({ httpOnly: true, secure: true, maxAge: 60 }));
+  expect(setCookie).toHaveBeenCalledWith(ENDED_SESSION_COOKIE, expect.stringMatching(/^u1\.chosen\./), expect.objectContaining({ httpOnly: true, secure: true, maxAge: 60 }));
+});
+
+it('asked on the page of another coach (the account was switched in another tab), or by an older page: not chosen by this one', async () => {
+  for (const shownTo of ['u2', undefined as unknown as string]) {
+    setCookie.mockClear();
+    await expect(signOutEverywhere(shownTo)).rejects.toThrow('redirected');
+    expect(setCookie).toHaveBeenCalledWith(ENDED_SESSION_COOKIE, expect.stringMatching(/^u1\.ended\./), expect.anything());
+  }
 });

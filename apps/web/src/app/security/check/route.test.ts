@@ -70,7 +70,7 @@ describe('GET /security/check', () => {
       checkMethods.mockResolvedValue({ ok: false, reason });
       const res = await GET(new NextRequest('https://coach.test/security/check'));
       expect(res.headers.get('location')).toBe(`/sign-in?error=${error}`);
-      expect(setCookie).toHaveBeenCalledWith(ENDED_SESSION_COOKIE, 'u1', expect.objectContaining({ httpOnly: true, maxAge: 60 }));
+      expect(setCookie).toHaveBeenCalledWith(ENDED_SESSION_COOKIE, expect.stringMatching(/^u1\.ended\./), expect.objectContaining({ httpOnly: true, maxAge: 60 }));
     },
   );
 });
@@ -82,6 +82,6 @@ describe('GET /security/signed-out', () => {
     expect(setCookie).not.toHaveBeenCalled();
     ctx = { ...makeCtx([]), state: { verdict: { kind: 'stale' } } };
     expect((await signedOut()).headers.get('location')).toBe('/sign-in?error=signed-out');
-    expect(setCookie).toHaveBeenCalledWith(ENDED_SESSION_COOKIE, 'u1', expect.objectContaining({ httpOnly: true, maxAge: 60 }));
+    expect(setCookie).toHaveBeenCalledWith(ENDED_SESSION_COOKIE, expect.stringMatching(/^u1\.ended\./), expect.objectContaining({ httpOnly: true, maxAge: 60 }));
   });
 });

@@ -13,7 +13,7 @@ import { WORKOUT_DRAFT_PREFIX, decodeWorkoutDraft, workoutDraftExpired } from '.
 //
 // Signing out by choice clears all four, and says so first when one of the first two is there (components/sign-out).
 // A session the server ended (signed out everywhere from another browser, a sign-in method taken off) clears the last
-// two; the first two stay, two days at most, because nobody was asked. A session that only ran out clears nothing.
+// two; the first two stay, a workout's changes two days from then at most, because nobody was asked. A session that only ran out clears nothing.
 // Only the copies of the coach who is signed out are ever counted or cleared: a shared computer may hold another's.
 
 export type Unsent = 'none' | 'some' | 'maybe';
@@ -30,21 +30,40 @@ function stored(s: Storage): Stored[] {
   return out;
 }
 
-const isLiveSession = (c: Stored, userId: string) => c.key.startsWith(DRAFT_PREFIX) && decodeDraft(c.raw)?.userId === userId;
+/** Whose copy it is and when it was written, also of one the site can no longer read whole. */
+function label(raw: string): { userId?: string; savedAt?: number } {
+  try {
+    const v = JSON.parse(raw) as { userId?: unknown; savedAt?: unknown } | null;
+    return { ...(typeof v?.userId === 'string' ? { userId: v.userId } : {}), ...(typeof v?.savedAt === 'number' ? { savedAt: v.savedAt } : {}) };
+  } catch {
+    return {};
+  }
+}
+
+/** A live session's copy that names nobody goes too: no coach can get it back. */
+const isLiveSession = (c: Stored, userId: string) => c.key.startsWith(DRAFT_PREFIX) && (label(c.raw).userId ?? userId) === userId;
 const isWorkoutChanges = (c: Stored, userId: string) => c.key.startsWith(`${WORKOUT_DRAFT_PREFIX}${userId}:`);
 
-/** Whether this coach has workout work on this device that isn't on the server. `maybe`: the device wouldn't say. */
+/**
+ * Whether this coach has workout work on this device that isn't on the server. `maybe`: the device wouldn't say, or a
+ * copy of theirs can't be read.
+ */
 export function unsentWork(userId: string, now = Date.now()): Unsent {
   try {
-    const found = stored(window.localStorage).some((c) => {
-      const live = c.key.startsWith(DRAFT_PREFIX) ? decodeDraft(c.raw) : null;
-      // As mergeDrafts: a copy the server has already caught up with, or of a session that ended, brings nothing back.
-      if (live) return live.userId === userId && now - live.savedAt <= DRAFT_MAX_AGE_MS && live.doc.status === 'in_progress' && live.doc.revision > live.base.revision;
-      if (!isWorkoutChanges(c, userId)) return false;
+    const found = stored(window.localStorage).map((c): Unsent => {
+      if (c.key.startsWith(DRAFT_PREFIX)) {
+        const live = decodeDraft(c.raw);
+        if (!live) return label(c.raw).userId === userId ? 'maybe' : 'none';
+        // As mergeDrafts: a copy the server has already caught up with, or of a session that ended, brings nothing back.
+        const unsent = live.userId === userId && now - live.savedAt <= DRAFT_MAX_AGE_MS && live.doc.status === 'in_progress' && live.doc.revision > live.base.revision;
+        return unsent ? 'some' : 'none';
+      }
+      if (!isWorkoutChanges(c, userId)) return 'none';
       const d = decodeWorkoutDraft(c.raw);
-      return d !== null && !workoutDraftExpired(d, now);
+      if (!d) return 'maybe';
+      return workoutDraftExpired(d, now) ? 'none' : 'some';
     });
-    return found ? 'some' : 'none';
+    return found.includes('some') ? 'some' : found.includes('maybe') ? 'maybe' : 'none';
   } catch {
     return 'maybe';
   }
@@ -68,7 +87,7 @@ function removeWhere(area: () => Storage, gone: (c: Stored) => boolean): void {
 
 /**
  * This coach signs out. `keepUnsentWork`: they weren't told about unsent workout work, so it stays, for two days at most
- * after it was typed. Never throws: signing out goes on whatever the browser does.
+ * from now. Never throws: signing out goes on whatever the browser does.
  */
 export function clearDeviceCopies(userId: string, { keepUnsentWork = false }: { keepUnsentWork?: boolean } = {}): void {
   removeWhere(
@@ -86,10 +105,16 @@ export function clearDeviceCopies(userId: string, { keepUnsentWork = false }: { 
     const s = window.localStorage;
     for (const c of stored(s)) {
       const d = isWorkoutChanges(c, userId) ? decodeWorkoutDraft(c.raw) : null;
-      if (d) s.setItem(c.key, JSON.stringify({ ...d, signedOut: true }));
+      // The first sign-out counts: a second one gives no new two days.
+      if (!d || d.signedOutAt !== undefined) continue;
+      try {
+        s.setItem(c.key, JSON.stringify({ ...d, signedOutAt: Date.now() }));
+      } catch {
+        // Storage full: this one keeps its usual 30 days. The next one.
+      }
     }
   } catch {
-    // They keep their usual 30 days.
+    // Storage blocked.
   }
 }
 
@@ -98,13 +123,11 @@ export function dropExpiredWork(now = Date.now()): void {
   removeWhere(
     () => window.localStorage,
     (c) => {
-      if (c.key.startsWith(DRAFT_PREFIX)) {
-        const d = decodeDraft(c.raw);
-        return d !== null && now - d.savedAt > DRAFT_MAX_AGE_MS;
-      }
-      if (!c.key.startsWith(WORKOUT_DRAFT_PREFIX)) return false;
-      const d = decodeWorkoutDraft(c.raw);
-      return d !== null && workoutDraftExpired(d, now);
+      const live = c.key.startsWith(DRAFT_PREFIX);
+      if (!live && !c.key.startsWith(WORKOUT_DRAFT_PREFIX)) return false;
+      const d = live ? null : decodeWorkoutDraft(c.raw);
+      // A copy that can't be read goes by its date too, or at once when it has none.
+      return d ? workoutDraftExpired(d, now) : now - (label(c.raw).savedAt ?? 0) > DRAFT_MAX_AGE_MS;
     },
   );
 }

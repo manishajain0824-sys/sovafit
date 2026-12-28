@@ -1,17 +1,15 @@
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { WEB_URL, COACH_EMAIL, popUpStill, serviceClient, signInReady, signInThroughForm, submitSignIn, userIdByEmail } from './helpers';
+import { shots, SIZES } from './sign-out-shots';
 import { standInTurnstile } from './turnstile';
 
 // Signing out never throws unsaved workout changes away without saying so, and leaves nothing of the coach on the device
 // (src/lib/device-copies.ts; each button and each way the server ends a session is unit-tested in
 // src/components/sign-out). Here: the real windows, the real sign-out and the real sign-in page behind it.
 //
-// SIGN_OUT_SHOTS=<dir> also saves pictures there (phone and desktop, light and dark, normal and largest text).
+// SIGN_OUT_SHOTS=<dir> also saves pictures there (sign-out-shots.ts).
 
 const LINE = "Some workout changes on this device aren't saved yet. Signing out removes them.";
-const SIZES = { phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 860 } };
 const PASSWORD = 'demo-password-123';
 
 /** What the workout page and a chat keep while something isn't saved or sent. */
@@ -23,45 +21,6 @@ async function leaveWork(page: Page, userId: string) {
 }
 const left = (page: Page, userId: string) =>
   page.evaluate((id) => [...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => k.includes(id)).map((k) => k.split(':')[k.startsWith('ct-') ? 0 : 1]).sort(), userId);
-
-/** Pictures of what is open now, at every size, theme and text size; the page itself is put back after. */
-async function shots(page: Page, name: string, window: Locator) {
-  const dir = process.env.SIGN_OUT_SHOTS;
-  if (!dir) return;
-  const before = page.viewportSize()!;
-  const theme = await page.evaluate(() => document.documentElement.dataset.theme);
-  for (const text of ['', '-largest']) {
-    for (const [label, size] of Object.entries(SIZES)) {
-      await page.setViewportSize(size);
-      if (text) {
-        await page.evaluate(() => {
-          const all = [...document.querySelectorAll<HTMLElement>('body *')].filter((el) => !el.closest('svg')).map((el) => [el, parseFloat(getComputedStyle(el).fontSize), parseFloat(getComputedStyle(el).lineHeight)] as const);
-          for (const [el, font, line] of all) {
-            if (el.dataset.grown) continue;
-            el.dataset.grown = '1';
-            el.style.fontSize = `${font * 1.6}px`;
-            if (line) el.style.lineHeight = `${line * 1.6}px`;
-          }
-        });
-      }
-      for (const t of ['light', 'dark']) {
-        await page.evaluate((v) => { document.documentElement.dataset.theme = v; }, t);
-        mkdirSync(join(dir, t), { recursive: true });
-        await page.waitForTimeout(400);
-        await expect(window).toBeVisible();
-        await page.screenshot({ path: join(dir, t, `${name}-${label}${text}.png`) });
-      }
-    }
-  }
-  await page.evaluate((t) => {
-    document.documentElement.dataset.theme = t;
-    for (const el of document.querySelectorAll<HTMLElement>('[data-grown]')) {
-      el.style.fontSize = el.style.lineHeight = '';
-      delete el.dataset.grown;
-    }
-  }, theme);
-  await page.setViewportSize(before);
-}
 
 for (const [label, viewport] of Object.entries(SIZES)) {
   test.describe(label, () => {
@@ -95,9 +54,20 @@ for (const [label, viewport] of Object.entries(SIZES)) {
       await everywhere.getByRole('button', { name: 'Cancel' }).click();
       await expect(everywhere).toBeHidden();
       expect(await left(page, id)).toEqual(['ct-message-draft', 'workout-draft']);
+
+      // A browser that won't say what it keeps: signing out still works, and the line says "may".
+      await page.evaluate(() => { Storage.prototype.key = () => { throw new Error('blocked'); }; });
+      await ask.click();
+      await expect(window).toContainText("Some workout changes on this device may not be saved yet. Signing out removes them.");
+      if (label === 'phone') await shots(page, 'may-not-be-saved', window);
+      await popUpStill(window);
+      await window.getByRole('button', { name: 'Stay signed in' }).click();
+      await page.reload();
+
       await ask.click();
       await popUpStill(window);
-      await window.getByRole('button', { name: 'Sign out', exact: true }).click();
+      // A double tap signs out once, like one tap.
+      await window.getByRole('button', { name: 'Sign out', exact: true }).dblclick();
       await expect(page).toHaveURL(/\/sign-in$/);
       expect(await left(page, id)).toEqual([]);
     });
@@ -154,7 +124,8 @@ for (const [label, viewport] of Object.entries(SIZES)) {
         await page.goto('/security');
         await expect(page).toHaveURL(/\/sign-in\?error=signed-out$/);
         await expect.poll(() => left(page, id)).toEqual(['workout-draft']);
-        expect(await page.evaluate((u) => (JSON.parse(localStorage.getItem(`sovafit:workout-draft:${u}:w1`)!) as { signedOut?: boolean }).signedOut, id)).toBe(true);
+        const at = await page.evaluate((u) => (JSON.parse(localStorage.getItem(`sovafit:workout-draft:${u}:w1`)!) as { signedOutAt?: number }).signedOutAt, id);
+        expect(Date.now() - (at ?? 0)).toBeLessThan(60_000);
       } finally {
         await context.close();
         await admin.from('workspaces').delete().eq('id', ws.data.id);
@@ -181,5 +152,46 @@ test('not a coach: asks first when a workout is not saved', async ({ page }) => 
   await popUpStill(window);
   await window.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
+  expect(await left(page, id)).toEqual([]);
+});
+
+test('two open tabs: one signs out, the other can still sign out too; each clears its own messages', async ({ page }) => {
+  const id = await userIdByEmail(COACH_EMAIL);
+  await signInThroughForm(page);
+  await page.goto('/profile');
+  const second = await page.context().newPage();
+  await second.goto('/profile');
+  await leaveWork(page, id);
+  await leaveWork(second, id);
+  const signOut = async (p: Page) => {
+    await p.getByRole('button', { name: 'Sign out', exact: true }).click();
+    const window = p.getByRole('dialog', { name: 'Sign out?' });
+    await popUpStill(window);
+    await window.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await expect(p).toHaveURL(/\/sign-in$/);
+  };
+  await signOut(page);
+  expect(await left(page, id)).toEqual([]);
+  // The workout is one copy for the whole browser; a message belongs to its tab.
+  expect(await left(second, id)).toEqual(['ct-message-draft']);
+  await signOut(second);
+  expect(await left(second, id)).toEqual([]);
+});
+
+test('offline: the sign-out does not reach the server, so the coach is still signed in when back online', async ({ page }) => {
+  const id = await userIdByEmail(COACH_EMAIL);
+  await signInThroughForm(page);
+  await page.goto('/profile');
+  await leaveWork(page, id);
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  const window = page.getByRole('dialog', { name: 'Sign out?' });
+  await popUpStill(window);
+  await page.context().setOffline(true);
+  await window.getByRole('button', { name: 'Sign out', exact: true }).click({ noWaitAfter: true });
+  await page.waitForTimeout(1000);
+  await page.context().setOffline(false);
+  await page.goto('/profile');
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+  // They confirmed it, so the copies are gone although the sign-out failed (a known limit).
   expect(await left(page, id)).toEqual([]);
 });
