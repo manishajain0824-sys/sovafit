@@ -98,14 +98,17 @@ async function savedWorkout(id: string): Promise<PlannedWorkout | null> {
   return today ? { doc: today.doc, scheduledOn: today.scheduledOn, programName: null, programDay: null } : null;
 }
 
-/** The server's copy, else the one the Workouts tab or Today saved on the phone (`offline` when there was no signal). */
-async function loadWorkout(id: string): Promise<{ workout: PlannedWorkout; offline: boolean } | null> {
+/**
+ * The server's copy (`fromServer`), else the one the Workouts tab or Today saved on the phone (`offline` when there
+ * was no signal).
+ */
+async function loadWorkout(id: string): Promise<{ workout: PlannedWorkout; offline: boolean; fromServer: boolean } | null> {
   try {
     const w = await fetchPlannedWorkout(id);
-    return w ? { workout: w, offline: false } : null;
+    return w ? { workout: w, offline: false, fromServer: true } : null;
   } catch (e) {
     const saved = await savedWorkout(id);
-    if (saved) return { workout: saved, offline: isOfflineError(e) };
+    if (saved) return { workout: saved, offline: isOfflineError(e), fromServer: false };
     throw e;
   }
 }
@@ -142,7 +145,7 @@ export default function PlanPreview() {
   const maxLines = useMaxLines();
   const units = useUnitPrefs() ?? 'lb';
   const coach = useCoachProfile();
-  const { log: active, finished, finishedLog, listPending } = useActiveLog();
+  const { log: active, finished, finishedRead, finishedLog, listPending } = useActiveLog();
   const { starting, openLog, openSummary, startPlanned, startAnyTime, startCoachPlan, startSwapped, resumeLog } = useStartWorkout();
   // Opened as itself, its own swap log is read too: a workout already done as a swap offers no Start (#68).
   const swapIds = useMemo(() => (swapFor ? [swapFor] : [copyParam, id].filter((x): x is string => !!x)), [swapFor, id, copyParam]);
@@ -178,11 +181,17 @@ export default function PlanPreview() {
 
   const load = useCallback(async () => {
     // Last time only decorates the screen; the logs fall back to the saved copy so Start isn't offered twice.
+    // The workout as the server has it in this load (null: missing, or the saved copy stood in).
+    let confirm: (w: PlannedWorkout | null) => void = () => undefined;
+    const server = new Promise<PlannedWorkout | null>((resolve) => (confirm = resolve));
     const decorate = (w: PlannedWorkout) => {
       void fetchLastResults(exerciseIdsOf(w)).then(setLast, () => setLast(null));
       // A shared workout has no day: its sessions are read by their link (below), not by a day.
       if (w.scheduledOn) {
-        void fetchLogsForDays(w.scheduledOn, w.scheduledOn)
+        // These logs may end the workout's Done ✓ note, but only once the server has confirmed its day (the copy
+        // saved on the phone may carry an old one); the saved logs standing in never do.
+        void finishedRead
+          .previewLogs({ workoutId: w.doc.id, day: w.scheduledOn, fetchLogs: (day) => fetchLogsForDays(day, day), server })
           .catch(() => savedLogs(w.doc.id))
           .then(setLogs, () => undefined);
       }
@@ -228,6 +237,7 @@ export default function PlanPreview() {
       let got = await loadWorkout(wanted[0] ?? '');
       if (!got && wanted[1] !== undefined) got = await loadWorkout(wanted[1]);
       answered = true;
+      confirm(got?.fromServer ? got.workout : null);
       if (!got) {
         setLoaded({ kind: 'missing' });
         return;
@@ -239,6 +249,7 @@ export default function PlanPreview() {
       if (!shownEarly || !sameAs(shownEarly, w)) decorate(w);
     } catch {
       answered = true;
+      confirm(null);
       await savedRead;
       setLoaded((l) => (l.kind === 'ok' ? { ...l, saved: false } : { kind: 'failed' }));
     }

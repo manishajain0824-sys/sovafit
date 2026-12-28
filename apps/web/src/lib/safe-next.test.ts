@@ -18,6 +18,11 @@ describe('safeNextPath', () => {
     '/%09/evil.com',
     'https://evil.com',
     '/clients/../admin',
+    '/.//x.test',
+    '/clients/..//x.test',
+    '/%2e//x.test',
+    '/.\\/x.test',
+    '/./clients',
     '/exercises',
     '/set-password?x=1',
   ])('falls back to /clients for %j', (value) => {
