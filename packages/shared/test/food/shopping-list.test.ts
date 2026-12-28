@@ -291,3 +291,29 @@ describe('liquids (ml)', () => {
     ]);
   });
 });
+
+describe('planShoppingLines after a recipe edit (PR 8b)', () => {
+  const qty = (meal: ShoppingMeal, r: ShoppingRecipe) =>
+    Object.fromEntries(planShoppingLines([[meal]], { v1: r }, {}).map((l) => [l.name, l.qty]));
+  // Old version: 2 servings, 800 g, ingredients 400 + 400. 200 g planned = 0.5 serving.
+  const planned: ShoppingMeal = { kind: 'recipe', name: 'Bake', versionId: 'v1', grams: 200 };
+  const old: ShoppingRecipe = { totalGrams: 800, yieldServings: 2, ingredients: [{ name: 'Rice', grams: 400 }, { name: 'Beans', grams: 400 }] };
+
+  it('a recipe never edited gives the same amounts as before', () => {
+    expect(qty(planned, old)).toEqual({ Rice: 100, Beans: 100 });
+    expect(qty(planned, { ...old, currentYieldServings: 2 })).toEqual({ Rice: 100, Beans: 100 });
+  });
+  it('edited from 2 to 4 servings with double ingredients: one meal stays the same', () => {
+    const edited = { ...old, currentYieldServings: 4, ingredients: [{ name: 'Rice', grams: 800 }, { name: 'Beans', grams: 800 }] };
+    expect(qty(planned, edited)).toEqual({ Rice: 100, Beans: 100 });
+  });
+  it('edited cooked weight only: amounts unchanged', () => {
+    // The old version keeps its own total; a new cooked weight is not in it.
+    expect(qty(planned, { ...old, currentYieldServings: 2 })).toEqual({ Rice: 100, Beans: 100 });
+  });
+  it('picks and swaps: their servings divide by the current yield', () => {
+    const edited = { ...old, currentYieldServings: 4, ingredients: [{ name: 'Rice', grams: 800 }, { name: 'Beans', grams: 800 }] };
+    expect(qty({ kind: 'recipe', name: 'Bake', versionId: 'v1', servings: 1 }, edited)).toEqual({ Rice: 200, Beans: 200 });
+    expect(qty({ kind: 'recipe', name: 'Bake', versionId: 'v1', servings: 2 }, old)).toEqual({ Rice: 400, Beans: 400 });
+  });
+});
