@@ -152,6 +152,6 @@ describe('opening a set-aside session again, and whose copy is saved', () => {
     const name = sheet.slice(sheet.indexOf("{step === 'name' ? ("), sheet.indexOf(') : (\n          <>'));
     expect(name).toMatch(/<ScrollView[\s\S]*testID="swap-name-scroll"[\s\S]*<NameForm[\s\S]*<\/ScrollView>/);
     expect(name).toContain('keyboardShouldPersistTaps="handled"');
-    expect(between(sheet, 'if (keyboardPad <= 0) return;', '[keyboardPad]')).toContain('nameScroll.current?.scrollToEnd(');
+    expect(name).toMatch(/onLayout=.*keyboardPad > 0.*scrollToEnd/);
   });
 });
