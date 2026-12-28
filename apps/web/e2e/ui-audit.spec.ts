@@ -296,14 +296,15 @@ function watchRequests(page: Page) {
 
 /**
  * Waits until the page has stopped changing: nothing says it is loading (aria-busy), no read is on its way, no animation with an
- * end is running, and nothing was added, removed or resized for 100 ms. Gives up after 5 s and says so in the report.
+ * end is running, and nothing was added, removed or resized for 100 ms (450 ms on an iPad, whose rail shows its bell only after a
+ * page has been still for 400 ms: bell.tsx). Gives up after 5 s and says so in the report.
  */
-async function settled(page: Page, testInfo: TestInfo, name: string) {
+async function settled(page: Page, testInfo: TestInfo, name: string, size: Size) {
   const reads = waiting.get(page)!;
   const until = Date.now() + 5000;
   for (;;) {
     const still = await page.evaluate(
-      () =>
+      (quiet) =>
         new Promise<boolean>((done) => {
           let changed = false;
           const saw = () => (changed = true);
@@ -312,11 +313,13 @@ async function settled(page: Page, testInfo: TestInfo, name: string) {
           const height = document.documentElement.scrollHeight;
           setTimeout(() => {
             nodes.disconnect();
-            const busy = [...document.querySelectorAll('[aria-busy="true"]')].some((el) => el.checkVisibility());
+            // The loading shapes' own wrapper has no box (display: contents), so what is inside it counts too.
+            const busy = [...document.querySelectorAll('[aria-busy="true"], [aria-busy="true"] *')].some((el) => el.checkVisibility());
             const moving = document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity);
             done(!changed && !busy && !moving && height === document.documentElement.scrollHeight);
-          }, 100);
+          }, quiet);
         }),
+      size === 'tablet' ? 450 : 100,
     );
     if (still && reads.size === 0) return;
     if (Date.now() > until) {
@@ -362,10 +365,10 @@ async function auditGroup(page: Page, size: Size, pages: AuditPage[], testInfo: 
   for (const p of pages) {
     if (p.sizes && !p.sizes.includes(size)) continue;
     await open(page, p.path);
-    await settled(page, testInfo, p.name);
+    await settled(page, testInfo, p.name, size);
     if (p.act) {
       await p.act(page);
-      await settled(page, testInfo, p.name);
+      await settled(page, testInfo, p.name, size);
     }
     const entries = UI_ALLOW.filter((e) => applies(e, p.name, size));
     const allow = entries.map((e, i) => ({ i, rule: e.rule, ...(e.selector ? { selector: e.selector } : {}) }));
