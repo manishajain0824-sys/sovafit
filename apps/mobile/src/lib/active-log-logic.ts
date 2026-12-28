@@ -301,53 +301,136 @@ function statusOf(l: LogTimes): WorkoutStatus | null {
   return null;
 }
 
-/** The workout just finished on this phone, remembered until Today's list from the server includes it. */
-export type FinishedNote = { logId: string; workoutId: string; durationS: number };
+/**
+ * A workout finished on this phone, remembered until a list read from the server has its log as completed. Kept in
+ * the log store (.finished), so it survives the app being closed: it is written in the same step that stores the
+ * finished log, and it is the one thing that says "done" between the upload clearing the phone's copy and Today's
+ * list catching up. Without it Today offered "Start workout" for a workout already done, and a tap there began a
+ * second log of it (27 Dec 2026).
+ */
+export type FinishedNote = {
+  logId: string;
+  /** The planned workout it is the log of; null for a workout done instead of a planned one (`swap`). */
+  workoutId: string | null;
+  /** Done instead of this planned workout, under this name. */
+  swap: { replacesWorkoutId: string; kind: NonNullable<WorkoutLogDoc['swap']>['kind']; name: string } | null;
+  durationS: number;
+  /** When it was finished (ISO). */
+  finishedAt: string;
+  /** Whose it is: the signed-in person's id. A note of anyone else is never read. */
+  owner: string;
+};
 
-/** A finished planned log as a note to remember; null for anything else (in progress, discarded, unplanned). */
-export function finishedFrom(log: WorkoutLogDoc | null): FinishedNote | null {
-  if (!log || log.status !== 'completed' || !log.workoutId) return null;
-  return { logId: log.id, workoutId: log.workoutId, durationS: logDurationS(log) };
+/** How many notes are kept (newest last) and for how long one stays whose log no list ever shows. */
+export const FINISHED_KEPT = 20;
+export const FINISHED_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** A finished log of a planned workout, or one done instead of a planned workout, as a note; null for anything else. */
+export function finishedFrom(log: WorkoutLogDoc | null, owner: string): FinishedNote | null {
+  if (!log || log.status !== 'completed') return null;
+  const swap = log.swap ? { replacesWorkoutId: log.swap.replacesWorkoutId, kind: log.swap.kind, name: log.name } : null;
+  if (!log.workoutId && !swap) return null;
+  return { logId: log.id, workoutId: log.workoutId ?? null, swap, durationS: logDurationS(log), finishedAt: log.finishedAt ?? log.lastActivityAt, owner };
 }
 
-/** True once a server list has the remembered log, so it can be forgotten. */
-export function finishedIsLoaded(finished: FinishedNote | null, logs: readonly { id: string }[]): boolean {
-  return finished !== null && logs.some((l) => l.id === finished.logId);
+/** The stored notes as read: a list of whole notes of this person; anything else in it is left out. */
+export function parseFinishedNotes(raw: string | null, owner: string): FinishedNote[] {
+  if (raw === null) return [];
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(value)) return [];
+  const text = (v: unknown): v is string => typeof v === 'string' && v !== '';
+  return (value as unknown[]).filter((e): e is FinishedNote => {
+    if (typeof e !== 'object' || e === null) return false;
+    const n = e as Partial<Record<keyof FinishedNote, unknown>>;
+    const swap = n.swap as Partial<Record<'replacesWorkoutId' | 'kind' | 'name', unknown>> | null | undefined;
+    const swapOk = swap === null || (typeof swap === 'object' && text(swap.replacesWorkoutId) && text(swap.kind) && typeof swap.name === 'string');
+    return (
+      text(n.logId) &&
+      (n.workoutId === null || text(n.workoutId)) &&
+      swapOk &&
+      (n.workoutId !== null || swap !== null) &&
+      typeof n.durationS === 'number' &&
+      Number.isFinite(n.durationS) &&
+      text(n.finishedAt) &&
+      n.owner === owner
+    );
+  });
+}
+
+/** True when both lists say the same, so nothing needs writing or drawing again. */
+export const sameNotes = (a: readonly FinishedNote[], b: readonly FinishedNote[]): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** The notes with this one in (in place of an older note of the same log), newest last, the latest FINISHED_KEPT. */
+export function notesWith(notes: readonly FinishedNote[], note: FinishedNote): FinishedNote[] {
+  const at = notes.findIndex((n) => n.logId === note.logId);
+  const next = at < 0 ? [...notes, note] : notes.map((n, i) => (i === at ? note : n));
+  return next.slice(-FINISHED_KEPT);
+}
+
+/** The notes without this log's: it was discarded, reopened, or refused by the server for good. */
+export const notesWithout = (notes: readonly FinishedNote[], logId: string): FinishedNote[] => notes.filter((n) => n.logId !== logId);
+
+/**
+ * The notes after a newer copy of a log replaced the phone's (taken from the server, or reopened): the log's note
+ * goes when that copy is no longer completed (discarded on another phone, reopened), and stays otherwise.
+ */
+export function notesAfterReplace(notes: readonly FinishedNote[], doc: WorkoutLogDoc | null): FinishedNote[] {
+  return doc && doc.status !== 'completed' ? notesWithout(notes, doc.id) : [...notes];
 }
 
 /**
- * The remembered Done ✓ after the server's (or the stored) copy of a log replaces the phone's: forgotten when it
- * is the same log and no longer completed (discarded on another phone, reopened), kept otherwise.
+ * The notes a list read from the server still leaves to remember: a note goes once the list has its log as
+ * completed. A log the list shows as still in progress is an older answer than the finish; the note stays.
  */
-export function keepFinished(note: FinishedNote | null, doc: WorkoutLogDoc | null): FinishedNote | null {
-  return note && doc && doc.id === note.logId && doc.status !== 'completed' ? null : note;
+export function notesNotListed(notes: readonly FinishedNote[], listed: readonly { id: string; status: string }[]): FinishedNote[] {
+  const done = new Set(listed.filter((l) => l.status === 'completed').map((l) => l.id));
+  return notes.filter((n) => !done.has(n.logId));
 }
 
 /**
- * The Done ✓ note when the provider starts (app opened again, or its signed-in part started again): a finished
- * planned log still waiting on the phone is remembered again. The note lives only in memory, so without this the
- * upload that clears the phone's copy left Today with nothing to show the workout as done until its next read, and
- * a tap on "Start workout" in between began a second log of the same workout. A log that has already uploaded is in
- * Today's list and needs no note.
+ * The notes put right against the logs on the phone (the active one and those waiting to upload), when the app
+ * starts: every finished one of them has its note (also one finished by an app version from before the notes, or
+ * closed before its note was written); a log that is here and no longer completed loses its note; and a note whose
+ * log has left the phone and that no list has shown for FINISHED_MAX_AGE_MS is forgotten.
  */
-export function restoreFinished(note: FinishedNote | null, stored: WorkoutLogDoc | null, waitingToUpload: boolean): FinishedNote | null {
-  return (waitingToUpload ? finishedFrom(stored) : null) ?? note;
+export function tidyNotes(notes: readonly FinishedNote[], onPhone: readonly WorkoutLogDoc[], owner: string, nowMs: number): FinishedNote[] {
+  const here = new Map(onPhone.map((l) => [l.id, l]));
+  let next = notes.filter((n) => {
+    if (n.owner !== owner) return false;
+    const log = here.get(n.logId);
+    if (log) return log.status === 'completed';
+    const at = Date.parse(n.finishedAt);
+    return !Number.isNaN(at) && nowMs - at < FINISHED_MAX_AGE_MS;
+  });
+  for (const log of onPhone) {
+    const note = finishedFrom(log, owner);
+    if (note) next = notesWith(next, note);
+  }
+  return next;
 }
 
-/** What Today knows about the sync at one moment: its status and the log on the phone. */
-export type SyncMoment = { status: 'synced' | 'pending' | 'offline'; log: WorkoutLogDoc | null };
+/** What Today knows about the sync at one moment: its status, the log on the phone, and the ones waiting to upload. */
+export type SyncMoment = { status: 'synced' | 'pending' | 'offline'; log: WorkoutLogDoc | null; pending?: readonly WorkoutLogDoc[] };
 
 /**
  * Whether Today reads the server's list again after this change. Yes the moment a finished or discarded log leaves
- * the phone (its upload cleared it), whatever the status said: after a restart the status starts at synced and may
- * never pass through another value. Yes too, as before, when the sync settles while a Done ✓ note is held for a log
- * that is not on the phone. Never for the uploads of a workout in progress (one per ticked set).
+ * the phone (its upload cleared it), the active one or one of those waiting behind a newer workout, whatever the
+ * status said: after a restart the status starts at synced and may never pass through another value. Yes too when
+ * the sync settles while a Done ✓ note is held for a log that is not on the phone and no workout is going. Never for
+ * the uploads of a workout in progress (one per ticked set): the note itself keeps the Done ✓ until the next read.
  */
-export function todayReloadAfterSync(was: SyncMoment, now: SyncMoment, note: FinishedNote | null): boolean {
-  const ended = (l: WorkoutLogDoc | null) => l !== null && l.status !== 'in_progress';
-  if (ended(was.log) && (now.log === null || now.log.id !== was.log?.id)) return true;
+export function todayReloadAfterSync(was: SyncMoment, now: SyncMoment, notes: readonly FinishedNote[]): boolean {
+  const ended = (l: WorkoutLogDoc | null): l is WorkoutLogDoc => l !== null && l.status !== 'in_progress';
+  const here = new Set([...(now.log ? [now.log.id] : []), ...(now.pending ?? []).map((l) => l.id)]);
+  const wasEnded = [...(ended(was.log) ? [was.log] : []), ...(was.pending ?? []).filter(ended)];
+  if (wasEnded.some((l) => !here.has(l.id))) return true;
   // A finished log still here reads when it leaves (above), not twice.
-  return now.status === 'synced' && was.status !== 'synced' && note !== null && !ended(now.log);
+  return now.status === 'synced' && was.status !== 'synced' && now.log?.status !== 'in_progress' && notes.some((n) => !here.has(n.logId));
 }
 
 /**
@@ -523,15 +606,15 @@ export function reopenFrom(
 
 /**
  * Per planned workout id: done (with its duration) or in progress. Server logs are matched by the planned
- * workout they belong to (fetched by its scheduled date, never by the finish time). The workout just finished
- * here keeps its Done ✓ after the phone's copy is cleared on upload and before Today's list catches up, and so
+ * workout they belong to (fetched by its scheduled date, never by the finish time). Workouts finished on this
+ * phone keep their Done ✓ after the phone's copy is cleared on upload and before Today's list catches up, and so
  * do finished logs still waiting to upload (pending), so they are never started twice; the phone's own copy
  * wins over all of them, since it may be newer than what has uploaded.
  */
 export function workoutStatuses(
   server: readonly LogTimes[],
   local: WorkoutLogDoc | null,
-  finished: FinishedNote | null = null,
+  finished: readonly FinishedNote[] = [],
   pending: readonly WorkoutLogDoc[] = [],
 ): Record<string, WorkoutStatus> {
   const out: Record<string, WorkoutStatus> = {};
@@ -545,7 +628,7 @@ export function workoutStatuses(
     // Discarded: its own row goes, never another log of the same workout.
     else if (l.workoutId && out[l.workoutId]?.logId === l.id) delete out[l.workoutId];
   }
-  if (finished) out[finished.workoutId] = { kind: 'done', logId: finished.logId, durationS: finished.durationS };
+  for (const n of finished) if (n.workoutId) out[n.workoutId] = { kind: 'done', logId: n.logId, durationS: n.durationS };
   if (local?.workoutId) {
     const s = statusOf(local);
     if (s) out[local.workoutId] = s;

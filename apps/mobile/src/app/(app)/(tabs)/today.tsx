@@ -33,7 +33,7 @@ import { useTasks } from '@/lib/use-tasks';
 import { SectionLabel } from '@/components/ui/kit-parts';
 import { TODAY_GAP, TodayBackdrop, TodayHeader } from '@/components/today/today-header';
 import { Button, Card, ErrorText, Screen, Toast } from '@/components/ui';
-import { finishedIsLoaded, offerOpen, setAsideText, todayReloadAfterSync, workoutStatuses } from '@/lib/active-log-logic';
+import { offerOpen, setAsideText, todayReloadAfterSync, workoutStatuses } from '@/lib/active-log-logic';
 import { extrasForDays } from '@/lib/extra-logs';
 import { readCachedToday, type CachedDetail } from '@/lib/log-api';
 import { useSession } from '@/lib/session';
@@ -129,10 +129,6 @@ export default function Today() {
   const ticketsRef = useRef<ReturnType<typeof createLoadTickets> | null>(null);
   ticketsRef.current ??= createLoadTickets();
   const latest = ticketsRef.current;
-  const finishedRef = useRef(finished);
-  useEffect(() => {
-    finishedRef.current = finished;
-  }, [finished]);
   // Set when the logging screen is opened, cleared when Today is back in view: one tap, one screen.
   const navigating = useRef(false);
 
@@ -209,8 +205,8 @@ export default function Today() {
       setLoading(false);
       setData(next);
       setError(null);
-      // The workout just finished here is now in the server's list: Done ✓ no longer needs the phone's memory.
-      if (next.kind === 'today' && finishedIsLoaded(finishedRef.current, next.logs)) forgetFinished();
+      // The workouts finished here that are now in the server's list: Done ✓ no longer needs the phone's note.
+      if (next.kind === 'today') forgetFinished(next.logs);
     } catch (e) {
       gate.failed();
       const owed = recentLoad.reset(); // a failed load must not swallow the reload a channel join skipped
@@ -290,12 +286,12 @@ export default function Today() {
 
   // A finished workout has just uploaded (the phone's copy is cleared then): read Today again so its Done ✓
   // comes from the server. Until then the provider remembers it, also across a restart (todayReloadAfterSync).
-  const lastSync = useRef({ status: syncStatus, log: active });
+  const lastSync = useRef({ status: syncStatus, log: active, pending: listPending });
   useEffect(() => {
     const was = lastSync.current;
-    lastSync.current = { status: syncStatus, log: active };
+    lastSync.current = { status: syncStatus, log: active, pending: listPending };
     if (todayReloadAfterSync(was, lastSync.current, finished)) void load();
-  }, [syncStatus, active, finished, load]);
+  }, [syncStatus, active, listPending, finished, load]);
 
   async function refresh() {
     setRefreshing(true);

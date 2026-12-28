@@ -16,7 +16,7 @@ import {
   type WorkoutDoc,
   type WorkoutLogDoc,
 } from '@caltracker/shared';
-import { within, type LogSource, type WorkoutStatus } from './active-log-logic';
+import { within, type FinishedNote, type LogSource, type WorkoutStatus } from './active-log-logic';
 import { planTotals } from './workouts-plan';
 
 /**
@@ -139,13 +139,16 @@ export type SwapLog = { logId: string; name: string; kind: LogSwap['kind']; stat
 export type ServerSwapLog = { id: string; name: string; replacesWorkoutId: string; swapKind: LogSwap['kind']; status: LogStatus };
 
 /**
- * Per planned workout id: the log done instead of it, from the server's logs, the finished ones still waiting to
- * upload, and the phone's own log (which wins: it may be newer). A discarded swap gives the planned workout back.
+ * Per planned workout id: the log done instead of it, from the server's logs, the ones finished on this phone that
+ * no server list has shown yet (`finished`: the upload cleared the phone's copy and the swap logs are read again only
+ * later, so without them the planned card offered its workout again), the finished ones still waiting to upload, and
+ * the phone's own log (which wins: it may be newer). A discarded swap gives the planned workout back.
  */
 export function swapsByWorkout(
   server: readonly ServerSwapLog[],
   local: WorkoutLogDoc | null,
   pending: readonly WorkoutLogDoc[] = [],
+  finished: readonly FinishedNote[] = [],
 ): Record<string, SwapLog> {
   const out: Record<string, SwapLog> = {};
   const put = (workoutId: string, logId: string, name: string, kind: LogSwap['kind'], status: LogStatus) => {
@@ -156,10 +159,22 @@ export function swapsByWorkout(
     out[workoutId] = { logId, name, kind, status };
   };
   for (const l of server) put(l.replacesWorkoutId, l.id, l.name, l.swapKind, l.status);
+  for (const n of finished) if (n.swap) put(n.swap.replacesWorkoutId, n.logId, n.swap.name, n.swap.kind, 'completed');
   for (const l of [...pending, ...(local ? [local] : [])]) {
     if (l.swap) put(l.swap.replacesWorkoutId, l.id, l.name, l.swap.kind, l.status);
   }
   return out;
+}
+
+/**
+ * The swap logs on the phone that have ended (finished or discarded), and whether one that was here last time has
+ * left it: its upload has cleared it, so the server's swap logs are read again. Without that read the planned card
+ * waited for the next visit to the screen to learn what the server now has.
+ */
+export function endedSwapLogs(was: readonly string[], local: WorkoutLogDoc | null, pending: readonly WorkoutLogDoc[]): { ended: string[]; left: boolean } {
+  const here = [...pending, ...(local ? [local] : [])];
+  const ids = new Set(here.map((l) => l.id));
+  return { ended: here.filter((l) => l.swap && l.status !== 'in_progress').map((l) => l.id), left: was.some((id) => !ids.has(id)) };
 }
 
 /** The planned card's line once swapped: "Swapped for Monday Upper" or "You built your own: Hotel gym". */

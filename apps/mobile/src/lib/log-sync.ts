@@ -30,6 +30,7 @@
 // 19 Dec 2026: one refused log used to block every later one, forever).
 import { autoFinish, shouldAutoFinish, type LogStatus, type WorkoutLogDoc } from '@caltracker/shared';
 import { isPausedRefusal } from './access';
+import { notesAfterReplace, notesWithout } from './active-log-logic';
 import type { LogStore, StoredLog } from './log-store';
 import { isNetworkFailure, isNetworkWording } from './network-failure';
 
@@ -386,6 +387,9 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
     }
   }
 
+  /** A log the server refused for good was never saved there: its Done ✓ note (FinishedNote) goes with it. */
+  const refusedForGood = (logId: string) => store.updateFinished((notes) => notesWithout(notes, logId));
+
   function notifyFinal(kind: Final, local: WorkoutLogDoc) {
     if (kind === 'gone') notify('onGone', deps.onGone, local);
     else notify('onUnavailable', deps.onUnavailable, local);
@@ -454,6 +458,7 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
     if (result === 'gone' || result === 'unavailable') {
       saved(log.id);
       await store.keepRejected(log);
+      await refusedForGood(log.id);
       await store.removePending(log.id);
       notify('onPendingChange', deps.onPendingChange);
       notifyFinal(result, log);
@@ -472,6 +477,8 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
     saved(log.id);
     const lost = lostCompletedSets(log, d.stored.log);
     if (lost.length > 0) await reject(log, lost);
+    // The server's copy is what counts now: one that is not finished (discarded elsewhere) is not "done" on Today.
+    if (d.stored.log.status !== 'completed') await store.updateFinished((notes) => notesAfterReplace(notes, d.stored.log));
     await store.removePending(log.id);
     notify('onPendingChange', deps.onPendingChange);
     return true;
@@ -540,6 +547,7 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
             return null;
           });
           await store.keepRejected(local);
+          await refusedForGood(local.id);
           notifyFinal(result, local);
           continue;
         }
@@ -584,6 +592,9 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
         if (d?.kind === 'adopt') {
           adopted = d.stored.log;
           failures = 0;
+          // A copy that is not finished (discarded or reopened elsewhere) ends this log's Done ✓ note.
+          const copy = adopted;
+          if (copy.status !== 'completed') await store.updateFinished((notes) => notesAfterReplace(notes, copy));
           if (r) await reject(r.local, r.lost);
           notify('onAdopt', deps.onAdopt, adopted);
           if (result.loggedByOther === true) notify('onHeldByOther', deps.onHeldByOther, adopted);

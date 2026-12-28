@@ -35,7 +35,6 @@ import {
   type WorkoutLogDoc,
 } from '@caltracker/shared';
 import {
-  finishedFrom,
   foregroundCheck,
   goneNote,
   stuckNote,
@@ -48,8 +47,9 @@ import {
   unavailableNote,
   keepEnded,
   keepDiscarded,
-  keepFinished,
-  restoreFinished,
+  notesAfterReplace,
+  notesNotListed,
+  sameNotes,
   logChange,
   rejectedNote,
   reopenFrom,
@@ -140,8 +140,8 @@ export type ActiveLog = {
   setAside: SetAsideOffer | null;
   discardSetAside: () => Promise<void>;
   /** The planned workout last finished here, until Today's list from the server includes it. */
-  finished: FinishedNote | null;
-  forgetFinished: () => void;
+  finished: readonly FinishedNote[];
+  forgetFinished: (listed: readonly { id: string; status: string }[]) => void;
   /**
    * The last log finished (or finished automatically) on this phone, kept in memory for its summary, so the
    * summary shows right after Finish with no signal. Replaced by a newer completed copy from the server, and
@@ -245,6 +245,8 @@ type Instance = { store: LogStore; sync: LogSync; reload: () => Promise<void> };
 const ActiveLogContext = createContext<ActiveLog | null>(null);
 
 const nowIso = () => new Date().toISOString();
+/** One empty list for "no notes", so the screens that read it are not drawn again for nothing. */
+const NO_NOTES: readonly FinishedNote[] = [];
 const unsynced = (s: StoredLog | null): boolean =>
   s !== null && s.log.status !== 'in_progress' && s.log.revision > s.lastSyncedRevision;
 
@@ -288,7 +290,15 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   }, []);
   // Audit R1: the workout set aside with numbers typed that Today offers to reopen (kept in the store too).
   const [setAside, setSetAside] = useState<SetAsideOffer | null>(null);
-  const [finished, setFinished] = useState<FinishedNote | null>(null);
+  // The workouts finished here that no list from the server has shown yet: a mirror of the store's notes
+  // (.finished, written with the finished log itself), so it is the same after a restart.
+  const [finished, setFinishedState] = useState<readonly FinishedNote[]>(NO_NOTES);
+  const finishedRef = useRef<readonly FinishedNote[]>(NO_NOTES);
+  const setFinished = useCallback((next: readonly FinishedNote[]) => {
+    const kept = sameNotes(finishedRef.current, next) ? finishedRef.current : next.length === 0 ? NO_NOTES : next;
+    finishedRef.current = kept;
+    setFinishedState(kept);
+  }, []);
   const [finishedLog, setFinishedLog] = useState<WorkoutLogDoc | null>(null);
   const [discardedLog, setDiscardedLog] = useState<WorkoutLogDoc | null>(null);
   // The last log that stopped being in progress here (ended), so takeOver can say it just finished the one asked for.
@@ -323,12 +333,15 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       workoutTask.ended(l.id, 'other');
       clearNotifications();
       endedRef.current = l.id;
-      const note = finishedFrom(l);
-      if (note) setFinished(note);
+      // Its note was written with the finished log itself (log-store); shown from now on.
+      const me = current.current;
+      if (me && l.status === 'completed') {
+        void carryOn(() => me.store.loadFinished(), null, (e) => reportError('sync', e)).then((notes) => notes && current.current === me && setFinished(notes));
+      }
       if (l.status === 'completed') setFinishedLog(l);
       setDiscardedLog((d) => keepDiscarded(d, l));
     },
-    [clearNotifications, remember],
+    [clearNotifications, remember, setFinished],
   );
 
   useEffect(() => {
@@ -374,7 +387,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     setBanner(null);
     stuckShown.current = null;
     setSetAside(null);
-    setFinished(null);
+    setFinished(NO_NOTES);
     setFinishedLog(null);
     setDiscardedLog(null);
     heldRef.current = null;
@@ -386,7 +399,12 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     // A newer copy of a log (adopted from the server, or reopened) may undo a finish remembered for Done ✓ and
     // the summary: e.g. the finish upload was refused because another phone had discarded it.
     const replaced = (doc: WorkoutLogDoc | null) => {
-      setFinished((f) => keepFinished(f, doc));
+      // Only when it is this log's note that ends: the stored notes are not read on every change of the log.
+      if (doc && doc.status !== 'completed' && finishedRef.current.some((n) => n.logId === doc.id)) {
+        void carryOn(() => store.updateFinished((notes) => notesAfterReplace(notes, doc)), null, (e) => reportError('sync', e)).then(
+          (notes) => notes && mine() && setFinished(notes),
+        );
+      }
       setFinishedLog((e) => keepEnded(e, doc));
       setDiscardedLog((d) => keepDiscarded(d, doc));
     };
@@ -401,8 +419,11 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       else if (change.clearTimers) clearNotifications();
     };
     const reload = async () => {
-      const [s, waiting] = await Promise.all([store.load(), store.loadPending()]);
+      // The notes in the same read: when an upload has just cleared a finished log, its note is what keeps Today's
+      // Done ✓, and both changes reach the screen together.
+      const [s, waiting, notes] = await Promise.all([store.load(), store.loadPending(), store.loadFinished()]);
       if (!mine()) return;
+      setFinished(notes);
       const next = s?.log ?? null;
       // The sync may have adopted a finished server copy, or dropped the log (removed client).
       changedTo(next);
@@ -488,9 +509,11 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       setSetAside(offer);
       setLog(s?.log ?? null);
       replaced(s?.log ?? null);
-      // A workout finished before this start and still waiting to upload: its Done ✓ note again, before the upload
-      // below clears the phone's copy (restoreFinished says why).
-      setFinished((f) => restoreFinished(f, s?.log ?? null, unsynced(s)));
+      // The Done ✓ notes as stored, put right against the logs on the phone (tidyNotes), before the upload below
+      // can clear a finished one.
+      const notes = await carryOn(() => store.tidyFinished(Date.now()), null, (e) => reportError('sync', e));
+      if (!mine()) return;
+      if (notes) setFinished(notes);
       setPending((await store.loadPending()).map((p) => p.log));
       setReady(true);
       await sync.flushNow();
@@ -509,7 +532,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       if (current.current === me) current.current = null;
       starting.current = null;
     };
-  }, [userId, checkStale, setLog, ended, clearNotifications]);
+  }, [userId, checkStale, setLog, setFinished, ended, clearNotifications]);
 
   // The coach link changed (removed, or another coach): send the log once to learn whether it can still be saved.
   const sessionLoading = session.loading;
@@ -738,19 +761,22 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     // The saved week shows this workout as done: it is read again once the reopened one has uploaded.
     savedWeekReopened(logId, s.log.revision);
     await closeOnReopen(me.store, logId);
+    // Back in progress: its Done ✓ note goes (from the store first, so a restart does not bring it back).
+    const reopened = s.log;
+    const notes = await carryOn(() => me.store.updateFinished((n) => notesAfterReplace(n, reopened)), null, (e) => reportError('sync', e));
     if (current.current === me) {
       // "We finished … for you" is no longer true for this workout: the person adds the sets and finishes it.
       const before = was.log;
       if (before) setBanner((b) => bannerAfterReopen(b, before));
       setSetAside((o) => (o?.logId === logId ? null : o));
       setLog(s.log);
-      setFinished((f) => keepFinished(f, s.log));
+      if (notes) setFinished(notes);
       setFinishedLog((e) => keepEnded(e, s.log));
     }
     me.sync.push();
     scheduleReminder(s.log.name, s.log.id);
     return s.log;
-  }, [setLog]);
+  }, [setLog, setFinished]);
 
   const finish = useCallback(async () => {
     let sets = 0;
@@ -909,7 +935,17 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
   useEffect(() => getFindTodayGate().workout(inProgress), [inProgress]);
   useEffect(() => () => getFindTodayGate().workout(null), []);
   const listPending = useMemo(() => (discardedLog ? [discardedLog, ...pending] : pending), [discardedLog, pending]);
-  const forgetFinished = useCallback(() => setFinished(null), []);
+  const forgetFinished = useCallback(
+    (listed: readonly { id: string; status: string }[]) => {
+      const me = current.current;
+      // Nothing listed that a note waits for: the stored notes are not touched.
+      if (!me || sameNotes(notesNotListed(finishedRef.current, listed), finishedRef.current)) return;
+      void carryOn(() => me.store.updateFinished((notes) => notesNotListed(notes, listed)), null, (e) => reportError('sync', e)).then(
+        (notes) => notes && current.current === me && setFinished(notes),
+      );
+    },
+    [setFinished],
+  );
 
   const value = useMemo<ActiveLog>(
     () => ({
