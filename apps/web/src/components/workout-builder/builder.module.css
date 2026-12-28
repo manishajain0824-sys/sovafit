@@ -358,12 +358,15 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   place-items: center;
   width: var(--ct-tap-min);
   height: var(--ct-tap-min);
-  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-primary);
   border-radius: var(--ct-radius-pill);
-  background: var(--ct-bg);
+  background: var(--ct-card);
   color: var(--ct-ink);
+  box-shadow: var(--ct-shadow-sm);
   cursor: pointer;
 }
+/* Bold dots: a zero-length round-capped stroke is a dot as wide as the stroke. */
+.moreMenuButton svg { stroke-width: 4; }
 .moreMenuButton:hover, .moreMenuButton[aria-expanded='true'] { background: var(--ct-surface); }
 .moreMenu {
   position: absolute;
@@ -770,16 +773,21 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   align-items: center;
   gap: var(--ct-space-3-5);
   width: 100%;
-  min-height: 68px;
-  padding: 0 var(--ct-space-4);
-  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
-  border-radius: var(--ct-radius-card);
-  background: var(--ct-surface);
+  min-height: var(--ct-tap-min);
+  padding: var(--ct-space-2) 0;
+  border: 0;
+  border-top: 1px solid var(--ct-divider);
+  background: transparent;
   color: var(--ct-ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
+.moreSheetTitle + .moreRow { border-top: 0; }
+.moreRow:focus-visible { outline: 2px solid var(--ct-text); outline-offset: -2px; }
+/* The More sheet's rows sit flush so the hairlines run between them. */
+.sheetInner:has(> .moreSheetTitle) { gap: 0; }
+.sheetInner:has(> .moreSheetTitle) > .moreSheetTitle { padding-bottom: var(--ct-space-2); }
 .moreRow:disabled { cursor: not-allowed; opacity: 0.6; }
 .moreText { display: flex; flex-direction: column; gap: 2px; font-size: 17px; }
 

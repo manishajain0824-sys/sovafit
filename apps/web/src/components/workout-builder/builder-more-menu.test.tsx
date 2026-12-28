@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { act as reactAct } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SectionType } from '@caltracker/shared';
@@ -286,5 +288,36 @@ describe('the rows the phone sheet shares', () => {
     const html = renderToStaticMarkup(<MoreRowBody id="reorder" />);
     expect(html).toContain('<strong>Reorder</strong>');
     expect(html).toContain('Change the order');
+  });
+});
+
+describe('the look of the More menu (as drawn)', () => {
+  const css = readFileSync(join(process.cwd(), 'src/components/workout-builder/builder.module.css'), 'utf8');
+  const rule = (sel: string) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.[\]()]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
+
+  it('Pick one is a list with a tick, not a circle with a tick', () => {
+    const html = renderToStaticMarkup(<MoreRowBody id="pickOne" />);
+    expect(html).not.toContain('<circle');
+    expect(html).toContain('M4 7h10M4 12h10M4 17h6M16 16l2 2 4-5');
+  });
+
+  it('the round button has the card fill, an outline and bold dots', () => {
+    const r = rule('.moreMenuButton');
+    expect(r).toContain('background: var(--ct-card)');
+    expect(r).toContain('solid var(--ct-primary)');
+    expect(rule('.moreMenuButton svg')).toContain('stroke-width: 4');
+  });
+
+  it('the phone rows are plain with hairlines between them, no boxes', () => {
+    const r = rule('.moreRow');
+    expect(r).not.toMatch(/border-radius|background: var\(--ct-surface\)/);
+    expect(r).toContain('border: 0');
+    expect(r).toContain('border-top: 1px solid var(--ct-divider)');
+    expect(r).toContain('min-height: var(--ct-tap-min)');
+  });
+
+  it('a turned-off row is dimmed and not-allowed', () => {
+    expect(rule('.moreRow:disabled')).toContain('opacity: 0.6');
+    expect(rule('.moreMenuRow:disabled')).toContain('opacity: 0.6');
   });
 });
