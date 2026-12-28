@@ -164,8 +164,8 @@ describe('plan reps per round over 100 (the log check refuses them: PR 3 fix rou
     expect(JSON.parse(storage.map.get(`${KEY}.corrupt`)!)).toEqual([raw]);
     expect(storage.map.has(KEY)).toBe(false);
     expect(vi.mocked(reportError).mock.calls.map((c) => c[2])).toEqual([{ step: 'store_corrupt' }]);
-    // Not counted as waiting to be sent (Sign out's warning).
-    expect(unsentCount([...storage.map.entries()])).toBe(0);
+    // Kept aside, never sent, but counted so Sign out warns before it is deleted (PR 5 point 1).
+    expect(unsentCount([...storage.map.entries()])).toBe(1);
   });
 
   it('a finished workout waiting to be sent is moved out of the queue and kept; the others are sent; nothing retries it', async () => {
@@ -180,7 +180,7 @@ describe('plan reps per round over 100 (the log check refuses them: PR 3 fix rou
     expect(save.mock.calls.map((c) => (c[0]).id)).toEqual([good.log.id]);
     expect(storage.map.has(`${KEY}.pending`)).toBe(false);
     expect((JSON.parse(storage.map.get(`${KEY}.pending.corrupt`)!) as string[]).map((r) => JSON.parse(r) as unknown)).toEqual([bad]);
-    expect(unsentCount([...storage.map.entries()])).toBe(0);
+    expect(unsentCount([...storage.map.entries()])).toBe(1);
   });
 
   it('a plan whose AMRAP this build could not read back is never started (the store would set it aside at once)', () => {

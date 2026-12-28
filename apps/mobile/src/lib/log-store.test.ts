@@ -11,7 +11,7 @@ describe('a waiting workout that can never be sent (PR 5 point 3)', () => {
     const storage = memoryStorage();
     const bad = { log: { id: 'x', blocks: [{ amrap: {}, exercises: [{ sets: [{ target: { repsMin: 101, repsMax: 101 } }] }] }] }, lastSyncedRevision: 0 };
     storage.map.set('caltracker.activeLog.user-1.pending', JSON.stringify([bad]));
-    const realRemove = storage.removeItem;
+    const realRemove = storage.removeItem.bind(storage);
     let failNext = true;
     storage.removeItem = (k) => {
       if (k === 'caltracker.activeLog.user-1.pending' && failNext) {

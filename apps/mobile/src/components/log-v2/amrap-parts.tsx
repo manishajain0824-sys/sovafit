@@ -94,7 +94,7 @@ export function ClockBlock({ passed, left, fraction, paused }: { passed: string;
   const { logText, space } = useTheme();
   return (
     <View style={{ paddingHorizontal: space[4], gap: space[1] }} accessible accessibilityLabel={`${paused ? 'Paused. ' : ''}${passed} passed, ${left} left`}>
-      <Text testID="amrap-clock" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={1.15} style={[styles.clock, { color: paused ? palette.text : palette.primary }]}>
+      <Text testID="amrap-clock" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={1.15} style={[styles.clock, { color: paused ? palette.text : palette.copperText }]}>
         {passed}
       </Text>
       <View style={styles.track}>
@@ -267,7 +267,7 @@ const styles = StyleSheet.create({
   soft: { color: palette.text2 },
   caps: { color: palette.text2, letterSpacing: 1, textTransform: 'uppercase', fontFamily: fontFamilyFor('sans', 700) },
   centreRow: { color: palette.text, textAlign: 'center' },
-  reps: { color: palette.primary, fontFamily: fontFamilyFor('sans', 800), fontVariant: ['tabular-nums'] },
+  reps: { color: palette.copperText, fontFamily: fontFamilyFor('sans', 800), fontVariant: ['tabular-nums'] },
   cols: { flexDirection: 'row', alignSelf: 'stretch', gap: 12 },
   col: { flex: 1, gap: 6 },
   colRule: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: palette.line, paddingLeft: 12 },

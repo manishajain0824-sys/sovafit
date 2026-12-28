@@ -76,9 +76,9 @@ describe('Edit over a paused clock', () => {
   it('a round tapped first keeps the old reps; reps set after count from the next round', () => {
     const { log, id } = run();
     const tapped = tapRound(log, id, T0 + 90_000);
-    const before = blk(tapped, id).amrap!.state!.laps[0]!.reps;
+    const before = blk(tapped, id).amrap!.state!.laps[0].reps;
     const edited = setRoundReps(pauseAmrap(tapped, id, T0 + 95_000), id, before.map(() => 7), T0 + 96_000);
-    expect(blk(edited, id).amrap!.state!.laps[0]!.reps).toEqual(before);
+    expect(blk(edited, id).amrap!.state!.laps[0].reps).toEqual(before);
   });
 });
 

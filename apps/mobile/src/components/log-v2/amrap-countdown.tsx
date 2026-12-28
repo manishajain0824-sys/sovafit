@@ -53,7 +53,7 @@ export function AmrapCountdown({ round, reps, onDone, onSkip }: { round: number;
         accessibilityLabel="Skip"
         style={styles.skip}
       >
-        <Text maxFontSizeMultiplier={1.3} style={[logText('button'), { color: palette.primary, fontFamily: fontFamilyFor('sans', 700) }]}>Skip</Text>
+        <Text maxFontSizeMultiplier={1.3} style={[logText('button'), { color: palette.copperText, fontFamily: fontFamilyFor('sans', 700) }]}>Skip</Text>
       </Pressable>
     </View>
   );

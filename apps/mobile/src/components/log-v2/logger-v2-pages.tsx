@@ -884,7 +884,7 @@ export function LoggerV2Pages({
           {/* An AMRAP block: its own full-screen window over the step (before, running, paused, time is up, Edit reps). */}
           {amrapPageOpen(log, blockIndex, readOnly) ? (
             <AmrapScreen
-              blockId={log.blocks[blockIndex]!.id}
+              blockId={log.blocks[blockIndex].id}
               title={title}
               details={details}
               userId={session?.user.id ?? null}

@@ -20,7 +20,7 @@ import {
   type AmrapScore,
   type LogBlockDoc,
 } from '@caltracker/shared';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Modal } from '@/components/ui/app-modal';
@@ -453,7 +453,7 @@ const styles = StyleSheet.create({
   serif: { fontSize: 26, lineHeight: 32, color: palette.text, fontFamily: fontFamilyFor('serif', 700) },
   serifBig: { fontSize: 40, lineHeight: 48, color: palette.text, fontFamily: fontFamilyFor('serif', 700) },
   link: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40 },
-  linkText: { color: palette.primary, fontFamily: fontFamilyFor('sans', 700) },
+  linkText: { color: palette.copperText, fontFamily: fontFamilyFor('sans', 700) },
   planRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
   lastRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, backgroundColor: palette.card, borderLeftWidth: 3, borderLeftColor: palette.primary },
   hint: { flexDirection: 'row', alignItems: 'center', gap: 12 },
