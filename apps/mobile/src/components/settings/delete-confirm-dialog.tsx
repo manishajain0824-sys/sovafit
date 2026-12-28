@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { deleteDialogStyle } from '@/components/ui/painter-account';
 import { DELETE_CONFIRM_COPY } from '@/lib/delete-confirm';
+import { useLargeText } from '@/lib/use-large-text';
 import { pressedOpacity } from '@/theme/theme';
 
 /**
@@ -11,7 +12,7 @@ import { pressedOpacity } from '@/theme/theme';
  * Stateless: the screen owns `visible` and what each answer does (lib/delete-confirm.ts).
  */
 export function DeleteConfirmDialog({ visible, scheme, onNo, onYes }: { visible: boolean; scheme: ThemeName; onNo: () => void; onYes: () => void }) {
-  const s = deleteDialogStyle(scheme);
+  const s = deleteDialogStyle(scheme, useLargeText());
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onNo}>
       <View style={s.scrim} testID="delete-confirm-scrim">
