@@ -20,6 +20,8 @@ const analyticsWrapperOnly = {
 const focusHookMessage = 'Use useFocusEffect from @/lib/use-focus-effect: the router\'s own misses a screen that a guard opens.';
 const routerFocusHook = [
   { name: 'expo-router', importNames: ['useFocusEffect'], message: focusHookMessage },
+  // The same hook under its other names: the copy of React Navigation that the router ships, and React Navigation itself.
+  { name: 'expo-router/react-navigation', importNames: ['useFocusEffect'], message: focusHookMessage },
   { name: '@react-navigation/native', importNames: ['useFocusEffect'], message: focusHookMessage },
 ];
 
@@ -96,6 +98,12 @@ export default tseslint.config(
       // analyticsWrapperOnly repeated: this block replaces the one above for the phone app
       'no-restricted-imports': ['error', { paths: routerFocusHook, patterns: [analyticsWrapperOnly] }],
     },
+  },
+  {
+    // The analytics wrapper is the one place that may import posthog, so it is left out of the block above; the focus
+    // rule holds there too.
+    files: ['apps/mobile/src/lib/analytics/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': ['error', { paths: routerFocusHook }] },
   },
   {
     // Every on-screen error goes through ErrorText, which carries a code from the shared error list.

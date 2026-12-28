@@ -14,6 +14,8 @@ const nav = vi.hoisted(() => {
   return {
     listeners,
     state,
+    // The router's hook has its navigation only on its second pass: `load()` is that pass.
+    load: (): void => undefined,
     navigation: {
       isFocused: () => state.stored,
       addListener: (type: 'focus' | 'blur', cb: () => void) => {
@@ -24,14 +26,18 @@ const nav = vi.hoisted(() => {
   };
 });
 
-// expo-router 58.1.1's useFocusEffect, in short (build/useFocusEffect.js).
+// expo-router 58.1.1's useFocusEffect, in short (build/useFocusEffect.js). Like the real one it does nothing on its
+// first pass: its `optionalNavigation` is null until an effect has loaded it, and the hook runs again with it.
 vi.mock('expo-router', async () => {
   const { hooks } = await import('./fake-hooks');
   return {
     useNavigation: () => nav.navigation,
     useIsFocused: () => nav.state.drawn,
-    useFocusEffect: (effect: () => (() => void) | void) =>
+    useFocusEffect: (effect: () => (() => void) | void) => {
+      const [loaded, setLoaded] = hooks.useState(false);
+      nav.load = () => setLoaded(true);
       hooks.useEffect(() => {
+        if (!loaded) return;
         let on = false;
         let cleanup: (() => void) | void;
         const start = () => {
@@ -52,15 +58,27 @@ vi.mock('expo-router', async () => {
           offFocus();
           offBlur();
         };
-      }, [effect]),
+      }, [effect, loaded]);
+    },
   };
 });
 
-import { mount, unmount } from './fake-hooks';
+import { mount as mountOnly, unmount } from './fake-hooks';
 import { useFocusEffect } from './use-focus-effect';
+
+/** Opens a screen: the first pass, then the router's second one (with its navigation). */
+const mount = (fn: () => unknown) => {
+  const view = mountOnly(fn);
+  nav.load();
+  return view;
+};
 
 const started = vi.fn();
 const stopped = vi.fn();
+const plain = () => {
+  started();
+  return () => void stopped();
+};
 const screen = () => {
   let effect = () => {
     started();
@@ -111,6 +129,24 @@ describe('useFocusEffect', () => {
     s.rerender();
     expect(started).toHaveBeenCalledTimes(2);
     expect(stopped).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not run twice when the router has caught up by its own second pass', () => {
+    nav.state.stored = false;
+    mountOnly(() => useFocusEffect(plain));
+    expect(started).toHaveBeenCalledTimes(1);
+    nav.state.stored = true;
+    nav.load();
+    expect(started).toHaveBeenCalledTimes(1);
+    send('blur');
+    expect(stopped).toHaveBeenCalledTimes(1);
+  });
+
+  it('on a screen opened the normal way it is the router that starts it, on its second pass', () => {
+    mountOnly(() => useFocusEffect(plain));
+    expect(started).not.toHaveBeenCalled();
+    nav.load();
+    expect(started).toHaveBeenCalledTimes(1);
   });
 
   it('does not run twice when the "focus" event does come late', () => {
@@ -205,6 +241,7 @@ describe('every screen uses it', () => {
     expect(own).toEqual(['lib/use-focus-effect.ts']);
     // Nor react-navigation's, which the router's is built on.
     expect(files.filter((f) => /import\s[^;]*?\buseFocusEffect\b[^;]*?from '@react-navigation/.test(read(f)))).toEqual([]);
+    // (expo-router/react-navigation is covered by routerImports above: it matches every 'expo-router…' path.)
   });
 
   it('Today no longer opens afresh as well: with both, it would load twice after joining a coach', () => {
@@ -213,7 +250,9 @@ describe('every screen uses it', () => {
 
   it('the lint rule that stops a new one is in place, for the phone app only', () => {
     const lint = readFileSync(join(src, '..', '..', '..', 'eslint.config.mjs'), 'utf8');
-    expect(lint).toMatch(/name: 'expo-router', importNames: \['useFocusEffect'\]/);
+    for (const from of ['expo-router', 'expo-router/react-navigation', '@react-navigation/native']) {
+      expect(lint).toContain(`{ name: '${from}', importNames: ['useFocusEffect'], message: focusHookMessage }`);
+    }
     expect(lint).toContain("ignores: ['apps/mobile/src/lib/use-focus-effect.ts'");
   });
 
