@@ -4,7 +4,7 @@
 --      update public.app_config set join_consent_enabled = true;
 -- No new grant or policy: app_config is readable by everyone, signed in or not (the phone asks before anyone signs in),
 -- and only our server or an admin in the SQL editor can change it.
--- The functions that save an agreement (20261228260000_user_agreements.sql) don't look at it: it decides what a screen
+-- The functions that save an agreement (20261229110000_user_agreements.sql) don't look at it: it decides what a screen
 -- shows, and a screen saves only what it showed.
 
 set local lock_timeout = '5s';
