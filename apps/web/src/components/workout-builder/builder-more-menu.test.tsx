@@ -293,7 +293,7 @@ describe('the rows the phone sheet shares', () => {
 
 describe('the look of the More menu (as drawn)', () => {
   const css = readFileSync(join(process.cwd(), 'src/components/workout-builder/builder.module.css'), 'utf8');
-  const rule = (sel: string) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.[\]()]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
+  const rule = (sel: string) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.[\\\]()]/g, '\\$&')} \\{([^}]*)\\}`))?.[1] ?? '';
 
   it('Pick one is a list with a tick, not a circle with a tick', () => {
     const html = renderToStaticMarkup(<MoreRowBody id="pickOne" />);
