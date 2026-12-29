@@ -420,7 +420,7 @@ for (const [label, viewport] of [
         await signInReady(page);
         expect(await workLeft(page)).toEqual([true, true]);
         await otherPage.goto('/clients');
-        await expect(otherPage).toHaveURL(/\/sign-in$/);
+        await expect(otherPage).toHaveURL(/\/sign-in\?next=%2Fclients$/);
         await expect(otherPage.getByLabel('Email')).toBeVisible();
         expect(await workLeft(otherPage)).toEqual([true, true]);
         await elsewhere.close();
