@@ -66,6 +66,8 @@ const KNOWN_NAMES = new Set([
   'caltracker.activeLog.',
   // AMRAP plan PR 4: the offline AMRAP score list (per account, forgotten on Sign out).
   'caltracker.amrapScores.',
+  // AMRAP plan PR 6: the workout_level already told to the server (per account, forgotten on Sign out, then sent again).
+  'caltracker.workoutLevel.',
   'caltracker.messageOutbox.',
   'caltracker.pushCardSnoozedUntil.',
   'caltracker.pushCardDismissals.',
