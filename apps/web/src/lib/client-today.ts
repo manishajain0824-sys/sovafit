@@ -1,4 +1,4 @@
-import { formatNearDay, isDealtWith, workoutStatus } from '@caltracker/shared';
+import { formatNearDay, isDealtWith, workoutStatus, workoutSwap } from '@caltracker/shared';
 import type { HomeWorkout, IsoDate, TodayRow, WorkoutStatus } from '@caltracker/shared';
 import { liveAction, todayAction, type TodayAction } from './home-actions';
 import { liveLogByClient, minutesSince, trainingNow, type LiveLog } from './home-live';
@@ -9,16 +9,22 @@ import { liveLogByClient, minutesSince, trainingNow, type LiveLog } from './home
  *   coach's own session;
  * - planned: a workout on today's calendar, with Home's Today-row button (Log session, Continue, Watch, View); a
  *   workout the client swapped shows the swap (workoutSwap), with View once the workout done instead is saved;
- * - nothing: no workout today, with the last one done and the next one planned.
+ * - nothing: no workout today, with the last one done (a line) and the next one planned (a card).
  * The buttons come from the same functions Home uses (home-actions.ts), so the two pages can't disagree.
  */
 export type ClientToday =
   | { kind: 'live'; log: LiveLog; minutes: number; action: TodayAction }
   | { kind: 'planned'; workout: HomeWorkout; status: WorkoutStatus; action: TodayAction; moreToday: number }
-  | { kind: 'nothing'; last: NearWorkout | null; next: NearWorkout | null };
+  | { kind: 'nothing'; last: NearWorkout | null; next: NextWorkout | null };
 
-/** The Nothing-planned card's Last / Next line, and where a tap on it goes (#4). */
+/** The Nothing-planned card's Last line, and where a tap on it goes (#4). */
 export type NearWorkout = { name: string; on: IsoDate; href: string };
+
+/**
+ * The Next workout card. `href` is where Edit goes; `previewHref` the read-only view. A next workout already done, swapped
+ * for one the client did, or being trained has no preview: `href` is its log, the card's one button.
+ */
+export type NextWorkout = NearWorkout & { previewHref: string | null };
 
 export type ClientTodayInput = {
   clientId: string;
@@ -56,7 +62,7 @@ export function clientToday({ clientId, coachId, today, nowMs, workouts, live }:
   return {
     kind: 'nothing',
     last: last ? { name: last.name, on: last.scheduledOn, href: nearHref(clientId, last) } : null,
-    next: next ? { name: next.name, on: next.scheduledOn, href: nearHref(clientId, next) } : null,
+    next: next ? nextWorkout(clientId, next) : null,
   };
 }
 
@@ -64,6 +70,18 @@ export function clientToday({ clientId, coachId, today, nowMs, workouts, live }:
 function nearHref(clientId: string, w: HomeWorkout): string {
   const status = workoutStatus(w);
   return status.kind === 'done' ? `/clients/${clientId}/logs/${status.logId}` : `/clients/${clientId}/workouts/${w.id}`;
+}
+
+function nextWorkout(clientId: string, w: HomeWorkout): NextWorkout {
+  const status = workoutStatus(w);
+  const logId = status.kind === 'not_started' ? workoutSwap(w)?.logId : status.logId;
+  const page = `/clients/${clientId}/workouts/${w.id}`;
+  return {
+    name: w.name,
+    on: w.scheduledOn,
+    href: logId ? `/clients/${clientId}/logs/${logId}` : page,
+    previewHref: logId ? null : `${page}/view`,
+  };
 }
 
 /** "yesterday", "today", "tomorrow", else "Sun 15 Nov". */

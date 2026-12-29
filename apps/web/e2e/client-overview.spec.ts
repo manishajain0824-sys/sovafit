@@ -11,6 +11,8 @@ const MS_DAY = 86_400_000;
 const isoDay = (d: Date) => new Intl.DateTimeFormat('en-CA').format(d);
 const dayOffset = (n: number) => isoDay(new Date(Date.now() + n * MS_DAY));
 const PASSWORD = 'coach-password-123';
+// Screenshots of the next workout card go to NEXT_CARD_SHOTS_DIR when it is set (Light and Dark: phone, iPad, desktop).
+const SHOTS = process.env.NEXT_CARD_SHOTS_DIR;
 
 type Setup = { coachEmail: string; workspaceId: string; coachId: string; clientId: string; userIds: string[] };
 const made: Setup[] = [];
@@ -191,6 +193,46 @@ test('the Today card keeps the date, status, name and button but lists no exerci
     await expect(today.getByRole('list')).toHaveCount(0);
     await expect(today.getByText(/Barbell (Squat|Deadlift)/)).toHaveCount(0);
     await expect(today.getByText(/^\+\d+ more$/)).toHaveCount(0);
+  }
+});
+
+test('nothing today: the next workout is a card with Preview and Edit, on a phone, an iPad and a desktop', async ({ page }) => {
+  test.slow();
+  const s = await setup();
+  await finish(s, await plan(s, -4, 'Upper 2 (Pull + Legs)'), 4, 'Upper 2 (Pull + Legs)');
+  const next = await plan(s, 1, 'The Alibi Workout');
+  await signIn(page, s);
+  const today = page.getByRole('region', { name: 'Today', exact: true });
+  for (const theme of ['light', 'dark']) {
+    await page.context().addCookies([{ name: 'ct-theme', value: theme, url: new URL(page.url()).origin }]);
+    for (const [device, size] of Object.entries({ phone: { width: 390, height: 844 }, ipad: { width: 820, height: 1180 }, desktop: { width: 1280, height: 900 } })) {
+      await page.setViewportSize(size);
+      await page.goto(`/clients/${s.clientId}`);
+      await expect(today).toHaveAttribute('data-today', 'nothing');
+      await expect(today.getByText('Next workout · tomorrow')).toBeVisible();
+      await expect(today.getByText('The Alibi Workout')).toBeVisible();
+      await expect(today.getByRole('link', { name: /^Last: Upper 2/ })).toBeVisible();
+      await expect(today.getByRole('link', { name: '+ Add workout' })).toBeVisible();
+      const preview = today.getByRole('link', { name: 'Preview' });
+      const edit = today.getByRole('link', { name: 'Edit' });
+      await expect(preview).toHaveAttribute('href', `/clients/${s.clientId}/workouts/${next}/view`);
+      await expect(edit).toHaveAttribute('href', `/clients/${s.clientId}/workouts/${next}`);
+      const [p, e] = [(await preview.boundingBox())!, (await edit.boundingBox())!];
+      expect(p.height).toBeGreaterThanOrEqual(44);
+      expect(e.height).toBeGreaterThanOrEqual(44);
+      // On a phone the pair has its own row, half each.
+      if (device === 'phone') expect(Math.abs(p.width - e.width)).toBeLessThan(2);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      if (SHOTS) await today.screenshot({ path: `${SHOTS}/next-workout-${device}-${theme}.png` });
+    }
+  }
+  // A tap on each goes there.
+  for (const [name, path] of [['Preview', `/workouts/${next}/view`], ['Edit', `/workouts/${next}`]] as const) {
+    await page.goto(`/clients/${s.clientId}`);
+    await today.getByRole('link', { name }).click();
+    await expect(page).toHaveURL(new RegExp(`/clients/${s.clientId}${path}$`));
+    // The read-only view shows the name as text, the editor in a field.
+    await expect(page.getByText('The Alibi Workout').or(page.locator('input[value="The Alibi Workout"]')).first()).toBeVisible();
   }
 });
 

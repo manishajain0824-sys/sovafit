@@ -73,8 +73,19 @@ describe('clientToday', () => {
     expect(t).toEqual({
       kind: 'nothing',
       last: { name: 'Hypertrophy day 12', on: '2026-11-12', href: '/clients/c1/logs/d1' },
-      next: { name: 'Hypertrophy day 14', on: '2026-11-15', href: '/clients/c1/workouts/d' },
+      next: { name: 'Hypertrophy day 14', on: '2026-11-15', href: '/clients/c1/workouts/d', previewHref: '/clients/c1/workouts/d/view' },
     });
+  });
+
+  it('offers only the log for a next workout already done or being trained: no preview', () => {
+    const next = (logs: HomeLog[]) => {
+      const t = clientToday(input([workout('f', '2026-11-15', logs)]));
+      return t.kind === 'nothing' ? t.next : null;
+    };
+    expect(next([done('d5', '2026-11-13T09:00:00Z')])).toMatchObject({ href: '/clients/c1/logs/d5', previewHref: null });
+    // Left open a day ago: not "training now", but still being trained.
+    const idle: HomeLog = { ...running('l5', CLIENT), startedAt: '2026-11-12T07:00:00Z', lastActivityAt: '2026-11-12T08:00:00Z' };
+    expect(next([idle])).toMatchObject({ href: '/clients/c1/logs/l5', previewHref: null });
   });
 
   it('says nothing today with no last or next when the calendar is empty', () => {
