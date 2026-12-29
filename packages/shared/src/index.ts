@@ -1779,6 +1779,8 @@ export {
   toggleChosen,
 } from './nutrition/recipe-library';
 export type { LibraryItem, LibraryKind } from './nutrition/recipe-library';
+export { assignedList, clientShareTime, clientShareTimes, coachTabList } from './nutrition/client-recipes';
+export type { ClientEntry } from './nutrition/client-recipes';
 export { RECIPE_PHOTO_MAX_BYTES, RECIPE_PHOTO_STEPS, RecipePhotoTooBigError, fitPhotoUnder } from './nutrition/recipe-photo';
 export type { PhotoStep } from './nutrition/recipe-photo';
 export { RECIPE_SEARCH_MAX_OFFSET, RECIPE_SEARCH_PAGE, foodNameParts, ingredientKcal, ingredientsKcal, lineForHit, newUsdaHits, parseRecipeFoodNames, parseRecipeFoodRows, recipeHitFromUsda, unitText } from './nutrition/recipe-food-search';
