@@ -65,7 +65,7 @@ select is((select name_norm from public.foods where source_id = 'taco:1'), 'arro
 delete from public.foods where kind = 'ref';
 
 -- ---------------------------------------------------------------------------------------------------------------
--- The pre-filter loses nothing. tests.search_ref_foods_old is the live function with only the pre-filter taken out, so every
+-- The pre-filter loses nothing. tests.search_ref_foods_old is the live function with only the pre-filter (and the rate limit) taken out, so every
 -- ref food is scored. (The ranking itself is tested in ingredient_search_rank.test.sql and regional_food_db.test.sql.)
 -- ---------------------------------------------------------------------------------------------------------------
 do $do$
@@ -79,6 +79,10 @@ begin
     if position(v_part in v_old) = 0 then raise exception 'pre-filter text not found: %', v_part; end if;
     v_old := replace(v_old, v_part, '');
   end loop;
+  -- No rate limit in the reference, so comparing does not use up the caller's 120 searches.
+  if position('private.rate_take(' in v_old) = 0 then raise exception 'rate limit text not found'; end if;
+  v_old := replace(v_old, 'private.rate_take(', '(true or private.rate_take(');
+  v_old := replace(v_old, $a$interval '1 minute', 120) then$a$, $a$interval '1 minute', 120)) then$a$);
   execute v_old;
 end;
 $do$;
