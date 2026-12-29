@@ -8,7 +8,7 @@
 // from (`base`): when that changed meanwhile (saved in another tab), the draft is dropped instead of undoing that
 // save. It is used only on a reload of the page it was written on, and only when it was written before that load, so
 // leaving with "Discard" and coming back later never brings old changes back. Saving (nothing unsaved) removes it, and
-// so does signing out (drafts hold client data). The live session logger keeps its own copies (session-draft.ts).
+// so does signing out (drafts hold client data; device-copies.ts). The live session logger keeps its own copies (session-draft.ts).
 
 export const PAGE_DRAFT_PREFIX = 'caltracker:page-draft:';
 export const PAGE_DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -130,11 +130,6 @@ function allPageDrafts(): { key: string; raw: string }[] {
     // Unreadable: nothing kept.
   }
   return out;
-}
-
-/** Every kept draft in this tab (signing out: they hold client data). */
-export function clearPageDrafts(): void {
-  for (const { key } of allPageDrafts()) removePageDraft(key);
 }
 
 /** Drops broken, other coaches' and old drafts (on app load). */

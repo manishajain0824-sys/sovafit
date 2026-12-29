@@ -7,6 +7,7 @@ import { requireCoach } from '@/lib/auth';
 import { clearSessionStep, clearTrustedDevice, hasFreshProof, loadSecurityRow, sessionClaims, setSessionStep } from '@/lib/coach-security/server';
 import * as store from '@/lib/coach-security/store';
 import { clearLookHints } from '@/lib/dark-refresh';
+import { rememberEndedSession } from '@/lib/ended-session';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 // Profile › Sign-in security (SEC3). requireCoach first: only a secure session may change how it signs in.
@@ -75,8 +76,9 @@ export async function turnOffAuthenticator(): Promise<SecurityOutcome> {
 /**
  * "Sign out everywhere" (SEC3 note 4): every session of this coach ends (Supabase global sign-out, which also signs the
  * coach's own phone app out) and every trusted device must enter a code again (the device epoch moves on).
+ * `shownTo`: the coach whose page asked. After a switch of account in another tab that isn't the one signed in now.
  */
-export async function signOutEverywhere(): Promise<never> {
+export async function signOutEverywhere(shownTo: string): Promise<never> {
   const coach = await requireCoach();
   await store.bumpEpoch(coach.userId);
   await store.logEvent(coach.userId, 'signed_out_everywhere');
@@ -87,5 +89,7 @@ export async function signOutEverywhere(): Promise<never> {
   clearSessionStep(jar, host);
   clearTrustedDevice(jar, host);
   clearLookHints(jar);
+  // The sign-in page clears this coach's copies on this device. All of them only if this coach was asked (security-card.tsx).
+  rememberEndedSession(jar, host, { userId: coach.userId, chosen: shownTo === coach.userId });
   redirect('/sign-in?error=signed-out');
 }

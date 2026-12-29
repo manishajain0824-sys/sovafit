@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { TRUSTED_DEVICE_COOKIE } from '../src/lib/coach-security/tokens';
 import { WEB_URL, popUpStill, proveEmail, serviceClient, signInReady, submitSignIn, expectHome } from './helpers';
+import { shots } from './sign-out-shots';
 import { standInTurnstile } from './turnstile';
 
 // Coach sign-in security (mockups SEC1–SEC3), at iPhone (390), iPad (820) and desktop (1280) widths. Every coach here
@@ -352,7 +353,7 @@ for (const [label, viewport] of [
     test.use({ viewport });
     test.setTimeout(120_000);
 
-    test('the card shows the set-up; New codes replaces the codes; Sign out everywhere ends sessions and trusted devices', async ({ page }) => {
+    test('the card shows the set-up; New codes replaces the codes; Sign out everywhere ends sessions and trusted devices', async ({ page, browser }) => {
       const coach = await newCoach('card');
       const used = new Set<string>();
       try {
@@ -388,19 +389,61 @@ for (const [label, viewport] of [
         const hashes = await admin.from('coach_recovery_codes').select('code_hash').eq('user_id', coach.id);
         expect(hashes.data).toHaveLength(10);
 
-        // Sign out everywhere: this browser is signed out, and the trusted device asks for a code again.
+        // Sign out everywhere: this browser is signed out, and the trusted device asks for a code again. It says so first
+        // when a workout isn't saved, and then removes it. Another browser of this coach was never asked. Its token is
+        // refused before the site can tell that apart from a session that ran out, so there everything is kept (the
+        // other case, "You were signed out", is in sign-out-question.spec).
+        const keepWork = (p: Page) => p.evaluate((id) => {
+          localStorage.setItem(`sovafit:workout-draft:${id}:w1`, JSON.stringify({ userId: id, savedAt: Date.now(), base: 'b', doc: { name: 'Legs' } }));
+          sessionStorage.setItem(`ct-message-draft:${id}:c1`, 'See you Monday');
+        }, coach.id);
+        const workLeft = (p: Page) => p.evaluate((id) => [localStorage.getItem(`sovafit:workout-draft:${id}:w1`), sessionStorage.getItem(`ct-message-draft:${id}:c1`)].map(Boolean), coach.id);
+        const elsewhere = await browser.newContext({ viewport, baseURL: WEB_URL, storageState: { cookies: await page.context().cookies(), origins: [] } });
+        const otherPage = await elsewhere.newPage();
+        await otherPage.goto('/profile');
+        await expect(otherPage.getByRole('region', { name: 'Sign-in security' })).toBeVisible();
+        await keepWork(otherPage);
+        await keepWork(page);
         await card.getByRole('button', { name: 'Sign out everywhere' }).click();
         const confirm = page.getByRole('alertdialog', { name: 'Sign out everywhere?' });
+        await expect(confirm).toContainText("Some workout changes on this device aren't saved yet. Signing out removes them.");
         await shot(page, 'sec3-sign-out-everywhere');
         await popUpStill(confirm);
         await confirm.getByRole('button', { name: 'Sign out everywhere' }).click();
         await expect(page).toHaveURL(/\/sign-in\?error=signed-out$/);
         await expect(page.getByText('You were signed out on every device.')).toBeVisible();
+        await expect.poll(() => workLeft(page)).toEqual([false, false]);
+        // Once per sign-out: work typed after it survives a reload of that same page.
+        await keepWork(page);
+        await page.reload();
+        await expect(page.getByText('You were signed out on every device.')).toBeVisible();
+        await signInReady(page);
+        expect(await workLeft(page)).toEqual([true, true]);
+        await otherPage.goto('/clients');
+        await expect(otherPage).toHaveURL(/\/sign-in$/);
+        await expect(otherPage.getByLabel('Email')).toBeVisible();
+        expect(await workLeft(otherPage)).toEqual([true, true]);
+        await elsewhere.close();
         expect(await trustedCookie(page.context())).toBeUndefined();
         const epoch = await admin.from('coach_security').select('device_epoch').eq('user_id', coach.id).single();
         expect(epoch.data?.device_epoch).toBe(1);
         await passwordSignIn(page, coach.email);
         await expect(page).toHaveURL(/\/security\/verify$/);
+        // "Back" at the code step signs out, so it asks about that work first.
+        const back = page.getByRole('button', { name: 'Back', exact: true });
+        const ask = page.getByRole('dialog', { name: 'Sign out?' });
+        await back.click();
+        await expect(ask).toContainText("Some workout changes on this device aren't saved yet. Signing out removes them.");
+        await shots(page, 'code-step', ask);
+        await popUpStill(ask);
+        await ask.getByRole('button', { name: 'Stay signed in' }).click();
+        await expect(page).toHaveURL(/\/security\/verify$/);
+        expect(await workLeft(page)).toEqual([true, true]);
+        await back.click();
+        await popUpStill(ask);
+        await ask.getByRole('button', { name: 'Sign out', exact: true }).click();
+        await expect(page).toHaveURL(/\/sign-in$/);
+        expect(await workLeft(page)).toEqual([false, false]);
       } finally {
         await removeCoach(coach);
       }
