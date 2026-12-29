@@ -234,11 +234,11 @@ function Round({ glyph, label, onPress, testID, disabled }: { glyph: string; lab
 }
 
 /** The sheet shell: title with its X (Edit reps only; the End and Skip questions have their two buttons), a sub line, the content. */
-export function SheetFrame({ visible, title, sub, onClose, children, testID, closeX = true }: { visible: boolean; title: string; sub?: string | null; onClose: () => void; children: ReactNode; testID: string; closeX?: boolean }) {
+export function SheetFrame({ visible, title, sub, onClose, children, testID, closeX = true, onDismiss }: { visible: boolean; title: string; sub?: string | null; onClose: () => void; children: ReactNode; testID: string; closeX?: boolean; onDismiss?: () => void }) {
   const { logText, space } = useTheme();
   return (
     // Tapping the dimmed screen does nothing (plan: only X or Done close it); Android Back and a pull down = X.
-    <BottomSheet visible={visible} onClose={onClose} scrimCloses={false} dragToDismiss sheetTestID={testID} sheetStyle={[styles.sheet, { padding: space[4], gap: space[3] }]}>
+    <BottomSheet visible={visible} onClose={onClose} onDismiss={onDismiss} scrimCloses={false} dragToDismiss sheetTestID={testID} sheetStyle={[styles.sheet, { padding: space[4], gap: space[3] }]}>
       <View style={styles.between}>
         <Text accessibilityRole="header" maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('sectionHeading'), styles.flex]}>{title}</Text>
         {closeX ? (

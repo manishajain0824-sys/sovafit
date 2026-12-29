@@ -54,6 +54,14 @@ describe('the look as drawn', () => {
     expect(source.match(/closeX=\{false\}/g)).toHaveLength(2);
     expect(parts).toMatch(/\{closeX \? \(\s*<Pressable testID=\{`\$\{testID\}-x`\}/);
   });
+  it('Skip it moves on only once its question has left the screen', () => {
+    // Moving on can open the finish sheet, and iOS drops a pop-up opened while another is still closing.
+    const skipIt = source.slice(source.indexOf('const skipIt = '), source.indexOf('const skipClosed = '));
+    expect(skipIt).not.toContain('onSkipped()');
+    expect(source).toMatch(/const skipClosed = \(\) => \{\s*if \(skipping\.current\) onSkipped\(\);/);
+    expect(source).toMatch(/testID="amrap-skip-sheet"[^>]*onDismiss=\{skipClosed\}/);
+    expect(parts).toMatch(/<BottomSheet [^>]*onDismiss=\{onDismiss\}/);
+  });
   it('"not compared" shows only once a rep number differs from the coach', () => {
     expect(source).toContain('const notCompared = hasOwnRepsWith(block, draft.length ? draft : rows.map((r) => r.reps));');
   });

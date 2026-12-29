@@ -236,7 +236,10 @@ export function AmrapScreen({
     if (skipping.current || deadAfter(skipOpenedAt.current, Date.now(), SHEET_CLOSE_DEAD_MS)) return;
     skipping.current = true;
     closeSheet();
-    onSkipped();
+  };
+  // The next thing may be a pop-up (the finish sheet), and iOS drops one opened while the question is still closing.
+  const skipClosed = () => {
+    if (skipping.current) onSkipped();
   };
   const openEnd = () => {
     if (timeUpDead(endedSince.current, Date.now())) return;
@@ -505,7 +508,7 @@ export function AmrapScreen({
             </>
           ) : null}
         </SheetFrame>
-        <SheetFrame testID="amrap-skip-sheet" closeX={false} visible={sheet === 'skip' && skipLinkShown(phase, rounds, canSaveAmrap(block))} title="Skip this AMRAP?" sub="No score is saved. You go on with the rest of your workout." onClose={closeSheet}>
+        <SheetFrame testID="amrap-skip-sheet" closeX={false} visible={sheet === 'skip' && skipLinkShown(phase, rounds, canSaveAmrap(block))} title="Skip this AMRAP?" sub="No score is saved. You go on with the rest of your workout." onClose={closeSheet} onDismiss={skipClosed}>
           <Button testID="amrap-skip-it" title="Skip it" size="logging" onPress={skipIt} />
           <Button testID="amrap-skip-back" title="Go back" variant="secondary" size="logging" onPress={closeSheet} />
         </SheetFrame>
