@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 // layout, so these read the CSS.
 const css = readFileSync(join(__dirname, 'plans.module.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const block = /@container \(min-width: 600px\) \{\s*(\.grid \{ grid-template-columns[\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
-const rule = (selector: string) => new RegExp(`(?<![\\w-])${selector.replace(/\./g, '\\.')} \\{([^}]*)\\}`).exec(block)?.[1] ?? '';
+const rule = (selector: string) => new RegExp(`(?<![\\w-])${selector.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')} \\{([^}]*)\\}`).exec(block)?.[1] ?? '';
 
 describe('meal names in the week grid (600 px and up)', () => {
   it('a day column is never narrower than its longest word, and the grid scrolls sideways if need be', () => {
