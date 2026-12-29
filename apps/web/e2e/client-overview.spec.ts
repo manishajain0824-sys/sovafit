@@ -226,6 +226,13 @@ test('nothing today: the next workout is a card with Preview and Edit, on a phon
       if (SHOTS) await today.screenshot({ path: `${SHOTS}/next-workout-${device}-${theme}.png` });
     }
   }
+  // A tap on each goes there.
+  for (const [name, path] of [['Preview', `/workouts/${next}/view`], ['Edit', `/workouts/${next}`]] as const) {
+    await page.goto(`/clients/${s.clientId}`);
+    await today.getByRole('link', { name }).click();
+    await expect(page).toHaveURL(new RegExp(`/clients/${s.clientId}${path}$`));
+    await expect(page.getByText('The Alibi Workout').first()).toBeVisible();
+  }
 });
 
 test('the coach keeps a goal and notes; an injury chip from the open flags tops Overview', async ({ page }) => {
