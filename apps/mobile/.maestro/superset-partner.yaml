@@ -1,0 +1,122 @@
+# Logger v2: the move to the superset partner, on "E2E Partner" (seeded, made-up): Superset A is Seated Dumbbell Press
+# (A1: W + 2 sets) and Hammer Curls (A2: 3 sets, no warm-up; its rounds 2 and 3 are one screen), then Barbell Squat.
+#   - a warm-up only one side has: ticking W moves to the partner, then back for set 1;
+#   - the partner's one screen: set 2 ticked, set 3 open, moves to A1 while A1 still owes its set 2;
+#   - after every move the Sets card is the exercise named on the card (never the partner's table);
+#   - with every set of the superset ticked, on to the next exercise.
+# Row ids are <page>-<exercise>-<row>. The lock-screen card follows the same rule (unit tests in packages/shared).
+# Needs a development or staging build (the preview switch).
+# Run via `pnpm --filter mobile e2e .maestro/superset-partner.yaml`.
+appId: app.sovafit.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: assign-today-partner, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- runFlow: helpers/logger-v2-on.yaml
+- runFlow:
+    file: helpers/logger-v2-start.yaml
+    env: { NAME: 'E2E Partner' }
+
+- assertVisible:
+    id: strip-current-name
+    text: 'Seated Dumbbell Press'
+- assertVisible:
+    id: tag-0-0-0
+    text: 'W'
+- takeScreenshot: partner-1-a1-before-w
+
+# ---- W ticked: to the partner, which has no warm-up ----
+- tapOn:
+    id: tick-0-0-0
+- extendedWaitUntil:
+    visible:
+      id: strip-current-name
+      text: 'Hammer Curls'
+    timeout: 5000
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 1 of 3'
+- assertVisible:
+    id: tick-0-1-0
+- assertNotVisible:
+    id: tick-0-0-0
+- takeScreenshot: partner-2-a2-after-w
+
+# ---- Its set 1 ticked: back for A1's set 1 ----
+- tapOn:
+    id: tick-0-1-0
+- extendedWaitUntil:
+    visible:
+      id: strip-current-name
+      text: 'Seated Dumbbell Press'
+    timeout: 5000
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 1 of 3'
+- takeScreenshot: partner-3-back-for-set-1
+
+- tapOn:
+    id: tick-0-0-1
+- extendedWaitUntil:
+    visible:
+      id: strip-current-name
+      text: 'Hammer Curls'
+    timeout: 5000
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 2 of 3'
+
+# ---- The partner's one screen (rounds 2 and 3): set 2 ticked, set 3 open: to A1's set 2 ----
+- tapOn:
+    id: tick-0-1-1
+- extendedWaitUntil:
+    visible:
+      id: strip-current-name
+      text: 'Seated Dumbbell Press'
+    timeout: 5000
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 2 of 3'
+# A1's own table under A1's card: it starts with W, and none of A2's rows are there.
+- assertVisible:
+    id: tag-0-0-0
+    text: 'W'
+- assertNotVisible:
+    id: tick-0-1-0
+- takeScreenshot: partner-4-a1-set-2
+
+# ---- A1's set 2: back to A2's set 3 ----
+- tapOn:
+    id: tick-0-0-2
+- extendedWaitUntil:
+    visible:
+      id: strip-current-name
+      text: 'Hammer Curls'
+    timeout: 5000
+- assertVisible:
+    id: round-label
+    text: 'Superset A · Round 3 of 3'
+- assertNotVisible:
+    id: tick-0-0-0
+- takeScreenshot: partner-5-a2-set-3
+
+# ---- The last set of the superset: on to the next exercise ----
+- tapOn:
+    id: tick-0-1-2
+- extendedWaitUntil:
+    visible:
+      id: pages-position
+    timeout: 5000
+- assertVisible: 'Barbell Squat'
+- assertNotVisible:
+    id: tick-0-1-2
+- takeScreenshot: partner-6-next-exercise

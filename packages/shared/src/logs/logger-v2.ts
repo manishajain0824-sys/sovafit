@@ -321,10 +321,33 @@ function nextExerciseLeft(block: LogBlockDoc, exerciseIndex: number): number | n
 }
 
 /**
+ * The partner whose turn it is after a tick, although this exercise's screen still has sets left (29 Dec 2026):
+ * - the ticked set's round (with its drops) is done and the next exercise with sets left still owes that same round: a
+ *   screen holding several rounds (uneven sets) doesn't keep it waiting. A partner further behind than that: as before,
+ *   the screen is finished first;
+ * - a warm-up only one side of a pair has: once they are all ticked, the partner's set 1 goes before this one's.
+ * null: carry on here.
+ */
+function partnerTurn(block: LogBlockDoc, exerciseIndex: number, setIndex: number): number | null {
+  const left = nextExerciseLeft(block, exerciseIndex);
+  if (left === null || left === exerciseIndex) return null;
+  const groups = roundGroups(block);
+  const sets = block.exercises[exerciseIndex]!.sets;
+  const theirs = block.exercises[left]!.sets;
+  const round = (groups.get(exerciseIndex) ?? []).findIndex((g) => g.includes(setIndex));
+  const theirRound = (groups.get(left) ?? []).findIndex((g) => g.some((i) => theirs[i]!.completedAt === null));
+  if (round < 0 || theirRound !== round) return null;
+  if (groups.get(exerciseIndex)![round]!.every((i) => sets[i]!.completedAt !== null)) return left;
+  const onlyMine = liveExercises(block).length === 2 && !theirs.some((s) => s.setType === 'warmup');
+  const warmupsDone = sets.every((s) => s.setType !== 'warmup' || s.completedAt !== null);
+  return onlyMine && sets[setIndex]!.setType === 'warmup' && warmupsDone ? left : null;
+}
+
+/**
  * The set to do now in a block, by the same rule as the move after a tick (advanceAfterTick; MJ, 24 Dec 2026), for the
  * places that only have the log: reopening a superset, the lock-screen card and its "Round 2 of 3". From the newest
- * tick (a tie, Mark all, goes to the later step): what is left on its screen, else the next exercise with sets left at
- * its first unticked one. Before any tick, the first set. Not a superset: cursorStep. null when all is ticked.
+ * tick (a tie, Mark all, goes to the later step): what is left on its screen (unless it is the partner's turn:
+ * partnerTurn), else the next exercise with sets left at its first unticked one. Before any tick, the first set. Not a superset: cursorStep. null when all is ticked.
  */
 export function supersetNextStep(log: WorkoutLogDoc, blockIndex: number): Step | null {
   const block = log.blocks[blockIndex];
@@ -345,7 +368,10 @@ export function supersetNextStep(log: WorkoutLogDoc, blockIndex: number): Step |
   if (!last || !screen) return open[0] ?? null;
   const here = stopSetIndexes(log, screen);
   const onScreen = open.find((s) => s.exerciseIndex === screen.exerciseIndex && here.includes(s.setIndex));
-  if (onScreen) return onScreen;
+  if (onScreen) {
+    const turn = partnerTurn(block, last.exerciseIndex, last.setIndex);
+    return open.find((s) => s.exerciseIndex === turn) ?? onScreen;
+  }
   const left = nextExerciseLeft(block, last.exerciseIndex);
   return open.find((s) => s.exerciseIndex === left) ?? null;
 }
@@ -556,16 +582,21 @@ export function loggerNextLabel(log: WorkoutLogDoc, blockOrder: readonly number[
  * exercise"): in a superset, once the step's sets of its round (with any drops) are all ticked. Where to (MJ, 24 Dec
  * 2026): the next exercise of the superset that still has a set or drop left, wrapping round, at its first unticked one,
  * so never a step that is done; with only this exercise left, its own first unticked one; with none left, the next
- * page. null: stay (a single exercise, whose sets are done one after another; a round not finished; the last page
- * done).
+ * page. Sooner when it is the partner's turn (partnerTurn). null: stay (a single exercise, whose sets are done one
+ * after another; a round not finished; the last page done).
  */
 export function advanceAfterTick(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop, tickedSetId: string): Stop | null {
   const block = log.blocks[at.blockIndex];
   const ex = block?.exercises[at.exerciseIndex];
   if (!block || !ex || block.kind !== 'superset') return null;
   const idx = stopSetIndexes(log, at);
-  if (!idx.some((i) => ex.sets[i]!.id === tickedSetId)) return null;
-  if (!idx.every((i) => ex.sets[i]!.completedAt !== null)) return null;
+  const ticked = idx.find((i) => ex.sets[i]!.id === tickedSetId);
+  if (ticked === undefined) return null;
+  if (!idx.every((i) => ex.sets[i]!.completedAt !== null)) {
+    // A tick taken back while "Moving to …" waits is no reason to move.
+    const turn = ex.sets[ticked]!.completedAt === null ? null : partnerTurn(block, at.exerciseIndex, ticked);
+    return turn === null ? null : exerciseStop(log, at.blockIndex, turn);
+  }
   const left = nextExerciseLeft(block, at.exerciseIndex);
   return left !== null ? exerciseStop(log, at.blockIndex, left) : skipSupersetStop(log, blockOrder, at);
 }
