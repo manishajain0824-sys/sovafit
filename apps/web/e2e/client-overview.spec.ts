@@ -231,7 +231,8 @@ test('nothing today: the next workout is a card with Preview and Edit, on a phon
     await page.goto(`/clients/${s.clientId}`);
     await today.getByRole('link', { name }).click();
     await expect(page).toHaveURL(new RegExp(`/clients/${s.clientId}${path}$`));
-    await expect(page.getByText('The Alibi Workout').first()).toBeVisible();
+    // The read-only view shows the name as text, the editor in a field.
+    await expect(page.getByText('The Alibi Workout').or(page.locator('input[value="The Alibi Workout"]')).first()).toBeVisible();
   }
 });
 
