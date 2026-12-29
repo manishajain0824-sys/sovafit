@@ -115,7 +115,7 @@ select throws_ok(format($$select public.swap_workout_days(%L, %L)$$, :'today'::d
 reset role;
 select is((select scheduled_on from public.workouts where id = :'w_legs'), :'today'::date + 1, 'and nothing moved');
 
--- Workouts the client added to a rest day (20261228230000) move with their day, unless started.
+-- Workouts the client added to a rest day (20261229130000) move with their day, unless started.
 update public.client_settings set allow_workout_swap = true where user_id = :'cleo';
 create function tests.sd_add(p_ws uuid, p_client uuid, p_day date, p_name text) returns uuid language sql as $$
   insert into public.client_added_workouts (id, workspace_id, client_id, day, source_kind, name)
