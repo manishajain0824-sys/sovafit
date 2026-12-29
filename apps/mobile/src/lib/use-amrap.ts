@@ -83,7 +83,11 @@ export function useAmrap(blockId: string): AmrapActions {
   }, [running, amrap]);
 
   return useMemo(() => {
-    const at = (fn: (l: WorkoutLogDoc, t: number) => WorkoutLogDoc) => () => amrap((l) => fn(l, now()));
+    // The time is taken when the finger lifts, not when the queued save runs (a slow store must not move it).
+    const at = (fn: (l: WorkoutLogDoc, t: number) => WorkoutLogDoc) => () => {
+      const t = now();
+      return amrap((l) => fn(l, t));
+    };
     const resume = at((l, t) => resumeAmrap(l, blockId, t));
     return {
       start: at((l, t) => startAmrap(l, blockId, t)),
@@ -91,10 +95,16 @@ export function useAmrap(blockId: string): AmrapActions {
       pause: at((l, t) => pauseAmrap(l, blockId, t)),
       resume,
       beginEdit: at((l, t) => pauseAmrap(l, blockId, t)),
-      setReps: (reps) => amrap((l) => setRoundReps(l, blockId, reps, now())),
+      setReps: (reps) => {
+        const t = now();
+        return amrap((l) => setRoundReps(l, blockId, reps, t));
+      },
       startAfterCountdown: resume,
       end: at((l, t) => endAmrap(l, blockId, t)),
-      applyEnd: (draft) => amrap((l) => applyAmrapEnd(l, blockId, draft, now())),
+      applyEnd: (draft) => {
+        const t = now();
+        return amrap((l) => applyAmrapEnd(l, blockId, draft, t));
+      },
       save: at((l, t) => saveAmrap(l, blockId, t)),
     };
   }, [amrap, blockId]);

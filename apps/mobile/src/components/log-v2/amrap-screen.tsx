@@ -113,6 +113,11 @@ export function AmrapScreen({
   const announced = useRef(0);
   const saving = useRef(false);
   const closedNow = () => deadAfter(closedAt.current, Date.now(), SHEET_CLOSE_DEAD_MS);
+  // Closing the question any way (Keep going, its X, Back) starts the 0.5 s no-round window.
+  const closeAsk = () => {
+    keepGoingAt.current = Date.now();
+    setAsk(false);
+  };
   const closeSheet = () => {
     closedAt.current = Date.now();
     setSheet(null);
@@ -413,7 +418,7 @@ export function AmrapScreen({
   })();
 
   return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => (countdown ? undefined : sheet ? (sheet === 'reps' ? closeReps(false) : closeSheet()) : ask ? setAsk(false) : onX())}>
+    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => (countdown ? undefined : sheet ? (sheet === 'reps' ? closeReps(false) : closeSheet()) : ask ? closeAsk() : onX())}>
       <SafeAreaView testID="amrap-screen" style={[styles.flex, { backgroundColor: countdown ? palette.primary : palette.bg }]} edges={phase === 'running' || phase === 'paused' ? (countdown ? ['top', 'bottom', 'left', 'right'] : ['top', 'left', 'right']) : ['top', 'bottom', 'left', 'right']}>
         {body}
         <SheetFrame
@@ -464,15 +469,12 @@ export function AmrapScreen({
             </>
           ) : null}
         </SheetFrame>
-        <SheetFrame testID="amrap-ask-sheet" visible={ask && phase !== 'ended'} title="End this AMRAP?" sub={`Your ${roundsText(rounds)} so far become your score.`} onClose={() => setAsk(false)}>
+        <SheetFrame testID="amrap-ask-sheet" visible={ask && phase !== 'ended'} title="End this AMRAP?" sub={`Your ${roundsText(rounds)} so far become your score.`} onClose={closeAsk}>
           <Button
             testID="amrap-keep-going"
             title="Keep going"
             size="logging"
-            onPress={() => {
-              keepGoingAt.current = Date.now();
-              setAsk(false);
-            }}
+            onPress={closeAsk}
           />
           <Button
             testID="amrap-end-now"

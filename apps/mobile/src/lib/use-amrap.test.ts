@@ -28,12 +28,16 @@ vi.mock('./use-active-log', () => ({
   useActiveLog: () => ({
     log: active.log,
     amrap: (fn: (l: WorkoutLogDoc) => WorkoutLogDoc, activity = true) => {
-      const next = fn(active.log!);
-      if (next !== active.log) {
-        active.log = next;
-        active.saves.push({ activity });
-      }
-      return Promise.resolve(active.log);
+      const run = () => {
+        const next = fn(active.log!);
+        if (next !== active.log) {
+          active.log = next;
+          active.saves.push({ activity });
+        }
+        return active.log;
+      };
+      if (active.slow) return new Promise((res) => active.queue.push(() => res(run())));
+      return Promise.resolve(run());
     },
   }),
 }));
@@ -52,6 +56,8 @@ beforeEach(() => {
   app.state = 'active';
   app.listeners.clear();
   active.saves = [];
+  active.slow = false;
+  active.queue = [];
 });
 afterEach(() => {
   unmount();
@@ -73,6 +79,19 @@ function pass(ms: number, jump = 0) {
 }
 
 describe('useAmrap', () => {
+  it('a tap is stamped when the finger lifts, not when a slow store runs it', async () => {
+    const blockId = runningLog();
+    const h = mount(() => useAmrap(blockId));
+    const tapAt = Date.now();
+    active.slow = true;
+    const p = (h.result() as AmrapActions).tap();
+    pass(5 * S);
+    active.queue.splice(0).forEach((f) => f());
+    await p;
+    const laps = block(active.log!).amrap!.state!.laps;
+    expect(laps.at(-1)!.ms).toBe(tapAt - T0);
+  });
+
   it('Edit = pause, reps, then the start after the countdown: three saves, each one change', async () => {
     const blockId = runningLog();
     const h = mount(() => useAmrap(blockId));
