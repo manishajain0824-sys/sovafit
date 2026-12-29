@@ -1,12 +1,19 @@
 // Pure decisions behind the active workout (use-active-log.tsx) and Today. No React, storage or network here,
 // so they run in unit tests. Workout rules themselves (auto-finish, duration) come from @caltracker/shared.
-import type { PlanChangeItem, UnitsLike } from '@caltracker/shared';
+import type { ClockBaseline, PlanChangeItem, UnitsLike } from '@caltracker/shared';
 import {
+  AMRAP_CLOCK_SKEW_MS,
+  amrapAlarmAt,
+  amrapClockSkew,
+  amrapReminderDelayMs,
+  checkAmrapClocks,
   parseDecimalText,
   AUTO_FINISH_IDLE_MS,
   autoFinish,
   hasTypedData,
   REOPEN_WINDOW_MS,
+  amrapSetDone,
+  isAmrap,
   completedSetCount,
   emptyLog,
   formatLogDuration,
@@ -51,8 +58,10 @@ export function startOrResume(
         : startLogFromWorkout(from, makeId, nowIso);
   const log = { ...fresh, revision: 1 };
   // A new log the store could not read back would be moved aside as corrupt a second after it opened (a plan
-  // with an exercise that has no sets): refuse it here instead, before anything is saved or sent.
-  if (!parseWorkoutLogDocLenient(log).success) {
+  // with an exercise that has no sets, or an AMRAP it can't read back: the store sets such a log aside): refuse it
+  // here instead, before anything is saved or sent.
+  const read = parseWorkoutLogDocLenient(log);
+  if (!read.success || read.amrapDropped.length > 0) {
     const empty = log.blocks.flatMap((b) => b.exercises).find((e) => e.sets.length === 0);
     throw new UnstartableWorkoutError(log.name, empty?.exerciseName ?? null);
   }
@@ -560,7 +569,8 @@ export function summaryHeadline(log: WorkoutLogDoc): string {
   const { done, total } = logSetCount(withoutUntouchedAdded(log));
   const skipped = skippedSetCount(log);
   return [
-    `${done} of ${total.min} ${total.min === 1 ? 'set' : 'sets'}`,
+    // No count for an AMRAP-only workout (an AMRAP is not a set).
+    total.min > 0 ? `${done} of ${total.min} ${total.min === 1 ? 'set' : 'sets'}` : null,
     skipped > 0 ? `${skipped} skipped` : null,
     formatLogDuration(logDurationS(log)),
   ]
@@ -577,11 +587,13 @@ export function effortLine(notes: string | null, coachFirstName: string | null):
 
 /**
  * Planned exercises not finished, for the summary's Changes from the plan: "Leg Extension · 2 of 3 sets" (part done)
- * or skipped. An added exercise never started isn't skipped (it was never planned): it shows only as added.
+ * or skipped. An added exercise never started isn't skipped (it was never planned): it shows only as added. Nothing of
+ * an AMRAP with something counted is listed: it was done, even at 0 rounds.
  */
 export function unfinishedLines(log: WorkoutLogDoc): PlanChangeItem[] {
   const out: PlanChangeItem[] = [];
   for (const b of withoutUntouchedAdded(log).blocks) {
+    if (isAmrap(b) && amrapSetDone(b)) continue;
     if (needsPick(b)) {
       out.push({ kind: 'skipped', name: b.exercises.map((e) => e.exerciseName).join(' or ') });
       continue;
@@ -757,6 +769,90 @@ export function reminderAfterUndo(log: WorkoutLogDoc, nowMs: number): { kind: 'c
         if (!Number.isNaN(at) && at > latest) latest = at;
       }
   if (latest === -Infinity) return { kind: 'cancel' };
+  // A running AMRAP: never before it ends (AMRAP plan, section 5).
+  if (amrapAlarmAt(log, nowMs) !== null) return { kind: 'schedule', seconds: reminderDelaySeconds(log, nowMs) };
   const ms = latest + REMINDER_DELAY_MS - nowMs;
   return ms > 0 ? { kind: 'schedule', seconds: Math.ceil(ms / 1000) } : { kind: 'cancel' };
+}
+
+/**
+ * The "Still training?" wait after a change made now, in seconds: REMINDER_DELAY_MS, after the end of a running AMRAP
+ * (while paused it counts from the pause; amrapReminderDelayMs). Pure.
+ */
+export function reminderDelaySeconds(log: WorkoutLogDoc, nowMs: number): number {
+  return Math.ceil(amrapReminderDelayMs(log, nowMs) / 1000);
+}
+
+/** What to do with the AMRAP end notification (fixed id) after the log changed: `at` rounded to the second. */
+export type AmrapAlarmChange = { kind: 'keep' } | { kind: 'cancel' } | { kind: 'set'; at: number; seconds: number };
+
+/**
+ * The AMRAP end notification for `log` as it is now, against the one set before (`scheduledAt`, null = none). Set
+ * while a clock runs; cancelled by a pause (Edit pauses first), the end, a finish, a discard (no log), and while
+ * someone else logs the workout (`held`); set again when the clock really starts, or when its end moved (a clock fix,
+ * a resume). `keep` when nothing changed, so it is not set again every second. Pure.
+ */
+export function amrapAlarmChange(scheduledAt: number | null, log: WorkoutLogDoc | null, held: boolean, nowMs: number): AmrapAlarmChange {
+  const end = log && !held ? amrapAlarmAt(log, nowMs) : null;
+  const at = end === null ? null : Math.round(end / 1000) * 1000;
+  if (at === scheduledAt) return { kind: 'keep' };
+  if (end === null || at === null) return { kind: 'cancel' };
+  return { kind: 'set', at, seconds: Math.max(1, Math.ceil((end - nowMs) / 1000)) };
+}
+
+/**
+ * What opening the app does to the stored log (the provider's checkStale, after the lock-screen ticks): an AMRAP whose
+ * time ran out while closed or locked ends at its real end (no clock fix from the gap; not activity), then a forgotten
+ * workout is finished (foregroundCheck), with its note. `finished` says the second happened. Pure.
+ */
+export function staleCheck(log: WorkoutLogDoc, nowMs: number): { log: WorkoutLogDoc; banner: string | null; finished: boolean } {
+  const l = checkAmrapClocks(log, nowMs, 0);
+  const checked = foregroundCheck(l, nowMs);
+  return checked ? { log: checked.log, banner: checked.banner, finished: true } : { log: l, banner: null, finished: false };
+}
+
+/** The AMRAP end notification as the provider drives it: one per app (its id is fixed). */
+export type AmrapAlarm = {
+  /** Brings the notification in line with the log as stored (amrapAlarmChange). */
+  follow(log: WorkoutLogDoc | null, held: boolean, nowMs: number): void;
+  /** Back in the foreground: the next follow sets it again from the stored clock. */
+  forget(): void;
+  /** Sign-out, another user, or notifications cleared. */
+  cancel(): void;
+};
+
+export function createAmrapAlarm(schedule: (seconds: number) => unknown, cancel: () => unknown): AmrapAlarm {
+  let at: number | null = null;
+  return {
+    follow(log, held, nowMs) {
+      const c = amrapAlarmChange(at, log, held, nowMs);
+      if (c.kind === 'set') {
+        at = c.at;
+        schedule(c.seconds);
+      } else if (c.kind === 'cancel') {
+        at = null;
+        cancel();
+      }
+    },
+    forget() {
+      at = null;
+    },
+    cancel() {
+      at = null;
+      cancel();
+    },
+  };
+}
+
+/**
+ * The once-a-second AMRAP check while the app is in the foreground: `wall` is Date.now(), `mono` performance.now().
+ * The first call (null `base`: just opened, or back from the background) only takes the baseline, so nothing is fixed
+ * from a gap (review 28 Dec); a later one fixes a changed phone clock (over AMRAP_CLOCK_SKEW_MS apart) and takes a new
+ * baseline. Then an AMRAP whose time ran out is ended at its real end (checkAmrapClocks). Pure.
+ */
+export function amrapTick(log: WorkoutLogDoc, base: ClockBaseline | null, wall: number, mono: number): { log: WorkoutLogDoc; base: ClockBaseline } {
+  if (!base) return { log: checkAmrapClocks(log, wall, 0), base: { wall, mono } };
+  const skew = amrapClockSkew(base, wall, mono);
+  if (Math.abs(skew) > AMRAP_CLOCK_SKEW_MS) return { log: checkAmrapClocks(log, wall, skew), base: { wall, mono } };
+  return { log: checkAmrapClocks(log, wall, 0), base };
 }

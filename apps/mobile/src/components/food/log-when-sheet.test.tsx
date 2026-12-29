@@ -3,9 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 // Called as a function (no renderer): React Native's primitives are plain tags and state is a fixed value.
 let calendarOpen = false;
 vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), useState: (v: unknown) => [typeof v === 'boolean' ? calendarOpen : v, () => undefined] }));
-vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s, absoluteFill: {} }, Pressable: 'Pressable', Text: 'Text', View: 'View' }));
-vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
-vi.mock('@/components/ui/app-modal', () => ({ Modal: 'Modal' }));
+vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s, absoluteFill: {} }, Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View' }));
+vi.mock('@/components/ui/bottom-sheet', () => ({ BottomSheet: 'BottomSheet' }));
 vi.mock('@/lib/food-logic', () => import('../../lib/food-logic'));
 vi.mock('@/lib/log-meal-logic', () => import('../../lib/log-meal-logic'));
 vi.mock('@/theme/theme', () => ({ palette: {}, pressedOpacity: 0.75, contentMaxWidth: 600, sheetFill: 'x' }));
@@ -17,7 +16,7 @@ vi.mock('./icons', () => ({ CalendarIcon: 'CalendarIcon', CaretIcon: 'CaretIcon'
 const { LogWhenSheet, LogWhenTitle } = await import('./log-when-sheet');
 const { whenFor } = await import('@/lib/food-logic');
 
-type P = { testID?: string; accessibilityRole?: string; accessibilityLabel?: string; accessibilityState?: { selected?: boolean; expanded?: boolean }; accessibilityViewIsModal?: boolean; animationType?: string; label?: string; onPress?: () => void; children?: unknown };
+type P = { style?: unknown; sheetStyle?: unknown; alwaysBounceVertical?: boolean; testID?: string; accessibilityRole?: string; accessibilityLabel?: string; accessibilityState?: { selected?: boolean; expanded?: boolean }; accessibilityViewIsModal?: boolean; visible?: boolean; dragToDismiss?: boolean | 'handle'; sheetTestID?: string; scrimTestID?: string; bottomPad?: object; onClose?: () => void; label?: string; onPress?: () => void; children?: unknown };
 type El = { type: unknown; props: P };
 const walk = (n: unknown, out: El[] = []): El[] => {
   if (Array.isArray(n)) n.forEach((c) => walk(c, out));
@@ -36,12 +35,36 @@ const when = whenFor('Dinner', '2026-12-18', now);
 const sheet = (onChange = vi.fn(), onClose = vi.fn()) => walk(LogWhenSheet({ visible: true, when, today, onChange, onClose }));
 
 describe('LogWhenSheet', () => {
-  it('fades in with the scrim beside the sheet', () => {
+  it('is the shared sheet: slides up, and a pull on its handle or a tap outside closes it without changing anything', () => {
+    const onChange = vi.fn();
+    const onClose = vi.fn();
+    const shell = sheet(onChange, onClose).find((e) => e.type === 'BottomSheet');
+    expect(shell?.props).toMatchObject({ visible: true, dragToDismiss: 'handle', sheetTestID: 'when-sheet', scrimTestID: 'when-backdrop', bottomPad: { extra: 16 } });
+    shell?.props.onClose?.();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  // Largest text on a small phone: the rows are taller than the screen. They scroll, as in the other sheets
+  // (recipe-pickers.tsx); the sheet stops short of the top and Done stays in view.
+  it('scrolls its Day and Meal rows when they do not fit, with Done outside the scroll and the pull still on the handle', () => {
+    calendarOpen = true;
     const els = sheet();
-    expect(els.find((e) => e.type === 'Modal')?.props.animationType).toBe('fade');
-    const backdrop = els.find((e) => e.props.testID === 'when-backdrop');
-    expect(backdrop?.props.children).toBeUndefined();
-    expect(els.find((e) => e.props.accessibilityViewIsModal)).toBeDefined();
+    calendarOpen = false;
+    const shell = els.find((e) => e.type === 'BottomSheet');
+    expect(shell?.props.dragToDismiss).toBe('handle');
+    expect(shell?.props.sheetStyle).toMatchObject({ maxHeight: '90%' });
+    const scroll = els.find((e) => e.type === 'ScrollView');
+    // It takes only the room its rows need (nothing changes when everything fits) and gives way when they do not.
+    expect(scroll?.props.style).toMatchObject({ flexGrow: 0, flexShrink: 1 });
+    expect(scroll?.props.alwaysBounceVertical).toBe(false);
+    const inside = walk(scroll?.props.children).map((e) => e.props.testID ?? e.props.accessibilityLabel);
+    expect(inside).toEqual(expect.arrayContaining(['Day', 'when-day-2026-12-19', 'when-calendar', 'when-calendar-days', 'Meal', 'when-type-Dinner']));
+    expect(inside).not.toContain('when-done');
+    expect(els.filter((e) => e.props.testID === 'when-done')).toHaveLength(1);
+    // The column around them may shrink too, or the scroll would never get less room than its rows.
+    const column = els.find((e) => e.type === 'View' && walk(e.props.children).some((c) => c.type === 'ScrollView') && walk(e.props.children).some((c) => c.props.testID === 'when-done'));
+    expect(column?.props.style).toMatchObject({ flexShrink: 1 });
   });
 
   it('shows four days and marks the chosen one (Yesterday) and meal (Dinner)', () => {

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { WorkoutBlockDoc, WorkoutDoc, WorkoutExerciseDoc, WorkoutSetDoc } from '@caltracker/shared';
 import { toKg } from '@caltracker/shared';
@@ -30,6 +31,7 @@ import {
   selectedHeading,
   weekStrip,
   weekTitle,
+  previewGroup,
 } from './workouts-plan';
 
 let n = 0;
@@ -458,5 +460,21 @@ describe('Preview of a shared Any time workout (no day)', () => {
       expect(String(out)).not.toMatch(/undefined|Invalid/);
       expect(String(out)).not.toMatch(/^\s*·/);
     }
+  });
+});
+
+describe('previewGroup (the preview\'s group of rows)', () => {
+  const block = (kind: 'straight' | 'superset' | 'choice', amrap?: boolean) => ({ kind, ...(amrap ? { amrap: { seconds: 1200, name: 'Cindy' } } : {}) });
+  it('an AMRAP is one group under its time, whatever its kind', () => {
+    expect(previewGroup(block('superset', true))).toEqual({ kind: 'amrap', heading: 'AMRAP · 20 min' });
+    expect(previewGroup(block('straight', true))).toEqual({ kind: 'amrap', heading: 'AMRAP · 20 min' });
+  });
+  it('other blocks are drawn as before', () => {
+    for (const kind of ['straight', 'superset', 'choice'] as const) expect(previewGroup(block(kind))).toEqual({ kind, heading: null });
+  });
+  it('the preview draws the group with no rest and no last time', () => {
+    const screen = readFileSync(new URL('../app/(app)/plan/[id].tsx', import.meta.url), 'utf8');
+    expect(screen).toContain('const group = previewGroup(block);');
+    expect(screen).toContain("last={group.kind === 'amrap' ? null : last}");
   });
 });

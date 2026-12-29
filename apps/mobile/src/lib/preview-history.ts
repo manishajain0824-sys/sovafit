@@ -1,6 +1,6 @@
 // The preview's History: this workout's last sessions as total-load bars and one top-set line per exercise. Pure
 // (volume, units and wording come from @caltracker/shared); the read is in preview-history-api.ts.
-import { doneBeforeSwapSetIds, formatLogVolume, formatResult, isAssistedName, loadText, logVolumeKg, localDateOf, weightUnitOf, type UnitsLike, type WorkoutLogDoc } from '@caltracker/shared';
+import { amrapResultOf, amrapResultText, doneBeforeSwapSetIds, formatLogVolume, formatResult, isAmrap, isAssistedName, loadText, logVolumeKg, localDateOf, weightUnitOf, type UnitsLike, type WorkoutLogDoc } from '@caltracker/shared';
 
 /** Sessions drawn ("Total load, last 6 sessions"). */
 export const HISTORY_SESSIONS = 6;
@@ -25,7 +25,15 @@ export type TopSet = {
   /** Only on an assisted exercise: the weight is help, and the best is the least. */
   assisted?: true;
 };
-export type ExerciseLine = { exerciseId: string; name: string; sets: Array<TopSet | null>; topText: string | null; needsMore: boolean };
+export type ExerciseLine = {
+  exerciseId: string;
+  name: string;
+  sets: Array<TopSet | null>;
+  topText: string | null;
+  needsMore: boolean;
+  /** Only ever done in AMRAPs: `topText` is the latest rounds and reps, and there is no line to draw. */
+  amrap?: true;
+};
 export type PreviewHistory = {
   /** Oldest first, at most HISTORY_SESSIONS: the bars. */
   bars: Array<{ date: string; volumeKg: number; label: string }>;
@@ -48,6 +56,8 @@ function topSetOf(doc: WorkoutLogDoc, exerciseId: string): TopSet | null {
     if (!best || rank[t.kind] > rank[best.kind] || (rank[t.kind] === rank[best.kind] && (t.assisted && t.kind === 'weight' ? t.value < best.value : t.value > best.value))) best = t;
   };
   for (const b of doc.blocks) {
+    // An AMRAP's one set holds all its reps: never a "best set".
+    if (isAmrap(b)) continue;
     for (const e of b.exercises) {
       if (e.exerciseId !== exerciseId) continue;
       const other = doneBeforeSwapSetIds(e);
@@ -108,6 +118,10 @@ export function buildPreviewHistory(
     const sets = mine.map((s) => topSetOf(s.doc, ex.exerciseId));
     const done = sets.filter((t): t is TopSet => t !== null);
     const last = done[done.length - 1];
+    if (!last) {
+      const result = [...mine].reverse().map((s) => amrapResultOf(s.doc, ex.exerciseId)).find((r) => r !== null);
+      if (result) return { exerciseId: ex.exerciseId, name: ex.name, sets, topText: amrapResultText(result.rounds, result.reps), needsMore: false, amrap: true };
+    }
     return {
       exerciseId: ex.exerciseId,
       name: ex.name,
@@ -118,3 +132,6 @@ export function buildPreviewHistory(
   });
   return { bars, lines, noLoad: bars.every((b) => b.volumeKg === 0), empty: mine.length === 0 };
 }
+
+/** The heading over the History sheet's rows: an AMRAP row is no top set (drawing 29 Dec, B). */
+export const linesHeading = (lines: ReadonlyArray<Pick<ExerciseLine, 'amrap'>>): string => (lines.some((l) => l.amrap) ? 'By exercise' : 'Top set by exercise');

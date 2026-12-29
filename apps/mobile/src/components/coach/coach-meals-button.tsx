@@ -1,4 +1,5 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@/lib/use-focus-effect';
 import { useCallback } from 'react';
 import Svg, { Path } from 'react-native-svg';
 import { coachMealsButton } from '@/lib/coach-meals-button';

@@ -1,6 +1,7 @@
 import { useSurpriseReveal } from '@/lib/use-surprise';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@/lib/use-focus-effect';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
 import { localToday, logSetCount, type ClientTask, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
 import { InBodyScanSheet } from '@/components/metrics/inbody-scan-sheet';
@@ -50,7 +51,6 @@ import { greeting, headerDate, todayCards, upNextDue, upNextLine } from '@/lib/t
 import { nextUpLabel } from '@/lib/log-flow-model';
 import { REOPEN_OFFLINE, useActiveLog } from '@/lib/use-active-log';
 import { useCachedLoad } from '@/lib/use-cached-load';
-import { useOpenAfresh } from '@/lib/use-open-afresh';
 import { useUnits } from '@/lib/use-units';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { extraPhoto, workoutPhoto } from '@/lib/workout-photos';
@@ -69,12 +69,7 @@ const NOTE_ROW = { flexDirection: 'row', alignItems: 'flex-start', gap: 8 } as c
 const NOTE_TEXT = { flex: 1 } as const;
 const BUTTON_ROW = { flexDirection: 'row', gap: 8, flexWrap: 'wrap' } as const;
 
-/** After joining a coach the router's "in view" signal comes too early: Today opens afresh once it can hear it. */
 export default function Today() {
-  return <TodayScreen key={useOpenAfresh()} />;
-}
-
-const TodayScreen = memo(function TodayScreen() {
   useSurpriseReveal();
   const { session, workspace } = useSession();
   const userId = session?.user.id ?? null;
@@ -900,4 +895,4 @@ const TodayScreen = memo(function TodayScreen() {
       />
     </Screen>
   );
-});
+}

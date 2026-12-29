@@ -2,7 +2,7 @@
 // saved on my own profile row (profiles_update_own; the database refuses under 18). Not kept on the phone and never
 // sent to analytics.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useState } from 'react';
 import type { IsoDate } from '@caltracker/shared';
 import { supabase } from './supabase';

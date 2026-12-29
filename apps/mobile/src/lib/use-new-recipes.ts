@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { readSeenAtWithBaseline } from './recipe-seen';
 import { fetchShareTimes } from './recipes-api';
