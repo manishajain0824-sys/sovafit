@@ -12,7 +12,7 @@ import {
   pointNumbersFit,
   pointsInRange,
   strengthLabels,
-  strengthNotesFit,
+  strengthNotes,
   type HeaviestChartPoint,
   type HeaviestSession,
   type LoadStyle,
@@ -41,8 +41,7 @@ const BAND = 56;
  * where there is one), over 1 month, 3 months or all time like the client's app; days sit where they fall in the chosen
  * window. The latest session is picked on open (a tap, the mouse or the arrow keys pick another): it is shaded, a
  * dotted line runs from its dot to the side numbers, and its set and estimate are written above. Beside the names, in
- * grey: the change since the first session and the set behind the best estimate (all sessions), each shown only while the
- * number on the right is the one it describes; hidden, it keeps its room, so picking never changes the height.
+ * grey, about the picked session: its change since the range's first session and the set behind its estimate.
  */
 export function StrengthLift({ name, points, sessions, summary, stats, style, units }: { name: string; points: readonly HeaviestChartPoint[]; sessions: readonly HeaviestSession[]; summary: string; stats: StrengthStats; style: LoadStyle; units: Units }) {
   const today = useLocalToday();
@@ -127,18 +126,10 @@ export function StrengthLift({ name, points, sessions, summary, stats, style, un
       })
     : [];
 
-  const change = stats.change?.text ?? stats.heaviestDetail;
+  // Sessions and points are one to one, so the same range gives the same order.
+  const notes = strengthNotes(pointsInRange(sessions, range, today), current, units, style, today);
+  // With no dashed line in this range the row gives the best estimate of all, so the note says where that came from.
   const source = stats.e1rmDetail.charAt(0).toLowerCase() + stats.e1rmDetail.slice(1);
-  const fits = here ? strengthNotesFit(here, sessions, units, style) : { change: true, source: true };
-  /** `lead` alone stays; " · more" is hidden, not removed, when it does not describe the number beside it. */
-  const note = (lead: string, more: string | null, shown: boolean) =>
-    !more ? lead : shown ? `${lead} · ${more}` : (
-      <>
-        {lead}
-        <span style={{ visibility: 'hidden' }}> · {more}</span>
-      </>
-    );
-
   return (
     <>
       <ul className={styles.ranges} aria-label="Range">
@@ -151,12 +142,12 @@ export function StrengthLift({ name, points, sessions, summary, stats, style, un
         ))}
       </ul>
       <div ref={box}>
-        <SeriesHead tone="weight" name={labels.tile} note={note(units, change, fits.change)} value={here ? `${here.day}: ${here.set}` : '—'} testId="strength-heaviest" />
+        <SeriesHead tone="weight" name={labels.tile} note={notes.change ? `${units} · ${notes.change}` : units} value={here ? `${here.day}: ${here.set}` : '—'} testId="strength-heaviest" />
         {/* With no dashed line in this range, the row still gives the best estimate, or why there is none. */}
         <SeriesHead
           tone="second"
           name="Estimated 1-rep max"
-          note={hasE1rm ? note('dashed line', stats.e1rm ? source : null, fits.source) : source}
+          note={!hasE1rm ? source : notes.source ? `dashed line · ${notes.source}` : 'dashed line'}
           value={hasE1rm ? (here?.e1rm ? `${here.e1rm} ${units}` : '—') : (stats.e1rm ?? '—')}
           testId="strength-e1rm"
         />

@@ -34,12 +34,13 @@ describe('StrengthPanel', () => {
     expect(html).not.toMatch(/est\. max\b|estimated one-rep max over time/);
   });
 
-  it('hides the grey notes, keeping their room, when the number on the right is not the one they describe', () => {
+  it('writes the grey notes about the picked day, not the best one', () => {
     const html = renderToStaticMarkup(
       <StrengthPanel data={[{ exerciseId: 'sq', name: 'Barbell Squat', points: [pt('2026-09-02', 45, 8), pt('2026-10-02', 62.5, 8), pt('2026-11-17', 50, 5)] }]} units="kg" />,
     );
-    expect(html).toContain('>kg<span style="visibility:hidden"> · +17.5 kg since 2 Sep</span>');
-    expect(html).toContain('>dashed line<span style="visibility:hidden"> · from 62.5 kg × 8</span>');
+    const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    expect(text).toContain('Heaviest weight kg · +5 kg since 2 Sep 17 Nov: 50 kg × 5');
+    expect(text).toContain('Estimated 1-rep max dashed line · from 50 kg × 5 58.3 kg');
   });
 
   it('says "least help" for an assisted exercise, with the session that needed the least', () => {
@@ -51,6 +52,7 @@ describe('StrengthPanel', () => {
     );
     expect(html).toContain('Least help');
     expect(html).toContain('20 kg assist × 8');
+    expect(html).toContain('−5 kg assist since 2 Sep');
     // No dashed line for an assisted lift: the row says why, as before.
     expect(html).not.toContain('dashed line');
     expect(html).toContain('data-testid="strength-e1rm"');

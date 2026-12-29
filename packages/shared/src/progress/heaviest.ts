@@ -120,7 +120,12 @@ export function heaviestChange(inRange: readonly HeaviestSession[], units: Units
   const first = inRange[0];
   const best = bestOf(inRange, style);
   if (!first || !best || inRange.length < 2) return null;
-  const raw = shownChange(first.heaviest.weightKg, best.heaviest.weightKg, units);
+  return changeBetween(first, best, units, style, today);
+}
+
+/** How `to`'s heaviest set compares with `first`'s. */
+function changeBetween(first: HeaviestSession, to: HeaviestSession, units: Units, style: LoadStyle, today: IsoDate): HeaviestChange {
+  const raw = shownChange(first.heaviest.weightKg, to.heaviest.weightKg, units);
   const progress = style === 'assisted' ? -raw : raw;
   const since = formatPlainDayMonthInYear(first.date, today);
   if (raw === 0) return { amount: 0, short: 'No change', text: `No change since ${since}`, direction: 'same' };
@@ -294,15 +299,16 @@ export function heaviestChart(name: string, inRange: readonly HeaviestSession[],
 }
 
 /**
- * Which of strengthStats' notes are true of a picked point's own numbers: `change` ("+17.5 kg since 2 Sep") of the best
- * set's weight, `source` ("From 62.5 kg × 8") of the best estimate. Compared as shown. `sessions` as given to the stats.
+ * The grey notes beside the chart's numbers, about the picked session (`sessions[picked]`, of the range shown): its
+ * heaviest set against the range's first session ("+10 kg since 7 Dec"; null on the first), and the set behind its own
+ * estimate ("from 70 kg × 12"; null with none).
  */
-export function strengthNotesFit(point: HeaviestChartPoint, sessions: readonly HeaviestSession[], units: Units, style: LoadStyle = 'weight'): { change: boolean; source: boolean } {
-  const best = bestOf(sessions, style);
-  const top = bestE1rmOf(sessions)?.e1rm;
+export function strengthNotes(sessions: readonly HeaviestSession[], picked: number, units: Units, style: LoadStyle, today: IsoDate): { change: string | null; source: string | null } {
+  const first = sessions[0];
+  const here = sessions[picked];
   return {
-    change: !!best && formatWeight(point.heaviestKg, units) === formatWeight(best.heaviest.weightKg, units),
-    source: !!top && point.e1rmKg !== null && formatWeight(point.e1rmKg, units) === formatWeight(top.kg, units),
+    change: first && here && picked > 0 ? changeBetween(first, here, units, style, today).text : null,
+    source: here?.e1rm ? `from ${setText(here.e1rm.from, units, style)}` : null,
   };
 }
 

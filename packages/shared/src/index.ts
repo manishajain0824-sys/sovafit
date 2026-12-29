@@ -1218,7 +1218,7 @@ export {
   strengthExerciseRows,
   strengthRowsByHeaviest,
   strengthLabels,
-  strengthNotesFit,
+  strengthNotes,
   strengthStats,
 } from './progress/heaviest';
 export type {

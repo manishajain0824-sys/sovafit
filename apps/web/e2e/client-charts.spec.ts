@@ -50,7 +50,8 @@ test.beforeAll(async () => {
     if (sets.error) throw sets.error;
   };
   for (const [week, [lb, reps]] of [[80, 5], [80, 5], [75, 6]].entries()) await log(addDays(start, week * 7 + 1), press, lb!, reps!);
-  for (const [ago, lb, reps] of [[22, 60, 12], [11, 70, 9], [1, 80, 5]] as const) await log(addDays(today, -ago), curl, lb, reps);
+  // The latest curl day is not the best, so the notes show they follow the picked day.
+  for (const [ago, lb, reps] of [[22, 60, 12], [11, 80, 5], [1, 70, 9]] as const) await log(addDays(today, -ago), curl, lb, reps);
 });
 
 test.afterAll(async () => {
@@ -113,14 +114,16 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.goto(`/clients/${c.clientId}/training`);
       await page.getByRole('combobox', { name: /^Exercise/ }).selectOption({ label: curl });
       await expect(page.getByTestId('chart-point')).toHaveCount(3);
-      await expect(page.getByTestId('strength-heaviest')).toContainText('80 lb × 5');
-      await expect(page.getByTestId('strength-heaviest')).toContainText('+20 lb since');
+      await expect(page.getByTestId('strength-heaviest')).toContainText('70 lb × 9');
+      await expect(page.getByTestId('strength-heaviest')).toContainText('+10 lb since');
       await expect(page.getByTestId('strength-e1rm')).toContainText('dashed line');
-      await expect(page.getByTestId('strength-e1rm')).toContainText(/from \d+ lb × \d+/);
+      await expect(page.getByTestId('strength-e1rm')).toContainText('from 70 lb × 9');
       await expect(page.getByTestId('chart-line-secondary')).toHaveCount(1);
       await page.getByTestId('line-chart').focus();
       await page.keyboard.press('Home');
       await expect(page.getByTestId('strength-heaviest')).toContainText('60 lb × 12');
+      await expect(page.getByTestId('strength-heaviest')).not.toContainText('since');
+      await expect(page.getByTestId('strength-e1rm')).toContainText('from 60 lb × 12');
       await page.keyboard.press('End');
       await page.getByTestId('line-chart').blur();
       await noSidewaysScroll(page);

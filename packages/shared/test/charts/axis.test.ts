@@ -21,6 +21,10 @@ describe('repsAxis', () => {
 });
 
 describe('evenAxis (Strength)', () => {
+  it('has no numbers for no values', () => {
+    expect(evenAxis([])).toEqual([]);
+  });
+
   it('uses even steps that hold every value, so dots line up with a side number', () => {
     expect(evenAxis([60, 70, 80, 84, 91, 98])).toEqual([60, 70, 80, 90, 100]);
   });
