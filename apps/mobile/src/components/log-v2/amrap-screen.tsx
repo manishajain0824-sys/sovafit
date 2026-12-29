@@ -72,6 +72,7 @@ export function AmrapScreen({
   userId,
   onClose,
   onSaved,
+  onSkipped,
 }: {
   blockId: string;
   /** The workout's name, shown beside the X before the start and at the end. */
@@ -82,6 +83,8 @@ export function AmrapScreen({
   onClose: () => void;
   /** Save score done: on to the next exercise, or the workout's summary. */
   onSaved: () => void;
+  /** Skip it: the logger remembers this AMRAP as skipped (its window stays shut), then moves on like onSaved. */
+  onSkipped: () => void;
 }) {
   const { log } = useActiveLog();
   const a = useAmrap(blockId);
@@ -230,7 +233,7 @@ export function AmrapScreen({
     if (skipping.current || deadAfter(skipOpenedAt.current, Date.now(), SHEET_CLOSE_DEAD_MS)) return;
     skipping.current = true;
     closeSheet();
-    onSaved();
+    onSkipped();
   };
   const openEnd = () => {
     if (timeUpDead(endedSince.current, Date.now())) return;
@@ -489,7 +492,7 @@ export function AmrapScreen({
             </>
           ) : null}
         </SheetFrame>
-        <SheetFrame testID="amrap-skip-sheet" visible={sheet === 'skip' && skipLinkShown(phase, rounds)} title="Skip this AMRAP?" sub="No score is saved. You go on with the rest of your workout." onClose={closeSheet}>
+        <SheetFrame testID="amrap-skip-sheet" visible={sheet === 'skip' && skipLinkShown(phase, rounds, canSaveAmrap(block))} title="Skip this AMRAP?" sub="No score is saved. You go on with the rest of your workout." onClose={closeSheet}>
           <Button testID="amrap-skip-it" title="Skip it" size="logging" onPress={skipIt} />
           <Button testID="amrap-skip-back" title="Go back" variant="secondary" size="logging" onPress={closeSheet} />
         </SheetFrame>

@@ -152,6 +152,20 @@ describe('amrapPageOpen (when the AMRAP window covers the step)', () => {
 });
 
 
+describe('amrapPageOpen with skipped AMRAPs', () => {
+  const b = (id: string) => ({ id, kind: 'straight', amrap: { seconds: 1200, name: null, rounds: null, state: null } });
+  const two = { status: 'in_progress', blocks: [b('a'), b('b')] } as never;
+  it('a skipped AMRAP does not cover its step again (the last step is not stuck after Keep going)', () => {
+    expect(amrapPageOpen(two, 0, false, ['a'])).toBe(false);
+    expect(amrapPageOpen(two, 1, false, ['a'])).toBe(true);
+  });
+  it('two AMRAPs in a row: skipping the first leaves the second open, and each has its own id', () => {
+    expect(amrapPageOpen(two, 1, false, ['a'])).toBe(true);
+    expect(amrapPageOpen(two, 1, false, ['a', 'b'])).toBe(false);
+    expect(amrapPageOpen(two, 0, false, [])).toBe(true);
+  });
+});
+
 describe('guards decided at press time (Opus touch check)', () => {
   it('Time is up dead 2 s: a press before the first stamp, or under 2 s after it, is ignored', () => {
     expect(TIME_UP_DEAD_MS).toBe(2000);
@@ -200,11 +214,14 @@ describe('guards decided at press time (Opus touch check)', () => {
 
 describe('Skip this AMRAP (drawing-v17)', () => {
   it('the link shows before the start, and at time up with 0 rounds; never while the clock runs or is paused', () => {
-    expect(skipLinkShown('before', 0)).toBe(true);
-    expect(skipLinkShown('ended', 0)).toBe(true);
-    expect(skipLinkShown('ended', 3)).toBe(false);
-    expect(skipLinkShown('running', 0)).toBe(false);
-    expect(skipLinkShown('paused', 0)).toBe(false);
+    expect(skipLinkShown('before', 0, false)).toBe(true);
+    expect(skipLinkShown('ended', 0, false)).toBe(true);
+    expect(skipLinkShown('ended', 3, false)).toBe(false);
+    expect(skipLinkShown('running', 0, false)).toBe(false);
+    expect(skipLinkShown('paused', 0, false)).toBe(false);
+  });
+  it('at time up with 0 rounds, once Edit reps added reps (a score can be saved) the link goes', () => {
+    expect(skipLinkShown('ended', 0, true)).toBe(false);
   });
   it('the 0-rounds line is the drawn one', () => {
     expect(SKIP_NOTE).toBe('No rounds yet. Tap Edit reps to add them, or skip.');

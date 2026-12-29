@@ -239,6 +239,8 @@ export function LoggerV2Pages({
   const [footerHeight, setFooterHeight] = useState(0);
   const [toastHeight, setToastHeight] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  // AMRAPs skipped (Skip this AMRAP) while this workout screen is open: their window stays shut. Not stored; opening the workout again shows them as before.
+  const [skippedAmraps, setSkippedAmraps] = useState<string[]>([]);
   const [pairOpen, setPairOpen] = useState(false);
   // The stopwatch between History and Notes: one for the screen, so it runs on while moving between steps.
   // It belongs to this workout: time and laps are in memory only, gone with the screen (leave, finish, discard, sign
@@ -882,14 +884,20 @@ export function LoggerV2Pages({
             />
           </View>
           {/* An AMRAP block: its own full-screen window over the step (before, running, paused, time is up, Edit reps). */}
-          {amrapPageOpen(log, blockIndex, readOnly) ? (
+          {amrapPageOpen(log, blockIndex, readOnly, skippedAmraps) ? (
             <AmrapScreen
+              key={log.blocks[blockIndex].id}
               blockId={log.blocks[blockIndex].id}
               title={title}
               details={details}
               userId={session?.user.id ?? null}
               onClose={onClose}
               onSaved={() => (next ? onMove(next, 1) : onFinish())}
+              onSkipped={() => {
+                setSkippedAmraps((l) => [...l, log.blocks[blockIndex].id]);
+                if (next) onMove(next, 1);
+                else onFinish();
+              }}
             />
           ) : null}
           <ActionMenu title={menuOpen && ex ? ex.name : null} items={menuItems} onClose={() => setMenuOpen(false)} />

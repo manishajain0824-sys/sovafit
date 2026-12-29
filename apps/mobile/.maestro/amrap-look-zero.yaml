@@ -15,3 +15,15 @@ env:
 - waitForAnimationToEnd: { timeout: 2500 }
 - assertVisible: { id: 'amrap-skip' }
 - takeScreenshot: amrap-v17-3-zero-rounds
+# Skip at time up with 0 rounds, as the LAST step of the workout (assign only this AMRAP): the question, then Skip it.
+# The Finish sheet must really be on top (finish-sheet visible, the AMRAP window gone), and Keep going must not leave
+# the AMRAP window or a dead screen.
+- tapOn: { id: 'amrap-skip' }
+- assertVisible: { id: 'amrap-skip-sheet' }
+- takeScreenshot: amrap-v17-3b-skip-asks-at-time-up
+- tapOn: { id: 'amrap-skip-it' }
+- assertVisible: { id: 'finish-sheet' }
+- assertNotVisible: { id: 'amrap-screen' }
+- takeScreenshot: amrap-v17-4-finish-after-skip
+- tapOn: { id: 'finish-keep-going' }
+- assertNotVisible: { id: 'amrap-screen' }

@@ -78,9 +78,9 @@ export function roundTimeRows(times: ReadonlyArray<{ round: number; seconds: num
 }
 
 /** The AMRAP window covers a step while its block is an AMRAP not yet saved, in a workout in progress, and the page is not read only. */
-export function amrapPageOpen(log: Pick<WorkoutLogDoc, 'status' | 'blocks'>, blockIndex: number, readOnly: boolean): boolean {
+export function amrapPageOpen(log: Pick<WorkoutLogDoc, 'status' | 'blocks'>, blockIndex: number, readOnly: boolean, skipped: readonly string[] = []): boolean {
   const block = log.blocks[blockIndex];
-  if (readOnly || log.status !== 'in_progress' || !block || !isAmrap(block)) return false;
+  if (readOnly || log.status !== 'in_progress' || !block || !isAmrap(block) || skipped.includes(block.id)) return false;
   return (block.amrap?.state?.savedAt ?? null) === null;
 }
 
@@ -129,8 +129,8 @@ export function ringFraction(leftMs: number, reduceMotion: boolean): number {
 }
 
 /** "Skip this AMRAP" (drawing-v17): before the start, or at time up with 0 rounds; never while the clock runs or is paused. */
-export function skipLinkShown(phase: AmrapPhase, rounds: number): boolean {
-  return phase === 'before' || (phase === 'ended' && rounds === 0);
+export function skipLinkShown(phase: AmrapPhase, rounds: number, canSave: boolean): boolean {
+  return phase === 'before' || (phase === 'ended' && rounds === 0 && !canSave);
 }
 
 /** The line under the 0-rounds score (drawing-v17 frame 3). */
