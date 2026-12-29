@@ -1,20 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
-import { borderWidth, tapTarget } from '@caltracker/design-tokens';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { accentSmall, borderWidth, cardLevels, colors, tapTarget, type ThemeName } from '@caltracker/design-tokens';
 import {
-  FILTER_BAR_PICKS,
   FILTER_BOUNDS,
   FILTER_MACROS,
   NO_RECIPE_FILTERS,
-  RECIPE_CATEGORY_LABELS,
   activeFilterCount,
   activeFilterPills,
   clearFilterPill,
   rangeSummary,
   setFilterRange,
-  toggleFilterCategory,
   type FilterMacro,
   type RecipeFilters,
 } from '@caltracker/shared';
@@ -35,27 +32,51 @@ const nums = { fontVariant: ['tabular-nums', 'lining-nums'] } as const;
 const matchesLine = (n: number) => `${n} ${n === 1 ? 'recipe matches' : 'recipes match'}`;
 const showLabel = (n: number) => `Show ${n} ${n === 1 ? 'recipe' : 'recipes'}`;
 
-function Pill({ label, selected, removable, onPress, testID, accessibilityLabel }: { label: string; selected?: boolean; removable?: boolean; onPress: () => void; testID: string; accessibilityLabel?: string }) {
+/** An applied filter, removed by a tap. */
+function Pill({ label, onPress, testID }: { label: string; onPress: () => void; testID: string }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityState={{ selected: !!selected }}
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ selected: true }}
+      accessibilityLabel={`${label}, remove`}
       testID={testID}
-      style={({ pressed }) => [styles.pill, selected ? styles.pillOn : styles.pillOff, pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.pill, styles.pillOn, pressed && { opacity: pressedOpacity }]}
     >
-      <Text style={[font(700, 13), selected && styles.onText]}>
-        {label}
-        {removable ? ' ×' : ''}
-      </Text>
+      <Text style={[font(700, 13), styles.onText]}>{`${label} ×`}</Text>
     </Pressable>
   );
 }
 
+/** The sliders mark on the Filters button. */
+function SlidersIcon({ color }: { color: string }) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
+      <Path d="M4 7h8m5 0h3M4 17h3m5 0h8" />
+      <Circle cx={14.5} cy={7} r={2.3} />
+      <Circle cx={9.5} cy={17} r={2.3} />
+    </Svg>
+  );
+}
+
+/** With a filter on, the Filters button takes the accent edge and a soft wash from its top corner. */
+const filtersOnStyle = (scheme: ThemeName) => ({
+  borderWidth: 2,
+  borderColor: colors[scheme].primary,
+  backgroundImage: `linear-gradient(160deg, ${accentSmall[scheme].gradientFrom}, ${accentSmall[scheme].gradientTo} 75%)`,
+});
+
+/** The Quick picks box of the sheet: accent edge, soft gradient. */
+const quickBoxStyle = (scheme: ThemeName) => ({
+  borderWidth: borderWidth.secondaryButton,
+  borderColor: cardLevels[scheme].heroBorder,
+  backgroundImage: `linear-gradient(165deg, ${accentSmall[scheme].gradientFrom}, ${accentSmall[scheme].gradientTo} 70%)`,
+});
+
 /**
- * The Filters row of a recipe list (Mockup 8): a Filters button with the count, the quick protein pills (or, once
- * something is picked, the removable active pills), and "N recipes match" with Clear filters. Opens the sheet.
+ * The search row of a recipe list: the screen's search box (`children`) with the one Filters button beside it; once
+ * something is picked, the button shows the count, and under the row come the removable pills and "N recipes match"
+ * with Clear filters. Opens the sheet.
  * `meal` set = the meal is fixed by the screen (Pick your meals): the sheet hides the Meal group and says so.
  */
 export function RecipeFilterBar({
@@ -64,7 +85,10 @@ export function RecipeFilterBar({
   matches,
   testIDPrefix = 'recipes-filter',
   meal,
+  children,
 }: {
+  /** The search box the button sits beside. */
+  children: ReactNode;
   filters: RecipeFilters;
   onChange: (f: RecipeFilters) => void;
   /** How many recipes pass the filters, and how many the sheet's "Show N recipes" would show for a draft. */
@@ -73,39 +97,42 @@ export function RecipeFilterBar({
   meal?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const { scheme } = useTheme();
   const count = activeFilterCount(filters);
   const pills = activeFilterPills(filters);
   return (
     <View style={styles.bar}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} keyboardShouldPersistTaps="handled">
+      <View style={styles.row} testID={`${testIDPrefix}-row`}>
+        <View style={styles.flex}>{children}</View>
         <Pressable
           onPress={() => setOpen(true)}
           accessibilityRole="button"
           accessibilityLabel={count > 0 ? `Filters, ${count} on` : 'Filters'}
           testID={`${testIDPrefix}-open`}
-          style={({ pressed }) => [styles.pill, count > 0 ? styles.filterOn : styles.pillOff, pressed && { opacity: pressedOpacity }]}
+          style={({ pressed }) => [styles.filterButton, count > 0 && filtersOnStyle(scheme), pressed && { opacity: pressedOpacity }]}
         >
-          <Text style={font(800, 13)}>Filters</Text>
+          <SlidersIcon color={colors[scheme].text} />
+          <Text style={font(800, 14)}>Filters</Text>
           {count > 0 ? (
             <View style={styles.badge} testID={`${testIDPrefix}-count`}>
               <Text style={[font(800, 11.5), nums, styles.badgeText]}>{count}</Text>
             </View>
           ) : null}
         </Pressable>
-        {count === 0
-          ? FILTER_BAR_PICKS.map((c) => <Pill key={c} label={RECIPE_CATEGORY_LABELS[c]} onPress={() => onChange(toggleFilterCategory(filters, c))} testID={`${testIDPrefix}-${c}`} />)
-          : pills.map((p) => (
-              <Pill key={p.key} label={p.label} selected removable accessibilityLabel={`${p.label}, remove`} onPress={() => onChange(clearFilterPill(filters, p.key))} testID={`${testIDPrefix}-active-${p.key.replace(':', '-')}`} />
-            ))}
-      </ScrollView>
+      </View>
       {count > 0 ? (
-        <View style={styles.results}>
-          <Text style={[font(500, 13), foodText.muted, nums]} testID={`${testIDPrefix}-matches`}>
-            {matchesLine(matches(filters))}
-          </Text>
-          <Pressable onPress={() => onChange(NO_RECIPE_FILTERS)} accessibilityRole="button" testID={`${testIDPrefix}-clear`} style={withPressed(styles.clearLink)}>
-            <Text style={[font(800, 13), styles.copper]}>Clear filters</Text>
-          </Pressable>
+        <View style={styles.active}>
+          {pills.map((p) => (
+            <Pill key={p.key} label={p.label} onPress={() => onChange(clearFilterPill(filters, p.key))} testID={`${testIDPrefix}-active-${p.key.replace(':', '-')}`} />
+          ))}
+          <View style={styles.results}>
+            <Text style={[font(500, 13), foodText.muted, nums]} testID={`${testIDPrefix}-matches`}>
+              {matchesLine(matches(filters))}
+            </Text>
+            <Pressable onPress={() => onChange(NO_RECIPE_FILTERS)} accessibilityRole="button" testID={`${testIDPrefix}-clear`} style={withPressed(styles.clearLink)}>
+              <Text style={[font(800, 13), styles.copper]}>Clear filters</Text>
+            </Pressable>
+          </View>
         </View>
       ) : null}
       <RecipeFilterSheet
@@ -180,7 +207,7 @@ function FilterTileButton({ tile, on, onPress, testID }: { tile: FilterTile; on:
 }
 
 /**
- * The Filter sheet (mockup v54): pinned header (title, 44 pt ×), scrolling body (Quick picks, Meal unless fixed, Diet,
+ * The Filter sheet (mockup v54): pinned header (title, 44 pt ×), scrolling body (Quick picks in a box, Meal unless fixed, Diet,
  * Protein source, Dish type, Per serving), pinned footer (Clear all, Show N recipes). Edits a draft; Show applies it, × drops it.
  */
 export function RecipeFilterSheet({
@@ -200,7 +227,7 @@ export function RecipeFilterSheet({
   onClose: () => void;
   onApply: (f: RecipeFilters) => void;
 }) {
-  const { text, space, sheetTitle } = useTheme();
+  const { text, space, sheetTitle, scheme } = useTheme();
   const [draft, setDraft] = useState(filters);
   // A held slider thumb keeps the sheet's list from scrolling (and from taking the next touch).
   const [holding, setHolding] = useState(false);
@@ -227,7 +254,7 @@ export function RecipeFilterSheet({
               </Text>
             ) : null}
             {filterSectionsFor(!!meal).map((section) => (
-              <View key={section.key} style={styles.section}>
+              <View key={section.key} style={[styles.section, section.boxed && [styles.quickBox, quickBoxStyle(scheme)]]} testID={section.boxed ? `${testIDPrefix}-sheet-${section.key}-box` : undefined}>
                 <GroupTitle title={section.title} hint={section.hint} />
                 {tileRows(section.tiles).map((row, i) => (
                   <View key={i} style={styles.tiles}>
@@ -270,8 +297,11 @@ export function RecipeFilterSheet({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  bar: { gap: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingRight: 8 },
+  bar: { gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  active: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  quickBox: { marginTop: 16, marginHorizontal: -6, paddingHorizontal: 6 - borderWidth.secondaryButton, paddingTop: 14, paddingBottom: 12, borderRadius: 20 },
+  filterButton: { minHeight: 48, paddingHorizontal: 14, borderRadius: 14, borderWidth: borderWidth.secondaryButton, borderColor: palette.controlEdge, backgroundColor: palette.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   section: { gap: 10, marginTop: 22 },
   sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   titleLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -287,13 +317,11 @@ const styles = StyleSheet.create({
   circleOn: { backgroundColor: tileOnFill, borderWidth: 2.5, borderColor: tileOnEdge, shadowColor: palette.primary, shadowOpacity: 0.4, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
   tick: { position: 'absolute', top: -3, right: -3, width: 20, height: 20, borderRadius: 10, backgroundColor: tileOnEdge, alignItems: 'center', justifyContent: 'center' },
   pill: { minHeight: tapTarget.min, paddingHorizontal: 14, borderRadius: 999, borderWidth: borderWidth.secondaryButton, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  pillOff: { backgroundColor: palette.surface, borderColor: chipOffEdge },
   pillOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
-  filterOn: { backgroundColor: palette.surface, borderColor: palette.brand },
   onText: { color: chipOnPageText },
-  badge: { minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10, backgroundColor: palette.brand, alignItems: 'center', justifyContent: 'center' },
+  badge: { minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: palette.onPrimary },
-  results: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  results: { flexDirection: 'row', alignItems: 'center', gap: 12, marginLeft: 'auto' },
   clearLink: { minHeight: tapTarget.min, justifyContent: 'center' },
   copper: { color: palette.copperText },
   sheet: { flex: 1, backgroundColor: sheetFill },

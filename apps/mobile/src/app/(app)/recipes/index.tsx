@@ -2,9 +2,10 @@ import { useLocalSearchParams } from 'expo-router';
 import { useFocusEffect } from '@/lib/use-focus-effect';
 import { usePushOnce } from '@/lib/use-push-once';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, type ColorValue } from 'react-native';
 import { RecipeFilterBar } from '@/components/food/recipe-filters';
 import { MealRecipeRow, RecipeRow } from '@/components/food/recipe-row';
+import { RecipeTabIcon } from '@/components/food/recipe-tab-icons';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { SearchIcon } from '@/components/food/icons';
@@ -21,9 +22,11 @@ import { useSession } from '@/lib/session';
 import { palette, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
+const TABS = RECIPE_TABS.map((t) => ({ ...t, icon: (color: ColorValue) => <RecipeTabIcon tab={t.key} color={color} /> }));
+
 /**
- * Food > Recipes (mockup 6): "From your coach", "Mine" and "Favourites", search, a line when new recipes were shared
- * (the bell says the same), and one card per recipe with a star. Stars live on this phone. "From your coach" also holds
+ * Food > Recipes (mockup 6): "From coach", "Mine" and "Favourites", search, a line when new recipes were shared
+ * (the bell says the same), and one card per recipe with a star. Stars live on this phone. "From coach" also holds
  * the coach's quick recipes (Meals), which open their own page.
  */
 export default function RecipesScreen() {
@@ -102,7 +105,7 @@ export default function RecipesScreen() {
         </View>
       </View>
 
-      <Segmented options={RECIPE_TABS} value={tab} onChange={setTab} label="Recipes" testIDPrefix="recipes-tab" kit />
+      <Segmented options={TABS} value={tab} onChange={setTab} label="Recipes" testIDPrefix="recipes-tab" kit />
 
       {fresh > 0 && tab === 'coach' ? (
         <View style={[styles.banner, lift()]} testID="recipes-new-banner" accessibilityRole="summary">
@@ -110,22 +113,22 @@ export default function RecipesScreen() {
         </View>
       ) : null}
 
-      <View style={styles.search}>
-        <SearchIcon />
-        <FoodInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search recipes"
-          accessibilityLabel="Search recipes"
-          testID="recipes-search"
-          autoCorrect={false}
-          returnKeyType="search"
-          wrapStyle={styles.flex}
-          style={[font(500, 16), styles.input]}
-        />
-      </View>
-
-      <RecipeFilterBar filters={filters} onChange={setFilters} matches={matches} testIDPrefix="recipes-filter" />
+      <RecipeFilterBar filters={filters} onChange={setFilters} matches={matches} testIDPrefix="recipes-filter">
+        <View style={styles.search}>
+          <SearchIcon />
+          <FoodInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search recipes"
+            accessibilityLabel="Search recipes"
+            testID="recipes-search"
+            autoCorrect={false}
+            returnKeyType="search"
+            wrapStyle={styles.flex}
+            style={[font(500, 16), styles.input]}
+          />
+        </View>
+      </RecipeFilterBar>
 
       {status === 'failed' || status === 'offline' ? (
         <ErrorText testID="recipes-error" code="food_list_failed">

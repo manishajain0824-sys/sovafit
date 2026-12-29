@@ -1,0 +1,82 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { NO_RECIPE_FILTERS, toggleQuickPick, type RecipeFilters } from '@caltracker/shared';
+
+// The Filters bar and sheet, called as functions (no renderer): React Native's primitives are plain tags here.
+vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), useState: (v: unknown) => [v, () => undefined], useEffect: () => undefined }));
+vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s }, Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View' }));
+vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }));
+vi.mock('react-native-svg', () => ({ default: 'Svg', Circle: 'Circle', G: 'G', Path: 'Path' }));
+vi.mock('@/components/ui/app-modal', () => ({ Modal: 'Modal' }));
+vi.mock('@/components/ui/divider', () => ({ Divider: 'Divider' }));
+vi.mock('@/components/ui/nav-buttons', () => ({ CloseButton: 'CloseButton' }));
+vi.mock('@/theme/pressed', () => ({ withPressed: (s: unknown) => s }));
+vi.mock('@/theme/theme', () => ({
+  palette: {}, contentMaxWidth: 600, pressedOpacity: 0.75, chipOffEdge: 'e', chipOnEdge: 'e', chipOnFill: 'f', chipOnPageText: 't', sheetFill: 's', tileOnEdge: 'e', tileOnFill: 'f', tileOnIcon: 'i',
+}));
+vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ scheme: 'light', space: [0, 4, 8, 12, 16], text: () => ({}), sheetTitle: () => ({}) }) }));
+vi.mock('@/lib/recipe-filter-sections', () => import('../../lib/recipe-filter-sections'));
+vi.mock('./range-slider', () => ({ RangeSlider: 'RangeSlider' }));
+vi.mock('./food-type', () => ({ font: () => ({}), foodText: { muted: {} } }));
+
+const { RecipeFilterBar } = await import('./recipe-filters');
+
+type El = { type: unknown; props: { testID?: string; children?: unknown; accessibilityLabel?: string } };
+const walk = (n: unknown, out: El[] = []): El[] => {
+  if (Array.isArray(n)) n.forEach((c) => walk(c, out));
+  else if (n && typeof n === 'object' && 'props' in n) {
+    const el = n as El;
+    if (typeof el.type === 'function') walk((el.type as (p: unknown) => unknown)(el.props), out);
+    else {
+      out.push(el);
+      walk(el.props.children, out);
+    }
+  }
+  return out;
+};
+const text = (n: unknown): string =>
+  Array.isArray(n) ? n.map(text).join('') : typeof n === 'string' || typeof n === 'number' ? String(n) : n && typeof n === 'object' && 'props' in n ? text((n as El).props.children) : '';
+const bar = (filters: RecipeFilters, meal?: string) =>
+  walk(RecipeFilterBar({ filters, onChange: () => undefined, matches: () => 4, testIDPrefix: 'f', meal, children: { type: 'SearchBox', key: null, props: { testID: 'search' } } as never }));
+const ids = (els: El[]) => els.map((e) => e.props.testID).filter((id): id is string => !!id);
+const find = (els: El[], id: string) => els.find((e) => e.props.testID === id);
+
+let on: RecipeFilters;
+beforeEach(() => {
+  on = toggleQuickPick(NO_RECIPE_FILTERS, 'high_protein');
+});
+
+describe('RecipeFilterBar', () => {
+  it('has the search box and one Filters button on the same row, and no quick pills', () => {
+    const els = bar(NO_RECIPE_FILTERS);
+    const row = find(els, 'f-row')!;
+    expect(ids(walk(row.props.children))).toEqual(['search', 'f-open']);
+    for (const c of ['vegetarian', 'chicken', 'turkey', 'beef', 'fish']) expect(ids(els)).not.toContain(`f-${c}`);
+    for (const id of ['f-count', 'f-matches', 'f-clear']) expect(ids(els)).not.toContain(id);
+  });
+
+  it('with a filter on: the count badge, the removable pill, the match line and Clear filters', () => {
+    const els = bar(on);
+    expect(find(els, 'f-open')!.props.accessibilityLabel).toBe('Filters, 1 on');
+    expect(text(find(els, 'f-count')!.props.children)).toBe('1');
+    expect(text(find(els, 'f-active-quick-high_protein')!.props.children)).toBe('High protein ×');
+    expect(text(find(els, 'f-matches')!.props.children)).toBe('4 recipes match');
+    expect(ids(els)).toContain('f-clear');
+  });
+
+  it('the sheet shows the five quick picks first, in the highlighted box, with no hint', () => {
+    const els = bar(NO_RECIPE_FILTERS);
+    const box = find(els, 'f-sheet-quick-box')!;
+    expect(walk(box.props.children).filter((e) => e.type === 'Text').map(text)).toEqual(['Quick picks', 'High protein', 'Under 500 kcal', 'Low carb', '15 min or less', '30 min or less']);
+    expect(ids(walk(box.props.children))).toEqual(['f-sheet-high_protein', 'f-sheet-under_500', 'f-sheet-low_carb', 'f-sheet-max_15_min', 'f-sheet-max_30_min']);
+    const all = ids(els);
+    expect(all.indexOf('f-sheet-quick-box')).toBeLessThan(all.indexOf('f-sheet-breakfast'));
+    for (const c of ['vegetarian', 'chicken', 'turkey', 'beef', 'fish']) expect(all).toContain(`f-sheet-${c}`);
+  });
+
+  it('a screen that fixes the meal keeps the box and says so instead of the Meal group', () => {
+    const els = bar(NO_RECIPE_FILTERS, 'Lunch');
+    expect(ids(els)).toContain('f-sheet-quick-box');
+    expect(ids(els)).toContain('f-meal-fixed');
+    expect(ids(els)).not.toContain('f-sheet-breakfast');
+  });
+});

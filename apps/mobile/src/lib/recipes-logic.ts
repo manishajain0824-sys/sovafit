@@ -91,7 +91,7 @@ export function recipeFromRows(r: RecipeRow, v: RecipeVersionRow | undefined, sh
 
 export type RecipeTab = 'coach' | 'mine' | 'favourites';
 export const RECIPE_TABS: readonly { key: RecipeTab; label: string }[] = [
-  { key: 'coach', label: 'From your coach' },
+  { key: 'coach', label: 'From coach' },
   { key: 'mine', label: 'Mine' },
   { key: 'favourites', label: 'Favorites' },
 ];
