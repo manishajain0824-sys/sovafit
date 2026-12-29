@@ -357,7 +357,7 @@ function DayCell({ otherMonth, ...props }: DayProps & { otherMonth: boolean }) {
           <span className={styles.dayNumber}>{Number(date.slice(8))}</span>
           <DayMark state={state} count={items.length} />
         </span>
-        {items[0] ? <span className={styles.cellName}>{items[0].name}</span> : null}
+        {items[0] ? <FitName className={styles.cellName} name={items[0].name} /> : null}
         {items.length > 1 ? <span className={styles.cellMore}>{countText(items.length, 'workout')}</span> : null}
       </span>
     </button>

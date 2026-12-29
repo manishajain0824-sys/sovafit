@@ -386,7 +386,7 @@
   .cell.otherMonth { background: transparent; }
   .cell.picked { padding: 5px 7px 7px; border: 2px solid var(--ct-selected-edge); background: var(--ct-surface-selected); }
   .cellTop { display: flex; align-items: center; justify-content: space-between; }
-  .cellName { display: block; font-size: 12px; line-height: 16px; font-weight: 700; text-align: left; overflow-wrap: anywhere; }
+  .cellName { display: block; align-self: stretch; min-width: 0; font-size: 12px; line-height: 16px; font-weight: 700; text-align: left; overflow-wrap: normal; }
   .cellMore { display: block; color: var(--ct-text2); font-size: 12px; line-height: 16px; text-align: left; }
 }
 

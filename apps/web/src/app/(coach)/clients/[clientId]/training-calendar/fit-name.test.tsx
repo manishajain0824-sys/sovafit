@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FitName } from './fit-name';
 
-// The week strip broke workout names mid-word at iPad widths. Names break between words only, and a word wider than its
+// The calendar's days broke workout names mid-word at iPad widths. Names break between words only, and a word wider than its
 // day shrinks the name until it fits. jsdom has no layout, so the widths are faked: a 80 px day, a word 8 em wide.
 function fakeLayout(column: number, wordEm: number) {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(column);
@@ -29,7 +29,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('a workout name in the week strip', () => {
+describe('a workout name in a calendar day', () => {
   it('keeps its size when every word fits', () => {
     expect(nameSize(120, 8)).toBe('');
   });
@@ -41,9 +41,12 @@ describe('a workout name in the week strip', () => {
   it('is left alone while the strip has no names (phone)', () => {
     expect(nameSize(0, 8)).toBe('');
   });
-  it('never breaks inside a word, cuts or ellipsises', () => {
+  it.each([
+    ['tileName', '1 week'],
+    ['cellName', '2 weeks, 4 weeks, Month'],
+  ])('.%s (%s) never breaks inside a word, cuts or ellipsises', (name) => {
     const css = readFileSync(join(__dirname, 'training-calendar.module.css'), 'utf8');
-    const rule = /\.tileName \{ display: block;([^}]*)\}/.exec(css)?.[1] ?? '';
+    const rule = new RegExp(`\\.${name} \\{ display: block;([^}]*)\\}`).exec(css)?.[1] ?? '';
     expect(rule).toContain('overflow-wrap: normal');
     expect(rule).toContain('align-self: stretch');
     expect(rule).not.toMatch(/anywhere|break-all|ellipsis|line-clamp|hidden/);

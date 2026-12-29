@@ -11,7 +11,7 @@ function fit(el: HTMLElement) {
   }
 }
 
-/** A workout's name in a day of the week strip: never broken inside a word, cut or ellipsised. */
+/** A workout's name in a calendar day: never broken inside a word, cut or ellipsised. */
 export function FitName({ name, className }: { name: string; className?: string | undefined }) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {

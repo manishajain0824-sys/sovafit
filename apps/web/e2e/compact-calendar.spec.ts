@@ -1,4 +1,4 @@
-import { devices, expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type Locator, type Page } from '@playwright/test';
 import { addDays, browserToday, demoWorkspace, freshClient, seedLibraryWorkout, unique } from './assign-helpers';
 import { dayTile, openDay, seedLog, serviceClient, signInAsCoach } from './helpers';
 
@@ -202,44 +202,47 @@ test.describe('iPad', () => {
   });
 });
 
-test('week strip names break between words only; a word wider than its day shrinks to fit', async ({ page }) => {
+// The words of a day's name that are split over two lines or stick out of the name's box.
+const brokenWords = (label: Locator) =>
+  label.evaluate((el) => {
+    const text = el.firstChild as Text;
+    const box = el.getBoundingClientRect();
+    return [...text.data.matchAll(/\S+/g)]
+      .filter((word) => {
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        const lines = [...range.getClientRects()];
+        return lines.length !== 1 || lines[0]!.left < box.left - 1 || lines[0]!.right > box.right + 1;
+      })
+      .map((word) => word[0]);
+  });
+
+const VIEWS = [['1 week', 7], ['2 weeks', 14], ['4 weeks', 28], ['Month', 0]] as const;
+
+test('day names break between words only in every view; a word wider than its day shrinks to fit', async ({ page }) => {
   test.slow();
   await signInAsCoach(page);
   const today = await browserToday(page);
   const client = await newClient('Noor');
   const name = 'Wednesday - Cardiovascular Conditioning Work';
   await plan(client.id, today, name);
-  // iPad (upright and sideways) and computer: the strip shows the name.
-  for (const width of [744, 820, 1180, 1440]) {
-    await page.setViewportSize({ width, height: 1000 });
-    await page.goto(`/clients/${client.id}/training`);
-    const label = dayTile(page, today).getByText(name, { exact: true });
-    await expect(label).toBeVisible();
-    // Every word sits on one line and inside its day.
-    await expect
-      .poll(
-        () =>
-          label.evaluate((el) => {
-            const text = el.firstChild as Text;
-            const box = el.getBoundingClientRect();
-            return [...text.data.matchAll(/\S+/g)]
-              .filter((word) => {
-                const range = document.createRange();
-                range.setStart(text, word.index);
-                range.setEnd(text, word.index + word[0].length);
-                const lines = [...range.getClientRects()];
-                return lines.length !== 1 || lines[0]!.left < box.left - 1 || lines[0]!.right > box.right + 1;
-              })
-              .map((word) => word[0]);
-          }),
-        { message: `broken or cut words at ${width} px` },
-      )
-      .toEqual([]);
-  }
-  // Phone: the strip has no names, and the page never scrolls sideways.
-  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/clients/${client.id}/training`);
-  await expect(dayTile(page, today)).toBeVisible();
-  await expect(dayTile(page, today).getByText(name, { exact: true })).toBeHidden();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  // iPad (upright and sideways) and computer show the names; a phone does not, and never scrolls sideways.
+  for (const width of [744, 820, 1180, 1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    for (const [view, days] of VIEWS) {
+      await viewSwitch(page).getByRole('link', { name: view, exact: true }).click();
+      await expect(viewSwitch(page).getByRole('link', { name: view, exact: true })).toHaveAttribute('aria-current', 'page');
+      if (days) await expect(page.locator('[data-date]')).toHaveCount(days);
+      const label = dayTile(page, today).getByText(name, { exact: true });
+      if (width < 600) {
+        await expect(label).toBeHidden();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      } else {
+        await expect(label).toBeVisible();
+        await expect.poll(() => brokenWords(label), { message: `broken or cut words at ${width} px, ${view}` }).toEqual([]);
+      }
+    }
+  }
 });
