@@ -1,6 +1,6 @@
 /* Coach Meals (quick recipes): a meal's page and its form. Colours, radii and sizes via var(--ct-*). The page adapts to
    its own width (container query): narrow (phone, iPad portrait) = the panel full screen with "‹ Recipes". */
-.page { container-type: inline-size; max-width: 760px; }
+.page { container-type: inline-size; max-width: 1100px; }
 .inner { display: flex; flex-direction: column; gap: var(--ct-space-4-5); }
 
 .thumb { width: 48px; height: 48px; flex-shrink: 0; border-radius: var(--ct-radius-input); object-fit: cover; box-sizing: border-box; }
@@ -8,7 +8,7 @@
 .thumbInitial { display: flex; background: var(--ct-surface); align-items: center; justify-content: center; font-size: 20px; font-weight: var(--ct-weight-button); color: var(--ct-ink-muted); }
 
 /* A meal or the form. */
-.panel { display: flex; flex-direction: column; gap: var(--ct-space-4); min-width: 0; box-sizing: border-box; }
+.panel { display: flex; flex-direction: column; gap: var(--ct-space-4); min-width: 0; max-width: 760px; box-sizing: border-box; }
 .panelHeader { min-width: 0; }
 
 /* ---------- Meal (read-only) ---------- */
@@ -57,10 +57,10 @@
 
 /* ---------- Title and tabs: only when there is room ---------- */
 .header { display: flex; flex-direction: column; gap: var(--ct-space-4-5); }
-@container (min-width: 600px) {
+@container (min-width: 900px) {
   .panel { padding: var(--ct-space-6); border: var(--ct-border-width-card) solid var(--ct-border); border-radius: var(--ct-radius-card); }
 }
-@container (max-width: 599.98px) {
+@container (max-width: 899.98px) {
   .header { display: none; }
 }
 @container (max-width: 519.98px) {
@@ -76,6 +76,6 @@
 .photoEmpty, .photoInitial { background: var(--ct-card-nest); color: var(--ct-text2); }
 .photoInitial { border: 1px solid var(--ct-card-nest-bd); }
 .label, .macroLabel, .detailHeading { font-weight: 800; }
-@container (min-width: 600px) {
+@container (min-width: 900px) {
   .panel { border-color: var(--ct-card-edge); background: var(--ct-card); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
 }
