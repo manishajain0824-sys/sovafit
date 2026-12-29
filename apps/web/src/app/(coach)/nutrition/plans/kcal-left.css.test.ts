@@ -34,11 +34,11 @@ describe('week grid, 600 px and up', () => {
     expect(rule('.page .grid .totals > :not(.totalRoom)', wide)).toContain('display: none');
   });
   it('blue under, red over, green tick', () => {
-    expect(rule('.page .grid .diff[data-kind=\'under\']', wide)).toContain('color: var(--kl-under)');
+    expect(rule('.page .grid .diff[data-kind=\'under\']', wide)).toContain('color: var(--ct-info)');
     expect(rule('.page .grid .diff[data-kind=\'over\']', wide)).toContain('color: var(--ct-error)');
     expect(rule('.page .grid .diff[data-kind=\'meets\']', wide)).toContain('color: var(--ct-success-text)');
-    expect(part).toContain('--kl-under: #2f6fd6');
-    expect(part).toContain('--kl-under: #6fa8ff');
+    // Status colours are tokens only (styles.test.ts): --ct-info is the blue in both themes.
+    expect(part).not.toMatch(/#[0-9a-f]{3,8}\b/i);
   });
 });
 
