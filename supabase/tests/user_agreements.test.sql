@@ -1,7 +1,7 @@
 begin;
 select plan(75);
 
--- Who agreed to which version of which text (20261224200000_user_agreements.sql). Per person: nobody else, not even
+-- Who agreed to which version of which text (20261228260000_user_agreements.sql). Per person: nobody else, not even
 -- the person's coach, reads or writes their rows, and nobody edits them.
 select tests.create_user('ua-coach@t.local', 'Dana Coach') as coach \gset
 select tests.create_workspace('UA Coaching', :'coach') as ws \gset

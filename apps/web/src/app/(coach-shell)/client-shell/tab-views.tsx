@@ -61,6 +61,7 @@ export function TrainingTab({ client, coach, data, query }: { client: Client; co
         nearby={data.nearby}
         nearbyClientLogs={data.nearbyClientLogs}
         mealPlanSpans={data.mealPlanSpans}
+        anyTime={data.anyTime}
         openOnLoad={query.openOnLoad}
         units={coach.unitPrefs}
         workspaceId={coach.workspaceId}
@@ -140,6 +141,8 @@ export function FoodTab({ client, data, serverZone, pickedWeek }: { client: Clie
       firstName={client.firstName}
       monday={data.monday}
       targets={data.week.targets}
+      dayTargets={data.week.dayTargets}
+      stretches={data.week.stretches}
       meals={data.week.meals}
       everLogged={data.week.everLogged}
       readOnly={readOnlyOf(client)}

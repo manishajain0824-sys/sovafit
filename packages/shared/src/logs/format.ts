@@ -18,6 +18,8 @@ export type WeightOpts = {
   weightEach?: boolean | undefined;
   /** The library's per-side wording: "12 reps per leg". */
   perSide?: PerSide | null | undefined;
+  /** Results of an assisted exercise: its weight is help, so it reads "40 lb assist". */
+  assist?: boolean | undefined;
 };
 
 /** A log set's target snapshot, worded exactly like the planned workout ("8–10 reps · 135 lb"). */
@@ -54,7 +56,7 @@ export type ResultSet = {
 const reps = (n: number) => `${n} ${n === 1 ? 'rep' : 'reps'}`;
 
 function resultText(s: ResultSet, trackingType: TrackingType, units: UnitsLike, opts: WeightOpts = {}): string | null {
-  const formatWeight = (kg: number, u: UnitsLike) => formatSideWeight(kg, u, opts.weightPerSide, opts.weightEach);
+  const formatWeight = (kg: number, u: UnitsLike) => `${formatSideWeight(kg, u, opts.weightPerSide, opts.weightEach)}${opts.assist ? ' assist' : ''}`;
   // A type this build doesn't know (a newer server's) is worded as the fallback.
   switch (toTrackingType(trackingType)) {
     case 'weight_reps':

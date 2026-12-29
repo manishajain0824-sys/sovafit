@@ -49,3 +49,6 @@ export function chartModel(name: string, sessions: readonly HeaviestSession[], s
     xLabel: (x: number) => shortDate(addDays(EPOCH, x)),
   };
 }
+
+/** "40 lb assist × 8" may wrap before the ×, never inside "× 8" (approved 25 Dec 2026; the screen uses it for assisted rows only). */
+export const keepTimesTogether = (set: string): string => set.replace(/ × (\d+)$/, ' ×\u00A0$1');

@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { subscribeChanges } from './use-realtime';
+import { listenForWake, subscribeChanges } from './use-realtime';
 
 /** A stand-in for the shared browser client that, like realtime-js, hands back a still-open channel by topic. */
 function fakeClient() {
@@ -94,5 +95,69 @@ describe('subscribeChanges onReady', () => {
     status!('CHANNEL_ERROR');
     status!('SUBSCRIBED');
     expect(onReady).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('listenForWake', () => {
+  const setup = () => {
+    let visible = true;
+    let time = 0;
+    const woke = vi.fn();
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => (visible ? 'visible' : 'hidden'));
+    const stop = listenForWake(woke, () => time);
+    return {
+      woke,
+      stop: () => {
+        stop();
+        state.mockRestore();
+      },
+      tab: (shown: boolean) => {
+        visible = shown;
+        document.dispatchEvent(new Event('visibilitychange'));
+      },
+      focus: () => window.dispatchEvent(new Event('focus')),
+      wait: (ms: number) => (time += ms),
+    };
+  };
+
+  it('is one return when both events come, in either order', () => {
+    const t = setup();
+    t.tab(false);
+    t.tab(true);
+    t.wait(20);
+    t.focus();
+    expect(t.woke).toHaveBeenCalledTimes(1);
+    t.wait(5000);
+    t.focus();
+    t.wait(20);
+    t.tab(true);
+    expect(t.woke).toHaveBeenCalledTimes(2);
+    t.stop();
+  });
+
+  it('is a new return each time: two windows switched quickly, a tab hidden between, or later', () => {
+    const t = setup();
+    t.focus();
+    t.wait(100);
+    t.focus();
+    expect(t.woke).toHaveBeenCalledTimes(2);
+    t.wait(100);
+    t.tab(false);
+    t.tab(true);
+    expect(t.woke).toHaveBeenCalledTimes(3);
+    t.wait(1000);
+    t.focus();
+    expect(t.woke).toHaveBeenCalledTimes(4);
+    t.stop();
+    t.focus();
+    expect(t.woke).toHaveBeenCalledTimes(4);
+  });
+
+  it('says nothing while the tab is hidden', () => {
+    const t = setup();
+    t.tab(false);
+    t.focus();
+    expect(t.woke).not.toHaveBeenCalled();
+    t.stop();
   });
 });

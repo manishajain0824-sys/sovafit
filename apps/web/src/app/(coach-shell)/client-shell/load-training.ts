@@ -17,6 +17,7 @@ import { isMonth } from '@/components/calendar/format';
 import { loadThread, type MessageRow } from '@/app/(coach)/messages/data';
 import type { AssignmentSummary, CalendarEntry, ClientLogEntry, PickerProgram } from '@/app/(coach)/clients/[clientId]/client-calendar';
 import type { ClientRef } from '@/app/(coach)/clients/[clientId]/client';
+import { loadAnyTime, type AnyTimeEntry } from '@/lib/any-time-data';
 import { loadClientStickers, type ClientStickers } from '@/lib/client-stickers';
 import { loadClientStrength, type ClientStrength } from '@/lib/client-strength';
 import { loadPickerHistory, pickerHints, type PickerHints } from '@/lib/picker-hints';
@@ -33,7 +34,7 @@ const LIBRARY_LIMIT = 200;
 // The last and next workout cards: this many workouts either side of today (UTC, a day either way for the browser's
 // zone) are plenty for the browser to pick its own last and next from.
 const NEARBY_LIMIT = 10;
-const CLIENT_LOG_SELECT = 'id, name, started_at, finished_at, replaces_workout_id, swap_kind, log_blocks(log_exercises(planned_workout_exercise_id))';
+const CLIENT_LOG_SELECT = 'id, name, started_at, finished_at, replaces_workout_id, swap_kind, any_time_workout_id, log_blocks(log_exercises(planned_workout_exercise_id, log_sets(completed_at)))';
 /** Oldest finish first, as the client-added query returns them. */
 const byFinish = <L extends { id: string; finishedAt: string }>(list: L[]): L[] =>
   list.sort((a, b) => a.finishedAt.localeCompare(b.finishedAt) || a.id.localeCompare(b.id));
@@ -91,10 +92,12 @@ export type TrainingData = {
   assignments: AssignmentSummary[];
   library: { id: string; name: string }[];
   programs: PickerProgram[];
-  upcomingWorkouts: { date: IsoDate; name: string }[];
+  upcomingWorkouts: { id: string; date: IsoDate; name: string }[];
   hints: PickerHints | undefined;
   stickers: ClientStickers;
   strength: ClientStrength;
+  /** Workouts shared with the client without a day, with their sessions (the box under the selected day). */
+  anyTime: AnyTimeEntry[];
   /** N4: the client's meal plan spans, for the thin plan bar above the calendar. */
   mealPlanSpans: PlanSpan[];
   /** A past client's chat history (read-only), else null. */
@@ -166,13 +169,13 @@ export async function loadTraining(
     supabase.from('workouts').select('id, name').eq('workspace_id', workspaceId).is('client_id', null).order('name').limit(LIBRARY_LIMIT),
     supabase.from('programs').select('id, name, weeks, program_workouts(week, day)').eq('workspace_id', workspaceId).order('name'),
     loadClientStickers(supabase, workspaceId, clientId),
-    loadClientStrength(supabase, workspaceId, clientId),
+    loadClientStrength(supabase, { workspaceId, userId }, clientId),
     // The pickers' Recent and Most used, and the program picker's default (used only while they can assign). Read
     // with the rest rather than after the client check; a failure here never costs the page.
     loadPickerHistory(supabase, workspaceId, userId).catch(() => null),
     // Everything from the earliest day a program may start (7 days back, a day more for time zones) on, so the
     // assign dialog can warn about days that already have a workout, however far ahead the program runs.
-    supabase.from('workouts').select('name, scheduled_on').eq('workspace_id', workspaceId).eq('client_id', clientId).gte('scheduled_on', addDays(utcToday, -8)).order('scheduled_on'),
+    supabase.from('workouts').select('id, name, scheduled_on').eq('workspace_id', workspaceId).eq('client_id', clientId).gte('scheduled_on', addDays(utcToday, -8)).order('scheduled_on'),
     // Workouts the client added themselves: completed logs with no planned workout, on the day they finished in the
     // coach's browser zone; a day either side of the grid covers every zone.
     supabase
@@ -199,12 +202,14 @@ export async function loadTraining(
       .not('finished_at', 'is', null)
       .order('finished_at', { ascending: false })
       .limit(NEARBY_LIMIT),
+    // Workouts shared without a day: their own reads (the calendar's drop undated rows).
+    loadAnyTime(supabase, workspaceId, clientId, userId),
   ]);
   // A non-client: nothing to show, whatever the reads said.
   const [client, settled] = await Promise.all([clientCheck, reads.then((r) => ({ ok: true as const, r }), (e: unknown) => ({ ok: false as const, e }))]);
   if (!client) return null;
   if (!settled.ok) throw settled.e;
-  const [workouts, assignments, library, programs, stickers, strength, pickerHistory, scheduled, unplanned, recent, soon, recentOwn] = settled.r;
+  const [workouts, assignments, library, programs, stickers, strength, pickerHistory, scheduled, unplanned, recent, soon, recentOwn, anyTime] = settled.r;
   if (workouts.error) throw new Error(`Could not load the calendar: ${workouts.error.message}`);
   if (assignments.error) throw new Error(`Could not load assignments: ${assignments.error.message}`);
   if (library.error) throw new Error(`Could not load workouts: ${library.error.message}`);
@@ -315,7 +320,7 @@ export async function loadTraining(
     list.flatMap((l) => {
       if (!l.finished_at || !isClientAdded(l, resolved)) return [];
       const swap = swapText(l, plannedNames);
-      return [{ id: l.id, name: l.name, finishedAt: l.finished_at, durationS: secondsBetween(l.started_at, l.finished_at), ...(swap ? { swap } : {}) }];
+      return [{ id: l.id, name: l.name, finishedAt: l.finished_at, durationS: secondsBetween(l.started_at, l.finished_at), ...(swap ? { swap } : {}), ...(l.any_time_workout_id ? { anyTime: true as const, exercises: loggedExerciseCount(l) } : {}) }];
     });
 
   return {
@@ -333,10 +338,11 @@ export async function loadTraining(
     })),
     library: library.data,
     programs: programs.data.map((p) => ({ id: p.id, name: p.name, weeks: p.weeks, slots: p.program_workouts.map((s) => ({ week: s.week, day: s.day })) })),
-    upcomingWorkouts: scheduled.data.flatMap((w) => (w.scheduled_on ? [{ date: w.scheduled_on, name: w.name }] : [])),
+    upcomingWorkouts: scheduled.data.flatMap((w) => (w.scheduled_on ? [{ id: w.id, date: w.scheduled_on, name: w.name }] : [])),
     hints: current && pickerHistory ? pickerHints(pickerHistory, library.data) : undefined,
     stickers,
     strength,
+    anyTime,
     mealPlanSpans,
     history,
   };

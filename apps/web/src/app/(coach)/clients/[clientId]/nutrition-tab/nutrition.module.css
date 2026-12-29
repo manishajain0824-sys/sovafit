@@ -10,9 +10,11 @@
 .compareRow { display: grid; grid-template-columns: minmax(90px, 150px) 1fr 1fr; }
 .compareRow > span { padding: var(--ct-space-2) var(--ct-space-3); border-top: 1px solid var(--ct-divider); }
 .compareRow:first-child > span { border-top: 0; }
+/* The names start under the heading "Goals" */
+.compareRow > span:first-child { padding-left: 0; }
 .hd { font-size: var(--ct-size-caption); font-weight: 800; color: var(--ct-ink-muted); text-transform: uppercase; letter-spacing: 0.05em; }
 .changed { background: var(--ct-warning-bg); font-weight: 800; }
-.compare .muted { padding: var(--ct-space-2) var(--ct-space-3) 0; }
+.compare .muted { padding: var(--ct-space-2) var(--ct-space-3) 0 0; }
 
 .review {
   display: flex;

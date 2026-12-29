@@ -12,12 +12,21 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Platform, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import { borderWidth, groupSpace } from '@caltracker/design-tokens';
+import { SaveImageButton } from '@/components/stickers/save-image-button';
 import { OffScreen, ShareCard } from '@/components/stickers/share-card';
 import { FitStickerCard } from '@/components/stickers/sticker-card';
 import { useStickerSet2 } from '@/lib/use-new-stickers';
 import { Button, Card, ErrorText, Screen, TextButton, Toast } from '@/components/ui';
-import { fetchAward } from '@/lib/awards';
-import { SHARE_NOT_READY, prShareCard, shareHref, workoutShareCard } from '@/lib/community-share';
+import { awardNow, fetchAward } from '@/lib/awards';
+import {
+  SHARE_NOT_READY,
+  prShareCard,
+  shareHref,
+  shareStillWaiting,
+  shareTapStep,
+  waitingShareStep,
+  workoutShareCard,
+} from '@/lib/community-share';
 import { ActionMenu } from '@/components/log/action-menu';
 import { useSaveCard } from '@/lib/use-save-card';
 import { milestoneLine, summaryHero } from '@/lib/awards-logic';
@@ -27,6 +36,7 @@ import { makeLeaveAfterPress } from '@/lib/leave-after-press';
 import { useHub } from '@/lib/use-progress-data';
 import { coachFirstName } from '@/lib/workouts-plan';
 import { fontFamilyFor } from '@/theme/fonts';
+import { SummaryLoading } from '@/components/log/summary-loading';
 import { CompareCard, ExerciseList, StatsStrip, SummaryHeader, SummaryHeroCard } from '@/components/log/summary-cards';
 import { fetchWorkoutDetail } from '@/lib/workouts-api';
 import { IconButton, SectionLabel } from '@/components/ui/kit-parts';
@@ -40,6 +50,8 @@ import { useUnits } from '@/lib/use-units';
 import { exerciseCountLabel } from '@/lib/workout-swap-logic';
 import { palette, pressedOpacity, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { useLargeText } from '@/lib/use-large-text';
+import { stackedFill, SUMMARY_MAX_SCALE } from '@/lib/large-text';
 import { ChevronIcon } from '@/components/ui/icons';
 
 const LOAD_FAILED = 'Couldn’t load this workout. Check your connection and try again.';
@@ -47,6 +59,8 @@ const LOAD_FAILED = 'Couldn’t load this workout. Check your connection and try
 const AWARD_SLOW_MS = 10_000;
 const AWARD_RETRY_MS = 2000;
 const AWARD_RETRY_MAX_MS = 30_000;
+/** Words in the lower part stop growing here, so they never break inside a word. */
+const cap = { maxFontSizeMultiplier: SUMMARY_MAX_SCALE } as const;
 /** The phone's time zone: which day a workout belongs to, as the Strength screen reads it. */
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
@@ -69,6 +83,7 @@ export default function SummaryScreen() {
   const { text, space, radius, device } = useTheme();
   // iPad: the same wider centred column as the logger.
   const maxWidth = device === 'tablet' ? tabletColumnMaxWidth : undefined;
+  const large = useLargeText();
   const units = useUnits();
   const set2 = useStickerSet2();
   const { finishedLog, log: active, pending, reopen } = useActiveLog();
@@ -86,7 +101,7 @@ export default function SummaryScreen() {
   const [attempt, setAttempt] = useState(0);
   const [reopening, setReopening] = useState(false);
   const card = useRef<HostInstance>(null);
-  const { save: saveImage, toast: saveToast, clearToast } = useSaveCard(card);
+  const { saving, save: saveImage, toast: saveToast, clearToast } = useSaveCard(card);
   const hasLocal = local !== null;
   const coach = useCoachLogging(id, false);
   const coachFirst = coachFirstName(useCoachProfile()?.name);
@@ -96,6 +111,10 @@ export default function SummaryScreen() {
   // The award normally arrives within a few seconds; after ~10 s without it, say so and offer Try again.
   const [slowAward, setSlowAward] = useState(false);
   const [shareMenu, setShareMenu] = useState(false);
+  // Share tapped before the award arrived: the button shows busy and Share opens by itself once it is there.
+  const [shareWaiting, setShareWaiting] = useState(false);
+  // No award will come (the client was removed): stop asking, and Share says so.
+  const [awardGone, setAwardGone] = useState(false);
   const [earlier, setEarlier] = useState<Earlier | null>(null);
 
   useEffect(() => {
@@ -125,18 +144,27 @@ export default function SummaryScreen() {
   // stored) the row is simply left out.
   // Keeps asking (with growing gaps) while the screen is open, since the reveal's request may still be saving it. The
   // "still saving" note shows only right after Finish on this phone, never for an older workout (History, a coach's).
+  // A workout finished on this phone also asks award-workout itself when none is stored (awardNow): the reveal's own
+  // ask may have failed or given up (no signal, a slow upload), and nothing else asks again while this screen is open,
+  // so Share never got ready (owner, 26 Dec 2026). An older workout is only read.
   useEffect(() => {
     let alive = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     setSlowAward(false);
+    setAwardGone(false);
     const slow = hasLocal ? setTimeout(() => alive && setSlowAward(true), AWARD_SLOW_MS) : undefined;
+    const ask = () => (hasLocal ? awardNow(id) : fetchAward(id).then((a) => ({ award: a, gone: false })));
     const load = (wait: number): void =>
-      void fetchAward(id).then((a) => {
+      void ask().then(({ award: a, gone }) => {
         if (!alive) return;
         if (a) {
           clearTimeout(slow);
           setSlowAward(false);
           setAward(a);
+        } else if (gone) {
+          clearTimeout(slow);
+          setSlowAward(false);
+          setAwardGone(true);
         } else {
           retry = setTimeout(() => load(Math.min(wait * 2, AWARD_RETRY_MAX_MS)), wait);
         }
@@ -167,6 +195,9 @@ export default function SummaryScreen() {
       return () => {
         back.remove();
         leave.cancel();
+        // Another screen opened over the summary: a Share tap still waiting for the award is given up, or the
+        // composer would open over that screen later.
+        setShareWaiting(shareStillWaiting('blur'));
       };
     }, [leave]),
   );
@@ -174,6 +205,18 @@ export default function SummaryScreen() {
 
   const log = local ?? (remote.kind === 'ok' ? remote.log : null);
   const finished = log?.status === 'completed' ? log : null;
+  // Share was tapped while the award was on its way: it opens by itself now that the award is here (the workout card,
+  // or the choice of workout or PRs), and says "not ready" if it turns out none will come.
+  useEffect(() => {
+    const card = finished ? workoutShareCard(finished, award) : null;
+    const hasPrCard = finished !== null && prShareCard(finished, award) !== null;
+    const step = waitingShareStep({ waiting: shareWaiting, hasCard: card !== null, hasPrCard, awardGone });
+    if (step === 'none') return;
+    setShareWaiting(shareStillWaiting(step === 'refuse' ? 'refused' : 'opened'));
+    if (step === 'refuse') Alert.alert(SHARE_NOT_READY);
+    else if (step === 'menu') setShareMenu(true);
+    else if (card) router.push(shareHref(card));
+  }, [shareWaiting, finished, award, awardGone, router]);
   // Earlier workouts for the recap (once per log and per Try again). Without them the recap still shows this workout.
   useEffect(() => {
     if (!finished) return;
@@ -192,10 +235,11 @@ export default function SummaryScreen() {
       finished && units
         ? buildSummaryView(finished, earlierLogs?.logs ?? null, units, {
             strengthHistory: history,
+            zeroHelp: hub.data?.zeroHelp ?? null,
             timeZone: timeZone(),
           })
         : null,
-    [finished, earlierLogs, units, history],
+    [finished, earlierLogs, units, history, hub.data],
   );
   // "Swapped for <planned workout name>": only when this log replaced a planned workout (log.swap); nothing if it can't be read.
   const replacesId = log?.swap?.replacesWorkoutId ?? null;
@@ -224,7 +268,13 @@ export default function SummaryScreen() {
   if (units === null || (log === null && remote.kind === 'loading')) {
     return (
       <Screen maxWidth={maxWidth}>
-        <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" />
+        <SummaryLoading
+          back={
+            <IconButton testID="summary-back" accessibilityLabel="Back" onPress={done}>
+              <ChevronIcon direction="left" size={20} color={palette.ink} />
+            </IconButton>
+          }
+        />
       </Screen>
     );
   }
@@ -266,10 +316,13 @@ export default function SummaryScreen() {
   const theirComments = comments.kind === 'ok' ? comments.comments : [];
 
   const addMissedSets = async () => {
+    setShareWaiting(shareStillWaiting('reopen'));
     setReopening(true);
     try {
       const open = await reopen(log.id);
-      router.replace({ pathname: '/log/[id]', params: { id: open.id } });
+      // dismissTo, not replace: when this workout's logging screen is still open underneath, go back to that one (one
+      // logging screen per workout; one-logging-screen.test.ts). With none underneath it takes this screen's place.
+      router.dismissTo({ pathname: '/log/[id]', params: { id: open.id } });
     } catch (e) {
       Alert.alert(e instanceof Error && e.message ? e.message : REOPEN_OFFLINE);
     } finally {
@@ -279,17 +332,22 @@ export default function SummaryScreen() {
 
   const prCard = prShareCard(log, award);
   // Share: the workout card, or (when it set PRs) a choice of the workout or the PRs.
+  // Before the award is there: a workout just finished on this phone waits for it (it is being asked for above);
+  // anything else has none coming and says so.
+  const awardComing = hasLocal && !awardGone;
   const share = () => {
-    if (!workoutCard) return Alert.alert(SHARE_NOT_READY);
+    const step = shareTapStep(workoutCard !== null, awardComing);
+    if (step === 'wait') return setShareWaiting(shareStillWaiting('wait'));
+    if (step === 'not_ready' || !workoutCard) return Alert.alert(SHARE_NOT_READY);
     if (!prCard) return router.push(shareHref(workoutCard));
     setShareMenu(true);
   };
 
   const footer = (
     <View style={[styles.row, { gap: space[2.5] }]}>
-      <Button variant="secondary" title="Share" testID="summary-share" onPress={share} />
+      <Button variant="secondary" title="Share" testID="summary-share" busy={shareWaiting} onPress={share} maxFontScale={SUMMARY_MAX_SCALE} />
       <View style={styles.flex}>
-        <Button title="Done" testID="summary-done" onPress={done} copper />
+        <Button title="Done" testID="summary-done" onPress={done} copper maxFontScale={SUMMARY_MAX_SCALE} />
       </View>
     </View>
   );
@@ -307,19 +365,19 @@ export default function SummaryScreen() {
           countText={exerciseCountLabel(view?.rows.length ?? 0)}
         >
           <View style={{ gap: space[1], marginTop: space[1] }}>
-            <Text style={[text('sectionHeading'), styles.doneLabel]}>{log.autoFinished ? 'Finished for you' : 'Workout done ✓'}</Text>
+            <Text style={[text('sectionHeading'), styles.doneLabel]} {...cap}>{log.autoFinished ? 'Finished for you' : 'Workout done ✓'}</Text>
             {/* LG5: "Logged by Luca" when the coach logged it for the client. */}
-            {coach.byCoach ? <LoggedByCoachPill coachFirst={coachFirst} /> : null}
-            <Text testID="summary-sets" style={[text('body'), styles.bold]}>
+            {coach.byCoach ? <LoggedByCoachPill coachFirst={coachFirst} maxScale={SUMMARY_MAX_SCALE} /> : null}
+            <Text testID="summary-sets" style={[text('body'), styles.bold]} {...cap}>
               {summaryHeadline(log)}
             </Text>
             {said ? (
-              <Text testID="summary-effort" style={[text('body'), styles.soft]}>
+              <Text testID="summary-effort" style={[text('body'), styles.soft]} {...cap}>
                 {said}
               </Text>
             ) : null}
             {swappedFor ? (
-              <Text testID="summary-swapped-for" style={[text('body'), styles.soft]}>
+              <Text testID="summary-swapped-for" style={[text('body'), styles.soft]} {...cap}>
                 {`Swapped for ${swappedFor}`}
               </Text>
             ) : null}
@@ -335,9 +393,9 @@ export default function SummaryScreen() {
 
         {hero ? (
           <View testID="summary-sticker" style={{ gap: groupSpace.betweenCards }}>
-            <SectionLabel>Stickers</SectionLabel>
+            <SectionLabel maxScale={SUMMARY_MAX_SCALE}>Stickers</SectionLabel>
             <FitStickerCard data={hero.card} labelPrefix={hero.heading} testID="summary-card" />
-            <Button variant="secondary" title="Save image" testID="summary-save-image" onPress={() => void saveImage()} />
+            <SaveImageButton testID="summary-save-image" saving={saving} onSave={() => void saveImage()} maxFontScale={SUMMARY_MAX_SCALE} />
             <OffScreen>
               <ShareCard ref={card} data={hero.card} />
             </OffScreen>
@@ -345,8 +403,8 @@ export default function SummaryScreen() {
         ) : null}
         {milestone ? (
           <View testID="summary-milestone" style={[styles.row, styles.celebrate, { borderRadius: radius.card, padding: space[3.5], gap: space[3] }]}>
-            <Text style={[text('screenTitle'), styles.ink]}>🏆</Text>
-            <Text style={[text('sectionHeading'), styles.flex]}>{`${milestone}!`}</Text>
+            <Text style={[text('screenTitle'), styles.ink]} {...cap}>🏆</Text>
+            <Text style={[text('sectionHeading'), styles.flex]} {...cap}>{`${milestone}!`}</Text>
           </View>
         ) : null}
 
@@ -362,11 +420,11 @@ export default function SummaryScreen() {
               },
             ]}
           >
-            <Text style={text('sectionHeading')}>{`${coachFirst ?? 'Your coach'} commented`}</Text>
+            <Text style={text('sectionHeading')} {...cap}>{`${coachFirst ?? 'Your coach'} commented`}</Text>
             {theirComments.map((c) => (
               <View key={c.id} testID={`comment-${c.id}`} style={{ gap: 2 }}>
-                <Text style={text('body')}>{c.body}</Text>
-                <Text style={[text('caption'), styles.soft]}>{formatCommentTime(c.createdAt)}</Text>
+                <Text style={text('body')} {...cap}>{c.body}</Text>
+                <Text style={[text('caption'), styles.soft]} {...cap}>{formatCommentTime(c.createdAt)}</Text>
               </View>
             ))}
           </View>
@@ -378,15 +436,16 @@ export default function SummaryScreen() {
             style={[
               styles.row,
               styles.slow,
+              large && styles.slowStacked,
               {
                 borderRadius: radius.input + 2,
                 padding: space[3],
-                gap: space[2.5],
+                gap: large ? 10 : space[2.5],
               },
             ]}
           >
-            <Text style={[text('body'), styles.flex]}>Saving stickers…</Text>
-            <Button variant="secondary" title="Try again" testID="summary-award-retry" onPress={() => setAttempt((n) => n + 1)} />
+            <Text style={[text('body'), large ? stackedFill(true) : styles.flex]} {...cap}>Saving stickers…</Text>
+            <Button variant="secondary" title="Try again" testID="summary-award-retry" onPress={() => setAttempt((n) => n + 1)} maxFontScale={SUMMARY_MAX_SCALE} />
           </View>
         ) : null}
 
@@ -415,7 +474,7 @@ export default function SummaryScreen() {
           onClose={() => setShareMenu(false)}
         />
 
-        {mayReopen ? <TextButton title="Add missed sets" testID="summary-reopen" onPress={() => void addMissedSets()} /> : null}
+        {mayReopen ? <TextButton title="Add missed sets" testID="summary-reopen" onPress={() => void addMissedSets()} maxScale={SUMMARY_MAX_SCALE} /> : null}
         {reopening ? <ActivityIndicator color={palette.ink} accessibilityLabel="Opening" /> : null}
       </View>
     </Screen>
@@ -446,8 +505,8 @@ function ChangesBox({ heading, changes }: { heading: string; changes: PlanChange
         style={({ pressed }) => [styles.row, { gap: space[2] }, pressed && { opacity: pressedOpacity }]}
       >
         <View style={styles.flex}>
-          <Text style={text('sectionHeading')}>{heading}</Text>
-          <Text testID="summary-changes-counts" style={[text('body'), styles.soft]}>
+          <Text style={text('sectionHeading')} {...cap}>{heading}</Text>
+          <Text testID="summary-changes-counts" style={[text('body'), styles.soft]} {...cap}>
             {changes.headline}
           </Text>
         </View>
@@ -455,7 +514,7 @@ function ChangesBox({ heading, changes }: { heading: string; changes: PlanChange
       </Pressable>
       {open
         ? changes.items.map((c, i) => (
-            <Text key={i} testID={`summary-change-${i}`} style={text('body')}>
+            <Text key={i} testID={`summary-change-${i}`} style={text('body')} {...cap}>
               <Text style={styles.bold}>{c.verb}</Text>
               {` ${c.text}`}
             </Text>
@@ -487,4 +546,6 @@ const styles = StyleSheet.create({
   },
   celebrate: { backgroundColor: palette.celebrateBg },
   slow: { backgroundColor: palette.celebrateBg },
+  // Largest text: the words on top, the button under them at full width.
+  slowStacked: { flexDirection: 'column', alignItems: 'stretch' },
 });

@@ -446,6 +446,8 @@ test('browser Back during a save drops the step that was waiting for it', async 
   await page.waitForTimeout(4_000);
   await expect(before).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`from=${addDays(monday, -7)}`));
+  // Counted again after the wait: a late second save would show up as a second copy.
+  expect((await admin.from('workouts').select('id').eq('workspace_id', workspaceId).eq('name', name).is('client_id', null)).data?.length).toBe(1);
   await forgetLibraryCopy(name);
 });
 

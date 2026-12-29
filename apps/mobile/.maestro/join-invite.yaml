@@ -73,12 +73,15 @@ env:
     visible:
       id: today-greeting
     timeout: 20000
-# A brand-new client has nothing planned yet, so Today shows the rest day with "Log anyway".
+# A brand-new client has nothing planned yet, so Today shows the rest day.
 - extendedWaitUntil:
     visible:
       id: today-rest
     timeout: 20000
-- assertVisible:
+- assertVisible: 'Rest day'
+# "Add a workout" shows only once the coach allows swaps, which is off for a new client (client_settings). With swaps
+# on, smoke/rest-day-past.yaml checks the button.
+- assertNotVisible:
     id: today-log-anyway
 # kg/lb lives in Settings (gear on Today) on the Units row; the grey ‹ goes back to Today.
 - tapOn:

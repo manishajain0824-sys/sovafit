@@ -216,11 +216,16 @@ async function readSwapSource(swap: PlannedSwap): Promise<SwapSource | null> {
   return { kind: 'past', log, usable };
 }
 
-/** The client's logs (not discarded) done instead of any of these planned workouts. */
+/**
+ * The client's logs (not discarded) done instead of any of these planned workouts. An empty list is the server's
+ * answer (or no ids to ask about): with nobody signed in it throws, like any read that could not be made, so
+ * "none" is never mistaken for "the server has none" (that ended a swap's Done ✓ note at an offline start).
+ */
 export async function fetchSwapLogs(workoutIds: readonly string[]): Promise<ServerSwapLog[]> {
   const ids = [...new Set(workoutIds)].filter((id) => UUID.test(id));
+  if (ids.length === 0) return [];
   const me = await myId();
-  if (ids.length === 0 || !me) return [];
+  if (!me) throw new Error('swap logs: not signed in');
   const { data, error } = await supabase
     .from('workout_logs')
     .select('id, name, status, replaces_workout_id, swap_kind')
@@ -268,12 +273,13 @@ export type PickerData = {
 };
 
 const LOG_SHAPE_SELECT =
-  'id, workout_id, name, finished_at, log_blocks(position, log_exercises(position, exercise_id, planned_workout_exercise_id, ' +
+  'id, workout_id, any_time_workout_id, name, finished_at, log_blocks(position, log_exercises(position, exercise_id, planned_workout_exercise_id, ' +
   'exercises!log_exercises_exercise_id_fkey(name), log_sets(completed_at)))';
 
 type LogShapeRow = {
   id: string;
   workout_id: string | null;
+  any_time_workout_id: string | null;
   name: string;
   finished_at: string | null;
   log_blocks: Array<{
@@ -302,7 +308,7 @@ function toPastLog(r: LogShapeRow & { finished_at: string }): PastLogInput & { e
   return {
     logId: r.id,
     finishedAt: r.finished_at,
-    log: { workoutId: r.workout_id, name: r.name, blocks },
+    log: { workoutId: r.workout_id, anyTimeWorkoutId: r.any_time_workout_id, name: r.name, blocks },
     exerciseIds: blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId)),
   };
 }
@@ -364,9 +370,10 @@ export async function fetchPickerData(excludeId: string | null): Promise<PickerD
   const newest = new Set(pastWorkoutChoices(rows.map((p) => ({ logId: p.logId, name: p.log.name, finishedAt: p.finishedAt })), rows.length).map((n) => n.logId));
   const heads = rows.filter((p) => newest.has(p.logId));
   const ownIds = heads.flatMap((p) => (p.log.workoutId && !plans.has(p.log.workoutId) ? [p.log.workoutId] : []));
-  // Every link (not just the first): the coach may have removed some of the plan's exercises since.
+  // Every link (not just the first): the coach may have removed some of the plan's exercises since. None for a session of
+  // a workout shared without a day: it is never compared (followedPlan).
   const links = heads.flatMap((p) =>
-    p.log.workoutId || linkedPlanExerciseIds(p.log).some((id) => known.has(id)) ? [] : linkedPlanExerciseIds(p.log).filter((id) => UUID.test(id)),
+    p.log.workoutId || p.log.anyTimeWorkoutId || linkedPlanExerciseIds(p.log).some((id) => known.has(id)) ? [] : linkedPlanExerciseIds(p.log).filter((id) => UUID.test(id)),
   );
   const [usable, linkedPlans] = await Promise.all([
     fetchUsableExercises(rows.flatMap((r) => r.exerciseIds)),

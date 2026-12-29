@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/require-await -- test doubles return promises without awaiting */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createGuardedFetch, createLimitedFetch, createLimiter, mergeSignals, shouldLimit } from './request-limiter';
 
 const deferred = <T = void>() => {
@@ -237,6 +237,72 @@ describe('food-search failures and the app-wide brake', () => {
     for (let i = 0; i < 3; i++) await g.fetch(`${API}/rest/v1/meals`);
     expect(g.breakerOpen()).toBe(true);
     await expect(g.fetch(`${API}/rest/v1/meals`)).rejects.toThrow('Network request failed');
-    expect(sent).toBe(3);
+    // Each of the three was asked twice (one retry after a 502) and counts once.
+    expect(sent).toBe(6);
+  });
+
+  it('a 502 counts toward the brake when the second try loses its connection or is cancelled', async () => {
+    let answers: ('502' | 'drop')[] = [];
+    const base = async () => {
+      if (answers.shift() === '502') return new Response('{}', { status: 502 });
+      throw new TypeError('Network request failed');
+    };
+    const g = createGuardedFetch(base, { max: 4, timeoutMs: 1000 });
+    for (let i = 0; i < 3; i++) {
+      expect(g.breakerOpen()).toBe(false);
+      answers = ['502', 'drop'];
+      await expect(g.fetch(`${API}/rest/v1/meals`)).rejects.toThrow('Network request failed');
+    }
+    expect(g.breakerOpen()).toBe(true);
+    // A connection lost on the first try says nothing about the server, as before.
+    const offline = createGuardedFetch(base, { max: 4, timeoutMs: 1000 });
+    answers = [];
+    for (let i = 0; i < 4; i++) await expect(offline.fetch(`${API}/rest/v1/meals`)).rejects.toThrow('Network request failed');
+    expect(offline.breakerOpen()).toBe(false);
+    // Cancelled while the second try is on its way: the 502 still happened.
+    const second = (_u: unknown, init?: RequestInit) => new Promise<Response>((_res, rej) => init?.signal?.addEventListener('abort', () => rej(new Error('aborted'))));
+    let sent = 0;
+    const left = createGuardedFetch(((u: unknown, init?: RequestInit) => (++sent % 2 ? Promise.resolve(new Response('{}', { status: 502 })) : second(u, init))), { max: 4, timeoutMs: 5000 });
+    for (let i = 1; i <= 3; i++) {
+      const ac = new AbortController();
+      const p = left.fetch(`${API}/rest/v1/meals`, { signal: ac.signal });
+      const failed = expect(p).rejects.toThrow();
+      await vi.waitFor(() => expect(sent).toBe(2 * i));
+      ac.abort();
+      await failed;
+    }
+    expect(left.breakerOpen()).toBe(true);
+  });
+
+  it('a read that gets a 502 is sent once more; a save, a 500 and a cancelled read are not', async () => {
+    const answers = (...statuses: number[]) => {
+      const calls: (string | undefined)[] = [];
+      const base = async (_u: unknown, init?: RequestInit) => {
+        calls.push(init?.method);
+        return new Response('{}', { status: statuses.shift() ?? 200 });
+      };
+      return { calls, g: createGuardedFetch(base, { max: 4, timeoutMs: 1000 }) };
+    };
+    const read = answers(502, 200);
+    expect((await read.g.fetch(`${API}/rest/v1/meals`)).status).toBe(200);
+    expect(read.calls).toHaveLength(2);
+    const twice = answers(502, 502, 200);
+    expect((await twice.g.fetch(`${API}/rest/v1/meals`)).status).toBe(502);
+    expect(twice.calls).toHaveLength(2);
+    for (const method of ['POST', 'PATCH', 'PUT', 'DELETE']) {
+      const save = answers(502, 200);
+      expect((await save.g.fetch(`${API}/rest/v1/meals`, { method })).status).toBe(502);
+      expect(save.calls).toEqual([method]);
+    }
+    const broken = answers(500, 200);
+    expect((await broken.g.fetch(`${API}/rest/v1/meals`)).status).toBe(500);
+    expect(broken.calls).toHaveLength(1);
+    const cancelled = answers(502, 200);
+    const ac = new AbortController();
+    const p = cancelled.g.fetch(`${API}/rest/v1/meals`, { signal: ac.signal });
+    await tick();
+    ac.abort();
+    await p;
+    expect(cancelled.calls).toHaveLength(1);
   });
 });

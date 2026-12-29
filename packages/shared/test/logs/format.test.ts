@@ -135,6 +135,12 @@ describe('formatResult', () => {
     expect(formatResult({ ...v, weightKg: null }, 'weight_reps', 'lb')).toBe('8 reps');
     expect(formatResult({ reps: null, weightKg: null, durationS: null, distanceM: null }, 'weight_reps', 'lb')).toBeNull();
   });
+  it('an assisted exercise says its weight is help', () => {
+    const v = { reps: 10, weightKg: 18.144, durationS: null, distanceM: null };
+    expect(formatResult(v, 'weight_reps', 'lb', { assist: true })).toBe('40 lb assist × 10');
+    expect(formatResult({ ...v, reps: null }, 'weight_reps', 'lb', { assist: true })).toBe('40 lb assist');
+    expect(formatResult({ ...v, weightKg: null }, 'weight_reps', 'lb', { assist: true })).toBe('10 reps');
+  });
 });
 
 describe('stepName', () => {

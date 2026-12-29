@@ -73,8 +73,8 @@ test('the bar and the tabs stay at the top while scrolling; ⋯ has Client setti
   const bar = page.getByTestId('client-sticky');
   const tabs = page.getByRole('navigation', { name: 'Client sections' });
   await expect(page.getByRole('heading', { level: 1, name: client.name })).toBeVisible();
-  // One small bar: about 100 points with the tabs (was about 320).
-  expect((await bar.boundingBox())!.height).toBeLessThan(120);
+  // One card (bar and tabs): about 130 points with its margins (was about 320 before the bar).
+  expect((await bar.boundingBox())!.height).toBeLessThan(150);
   await expectNoSidewaysScroll(page);
 
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));

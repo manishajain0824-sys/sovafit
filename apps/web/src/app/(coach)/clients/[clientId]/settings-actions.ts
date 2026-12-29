@@ -31,7 +31,8 @@ export async function countWorkspaceClients(): Promise<number> {
   const supabase = await createServerSupabase();
   const { count, error } = await supabase
     .from('workspace_members')
-    .select('user_id', { count: 'exact', head: true })
+    .select('user_id', { count: 'exact' })
+    .limit(1)
     .eq('workspace_id', workspaceId)
     .eq('role', 'client');
   if (error) throw new Error(`Could not count clients: ${error.message}`);

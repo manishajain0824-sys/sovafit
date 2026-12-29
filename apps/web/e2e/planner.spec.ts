@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { demoWorkspace, seedLibraryWorkout, seedProgram, unique } from './assign-helpers';
 import { programCell, serviceClient, signInAsCoach } from './helpers';
@@ -5,7 +6,6 @@ import { programCell, serviceClient, signInAsCoach } from './helpers';
 // Library > Planner (board luis-dec8, coach 8 Dec): picked workouts side by side with repeats marked, an exercise
 // edited in place (sets × reps, swap), and in a program week the save question every time: "Only this program" or
 // "Also update the Library workout". Also the compact program calendar on a phone.
-// Screenshots: planner-screens.spec.ts.
 
 const admin = serviceClient();
 const created: { workouts: string[]; programs: string[] } = { workouts: [], programs: [] };
@@ -332,7 +332,7 @@ test('program week: the save asks every time, "Only this program" copies for the
   await askAgain.getByRole('button', { name: /Also update the Library workout/ }).click();
   await expect(page.getByRole('status').filter({ hasText: `Saved “${copyName}” in the Library.` })).toBeVisible();
   await expect.poll(async () => (await setsOf(copy!.id)).length).toBe(5);
-  const { count } = await admin.from('workouts').select('id', { count: 'exact', head: true }).like('name', `${w}%`).is('client_id', null);
+  const { count } = await admin.from('workouts').select('id', { count: 'exact' }).limit(1).like('name', `${w}%`).is('client_id', null);
   expect(count).toBe(2);
 
   // Swap the exercise in place: the row shows the new one until saved.
@@ -382,6 +382,11 @@ test('Full Program scope: the chip switches the analytics from this week to ever
   // The Program header card: progress is the week's share of the program.
   await expect(page.getByRole('img', { name: '33.3% complete' })).toBeVisible();
   await expect(overview.getByTestId('ov-workouts')).toHaveText('1');
+  // In a program week the muscle card names the day of each workout. Glutes, not quads: the "Muscles… editor" test may be
+  // running beside this one, and it moves the squat's main muscle to Chest for the whole workspace. Glutes stay in both.
+  const coverage = page.getByRole('region', { name: 'Muscle Coverage' });
+  await coverage.getByTestId('cov-glutes').click();
+  await expect(coverage.getByTestId('cov-popover').getByRole('region', { name: `Day 1, ${a}` })).toContainText('Barbell Squat');
 
   await page.getByRole('group', { name: 'Analytics scope' }).getByRole('link', { name: 'Full Program' }).click();
   await expect(page).toHaveURL(/scope=full/);
@@ -568,8 +573,17 @@ test('card and row actions: rename, row duplicate / move / reorder / details / d
   const bId = await seedLibraryWorkout(admin, ws, b);
   await page.setViewportSize({ width: 1440, height: 900 });
   await signInAsCoach(page);
+  // The exercise sits in a named section, so the card can fold it away.
+  const sectioned = await admin.from('workout_blocks').update({ section_id: randomUUID(), section_name: 'Main' }).eq('workout_id', aId);
+  if (sectioned.error) throw sectioned.error;
   await page.goto(`/planner?w=${aId},${bId}`);
   await expect(column(page, a)).toBeVisible();
+  const section = column(page, a).getByRole('button', { name: /^Main/ });
+  await section.click();
+  await expect(section).toHaveAttribute('aria-expanded', 'false');
+  await expect(squat(column(page, a))).toBeHidden();
+  await section.click();
+  await expect(squat(column(page, a))).toBeVisible();
   const menu = (scope: Locator, label: RegExp | string) => scope.getByRole('button', { name: label });
   const item = (name: string) => page.getByRole('menuitem', { name });
 

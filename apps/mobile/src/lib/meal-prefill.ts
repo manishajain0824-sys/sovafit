@@ -1,6 +1,6 @@
 // Filling Log a meal from something already known: a coach meal ("Log this meal") or a search result ("Use"), and
 // the Breakfast / Lunch / Dinner / Snack buttons. Pure, so it is unit tested.
-import { MACRO_KEYS, type CoachMeal, type IsoDate, type MealMacros, type MealSearchItem } from '@caltracker/shared';
+import { LABEL_KEYS, MACRO_KEYS, type CoachMeal, type IsoDate, type LabelFields, type MealMacros, type MealSearchItem } from '@caltracker/shared';
 import type { MealDraft } from './food-logic';
 
 /** A preset fills the name only when it is empty; a typed name is never replaced. */
@@ -13,6 +13,7 @@ export function prefillParams(item: MealSearchItem): Record<string, string> {
   if (item.source === 'coach' && item.coachMealId) return { coachMealId: item.coachMealId };
   const out: Record<string, string> = item.unnamed ? { prefillUnnamed: '1' } : { prefillName: item.name };
   for (const k of MACRO_KEYS) if (item.macros[k] !== null) out[`prefill_${k}`] = String(item.macros[k]);
+  for (const k of LABEL_KEYS) if (item.label?.[k] !== undefined) out[`prefill_${k}`] = String(item.label[k]);
   if (item.coachMealId) out.prefillCoachMealId = item.coachMealId;
   return out;
 }
@@ -36,5 +37,15 @@ export function draftFromParams(params: Params, coachMeals: readonly CoachMeal[]
     const v = Number(one(params, `prefill_${k}`));
     if (one(params, `prefill_${k}`) !== undefined && Number.isFinite(v)) macros[k] = v;
   }
-  return { ...at, name: name ?? '', macros, coachMealId: one(params, 'prefillCoachMealId') ?? null };
+  const label: LabelFields = {};
+  for (const k of LABEL_KEYS) {
+    const v = Number(one(params, `prefill_${k}`));
+    if (one(params, `prefill_${k}`) !== undefined && Number.isFinite(v)) label[k] = v;
+  }
+  return { ...at, name: name ?? '', macros, ...(Object.keys(label).length > 0 ? { label } : {}), coachMealId: one(params, 'prefillCoachMealId') ?? null };
+}
+
+/** The label numbers to save with a meal filled in from an earlier one: only while its calories and macros are unchanged. */
+export function copiedLabel(copied: Pick<MealDraft, 'macros' | 'label'> | null, macros: MealMacros): { label?: LabelFields } {
+  return copied?.label && MACRO_KEYS.every((k) => macros[k] === copied.macros[k]) ? { label: copied.label } : {};
 }

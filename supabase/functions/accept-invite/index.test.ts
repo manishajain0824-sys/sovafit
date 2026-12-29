@@ -425,7 +425,9 @@ t('an invite cancelled or expired while the join runs does not come back', async
     patched.rpc = ((fn: string, args: Record<string, unknown>) => {
       if (fn !== 'accept_invite_for') return realRpc(fn, args);
       const invite = admin.from('client_invites');
-      const past = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+      // One clock reading for both dates: two can be a millisecond apart, and an invite may last 14 days at most.
+      const now = Date.now();
+      const past = (days: number) => new Date(now - days * DAY).toISOString();
       return (async () => {
         const { error } = await (change === 'cancelled'
           ? invite.delete().eq('id', inviteId)

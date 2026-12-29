@@ -79,8 +79,8 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       storage: AsyncStorage,
       // Its own key under the messageOutbox prefix, so Sign out counts and forgets it like the 1:1 queue.
       userId: `${me}.groups`,
-      send: sendAsOutbox(me, async (entry) => {
-        const row = await sendGroupEntry(entry, workspaceId, me);
+      send: sendAsOutbox(me, async (entry, writerHere) => {
+        const row = await sendGroupEntry(entry, workspaceId, me, writerHere);
         for (const l of listeners.current) l(entry.conversationId, toGroupMessage(row));
       }),
       onChange: setEntries,

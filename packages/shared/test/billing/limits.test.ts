@@ -20,6 +20,8 @@ const state = (over: Partial<BillingState> = {}): BillingState => ({
   isOwner: true,
   status: 'trialing',
   tier: 'free',
+  interval: null,
+  cancelAtPeriodEnd: false,
   limit: 15,
   active: 3,
   paused: 0,
@@ -29,6 +31,7 @@ const state = (over: Partial<BillingState> = {}): BillingState => ({
   currentPeriodEnd: null,
   choiceFree: true,
   nextChoiceAt: null,
+  payments: null,
   ...over,
 });
 
@@ -111,6 +114,15 @@ describe('billingBanner', () => {
       action: { label: 'Choose a plan', href: '/subscription' },
     });
   });
+  it('an old plan may still charge: never offers a new one', () => {
+    const payments = (mayStillCharge: boolean, newPlanBlocked: string | null) => ({ payments: { cancelRequest: 'none' as const, cancelRequestedAt: null, paymentsStoppedAt: null,
+      mayStillCharge, newPlanBlocked, endedPlan: null, cancelledOn: null, subscriptionPlan: null, checkout: null } });
+    const label = (o: Partial<BillingState>) => billingBanner(state({ limit: 5, ...o }), NOW)?.action.label;
+    expect(label({ status: 'lapsed', ...payments(true, 'old_plan_not_ended') })).toBe('Subscription');
+    expect(label({ status: 'lapsed', ...payments(false, 'old_plan_not_ended') })).toBe('Subscription');
+    expect(label({ status: 'lapsed', ...payments(false, null) })).toBe('Choose a plan');
+    expect(label({ status: 'lapsed', paused: 2, ...payments(true, 'old_plan_not_ended') })).toBe("Choose who's active");
+  });
   it('trial days left only in the last 14 days', () => {
     expect(billingBanner(state({ trialEndsAt: new Date(NOW + 20 * DAY).toISOString() }), NOW)).toBeNull();
     expect(billingBanner(state({ trialEndsAt: new Date(NOW + 12 * DAY - 1000).toISOString() }), NOW)).toEqual({
@@ -148,13 +160,67 @@ describe('parseBillingState', () => {
   it('reads my_billing', () => {
     expect(parseBillingState({ enforced: true, status: 'free', tier: 'free', limit: 5, active: 5, paused: 2,
       open_invites: 0, seats_in_use: 5, trial_ends_at: null, current_period_end: null, choice_free: false,
-      next_choice_at: '2026-12-29T00:00:00Z' })).toEqual({ enforced: true, clientsLockedOut: false, enabled: false, isOwner: false, status: 'free', tier: 'free', limit: 5,
+      next_choice_at: '2026-12-29T00:00:00Z' })).toEqual({ enforced: true, clientsLockedOut: false, enabled: false, isOwner: false, status: 'free', tier: 'free', interval: null, cancelAtPeriodEnd: false, limit: 5,
       active: 5, paused: 2, openInvites: 0, seatsInUse: 5, trialEndsAt: null, currentPeriodEnd: null, choiceFree: false,
-      nextChoiceAt: '2026-12-29T00:00:00Z' });
+      nextChoiceAt: '2026-12-29T00:00:00Z', payments: null });
+  });
+  it('reads how the plan is paid and whether it stops at the end of the paid time', () => {
+    const read = (over: object) => parseBillingState({ enforced: true, status: 'active', tier: 'pro', limit: 30, active: 1, paused: 0, open_invites: 0, seats_in_use: 1, ...over });
+    expect(read({ interval: 'month' })).toMatchObject({ interval: 'month', cancelAtPeriodEnd: false });
+    expect(read({ interval: 'year', cancel_at_period_end: true })).toMatchObject({ interval: 'year', cancelAtPeriodEnd: true });
+    for (const interval of [undefined, null, 'week']) expect(read({ interval })?.interval).toBeNull();
   });
   it('null for anything unexpected', () => {
     expect(parseBillingState(null)).toBeNull();
     expect(parseBillingState({ enforced: 'yes' })).toBeNull();
     expect(parseBillingState({ enforced: true, status: 'weird', limit: 5, active: 1, paused: 0, open_invites: 0, seats_in_use: 1 })).toBeNull();
+  });
+});
+
+describe('parseBillingState payments (the owner only)', () => {
+  const raw = { enforced: true, status: 'lapsed', tier: 'free', limit: 5, active: 1, paused: 0, open_invites: 0, seats_in_use: 1 };
+  const payments = { cancel_request: 'failed', cancel_requested_at: '2026-12-01T00:00:00Z', payments_stopped_at: null, may_still_charge: true, new_plan_blocked: 'old_plan_not_ended',
+    ended_plan: { tier: 'pro', ended_at: '2026-12-23T00:00:00Z', reason: 'payments_failed' },
+    cancelled_on: null, subscription_plan: { tier: 'pro', interval: 'year' } };
+  it('reads them', () => {
+    expect(parseBillingState({ ...raw, payments })?.payments).toEqual({
+      cancelRequest: 'failed', cancelRequestedAt: '2026-12-01T00:00:00Z', paymentsStoppedAt: null, mayStillCharge: true, newPlanBlocked: 'old_plan_not_ended',
+      endedPlan: { tier: 'pro', endedAt: '2026-12-23T00:00:00Z', reason: 'payments_failed' },
+      cancelledOn: null, subscriptionPlan: { tier: 'pro', interval: 'year' }, checkout: null,
+    });
+  });
+  it('the day the owner cancelled and the plan behind the button: null when unknown, never half a plan', () => {
+    const read = (over: object) => parseBillingState({ ...raw, payments: { ...payments, ...over } })?.payments;
+    expect(read({ cancelled_on: '2026-12-24T09:00:00Z' })?.cancelledOn).toBe('2026-12-24T09:00:00Z');
+    expect(read({ cancelled_on: undefined })?.cancelledOn).toBeNull();
+    for (const p of [undefined, null, 'pro', { tier: 'pro' }, { tier: 'free', interval: 'month' }, { tier: 'pro', interval: 'week' }]) {
+      expect(read({ subscription_plan: p })?.subscriptionPlan).toBeNull();
+    }
+  });
+  it('before a plan is offered: the country and the words; null when not known, no words without both parts', () => {
+    const read = (v: unknown) => parseBillingState({ ...raw, payments: { ...payments, checkout: v } })?.payments?.checkout;
+    const consent = { version: 'v1', sentence: 'Test words' };
+    expect(read({ country_supported: true, consent })).toEqual({ countrySupported: true, consent });
+    expect(read({ country_supported: false, consent: null })).toEqual({ countrySupported: false, consent: null });
+    for (const c of [undefined, {}, { version: 'v1' }, { sentence: 'x' }, { version: '', sentence: 'x' }]) {
+      expect(read({ country_supported: true, consent: c })).toEqual({ countrySupported: true, consent: null });
+    }
+    for (const v of [undefined, null, 'x', {}, { country_supported: 'yes', consent }]) expect(read(v)).toBeNull();
+  });
+  it('ended plan: null when unknown, and an unknown reason is no reason', () => {
+    const ended = (v: unknown) => parseBillingState({ ...raw, payments: { ...payments, ended_plan: v } })?.payments?.endedPlan;
+    for (const v of [undefined, null, 'x', {}, { tier: 'gold', ended_at: '2026-12-23T00:00:00Z' }, { tier: 'free', ended_at: '2026-12-23T00:00:00Z' }, { tier: 'pro' }]) expect(ended(v)).toBeNull();
+    for (const reason of ['refunded', 'other']) expect(ended({ tier: 'solo', ended_at: '2026-12-23T00:00:00Z', reason })?.reason).toBe(reason);
+    for (const reason of [undefined, null, 'weird']) expect(ended({ tier: 'solo', ended_at: '2026-12-23T00:00:00Z', reason })?.reason).toBeNull();
+  });
+  it('stopped at an unknown date is not the same as not known to be stopped', () => {
+    const read = (over: object) => parseBillingState({ ...raw, payments: { ...payments, ...over } })?.payments;
+    expect(read({ cancel_request: 'confirmed', may_still_charge: false })).toMatchObject({ cancelRequest: 'confirmed', paymentsStoppedAt: null, mayStillCharge: false });
+    expect(read({ cancel_request: 'unconfirmed' })).toMatchObject({ cancelRequest: 'unconfirmed', paymentsStoppedAt: null, mayStillCharge: true });
+  });
+  it('is null for staff, for an older database and for anything it does not know: never "nothing to worry about"', () => {
+    for (const p of [undefined, null, 'x', {}, { ...payments, cancel_request: 'weird' }, { ...payments, may_still_charge: undefined }]) {
+      expect(parseBillingState({ ...raw, payments: p })?.payments).toBeNull();
+    }
   });
 });

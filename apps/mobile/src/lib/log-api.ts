@@ -10,6 +10,7 @@ import {
   logRowToDoc,
   parseWorkoutDocLenient,
   progressionHistoryFromRows,
+  type AnyTimeSession,
   type Database,
   type IsoDate,
   type LogStatus,
@@ -314,7 +315,7 @@ export async function fetchExtraLogs(from: IsoDate, to: IsoDate): Promise<ExtraL
   const hi = addDays(to, 2);
   const { data, error } = await supabase
     .from('workout_logs')
-    .select('id, name, status, started_at, finished_at, last_activity_at, logged_by')
+    .select('id, name, status, started_at, finished_at, last_activity_at, logged_by, any_time_workout_id')
     .eq('client_id', await myId())
     .is('workout_id', null)
     .is('replaces_workout_id', null)
@@ -331,10 +332,33 @@ export async function fetchExtraLogs(from: IsoDate, to: IsoDate): Promise<ExtraL
           finishedAt: r.finished_at,
           lastActivityAt: r.last_activity_at,
           loggedBy: r.logged_by,
+          ...(r.any_time_workout_id ? { anyTimeWorkoutId: r.any_time_workout_id } : {}),
         }]
       : [],
   );
   return extrasForDays(rows, { log: null }, from, to);
+}
+
+/**
+ * The client's sessions of these shared "Any time" workouts, going or finished (discarded ones never count), for the
+ * list's "In progress" and "Done 2 times · Last: today". Matched by the link on the log, so a session the server put on
+ * a planned day is counted too.
+ */
+export async function fetchAnyTimeSessions(itemIds: readonly string[]): Promise<AnyTimeSession[]> {
+  const ids = itemIds.filter((id) => UUID.test(id));
+  if (ids.length === 0) return [];
+  const { data, error } = await supabase
+    .from('workout_logs')
+    .select('id, any_time_workout_id, workout_id, status, started_at, finished_at')
+    .eq('client_id', await myId())
+    .in('any_time_workout_id', ids)
+    .in('status', ['in_progress', 'completed']);
+  if (error) throw failed('any time sessions', error);
+  return data.flatMap((r): AnyTimeSession[] =>
+    r.any_time_workout_id && (r.status === 'in_progress' || r.status === 'completed')
+      ? [{ id: r.id, anyTimeWorkoutId: r.any_time_workout_id, workoutId: r.workout_id, status: r.status, startedAt: r.started_at, finishedAt: r.finished_at }]
+      : [],
+  );
 }
 
 const todayLogsKey = (userId: string) => `caltracker.todayLogs.${userId}`;

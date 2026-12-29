@@ -1,20 +1,16 @@
 import { devices, expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { browserToday, demoWorkspace, freshClient, seedLibraryWorkout, unique } from './assign-helpers';
 import { seedSectionedWorkout, serviceClient, signInAsCoach } from './helpers';
 
 // Sheets on the coach site, on a phone, by touch: the Finish sheet follows a pull down and closes; other sheets close
 // with a quick flick. Taps inside never close; scrolling never closes; unsaved changes still ask. Real touch events
-// (Chrome DevTools Input.dispatchTouchEvent), iPhone 13 size. Set SHEET_PULL_SHOTS=1 to save the check pictures.
+// (Chrome DevTools Input.dispatchTouchEvent), iPhone 13 size.
 
 const admin = serviceClient();
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { defaultBrowserType, ...iphone13 } = devices['iPhone 13'];
 const created = { clients: [] as string[], workouts: [] as string[] };
 let workspaceId: string;
-const SHOTS = process.env.SHEET_PULL_SHOTS ? join(homedir(), 'sovafit-ops/checks/sheet-pull-close') : null;
 
 test.beforeAll(async () => {
   workspaceId = await demoWorkspace(admin);
@@ -159,27 +155,6 @@ test.describe('Finish sheet', () => {
     await sleep(500);
     await page.touchscreen.tap(195, 20);
     await expect(sheet).toBeHidden();
-  });
-
-  test('Light and Dark pictures: at rest and half pulled', async ({ page }) => {
-    test.skip(!SHOTS, 'only with SHEET_PULL_SHOTS=1');
-    test.slow();
-    mkdirSync(SHOTS!, { recursive: true });
-    await startSession(page);
-    const cdp = await page.context().newCDPSession(page);
-    for (const theme of ['light', 'dark']) {
-      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
-      const sheet = await openFinish(page);
-      const b = await boxOf(sheet);
-      await sleep(400);
-      await page.screenshot({ path: join(SHOTS!, `finish-rest-${theme}.png`) });
-      await finger(cdp, { x: 195, y: b.y + 12 }, { x: 195, y: b.y + 60 }, 400, {
-        hold: async () => { await page.screenshot({ path: join(SHOTS!, `finish-half-${theme}.png`) }); },
-        end: 'cancel',
-      });
-      await finger(cdp, { x: 195, y: b.y + 12 }, { x: 195, y: b.y + 260 }, 400);
-      await expect(sheet).toBeHidden();
-    }
   });
 });
 

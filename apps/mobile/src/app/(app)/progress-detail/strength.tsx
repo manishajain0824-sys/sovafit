@@ -5,6 +5,7 @@ import {
   STRENGTH_RANGES,
   STRENGTH_RANGE_LABELS,
   heaviestSentence,
+  strengthLabels,
   heaviestSessionRows,
   heaviestSessions,
   loadStyleOf,
@@ -22,7 +23,9 @@ import { Card, Pill, Screen, SectionLabel } from '@/components/ui';
 import { chipStyle } from '@/components/ui/painter-style';
 import { readLastExercise, rememberLastExercise } from '@/lib/progress-hub-api';
 import { useSession } from '@/lib/session';
-import { chartModel } from '@/lib/strength-logic';
+import { chartModel, keepTimesTogether } from '@/lib/strength-logic';
+import { stackedFill, stackWhenLarge } from '@/lib/large-text';
+import { useLargeText } from '@/lib/use-large-text';
 import { useHub, usePullRefresh } from '@/lib/use-progress-data';
 import { useUnits } from '@/lib/use-units';
 import { pressedOpacity } from '@/theme/theme';
@@ -38,6 +41,7 @@ import { useStacked } from '@/components/today/parts';
 export default function StrengthScreen() {
   const { text, space, scheme, colors } = useTheme();
   const stacked = useStacked();
+  const large = useLargeText();
   const params = useLocalSearchParams<{ exercise?: string }>();
   const userId = useSession().session?.user.id ?? null;
   const units = useUnits() ?? 'lb';
@@ -78,6 +82,8 @@ export default function StrengthScreen() {
     const all = heaviestSessions(exercise.points, style);
     const inRange = pointsInRange(all, range, today);
     return {
+      labels: strengthLabels(style),
+      assisted: style === 'assisted',
       stats: strengthStats(inRange, units, style, today),
       line: heaviestSentence(exercise.name, inRange, units, style, today, inRange.length === all.length),
       chart: chartModel(exercise.name, inRange, style, units, today, range),
@@ -108,8 +114,8 @@ export default function StrengthScreen() {
               accessibilityHint="Opens the list of your exercises"
               style={({ pressed }) => pressed && { opacity: pressedOpacity }}
             >
-              <Card variant="l1" style={styles.pickerButton}>
-                <View style={styles.grow}>
+              <Card variant="l1" style={[styles.pickerButton, stackWhenLarge(large)]}>
+                <View style={[styles.grow, stackedFill(large)]}>
                   <Text style={text('caption')}>Exercise</Text>
                   <Text style={text('sectionHeading')}>{exercise.name}</Text>
                 </View>
@@ -147,11 +153,11 @@ export default function StrengthScreen() {
               <View
                 testID="strength-value"
                 accessible
-                accessibilityLabel={`Heaviest weight: ${view.stats.heaviest ?? 'none'}${view.stats.change ? `, ${view.stats.change.text}` : ''}`}
+                accessibilityLabel={`${view.labels.tile}: ${view.stats.heaviest ?? 'none'}${view.stats.change ? `, ${view.stats.change.text}` : ''}`}
                 style={[!stacked && styles.half]}
               >
                 <Card variant="tile" style={{ gap: space[1] }}>
-                <Text style={text('caption')}>Heaviest weight</Text>
+                <Text style={text('caption')}>{view.labels.tile}</Text>
                 <Text style={text('bigNumber')} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
                   {view.stats.heaviest ?? '–'}
                 </Text>
@@ -201,6 +207,7 @@ export default function StrengthScreen() {
                 label="Time range"
                 testIDPrefix="strength-range"
                 kit
+                fit={large}
                 options={STRENGTH_RANGES.map((r) => ({ key: r, label: STRENGTH_RANGE_LABELS[r] }))}
                 value={range}
                 onChange={(r) => {
@@ -221,13 +228,13 @@ export default function StrengthScreen() {
                     testID={`strength-session-${s.key}`}
                     style={{ minHeight: 44 }}
                   >
-                    <Card variant="row">
-                    <View style={styles.grow}>
-                      <Text style={text('sectionHeading')}>{s.set}</Text>
+                    <Card variant="row" style={stackWhenLarge(large)}>
+                    <View style={[styles.grow, stackedFill(large)]}>
+                      <Text style={text('sectionHeading')}>{view.assisted ? keepTimesTogether(s.set) : s.set}</Text>
                       <Text style={text('caption')}>{s.meta}</Text>
                     </View>
                     {s.heaviestYet ? (
-                      <Pill label="Heaviest yet" variant="neutral" testID="strength-heaviest-yet" />
+                      <Pill label={view.labels.yet} variant="neutral" testID="strength-heaviest-yet" />
                     ) : null}
                     </Card>
                   </View>

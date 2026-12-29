@@ -33,15 +33,18 @@ import {
 import { MarkChip } from '@/components/assessment-findings/labels';
 import { ReloadButton } from '@/components/reload-button';
 import { Button, ErrorText, PhoneActionBar } from '@/components/ui';
+import { cx } from '@/components/ui/cx';
 import { failureCode } from '@/lib/action-errors';
 import { useLocalToday } from '@/lib/local-today';
 import calendar from '@/components/calendar/calendar.module.css';
 import { WorkoutSheet } from '../../../programs/[id]/workout-sheet';
+import { shareNewWorkoutWithoutADay } from '../actions';
 import { finishAssessment, saveAssessmentPicks } from './actions';
 import type { RunPaths } from './links';
 import type { AssessmentDetail } from './load';
 import { SECTION_NAMES, assessmentOptionGroups } from './suggested-groups';
 import { OptionCaution } from './suggested-parts';
+import { ShareWithoutADayDialog } from './share-dialog';
 import { AddSheet, SwapSheet } from './suggested-sheets';
 import base from './assessments.module.css';
 import page from './findings.module.css';
@@ -59,7 +62,8 @@ type OpenSheet = { kind: 'swap'; current: CorrectivePick } | { kind: 'add'; stat
  *
  * A person: "Finish" finishes the assessment and keeps the picks with it. A client: "Choose a day for John" finishes it
  * (if still a draft) and opens the picks in the normal workout builder (AS5b), where "Assign to client" picks the day.
- * "Finish without a workout" finishes it with no picks.
+ * "Share without a day" (drawn 24 Dec 2026) asks once, finishes it the same way and puts the picks, as they are, in the
+ * client's Any time list. "Finish without a workout" finishes it with no picks.
  */
 export function ExercisesView({
   client,
@@ -109,7 +113,10 @@ export function ExercisesView({
   const stored = useRef(savedPicks !== null);
   const [save, setSave] = useState<SaveState>({ kind: savedPicks === null ? 'idle' : 'saved' });
   const [choosing, setChoosing] = useState<OpenSheet | null>(null);
-  const [busy, setBusy] = useState<'main' | 'without' | null>(null);
+  const [busy, setBusy] = useState<'main' | 'share' | 'without' | null>(null);
+  const [sharing, setSharing] = useState(false);
+  /** The shared workout's id, made once: Share again after a lost answer saves the same one, never a second. */
+  const shareId = useRef<string | null>(null);
   const [sheet, setSheet] = useState<WorkoutDoc | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chain = useRef<Promise<boolean>>(Promise.resolve(true));
@@ -174,26 +181,59 @@ export function ExercisesView({
   const sections = workoutSections(groups, ordered);
   const count = sections.reduce((n, s) => n + s.rows.length, 0);
 
+  /** Keeps what is on screen (untouched default picks too, or a draft whose saved ones lost one to a new flag) and finishes a draft. */
+  async function keepAndFinish(): Promise<boolean> {
+    if (!done || !stored.current) dirty.current = true;
+    return (await flush()) && (await finishIfDraft());
+  }
+
+  /** The picks as a workout for this client. */
+  const suggested = () => buildSuggestedWorkout({ name: suggestedWorkoutName(client.firstName), groups, picks: ordered, makeId: () => crypto.randomUUID() });
+
   /** The main button: a person's assessment is finished with its picks; a client's workout opens in the builder. */
   async function next() {
     if (busy || count === 0 || !current) return;
     setBusy('main');
-    // What is on screen is what is kept: untouched default picks, or a draft whose saved ones lost one to a new flag.
-    if (!done || !stored.current) dirty.current = true;
     try {
-      if (!(await flush())) return;
-      if (!(await finishIfDraft())) return;
+      if (!(await keepAndFinish())) return;
       if (paths.person) {
         // A full load: the same address now shows the report, straight from the server.
         window.location.replace(report);
         return;
       }
-      const doc = buildSuggestedWorkout({ name: suggestedWorkoutName(client.firstName), groups, picks: ordered, makeId: () => crypto.randomUUID() });
+      const doc = suggested();
       if (doc) setSheet(doc);
     } catch (e) {
       setSave({ kind: 'error', code: failureCode(e, 'assessment_finish_failed') });
     } finally {
       setBusy(null);
+    }
+  }
+
+  /** "Share" in the question: the workout goes to the client's Any time list, then their Training page opens. */
+  async function share() {
+    if (busy || count === 0 || !current) return;
+    setBusy('share');
+    let shared = false;
+    try {
+      if (!(await keepAndFinish())) return;
+      const doc = suggested();
+      if (!doc) return;
+      shareId.current ??= doc.id;
+      const outcome = await shareNewWorkoutWithoutADay({ clientId: client.id, doc: { ...doc, id: shareId.current } });
+      if (!outcome.ok) {
+        // This id can't be used again (the earlier try landed and was taken back since): the next Share is a new one.
+        if (outcome.code === 'any_time_taken_back' || outcome.code === 'schedule_conflict') shareId.current = null;
+        setSave({ kind: 'error', code: outcome.code });
+        return;
+      }
+      shared = true;
+      router.push(`/clients/${client.id}/training`);
+    } catch (e) {
+      setSave({ kind: 'error', code: failureCode(e, 'any_time_save_failed') });
+    } finally {
+      // Shared: the buttons stay off until the Training page is there.
+      if (!shared) setBusy(null);
     }
   }
 
@@ -235,6 +275,33 @@ export function ExercisesView({
   const status = save.kind === 'saving' ? 'Saving…' : save.kind === 'saved' ? 'Saved' : null;
   const empty = groups.length === 0;
   const without = !done && current;
+  const canShare = !paths.person && !empty;
+  const withoutLink = without ? (
+    <button type="button" className={styles.textButton} aria-disabled={busy !== null || undefined} onClick={() => void finishWithout()} data-testid="finish-without-workout" data-ph-safe="">
+      Finish without a workout
+    </button>
+  ) : null;
+
+  const mainButton = (
+    <Button
+      className={styles.main}
+      onClick={() => void next()}
+      pending={busy === 'main'}
+      disabled={count === 0 || !current}
+      aria-describedby={count === 0 ? 'make-why' : undefined}
+      phSafe={paths.person}
+      data-testid="suggested-main"
+    >
+      {canShare ? <svg className={styles.pairIcon} width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3" /><path d="M4 10h16M9 3v4M15 3v4" /></svg> : null}
+      {paths.person ? (
+        'Finish'
+      ) : (
+        <span>
+          Choose a day<span className={cx(canShare && styles.nameInPair)}> for {client.firstName}</span>
+        </span>
+      )}
+    </Button>
+  );
 
   return (
     <div className={page.page} data-testid="assessment-exercises">
@@ -342,28 +409,38 @@ export function ExercisesView({
         </div>
       ) : null}
       {!empty || without ? (
-        <PhoneActionBar className={styles.bar} status={status && !empty ? <span className={base.statusOk}>{status}</span> : undefined} label="Suggested workout actions">
-          {without ? (
-            <button type="button" className={styles.textButton} aria-disabled={busy !== null || undefined} onClick={() => void finishWithout()} data-testid="finish-without-workout" data-ph-safe="">
-              Finish without a workout
-            </button>
-          ) : null}
+        <PhoneActionBar className={cx(styles.bar, canShare && without && styles.barTwoLines)} status={status && !empty ? <span className={base.statusOk}>{status}</span> : undefined} label="Suggested workout actions">
+          {canShare ? null : withoutLink}
           {!empty ? (
             <>
               <Button variant="secondary" className={page.backButton} onClick={() => void back()} phSafe>Back</Button>
-              <Button
-                className={styles.main}
-                onClick={() => void next()}
-                pending={busy === 'main'}
-                disabled={count === 0 || !current}
-                aria-describedby={count === 0 ? 'make-why' : undefined}
-                phSafe={paths.person}
-                data-testid="suggested-main"
-              >
-                {paths.person ? 'Finish' : `Choose a day for ${client.firstName}`}
-              </Button>
+              {canShare ? (
+                <div className={styles.pair}>
+                  {mainButton}
+                  {/* Not phSafe: its spoken label on a phone has the client's name. */}
+                  <Button
+                    variant="secondary"
+                    className={styles.share}
+                    onClick={() => {
+                      if (!busy) setSharing(true);
+                    }}
+                    pending={busy === 'share'}
+                    disabled={count === 0 || !current}
+                    aria-haspopup="dialog"
+                    aria-describedby={count === 0 ? 'make-why' : undefined}
+                    data-testid="share-without-a-day"
+                  >
+                    <span>
+                      Share <span className={styles.spokenOnPhone}>with {client.firstName} </span>without a day
+                    </span>
+                  </Button>
+                </div>
+              ) : (
+                mainButton
+              )}
             </>
           ) : null}
+          {canShare ? withoutLink : null}
         </PhoneActionBar>
       ) : null}
 
@@ -380,6 +457,15 @@ export function ExercisesView({
       ) : null}
       {choosing?.kind === 'add' ? (
         <AddSheet groups={groups} picks={ordered} status={choosing.status} firstName={client.firstName} onAdd={(pick) => change(addPick(ordered, pick))} onClose={() => setChoosing(null)} />
+      ) : null}
+      {sharing ? (
+        <ShareWithoutADayDialog
+          assessmentId={assessment.id}
+          firstName={client.firstName}
+          exercises={sections.flatMap((s) => s.rows.map((r) => r.option.name))}
+          onShare={() => void share()}
+          onClose={() => setSharing(false)}
+        />
       ) : null}
       {sheet ? (
         <WorkoutSheet

@@ -1,6 +1,6 @@
 // Client recipes (N2 PR7): the list tabs, search, servings and the lines the screens show. Pure, so it is unit tested.
 // Wording: sovafit-ops/plans/nutrition/recipes-n4-wording.md (sections 6 and 7).
-import { normalizeRecipeCategories, stepAmount, type RecipeCategory, type RecipeForm, type RecipeFormIngredient, type RecipePhoto } from '@caltracker/shared';
+import { marksFromDb, normalizeRecipeCategories, stepAmount, type RecipeCategory, type RecipeForm, type RecipeFormIngredient, type RecipePhoto, type TextMark } from '@caltracker/shared';
 
 export type RecipeNumbers = { kcal: number; protein: number; carbs: number; fat: number; fiber: number };
 
@@ -15,6 +15,10 @@ export type RecipeItem = {
   gramsPerServing: number;
   perServing: RecipeNumbers;
   howTo: string;
+  /** The bold and italic parts of `howTo`. */
+  howToMarks: TextMark[];
+  /** Optional notes (null = none). */
+  notes: string | null;
   /** Optional short description (null = none). */
   description: string | null;
   /** Grams of the whole cooked dish (null = not set). */
@@ -35,6 +39,8 @@ export type RecipeRow = {
   owner_role: string;
   yield_servings: number | string;
   how_to: string;
+  how_to_marks: unknown;
+  notes: string | null;
   description: string | null;
   cooked_weight_g: number | string | null;
   categories: string[] | null;
@@ -51,7 +57,7 @@ export type RecipeRow = {
 
 export type RecipeVersionRow = { id: string; kcal: number | string; protein_g: number | string; carbs_g: number | string; fat_g: number | string; fiber_g: number | string; grams_per_serving: number | string };
 
-export const RECIPE_COLUMNS = 'id, name, owner_id, owner_role, yield_servings, how_to, description, cooked_weight_g, categories, prep_minutes, cook_minutes, photo_path, photo_thumb_path, photo_width, photo_height, updated_at, current_version_id, deleted_at';
+export const RECIPE_COLUMNS = 'id, name, owner_id, owner_role, yield_servings, how_to, how_to_marks, notes, description, cooked_weight_g, categories, prep_minutes, cook_minutes, photo_path, photo_thumb_path, photo_width, photo_height, updated_at, current_version_id, deleted_at';
 export const RECIPE_VERSION_COLUMNS = 'id, kcal, protein_g, carbs_g, fat_g, fiber_g, grams_per_serving';
 
 /** One recipe with its current version; null when it has none yet or was removed. */
@@ -67,6 +73,8 @@ export function recipeFromRows(r: RecipeRow, v: RecipeVersionRow | undefined, sh
     gramsPerServing: Number(v.grams_per_serving),
     perServing: { kcal: Number(v.kcal), protein: Number(v.protein_g), carbs: Number(v.carbs_g), fat: Number(v.fat_g), fiber: Number(v.fiber_g) },
     howTo: r.how_to,
+    howToMarks: marksFromDb(r.how_to, r.how_to_marks),
+    notes: r.notes?.trim() || null,
     description: r.description ?? null,
     cookedWeightG: r.cooked_weight_g === null ? null : Number(r.cooked_weight_g),
     categories: normalizeRecipeCategories(r.categories),
@@ -85,8 +93,11 @@ export type RecipeTab = 'coach' | 'mine' | 'favourites';
 export const RECIPE_TABS: readonly { key: RecipeTab; label: string }[] = [
   { key: 'coach', label: 'From your coach' },
   { key: 'mine', label: 'Mine' },
-  { key: 'favourites', label: 'Favourites' },
+  { key: 'favourites', label: 'Favorites' },
 ];
+
+/** The star's spoken label on a recipe page. */
+export const recipeStarLabel = (starred: boolean): string => (starred ? 'Remove from favorites' : 'Add to favorites');
 
 const byName = (a: RecipeItem, b: RecipeItem) => a.name.localeCompare(b.name);
 const bySharedNewest = (a: RecipeItem, b: RecipeItem) => (a.sharedAt ?? '') < (b.sharedAt ?? '') ? 1 : (a.sharedAt ?? '') > (b.sharedAt ?? '') ? -1 : byName(a, b);
@@ -166,6 +177,8 @@ export function formFromRecipe(r: RecipeItem, ingredients: RecipeFormIngredient[
     yieldServings: amount(r.yieldServings),
     cookedWeightG: r.cookedWeightG === null ? '' : String(r.cookedWeightG),
     howTo: r.howTo,
+    howToMarks: r.howToMarks,
+    notes: r.notes ?? '',
     description: r.description ?? '',
     categories: r.categories,
     prepMinutes: r.prepMinutes === null ? '' : String(r.prepMinutes),
@@ -186,3 +199,41 @@ export function baselineSeenAt(times: readonly string[], seenAt: string | null, 
   if (seenAt !== null) return null;
   return times.length === 0 ? now : times.reduce((a, b) => (b > a ? b : a));
 }
+
+/**
+ * Width of the servings box between − and + on the recipe page (picture: 14 px from the number to each round button).
+ * The box is at least a 44 pt tap target; digits of the 22 px number are about 13 px wide, a point or comma about 6.
+ */
+export function servingsBoxWidth(text: string, fontScale: number = 1): number {
+  let w = 0;
+  for (const c of text) w += c >= '0' && c <= '9' ? 13 : 6;
+  return Math.max(44, Math.ceil(w * Math.max(1, fontScale)) + 28);
+}
+
+/**
+ * The recipe name on the page's top card, at any text size: its words, each measured alone (a line may break at a
+ * space and after a hyphen, nowhere else).
+ */
+export function nameWords(name: string): string[] {
+  return name.replace(/-/g, '- ').split(/\s+/).filter((w) => w !== '');
+}
+
+/** The name never shrinks under this part of its size: a word still too wide then breaks, as it did before. */
+export const NAME_MIN_FIT = 0.4;
+
+/**
+ * How far the recipe name shrinks so that its widest word stays whole on one line of the card (Fable look, 27 Dec
+ * 2026: at the largest text it broke inside words, "Sunda / y / vegeta / ble"). `widestWord` and `available` are in
+ * points at the phone's text size; 1 (nothing changes) while either is unknown and whenever the word fits.
+ */
+export function nameFit(widestWord: number | null, available: number | null): number {
+  if (widestWord === null || available === null || !(widestWord > 0) || !(available > 0)) return 1;
+  // One point spare: a measured word that is exactly as wide as the line can still wrap.
+  if (widestWord <= available - 1) return 1;
+  return Math.max(NAME_MIN_FIT, Math.floor(((available - 1) / widestWord) * 100) / 100);
+}
+
+/** How many lines of a recipe's description show before "See more". */
+export const DESCRIPTION_LINES = 2;
+/** Whether the whole description (its line count when nothing is cut off) needs "See more". */
+export const descriptionIsLong = (lines: number): boolean => lines > DESCRIPTION_LINES;

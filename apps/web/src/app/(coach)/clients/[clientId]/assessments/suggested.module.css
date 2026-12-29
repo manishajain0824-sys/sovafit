@@ -118,6 +118,46 @@
   .bar.bar > p { flex: none; text-align: center; }
   .bar.bar > div:last-child { flex-direction: column; align-items: stretch; gap: var(--ct-space-1); }
   .bar.bar .main { order: -1; }
+  /* A client: one pill in two halves, "Choose a day" (filled) and "Share without a day" (approved 24 Dec 2026). Each
+     half keeps its own round end instead of the pill clipping them, so a focus ring is never cut off. */
+  .pair {
+    --ct-press: 0;
+    display: grid;
+    /* Equal halves whatever the words measure: a plain 1fr is never narrower than its words, so a wider font let
+       "Share without a day" push its half past the middle. */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    height: 52px;
+    border: 1.5px solid var(--ct-primary);
+    border-radius: var(--ct-radius-pill);
+    background: var(--ct-card);
+    box-shadow: var(--ct-shadow-md);
+  }
+  .pair.pair > button { min-height: 0; padding: 0 var(--ct-space-1); gap: 6px; font-size: 15px; font-weight: 800; letter-spacing: normal; white-space: nowrap; box-shadow: none; }
+  .pair.pair > .main { border-radius: var(--ct-radius-pill) 0 0 var(--ct-radius-pill); }
+  .pair.pair > .share { border-radius: 0 var(--ct-radius-pill) var(--ct-radius-pill) 0; background: var(--ct-card); }
+  .pair.pair > button:focus-visible { z-index: 1; position: relative; }
+  .nameInPair, .spokenOnPhone { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+/* Phones narrower than 390 px: in our font the words take one line (15 px from 360 px, 13 px on the smallest, where
+   "Share without a day" is wider than its half at 15 px). In a wider font (before ours has loaded, a phone's own, Linux)
+   they take two lines instead of running into the edge: the 2 px each side is all the room the words may not use. */
+@media (max-width: 389.98px) {
+  .pair.pair > button { padding: 0 2px; line-height: 1.15; white-space: normal; text-wrap: balance; text-align: center; }
+}
+@media (max-width: 359.98px) {
+  .pair.pair > button { font-size: 13px; }
+}
+/* Wider, with "Share without a day": the three buttons on one line, then "Saved" and the quiet link on their own. */
+@media (min-width: 600px) {
+  .pair { display: contents; }
+  /* "Choose a day" comes first in the page (its place on a phone); here it stays the last, rightmost button. */
+  .pair > .main { order: 1; }
+  .pairIcon, .spokenOnPhone { display: none; }
+  .barTwoLines.barTwoLines { display: grid; grid-template-columns: 1fr auto auto auto; }
+  .barTwoLines.barTwoLines > div:last-child { display: contents; }
+  .barTwoLines .textButton { grid-row: 2; grid-column: 2 / -1; justify-self: end; padding-right: 0; }
+  .barTwoLines.barTwoLines > p { grid-row: 2; grid-column: 1; }
+  .barTwoLines > div:last-child > :first-child { grid-column: 2; }
 }
 
 /* ---------- The Swap and Add sheets ---------- */

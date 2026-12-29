@@ -1,6 +1,6 @@
 import type { WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
-import { extraLogDay, extrasForDays, isExtraLog, type ExtraLog } from './extra-logs';
+import { extraLogDay, extraPlanLabel, extrasForDays, isExtraLog, type ExtraLog } from './extra-logs';
 import { todayCards } from './today-logic';
 import { weekStrip } from './workouts-plan';
 
@@ -153,5 +153,16 @@ describe('the Workouts week strip with extra workouts', () => {
   it('a planned workout not done stays open whatever else was logged that day', () => {
     const days = weekStrip(MON, MON, MON, [{ id: 'w1', scheduledOn: MON }], {}, [{ day: MON, status: 'completed' }]);
     expect(days[0]).toMatchObject({ hasWorkout: true, done: false });
+  });
+});
+
+describe('extraPlanLabel: what Today and Workouts call a workout that has no planned day', () => {
+  it('a coach\'s Any time workout says "Any time"', () => {
+    expect(extraPlanLabel(extra({ status: 'in_progress', anyTimeWorkoutId: 'a1' }))).toBe('Any time');
+    expect(extraPlanLabel(extra({ anyTimeWorkoutId: 'a1' }))).toBe('Any time');
+  });
+  it('the client\'s own extra workout says "Not on the plan"', () => {
+    expect(extraPlanLabel(extra({ status: 'in_progress' }))).toBe('Not on the plan');
+    expect(extraPlanLabel(extra({ anyTimeWorkoutId: null }))).toBe('Not on the plan');
   });
 });

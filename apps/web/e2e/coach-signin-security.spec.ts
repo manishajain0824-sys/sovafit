@@ -5,7 +5,8 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { TRUSTED_DEVICE_COOKIE } from '../src/lib/coach-security/tokens';
-import { WEB_URL, proveEmail, serviceClient, submitSignIn, expectHome } from './helpers';
+import { WEB_URL, popUpStill, proveEmail, serviceClient, signInReady, submitSignIn, expectHome } from './helpers';
+import { standInTurnstile } from './turnstile';
 
 // Coach sign-in security (mockups SEC1–SEC3), at iPhone (390), iPad (820) and desktop (1280) widths. Every coach here
 // is new, signs in through the real form (Turnstile test keys) and goes through the real two-step screens. The rule
@@ -66,7 +67,9 @@ async function removeCoach(c: Coach) {
 }
 
 async function passwordSignIn(page: Page, email: string) {
+  await standInTurnstile(page);
   await page.goto('/sign-in');
+  await signInReady(page);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await submitSignIn(page);
@@ -316,10 +319,16 @@ for (const [label, viewport] of [
   });
 }
 
-/** Is passkey sign-in switched on in this Supabase (Auth v2.188+ with passkeys enabled)? CI's older stack has none. */
+/**
+ * Is passkey sign-in switched on in this Supabase (Auth v2.188+ with passkeys enabled)? The pinned CLI's older Auth has
+ * none, so these tests skip in the normal run. CI's "Passkey tests" step (e2e.yml) swaps in a newer Auth and sets
+ * E2E_PASSKEYS=required: there a stack without passkeys is a failure, never a skip.
+ */
 async function passkeysEnabled(): Promise<boolean> {
   const res = await fetch(`${process.env.SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: process.env.SUPABASE_ANON_KEY! } });
-  return ((await res.json()) as { passkeys_enabled?: boolean }).passkeys_enabled === true;
+  const enabled = ((await res.json()) as { passkeys_enabled?: boolean }).passkeys_enabled === true;
+  if (process.env.E2E_PASSKEYS === 'required') expect(enabled, 'this run needs a Supabase with passkeys on').toBe(true);
+  return enabled;
 }
 
 /**
@@ -383,6 +392,7 @@ for (const [label, viewport] of [
         await card.getByRole('button', { name: 'Sign out everywhere' }).click();
         const confirm = page.getByRole('alertdialog', { name: 'Sign out everywhere?' });
         await shot(page, 'sec3-sign-out-everywhere');
+        await popUpStill(confirm);
         await confirm.getByRole('button', { name: 'Sign out everywhere' }).click();
         await expect(page).toHaveURL(/\/sign-in\?error=signed-out$/);
         await expect(page.getByText('You were signed out on every device.')).toBeVisible();
@@ -397,7 +407,7 @@ for (const [label, viewport] of [
     });
 
     test('passkeys: set up with Face ID, sign in with it, add one in Profile, authenticator off', async ({ page }) => {
-      test.skip(!(await passkeysEnabled()), 'This Supabase has no passkeys (CI runs an older Auth); run locally with passkeys on.');
+      test.skip(!(await passkeysEnabled()), 'This Supabase has no passkeys; CI runs these in its "Passkey tests" step.');
       await virtualAuthenticator(page);
       const coach = await newCoach('passkey');
       try {
@@ -546,7 +556,7 @@ test.describe('passkeys: someone with only the password', () => {
   test.setTimeout(120_000);
 
   test('a passkey added straight through the Supabase API (no Sovafit set-up) is removed and does not sign in', async ({ browser }) => {
-    test.skip(!(await passkeysEnabled()), 'This Supabase has no passkeys (CI runs an older Auth); run locally with passkeys on.');
+    test.skip(!(await passkeysEnabled()), 'This Supabase has no passkeys; CI runs these in its "Passkey tests" step.');
     const coach = await newCoach('intruder');
     // The coach sets up a passkey on their own device.
     const own = await browser.newContext({ baseURL: WEB_URL });
@@ -647,7 +657,9 @@ test.describe('password reset with two-step on', () => {
       // The new password signs in (then the code step, as always).
       await signOut(page);
       await page.context().clearCookies();
+      await standInTurnstile(page);
       await page.goto('/sign-in');
+      await signInReady(page);
       await page.getByLabel('Email').fill(coach.email);
       await page.getByLabel('Password', { exact: true }).fill(NEW);
       await submitSignIn(page);

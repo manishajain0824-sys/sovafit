@@ -165,6 +165,8 @@ const ADD_NOT_A_COLUMN = new Set(['constraint', 'primary', 'unique', 'foreign', 
 /** Tables a migration creates (`create table`, with or without `if not exists`). */
 export function tablesCreated(sql: string): Set<string> {
   const created = new Set<string>();
+  // Most of the migrations' 9 MB is seed data. A file without both words can't create a table, so it isn't read letter by letter.
+  if (!/create/i.test(sql) || !/table/i.test(sql)) return created;
   for (const st of splitStatements(sql)) {
     for (const m of normalise(st.text).matchAll(new RegExp(String.raw`\bcreate\s+(?:(?:temp|temporary|unlogged)\s+)?table\s+(?:if\s+not\s+exists\s+)?${QUALIFIED}`, 'g'))) {
       created.add(tableName(grp(m, 1)));
@@ -254,10 +256,22 @@ export function dryRunProblem(output: string): string | null {
   return null;
 }
 
+const createdByFile = new Map<string, Set<string>>();
+
+/** `tablesCreated` of a file on disk, worked out once per run: every pending migration asks about all the ones before it. */
+function tablesCreatedIn(path: string): Set<string> {
+  let created = createdByFile.get(path);
+  if (!created) {
+    created = tablesCreated(readFileSync(path, 'utf8'));
+    createdByFile.set(path, created);
+  }
+  return created;
+}
+
 /** Tables created by the migrations in `dir` that sort before `file` (applied before it). */
 export function tablesBefore(dir: string, file: string): Set<string> {
   const earlier = readdirSync(dir).filter((f) => f.endsWith('.sql') && f < basename(file)).sort();
-  return new Set(earlier.flatMap((f) => [...tablesCreated(readFileSync(join(dir, f), 'utf8'))]));
+  return new Set(earlier.flatMap((f) => [...tablesCreatedIn(join(dir, f))]));
 }
 
 /** Whether the deploy must stop: production stops on any finding unless allow_destructive; staging never does. */

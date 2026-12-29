@@ -142,3 +142,54 @@ describe('pastMealBox and the button', () => {
     expect(addButtonTitle(0, 'Breakfast')).toBe('Add to Breakfast');
   });
 });
+
+describe('a meal last logged at 2 servings of its first log', () => {
+  const box = loggedMealBox(meal(), 'x', [rice, kadhi], today, { servings: 2 });
+  it('2 servings is the meal as it was last logged; 1 and ½ are parts of it', () => {
+    expect(mealBoxAt(box, '2')).toMatchObject({ kcal: 411, foods: [{ quantity: 200 }, { quantity: 200 }] });
+    expect(mealBoxAt(box, '1')).toMatchObject({ kcal: 206, foods: [{ quantity: 100 }, { quantity: 100 }] });
+    expect(mealBoxAt(box, '0.5').foods[0]?.quantity).toBe(50);
+    expect(mealNumbersAt(box, 2)?.macros).toEqual(meal().macros);
+    expect(mealNumbersAt(box, 1)?.macros).toMatchObject({ protein: 5, carbs: 33 });
+  });
+  it('an odd size opens on exactly the logged amounts', () => {
+    expect(mealBoxAt(loggedMealBox(meal(), 'x', [rice, kadhi], today, { servings: 1.38 }), '1.38')).toMatchObject({ kcal: 411, foods: [{ quantity: 200 }, { quantity: 200 }] });
+  });
+});
+
+describe('a size that 2 decimals cannot hold: "1" is the first log exactly', () => {
+  const at = (first: number, last: number, text?: string) => {
+    const size = { servings: Math.round((last / first) * 100) / 100, exact: last / first };
+    const box = loggedMealBox(meal({ macros: { calories: last, protein: null, carbs: null, fat: null } }), 'x', [food({ quantity: last, kcal: last })], today, size);
+    return mealBoxAt(box, text ?? String(size.servings));
+  };
+  it('3 eggs, then 1', () => {
+    expect(at(3, 1, '1')).toMatchObject({ kcal: 3, foods: [{ quantity: 3 }] });
+    expect(at(3, 1, '2').foods[0]?.quantity).toBe(6);
+  });
+  it('1000 g, then 15 g', () => {
+    expect(at(1000, 15, '1')).toMatchObject({ kcal: 1000, foods: [{ quantity: 1000 }] });
+  });
+  it('the number the box opens with is the last log as it was', () => {
+    expect(at(3, 1)).toMatchObject({ servings: 0.33, kcal: 1, foods: [{ quantity: 1 }] });
+    expect(at(1000, 15)).toMatchObject({ servings: 0.02, kcal: 15, foods: [{ quantity: 15 }] });
+  });
+  it('a meal without foods, by its numbers', () => {
+    const box = loggedMealBox(meal({ macros: { calories: 100, protein: 1, carbs: 1, fat: 1 } }), 'x', [], today, { servings: 0.33, exact: 1 / 3 });
+    expect(mealNumbersAt(box, 1)?.macros.calories).toBe(300);
+    expect(mealNumbersAt(box, 0.33)?.macros.calories).toBe(100);
+  });
+  it('"Add all N" too', () => {
+    const card = { hideKey: 'k1', lastLoggedAt: '2026-12-23T13:05:00Z', mealId: 'm1', mealIds: ['m1'], slot: 'Lunch' as const, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', items: [food({ quantity: 1, kcal: 1 })], contents: 'Egg', kcal: 1 };
+    const box = pastMealBox(card, today, { id: 'm1', name: null, macros: { calories: 1, protein: 0, carbs: 0, fat: 0 } } as HistoryMeal, { servings: 0.33, exact: 1 / 3 })!;
+    expect(mealBoxAt(box, '1').foods[0]?.quantity).toBe(3);
+  });
+});
+
+describe('the names a row is known by', () => {
+  it('a merged row keeps every size\'s key and meal, so its tick and a lost reply are found after it changes', () => {
+    expect(loggedMealBox(meal({ key: 'new', lastMealId: 'm2' }), 'x', [], today, { servings: 2, keys: ['new', 'old'] }).keys).toEqual(['logged:new', 'logged:old']);
+    const card = { hideKey: 'k1', lastLoggedAt: '2026-12-23T13:05:00Z', mealId: 'm2', mealIds: ['m2', 'm1'], slot: 'Lunch' as const, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', items: [rice], contents: 'Rice', kcal: 243 };
+    expect(pastMealBox(card, today, { id: 'm2', name: null, macros: { calories: 243, protein: 0, carbs: 0, fat: 0 } } as HistoryMeal)?.keys).toEqual(['meal:m2', 'meal:m1']);
+  });
+});

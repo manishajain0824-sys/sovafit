@@ -1,48 +1,21 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { sectionMenuNames, sectionTypesFromRow, type SectionType } from '@caltracker/shared';
-import { Button, notAContact } from '@/components/ui';
-import { cx } from '@/components/ui/cx';
+import { notAContact } from '@/components/ui';
 import { loadSectionTypes } from '@/app/(coach)/workouts/section-types-actions';
 import styles from './builder.module.css';
 import { useBackLayer } from '@/lib/open-layer';
-import { SectionTypesDialog } from './section-types-dialog';
-
-type Props = {
-  /** True when the workout already has the most sections it can hold. */
-  full: boolean;
-  onAdd: (name: string) => void;
-  /** The top bar: the choices open in a small panel below the button instead of pushing the page down. */
-  popover?: boolean;
-  /** The phone's More sheet: a big row instead of the button. */
-  trigger?: ReactNode;
-  triggerClassName?: string;
-  /** The workspace's section types when the page already has them (else they are read once the menu mounts). */
-  types?: SectionType[] | undefined;
-  /** Opens with its choices showing (screenshots and tests). */
-  defaultOpen?: boolean;
-};
 
 /**
- * "+ Section": a small panel with the workspace's section types (coach feedback #9: the coach picks which show and
- * adds their own; the built-in five until then), a "Custom…" text box, and "Edit list…" to change the types (a
- * workspace setting, SectionTypesDialog). Not in the phone's More sheet: a pop-up can't open from inside that sheet,
- * so the list is edited on a wider screen; the phone shows the same list.
+ * The workspace's section types: the ones the page already has, else read once on mount (the built-in five if that
+ * fails, so the menu still works).
  */
-export function AddSectionMenu({ full, onAdd, popover = false, trigger, triggerClassName, types: given, defaultOpen = false }: Props) {
-  const [open, setOpen] = useState(defaultOpen);
-  // Back (and iOS swipe-back) closes the menu, not the page.
-  useBackLayer(open, () => setOpen(false));
-  const [custom, setCustom] = useState(false);
-  const [name, setName] = useState('');
+export function useSectionTypes(given?: SectionType[]): [SectionType[] | null, (t: SectionType[]) => void] {
   const [types, setTypes] = useState<SectionType[] | null>(given ?? null);
-  const [editing, setEditing] = useState(false);
-
   useEffect(() => {
     if (given) return;
     let live = true;
-    // The built-in five if this fails (offline, an old deploy): the menu still works.
     loadSectionTypes()
       .then((t) => {
         if (live) setTypes(t);
@@ -54,6 +27,45 @@ export function AddSectionMenu({ full, onAdd, popover = false, trigger, triggerC
       live = false;
     };
   }, [given]);
+  return [types, setTypes];
+}
+
+type Props = {
+  /** True when the workout already has the most sections it can hold. */
+  full: boolean;
+  onAdd: (name: string) => void;
+  /** The row that opens the choices (the More menu's and the phone More sheet's "Section" row). */
+  trigger: ReactNode;
+  triggerClassName?: string;
+  /** The workspace's section types when the page already has them (else they are read once the menu mounts). */
+  types?: SectionType[] | undefined;
+  /** Shows "Edit list…" and calls this after closing (the parent opens the window, so it outlives this menu). Left out on the phone: a pop-up can't open from inside the More sheet. */
+  onEditList?: () => void;
+  /** Opens with its choices showing (screenshots and tests). */
+  defaultOpen?: boolean;
+};
+
+/**
+ * "Section" in the builder's More: its row, and under it the workspace's section types (coach feedback #9: the coach
+ * picks which show and adds their own; the built-in five until then), a "Custom…" text box, and "Edit list…" to change
+ * the types (a workspace setting, SectionTypesDialog, opened by the parent). Escape in the Custom box goes back to the
+ * list; Escape on the list closes it (and the menu around it).
+ */
+export function AddSectionMenu({ full, onAdd, trigger, triggerClassName, onEditList, types: given, defaultOpen = false }: Props) {
+  const [open, setOpen] = useState(defaultOpen);
+  // Back (and iOS swipe-back) closes the menu, not the page.
+  useBackLayer(open, () => setOpen(false));
+  const [custom, setCustom] = useState(false);
+  const [name, setName] = useState('');
+  const [types] = useSectionTypes(given);
+  const customButton = useRef<HTMLButtonElement>(null);
+  const backToList = useRef(false);
+  useEffect(() => {
+    if (!custom && backToList.current) {
+      backToList.current = false;
+      customButton.current?.focus();
+    }
+  }, [custom]);
 
   const close = () => {
     setOpen(false);
@@ -67,17 +79,22 @@ export function AddSectionMenu({ full, onAdd, popover = false, trigger, triggerC
   const choices = sectionMenuNames(types ?? sectionTypesFromRow(null));
 
   return (
-    <div className={cx(styles.sectionMenu, popover && styles.sectionPopover)} onKeyDown={(e) => (e.key === 'Escape' ? close() : undefined)}>
-      {trigger ? (
-        <button type="button" className={triggerClassName} aria-expanded={open} disabled={full} onClick={() => (open ? close() : setOpen(true))}>
-          {trigger}
-        </button>
-      ) : (
-        <Button variant="secondary" aria-expanded={open} disabled={full} title={full && popover ? 'Use at most 10 sections.' : undefined} onClick={() => (open ? close() : setOpen(true))}>
-          + Section
-        </Button>
-      )}
-      {full && !popover ? <p className={styles.caption}>Use at most 10 sections.</p> : null}
+    <div
+      className={styles.sectionMenu}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        if (custom) {
+          // One step back: from the text box to the list. The menu around it stays open.
+          e.stopPropagation();
+          backToList.current = true;
+          setCustom(false);
+          setName('');
+        } else close();
+      }}
+    >
+      <button type="button" className={triggerClassName} aria-expanded={open} disabled={full} onClick={() => (open ? close() : setOpen(true))}>
+        {trigger}
+      </button>
       {open && !full ? (
         <div role="group" aria-label="Add a section" className={styles.sectionChoices}>
           {choices.map((p) => (
@@ -86,7 +103,7 @@ export function AddSectionMenu({ full, onAdd, popover = false, trigger, triggerC
             </button>
           ))}
           {!custom ? (
-            <button type="button" className={styles.smallButton} onClick={() => setCustom(true)}>
+            <button type="button" ref={customButton} className={styles.smallButton} onClick={() => setCustom(true)}>
               Custom…
             </button>
           ) : (
@@ -112,27 +129,20 @@ export function AddSectionMenu({ full, onAdd, popover = false, trigger, triggerC
               </button>
             </form>
           )}
-          {trigger ? null : (
+          {onEditList ? (
             <button
               type="button"
               className={styles.sectionTypesEdit}
               data-ph-capture-attribute-label="workout_section_types_edit"
               onClick={() => {
                 close();
-                setEditing(true);
+                onEditList();
               }}
             >
               Edit list…
             </button>
-          )}
+          ) : null}
         </div>
-      ) : null}
-      {editing ? (
-        <SectionTypesDialog
-          initial={types ?? sectionTypesFromRow(null)}
-          onSaved={(t) => setTypes(t)}
-          onClose={() => setEditing(false)}
-        />
       ) : null}
     </div>
   );

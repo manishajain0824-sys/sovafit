@@ -451,3 +451,12 @@ describe('lastTimeText', () => {
     expect(lastTimeText(null, false)).toBeNull();
   });
 });
+
+describe('Preview of a shared Any time workout (no day)', () => {
+  it('never shows "undefined": no date, no leading dot', () => {
+    for (const out of [previewSubtitle('', null, null), previewMetaLine('', null, null, planTotals({ blocks: [] }))]) {
+      expect(String(out)).not.toMatch(/undefined|Invalid/);
+      expect(String(out)).not.toMatch(/^\s*·/);
+    }
+  });
+});

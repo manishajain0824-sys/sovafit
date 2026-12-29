@@ -1,6 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { currentScreen, track } from './analytics/client';
+import { answeredFresh, answeredOffline, firstState, savedCopy, type LoadState } from './cached-load-logic';
 
 const SLOW_SCREEN_MS = 2000;
 
@@ -11,6 +12,10 @@ export type CachedLoad<T> = {
   status: 'loading' | 'ready' | 'offline';
   /** True while a load started by `refreshKey` (pull to refresh) is running, for the spinner. */
   refreshing: boolean;
+  /** The `refreshKey` the load that gave this `status` started with; null before any answer. */
+  answeredFor: number | null;
+  /** The `refreshKey` the load that gave `data` its last server copy started with; null while it is only the saved copy. */
+  freshFor: number | null;
 };
 
 /**
@@ -25,17 +30,19 @@ export function useCachedLoad<T>(
   fetchFresh: () => Promise<T>,
   refreshKey: number,
 ): CachedLoad<T> {
-  const [state, setState] = useState<{ key: string | null } & Omit<CachedLoad<T>, 'refreshing'>>({ key, data: null, status: 'loading' });
+  const [state, setState] = useState<LoadState<T>>(() => firstState<T>(key));
   const [refreshing, setRefreshing] = useState(false);
   const latest = useRef(0);
-  const fns = useRef({ readCache, fetchFresh });
+  const fns = useRef({ readCache, fetchFresh, refreshKey });
   useEffect(() => {
-    fns.current = { readCache, fetchFresh };
+    fns.current = { readCache, fetchFresh, refreshKey };
   });
 
   const load = useCallback(async () => {
     if (key === null) return;
     const ticket = ++latest.current;
+    // Which refresh this load belongs to: a caller waiting for a load that started after something can tell (useProgressFacts).
+    const startedFor = fns.current.refreshKey;
     const startedAt = Date.now();
     let reported = false;
     // Something on screen (a saved copy or fresh data) after more than 2 s counts as a slow screen.
@@ -48,15 +55,15 @@ export function useCachedLoad<T>(
     const cached = await fns.current.readCache().catch(() => null);
     if (ticket !== latest.current) return;
     if (cached !== null) shown();
-    if (cached !== null) setState((s) => (s.key === key && s.data !== null ? s : { key, data: cached, status: 'loading' }));
+    if (cached !== null) setState((s) => savedCopy(s, key, cached));
     try {
       const fresh = await fns.current.fetchFresh();
       if (ticket !== latest.current) return;
       shown();
-      setState({ key, data: fresh, status: 'ready' });
+      setState(answeredFresh(key, fresh, startedFor));
     } catch {
       if (ticket !== latest.current) return;
-      setState((s) => ({ key, data: s.key === key ? s.data : cached, status: 'offline' }));
+      setState((s) => answeredOffline(s, key, cached, startedFor));
     }
   }, [key]);
 
@@ -72,6 +79,6 @@ export function useCachedLoad<T>(
   }, [refreshKey, load]);
 
   return state.key === key
-    ? { data: state.data, status: state.status, refreshing }
-    : { data: null, status: 'loading', refreshing };
+    ? { data: state.data, status: state.status, refreshing, answeredFor: state.answeredFor, freshFor: state.freshFor }
+    : { data: null, status: 'loading', refreshing, answeredFor: null, freshFor: null };
 }

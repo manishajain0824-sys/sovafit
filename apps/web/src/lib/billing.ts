@@ -5,7 +5,7 @@ import { createServerSupabase } from '@/lib/supabase/server';
 import type { BillingState, Database } from '@caltracker/shared';
 
 // The trial and limit reads live in billing-read.ts (no `server-only`: the coach shell pages read them in the browser).
-export { isClientPaused, loadBilling, loadWorkspaceBilling, longDate, type WorkspaceBilling } from './billing-read';
+export { isClientPaused, loadBilling, loadPaidAt, loadWorkspaceBilling, longDate, type WorkspaceBilling } from './billing-read';
 import { isClientPaused, loadBilling } from './billing-read';
 
 /**
@@ -52,9 +52,16 @@ export async function isClientLockedOut(
   workspaceId: string,
   clientId: string,
 ): Promise<boolean> {
-  const billing = await loadBilling(supabase, workspaceId);
+  // The layout around the conversation asked already.
+  const billing = await getBilling(workspaceId);
   if (!billing?.clientsLockedOut) return false;
   return isClientPaused(supabase, workspaceId, clientId, billing);
+}
+
+/** What app_config allows on the Subscription page. All off when it can't be read. The database checks the same switches. */
+export async function loadBillingSwitches(supabase: SupabaseClient<Database>): Promise<{ checkout: boolean; cancel: boolean; usd: boolean }> {
+  const { data } = await supabase.from('app_config').select('billing_checkout_enabled, billing_cancel_enabled, billing_usd_checkout').limit(1).maybeSingle();
+  return { checkout: data?.billing_checkout_enabled === true, cancel: data?.billing_cancel_enabled === true, usd: data?.billing_usd_checkout === true };
 }
 
 /** The time a server page renders at (pages compare dates against it; kept out of render for react-hooks/purity). */

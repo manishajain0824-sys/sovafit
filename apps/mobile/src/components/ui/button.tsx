@@ -1,10 +1,13 @@
 import { Link, type Href } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type ColorValue, type LayoutChangeEvent } from 'react-native';
 import { buttonBase, borderWidth, buttonMinHeight, pressDepth, tapTarget } from '@caltracker/design-tokens';
 import { DISABLED_OUTLINE_WIDTH, disabledButtonColors } from '@/theme/disabled-button';
 import { copperButton, onPhoto as photoColors, palette, photoTextShadow, pillFill, primaryPressed } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { useLargeText } from '@/lib/use-large-text';
+import { buttonLabelFit } from '@/lib/large-text';
+import { longWordMaxScale } from '@/lib/word-fit';
 import { buttonState, softDisabled } from './button-state';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'finish';
@@ -56,6 +59,16 @@ const FACE: Record<ButtonVariant, { fill: ColorValue; base: ColorValue | null; l
   finish: { fill: palette.primary, base: null, label: palette.onPrimary },
 };
 
+/** The label's room to the pill's round ends, each side. */
+const FACE_SIDE = 24;
+/** A spinner or small icon beside the label, with its gap. */
+const ICON_ROOM = 32;
+
+const widest = (e: LayoutChangeEvent) => {
+  const { width } = e.nativeEvent.layout;
+  return (seen: number) => Math.max(seen, width);
+};
+
 const COPPER_FACE = { fill: copperButton.fill, base: null, label: copperButton.label };
 
 type ButtonProps = {
@@ -91,19 +104,31 @@ type ButtonProps = {
   ariaDisabled?: boolean;
   /** Read after the label; said again when a soft-disabled button is tapped. */
   ariaHint?: string;
+  /** The largest text size the label grows to (the Workout Summary passes 2.6). Unset: no limit, as before. */
+  maxFontScale?: number;
 };
 
 /**
  * Chunky button. Primary and finish sit on a coloured base (a hard-edged lip under the face) and sink 2 pt when pressed
  * (they fade instead when Reduce Motion is on).
  */
-export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, iconFirst = false, iconBefore = false, onPhoto = false, copper = false, ariaDisabled = false, ariaHint }: ButtonProps) {
+export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, iconFirst = false, iconBefore = false, onPhoto = false, copper = false, ariaDisabled = false, ariaHint, maxFontScale }: ButtonProps) {
   const { text, logText, device, radius, lift, bigLabel, colors } = useTheme();
   const reduceMotion = useReduceMotion();
   const face = copper && variant !== 'secondary' ? COPPER_FACE : FACE[variant];
   const label = size === 'logging' ? logText('button') : text('button');
   // White on bright orange (light-theme refresh) is large text only: primary and finish labels are 19 pt there.
   const fontSize = (variant !== 'secondary' && !copper && bigLabel()?.fontSize) || label.fontSize;
+  // At large text a one-word label shrinks to its line instead of breaking inside the word (buttonLabelFit); a label of
+  // several words stops growing where its longest word fills the line ("Join Demo Coaching", longWordMaxScale).
+  const large = useLargeText();
+  const { fontScale } = useWindowDimensions();
+  const [faceWidth, setFaceWidth] = useState(0);
+  const besideLabel = icon || busy ? ICON_ROOM : 0;
+  const oneWord = buttonLabelFit(title, large);
+  const wordScale = oneWord.numberOfLines ? undefined : longWordMaxScale(title, fontSize ?? 0, faceWidth - 2 * FACE_SIDE - besideLabel, fontScale);
+  const maxScale = maxFontScale && wordScale ? Math.min(maxFontScale, wordScale) : maxFontScale ?? wordScale;
+  const fit = { ...oneWord, ...(maxScale ? { maxFontSizeMultiplier: maxScale } : {}) };
   const photoPill = onPhoto && variant === 'secondary';
   // Disabled (every variant, every theme): the muted fill, the secondary-text label and a 1 px strong-border outline,
   // no shadow, no press (disabledButtonColors; ratios in disabled-button.test.ts). A pill on a photo keeps its own
@@ -142,6 +167,8 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
             // unflattens it and so never moves the label between native parents mid-press. Such a move on a screen
             // being popped (Done on the workout summary) is what threw "View already has a parent" (8 Dec 2026).
             collapsable={Platform.OS === 'android' ? false : undefined}
+            // The widest seen: a pill as narrow as its label must not shrink it again and again.
+            {...(large ? { onLayout: (e: LayoutChangeEvent) => setFaceWidth(widest(e)) } : {})}
             style={[
               styles.face,
               {
@@ -162,11 +189,11 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
               <View style={styles.withIcon}>
                 {(iconFirst || iconBefore) && !state.spinner ? shownIcon(pressed) : null}
                 {state.spinner ? <ActivityIndicator size="small" color={labelColor} testID={testID ? `${testID}-busy` : undefined} /> : null}
-                <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
+                <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]} {...fit}>{title}</Text>
                 {state.spinner || (iconFirst || iconBefore) ? null : shownIcon(pressed)}
               </View>
             ) : (
-              <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]}>{title}</Text>
+              <Text style={[label, { color: shownLabel(pressed), fontSize }, styles.centre, photoPill && photoTextShadow]} {...fit}>{title}</Text>
             )}
           </View>
         </>
@@ -214,7 +241,7 @@ export function TextButton({ title, testID, href, replace, onPress, destructive 
 const styles = StyleSheet.create({
   wrap: { alignSelf: 'stretch' },
   base: { position: 'absolute', left: 0, right: 0, bottom: 0, top: buttonBase },
-  face: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 12 },
+  face: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: FACE_SIDE, paddingVertical: 12 },
   secondary: { borderWidth: borderWidth.secondaryButton, borderColor: palette.line },
   whitePill: { backgroundColor: pillFill },
   photoPill: { backgroundColor: photoColors.pillFill, borderWidth: 1, borderColor: photoColors.pillEdge },

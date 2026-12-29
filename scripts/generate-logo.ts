@@ -209,8 +209,8 @@ export const OUTPUTS: Output[] = [
   // iOS app icon: the shiny copper owl, a full opaque square (iOS masks the corners itself).
   { path: `${M}/icon.png`, size: 1024, svg: shinyIconSvg, opaque: true },
   // iOS 18+ Dark and Tinted home-screen appearances (app.json ios.icon): no tile, the system draws its own backdrop;
-  // Dark is the copper owl, Tinted the white owl (iOS tints it).
-  { path: `${M}/icon-dark.png`, size: 1024, svg: () => flatIconSvg(COPPER, null) },
+  // Dark is the shiny owl (opaque), Tinted the white owl (iOS tints it).
+  { path: `${M}/icon-dark.png`, size: 1024, svg: shinyIconSvg, opaque: true },
   { path: `${M}/icon-tinted.png`, size: 1024, svg: () => flatIconSvg(WHITE, null) },
   // Android adaptive icon: the shiny tile as the background, the shiny owl inside the 66 dp safe circle, and a
   // one-colour version (Android 13 themed icons).

@@ -1,7 +1,7 @@
 -- Audit 2026-12-19 db 1: a trial / Free workspace whose subscription was authenticated and then cancelled, halted or
 -- completed before the first charge must be able to start a new checkout (it used to stay "subscription_pending" forever).
 begin;
-select plan(18);
+select plan(24);
 
 create or replace function tests.ba(p_ws uuid, p_intent text, p_facts jsonb, p_event text) returns jsonb
 language plpgsql as $$
@@ -21,8 +21,9 @@ returns jsonb language sql as $$
       'status', 'captured', 'method', 'card', 'card_network', 'Visa', 'card_last4', '4242',
       'card_issuer_country', 'IN', 'paid_at', '2026-12-16T10:00:00Z')));
 $$;
+insert into public.billing_consent_versions (id, sentence) values ('test-1', 'Test words only.');  -- checkout needs approved words (20261224235000)
 update public.billing_tiers set razorpay_plan_id = 'plan_t_' || market || '_' || code || '_' || interval where interval is not null;
-update public.app_config set billing_enabled = true;
+update public.app_config set billing_enabled = true, billing_cancel_enabled = true, billing_checkout_enabled = true;
 
 select tests.create_user('sc-c1@t.local', 'SC One') as c1 \gset
 select tests.create_workspace('SC One', :'c1') as ws1 \gset
@@ -53,7 +54,25 @@ select is((tests.ba_row(:'ws1')).status, 'trialing'::public.billing_status, 'can
 -- Halted, then completed, on a trial and on a Free workspace --------------------------------------------------------
 select tests.ba(:'ws2', 'authenticated', '{"subscription_id":"sc_2","plan_id":"plan_t_inr_solo_month"}', 'sc_e3');
 select tests.ba(:'ws2', 'halted', '{"subscription_id":"sc_2"}', 'sc_e4');
-select lives_ok(format($$select private.billing_checkout_tier(%L, %L, 'solo', 'month')$$, :'ws2', :'c2'), 'halted before the first charge: a new checkout is allowed');
+-- Halted is not ended: Razorpay can still revive it. Refused (20261224239000), and never stuck: the coach can stop it.
+select throws_ok(format($$select private.billing_checkout_tier(%L, %L, 'solo', 'month')$$, :'ws2', :'c2'), '55000', 'old_plan_not_ended',
+  'halted before the first charge: refused while Razorpay may still charge it');
+select tests.act_as(:'c2');
+select results_eq(format($$select p ->> 'may_still_charge', p ->> 'cancel_request', p ->> 'new_plan_blocked'
+  from (select public.my_billing(%L) -> 'payments' as p) x$$, :'ws2'), $$values ('true', 'none', 'old_plan_not_ended')$$,
+  'the way out: the page offers to stop it');
+reset role;
+select is(public.billing_cancel_open(:'ws2', :'c2') ->> 'subscription_id', 'sc_2', 'the way out: the stop is accepted for that subscription');
+select throws_ok(format($$select public.billing_checkout_prepare(%L, %L, 'solo', 'month')$$, :'ws2', :'c2'), '55000', 'old_plan_not_ended',
+  'the way out: asked is not enough');
+select tests.ba(:'ws2', 'cancelled', '{"subscription_id":"sc_2"}', 'sc_e4b');
+select is((select status from public.billing_cancel_requests where razorpay_subscription_id = 'sc_2'), 'confirmed', 'the way out: Razorpay ended it, the request is confirmed');
+select lives_ok(format($$select public.billing_checkout_prepare(%L, %L, 'solo', 'month')$$, :'ws2', :'c2'), 'the way out: a new checkout is allowed at once');
+select tests.act_as(:'c2');
+select results_eq(format($$select p ->> 'may_still_charge', p ->> 'cancel_request', p ->> 'new_plan_blocked'
+  from (select public.my_billing(%L) -> 'payments' as p) x$$, :'ws2'), $$values ('false', 'confirmed', null::text)$$,
+  'the way out: the page says so');
+reset role;
 select tests.ba(:'ws3', 'authenticated', '{"subscription_id":"sc_3","plan_id":"plan_t_inr_solo_month"}', 'sc_e5');
 select tests.ba(:'ws3', 'completed', '{"subscription_id":"sc_3"}', 'sc_e6');
 select lives_ok(format($$select private.billing_checkout_tier(%L, %L, 'solo', 'month')$$, :'ws3', :'c3'), 'completed before the first charge on a Free workspace: a new checkout is allowed');

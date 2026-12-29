@@ -64,7 +64,7 @@ export function StrengthPicker({
           )}
           renderItem={({ item }) => {
             const on = item.exerciseId === selectedId;
-            const best = item.best ? `heaviest ${item.best}` : '';
+            const best = item.bestLine;
             return (
               <Pressable
                 testID={`strength-pick-${item.name}`}

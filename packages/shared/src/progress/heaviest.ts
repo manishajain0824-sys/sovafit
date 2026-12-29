@@ -32,6 +32,14 @@ export function setText(set: LiftSet, units: Units, style: LoadStyle): string {
 
 const beats = heavierLift;
 
+/** Words that differ for an assisted exercise, whose best is the LEAST help (approved 25 Dec 2026). */
+export const bestWord = (style: LoadStyle) => (style === 'assisted' ? 'least help' : 'heaviest');
+
+/** The tile's name ("Heaviest weight", assisted: "Least help") and the tag on the best session. */
+export function strengthLabels(style: LoadStyle): { tile: string; yet: string } {
+  return style === 'assisted' ? { tile: 'Least help', yet: 'Least help yet' } : { tile: 'Heaviest weight', yet: 'Heaviest yet' };
+}
+
 /** The session's estimated 1-rep max: the stored best (1–12 reps, plain weight; prs.ts estimate1rm), else from what an older saved point has. */
 function sessionE1rm(p: StrengthPoint, style: LoadStyle): { kg: number; from: LiftSet } | null {
   if (style !== 'weight') return null;
@@ -192,7 +200,7 @@ export function heaviestSentence(name: string, inRange: readonly HeaviestSession
   // "Holding steady" only when the latest session is the best one (product owner, 2026-11-19); a dip is said plainly.
   const below = belowBest(inRange, units, style);
   const dip = below === null ? null : style === 'assisted' ? `${amount(below, units)} more help than your best last time; it happens.` : `Down ${amount(below, units)} from your best last time; it happens.`;
-  if (change.direction === 'same') return dip ? dip.replace(' last time', '') : `Your heaviest is holding steady since ${since}.`;
+  if (change.direction === 'same') return dip ? dip.replace(' last time', '') : `${style === 'assisted' ? 'The help you need' : 'Your heaviest'} is holding steady since ${since}.`;
   // The best in the range is never behind the range's first session, so the change here is always progress.
   const cheer = dip ? ` ${dip}` : ' Nice work.';
   if (style === 'assisted') return `You need ${amt} less help ${than}.${cheer}`;
@@ -236,7 +244,7 @@ export function heaviestSessionRows(sessions: readonly HeaviestSession[], units:
       set,
       meta,
       heaviestYet: s.heaviestYet,
-      label: `${s.workoutName ? `${when}, ${s.workoutName}` : when}: heaviest set ${set}${e1}.${s.heaviestYet ? ' Heaviest yet.' : ''}`,
+      label: `${s.workoutName ? `${when}, ${s.workoutName}` : when}: ${bestWord(style)} set ${set}${e1}.${s.heaviestYet ? ` ${strengthLabels(style).yet}.` : ''}`,
     };
   });
 }
@@ -250,19 +258,21 @@ export function heaviestChart(name: string, inRange: readonly HeaviestSession[],
     date: s.date,
     heaviestKg: s.heaviest.weightKg,
     e1rmKg: s.e1rm?.kg ?? null,
-    label: `${formatPlainDayMonthInYear(s.date, today)}: heaviest ${setText(s.heaviest, units, style)}${s.e1rm ? `, estimated 1-rep max ${formatWeight(s.e1rm.kg, units)}` : ''}`,
+    label: `${formatPlainDayMonthInYear(s.date, today)}: ${bestWord(style)} ${setText(s.heaviest, units, style)}${s.e1rm ? `, estimated 1-rep max ${formatWeight(s.e1rm.kg, units)}` : ''}`,
   }));
   const first = inRange[0];
   const last = inRange.at(-1);
   if (!first || !last) return { points, summary: `${name}: no workouts in this range.` };
+  const per = style === 'assisted' ? 'least help per session' : 'heaviest weight per session';
+  const best_ = style === 'assisted' ? 'Least help' : 'Heaviest';
   const count = `${inRange.length} ${inRange.length === 1 ? 'session' : 'sessions'}`;
-  if (inRange.length === 1) return { points, summary: `${name}, heaviest weight per session: ${count}, ${loadText(first.heaviest.weightKg, units, style)} on ${formatPlainDayMonthInYear(first.date, today)}.` };
+  if (inRange.length === 1) return { points, summary: `${name}, ${per}: ${count}, ${loadText(first.heaviest.weightKg, units, style)} on ${formatPlainDayMonthInYear(first.date, today)}.` };
   const best = bestOf(inRange, style)!;
   const topE1rm = bestE1rmOf(inRange);
   const dashed = topE1rm?.e1rm ? ` The dashed line is the estimated 1-rep max, best ${formatWeight(topE1rm.e1rm.kg, units)} on ${formatPlainDayMonthInYear(topE1rm.date, today)}.` : '';
   return {
     points,
-    summary: `${name}, heaviest weight per session: ${count}, from ${loadText(first.heaviest.weightKg, units, style)} on ${formatPlainDayMonthInYear(first.date, today)} to ${loadText(last.heaviest.weightKg, units, style)} on ${formatPlainDayMonthInYear(last.date, today)}. Heaviest ${loadText(best.heaviest.weightKg, units, style)} on ${formatPlainDayMonthInYear(best.date, today)}.${dashed}`,
+    summary: `${name}, ${per}: ${count}, from ${loadText(first.heaviest.weightKg, units, style)} on ${formatPlainDayMonthInYear(first.date, today)} to ${loadText(last.heaviest.weightKg, units, style)} on ${formatPlainDayMonthInYear(last.date, today)}. ${best_} ${loadText(best.heaviest.weightKg, units, style)} on ${formatPlainDayMonthInYear(best.date, today)}.${dashed}`,
   };
 }
 
@@ -351,6 +361,6 @@ export function heaviestTile(exercise: { name: string; points: readonly Strength
   const change = heaviestChange(recent, units, style, today);
   const best = bestOf(recent.length > 0 ? recent : all, style)!;
   const value = `${exercise.name} ${loadText(best.heaviest.weightKg, units, style)}`;
-  if (!change) return { value, sub: 'Heaviest weight' };
-  return { value, sub: `Heaviest weight · ${change.direction === 'same' ? change.text.replace(/^No change/, 'no change') : change.text}` };
+  if (!change) return { value, sub: strengthLabels(style).tile };
+  return { value, sub: `${strengthLabels(style).tile} · ${change.direction === 'same' ? change.text.replace(/^No change/, 'no change') : change.text}` };
 }

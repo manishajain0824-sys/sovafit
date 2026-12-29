@@ -13,7 +13,7 @@ vi.mock('./supabase', () => {
   const chain = (table: string) => {
     calls.push(['from', table]);
     const q: Record<string, unknown> = {};
-    for (const m of ['select', 'eq', 'is', 'in', 'or', 'neq', 'gte', 'lte', 'lt']) {
+    for (const m of ['select', 'eq', 'is', 'in', 'or', 'neq', 'gte', 'lte', 'lt', 'order']) {
       q[m] = (...args: unknown[]) => {
         calls.push([m, ...args]);
         return q;
@@ -25,7 +25,7 @@ vi.mock('./supabase', () => {
   return { supabase: { from: chain } };
 });
 
-import { fetchExtraLogs } from './log-api';
+import { fetchAnyTimeSessions, fetchExtraLogs } from './log-api';
 
 beforeEach(() => {
   calls.length = 0;
@@ -38,7 +38,7 @@ describe('fetchExtraLogs', () => {
     await fetchExtraLogs('2026-11-30', '2026-12-06');
     expect(calls).toEqual([
       ['from', 'workout_logs'],
-      ['select', 'id, name, status, started_at, finished_at, last_activity_at, logged_by'],
+      ['select', 'id, name, status, started_at, finished_at, last_activity_at, logged_by, any_time_workout_id'],
       ['eq', 'client_id', 'u1'],
       ['is', 'workout_id', null],
       ['is', 'replaces_workout_id', null],
@@ -59,5 +59,32 @@ describe('fetchExtraLogs', () => {
     answer.error = { message: 'boom' };
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await expect(fetchExtraLogs('2026-11-30', '2026-11-30')).rejects.toThrow('extra logs: boom');
+  });
+});
+
+describe('fetchAnyTimeSessions', () => {
+  const ITEM = '11111111-1111-4111-8111-111111111111';
+  it('asks for the client’s own going or finished sessions of those shared workouts, by their link', async () => {
+    answer.data = [
+      { id: 's1', any_time_workout_id: ITEM, workout_id: null, status: 'completed', started_at: 'a', finished_at: 'b' },
+      { id: 's2', any_time_workout_id: ITEM, workout_id: 'w9', status: 'in_progress', started_at: 'c', finished_at: null },
+      { id: 's3', any_time_workout_id: null, workout_id: null, status: 'completed', started_at: 'a', finished_at: 'b' },
+    ];
+    await expect(fetchAnyTimeSessions([ITEM, 'not-an-id'])).resolves.toEqual([
+      { id: 's1', anyTimeWorkoutId: ITEM, workoutId: null, status: 'completed', startedAt: 'a', finishedAt: 'b' },
+      { id: 's2', anyTimeWorkoutId: ITEM, workoutId: 'w9', status: 'in_progress', startedAt: 'c', finishedAt: null },
+    ]);
+    expect(calls).toEqual([
+      ['from', 'workout_logs'],
+      ['select', 'id, any_time_workout_id, workout_id, status, started_at, finished_at'],
+      ['eq', 'client_id', 'u1'],
+      ['in', 'any_time_workout_id', [ITEM]],
+      ['in', 'status', ['in_progress', 'completed']],
+    ]);
+  });
+
+  it('asks nothing when there are no shared workouts', async () => {
+    await expect(fetchAnyTimeSessions([])).resolves.toEqual([]);
+    expect(calls).toEqual([]);
   });
 });

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { contrastRatio, chartTheme, accentLong, iconTileOnGradient, accentSmall, cardLevels, colors, pill, shadow, tileWash, typeLadder } from '@caltracker/design-tokens';
 
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
-const { chartStyle, chartEmptyStyle, weekBarFill, calendarDayStyle, longCardImage, leftEdgeLine, tileBottomLine, addPillStyle, sectionRuleStyle, accentLine, cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, recipesCardFill, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
+const { chartStyle, chartEmptyStyle, weekBarFill, calendarDayStyle, upcomingDayColor, longCardImage, leftEdgeLine, tileBottomLine, addPillStyle, sectionRuleStyle, accentLine, cardOverlay, chipStyle, heroGlowImage, iconButtonStyle, iconTileStyle, ladderText, painterCardStyle, pillStyle, recipesCardFill, sectionLabelSpacing, segmentStyle, skeletonStyle } = await import('./painter-style');
 
 const themes = ['light', 'dark'] as const;
 
@@ -92,6 +92,17 @@ describe.each(themes)('Pill, Chip and controls in %s', (t) => {
   it('segment: selected is a primary fill with onPrimary text', () => {
     expect(segmentStyle(true, t)).toMatchObject({ box: { backgroundColor: colors[t].primary }, text: { color: colors[t].onPrimary } });
     expect(segmentStyle(false, t).box.backgroundColor).toBe('transparent');
+  });
+  it('segment: options share the track equally, or hug their words where the track sits beside a heading', () => {
+    expect(segmentStyle(true, t).box.flex).toBe(1);
+    // Equal options have no width of their own: on a track that is not stretched they collapsed to a sliver (Fable look, 27 Dec 2026).
+    expect(segmentStyle(true, t, true).box).toMatchObject({ flexGrow: 0, flexShrink: 1, flexBasis: 'auto', paddingHorizontal: 11 });
+    // A one-letter option ("g") would be about 34 wide when hugged: it keeps the 44 touch width. Equal options need none.
+    expect(segmentStyle(true, t, true).box.minWidth).toBe(44);
+    expect(segmentStyle(false, t, true).box.minWidth).toBe(44);
+    expect(segmentStyle(true, t).box.minWidth).toBeUndefined();
+    expect(segmentStyle(true, t, true).box.flex).toBeUndefined();
+    expect(segmentStyle(false, t, true).box.minHeight).toBe(segmentStyle(false, t).box.minHeight);
   });
   it('skeleton uses the loading fill', () => {
     expect(skeletonStyle(t, 100, 12)).toMatchObject({ backgroundColor: colors[t].loading, width: 100, height: 12 });
@@ -182,6 +193,14 @@ describe.each(themes)('chart styles in %s', (t) => {
     expect(calendarDayStyle(true, false, t)).toMatchObject({ box: { backgroundColor: c.primary }, textColor: c.onPrimary });
     expect(calendarDayStyle(false, true, t).box).toMatchObject({ borderWidth: 2, borderColor: c.primary });
     expect(calendarDayStyle(false, false, t)).toMatchObject({ box: { backgroundColor: 'transparent' }, textColor: c.text });
+  });
+  it('upcomingDayColor: the caption grey, readable on the page (AA)', () => {
+    expect(upcomingDayColor(t)).toBe(c.text3);
+    expect(contrastRatio(upcomingDayColor(t), c.bg)).toBeGreaterThanOrEqual(4.5);
+  });
+  it('upcomingDayColor: in Light an upcoming day is clearly greyer than a past one (not Graphite, which reads as the same ink)', () => {
+    expect(upcomingDayColor('light')).not.toBe(colors.light.text2);
+    expect(contrastRatio(upcomingDayColor('light'), colors.light.text)).toBeGreaterThan(contrastRatio(colors.light.text2, colors.light.text) * 1.5);
   });
 });
 

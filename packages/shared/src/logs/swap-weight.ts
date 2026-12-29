@@ -192,6 +192,22 @@ export function doneBeforeSwapSetIds(ex: Pick<LogExerciseDoc, 'exerciseId' | 'sw
   return out;
 }
 
+/**
+ * On an assisted exercise (its weight is help): the ticked sets whose number is weight that was LIFTED, since they were
+ * ticked on an exercise that is not assisted before the swap to this one. A set unticked and ticked again since is help.
+ * Only what the mark says; never guessed from the number. Empty on every other exercise.
+ */
+export function liftedBeforeSwapSetIds(ex: Pick<LogExerciseDoc, 'exerciseName' | 'swappedFrom'> & { sets: readonly Pick<LogSetDoc, 'id' | 'completedAt'>[] }): ReadonlySet<string> {
+  const out = new Set<string>();
+  if (!isAssistedName(ex.exerciseName)) return out;
+  const marks = new Map(ex.swappedFrom?.done?.map((d) => [d.setId, d]));
+  for (const s of ex.sets) {
+    const mark = marks.get(s.id);
+    if (mark?.assisted === false && tickedOn(s, mark) !== null) out.add(s.id);
+  }
+  return out;
+}
+
 /** The sets whose weight never starts another set's: done on another exercise before a swap, or converted by one. */
 export const noCarryWeightSetIds = (ex: LogExerciseDoc): ReadonlySet<string> => new Set([...convertedWeightSetIds(ex), ...doneBeforeSwapSetIds(ex)]);
 

@@ -63,7 +63,7 @@ test.describe('the database enforces coach two-step', () => {
     // A library workout of the demo workspace, so there is something to see (or not).
     const seeded = await admin.from('workouts').insert({ workspace_id: workspaceId, name: `DB two-step ${Date.now()}` }).select('id').single();
     if (seeded.error) throw seeded.error;
-    const roster = await admin.from('workspace_members').select('user_id', { count: 'exact', head: true }).eq('workspace_id', workspaceId);
+    const roster = await admin.from('workspace_members').select('user_id', { count: 'exact' }).limit(1).eq('workspace_id', workspaceId);
     expect(roster.count ?? 0).toBeGreaterThan(1);
 
     // Someone with only the password signs in straight through Supabase, skipping the website's two-step.

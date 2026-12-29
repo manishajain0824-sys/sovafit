@@ -4,22 +4,23 @@ import { parseBillingState, trialState, type BillingState, type BillingStatus, t
 // The coach's trial, read as the signed-in coach: app_config is readable by everyone and workspace_billing by the
 // workspace's coaches (RLS). Billing off, no row or an error: nothing to show (the coach site looks as it always has).
 
-export type WorkspaceBilling = { state: TrialState; status: BillingStatus | null };
+export type WorkspaceBilling = { state: TrialState; status: BillingStatus | null; market: 'usd' | 'inr' };
 
 export async function loadWorkspaceBilling(supabase: SupabaseClient<Database>, workspaceId: string, now = new Date()): Promise<WorkspaceBilling> {
   try {
     const [config, billing] = await Promise.all([
       supabase.from('app_config').select('billing_enabled').limit(1).maybeSingle(),
-      supabase.from('workspace_billing').select('status, trial_ends_at').eq('workspace_id', workspaceId).maybeSingle(),
+      supabase.from('workspace_billing').select('status, trial_ends_at, pending_tier_code, market').eq('workspace_id', workspaceId).maybeSingle(),
     ]);
     const billingEnabled = config.data?.billing_enabled === true;
     const status = billing.data?.status ?? null;
     return {
-      state: trialState({ billingEnabled, status, trialEndsAt: billing.data?.trial_ends_at ?? null }, now),
+      state: trialState({ billingEnabled, status, trialEndsAt: billing.data?.trial_ends_at ?? null, planStarting: billing.data?.pending_tier_code != null }, now),
       status: billingEnabled ? status : null,
+      market: billing.data?.market ?? 'usd',
     };
   } catch {
-    return { state: { kind: 'none' }, status: null };
+    return { state: { kind: 'none' }, status: null, market: 'usd' };
   }
 }
 
@@ -32,6 +33,17 @@ export async function loadBilling(supabase: SupabaseClient<Database>, workspaceI
   const { data, error } = await supabase.rpc('my_billing', { p_ws: workspaceId });
   if (error) return null;
   return parseBillingState(data);
+}
+
+/**
+ * When the owner last paid this price (public.my_billing_payments, owner only, newest first). Payments are not tied to a plan
+ * there, so another amount or currency is another plan's. Null when there is none, it has no date or it can't be read.
+ */
+export async function loadPaidAt(supabase: SupabaseClient<Database>, workspaceId: string, price: { minor: number; currency: string }): Promise<string | null> {
+  const { data, error } = await supabase.rpc('my_billing_payments', { p_ws: workspaceId });
+  if (error) return null;
+  // The generated type says every column is filled; paid_at can be null.
+  return (data.find((p) => p.status === 'captured' && Number(p.amount_minor) === price.minor && p.currency.toUpperCase() === price.currency)?.paid_at as string | null | undefined) ?? null;
 }
 
 /** Whether one client is paused right now (billing enforced and a pause row). */

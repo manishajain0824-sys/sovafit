@@ -10,6 +10,7 @@ import { WelcomeOverlay } from '@/components/welcome-overlay';
 import { AnalyticsProvider } from '@/lib/analytics/provider';
 import { installGlobalErrorHandlers } from '@/lib/error-reporting';
 import { useForegroundUpdateCheck } from '@/lib/ota-updates';
+import { clearLabelPhotos } from '@/lib/outbox-files';
 import { SessionProvider, useSession } from '@/lib/session';
 import { useFollowPhoneTheme } from '@/theme/android-follow-phone';
 import { START } from '@/theme/android-start';
@@ -23,6 +24,8 @@ import '@/lib/weight-wording';
 import '@/lib/light-theme-flag';
 // The dark-theme refresh likewise (when rolled out to everyone; internal accounts get it once signed in).
 import '@/lib/dark-theme-flag';
+// Test runs only: no warnings bar over the bottom buttons. Nothing in a normal or release build.
+import '@/lib/test-run-warnings';
 
 // Keep the native splash up until the fonts and the Appearance setting are ready, so text never flashes in the system
 // font and the first screen is already in the chosen theme.
@@ -84,7 +87,8 @@ function RootStack() {
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="(auth)" />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn}>
+      {/* Signing out goes straight to sign-in by name: left to itself the router (58.1) left an empty screen. */}
+      <Stack.Protected guard={signedIn} redirectTo={{ name: '(auth)' }}>
         <Stack.Screen name="(app)" />
       </Stack.Protected>
       <Stack.Screen name="index" />
@@ -112,6 +116,11 @@ export default function RootLayout() {
   useEffect(() => {
     const t = setTimeout(() => setTimedOut(true), FONT_TIMEOUT_MS);
     return () => clearTimeout(t);
+  }, []);
+
+  // A label photo left in the camera's cache folder when the app was closed while reading: deleted at every start.
+  useEffect(() => {
+    clearLabelPhotos();
   }, []);
 
   // The welcome (WelcomeOverlay) is drawn in the same frame, with the splash's logo in the same spot, so the hand-over

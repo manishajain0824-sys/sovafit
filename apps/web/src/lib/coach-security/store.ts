@@ -42,7 +42,8 @@ export type SignInMethod = 'passkey' | 'totp' | 'recovery' | 'trusted_device' | 
 export async function recoveryCodesLeft(userId: string): Promise<number> {
   const { count, error } = await service()
     .from('coach_recovery_codes')
-    .select('id', { count: 'exact', head: true })
+    .select('id', { count: 'exact' })
+    .limit(1)
     .eq('user_id', userId)
     .is('used_at', null);
   check(error, 'count recovery codes');

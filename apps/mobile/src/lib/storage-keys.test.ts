@@ -46,8 +46,12 @@ const KNOWN_NAMES = new Set([
   'caltracker.exerciseDetail.',
   'caltracker.exerciseIndex.v1',
   'caltracker.exerciseIndexUser.v1',
+  // The user who last filled the image cache; forgotten on Sign out with every other account key.
+  'caltracker.photoCacheUser',
   'caltracker.food.',
   'caltracker.foodQueue.',
+  // First amounts of the logged meals, for no signal (per account and coach, forgotten on Sign out).
+  'caltracker.mealSizes.',
   'caltracker.formQueue.',
   'caltracker.forms.',
   'caltracker.form.',
@@ -103,6 +107,7 @@ const KNOWN_NAMES = new Set([
  * encrypted session store, whose keys supabase signOut removes). Add it here once you've checked that.
  */
 const KNOWN_WRITERS = new Set([
+  'lib/meal-sizes.ts',
   'lib/logger-v2-flag.ts',
   'lib/use-access.ts',
   'components/today/push-card.tsx',
@@ -124,6 +129,7 @@ const KNOWN_WRITERS = new Set([
   'lib/awards.ts',
   'lib/awards-logic.ts',
   'lib/exercise-index.ts',
+  'lib/photo-cache-owner.ts',
   'lib/exercise-detail.ts',
   'lib/apple-health-sync.ts',
   'lib/food-queue.ts',

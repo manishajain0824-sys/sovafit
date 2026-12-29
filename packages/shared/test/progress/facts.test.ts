@@ -91,6 +91,15 @@ describe('progressFacts', () => {
     expect(bestsRow(offline)?.value).toBe('2 this month');
   });
 
+  it('offline with a finished workout still on the phone: the saved numbers are behind it', () => {
+    const waiting = progressFacts(base({ uploading: true, offline: true }));
+    expect(waiting.behind).toBe(true);
+    expect(waiting.updating).toBe(false); // still never "Updating…" offline
+    expect(progressFacts(base({ uploading: true })).behind).toBe(false); // online: "Updating…"
+    expect(progressFacts(base({ offline: true })).behind).toBe(false); // nothing waiting: the saved numbers are right
+    expect(progressFacts(base()).behind).toBe(false);
+  });
+
   it('uses the phone’s finished workouts for the streak until the server stores one, and waits for data', () => {
     expect(progressFacts(base({ album: { stickers: [], stats: null } })).streak).toEqual({ current: 2, best: 2 });
     const empty = progressFacts(base({ hub: null, album: null }));

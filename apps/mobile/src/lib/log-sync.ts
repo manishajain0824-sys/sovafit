@@ -30,7 +30,9 @@
 // 19 Dec 2026: one refused log used to block every later one, forever).
 import { autoFinish, shouldAutoFinish, type LogStatus, type WorkoutLogDoc } from '@caltracker/shared';
 import { isPausedRefusal } from './access';
+import { notesAfterReplace, notesWithout } from './active-log-logic';
 import type { LogStore, StoredLog } from './log-store';
+import { isNetworkFailure, isNetworkWording } from './network-failure';
 
 export const SYNC_DEBOUNCE_MS = 1000;
 /** Wait before each retry: 5 s, 15 s, 60 s, then 300 s steady. */
@@ -116,6 +118,11 @@ export type LogSyncDeps = {
    * phone and is still retried; the screen tells the client once (per log, per sync instance).
    */
   onStuck?: (doc: WorkoutLogDoc, reason: StuckReason) => void;
+  /**
+   * A log the client was told about (onStuck) has saved after all, was settled by the server's copy or has left the
+   * phone: what the screen said about it no longer holds.
+   */
+  onUnstuck?: (id: string) => void;
   /**
    * A log left the pending list (uploaded or settled). The status may still read "pending" while another log is
    * stuck, so the screen can't wait for "synced" to show the shorter list.
@@ -232,8 +239,12 @@ const isFinished = (log: WorkoutLogDoc) => log.status !== 'in_progress';
 const isSynced = (s: StoredLog) => s.log.revision <= s.lastSyncedRevision;
 
 function isNetworkError(e: unknown): boolean {
-  const text = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
-  return /network request failed|failed to fetch|network ?error|load failed|timed? ?out/i.test(text);
+  // One list for the whole app (network-failure.ts). Its own shorter list here missed what this React Native's fetch
+  // says on iOS ("fetch failed: Could not connect to the server."), so being offline counted as the server refusing.
+  // The code is looked at first (isNetworkFailure): a database timeout (57014, "canceling statement due to statement
+  // timeout") reads like a dropped connection but is an answer about that one log, so the logs behind it go on.
+  if (typeof e === 'object' && e !== null) return isNetworkFailure(e);
+  return isNetworkWording(String(e));
 }
 
 const defaultSchedule = (fn: () => void, ms: number) => {
@@ -264,12 +275,22 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
   /** Refusals in a row per log id (not the connection); cleared when that log saves. */
   const refusals = new Map<string, number>();
   const toldStuck = new Set<string>();
+  /**
+   * Discarded on this phone by now? `doc` is the copy that was sent; the client may have discarded the workout while
+   * that send was on its way, and the note is about the workout as it is now.
+   */
+  async function givenUp(doc: WorkoutLogDoc): Promise<boolean> {
+    if (doc.status === 'discarded') return true;
+    const s = await store.load().catch(() => null);
+    return s !== null && s.log.id === doc.id && s.log.status === 'discarded';
+  }
   /** Counts a refusal of doc; true for the first of a streak (the only one reported to error tracking). */
-  function refused(doc: WorkoutLogDoc, e: unknown): boolean {
+  async function refused(doc: WorkoutLogDoc, e: unknown): Promise<boolean> {
     const n = (refusals.get(doc.id) ?? 0) + 1;
     refusals.set(doc.id, n);
-    // A paused account refuses every log alike, and the paused screen already says why.
-    if (n >= STUCK_AFTER && !toldStuck.has(doc.id) && !isPausedRefusal(e)) {
+    // A paused account refuses every log alike, and the paused screen already says why. A discarded workout is kept
+    // and retried like any other, but the client gave it up: "hasn't saved yet" about it would only worry them.
+    if (n >= STUCK_AFTER && !toldStuck.has(doc.id) && !isPausedRefusal(e) && !(await givenUp(doc))) {
       toldStuck.add(doc.id);
       notify('onStuck', deps.onStuck, doc, stuckReason(e));
     }
@@ -277,7 +298,18 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
   }
   function saved(id: string) {
     refusals.delete(id);
-    toldStuck.delete(id);
+    if (toldStuck.delete(id)) notify('onUnstuck', deps.onUnstuck, id);
+  }
+  /**
+   * After an answer about the active log: the note goes only when nothing of that workout is left to send from this
+   * phone (the server has its latest revision, or it has left the phone). The copy that was sent can be older than
+   * the phone's, and an answer is not always a save. Reads the store only for a workout the client was told about.
+   */
+  async function savedIfNothingLeft(id: string) {
+    if (!toldStuck.has(id)) return;
+    const s = await store.load();
+    const left = s?.log.id === id ? !isSynced(s) : (await store.loadPending()).some((p) => p.log.id === id);
+    if (!left) saved(id);
   }
   function setStatus(next: SyncStatus) {
     if (next === current) return;
@@ -355,6 +387,9 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
     }
   }
 
+  /** A log the server refused for good was never saved there: its Done ✓ note (FinishedNote) goes with it. */
+  const refusedForGood = (logId: string) => store.updateFinished((notes) => notesWithout(notes, logId));
+
   function notifyFinal(kind: Final, local: WorkoutLogDoc) {
     if (kind === 'gone') notify('onGone', deps.onGone, local);
     else notify('onUnavailable', deps.onUnavailable, local);
@@ -404,11 +439,11 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
       try {
         if (await settlePending(p.log)) continue;
         // Refused and its server copy can't settle it (none, or not one to adopt): kept, tried again later.
-        refused(p.log, null);
+        await refused(p.log, null);
       } catch (e) {
         if (stopped || isNetworkError(e) || e instanceof WriterAway) throw e;
         networkFailures = 0; // the server answered
-        if (refused(p.log, e)) report(e); // once per streak, not on every retry
+        if (await refused(p.log, e)) report(e); // once per streak, not on every retry
       }
       skip.add(p.log.id);
       stuck = true;
@@ -423,6 +458,7 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
     if (result === 'gone' || result === 'unavailable') {
       saved(log.id);
       await store.keepRejected(log);
+      await refusedForGood(log.id);
       await store.removePending(log.id);
       notify('onPendingChange', deps.onPendingChange);
       notifyFinal(result, log);
@@ -441,6 +477,8 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
     saved(log.id);
     const lost = lostCompletedSets(log, d.stored.log);
     if (lost.length > 0) await reject(log, lost);
+    // The server's copy is what counts now: one that is not finished (discarded elsewhere) is not "done" on Today.
+    if (d.stored.log.status !== 'completed') await store.updateFinished((notes) => notesAfterReplace(notes, d.stored.log));
     await store.removePending(log.id);
     notify('onPendingChange', deps.onPendingChange);
     return true;
@@ -496,9 +534,10 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
         networkFailures = 0; // the server answered, so the phone is online
         // Answered: an error after this point (reading its copy, the store) is not this log being refused.
         lastSent = null;
-        saved(sent.id);
+        refusals.delete(sent.id);
 
         if (result === 'gone' || result === 'unavailable') {
+          saved(sent.id);
           // Removed by the coach, or an exercise is gone: final. The phone's latest copy is kept, then the log
           // leaves the phone.
           let local: WorkoutLogDoc = sent;
@@ -508,6 +547,7 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
             return null;
           });
           await store.keepRejected(local);
+          await refusedForGood(local.id);
           notifyFinal(result, local);
           continue;
         }
@@ -521,7 +561,10 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
           );
           // Not the final save after a take over: sends again if the log changed during the save; clears it if
           // finished.
-          if (result.loggedByOther !== true) continue;
+          if (result.loggedByOther !== true) {
+            await savedIfNothingLeft(sent.id);
+            continue;
+          }
           // The final save after a take over: the sets ticked here are on the server now, and the coach logs it from
           // here on. Fall through to take the server's copy and show "Your coach is logging this session".
         }
@@ -549,11 +592,15 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
         if (d?.kind === 'adopt') {
           adopted = d.stored.log;
           failures = 0;
+          // A copy that is not finished (discarded or reopened elsewhere) ends this log's Done ✓ note.
+          const copy = adopted;
+          if (copy.status !== 'completed') await store.updateFinished((notes) => notesAfterReplace(notes, copy));
           if (r) await reject(r.local, r.lost);
           notify('onAdopt', deps.onAdopt, adopted);
           if (result.loggedByOther === true) notify('onHeldByOther', deps.onHeldByOther, adopted);
         }
         // 'push', after adopting, or gone: go round again.
+        await savedIfNothingLeft(sent.id);
       }
       scheduleRetry();
       return finish('pending');
@@ -567,7 +614,7 @@ export function createLogSync(deps: LogSyncDeps): LogSync {
       if (isNetworkError(e)) networkFailures += 1;
       else {
         if (!lastSent || stopped) report(e);
-        else if (refused(lastSent, e)) report(e); // once per streak, not on every retry
+        else if (await refused(lastSent, e)) report(e); // once per streak, not on every retry
       }
       scheduleRetry();
       return finish(networkFailures >= OFFLINE_AFTER_FAILURES ? 'offline' : 'pending');

@@ -267,6 +267,24 @@ deallocate nn_aliases;
 reset plan_cache_mode;
 reset enable_seqscan;
 
+-- The old function recalculates food_norm for every name in every search, which is nearly all of this file's time. Same function
+-- here, same searches, but with each name's food_norm worked out once (by food_norm itself, not read from name_norm).
+create table tests.nn_old_norm as select f.id as fid, private.food_norm(f.name) as n from public.foods f where f.kind = 'ref';
+alter table tests.nn_old_norm add primary key (fid);
+analyze tests.nn_old_norm;
+do $do$
+declare
+  v_old text := pg_get_functiondef('tests.search_ref_foods_old(text, text[], integer)'::regprocedure);
+  v_new text;
+begin
+  v_new := replace(v_old, $a$private.food_norm(f.name) as n, f.name as txt
+      from public.foods f where$a$, $b$o.n, f.name as txt
+      from public.foods f join tests.nn_old_norm o on o.fid = f.id where$b$);
+  if v_new = v_old then raise exception 'the old search was not changed: its text differs from what is replaced here'; end if;
+  execute v_new;
+end;
+$do$;
+
 set local enable_seqscan = off;
 create temp table nn_run2 on commit drop as
   select d.* from nn_q cross join lateral tests.ref_search_diff(nn_q.q, '{IN}', 30) d;

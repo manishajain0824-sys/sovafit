@@ -5,6 +5,7 @@ import { AdminCoachRequest } from '@caltracker/shared';
 import { requireAdmin } from '@/lib/admin';
 import { adminErrorMessage, GENERIC_ERROR, UUID, type ActionResult } from '@/lib/actions-shared';
 import { deletedMessage, invokeAdminCoach, type DeletePreview } from '@/lib/admin-coach';
+import { isSubscriptionRow, type BillingListRow } from '@/lib/billing-list';
 import { ensureFreshCode } from '@/lib/admin-security/verify';
 import { createServerSupabase } from '@/lib/supabase/server';
 
@@ -32,13 +33,20 @@ export async function addCoach(input: {
   return { ok: true, message: `${name} added. They got an email to set a password.` };
 }
 
-export async function loadDeletePreview(workspaceId: string): Promise<{ ok: true; preview: DeletePreview } | { ok: false; error: string }> {
+/** What goes, why it can't be deleted yet, and the coach's rows of the billing list about a subscription. */
+export async function loadDeletePreview(workspaceId: string): Promise<{ ok: true; preview: DeletePreview; billing: BillingListRow[] } | { ok: false; error: string }> {
   await requireAdmin('owner');
   if (!UUID.test(workspaceId)) return { ok: false, error: GENERIC_ERROR };
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc('admin_coach_delete_preview', { p_workspace_id: workspaceId });
+  const [{ data, error }, billing] = await Promise.all([
+    supabase.rpc('admin_coach_delete_preview', { p_workspace_id: workspaceId }),
+    supabase.rpc('admin_billing_list', { p_ws: workspaceId }),
+  ]);
   if (error) return { ok: false, error: adminErrorMessage(error) };
-  return { ok: true, preview: data as unknown as DeletePreview };
+  // Without the rows the window still says why it can't delete; the database refuses either way.
+  if (billing.error) console.error('coaches: could not load the billing rows', billing.error.code ?? '');
+  const rows = (billing.data ?? []) as unknown as BillingListRow[];
+  return { ok: true, preview: data as unknown as DeletePreview, billing: rows.filter(isSubscriptionRow) };
 }
 
 /** Delete coach (decision A): the workspace and everything in it. Clients keep their accounts and get an email. */

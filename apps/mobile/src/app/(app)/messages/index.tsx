@@ -1,10 +1,11 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { GroupIcon } from '@/components/messages/group-icon';
 import { Button } from '@/components/ui';
+import { ChatListShapes } from '@/components/ui/loading-shapes';
 import { BackButton } from '@/components/ui/nav-buttons';
 import {
   buildChatRows,
@@ -112,9 +113,7 @@ export default function ChatsList() {
           })}
         </View>
         {loading ? (
-          <View style={styles.center}>
-            <ActivityIndicator color={palette.ink} accessibilityLabel="Loading chats" />
-          </View>
+          <ChatListShapes />
         ) : (
           <FlatList
             testID="chat-list"

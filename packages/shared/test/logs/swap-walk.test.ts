@@ -34,11 +34,28 @@ const NUMBERS: [string, number[]][] = [
 const T = (m: number) => `2026-12-24T10:${String(m).padStart(2, '0')}:00.000Z`;
 const REPS = 5;
 const ex = (l: ReturnType<typeof start>): LogExerciseDoc => l.blocks[0]!.exercises[0]!;
+/** Freezes a document all the way down: it is shared by many walks, so an op that changed its input would throw here. */
+function freeze<T>(v: T): T {
+  if (typeof v === 'object' && v !== null && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const x of Object.values(v)) freeze(x);
+  }
+  return v;
+}
+/**
+ * Saved and read again, as the app does. The walks reach the same few thousand documents over and over, and checking one
+ * against the schemas is nearly all of the time, so each distinct saved text is checked and parsed once.
+ */
+const readBefore = new Map<string, unknown>();
 function reread<L extends ReturnType<typeof start>>(l: L): L {
-  const raw: unknown = JSON.parse(JSON.stringify(l));
+  const saved = JSON.stringify(l);
+  const before = readBefore.get(saved);
+  if (before !== undefined) return before as L;
+  const raw: unknown = JSON.parse(saved);
   expect(StrictLog.safeParse(raw).success).toBe(true);
   const r = parseWorkoutLogDocLenient(raw);
   if (!r.success) throw new Error(JSON.stringify(r.error.issues));
+  readBefore.set(saved, freeze(r.data));
   return r.data as L;
 }
 function start(from: Ex) {
@@ -46,6 +63,13 @@ function start(from: Ex) {
   return { ...l, blocks: [{ ...l.blocks[0]!, exercises: [{ ...l.blocks[0]!.exercises[0]!, sets: [l.blocks[0]!.exercises[0]!.sets[0]!] }] }] };
 }
 type Log = ReturnType<typeof start>;
+/** One starting log per exercise (same ids every time), so walks that begin alike reach the same documents. */
+const starts = new Map<string, Log>();
+function startOf(from: Ex): Log {
+  const l = starts.get(from.pick.id) ?? freeze(start(from));
+  starts.set(from.pick.id, l);
+  return l;
+}
 
 type Weighing = 'none' | 'start' | 'tick';
 type Scenario = { tickAt: number | null; weighing: Weighing; correctAt: number | null; typeAt: number; retickAt?: number | null; clearAt?: number | null };
@@ -68,7 +92,7 @@ function walk(path: Ex[], sc: Scenario, nums: number[], back: 'picker' | 'undo')
   const at = (label: string, got: ReturnType<typeof observe>, want: Seen) => {
     if (got.kg !== want.kg || got.total !== want.total || got.best !== want.best) out.push(`${label}: got ${JSON.stringify([got.kg, got.total, got.best])} want ${JSON.stringify([want.kg, want.total, want.best])}`);
   };
-  let log = start(path[0]!);
+  let log = startOf(path[0]!);
   const setId = ex(log).sets[0]!.id;
   const origin = path[0]!;
   let num: Num = null;

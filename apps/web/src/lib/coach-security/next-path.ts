@@ -7,7 +7,8 @@ export function coachNextPath(next: string | null | undefined): string {
   try {
     const base = 'http://caltracker.invalid';
     const url = new URL(next, base);
-    if (url.origin !== base) return '/home';
+    // The parser tidies the path (dots, backslashes), so it is checked again as it will be used.
+    if (url.origin !== base || url.pathname.startsWith('//')) return '/home';
     if (/^\/(security|auth|sign-in|forgot-password|invite|not-a-coach)(\/|$)/.test(url.pathname)) return '/home';
     return `${url.pathname}${url.search}`;
   } catch {

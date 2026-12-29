@@ -1,8 +1,9 @@
 // The new logger's Sets card rows (logger v2; who sees it: lib/logger-v2-flag.ts). Built from the same rows the current logger
 // draws (setRows), so typing, ticking, pre-fill and deleting stay exactly the shared rules; only what the card shows
 // changes. Pure: the components only draw it.
-import { isBodyweightLoad, isCardio, kgToInput, loggerRowCanDrop, loggerSetValues, rowWords, weightReadsEach, type LogExerciseDoc, weightUnitOf, type UnitsLike } from '@caltracker/shared';
+import { isAssistedName, isBodyweightLoad, isCardio, kgToInput, liftedBeforeSwapSetIds, loggerRowCanDrop, loggerSetValues, rowWords, weightReadsEach, type LogExerciseDoc, weightUnitOf, type UnitsLike } from '@caltracker/shared';
 import type { LastResultSet } from './log-api';
+export { headingSize } from './heading-size';
 import { setRows, type CellModel, type RowModel } from './log-flow-model';
 
 /** The faint word in an empty added-weight box: bodyweight alone. */
@@ -16,6 +17,8 @@ export type SetsCardModel = {
   rows: RowModel[];
   /** "Weight per hand" then "Each side" in the card's header (the boxes keep the short LB / REPS); empty for none. */
   pills: SetsPill[];
+  /** An assisted exercise: its weight is help, so the heading says ASSIST (LB ASSIST) and the headings share one size. */
+  assisted: boolean;
   /** The exercise has the optional added weight column ("+LB", BW). */
   bodyweight: boolean;
   /** Cardio (treadmill, bike...): one session with intervals; no drop sets. */
@@ -49,12 +52,16 @@ export function setsCard(
   units: UnitsLike,
   lastSets: readonly LastResultSet[],
   lastTime: readonly LastResultSet[] = lastSets,
-  /** A superset step's round: these rows are the ones being worked on (outlined). Unset: the first open row. */
+  /** A superset step's round: the first of these rows still open is the one being worked on (outlined). Unset: the first open row. */
   currentSetIds?: readonly string[],
 ): SetsCardModel {
   const bodyweight = isBodyweightLoad(ex);
   const cardio = isCardio(ex.trackingType);
   const words = rowWords(ex.trackingType);
+  // An assisted exercise's weight is help: the heading says so, and a set ticked BEFORE a swap to it (the swap marks it
+  // `assisted: false`, saved with the tick) is "lifted", since the heading would call it help. Never guessed from the number.
+  const assisted = isAssistedName(ex.exerciseName);
+  const liftedSets = liftedBeforeSwapSetIds(ex);
   const rows = setRows(ex, units, lastSets, undefined, lastTime).map((row): RowModel => {
     const short = row.cells.map((c) => ({ ...c, heading: c.heading.replace(/ EACH$/, '') }));
     let cells = short;
@@ -62,8 +69,13 @@ export function setsCard(
       const at = short.findIndex((c) => c.field === 'weight');
       cells = at >= 0 ? short.map((c, i) => (i === at ? addedWeightCell(ex, row.setIndex, units, lastSets) : c)) : [addedWeightCell(ex, row.setIndex, units, lastSets), ...short];
     }
+    const lifted = row.done && liftedSets.has(row.setId);
+    if (assisted) {
+      cells = cells.map((c) => (c.field === 'weight' ? { ...c, heading: `${c.heading} ASSIST`, assist: true as const, ...(lifted ? { note: 'lifted' as const } : {}) } : c));
+    }
     return {
       ...row,
+      ...(lifted ? { lifted: true as const } : {}),
       tag: row.tagKind === 'drop' ? '↓' : row.tag,
       cells,
       last: null,
@@ -72,15 +84,16 @@ export function setsCard(
       canDrop: !cardio && loggerRowCanDrop(ex, row.setId, weightUnitOf(units), lastSets),
     };
   });
-  // The set being worked on: the superset round's rows, else the first open one (the card outlines it).
-  const current = currentSetIds ? null : rows.find((r) => !r.done);
-  const marked = rows.map((r) => ((currentSetIds ? currentSetIds.includes(r.setId) : r === current) ? { ...r, current: true } : { ...r, current: false }));
+  // The set being worked on, one row at a time: the first open one, in a superset the first open one of its round.
+  const current = rows.find((r) => !r.done && (!currentSetIds || currentSetIds.includes(r.setId)));
+  const marked = rows.map((r) => ({ ...r, current: r === current }));
   const first = marked[0];
   const headings = [cardio ? '#' : 'SET', ...(first ? first.cells.map((c) => c.heading) : [])];
   return {
     headings,
     rows: marked,
     pills: [...(weightReadsEach(ex) ? (['Weight per hand'] as const) : []), ...(ex.eachSide === true ? (['Each side'] as const) : [])],
+    assisted,
     bodyweight,
     cardio,
     title: words.heading,

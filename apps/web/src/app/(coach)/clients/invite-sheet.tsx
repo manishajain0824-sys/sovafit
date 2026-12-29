@@ -117,6 +117,12 @@ function Details({
   const savedName = useRef(invite.name);
   const [savedAs, setSavedAs] = useState(invite.name);
   const [email, setEmail] = useState(invite.email);
+  // The invite got a new email elsewhere (another tab): the box follows, unless the coach has typed in it.
+  const [shownEmail, setShownEmail] = useState(invite.email);
+  if (shownEmail !== invite.email) {
+    setShownEmail(invite.email);
+    if (email === shownEmail) setEmail(invite.email);
+  }
   const [emailError, setEmailError] = useState<ErrorCode | null>(null);
   const [emailResult, setEmailResult] = useState<StatusView | null>(null);
   // Not the transition's own pending: that lasts until the list has refreshed, and "Invite sent" shows before then.
@@ -180,11 +186,13 @@ function Details({
     });
   }
 
+  // One send at a time: a Resend while the invite moves to a new email would invite the old email again.
   const resendButton = (primary: boolean) => (
     <Button
       variant={primary ? 'primary' : 'secondary'}
       onClick={resend}
       pending={resending}
+      disabled={busy}
       className={styles.sheetWide}
       data-ph-capture-attribute-label="invite_sheet_resend"
       data-ph-safe=""
@@ -249,7 +257,7 @@ function Details({
       </div>
       {emailChanged && !emailResult ? (
         <div className={styles.emailChange}>
-          <Button onClick={saveEmail} pending={moving} className={styles.sheetWide} data-ph-capture-attribute-label="invite_sheet_change_email">
+          <Button onClick={saveEmail} pending={moving} disabled={busy} className={styles.sheetWide} data-ph-capture-attribute-label="invite_sheet_change_email">
             {moving ? 'Sending…' : `Save and resend to ${newEmail}`}
           </Button>
           <p className={styles.startNote}>The old link stops working.</p>

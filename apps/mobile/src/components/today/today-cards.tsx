@@ -23,7 +23,7 @@ import { AddPill, IconTile, Pill } from '@/components/ui/kit-parts';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { CardPhoto, useCardPhoto } from '@/components/ui/card-photo';
 import type { WorkoutPhoto } from '@/lib/workout-photos';
-import type { WorkoutStatus } from '@/lib/active-log-logic';
+import { doneCardLog, phoneCopy, watchServerCopy, type WorkoutStatus } from '@/lib/active-log-logic';
 import { dayCardLine } from '@/lib/meal-plan-logic';
 import { useSession } from '@/lib/session';
 import { useMealPlan } from '@/lib/use-meal-plan';
@@ -39,6 +39,7 @@ import {
   restNextText,
   stickerTile,
   streakTile,
+  tilesShow,
   type UpNext,
   workoutFacts,
   zooHref,
@@ -57,12 +58,14 @@ import type { WorkoutSummary } from '@/lib/workouts';
 import { planTotals } from '@/lib/workouts-plan';
 import { onPhoto, palette, photoCard, photoTextShadow, pillFill, pressedOpacity, radius, TITLE_MAX_SCALE, trackFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { useLargeText } from '@/lib/use-large-text';
+import { buttonLabelFit, stackedFill, stackWhenLarge, wrapWhenLarge } from '@/lib/large-text';
 import { fontFamilyFor } from '@/theme/fonts';
 import { Overline, useStacked } from './parts';
 import { ChevronRight, DumbbellIcon, FlameIcon, MoonIcon, PeopleIcon, PawIcon, PlusIcon } from './icons';
 import { SwapIcon, TickIcon } from '@/components/ui/icons';
 import type { SwapCardView, SwapLog } from '@/lib/workout-swap-logic';
-import { extraDurationS, type ExtraLog } from '@/lib/extra-logs';
+import { extraDurationS, extraPlanLabel, type ExtraLog } from '@/lib/extra-logs';
 
 /** The hero cards' corner (a little rounder than the other cards, as on the boards). */
 export { HERO_RADIUS } from '@/components/ui/hero';
@@ -154,6 +157,7 @@ export function WorkoutCard({
 }) {
   const { text, space, radius, lift, restyled, hairline, scheme, colors } = useTheme();
   const push = usePushOnce();
+  const large = useLargeText();
   const photo = useCardPhoto(photoIn);
   // No photo: the kit hero card in the theme's own colours (Light: white with slate; Dark: graphite with copper). A photo keeps the dark photo card.
   const plain = !photo;
@@ -193,8 +197,8 @@ export function WorkoutCard({
       />
       <View pointerEvents="box-none" style={{ gap: space[2] }}>
         {/* The words don't catch taps (the card under them does), but VoiceOver and the tests still read them. */}
-        <View pointerEvents="box-none" style={[styles.row, styles.spread, { gap: space[2] }]}>
-          <View pointerEvents="none" style={[styles.flex, photo && styles.photoOverline]}>
+        <View pointerEvents="box-none" style={[styles.row, styles.spread, { gap: space[2] }, stackWhenLarge(large)]}>
+          <View pointerEvents="none" style={[styles.flex, stackedFill(large), photo && styles.photoOverline]}>
             <Overline color={photo ? onPhoto.copper : plain ? colors.copperText : photoCard.copperText} style={photo && photoTextShadow}>
               {overline}
             </Overline>
@@ -341,20 +345,21 @@ function DoneRow({
   const { text, space, restyled, scheme } = useTheme();
   const photo = useCardPhoto(photoIn);
   const stacked = useStacked();
-  const { finishedLog, pending } = useActiveLog();
-  const local = finishedLog?.id === logId ? finishedLog : (pending.find((p) => p.id === logId) ?? null);
+  // The phone's own copy first, the stored one included: after the app is opened again with a finished workout still
+  // waiting to upload, the server's copy is older (the card said "0 of 3 sets" until the upload went through).
+  const { log: stored, finishedLog, pending } = useActiveLog();
+  const local = phoneCopy(logId, stored, finishedLog, pending);
   const [remote, setRemote] = useState<WorkoutLogDoc | null>(null);
+  // The last copy the phone had: shown after the upload clears it, until the server's answer (read after that) is in.
+  const [kept, setKept] = useState<WorkoutLogDoc | null>(null);
+  useEffect(() => {
+    if (local) setKept(local);
+    return watchServerCopy(logId, local, fetchLog, setRemote);
+  }, [logId, local]);
   // Kept with its workout, so another workout's count can never show for a moment.
   const [shown, setBests] = useState<{ logId: string; n: number | null } | null>(null);
   const bests = shown?.logId === logId ? shown.n : null;
-  useEffect(() => {
-    let alive = true;
-    if (!local) void fetchLog(logId).then((l) => alive && setRemote(l), () => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [logId, local]);
-  const log = local ?? remote;
+  const log = doneCardLog(logId, local, remote, kept);
   // The award is saved ~5 s after finish: while it is missing for a workout just finished, ask again a few times.
   const finishedAt = log?.finishedAt ?? null;
   useEffect(() => {
@@ -517,7 +522,7 @@ export function ExtraCard({
       <Text style={[text('sectionHeading'), styles.cardTitle]} numberOfLines={2}>
         {extra.name}
       </Text>
-      <Text style={[text('body'), styles.muted]}>Not on the plan</Text>
+      <Text style={[text('body'), styles.muted]}>{extraPlanLabel(extra)}</Text>
       <Pressable
         testID={`today-extra-resume-${extra.id}`}
         onPress={() => onResume(extra.id)}
@@ -732,13 +737,15 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
   const stacked = useStacked();
   // The app's one source for these numbers (useProgressFacts), so Today, Progress and the Zoo book always agree. While
   // the latest workout is still syncing or being awarded it says "Updating…" instead of numbers that are about to change.
-  const { facts, hub, album } = useProgressFacts(refreshKey);
-  const updating = facts.updating;
+  const { facts, hub, album, afterUpload } = useProgressFacts(refreshKey);
+  const show = tilesShow(facts, afterUpload);
   const streak = useMemo(() => (facts.week ? streakTile(facts.week) : null), [facts.week]);
   const newest = facts.stickers?.newest ?? null;
   const sticker = facts.stickers ? stickerTile(newest) : null;
   const big = [text('screenTitle'), styles.tileBig];
   const quiet = [text('caption'), styles.muted];
+  // Nothing saved to show, or (offline with a finished workout still on the phone) the saved numbers are behind it.
+  const onlineOnly = <Text style={quiet}>Shows when you’re online.</Text>;
 
   return (
     <View style={[stacked ? styles.column : styles.row, styles.stretch, { gap: space[2.5] }]}>
@@ -746,14 +753,16 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
         testID="today-week"
         icon={<FlameIcon color={colors.primary} />}
         title="Streak"
-        label={updating ? 'Streak: updating' : (streak?.label ?? 'Streak')}
+        label={show === 'updating' ? 'Streak: updating' : show === 'numbers' ? (streak?.label ?? 'Streak') : 'Streak'}
         hint="Opens You"
         onPress={() => router.navigate('/progress')}
       >
-        {updating ? (
+        {show === 'updating' ? (
           <Text style={big} testID="today-week-updating">
             Updating…
           </Text>
+        ) : show === 'online-only' ? (
+          onlineOnly
         ) : streak ? (
           <>
             <Text style={big} maxFontSizeMultiplier={1.6} testID="today-streak">
@@ -771,21 +780,23 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
         ) : hub.status === 'loading' ? (
           <ActivityIndicator color={colors.text} accessibilityLabel="Loading your streak" style={styles.start} />
         ) : (
-          <Text style={quiet}>Shows when you’re online.</Text>
+          onlineOnly
         )}
       </Tile>
       <Tile
         testID="today-sticker"
-        icon={newest && !updating ? null : <PawIcon color={colors.primary} />}
+        icon={newest && show === 'numbers' ? null : <PawIcon color={colors.primary} />}
         title="Newest sticker"
-        label={updating ? 'Newest sticker: updating' : (sticker?.label ?? 'Newest sticker')}
+        label={show === 'updating' ? 'Newest sticker: updating' : show === 'numbers' ? (sticker?.label ?? 'Newest sticker') : 'Newest sticker'}
         hint="Opens your zoo book"
         onPress={() => router.navigate(zooHref())}
       >
-        {updating ? (
+        {show === 'updating' ? (
           <Text style={big} testID="today-sticker-updating">
             Updating…
           </Text>
+        ) : show === 'online-only' ? (
+          onlineOnly
         ) : sticker?.name && newest ? (
           // The sticker is the hero: large, with its name small and secondary under it.
           <View style={[styles.stickerHero, { gap: 2 }]}>
@@ -804,7 +815,7 @@ export function TodayTiles({ refreshKey }: { refreshKey: number }) {
         ) : album.status === 'loading' ? (
           <ActivityIndicator color={colors.text} accessibilityLabel="Loading your stickers" style={styles.start} />
         ) : (
-          <Text style={quiet}>Shows when you’re online.</Text>
+          onlineOnly
         )}
       </Tile>
     </View>
@@ -818,6 +829,7 @@ export function CommunityPeek({ units, refreshKey }: { units: Units; refreshKey:
   const router = useRouter();
   const me = useSession().session?.user.id ?? null;
   const { community, ready, removed, coaches, blocked, unread, reported } = useCommunity();
+  const large = useLargeText();
   const communityId = community?.id ?? null;
   const posts = useCachedLoad(
     me && communityId ? `${me}:${communityId}` : null,
@@ -835,27 +847,33 @@ export function CommunityPeek({ units, refreshKey }: { units: Units; refreshKey:
   if (ready && (removed || !community)) return null;
   const loading = !ready || !community;
   const badge = loading ? null : newCountLabel(unread);
+  // Largest text: beside the icon the words broke letter by letter, so they get a whole line under it.
+  const words = (
+    <View style={[styles.flex, large && styles.peekWordsLarge, { gap: 2 }]}>
+      <Text style={[text('sectionHeading'), styles.rowTitle]} {...buttonLabelFit('Community', large)}>Community</Text>
+      {headline && !loading ? (
+        <Text style={[text('body'), styles.muted, styles.small]} numberOfLines={large ? undefined : 1} testID="today-community-line">
+          {headline}
+        </Text>
+      ) : null}
+    </View>
+  );
   const body = (
     <>
       <IconTile>
         <PeopleIcon color={colors.primary} size={22} />
       </IconTile>
-      <View style={[styles.flex, { gap: 2 }]}>
-        <Text style={[text('sectionHeading'), styles.rowTitle]}>Community</Text>
-        {headline && !loading ? (
-          <Text style={[text('body'), styles.muted, styles.small]} numberOfLines={1} testID="today-community-line">
-            {headline}
-          </Text>
-        ) : null}
-      </View>
+      {large ? null : words}
       {badge ? <View style={styles.newDot} testID="today-community-new" /> : null}
+      {large ? <View style={styles.flex} /> : null}
       <ChevronRight color={colors.text} />
+      {large ? words : null}
     </>
   );
   // Still loading: the card's shape, so the page doesn't jump when it arrives.
   if (loading) {
     return (
-      <Card variant="row" testID="today-community-loading" style={[styles.peek, { gap: space[3.5] }]}>
+      <Card variant="row" testID="today-community-loading" style={[styles.peek, { gap: space[3.5] }, wrapWhenLarge(large)]}>
         {body}
       </Card>
     );
@@ -869,7 +887,7 @@ export function CommunityPeek({ units, refreshKey }: { units: Units; refreshKey:
       accessibilityHint="Opens the community"
       style={({ pressed }) => pressed && styles.pressed}
     >
-      <Card variant="row" style={[styles.peek, { gap: space[3.5] }]}>
+      <Card variant="row" style={[styles.peek, { gap: space[3.5] }, wrapWhenLarge(large)]}>
         {body}
       </Card>
     </Pressable>
@@ -987,6 +1005,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   peek: { minHeight: 76, paddingVertical: 14 },
+  peekWordsLarge: { flexGrow: 1, flexShrink: 0, flexBasis: '100%' },
   /** Light-theme refresh: secondary pills are white (with lift('button')'s outline and small shadow); dark: charcoal. */
   whitePill: { backgroundColor: pillFill },
   /** Light-theme refresh: "Upper Superset done" in the serif (an achievement). */

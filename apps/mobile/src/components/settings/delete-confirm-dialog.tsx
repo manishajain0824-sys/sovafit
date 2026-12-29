@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { deleteDialogStyle } from '@/components/ui/painter-account';
 import { DELETE_CONFIRM_COPY } from '@/lib/delete-confirm';
+import { useLargeText } from '@/lib/use-large-text';
 import { pressedOpacity } from '@/theme/theme';
 
 /**
@@ -10,10 +11,10 @@ import { pressedOpacity } from '@/theme/theme';
  * first), then "Yes, delete my account" in the error colour. The scrim does not close it; Android Back answers No.
  * Stateless: the screen owns `visible` and what each answer does (lib/delete-confirm.ts).
  */
-export function DeleteConfirmDialog({ visible, scheme, onNo, onYes }: { visible: boolean; scheme: ThemeName; onNo: () => void; onYes: () => void }) {
-  const s = deleteDialogStyle(scheme);
+export function DeleteConfirmDialog({ visible, scheme, onShow, onNo, onYes }: { visible: boolean; scheme: ThemeName; onShow: () => void; onNo: () => void; onYes: () => void }) {
+  const s = deleteDialogStyle(scheme, useLargeText());
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onNo}>
+    <Modal visible={visible} transparent animationType="fade" onShow={onShow} onRequestClose={onNo}>
       <View style={s.scrim} testID="delete-confirm-scrim">
         <View style={s.card} accessibilityViewIsModal onAccessibilityEscape={onNo} testID="delete-confirm-dialog">
           <View style={s.body}>

@@ -3,7 +3,7 @@ import { MONTHS_SHORT } from '../dates/format';
 import type { WorkoutLogDoc } from '../logs/schema';
 import { instantMs } from './ladder';
 import { loadStyleOf } from './load-style';
-import { bestE1rmLift, epley1rm, exerciseNames, heavierLift, liftsByExercise } from './prs';
+import { bestE1rmLift, epley1rm, exerciseNames, heavierLift, liftsByExercise, zeroHelpExercises } from './prs';
 import { localDay } from './streak';
 
 export type StrengthPoint = {
@@ -57,13 +57,25 @@ export function strengthSeriesAll(logs: readonly WorkoutLogDoc[], timeZone = 'UT
   return new Map([...out].map(([id, list]) => [id, list.sort((a, b) => instantMs(a.at) - instantMs(b.at))]));
 }
 
+/** The finished workouts in which an assisted exercise was done with 0 help, by exercise id. The series has no point for a 0. */
+export type ZeroHelp = Record<string, Array<{ at: string; logId: string }>>;
+
+export function zeroHelpAll(logs: readonly WorkoutLogDoc[]): ZeroHelp {
+  const out: ZeroHelp = {};
+  for (const log of logs) {
+    if (log.status !== 'completed' || !log.finishedAt) continue;
+    for (const id of zeroHelpExercises(log)) (out[id] ??= []).push({ at: log.finishedAt, logId: log.id });
+  }
+  return out;
+}
+
 /**
  * Whether a series point is from before this log. By finish instant; a point without one (an old saved series) counts
  * by calendar day.
  */
-export function isEarlierPoint(p: StrengthPoint, log: WorkoutLogDoc, day: IsoDate): boolean {
+export function isEarlierPoint(p: Pick<StrengthPoint, 'at' | 'logId'> & { date?: IsoDate }, log: WorkoutLogDoc, day: IsoDate): boolean {
   if (p.logId === log.id) return false;
-  return p.at ? instantMs(p.at) < instantMs(log.finishedAt ?? log.lastActivityAt) : p.date <= day;
+  return p.at ? instantMs(p.at) < instantMs(log.finishedAt ?? log.lastActivityAt) : p.date !== undefined && p.date <= day;
 }
 
 /** One exercise's series (strengthSeriesAll); call strengthSeriesAll when you need several. */

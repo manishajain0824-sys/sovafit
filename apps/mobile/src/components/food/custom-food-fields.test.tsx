@@ -6,12 +6,14 @@ vi.mock('react-native', () => ({ Platform: { OS: 'ios', isPad: false }, StyleShe
 vi.mock('@/components/food/food-input', () => ({ FoodInput: 'FoodInput' }));
 vi.mock('@/components/food/food-type', () => ({ font: () => ({}), foodText: { overline: {}, muted: {} } }));
 vi.mock('@/components/food/food-ui', () => ({ FoodChip: 'FoodChip' }));
-vi.mock('@/components/ui', () => ({ ErrorText: 'ErrorText', Segment: 'Segment' }));
+vi.mock('@/components/food/label-ui', () => ({ CheckTag: 'CheckTag', PreparedNotice: 'PreparedNotice' }));
+vi.mock('@/components/ui', () => ({ Card: 'Card', Divider: 'Divider', ErrorText: 'ErrorText', Segment: 'Segment' }));
 vi.mock('@/components/ui/painter-style', () => ({ painterCardStyle: () => ({}) }));
+vi.mock('@/lib/large-text', () => import('../../lib/large-text'));
 vi.mock('@/lib/numeric-keyboard', () => ({ numericInputProps: () => ({ keyboardType: 'decimal-pad' }) }));
-vi.mock('@/theme/theme', () => ({ inputFill: 'fill', palette: { line: 'line', danger: 'danger' } }));
+vi.mock('@/theme/theme', () => ({ inputFill: 'fill', palette: { line: 'line', danger: 'danger', warning: 'warning' } }));
 
-const { NutrientCards, PerAmountCard, isMoreField } = await import('./custom-food-fields');
+const { LabelNumbersCard, NutrientCards, PerAmountCard, isMoreField } = await import('./custom-food-fields');
 
 type El = { type: unknown; props: Record<string, unknown> & { testID?: string; children?: unknown } };
 // Expands the hook-free NumberInput so its box and message show up; leaves everything else as a tag.
@@ -19,7 +21,7 @@ const walk = (n: unknown, out: El[] = []): El[] => {
   if (Array.isArray(n)) n.forEach((c) => walk(c, out));
   else if (n && typeof n === 'object' && 'props' in n) {
     const el = n as El;
-    if (typeof el.type === 'function' && el.type.name === 'NumberInput') return walk((el.type as (p: unknown) => unknown)(el.props), out);
+    if (typeof el.type === 'function' && (el.type.name === 'NumberInput' || el.type.name === 'MainGrid')) return walk((el.type as (p: unknown) => unknown)(el.props), out);
     out.push(el);
     walk(el.props.children, out);
   }
@@ -40,7 +42,9 @@ const perCard = (form: Partial<CustomFoodForm> = {}, errors = {}) => walk(PerAmo
 describe('Create a food form', () => {
   it('puts Calories, Protein, Carbs and Fat in an even 2-column grid', () => {
     const main = byId(cards(), 'custom-main');
-    const rows = (main?.props.children as unknown[]).flat().filter((e): e is El => !!e && typeof e === 'object' && Array.isArray((e as El).props.children));
+    // The grid is its own piece now (shared with the label photo form): open it, then the same checks as before.
+    const open = (e: unknown): unknown[] => (e && typeof e === 'object' && typeof (e as El).type === 'function' ? [((e as El).type as (p: unknown) => El)((e as El).props).props.children].flat(2) : [e]);
+    const rows = (main?.props.children as unknown[]).flat().flatMap(open).filter((e): e is El => !!e && typeof e === 'object' && Array.isArray((e as El).props.children));
     expect(rows.map((r) => (r.props.style as { flexDirection?: string }).flexDirection)).toEqual(['row', 'row']);
     // Each cell takes an equal share of the row.
     for (const r of rows) for (const cell of r.props.children as El[]) expect(cell.props.style).toEqual({ flex: 1 });
@@ -170,3 +174,140 @@ describe('Create a food form', () => {
     expect(c.onChange).toHaveBeenCalledWith('weight', '40');
   });
 });
+
+describe('Create a food form at large text', () => {
+  const LARGEST = 3.1;
+  const grid = (fontScale?: number) => walk(NutrientCards({ ...common(), natural: null, fontScale }));
+  const inputRows = (els: El[]) => els.filter((e) => e.type === 'View' && (e.props.style as { flexDirection?: string; gap?: number } | undefined)?.gap === 12);
+
+  it('puts the four main numbers one to a row, in the same order', () => {
+    const rows = inputRows(grid(LARGEST));
+    expect(rows.map((r) => walk(r.props.children).filter((e) => e.type === 'FoodInput').map((e) => e.props.testID))).toEqual([['custom-kcal'], ['custom-protein'], ['custom-carbs'], ['custom-fat']]);
+  });
+
+  it('keeps two to a row below the large sizes', () => {
+    for (const scale of [undefined, 1, 1.35, 1.49]) {
+      expect(inputRows(grid(scale)).map((r) => walk(r.props.children).filter((e) => e.type === 'FoodInput').length)).toEqual([2, 2]);
+    }
+  });
+
+  it('gives the "Values per" box and its g / ml switch the room their text needs', () => {
+    const per = (fontScale?: number) => walk(PerAmountCard({ ...common(), onUnit: vi.fn(), onMode: vi.fn(), onPiece: vi.fn(), fontScale }));
+    const normal = per();
+    expect(byId(normal, 'custom-per')?.props.wrapStyle).toEqual({ width: 96 });
+    expect(byId(normal, 'custom-per-unit')?.props.hug).toBe(false);
+    const big = per(LARGEST);
+    expect((byId(big, 'custom-per')?.props.wrapStyle as { width: number }).width).toBeGreaterThan(150);
+    expect(byId(big, 'custom-per-unit')?.props.hug).toBe(true);
+    // The switch's holder no longer has the fixed 112 that cut "ml" off.
+    const holder = big.find((e) => e.type === 'View' && [e.props.children].flat().some((c) => (c as El | null)?.props?.testID === 'custom-per-unit'));
+    expect((holder?.props.style as { width?: number }).width).toBeUndefined();
+  });
+
+  it('the label photo card follows the same rules', () => {
+    const marks = { check: [], kcalFrom: null, prepared: false } as never;
+    const card = walk(LabelNumbersCard({ ...common({ per: '100', kcal: '380' }), marks, onUnit: vi.fn(), onMode: vi.fn(), onPiece: vi.fn(), fontScale: LARGEST }));
+    expect(inputRows(card).map((r) => walk(r.props.children).filter((e) => e.type === 'FoodInput').map((e) => e.props.testID))).toEqual([['custom-kcal'], ['custom-protein'], ['custom-carbs'], ['custom-fat']]);
+    expect(byId(card, 'custom-per-unit')?.props.hug).toBe(true);
+  });
+});
+
+describe('Create a food form filled from a label photo', () => {
+  type Marks = { check: string[]; kcalFrom: string | null; prepared: boolean };
+  const marks = (m: Partial<Marks> = {}) => ({ check: [], kcalFrom: null, prepared: false, ...m }) as never;
+  const read = { per: '100', kcal: '380', protein: '9', carbs: '68', fat: '' };
+  const labelCard = (form: Partial<CustomFoodForm> = {}, m: Partial<Marks> = {}, errors = {}) =>
+    walk(LabelNumbersCard({ ...common({ ...read, ...form }, errors), marks: marks(m), onUnit: vi.fn(), onMode: vi.fn(), onPiece: vi.fn() }));
+  const more = (form: Partial<CustomFoodForm> = {}, m: Partial<Marks> = {}) => walk(NutrientCards({ ...common(form), marks: marks(m), natural: null, withoutMain: true }));
+  const boxStyle = (els: El[], id: string) => (byId(els, id)?.props.style as unknown[]).flat().filter(Boolean);
+
+  it('is ONE main card: the amount, a thin line, then the four numbers, with no "For 100 g" heading', () => {
+    const els = labelCard();
+    const card = byId(els, 'custom-label-main');
+    expect(card?.type).toBe('Card');
+    expect(card?.props.variant).toBe('hero');
+    const order = els.map((e) => (e.type === 'Divider' ? 'line' : e.props.testID)).filter((x) => ['custom-mode', 'custom-per', 'line', 'custom-kcal', 'custom-protein', 'custom-carbs', 'custom-fat'].includes(String(x)));
+    expect(order).toEqual(['custom-mode', 'custom-per', 'line', 'custom-kcal', 'custom-protein', 'custom-carbs', 'custom-fat']);
+    expect(texts(els)).not.toContain('For 100 g');
+    expect(texts(els)).toContain("The amount the label's column is for. This also becomes 1 serving when you log it.");
+  });
+
+  it('tags only the marked boxes with "Check"', () => {
+    const els = labelCard({}, { check: ['kcal', 'protein', 'fat'] });
+    expect(els.filter((e) => e.type === 'CheckTag').map((e) => e.props.testID)).toEqual(['custom-kcal-check', 'custom-protein-check', 'custom-fat-check']);
+    expect(byId(els, 'custom-kcal')?.props.accessibilityLabel).toBe('Calories in kcal per 100 g, check this against the pack');
+    expect(byId(els, 'custom-carbs')?.props.accessibilityLabel).toBe('Carbs in g per 100 g');
+  });
+
+  it('gives the amber edge only to a marked box that is EMPTY', () => {
+    const els = labelCard({}, { check: ['kcal', 'fat'] });
+    expect(boxStyle(els, 'custom-fat')).toContainEqual({ borderColor: 'warning' });
+    expect(boxStyle(els, 'custom-kcal')).not.toContainEqual({ borderColor: 'warning' });
+    // An empty box that is not marked (the label does not print it) stays plain.
+    expect(boxStyle(labelCard({ fat: '' }, { check: [] }), 'custom-fat')).not.toContainEqual({ borderColor: 'warning' });
+  });
+
+  it('a real mistake still shows in the danger colour, over the amber edge', () => {
+    const style = boxStyle(labelCard({}, { check: ['fat'] }, { fat: 'Enter the fat.' }), 'custom-fat');
+    expect(style[style.length - 1]).toEqual({ borderColor: 'danger' });
+  });
+
+  it('says where the calories came from, under Calories only', () => {
+    const els = labelCard({}, { check: ['kcal'], kcalFrom: 'Worked out from 1,590 kJ' });
+    expect(byId(els, 'custom-kcal-from')?.props.children).toBe('Worked out from 1,590 kJ');
+    expect(byId(labelCard(), 'custom-kcal-from')).toBeUndefined();
+  });
+
+  it('"Values per" not read: an empty amber box, and the reason in place of the usual line', () => {
+    const els = labelCard({ per: '' }, { check: ['per'] });
+    expect(byId(els, 'custom-per')?.props.value).toBe('');
+    expect(boxStyle(els, 'custom-per')).toContainEqual({ borderColor: 'warning' });
+    expect(texts(els)).toContain("We couldn't read this. Look for the amount or serving size on the pack.");
+    expect(texts(els)).not.toContain('also becomes 1 serving');
+    expect(walk(byId(els, 'custom-per-check')?.props.children).some((e) => e.type === 'CheckTag')).toBe(true);
+    // The unit keeps its pick.
+    expect(byId(els, 'custom-per-unit')?.props.value).toBe('g');
+  });
+
+  it('"Values per" read but unsure: the tag, with the usual line', () => {
+    const els = labelCard({ per: '30' }, { check: ['per'] });
+    expect(boxStyle(els, 'custom-per')).not.toContainEqual({ borderColor: 'warning' });
+    expect(texts(els)).toContain('also becomes 1 serving');
+    expect(texts(els)).not.toContain("We couldn't read this");
+  });
+
+  it('a label for the prepared food says so in place of the usual line', () => {
+    const els = labelCard({}, { prepared: true });
+    expect(els.some((e) => e.type === 'PreparedNotice')).toBe(true);
+    expect(texts(els)).not.toContain('also becomes 1 serving');
+    expect(labelCard().some((e) => e.type === 'PreparedNotice')).toBe(false);
+  });
+
+  it('1 piece keeps today\'s fields and heading inside the same card', () => {
+    const els = labelCard({ mode: 'piece', piece: 'bar' }, { check: ['per'] });
+    expect(byId(els, 'custom-per')).toBeUndefined();
+    expect(byId(els, 'custom-weight')).toBeDefined();
+    expect(texts(els)).toContain('For 1 bar');
+    expect(texts(els)).not.toContain("We couldn't read this");
+  });
+
+  it('"More from the label" is its own card, open when a box is filled or marked, with the tags', () => {
+    expect(byId(more(), 'custom-main')).toBeUndefined();
+    const filled = more({ sugar: '22' }, { check: ['addedSugar'] });
+    expect(byId(filled, 'custom-more-toggle')?.props.accessibilityState).toEqual({ expanded: true, disabled: true });
+    expect(filled.filter((e) => e.type === 'CheckTag').map((e) => e.props.testID)).toEqual(['custom-addedSugar-check']);
+    expect(boxStyle(filled, 'custom-addedSugar')).toContainEqual({ borderColor: 'warning' });
+    // Marked and empty only: still open, so the box to fill is never folded away.
+    expect(more({}, { check: ['sodium'] }).filter((e) => e.type === 'FoodInput').length).toBe(5);
+    // Nothing read for it: folded as today.
+    expect(more().filter((e) => e.type === 'FoodInput')).toEqual([]);
+  });
+
+  it("today's form (not from a photo) has no tag, note or amber edge", () => {
+    const els = [...cards({ fat: '' }), ...perCard()];
+    expect(els.some((e) => e.type === 'CheckTag' || e.type === 'PreparedNotice' || e.type === 'Card')).toBe(false);
+    expect(byId(els, 'custom-main')).toBeDefined();
+    expect(byId(els, 'custom-per-card')).toBeDefined();
+  });
+});
+

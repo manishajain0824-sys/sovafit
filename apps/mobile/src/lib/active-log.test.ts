@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AUTO_FINISH_IDLE_MS, WorkoutDoc, WorkoutLogDoc, addLogExercise, completeSet, discardLog, parseClock, parseIncline, parseLevel } from '@caltracker/shared';
+import { AUTO_FINISH_IDLE_MS, WorkoutDoc, WorkoutLogDoc, addLogExercise, completeSet, discardLog, logSetCount, parseClock, parseIncline, parseLevel } from '@caltracker/shared';
 import {
   coachBannerHeading,
   idleMinutes,
@@ -9,10 +9,17 @@ import {
   parseLoggerState,
   formatCommentTime,
   finishedFrom,
-  finishedIsLoaded,
   keepDiscarded,
+  doneCardLog,
   keepEnded,
-  keepFinished,
+  phoneCopy,
+  watchServerCopy,
+  notesAfterReplace,
+  notesAfterRead,
+  notesOffPhone,
+  notesWith,
+  tidyNotes,
+  FINISHED_KEPT,
   goneNote,
   unavailableNote,
   logChange,
@@ -31,6 +38,8 @@ import {
   setAsideTooLateNote,
   formatTimeOfDay,
   stuckNote,
+  bannerAfterSettled,
+  bannerAfterReopen,
   parseActualInput,
   ambiguousComma,
   startOrResume,
@@ -39,6 +48,7 @@ import {
   unstartableNote,
   within,
   workoutStatuses,
+  todayReloadAfterSync,
 } from './active-log-logic';
 import { sampleLog } from './log-fixtures';
 
@@ -229,6 +239,49 @@ describe('offerAfterStart', () => {
   });
 });
 
+describe('bannerAfterReopen ("Add missed sets" takes away "We finished … for you" for that workout only)', () => {
+  const at = new Date(2026, 10, 5, 19, 44).toISOString();
+  const finished = (name: string) => ({ ...sampleLog({ name }), status: 'completed' as const, autoFinished: true, finishedAt: at });
+  const note = 'We finished Upper A for you at 7:44 PM.';
+
+  it('the note of the workout being reopened goes: the person is finishing it themselves now', () => {
+    expect(bannerAfterReopen(note, finished('Upper A'))).toBeNull();
+  });
+  it('the note of another workout stays, and so does any other note', () => {
+    expect(bannerAfterReopen('We finished Lower B for you at 7:44 PM.', finished('Upper A'))).toBe('We finished Lower B for you at 7:44 PM.');
+    expect(bannerAfterReopen(stuckNote('Upper A', 'refused'), finished('Upper A'))).toBe(stuckNote('Upper A', 'refused'));
+    expect(bannerAfterReopen(null, finished('Upper A'))).toBeNull();
+  });
+  it('a workout that was not finished automatically has no such note to take away', () => {
+    expect(bannerAfterReopen(note, { ...finished('Upper A'), autoFinished: false })).toBe(note);
+  });
+  it('"Add missed sets" uses it with the workout as it was before it was opened again', () => {
+    const source = readFileSync(join(__dirname, 'use-active-log.tsx'), 'utf8');
+    expect(source).toMatch(/was\.log = l;\s*return reopenLog\(l, nowIso\(\)\);/);
+    expect(source).toMatch(/if \(before\) setBanner\(\(b\) => bannerAfterReopen\(b, before\)\);/);
+  });
+});
+
+describe('bannerAfterSettled (the stuck note goes once its workout saved or was discarded)', () => {
+  const text = stuckNote('Upper A', 'refused');
+  const shown = { logId: 'log-1', text };
+  it('takes the note away for its own workout', () => {
+    expect(bannerAfterSettled(text, shown, 'log-1')).toBeNull();
+  });
+  it('keeps it for another workout, and keeps any other note that replaced it', () => {
+    expect(bannerAfterSettled(text, shown, 'log-2')).toBe(text);
+    expect(bannerAfterSettled('Some other note', shown, 'log-1')).toBe('Some other note');
+    expect(bannerAfterSettled('Some other note', null, 'log-1')).toBe('Some other note');
+    expect(bannerAfterSettled(null, shown, 'log-1')).toBeNull();
+  });
+  it('the workout screen uses it when the save went through and when the workout is discarded', () => {
+    const source = readFileSync(join(__dirname, 'use-active-log.tsx'), 'utf8');
+    expect(source).toMatch(/onUnstuck: \(id\) => \{\s*if \(mine\(\)\) unstick\(id\);/);
+    expect(source).toMatch(/if \(status === 'discarded'\) unstick\(s\.log\.id\);/);
+    expect(source).toContain('stuckShown.current = { logId: doc.id, text };');
+  });
+});
+
 describe('stuckNote', () => {
   it('says the log is kept and still tried, and names the other device for busy', () => {
     expect(stuckNote('Upper A', 'refused')).toBe(
@@ -351,10 +404,10 @@ describe('keepDiscarded (Release, 24 Dec: Resume stayed on Workouts after Discar
   it('a list read before the discard offers no Resume; another finished log of that workout stays Done', () => {
     const row = { id: 'l1', workoutId: 'w1', status: 'in_progress' as const, startedAt: '2026-12-24T09:00:00.000Z', finishedAt: null, lastActivityAt: '2026-12-24T09:05:00.000Z' };
     expect(workoutStatuses([row], null).w1?.kind).toBe('in_progress');
-    expect(workoutStatuses([row], null, null, [gone])).toEqual({});
+    expect(workoutStatuses([row], null, [], [gone])).toEqual({});
     // Also with another workout started meanwhile.
-    expect(workoutStatuses([row], sampleLog({ id: 'l9', workoutId: 'w2' }), null, [gone]).w1).toBeUndefined();
-    expect(workoutStatuses([{ ...row, id: 'l0', status: 'completed', finishedAt: '2026-12-24T08:00:00.000Z' }], null, null, [gone]).w1).toMatchObject({ kind: 'done', logId: 'l0' });
+    expect(workoutStatuses([row], sampleLog({ id: 'l9', workoutId: 'w2' }), [], [gone]).w1).toBeUndefined();
+    expect(workoutStatuses([{ ...row, id: 'l0', status: 'completed', finishedAt: '2026-12-24T08:00:00.000Z' }], null, [], [gone]).w1).toMatchObject({ kind: 'done', logId: 'l0' });
   });
   it('the screens that offer Resume know the discarded one', () => {
     const src = (p: string) => readFileSync(join(__dirname, p), 'utf8');
@@ -394,6 +447,162 @@ describe('workoutStatuses', () => {
   });
 });
 
+// The "Start workout" dip (27 Dec 2026): a workout finished with no signal, the app started again before the
+// upload. The Done ✓ note lived only in memory, so once the upload cleared the phone's copy, Today offered Start for
+// a workout already done, and a tap there began a second log of it. The notes are stored now (log-store .finished);
+// finished-notes.test.ts runs each case against a real store and the real sync, across a restart.
+describe('the Done ✓ notes of workouts finished on this phone', () => {
+  const ME = 'user-1';
+  const W = '00000000-0000-4000-8000-000000000903';
+  const done = sampleLog({ workoutId: W, status: 'completed', finishedAt: '2026-11-05T09:40:00.000Z' });
+  const note = finishedFrom(done, ME)!;
+  const stale = [] as const; // the server's list as Today last read it: without this log
+
+  it('never offers Start again: on the phone, after the upload cleared it, and once the server lists it', () => {
+    // 1. After the restart, still on the phone.
+    expect(workoutStatuses(stale, done, [note])[W]).toMatchObject({ kind: 'done', logId: done.id });
+    // 2. The upload has cleared the phone's copy and Today's list is still the old one: the moment of the dip.
+    expect(workoutStatuses(stale, null, [note])[W]).toEqual({ kind: 'done', logId: done.id, durationS: 40 * 60 });
+    // Without the note this was undefined, which Today draws as "Start workout".
+    expect(workoutStatuses(stale, null, [])[W]).toBeUndefined();
+    // 3. Today's list has caught up: the note stays, and list and note name the same one log.
+    const listed = [{ id: done.id, workoutId: W, status: 'completed' as const, startedAt: done.startedAt, finishedAt: done.finishedAt, lastActivityAt: done.lastActivityAt }];
+    expect(notesAfterRead([note], { kind: 'planned', asked: [done.id], covered: [W], listed })).toEqual([note]);
+    expect(workoutStatuses(listed, null, [note])[W]).toMatchObject({ kind: 'done', logId: done.id });
+  });
+
+  it('is the same single log in every step, so one workout, one sticker', () => {
+    const ids = [workoutStatuses(stale, done, [note])[W], workoutStatuses(stale, null, [note])[W]].map((s) => (s?.kind === 'done' ? s.logId : null));
+    expect(new Set(ids)).toEqual(new Set([done.id]));
+  });
+
+  it('only a note whose log has left the phone can be ended by a read', () => {
+    const other = { ...note, logId: 'other', workoutId: 'w-other' };
+    expect(notesOffPhone([note, other], [done])).toEqual(['other']);
+    expect(notesOffPhone([note, other], [])).toEqual([done.id, 'other']);
+    expect(notesOffPhone([], [done])).toEqual([]);
+  });
+
+  it('a read ends a note only when it began after the log left the phone, covers the workout, and lacks the log as completed', () => {
+    const read = { kind: 'planned' as const, asked: [done.id], covered: [W], listed: [] as { id: string; status: string }[] };
+    // Missing (discarded or deleted somewhere else) or listed but not completed (reopened somewhere else): ended.
+    expect(notesAfterRead([note], read)).toEqual([]);
+    expect(notesAfterRead([note], { ...read, listed: [{ id: done.id, status: 'in_progress' }] })).toEqual([]);
+    // Listed as completed: kept.
+    expect(notesAfterRead([note], { ...read, listed: [{ id: done.id, status: 'completed' }] })).toEqual([note]);
+    // The read began while the log was still on the phone: its answer may be older than the upload.
+    expect(notesAfterRead([note], { ...read, asked: [] })).toEqual([note]);
+    // The read did not ask about this workout.
+    expect(notesAfterRead([note], { ...read, covered: ['w-other'] })).toEqual([note]);
+    // The swap logs' list says nothing about a planned log, and Today's list nothing about a swap log.
+    expect(notesAfterRead([note], { ...read, kind: 'swap' })).toEqual([note]);
+    const swapped = { ...note, workoutId: null, swap: { replacesWorkoutId: W, kind: 'own' as const, name: 'Hotel gym' } };
+    expect(notesAfterRead([swapped], read)).toEqual([swapped]);
+    expect(notesAfterRead([swapped], { ...read, kind: 'swap' })).toEqual([]);
+    expect(notesAfterRead([swapped], { ...read, kind: 'swap', listed: [{ id: done.id, status: 'completed' }] })).toEqual([swapped]);
+  });
+
+  it('keeps one note per log, newest last, and at most FINISHED_KEPT', () => {
+    const longer = { ...note, durationS: 99 };
+    expect(notesWith([note], longer)).toEqual([longer]);
+    const many = Array.from({ length: FINISHED_KEPT + 3 }, (_, i) => ({ ...note, logId: `l${i}` })).reduce<(typeof note)[]>((all, n) => notesWith(all, n), []);
+    expect(many).toHaveLength(FINISHED_KEPT);
+    expect(many.at(-1)?.logId).toBe(`l${FINISHED_KEPT + 2}`);
+  });
+
+  it('at the start: a finished log on the phone has its note, one no longer completed loses it', () => {
+    const now = Date.parse('2026-11-05T10:00:00.000Z');
+    expect(tidyNotes([], [done], ME, now)).toEqual([note]);
+    expect(tidyNotes([note], [{ ...done, status: 'in_progress', finishedAt: null }], ME, now)).toEqual([]);
+    expect(tidyNotes([note], [{ ...done, status: 'discarded' }], ME, now)).toEqual([]);
+    // Left the phone (uploaded): kept until a list has it.
+    expect(tidyNotes([note], [], ME, now)).toEqual([note]);
+    expect(tidyNotes([note], [], 'someone-else', now)).toEqual([]);
+  });
+});
+
+describe('todayReloadAfterSync', () => {
+  const W = '00000000-0000-4000-8000-000000000904';
+  const done = sampleLog({ workoutId: W, status: 'completed', finishedAt: '2026-11-05T09:40:00.000Z' });
+  const going = sampleLog({ workoutId: W });
+  const note = finishedFrom(done, 'user-1')!;
+
+  it('reads Today again the moment a finished log leaves the phone, whatever the sync status said', () => {
+    // After a restart the status starts at synced and may never pass through another value.
+    expect(todayReloadAfterSync({ status: 'synced', log: done }, { status: 'synced', log: null }, [note])).toBe(true);
+    expect(todayReloadAfterSync({ status: 'pending', log: done }, { status: 'synced', log: null }, [])).toBe(true);
+    expect(todayReloadAfterSync({ status: 'synced', log: sampleLog({ workoutId: W, status: 'discarded' }) }, { status: 'synced', log: null }, [])).toBe(true);
+  });
+
+  it('also when it is one of those waiting behind a newer workout that leaves', () => {
+    const next = sampleLog({ id: 'next', workoutId: 'w-next' });
+    expect(todayReloadAfterSync({ status: 'pending', log: next, pending: [done] }, { status: 'pending', log: next, pending: [] }, [note])).toBe(true);
+    // Moved from the active slot to the waiting list (a new workout started): still on the phone.
+    expect(todayReloadAfterSync({ status: 'pending', log: done, pending: [] }, { status: 'pending', log: next, pending: [done] }, [note])).toBe(false);
+  });
+
+  it('waits for the log to leave rather than reading twice', () => {
+    expect(todayReloadAfterSync({ status: 'pending', log: done }, { status: 'synced', log: done }, [note])).toBe(false);
+  });
+
+  it('keeps the old signal for a note whose log is not on the phone', () => {
+    expect(todayReloadAfterSync({ status: 'pending', log: null }, { status: 'synced', log: null }, [note])).toBe(true);
+    expect(todayReloadAfterSync({ status: 'pending', log: null }, { status: 'synced', log: null }, [])).toBe(false);
+  });
+
+  it('never reads Today for the uploads of a workout in progress', () => {
+    expect(todayReloadAfterSync({ status: 'pending', log: going }, { status: 'synced', log: going }, [])).toBe(false);
+    expect(todayReloadAfterSync({ status: 'synced', log: going }, { status: 'pending', log: going }, [])).toBe(false);
+    expect(todayReloadAfterSync({ status: 'synced', log: null }, { status: 'synced', log: going }, [])).toBe(false);
+    // In progress to finished is not "left the phone": it is still here, waiting to upload.
+    expect(todayReloadAfterSync({ status: 'synced', log: going }, { status: 'pending', log: { ...going, status: 'completed' } }, [])).toBe(false);
+    // Not even while a note of an earlier workout is held: a stored note can wait for days, and one read per ticked set would follow.
+    const other = { ...note, logId: 'earlier' };
+    expect(todayReloadAfterSync({ status: 'pending', log: going }, { status: 'synced', log: going }, [other])).toBe(false);
+  });
+});
+
+describe('the fix is wired in', () => {
+  const read = (rel: string) => readFileSync(join(__dirname, rel), 'utf8');
+
+  it('the provider puts the stored notes right when it starts, before the upload can clear the log', () => {
+    const src = read('use-active-log.tsx');
+    const wake = src.slice(src.indexOf('const wake = async () => {'));
+    const tidy = wake.indexOf('store.tidyFinished(Date.now())');
+    expect(tidy).toBeGreaterThan(-1);
+    expect(tidy).toBeLessThan(wake.indexOf('await sync.flushNow();'));
+    // Its notes are the store's, read with the log itself: nothing about "done" lives only in memory.
+    expect(src).toContain('const [s, waiting, notes] = await Promise.all([store.load(), store.loadPending(), store.loadFinished()]);');
+    expect(src).not.toMatch(/setFinished\(\(f\) =>/);
+  });
+
+  it('the store writes the note in the step that stores a finished log, before the log itself', () => {
+    const src = read('log-store.ts');
+    const write = src.slice(src.indexOf('async function write(s: StoredLog | null)'));
+    expect(write.indexOf('await noteFinished(s.log);')).toBeGreaterThan(-1);
+    expect(write.indexOf('await noteFinished(s.log);')).toBeLessThan(write.indexOf('await storage.setItem(key, JSON.stringify(s));'));
+  });
+
+  // What the four reads of logs do to the notes (Today, Workouts, Preview, swaps) is tested by behaviour in
+  // finished-notes.test.ts; the screens are handed nothing else to judge with (finished-read.ts notesReads).
+  it('Today reads again by that rule and looks at the waiting logs too', () => {
+    const src = read('../app/(app)/(tabs)/today.tsx');
+    expect(src).toContain('if (todayReloadAfterSync(was, lastSync.current, finished)) void load();');
+    // The logs really waiting, not the lists' copy (which keeps a discarded one, so its upload would never read Today again).
+    expect(src).toContain('lastSync.current = { status: syncStatus, log: active, pending };');
+    expect(src).not.toContain("was !== 'synced' && finished) void load();");
+  });
+
+  it('the swap logs are read again when a finished swap log leaves the phone', () => {
+    const src = read('use-workout-swap.ts');
+    expect(src).toContain('if (now.left) setLeft((n) => n + 1);');
+    expect(src).toContain('}, [key, refreshKey, left, readPlanned, withoutStart, finishedRead]),');
+    expect(src).toContain('swapsByWorkout(server, log, pending, finished)');
+    // The Swap page's locked days know the notes too.
+    expect(read('use-swap-week.ts')).toContain('swapsByWorkout(loaded.marks.swaps, active, pending, finished)');
+  });
+});
+
 describe('within', () => {
   it('gives the value, or null on failure or after the time limit', async () => {
     expect(await within(Promise.resolve(3), 50)).toBe(3);
@@ -413,47 +622,45 @@ describe('recently finished workout (Done ✓ survives the upload)', () => {
   });
 
   it('finishedFrom keeps a finished planned log, and nothing else', () => {
-    expect(finishedFrom(finishedLog)).toEqual({ logId: 'log-9', workoutId: W, durationS: 45 * 60 });
-    expect(finishedFrom(sampleLog({ workoutId: W }))).toBeNull(); // in progress
-    expect(finishedFrom(sampleLog({ workoutId: null, status: 'completed', finishedAt: finishedLog.finishedAt }))).toBeNull();
-    expect(finishedFrom(sampleLog({ workoutId: W, status: 'discarded' }))).toBeNull();
-    expect(finishedFrom(null)).toBeNull();
+    expect(finishedFrom(finishedLog, 'me')).toEqual({ logId: 'log-9', workoutId: W, swap: null, durationS: 45 * 60, finishedAt: '2026-11-05T09:45:00.000Z', owner: 'me' });
+    expect(finishedFrom(sampleLog({ workoutId: W }), 'me')).toBeNull(); // in progress
+    expect(finishedFrom(sampleLog({ workoutId: null, status: 'completed', finishedAt: finishedLog.finishedAt }), 'me')).toBeNull();
+    // Done instead of a planned workout: remembered under the workout it replaces.
+    expect(finishedFrom(sampleLog({ workoutId: null, name: 'Hotel gym', swap: { replacesWorkoutId: W, kind: 'own' }, status: 'completed', finishedAt: finishedLog.finishedAt }), 'me')).toMatchObject({
+      workoutId: null,
+      swap: { replacesWorkoutId: W, kind: 'own', name: 'Hotel gym' },
+    });
+    expect(finishedFrom(sampleLog({ workoutId: W, status: 'discarded' }), 'me')).toBeNull();
+    expect(finishedFrom(null, 'me')).toBeNull();
   });
 
   it('shows Done ✓ after the store is cleared and before the server list has the log', () => {
-    const finished = finishedFrom(finishedLog);
+    const finished = [finishedFrom(finishedLog, 'me')!];
     expect(workoutStatuses([], null, finished)[W]).toEqual({ kind: 'done', logId: 'log-9', durationS: 45 * 60 });
   });
 
   it('lets an in-progress phone log of the same workout win over the remembered one', () => {
     const again = sampleLog({ id: 'log-10', workoutId: W });
-    expect(workoutStatuses([], again, finishedFrom(finishedLog))[W]).toEqual({ kind: 'in_progress', logId: 'log-10' });
+    expect(workoutStatuses([], again, [finishedFrom(finishedLog, 'me')!])[W]).toEqual({ kind: 'in_progress', logId: 'log-10' });
   });
 
-  it('finishedIsLoaded once the server list contains that log', () => {
-    const finished = finishedFrom(finishedLog);
-    expect(finishedIsLoaded(finished, [])).toBe(false);
-    expect(finishedIsLoaded(finished, [{ id: 'other' }])).toBe(false);
-    expect(finishedIsLoaded(finished, [{ id: 'log-9' }])).toBe(true);
-    expect(finishedIsLoaded(null, [{ id: 'log-9' }])).toBe(false);
-  });
 });
 
 describe('after the server replaces the phone copy (adopt or reload)', () => {
   const W = '00000000-0000-4000-8000-000000000903';
   const done = sampleLog({ id: 'log-9', workoutId: W, status: 'completed', finishedAt: '2026-11-05T09:45:00.000Z' });
-  const note = finishedFrom(done);
+  const note = finishedFrom(done, 'me')!;
 
   it('forgets the remembered Done ✓ when that log comes back not completed (discarded elsewhere, reopened)', () => {
-    expect(keepFinished(note, { ...done, status: 'discarded', finishedAt: null })).toBeNull();
-    expect(keepFinished(note, { ...done, status: 'in_progress', finishedAt: null })).toBeNull();
+    expect(notesAfterReplace([note], { ...done, status: 'discarded', finishedAt: null })).toEqual([]);
+    expect(notesAfterReplace([note], { ...done, status: 'in_progress', finishedAt: null })).toEqual([]);
   });
 
   it('keeps it for the same log still completed, for another log, or with nothing stored', () => {
-    expect(keepFinished(note, done)).toBe(note);
-    expect(keepFinished(note, sampleLog({ id: 'other', status: 'discarded' }))).toBe(note);
-    expect(keepFinished(note, null)).toBe(note);
-    expect(keepFinished(null, done)).toBeNull();
+    expect(notesAfterReplace([note], done)).toEqual([note]);
+    expect(notesAfterReplace([note], sampleLog({ id: 'other', status: 'discarded' }))).toEqual([note]);
+    expect(notesAfterReplace([note], null)).toEqual([note]);
+    expect(notesAfterReplace([], done)).toEqual([]);
   });
 
   it('keeps the remembered summary log in step: the newer completed copy, or forgotten when not completed', () => {
@@ -600,10 +807,10 @@ describe('final review fixes', () => {
 
   it('workoutStatuses: a finished log waiting to upload keeps its Done ✓, so it is not started twice offline', () => {
     const waiting = sampleLog({ id: 'log-p', workoutId: W, status: 'completed', finishedAt: '2026-11-05T09:40:00.000Z' });
-    expect(workoutStatuses([], null, null, [waiting])[W]).toEqual({ kind: 'done', logId: 'log-p', durationS: 40 * 60 });
+    expect(workoutStatuses([], null, [], [waiting])[W]).toEqual({ kind: 'done', logId: 'log-p', durationS: 40 * 60 });
     // The phone's active copy still wins.
     const again = sampleLog({ id: 'log-q', workoutId: W });
-    expect(workoutStatuses([], again, null, [waiting])[W]).toEqual({ kind: 'in_progress', logId: 'log-q' });
+    expect(workoutStatuses([], again, [], [waiting])[W]).toEqual({ kind: 'in_progress', logId: 'log-q' });
   });
 
   it('reopenFrom: a log still waiting in the pending list cannot be reopened yet', () => {
@@ -678,5 +885,154 @@ describe('startFailure', () => {
   });
   it('uses the generic message for anything else', () => {
     expect(startFailure(new Error('x'), 'generic')).toEqual({ message: 'generic', step: 'start_failed' });
+  });
+});
+
+// Offline finish, then the app is opened again (checks/batch-join-9/phone/b4/offline-finish, 27 Dec 2026): the finished
+// workout was still on the phone, but Today's done card counted from the server's older copy ("0 of 3 sets") until the
+// upload went through.
+describe("the copy Today's done card counts from", () => {
+  const done = (over: Partial<WorkoutLogDoc> = {}) => sampleLog({ status: 'completed', finishedAt: NOW, revision: 7, ...over });
+
+  it('is the finished workout still stored on the phone after the app is opened again (nothing else remembers it)', () => {
+    const stored = done();
+    expect(phoneCopy(stored.id, stored, null, [])).toBe(stored);
+  });
+
+  it('is the one just finished, or one moved aside to upload later, as before', () => {
+    const just = done();
+    const waiting = done({ id: 'waiting' });
+    expect(phoneCopy(just.id, null, just, [waiting])).toBe(just);
+    expect(phoneCopy('waiting', null, just, [waiting])).toBe(waiting);
+  });
+
+  it('is never another workout, and none when the phone has no copy', () => {
+    expect(phoneCopy('asked', done({ id: 'other' }), done({ id: 'other' }), [done({ id: 'third' })])).toBeNull();
+    expect(phoneCopy('asked', null, null, [])).toBeNull();
+  });
+
+  it('is the newest of the phone\'s copies; the stored one when they are equally new', () => {
+    const stored = done({ revision: 9 });
+    const remembered = done({ revision: 7 });
+    expect(phoneCopy(stored.id, stored, remembered, [])).toBe(stored);
+    expect(phoneCopy(stored.id, remembered, stored, [])).toBe(stored);
+    const twin = done({ revision: 9 });
+    expect(phoneCopy(stored.id, stored, twin, [])).toBe(stored);
+  });
+
+  it("the phone's copy wins over the server's: it may be newer than what has uploaded", () => {
+    const phone = done({ revision: 7 });
+    const server = sampleLog({ revision: 2 });
+    expect(doneCardLog(phone.id, phone, server, null)).toBe(phone);
+  });
+
+  it("after the upload clears the phone's copy, the last one seen stays until the server answers", () => {
+    const seen = done({ revision: 7 });
+    expect(doneCardLog(seen.id, null, null, seen)).toBe(seen);
+    const uploaded = done({ revision: 7 });
+    expect(doneCardLog(seen.id, null, uploaded, seen)).toBe(uploaded);
+  });
+
+  // Auto-finish and coach corrections never raise the revision, so revisions cannot decide between the two.
+  it("a refused upload: the server's copy wins although its revision is lower", () => {
+    const seen = done({ revision: 9 });
+    const servers = done({ revision: 2, blocks: [] });
+    expect(doneCardLog(seen.id, null, servers, seen)).toBe(servers);
+  });
+
+  it('a coach correction at the same revision, with different sets, shows', () => {
+    const seen = done({ revision: 7 });
+    // The coach unticks the first set: same revision, one set fewer.
+    const corrected: WorkoutLogDoc = {
+      ...seen,
+      blocks: seen.blocks.map((b, bi) => ({
+        ...b,
+        exercises: b.exercises.map((e, ei) => ({ ...e, sets: e.sets.map((x, si) => (bi + ei + si === 0 ? { ...x, completedAt: null } : x)) })),
+      })),
+    };
+    expect(corrected.revision).toBe(seen.revision);
+    expect(logSetCount(seen).done).toBeGreaterThan(0);
+    const shown = doneCardLog(seen.id, null, corrected, seen);
+    expect(shown).toBe(corrected);
+    expect(shown && logSetCount(shown).done).toBe(logSetCount(seen).done - 1);
+  });
+
+  it("with no copy on the phone it is the server's, and never one of another workout", () => {
+    const server = done();
+    expect(doneCardLog(server.id, null, server, null)).toBe(server);
+    expect(doneCardLog(server.id, null, null, null)).toBeNull();
+    expect(doneCardLog('asked', null, done({ id: 'other' }), done({ id: 'third' }))).toBeNull();
+    expect(doneCardLog('asked', done({ id: 'other' }), null, null)).toBeNull();
+  });
+});
+
+// The order as the card runs it: the server's copy is dropped while the phone has one, and read again once it has none.
+describe("the done card's server copy (watchServerCopy)", () => {
+  const done = (over: Partial<WorkoutLogDoc> = {}) => sampleLog({ status: 'completed', finishedAt: NOW, revision: 7, ...over });
+  /** A server whose answers the test sends by hand, and the card's `remote` as the calls leave it. */
+  const server = () => {
+    const asked: { id: string; answer: (doc: WorkoutLogDoc | null) => void; fail: () => void }[] = [];
+    const sets: (WorkoutLogDoc | null)[] = [];
+    const fetch = (id: string) => new Promise<WorkoutLogDoc | null>((answer, fail) => asked.push({ id, answer, fail: () => fail(new Error('offline')) }));
+    return { asked, sets, fetch, set: (doc: WorkoutLogDoc | null) => void sets.push(doc) };
+  };
+  const settle = () => new Promise<void>((r) => setTimeout(r, 0));
+
+  it('opened again before the upload: the old server answer never shows, the one read after the upload does', async () => {
+    const s = server();
+    const phone = done();
+    const old = sampleLog({ revision: 2 });
+    // The card is drawn before the phone's copy is loaded: it asks the server.
+    const first = watchServerCopy(phone.id, null, s.fetch, s.set);
+    expect(s.asked).toHaveLength(1);
+    // The phone's copy arrives: the server's is dropped, and nothing more is asked.
+    first();
+    const second = watchServerCopy(phone.id, phone, s.fetch, s.set);
+    expect(s.sets).toEqual([null]);
+    expect(s.asked).toHaveLength(1);
+    // The first read answers late with the copy from before the upload: ignored.
+    s.asked[0].answer(old);
+    await settle();
+    expect(s.sets).toEqual([null]);
+    expect(doneCardLog(phone.id, phone, s.sets.at(-1) ?? null, phone)).toBe(phone);
+    // The upload goes through and clears the phone's copy: read again; the card keeps the last copy meanwhile.
+    second();
+    const third = watchServerCopy(phone.id, null, s.fetch, s.set);
+    expect(s.asked).toHaveLength(2);
+    expect(doneCardLog(phone.id, null, s.sets.at(-1) ?? null, phone)).toBe(phone);
+    const uploaded = done();
+    s.asked[1].answer(uploaded);
+    await settle();
+    expect(s.sets).toEqual([null, uploaded]);
+    expect(doneCardLog(phone.id, null, s.sets.at(-1) ?? null, phone)).toBe(uploaded);
+    third();
+  });
+
+  it("a read under way when the phone's copy comes back cannot bring its answer in later", async () => {
+    const s = server();
+    const phone = done();
+    const stop = watchServerCopy(phone.id, null, s.fetch, s.set);
+    stop();
+    watchServerCopy(phone.id, phone, s.fetch, s.set)();
+    const again = watchServerCopy(phone.id, null, s.fetch, s.set);
+    s.asked[0].answer(sampleLog({ revision: 1 })); // the read from before
+    await settle();
+    expect(s.sets).toEqual([null]);
+    const fresh = done({ revision: 2 }); // refused: the server's copy, lower revision
+    s.asked[1].answer(fresh);
+    await settle();
+    expect(s.sets).toEqual([null, fresh]);
+    again();
+  });
+
+  it('a failed read changes nothing, and another workout is asked for by its own id', async () => {
+    const s = server();
+    const stop = watchServerCopy('one', null, s.fetch, s.set);
+    s.asked[0].fail();
+    await settle();
+    expect(s.sets).toEqual([]);
+    stop();
+    watchServerCopy('two', null, s.fetch, s.set);
+    expect(s.asked.map((a) => a.id)).toEqual(['one', 'two']);
   });
 });

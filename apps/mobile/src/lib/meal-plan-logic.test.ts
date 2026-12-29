@@ -291,7 +291,7 @@ describe('picks', () => {
   });
   it('reads the recipe categories of a book row (unknown ones dropped, none = empty)', () => {
     const row = { recipe_id: 'r', version_id: 'v', name: 'X', kcal: 1, protein_g: 1, carbs_g: 1, fat_g: 1, shared: true };
-    expect(bookFromRow({ ...row, categories: ['fish', 'pork', 'dinner'] }).categories).toEqual(['fish', 'dinner']);
+    expect(bookFromRow({ ...row, categories: ['fish', 'venison', 'dinner'] }).categories).toEqual(['fish', 'dinner']);
     expect(bookFromRow({ ...row, categories: null }).categories).toEqual([]);
     expect(bookFromRow({ ...row, description: 'Slow lentils' }).description).toBe('Slow lentils');
     expect(bookFromRow(row).description).toBeNull();

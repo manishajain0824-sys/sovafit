@@ -50,13 +50,13 @@
 //   seed-rest-day client@demo.local   rest day + a finished "E2E Past Squat"; log-sets <email> <n> counts done sets
 // `serve <port>` exposes the same actions over http://127.0.0.1 for Maestro (see run-e2e.sh). With E2E_PROXY_PORT set
 // it also relays that port to local Supabase, switched by net-down / net-up (scripts/mobile-e2e.sh).
-import { execFileSync, execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { connect, createServer as createNetServer, type Server, type Socket } from 'node:net';
 import { createClient } from '@supabase/supabase-js';
-import { localPublicKey, readLocalStatus, statusValue } from './local-status';
+import { localMailboxUrl, localPublicKey, pushTarget, readLocalStatus, statusValue } from './local-status';
 import {
   LOG_TREE_SELECT,
   WORKOUT_TREE_SELECT,
@@ -1158,7 +1158,7 @@ export async function setCoachProfile(business: string, bio: string): Promise<vo
 
 // Finds the newest confirmation email for `email` in Mailpit (local mail catcher) and returns its verify link.
 export async function confirmLink(email: string): Promise<string> {
-  const base = (process.env.MAILPIT_URL as string | undefined) ?? 'http://127.0.0.1:54324';
+  const base = localMailboxUrl(localStatus, localUrl(), process.env.MAILPIT_URL as string | undefined);
   const search = (await (await fetch(`${base}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`)).json()) as {
     messages: { ID: string }[];
   };
@@ -1203,7 +1203,8 @@ export async function logSets(email: string, expected: string, waitS = 45): Prom
     if (log) {
       const { count, error: setErr } = await admin
         .from('log_sets')
-        .select('id', { count: 'exact', head: true })
+        .select('id', { count: 'exact' })
+        .limit(1)
         .eq('log_id', log.id)
         .not('completed_at', 'is', null);
       if (setErr) throw setErr;
@@ -1555,7 +1556,7 @@ export async function formStatus(email: string): Promise<string> {
   if (!clientId) throw new Error(`No user with email ${email}`);
   const { data, error } = await admin.from('client_forms').select('id, status, progress').eq('client_id', clientId).order('created_at', { ascending: false }).limit(1).single();
   if (error) throw error;
-  const { count } = await admin.from('client_form_answers').select('question_id', { count: 'exact', head: true }).eq('form_id', data.id);
+  const { count } = await admin.from('client_form_answers').select('question_id', { count: 'exact' }).limit(1).eq('form_id', data.id);
   return `${data.status} ${data.progress} ${count ?? 0}`;
 }
 
@@ -1568,12 +1569,15 @@ export async function cleanupForm(email: string): Promise<void> {
 }
 
 /**
- * Delivers a coach-message push to the booted simulator (xcrun simctl push), as the server would send it: title, body and
+ * Delivers a coach-message push to the run's simulator (xcrun simctl push), as the server would send it: title, body and
  * data { type: 'message', route: '/coach' }. `body` is the message text. Local only.
  */
 function simPush(body: string): void {
   const payload = JSON.stringify({ aps: { alert: { title: 'Demo', body }, sound: 'default' }, type: 'message', route: '/coach' });
-  execSync('xcrun simctl push booted app.sovafit.client -', { input: payload });
+  // The run's own simulator (mobile-e2e.sh names it): with two simulators on, "booted" could be the other run's.
+  execFileSync('xcrun', ['simctl', 'push', pushTarget(process.env.E2E_SIM_UDID as string | undefined), 'app.sovafit.client', '-'], {
+    input: payload,
+  });
 }
 
 async function run(action: string, email: string, name: string): Promise<string | void> {
@@ -1650,6 +1654,9 @@ if (cmd === 'serve') {
     const u = new URL(req.url ?? '/', 'http://127.0.0.1');
     const action = u.pathname.slice(1);
     if (action === 'health') return void res.writeHead(200).end('ok');
+    // Which run started this helper (scripts/e2e-own.sh e2e_wait_helper): a run must not take another run's helper,
+    // answering on the same port, for its own. It would drive that run's database.
+    if (action === 'whoami') return void res.writeHead(200).end(process.env.E2E_HELPER_RUN ?? '');
     run(action, u.searchParams.get('email') ?? '', u.searchParams.get('name') ?? '')
       .then((out) => res.writeHead(200).end(out ?? 'ok'))
       .catch((e: unknown) => res.writeHead(500).end(e instanceof Error ? e.message : String(e)));

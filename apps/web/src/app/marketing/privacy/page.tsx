@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { PRIVACY_LAST_UPDATED } from '@/app/(legal)/last-updated';
 import { GrievanceLine, LegalDoc, Mail, SellerBlock, type LegalSection } from '@/components/site/legal-doc';
 import { loadSite, type SitePageProps } from '@/components/site/site';
 
@@ -76,8 +77,8 @@ const SECTIONS: LegalSection[] = [
             <b>Forms:</b> your answers to forms your coach sends. These may include health questions your coach asks.
           </li>
           <li>
-            <b>Messages and community:</b> messages and photos you send your coach; posts, photos, comments, reactions,
-            reports and blocks in your coach’s community.
+            <b>Messages and community:</b> messages and photos you send your coach or in your coach’s group chats;
+            posts, photos, comments and reactions in your coach’s community; and your reports and blocks.
           </li>
           <li>
             <b>Notifications:</b> your phone’s notification token, the app version and your notification choices.
@@ -222,7 +223,9 @@ const SECTIONS: LegalSection[] = [
           form answers and messages.
         </li>
         <li>
-          <b>Other clients</b> of your coach see only what you post in the community, with your name and photo.
+          <b>Other clients</b> of your coach see your posts, comments and reactions in the community, with your name and
+          photo, and anything you switch on for your profile card. In a group chat, the other members see your first name
+          and photo, even if you never write, and the messages you send. Those messages stay in the chat after you leave it.
         </li>
         <li>
           <b>Sovafit staff</b> look at accounts only to fix problems or answer your requests, and we keep a log of key staff
@@ -329,10 +332,19 @@ const SECTIONS: LegalSection[] = [
           </li>
           <li>
             <b>Backups:</b> encrypted copies of the database and files, made every night. Nightly copies are kept for 30
-            days, and one copy a month is kept for 12 months, so a deleted account can remain in a backup for up to 12
-            months. One extra encrypted backup made by hand in November 2026 is kept offline by us and will be deleted by
+            days, and one copy a month is kept for 12 months, so a deleted account, message, post or photo can remain in a backup for up
+            to 12 months. One extra encrypted backup made by hand in November 2026 is kept offline by us and will be deleted by
             28 November 2027. Backups are used only
             to recover from a disaster; if we ever restore one, we erase again any account that had been deleted.
+            Single messages or posts deleted after that backup was made could come back.
+          </li>
+          <li>
+            <b>Photos in group chats:</b> 90 days, then deleted.
+          </li>
+          <li>
+            <b>Reports:</b> when someone reports a community post, a comment or a group message, your coach gets a copy of
+            its words. The copy stays even if the post, comment or message is removed. A report is erased when the person
+            who wrote the words or the person who made that report deletes their account.
           </li>
           <li>
             <b>Usage statistics:</b> up to 12 months; erased within 30 days when you delete your account.
@@ -565,6 +577,7 @@ export default async function Page({ searchParams }: SitePageProps) {
       site={site}
       current="privacy"
       title="Privacy Policy"
+      updated={PRIVACY_LAST_UPDATED}
       lede="What Sovafit collects from coaches and their clients, why, who sees it, how long we keep it, and your rights."
       short={
         <ul>

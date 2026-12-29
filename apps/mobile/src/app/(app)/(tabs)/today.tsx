@@ -1,6 +1,6 @@
 import { useSurpriseReveal } from '@/lib/use-surprise';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, View } from 'react-native';
 import { localToday, logSetCount, type ClientTask, type IsoDate, type WorkoutDoc } from '@caltracker/shared';
 import { InBodyScanSheet } from '@/components/metrics/inbody-scan-sheet';
@@ -33,7 +33,7 @@ import { useTasks } from '@/lib/use-tasks';
 import { SectionLabel } from '@/components/ui/kit-parts';
 import { TODAY_GAP, TodayBackdrop, TodayHeader } from '@/components/today/today-header';
 import { Button, Card, ErrorText, Screen, Toast } from '@/components/ui';
-import { finishedIsLoaded, offerOpen, setAsideText, workoutStatuses } from '@/lib/active-log-logic';
+import { offerOpen, setAsideText, todayReloadAfterSync, workoutStatuses } from '@/lib/active-log-logic';
 import { extrasForDays } from '@/lib/extra-logs';
 import { readCachedToday, type CachedDetail } from '@/lib/log-api';
 import { useSession } from '@/lib/session';
@@ -47,9 +47,11 @@ import { greeting, headerDate, todayCards, upNextDue, upNextLine } from '@/lib/t
 import { nextUpLabel } from '@/lib/log-flow-model';
 import { REOPEN_OFFLINE, useActiveLog } from '@/lib/use-active-log';
 import { useCachedLoad } from '@/lib/use-cached-load';
+import { useOpenAfresh } from '@/lib/use-open-afresh';
 import { useUnits } from '@/lib/use-units';
 import type { WorkoutSummary } from '@/lib/workouts';
 import { extraPhoto, workoutPhoto } from '@/lib/workout-photos';
+import { warmSavedWeek } from '@/lib/week-warm-run';
 import { fetchNextWorkout, fetchWorkoutDetail, LOAD_FAILED } from '@/lib/workouts-api';
 import { palette, tabletColumnMaxWidth } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -64,7 +66,12 @@ const NOTE_ROW = { flexDirection: 'row', alignItems: 'flex-start', gap: 8 } as c
 const NOTE_TEXT = { flex: 1 } as const;
 const BUTTON_ROW = { flexDirection: 'row', gap: 8, flexWrap: 'wrap' } as const;
 
+/** After joining a coach the router's "in view" signal comes too early: Today opens afresh once it can hear it. */
 export default function Today() {
+  return <TodayScreen key={useOpenAfresh()} />;
+}
+
+const TodayScreen = memo(function TodayScreen() {
   useSurpriseReveal();
   const { session, workspace } = useSession();
   const userId = session?.user.id ?? null;
@@ -78,6 +85,7 @@ export default function Today() {
   const units = useUnits() ?? 'lb';
   const {
     log: active,
+    pending,
     listPending,
     banner,
     dismissBanner,
@@ -87,7 +95,7 @@ export default function Today() {
     start,
     finished,
     finishedLog,
-    forgetFinished,
+    finishedRead,
     syncStatus,
     heldByOther,
     refreshFromServer,
@@ -128,10 +136,6 @@ export default function Today() {
   const ticketsRef = useRef<ReturnType<typeof createLoadTickets> | null>(null);
   ticketsRef.current ??= createLoadTickets();
   const latest = ticketsRef.current;
-  const finishedRef = useRef(finished);
-  useEffect(() => {
-    finishedRef.current = finished;
-  }, [finished]);
   // Set when the logging screen is opened, cleared when Today is back in view: one tap, one screen.
   const navigating = useRef(false);
 
@@ -170,7 +174,7 @@ export default function Today() {
     const day = localToday();
     setLoading(true);
     try {
-      const next = await loadToday(day);
+      const next = await finishedRead.today(() => loadToday(day));
       // A load that only produced the offline copy must not stop the channel join from trying again.
       // Only the saved copy (offline) or saved logs: a channel join skipped meanwhile gets its reload now, once.
       if (next.kind === 'today' && (next.offline || next.logsStale)) {
@@ -196,6 +200,9 @@ export default function Today() {
           next.kind === 'first-time' ? next : { kind: 'today', workouts: next.workouts, next: next.next, logs: next.logs, extras: next.extras },
         );
       }
+      // The Workouts tab's week, kept saved for when there is no signal (week-warm.ts): in the background, at most
+      // once per 12 hours, never waited for and never an error here.
+      if (uid && (next.kind === 'first-time' || !next.offline)) void warmSavedWeek(day);
       if (!latest.isCurrent(ticket)) return;
       answered.current = true;
       fromSaved.current = false;
@@ -205,8 +212,6 @@ export default function Today() {
       setLoading(false);
       setData(next);
       setError(null);
-      // The workout just finished here is now in the server's list: Done ✓ no longer needs the phone's memory.
-      if (next.kind === 'today' && finishedIsLoaded(finishedRef.current, next.logs)) forgetFinished();
     } catch (e) {
       gate.failed();
       const owed = recentLoad.reset(); // a failed load must not swallow the reload a channel join skipped
@@ -243,7 +248,7 @@ export default function Today() {
     }
     // Today (or its error) is on screen: the welcome fades into it.
     welcomeGate.todayReady();
-  }, [gate]);
+  }, [gate, finishedRead]);
 
   // Launch speed (build 18): draw Today from the copy saved at the last load (and the saved plans for the cards'
   // times and muscles), then the load above replaces it. The welcome fades as soon as something is on screen.
@@ -284,14 +289,15 @@ export default function Today() {
     }, [load, gate]),
   );
 
-  // A finished workout has just uploaded (the phone's copy is cleared then): read Today again so its Done ✓
-  // comes from the server. Until then the provider remembers it.
-  const lastStatus = useRef(syncStatus);
+  // A finished or discarded workout has just uploaded (the phone's copy is cleared then; `pending`, not the list's
+  // copy, which keeps a discarded one): read Today again so the server's list is the one on screen. The Done ✓
+  // itself never waits for that read: the phone's stored note says it, also across a restart (todayReloadAfterSync).
+  const lastSync = useRef({ status: syncStatus, log: active, pending });
   useEffect(() => {
-    const was = lastStatus.current;
-    lastStatus.current = syncStatus;
-    if (syncStatus === 'synced' && was !== 'synced' && finished) void load();
-  }, [syncStatus, finished, load]);
+    const was = lastSync.current;
+    lastSync.current = { status: syncStatus, log: active, pending };
+    if (todayReloadAfterSync(was, lastSync.current, finished)) void load();
+  }, [syncStatus, active, pending, finished, load]);
 
   async function refresh() {
     setRefreshing(true);
@@ -359,7 +365,16 @@ export default function Today() {
   // Workouts logged today that aren't on the plan: the server's, with this phone's own copies over them, so one just
   // finished shows Done at once, without signal too. The rest day shows only when there are none.
   const extras = useMemo(
-    () => extrasForDays(data?.kind === 'today' ? data.extras : [], { log: active, pending: listPending, finishedLog }, today, today),
+    () =>
+      extrasForDays(
+        data?.kind === 'today' ? data.extras : [],
+        { log: active, pending: listPending, finishedLog },
+        today,
+        today,
+        undefined,
+        // A list session the server matched to a planned day is on that day's card, not also an extra.
+        new Set(data?.kind === 'today' ? data.logs.map((l) => l.id) : []),
+      ),
     [data, active, listPending, finishedLog, today],
   );
   // Swap today's workout: the coach's switch, and which of today's workouts were swapped (the planned one stays).
@@ -833,4 +848,4 @@ export default function Today() {
       />
     </Screen>
   );
-}
+});

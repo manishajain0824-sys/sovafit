@@ -7,19 +7,28 @@
 #   pnpm mobile:e2e smoke/sign-in.yaml   only the named flows (relative to apps/mobile/.maestro/)
 # Env: MOBILE_E2E_DEVICE (default "iPhone 18 Pro"), MOBILE_E2E_APP (a ready Sovafit.app, skips the build),
 #      MOBILE_E2E_KEEP_SIM=1 (leave the simulator booted), MOBILE_E2E_MIN_FREE_GB (default 8).
+#      For a second run beside another one (each needs its own checkout, simulator and local Supabase stack):
+#      E2E_METRO_PORT (default 8081), E2E_HELPER_PORT (54399), E2E_PROXY_PORT (54398), E2E_HEAVY_LOCK (default
+#      /tmp/sovafit-heavy.lock; a second run that waited on the first one's lock would never be beside it), and
+#      MOBILE_E2E_OWN_SIM=1 (another booted simulator is fine; it still stops when its own simulator is in use by
+#      another run). Both runs need MOBILE_E2E_OWN_SIM=1 when the other one's simulator may already be on.
 # Runbook: docs/runbooks/mobile-e2e.md.
 #
 # Safety: refuses any Supabase that isn't on 127.0.0.1/localhost (the app is bundled with a local relay address and
-# the helpers refuse other hosts too). Heavy work (build, simulator, Metro, the run) holds /tmp/sovafit-heavy.lock;
-# the flows, which reset the seed client's workouts, also hold /tmp/sovafit-localdb.lock. One simulator at a time:
-# it stops if another one is booted, and shuts down the one it booted when done.
+# the helpers refuse other hosts too). Heavy work (build, simulator, Metro, the run) holds /tmp/sovafit-heavy.lock
+# (E2E_HEAVY_LOCK names another one);
+# the flows, which reset the seed client's workouts, also hold their stack's lock (/tmp/sovafit-localdb.lock for the
+# default stack; scripts/e2e-own.sh). One simulator at a time unless MOBILE_E2E_OWN_SIM=1: it stops if another one is
+# booted, and shuts down the one it booted when done.
 set -euo pipefail
 
 MOBILE="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$(cd "$MOBILE/../.." && pwd)"
 bash "$ROOT/scripts/assert-not-production.sh" || exit 1   # refuses production, before the lock wait
-HEAVY_LOCK=/tmp/sovafit-heavy.lock
+HEAVY_LOCK="${E2E_HEAVY_LOCK:-/tmp/sovafit-heavy.lock}"
 DB_LOCK=/tmp/sovafit-localdb.lock
+# shellcheck source=apps/mobile/scripts/e2e-own.sh
+source "$MOBILE/scripts/e2e-own.sh"
 
 if [ -z "${SOVAFIT_HEAVY_LOCK_HELD:-}" ]; then
   echo "Waiting for $HEAVY_LOCK (other heavy jobs on this Mac)…"
@@ -33,7 +42,7 @@ APP="${MOBILE_E2E_APP:-$DERIVED/Build/Products/Debug-iphonesimulator/Sovafit.app
 BUNDLE_ID=app.sovafit.client
 HELPER_PORT="${E2E_HELPER_PORT:-54399}"
 PROXY_PORT="${E2E_PROXY_PORT:-54398}"
-METRO_PORT=8081
+METRO_PORT="${E2E_METRO_PORT:-8081}"
 OUT="$MOBILE/.maestro/out"
 REPEAT=1
 REBUILD=0
@@ -83,6 +92,7 @@ case "$API_URL" in
   *) fail "Supabase API_URL is not local ($API_URL); refusing." ;;
 esac
 SUPABASE_PORT="${API_URL##*:}"
+DB_LOCK="$(e2e_db_lock "$SUPABASE_PORT")"
 
 # ---- The simulator Debug build (native code only; the JS comes from Metro below) ----
 if [ "$REBUILD" = 1 ] || [ ! -d "$APP" ]; then
@@ -120,38 +130,51 @@ fi
 
 # ---- One simulator ----
 BOOTED_OTHER="$(xcrun simctl list devices booted | grep -E '\(Booted\)' | grep -vF "$DEVICE (" || true)"
-[ -z "$BOOTED_OTHER" ] || fail "another simulator is booted (one at a time on this Mac): $BOOTED_OTHER"
+[ -z "$BOOTED_OTHER" ] || [ -n "${MOBILE_E2E_OWN_SIM:-}" ] || fail "another simulator is booted (one at a time on this Mac): $BOOTED_OTHER"
 UDID="$(xcrun simctl list devices available | grep -F "    $DEVICE (" | head -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')"
 [ -n "$UDID" ] || fail "no simulator named \"$DEVICE\" (set MOBILE_E2E_DEVICE)."
+PIDS=()
 WE_BOOTED=0
+CLAIMED=0
+APP_COPY_DIR=""
+cleanup() {
+  for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null || true; done
+  # A React Native DevTools window opened from this checkout's Metro (none should be: e2e-no-devtools.js). Only
+  # ours: another chat's window runs from another checkout's path and is theirs to close.
+  [ "$CLAIMED" = 0 ] || pkill -f "$ROOT/node_modules/.*debugger-shell/bin/react-native-devtools" 2>/dev/null || true
+  if [ "$WE_BOOTED" = 1 ] && [ -z "${MOBILE_E2E_KEEP_SIM:-}" ]; then xcrun simctl shutdown "$UDID" 2>/dev/null || true; fi
+  [ -z "$APP_COPY_DIR" ] || rm -rf "$APP_COPY_DIR"
+  e2e_release_sim "$UDID"   # only ever this run's own claim
+}
+# Before the claim: whatever stops the run from here on, the simulator is given back.
+trap cleanup EXIT
+e2e_claim_sim "$UDID" || fail "the simulator \"$DEVICE\" is in use by another run on this Mac (one run per simulator). Its claim: $(e2e_claim_file "$UDID"), held by process $(cat "$(e2e_claim_file "$UDID")" 2>/dev/null || echo "?")."
+CLAIMED=1
 if ! xcrun simctl list devices booted | grep -q "$UDID"; then
   xcrun simctl boot "$UDID"
   WE_BOOTED=1
 fi
 xcrun simctl bootstatus "$UDID" -b >/dev/null
 
-PIDS=()
-cleanup() {
-  for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null || true; done
-  # A React Native DevTools window opened from this checkout's Metro (none should be: e2e-no-devtools.js). Only
-  # ours: another chat's window runs from another checkout's path and is theirs to close.
-  pkill -f "$ROOT/node_modules/.*debugger-shell/bin/react-native-devtools" 2>/dev/null || true
-  if [ "$WE_BOOTED" = 1 ] && [ -z "${MOBILE_E2E_KEEP_SIM:-}" ]; then xcrun simctl shutdown "$UDID" 2>/dev/null || true; fi
-}
-trap cleanup EXIT
-
-xcrun simctl install "$UDID" "$APP"
+# A run on another Metro port installs its own copy of the app, told inside the app where its Metro is; the saved
+# setting (RCT_jsLocation) cannot do that, every clearState wipes it (scripts/e2e-own.sh). An old setting is always
+# removed: it would be asked first, and may name a port another run uses now.
+if [ "$METRO_PORT" != 8081 ]; then APP_COPY_DIR="$(mktemp -d "${TMPDIR:-/tmp}/sovafit-e2e-app.XXXXXX")"; fi
+INSTALL_APP="$(e2e_app_for_port "$APP" "$METRO_PORT" "$APP_COPY_DIR")" || fail "could not make this run's copy of the app for Metro port $METRO_PORT."
+xcrun simctl install "$UDID" "$INSTALL_APP"
+xcrun simctl spawn "$UDID" defaults delete "$BUNDLE_ID" RCT_jsLocation >/dev/null 2>&1 || true
 
 # ---- Helper bridge + offline relay, then Metro bundling against the relay ----
-if lsof -nP -iTCP:"$METRO_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+if e2e_port_busy "$METRO_PORT"; then
   fail "port $METRO_PORT is in use (another Metro?). The Debug app loads its JS from there, so stop it first."
 fi
 for port in "$HELPER_PORT" "$PROXY_PORT"; do
-  if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then fail "port $port is in use."; fi
+  if e2e_port_busy "$port"; then fail "port $port is in use."; fi
 done
 cd "$MOBILE"
-E2E_PROXY_PORT="$PROXY_PORT" pnpm exec tsx scripts/e2e-helper.ts serve "$HELPER_PORT" &
-PIDS+=($!)
+# This run's own helper, on its stack and simulator only (scripts/e2e-own.sh).
+e2e_start_helper "$HELPER_PORT" "$API_URL" "$UDID" "$PROXY_PORT"
+PIDS+=("$E2E_HELPER_PID")
 # The app's only env: the local stack through the relay. No .env files (a stray .env.local could hold another
 # project or an analytics key), no analytics. e2e-no-devtools.js: a tap on the app's "Open debugger" bar must not
 # open a React Native DevTools window on the Mac.
@@ -169,7 +192,7 @@ wait_for() { # url, seconds
   for _ in $(seq 1 "$2"); do curl -fs -o /dev/null "$1" && return 0; sleep 1; done
   return 1
 }
-wait_for "http://127.0.0.1:$HELPER_PORT/health" 60 || fail "the helper bridge did not start."
+e2e_wait_helper "$HELPER_PORT" "${E2E_HELPER_WAIT_S:-60}" || fail "the helper bridge did not start."
 wait_for "http://127.0.0.1:$PROXY_PORT/auth/v1/health" 30 || fail "the relay to local Supabase (port $SUPABASE_PORT) did not start."
 wait_for "http://127.0.0.1:$METRO_PORT/status" 120 || fail "Metro did not start (see apps/mobile/.expo-e2e-metro.log)."
 echo "Bundling the JS once before the flows…"

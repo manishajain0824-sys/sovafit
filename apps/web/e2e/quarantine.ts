@@ -19,16 +19,6 @@ export interface QuarantineEntry {
 }
 
 export const QUARANTINE: QuarantineEntry[] = [
-  { file: 'session-navigation', title: 'a weight typed just before swiping back is saved', reason: 'timeout on a slow runner', since: '2026-12-07' },
-  { file: 'session-navigation', title: 'a weight whose save is lost as the page closes is kept on the device and sent next time', reason: 'timeout on a slow runner', since: '2026-12-07' },
-  { file: 'session-navigation', title: 'a weight typed while Start session is still on its way is kept, even if the page closes before the reply', reason: 'timeout on a slow runner', since: '2026-12-07' },
-  { file: 'session-navigation', title: 'a save that reached the server but whose reply never came shows the saved weight when the session opens again', reason: 'timeout on a slow runner', since: '2026-12-07' },
-  { file: 'session-navigation', title: 'two tabs: a lost save from one tab and newer sets saved from another are both kept', reason: 'timeout on a slow runner', since: '2026-12-07' },
-  { file: 'substitutes', title: 'add a substitute to an exercise and to a superset exercise, edit its sets, save, reload and remove it', reason: 'long flow, times out on a slow runner', since: '2026-12-07' },
-  { file: 'stickers', title: 'a correction through the log page recomputes the client stats', reason: 'times out on a slow runner', since: '2026-12-07' },
-  { file: 'swap-not-missed', title: 'Home: a swapped workout is never Missed, and Schedule says Swapped', reason: 'flaky on CI (both sizes)', since: '2026-12-07' },
-  { file: 'training-compact', title: "a folded workout is managed from the day's pop-up: moved, deleted and logged, each dialog in the pop-up's place", reason: 'three dialog round trips exceed 30 s on a busy runner', since: '2026-12-07' },
-  { file: 'messages', title: 'a message from the client appears live, raises the badge, and opening the conversation clears it', reason: 'realtime timing on CI', since: '2026-12-07' },
 ];
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

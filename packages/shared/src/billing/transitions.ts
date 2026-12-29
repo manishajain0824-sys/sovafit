@@ -1,6 +1,7 @@
 // Subscription state transitions (billing plan §1.4). Pure: the database function billing_apply mirrors this table.
 // An intent is what a re-fetched Razorpay subscription/payment means for us; it is never read from the event body.
 import { instantMs } from '../awards/ladder';
+import type { CancelledMoney, ChargeTiming, RefundMark, RefundVerdict } from './late-charges';
 import type { IntervalCode } from './tax';
 import type { BillingStatus } from './trial';
 import type { TierCode } from './price-book';
@@ -17,21 +18,35 @@ export type BillingSnapshot = {
 
 export type BillingIntent =
   | { kind: 'authenticated' }
-  | { kind: 'charged'; tier: TierCode | null; interval: IntervalCode | null; periodEnd: string }
+  // onCancelled: only for a charge on a subscription that was cancelled (chargeTiming); periodEnd is then the end of the
+  // period that payment covers. 'before' counts, but never makes the plan active again.
+  | { kind: 'charged'; tier: TierCode | null; interval: IntervalCode | null; periodEnd: string; onCancelled?: ChargeTiming }
   | { kind: 'pending' }
   | { kind: 'halted' }
-  | { kind: 'cancelled' }
-  | { kind: 'completed' }
+  // money: cancelledMoney() over the saved payments, for a charge after the cancel whose event came first.
+  | { kind: 'cancelled'; money?: CancelledMoney }
+  | { kind: 'completed'; money?: CancelledMoney }
   | { kind: 'cancel_scheduled' }
-  | { kind: 'refund_full' }
-  | { kind: 'dispute_lost' }
+  // verdict: refundVerdict() over the saved payments. Only 'ends_plan' ends the plan; anything else is recorded and flagged.
+  | { kind: 'refund_full'; verdict: RefundVerdict }
+  | { kind: 'dispute_lost'; verdict: RefundVerdict }
+  // A partial refund changes nothing unless a person marked the payment 'ends_plan' first.
+  | { kind: 'refund_partial'; mark: RefundMark | null; verdict: RefundVerdict }
   | { kind: 'ignore' };
 
-export type BillingFlag = 'refund_full' | 'dispute_lost' | 'comped_with_subscription';
+type RefundKind = 'refund_full' | 'refund_partial' | 'dispute_lost';
+export type BillingFlag =
+  | RefundKind
+  | `${RefundKind}_not_current_payment`
+  | `${RefundKind}_unverified`
+  | 'charge_after_cancel'
+  | 'charge_after_cancel_unverified'
+  | 'charge_after_cancel_check_date'
+  | 'comped_with_subscription';
 
 export type TransitionResult =
   | { ok: true; next: BillingSnapshot; flag?: BillingFlag }
-  | { ok: false; reason: 'stale' | 'unknown_plan' | 'invalid' };
+  | { ok: false; reason: 'stale' | 'unknown_plan' | 'invalid' | 'charge_on_ended_subscription' };
 
 const PAID: readonly BillingStatus[] = ['active', 'past_due'];
 // currentPeriodEnd is kept on purpose: it is the last paid period, so a late or duplicate charge for it stays stale.
@@ -50,16 +65,26 @@ export function applyBillingIntent(s: BillingSnapshot, intent: BillingIntent, no
       return same(s);
 
     case 'charged': {
+      // Refund due: recorded, and nothing about the plan moves.
+      if (intent.onCancelled === 'after') return { ok: true, next: { ...s }, flag: 'charge_after_cancel' };
       if (!intent.tier || !intent.interval) return { ok: false, reason: 'unknown_plan' };
+      if (intent.onCancelled === 'unknown') return { ok: true, next: { ...s }, flag: 'charge_after_cancel_unverified' };
+      // A plan is running on something else: whose time this money bought is for a person to decide.
+      if (intent.onCancelled === 'before' && paid) return { ok: false, reason: 'charge_on_ended_subscription' };
       if (s.currentPeriodEnd) {
         const incoming = instantMs(intent.periodEnd);
         const known = instantMs(s.currentPeriodEnd);
         if (Number.isNaN(incoming) || Number.isNaN(known)) return { ok: false, reason: 'invalid' };
         // Active/past_due: the same period again is a harmless duplicate. Lapsed/cancelled: only a strictly later one.
-        const ended = s.status === 'lapsed' || s.status === 'cancelled';
+        const ended = intent.onCancelled === 'before' || s.status === 'lapsed' || s.status === 'cancelled';
         if (ended ? incoming <= known : incoming < known) return { ok: false, reason: 'stale' };
       } else if (Number.isNaN(instantMs(intent.periodEnd))) {
         return { ok: false, reason: 'invalid' };
+      }
+      if (intent.onCancelled === 'before') {
+        const cancelled = { ...s, ...NO_PLAN, status: 'cancelled' as const, currentPeriodEnd: intent.periodEnd };
+        const running = instantMs(intent.periodEnd) > now.getTime();
+        return { ok: true, next: running ? { ...cancelled, tier: intent.tier, interval: intent.interval } : cancelled };
       }
       return {
         ok: true,
@@ -87,15 +112,35 @@ export function applyBillingIntent(s: BillingSnapshot, intent: BillingIntent, no
       return { ok: false, reason: 'invalid' };
 
     case 'cancelled':
-    case 'completed':
-      if (paid) return { ok: true, next: { ...s, ...NO_PLAN, status: 'cancelled' } };
-      return same(s);
+    case 'completed': {
+      const kind = intent.money?.kind ?? 'none';
+      const late = kind === 'refund_due' || kind === 'restore' || kind === 'check_date';
+      if (paid) {
+        // The coach paid for this period: the plan stays until it ends (the database's hourly job then drops it to Free).
+        const currentPeriodEnd = intent.money?.kind === 'restore' ? intent.money.periodEnd : s.currentPeriodEnd;
+        const end = currentPeriodEnd ? instantMs(currentPeriodEnd) : Number.NaN;
+        const flag = kind === 'check_date' ? 'charge_after_cancel_check_date' : kind === 'unverified' ? 'charge_after_cancel_unverified' : 'charge_after_cancel';
+        const next: BillingSnapshot =
+          end > now.getTime()
+            ? { ...s, currentPeriodEnd, status: 'cancelled', cancelAtPeriodEnd: false, pastDueSince: null }
+            : { ...s, currentPeriodEnd, ...NO_PLAN, status: 'cancelled' };
+        return kind === 'none' ? { ok: true, next } : { ok: true, next, flag };
+      }
+      return late ? { ok: true, next: { ...s }, flag: 'charge_after_cancel' } : same(s);
+    }
 
     case 'cancel_scheduled':
       return paid ? { ok: true, next: { ...s, cancelAtPeriodEnd: true } } : same(s);
 
     case 'refund_full':
-    case 'dispute_lost':
-      return paid ? { ok: true, next: { ...s, ...NO_PLAN, status: 'lapsed' }, flag: intent.kind } : same(s);
+    case 'refund_partial':
+    case 'dispute_lost': {
+      if (intent.kind === 'refund_partial' && intent.mark !== 'ends_plan') return same(s);
+      // A plan in force: paid, or cancelled with the paid period still running.
+      const live = paid || (s.status === 'cancelled' && s.tier !== null && instantMs(s.currentPeriodEnd ?? '') > now.getTime());
+      if (!live) return same(s);
+      if (intent.verdict !== 'ends_plan') return { ok: true, next: { ...s }, flag: `${intent.kind}_${intent.verdict}` };
+      return { ok: true, next: { ...s, ...NO_PLAN, status: 'lapsed' }, flag: intent.kind };
+    }
   }
 }

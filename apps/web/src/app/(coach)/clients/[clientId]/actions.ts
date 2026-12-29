@@ -15,7 +15,7 @@ import {
 } from '@caltracker/shared';
 import type { IsoDate } from '@caltracker/shared';
 import { type ActionFailure, fail, failFor } from '@/lib/action-result';
-import { assignOne, dateCode, scheduleOne, todayError, type Outcome } from '@/lib/assign';
+import { assignOne, dateCode, giveDayOne, scheduleOne, takeBackOne, todayError, type Outcome } from '@/lib/assign';
 import { workoutCheckFailure } from '@/lib/action-errors';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -60,6 +60,54 @@ export async function scheduleWorkout(input: ScheduleWorkoutInput): Promise<Outc
 }
 
 /**
+ * "Give it a day" on a workout shared without a day: plans a copy of it on that day (today or later); it stays in the
+ * client's Any time list too. The database checks the caller coaches the item's workspace and the client is current.
+ */
+export async function giveAnyTimeADay(input: { itemId: string; newId: string; date: IsoDate; today: IsoDate }): Promise<Outcome> {
+  await requireCoach();
+  const date = IsoDateSchema.safeParse(input.date);
+  const today = IsoDateSchema.safeParse(input.today);
+  if (!isUuid(input.itemId) || !isUuid(input.newId) || !date.success || !today.success) return fail('schedule_input_invalid', 'action:clients.giveAnyTimeADay');
+  const badToday = todayError(today.data);
+  if (badToday) return fail(badToday, 'action:clients.giveAnyTimeADay');
+  const outcome = await giveDayOne(await createServerSupabase(), { itemId: input.itemId, newId: input.newId, date: date.data, today: today.data });
+  if (outcome.ok) refreshCalendar();
+  return outcome;
+}
+
+/**
+ * "Share without a day" after an assessment: the suggested workout, built on the spot and in no Library, goes straight
+ * into the client's Any time list (share_new_workout_any_time). The doc's id is made once by the browser, so a retry
+ * after a lost answer saves the same one again.
+ */
+export async function shareNewWorkoutWithoutADay(input: { clientId: string; doc: unknown }): Promise<Outcome> {
+  const { workspaceId } = await requireCoach();
+  const parsed = WorkoutDoc.safeParse(input.doc);
+  if (!parsed.success) return fail('workout_fields_invalid', 'action:clients.shareNewWorkoutWithoutADay');
+  if (!isUuid(input.clientId)) return fail('schedule_input_invalid', 'action:clients.shareNewWorkoutWithoutADay');
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('share_new_workout_any_time', { p_workspace_id: workspaceId, p_client_id: input.clientId, p_doc: parsed.data });
+  if (error) {
+    if (error.code === '42501') return fail('client_not_current', 'action:clients.shareNewWorkoutWithoutADay');
+    if (error.code === '23505') return fail('schedule_conflict', 'action:clients.shareNewWorkoutWithoutADay');
+    if (error.code === '55000' && error.hint === 'taken_back') return fail('any_time_taken_back', 'action:clients.shareNewWorkoutWithoutADay');
+    if (error.code === '23514') return fail(workoutCheckFailure(error.message).code, 'action:clients.shareNewWorkoutWithoutADay');
+    return failFor(error, 'any_time_save_failed', 'action:clients.shareNewWorkoutWithoutADay');
+  }
+  refreshCalendar();
+  return { ok: true };
+}
+
+/** "Take back": the workout leaves the client's Any time list. Refused while the client is doing it. */
+export async function takeBackAnyTime(input: { itemId: string }): Promise<Outcome> {
+  await requireCoach();
+  if (!isUuid(input.itemId)) return fail('schedule_input_invalid', 'action:clients.takeBackAnyTime');
+  const outcome = await takeBackOne(await createServerSupabase(), { itemId: input.itemId });
+  if (outcome.ok) refreshCalendar();
+  return outcome;
+}
+
+/**
  * Moves one calendar workout to today or a later day (`today` is the browser's). A refusal comes back as an outcome
  * so the calendar can show why; other failures throw. Either way the calendar has already moved it and rolls back.
  * A workout with a completed log is refused: it was done on its day, and moving it would move the done mark too.
@@ -74,7 +122,8 @@ export async function moveClientWorkout(input: { workoutId: string; date: IsoDat
   const supabase = await createServerSupabase();
   const done = await supabase
     .from('workout_logs')
-    .select('id', { count: 'exact', head: true })
+    .select('id', { count: 'exact' })
+    .limit(1)
     .eq('workout_id', input.workoutId)
     .eq('workspace_id', workspaceId)
     .eq('status', 'completed');
@@ -95,15 +144,16 @@ export async function moveClientWorkout(input: { workoutId: string; date: IsoDat
 
 /**
  * Whether a calendar workout with this id exists (under RLS, in the coach's workspace). The calendar asks after an add
- * that got no clear answer, so a save that did land is kept instead of being added again.
+ * that got no clear answer, so a save that did land is kept instead of being added again. With `date`, only a workout
+ * still on that day counts (the coach may have moved it since).
  */
-export async function clientWorkoutExists(workoutId: string): Promise<boolean> {
+export async function clientWorkoutExists(workoutId: string, date?: IsoDate): Promise<boolean> {
   const { workspaceId } = await requireCoach();
   if (!isUuid(workoutId)) return false;
   const supabase = await createServerSupabase();
   const { data, error } = await supabase
     .from('workouts')
-    .select('id')
+    .select('id, scheduled_on')
     .eq('id', workoutId)
     .eq('workspace_id', workspaceId)
     .not('client_id', 'is', null)
@@ -113,7 +163,7 @@ export async function clientWorkoutExists(workoutId: string): Promise<boolean> {
   // calendar before the add landed (closing the Add window reloads the page's data) is the last word, and the workout
   // the coach just added disappears from screen although it is saved.
   if (data !== null) refreshCalendar();
-  return data !== null;
+  return data !== null && (date === undefined || data.scheduled_on === date);
 }
 
 /** Deletes one calendar workout (never a library workout). Throws on failure; one that is already gone is fine. */
@@ -303,13 +353,15 @@ export async function saveToLibrary(input: { workoutId: string; name?: string })
   const supabase = await createServerSupabase();
   const { data: row, error: rowError } = await supabase
     .from('workouts')
-    .select('id, scheduled_on, client_id')
+    .select('id, scheduled_on, created_at, client_id')
     .eq('id', input.workoutId)
     .eq('workspace_id', workspaceId)
     .not('client_id', 'is', null)
     .maybeSingle();
   if (rowError) return fail('library_save_failed', 'action:clients.saveToLibrary');
-  if (!row || !row.scheduled_on) return fail('workout_not_found', 'action:clients.saveToLibrary');
+  if (!row) return fail('workout_not_found', 'action:clients.saveToLibrary');
+  // A workout shared without a day has no day: its suggested name uses the day it was shared.
+  const day = row.scheduled_on ?? row.created_at.slice(0, 10);
   const loaded = await loadWorkoutDoc(supabase, row.id);
   if (!loaded) return fail('workout_not_found', 'action:clients.saveToLibrary');
 
@@ -330,7 +382,7 @@ export async function saveToLibrary(input: { workoutId: string; name?: string })
   if (libraryNameTaken(name, names)) {
     const profile = await supabase.from('profiles').select('first_name').eq('id', row.client_id).maybeSingle();
     const firstName = profile.data?.first_name ?? '';
-    return { ...fail('library_name_taken', 'action:clients.saveToLibrary'), suggestion: clientCopyName(loaded.doc.name, firstName, row.scheduled_on) };
+    return { ...fail('library_name_taken', 'action:clients.saveToLibrary'), suggestion: clientCopyName(loaded.doc.name, firstName, day) };
   }
 
   // Saving a copy is not the coach choosing measurements again, so what new exercises start with stays as it is.

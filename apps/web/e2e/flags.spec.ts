@@ -28,10 +28,21 @@ async function shot(page: Page, name: string, fullPage = false) {
 
 /** The UI audit's in-page rules (no sideways scroll, tap targets, overlaps, tiny text), on the page or a pop-up. */
 async function audit(page: Page, size: Size, scope?: string) {
+  // A pop-up opens with a light scale: a 44 px button measures 43 until that has finished.
+  if (scope) await page.locator(scope).first().evaluate((el) => Promise.all((el.closest('dialog') ?? el).getAnimations({ subtree: true }).map((a) => a.finished)));
   // The whole page on a phone has no logo by design (UI_ALLOW in ui-audit-allowlist.ts).
   const allow = scope ? [] : [{ i: 0, rule: 'logo' }];
   const result = await page.evaluate(auditInPage, { minTarget: size === 'desktop' ? 24 : 44, allow, ...(scope ? { scope } : {}) });
   expect(result.found.map((f) => `${f.rule}: ${f.detail}`)).toEqual([]);
+}
+
+/** Home › Needs attention with every row shown. Other tests change this shared list, so "View all" can go by itself. */
+async function showAllAttention(page: Page) {
+  const showAll = page.getByRole('button', { name: /^View all \d+$/ });
+  await expect(async () => {
+    if (await showAll.isVisible()) await showAll.click({ timeout: 1000 });
+    await expect(showAll).toBeHidden({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
 }
 
 for (const { size, use } of SIZES) {
@@ -71,12 +82,14 @@ for (const { size, use } of SIZES) {
       await signInAsCoach(page);
       await page.goto('/home');
       // Other tests share the demo workspace: find her row by her unique name, past "View all" if the list is long.
-      const showAll = page.getByRole('button', { name: /^View all \d+$/ });
-      if (await showAll.isVisible()) await showAll.click();
+      await expect(page.getByRole('region', { name: 'Needs attention' })).toBeVisible();
+      await showAllAttention(page);
       const row = page.getByRole('listitem').filter({ hasText: `Vale ${tag}` });
       await expect(row).toContainText('Nora added: Right knee · Pain');
       await expect(row).toContainText('“Sharp when I go deep in squats”');
       await shot(page, `${size}-7-home-notice`);
+      // "View all" left the page scrolled down to her row; the audit measures the page from its top, title included.
+      await page.getByRole('heading', { level: 1 }).scrollIntoViewIfNeeded();
       await audit(page, size);
       await row.getByRole('link', { name: /^View .*injuries and limitations$/ }).click();
       await expect(page).toHaveURL(new RegExp(`/clients/${clientId}/limitations$`));
@@ -99,7 +112,7 @@ for (const { size, use } of SIZES) {
       await page.goto('/home');
       // Home is a shell page: wait for its data before looking for (the absence of) a row.
       await expect(page.getByRole('region', { name: 'Needs attention' })).toBeVisible();
-      if (await showAll.isVisible()) await showAll.click();
+      await showAllAttention(page);
       await expect(page.getByRole('listitem').filter({ hasText: `Vale ${tag}` }).filter({ hasText: 'added: Right knee' })).toHaveCount(0);
     });
 
