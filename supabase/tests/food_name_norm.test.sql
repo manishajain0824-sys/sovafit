@@ -65,66 +65,23 @@ select is((select name_norm from public.foods where source_id = 'taco:1'), 'arro
 delete from public.foods where kind = 'ref';
 
 -- ---------------------------------------------------------------------------------------------------------------
--- Same results as before. tests.search_ref_foods_old is the 20261213300000 function body word for word, minus the sign-in and
--- rate-limit lines (the old texts CTE: food_norm on every ref name, no pre-filter).
+-- The pre-filter loses nothing. tests.search_ref_foods_old is the live function with only the pre-filter taken out, so every
+-- ref food is scored. (The ranking itself is tested in ingredient_search_rank.test.sql and regional_food_db.test.sql.)
 -- ---------------------------------------------------------------------------------------------------------------
-create function tests.search_ref_foods_old(p_q text, p_regions text[] default null, p_limit integer default 20)
-returns table (food_id uuid, version_id uuid, name text, brand text, source_id text, regions text[], matched text, score numeric,
-  kcal numeric, protein_g numeric, carbs_g numeric, fat_g numeric, fiber_g numeric, servings jsonb)
-language plpgsql security definer set search_path = '' as $$
-#variable_conflict use_column
+do $do$
 declare
-  v_q text;
-  v_tokens text[];
-  v_like text;
-  v_regions text[];
+  v_old text := pg_get_functiondef('public.search_ref_foods(text, text[], integer)'::regprocedure);
+  v_part text;
 begin
-  v_q := private.food_norm(p_q);
-  if v_q = '' then
-    return;
-  end if;
-  v_tokens := (string_to_array(v_q, ' '))[1:10];
-  v_like := replace(replace(replace(v_q, '\', '\\'), '%', '\%'), '_', '\_');
-  select array_agg(distinct r) into v_regions
-    from (select upper(btrim(x)) as r from unnest(p_regions) x) c where c.r ~ '^[A-Z]{2}$';
-
-  return query
-  with texts as (
-    select f.id as fid, private.food_norm(f.name) as n, f.name as txt
-      from public.foods f where f.kind = 'ref' and f.deleted_at is null
-    union all
-    select a.food_id, a.norm, a.alias
-      from public.food_aliases a join public.foods f on f.id = a.food_id
-      where f.kind = 'ref' and f.deleted_at is null
-  ),
-  scored as (
-    select t.fid, t.txt, case
-        when t.n = v_q then 3
-        when t.n like v_like || '%' then 2
-        when h.hits = cardinality(v_tokens) then 1.5
-        else greatest(h.hits::numeric / cardinality(v_tokens) / 2,
-          case when s.sim >= 0.3 then s.sim / 2 else 0 end)
-      end::numeric as ts
-    from texts t
-    cross join lateral (select count(*)::int as hits from unnest(v_tokens) tok
-      where (' ' || t.n) like '% ' || replace(replace(replace(tok, '\', '\\'), '%', '\%'), '_', '\_') || '%') h
-    cross join lateral (select extensions.similarity(t.n, v_q)::numeric as sim) s
-  ),
-  best as (
-    select distinct on (sc.fid) sc.fid, sc.txt, sc.ts from scored sc where sc.ts > 0
-    order by sc.fid, sc.ts desc, sc.txt
-  )
-  select f.id, v.id, f.name, f.brand, f.source_id, f.regions, b.txt,
-    round(b.ts + case when v_regions is not null and f.regions && v_regions
-      then 0.5 + case when f.source_id like 'sov-%' then 0.2 else 0.1 end else 0 end, 3),
-    v.kcal, v.protein_g, v.carbs_g, v.fat_g, v.fiber_g, v.servings
-  from best b
-  join public.foods f on f.id = b.fid
-  join public.food_versions v on v.id = f.current_version_id
-  order by 8 desc, f.name, f.id
-  limit p_limit;
+  v_old := replace(v_old, 'FUNCTION public.search_ref_foods', 'FUNCTION tests.search_ref_foods_old');
+  foreach v_part in array array['and (f.name_norm operator(extensions.%) v_q or f.name_norm like any (v_pats))',
+      'and (a.norm operator(extensions.%) v_q or a.norm like any (v_pats))'] loop
+    if position(v_part in v_old) = 0 then raise exception 'pre-filter text not found: %', v_part; end if;
+    v_old := replace(v_old, v_part, '');
+  end loop;
+  execute v_old;
 end;
-$$;
+$do$;
 
 -- Runs one search both ways (new as the signed-in caller, rate counter cleared first) and returns null when the rows and their
 -- order match, else both lists. Also returns the row count so the fixture is known to hit something.
@@ -266,24 +223,6 @@ deallocate nn_foods;
 deallocate nn_aliases;
 reset plan_cache_mode;
 reset enable_seqscan;
-
--- The old function recalculates food_norm for every name in every search, which is nearly all of this file's time. Same function
--- here, same searches, but with each name's food_norm worked out once (by food_norm itself, not read from name_norm).
-create table tests.nn_old_norm as select f.id as fid, private.food_norm(f.name) as n from public.foods f where f.kind = 'ref';
-alter table tests.nn_old_norm add primary key (fid);
-analyze tests.nn_old_norm;
-do $do$
-declare
-  v_old text := pg_get_functiondef('tests.search_ref_foods_old(text, text[], integer)'::regprocedure);
-  v_new text;
-begin
-  v_new := replace(v_old, $a$private.food_norm(f.name) as n, f.name as txt
-      from public.foods f where$a$, $b$o.n, f.name as txt
-      from public.foods f join tests.nn_old_norm o on o.fid = f.id where$b$);
-  if v_new = v_old then raise exception 'the old search was not changed: its text differs from what is replaced here'; end if;
-  execute v_new;
-end;
-$do$;
 
 set local enable_seqscan = off;
 create temp table nn_run2 on commit drop as
