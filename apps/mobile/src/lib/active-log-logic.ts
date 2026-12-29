@@ -12,6 +12,8 @@ import {
   autoFinish,
   hasTypedData,
   REOPEN_WINDOW_MS,
+  amrapSetDone,
+  isAmrap,
   completedSetCount,
   emptyLog,
   formatLogDuration,
@@ -567,7 +569,8 @@ export function summaryHeadline(log: WorkoutLogDoc): string {
   const { done, total } = logSetCount(withoutUntouchedAdded(log));
   const skipped = skippedSetCount(log);
   return [
-    `${done} of ${total.min} ${total.min === 1 ? 'set' : 'sets'}`,
+    // No count for an AMRAP-only workout (an AMRAP is not a set).
+    total.min > 0 ? `${done} of ${total.min} ${total.min === 1 ? 'set' : 'sets'}` : null,
     skipped > 0 ? `${skipped} skipped` : null,
     formatLogDuration(logDurationS(log)),
   ]
@@ -584,11 +587,13 @@ export function effortLine(notes: string | null, coachFirstName: string | null):
 
 /**
  * Planned exercises not finished, for the summary's Changes from the plan: "Leg Extension · 2 of 3 sets" (part done)
- * or skipped. An added exercise never started isn't skipped (it was never planned): it shows only as added.
+ * or skipped. An added exercise never started isn't skipped (it was never planned): it shows only as added. Nothing of
+ * an AMRAP with something counted is listed: it was done, even at 0 rounds.
  */
 export function unfinishedLines(log: WorkoutLogDoc): PlanChangeItem[] {
   const out: PlanChangeItem[] = [];
   for (const b of withoutUntouchedAdded(log).blocks) {
+    if (isAmrap(b) && amrapSetDone(b)) continue;
     if (needsPick(b)) {
       out.push({ kind: 'skipped', name: b.exercises.map((e) => e.exerciseName).join(' or ') });
       continue;

@@ -76,7 +76,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** "6 exercises · 18–19 sets" (the day card) or "5 exercises" (Coming up). */
 export function planMeta(t: PlanTotals, withSets: boolean): string {
-  return [plural(t.exercises, 'exercise'), withSets ? setRangeText(t.sets) : null]
+  return [plural(t.exercises, 'exercise'), withSets && t.sets.max > 0 ? setRangeText(t.sets) : null]
     .filter(Boolean)
     .join(' · ');
 }
@@ -299,8 +299,9 @@ export function weightUnitNote(
  * The preview's line for an exercise, in pieces so warm-ups and drops can carry their tags: "[W] 20 lb × 10 · then 3 ×
  * 8 at 60 lb [↓ Drop] 25 lb to failure". Every set shows, so the line agrees with the set count and the logger. Every
  * weight keeps its unit; a dumbbell's "each" is said once beside the name (weightUnitNote), so the line leaves it out.
+ * In an AMRAP there is no weight per exercise (owner, APPROVED.md), so it is the reps alone.
  */
-export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType'>, units: UnitsLike): PlanPart[] {
+export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType'>, units: UnitsLike, { amrap = false } = {}): PlanPart[] {
   const side = { weightPerSide: false };
   // Board WB3: an exercise the coach left open reads "3 sets · your pick" (the last time follows on its own line).
   const pick = openPick(e.sets.map(targetOf), e.trackingType);
@@ -318,7 +319,7 @@ export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType
   for (const s of e.sets.filter((x) => x.setType === 'drop')) parts.push({ kind: 'drop', text: dropText(s, e.trackingType, units, side) });
   // Reps but no weight: the client picks the weight.
   const work = parts.find((p) => p.kind === 'work');
-  if (pick === 'weight' && work) work.text = `${work.text} · weight your pick`;
+  if (pick === 'weight' && work && !amrap) work.text = `${work.text} · weight your pick`;
   return parts;
 }
 

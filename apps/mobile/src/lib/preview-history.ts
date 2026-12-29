@@ -132,3 +132,6 @@ export function buildPreviewHistory(
   });
   return { bars, lines, noLoad: bars.every((b) => b.volumeKg === 0), empty: mine.length === 0 };
 }
+
+/** The heading over the History sheet's rows: an AMRAP row is no top set (drawing 29 Dec, B). */
+export const linesHeading = (lines: ReadonlyArray<Pick<ExerciseLine, 'amrap'>>): string => (lines.some((l) => l.amrap) ? 'By exercise' : 'Top set by exercise');

@@ -184,7 +184,7 @@ export function WorkoutCard({
   // Tapping the card (not the button) opens the preview; while it is going, it carries on instead.
   const onCard = going ? onStart : (onPreview ?? (() => push(previewHref(workout.id))));
   const overline = going ? 'In progress' : chip ? `Today’s workout · ${chip}` : 'Today’s workout';
-  const progressLine = going && progress ? setProgressText(progress.done, progress.total) : null;
+  const progressLine = going && progress && progress.total.max > 0 ? setProgressText(progress.done, progress.total) : null;
   const body = (
     <>
       {photo ? <CardPhoto photo={photo} testID={`today-photo-${workout.id}`} /> : null}
@@ -380,7 +380,7 @@ function DoneRow({
     };
   }, [logId, finishedAt]);
   const counts = log ? logSetCount(log) : null;
-  const line = doneLine(counts ? setProgressText(counts.done, { min: counts.total.min, max: counts.total.min }) : null, bests, formatLogDuration(durationS), withTime);
+  const line = doneLine(counts && counts.total.min > 0 ? setProgressText(counts.done, { min: counts.total.min, max: counts.total.min }) : null, bests, formatLogDuration(durationS), withTime);
   const summary = (
     <Pressable
       testID={`today-done-${workout.id}`}

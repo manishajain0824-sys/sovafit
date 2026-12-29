@@ -18,6 +18,7 @@ import {
   weightUnitLabel,
   formatSideWeight,
   completeSetWith,
+  logSetCount,
   completedSetCount,
   canRemoveLogSet,
   addLogRound,
@@ -1474,10 +1475,12 @@ export function finishModel(log: WorkoutLogDoc): FinishModel {
   const done = completedSetCount(log);
   const open = openSetCount(log);
   const total = done + open;
+  // The words count sets (an AMRAP is none); finishing and the unticked warning still count it.
+  const sets = logSetCount(log);
   return {
     done,
     total,
-    headline: `${done} of ${total} done`,
+    headline: sets.total.min > 0 ? `${sets.done} of ${sets.total.min} done` : '',
     unticked: open > 0 ? `${open} unticked won’t count` : null,
     noneDone: done === 0,
   };
