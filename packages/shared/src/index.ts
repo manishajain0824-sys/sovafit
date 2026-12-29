@@ -183,6 +183,7 @@ export {
   formatPlainDayMonthInYear,
   formatPlainLongWeekday,
   formatNearDay,
+  dayTile,
   formatWeekdayWord,
   nearDayWord,
   groupByLocalDay,

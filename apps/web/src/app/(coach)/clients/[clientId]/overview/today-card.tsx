@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { useCallback, useState } from 'react';
-import { formatPlainDay, formatTimeOfDay, swapStatusNote, workoutSwap, type IsoDate } from '@caltracker/shared';
+import { dayTile, formatPlainDay, formatTimeOfDay, swapStatusNote, workoutSwap, type IsoDate } from '@caltracker/shared';
+import { EyeIcon, PencilIcon } from '@/components/forms/form-icons';
 import { ButtonLink, Chip } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import type { ClientOverview } from '@/lib/client-overview';
-import { canViewWorkout, clientToday, relativeDay } from '@/lib/client-today';
+import { canViewWorkout, clientToday, relativeDay, type NextWorkout } from '@/lib/client-today';
 import { useNowMinute } from './use-now';
 import { ActionToast, WorkoutActionsMenu, type ActionMessage } from '../workout-actions-menu';
 import styles from '../client-page.module.css';
@@ -167,20 +168,14 @@ function TodayCardBody({
         <h2 className={styles.todayTitle}>Nothing planned today</h2>
         {t.last ? (
           <p className={styles.caption}>
-            {/* Each line opens its workout (#4). */}
+            {/* The line opens its workout (#4). */}
             <Link href={t.last.href} prefetch={false} className={styles.nearLink}>
               Last: {t.last.name} · {relativeDay(t.last.on, today)}
             </Link>
           </p>
         ) : null}
-        {t.next ? (
-          <p className={styles.caption}>
-            <Link href={t.next.href} prefetch={false} className={styles.nearLink}>
-              Next: {t.next.name} · {relativeDay(t.next.on, today)}
-            </Link>
-          </p>
-        ) : null}
       </div>
+      {t.next ? <NextWorkoutCard next={t.next} today={today} /> : null}
       <ButtonLink
         href={`/clients/${data.clientId}/training?add=workout`}
         prefetch={false}
@@ -191,5 +186,43 @@ function TodayCardBody({
         + Add workout
       </ButtonLink>
     </section>
+  );
+}
+
+/** The next planned workout: its date box, when and name, with Preview and Edit (or the one button to its log). */
+function NextWorkoutCard({ next, today }: { next: NextWorkout; today: IsoDate }) {
+  const tile = dayTile(next.on);
+  return (
+    <div className={styles.nextWrap}>
+      {/* The kit's row card, for its curved accent line. */}
+      <div className={cx('card-row', styles.nextCard)} data-next-workout="">
+        <div className={styles.nextDay} aria-hidden="true">
+          <span className={styles.nextWeekday}>{tile.weekday}</span>
+          <span className={styles.nextDayNumber}>{tile.day}</span>
+        </div>
+        <div className={styles.nextText}>
+          <p className={styles.nextKicker}>Next workout · {relativeDay(next.on, today)}</p>
+          <p className={styles.nextName}>{next.name}</p>
+        </div>
+        <div className={styles.nextActions}>
+          {next.previewHref ? (
+            <>
+              <ButtonLink href={next.previewHref} prefetch={false} variant="secondary" size="compact">
+                <EyeIcon size={18} />
+                Preview
+              </ButtonLink>
+              <ButtonLink href={next.href} prefetch={false} variant="secondary" size="compact">
+                <PencilIcon size={17} />
+                Edit
+              </ButtonLink>
+            </>
+          ) : (
+            <ButtonLink href={next.href} prefetch={false} variant="secondary" size="compact">
+              View log
+            </ButtonLink>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

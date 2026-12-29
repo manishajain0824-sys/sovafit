@@ -311,9 +311,25 @@
 .todayTopEnd { display: inline-flex; align-items: center; gap: var(--ct-space-1); margin-left: auto; }
 .todayMenu { position: relative; display: flex; flex: none; margin: -14px -12px -14px 0; }
 .todayTitle { margin: 0; font-family: var(--ct-family-screen-title); font-size: 26px; font-weight: var(--ct-weight-screen-title); line-height: 1.2; overflow-wrap: anywhere; }
-/* Nothing planned today: the Last / Next lines open their workout (#4); a full 44 px row, underlined on hover. */
+/* Nothing planned today: the Last line opens its workout (#4); a full 44 px row, underlined on hover. */
 .nearLink { display: inline-flex; align-items: center; min-height: var(--ct-tap-min); color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
 .nearLink:hover, .nearLink:focus-visible { color: var(--ct-ink); text-decoration-color: currentColor; }
+/* The next workout: the kit's row card (curved accent line) with a date box, name and two buttons. The wrapper is the
+   container the buttons measure: on a narrow card they take their own row, half each. */
+.nextWrap { container-type: inline-size; }
+.nextWrap > .nextCard { flex-wrap: wrap; gap: var(--ct-space-3-5); padding: var(--ct-space-3-5) var(--ct-space-3-5) var(--ct-space-3-5) var(--ct-space-4-5); background: linear-gradient(120deg, color-mix(in srgb, var(--ct-primary) 16%, var(--ct-card)), var(--ct-card) 60%); }
+.nextDay { display: flex; flex: none; flex-direction: column; align-items: center; justify-content: center; width: 54px; min-height: 58px; border: 1.5px solid var(--ct-primary); border-radius: 14px; background: var(--ct-card); line-height: 1.1; }
+.nextWeekday { color: var(--ct-accent-text); font-size: 12px; font-weight: 800; }
+.nextDayNumber { font-size: 22px; font-weight: 800; }
+.nextText { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.nextKicker { margin: 0; color: var(--ct-accent-text); font-size: 13.5px; font-weight: 800; }
+.nextName { margin: 2px 0 0; font-size: 19px; font-weight: 800; line-height: 1.25; }
+.nextActions { display: flex; gap: var(--ct-space-2); }
+.nextActions > a { padding-inline: var(--ct-space-4-5); background: var(--ct-card); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-control-edge); }
+@container (max-width: 539.98px) {
+  .nextActions { flex-basis: 100%; }
+  .nextActions > a { flex: 1; }
+}
 /* "Client swapped to Upper B" under a swapped workout's name (Swap today's workout). */
 .todaySwap { margin: var(--ct-space-1) 0 0; font-size: 15px; font-weight: 500; color: var(--ct-text); overflow-wrap: anywhere; }
 .todayAction { align-self: flex-start; margin-top: var(--ct-space-1); }
