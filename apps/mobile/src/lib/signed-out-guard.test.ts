@@ -7,12 +7,14 @@ import { holdSignedOutCalls } from './signed-out-guard';
 const URL_BASE = 'https://example.supabase.co';
 const KEY = 'sb_publishable_test';
 
+const urlOf = (input: Parameters<typeof fetch>[0]): string => (typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+
 /** A real supabase-js client with no sign-in: what the app has once its session is gone. */
 function signedOutClient() {
   const sent: string[] = [];
-  const network: typeof fetch = async (input) => {
-    sent.push(String(input).slice(URL_BASE.length));
-    return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } });
+  const network: typeof fetch = (input) => {
+    sent.push(urlOf(input).slice(URL_BASE.length));
+    return Promise.resolve(new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } }));
   };
   const client = createClient(URL_BASE, KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -53,9 +55,9 @@ describe('database calls with no session', () => {
 
   it('sends every call that carries a sign-in', async () => {
     const sent: string[] = [];
-    const send = holdSignedOutCalls(KEY, async (input) => {
-      sent.push(String(input));
-      return new Response('[]');
+    const send = holdSignedOutCalls(KEY, (input) => {
+      sent.push(urlOf(input));
+      return Promise.resolve(new Response('[]'));
     });
     await send(`${URL_BASE}/rest/v1/workouts`, { headers: new Headers({ apikey: KEY, authorization: 'Bearer user-token' }) });
     expect(sent).toHaveLength(1);
