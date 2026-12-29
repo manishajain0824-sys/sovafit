@@ -1,5 +1,5 @@
-# Chat with the coach: the coach writes, the client taps the chat bubble on Today, which opens the chat
-# straight away (build 13; the unread badge shows, then clears once the chat is open), sees the message, replies, and the
+# Chat with the coach: the coach writes, the client taps the chat bubble on Today, then the coach's row in
+# Chats (the unread badge shows, then clears once the chat is open), sees the message, replies, and the
 # reply appears with a time (not "Sending…"). The helper confirms the server
 # stored the reply once and that the coach's message was marked read.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
@@ -22,6 +22,12 @@ env:
 # The chat bubble on Today carries an unread badge here (the badge is not reachable by Maestro; the helper checks it below).
 - tapOn:
     id: today-coach-bubble
+- extendedWaitUntil:
+    visible:
+      id: chat-row-coach
+    timeout: 20000
+- tapOn:
+    id: chat-row-coach
 - extendedWaitUntil:
     visible: 'Hi from your coach, ready for Monday?'
     timeout: 20000
@@ -55,7 +61,7 @@ env:
     visible: 'Great, bring water'
     timeout: 20000
 - takeScreenshot: messages-phone
-# The coach's name in the header opens the Coach screen; Back returns to the chat, and Back from the chat to Today.
+# The coach's name in the header opens the Coach screen; Back returns to the chat, and Back from the chat to Chats and then Today.
 - tapOn:
     id: coach-chat-profile
 - extendedWaitUntil:
@@ -69,6 +75,12 @@ env:
     timeout: 10000
 - tapOn:
     id: coach-chat-back
+- extendedWaitUntil:
+    visible:
+      id: chat-row-coach
+    timeout: 10000
+- tapOn:
+    id: groups-back
 - extendedWaitUntil:
     visible:
       id: today-coach-bubble
