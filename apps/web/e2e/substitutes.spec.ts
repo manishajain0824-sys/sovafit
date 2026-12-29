@@ -179,7 +179,7 @@ test('the substitute has its own card, with Edit sets and Remove', async ({ page
           let body = el.parentElement!;
           while (getComputedStyle(body).overflowY !== 'auto') body = body.parentElement!;
           const r = el.getBoundingClientRect();
-          body.scrollTop += r.top + r.height / 2 - (body.getBoundingClientRect().top + head!.getBoundingClientRect().height / 2);
+          body.scrollTop += r.top + r.height / 2 - (body.getBoundingClientRect().top + head.getBoundingClientRect().height / 2);
         }, await header.elementHandle());
         const [h, r] = [(await header.boundingBox())!, (await row.boundingBox())!];
         expect(r.y).toBeLessThan(h.y + h.height);
