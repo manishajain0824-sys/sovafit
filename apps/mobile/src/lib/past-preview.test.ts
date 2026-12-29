@@ -20,4 +20,22 @@ describe('plannedFromLog', () => {
     expect(planned.programName).toBeNull();
     expect(planned.programDay).toBeNull();
   });
+
+  it('shows only what doing it again copies: exercises done and still usable, and their sections', () => {
+    const block = log.blocks[0]!;
+    const done = block.exercises[0]!;
+    const undone = { ...done, id: 'e-undone', exerciseId: 'x-undone', sets: done.sets.map((s) => ({ ...s, completedAt: null })) };
+    const gone = { ...done, id: 'e-gone', exerciseId: 'x-gone' };
+    const past = {
+      ...log,
+      sections: [{ id: 'main', name: 'Main' }, { id: 'finisher', name: 'Finisher' }],
+      blocks: [
+        { ...block, sectionId: 'main', kind: 'superset' as const, exercises: [done, undone] },
+        { ...block, id: 'b-finisher', sectionId: 'finisher', exercises: [undone, gone] },
+      ],
+    };
+    const { doc } = plannedFromLog(past, 'UTC', (id) => id !== 'x-gone');
+    expect(doc.blocks.map((b) => [b.kind, b.exercises.map((e) => e.id)])).toEqual([['straight', [done.id]]]);
+    expect(doc.sections.map((s) => s.name)).toEqual(['Main']);
+  });
 });

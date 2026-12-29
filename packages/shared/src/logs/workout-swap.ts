@@ -16,17 +16,33 @@ export type PastWorkout = { logId: string; name: string; finishedAt: string };
 export type ExerciseUsable = (exerciseId: string) => boolean;
 const ANY_EXERCISE: ExerciseUsable = () => true;
 
-/** The past log's blocks the swap copies: only exercises the client did and can still use (see swapLogFromPast). */
-function copiedExercises(b: LogBlockDoc, usable: ExerciseUsable) {
-  return b.exercises.filter(
-    (e) =>
-      usable(e.exerciseId) && e.sets.some((s) => s.completedAt !== null) && (b.kind !== 'choice' || e.id === b.pickedExerciseId),
-  );
+/** What the copy rule reads of a block (a WorkoutLogDoc's has it). */
+type CopySource = {
+  kind: LogBlockDoc['kind'];
+  pickedExerciseId: string | null;
+  exercises: ReadonlyArray<{ id: string; exerciseId: string; sets: ReadonlyArray<{ completedAt: string | null }> }>;
+};
+
+/**
+ * The past log's blocks as doing it again takes them (see swapLogFromPast), in the source's own shape and ids: only
+ * the exercises the client did and can still use, a block with none left out, a pick-one group or a superset left
+ * with one exercise as a straight block.
+ */
+export function copiedBlocks<B extends CopySource>(blocks: readonly B[], usable: ExerciseUsable = ANY_EXERCISE): B[] {
+  return blocks.flatMap((b) => {
+    const done = b.exercises.filter(
+      (e) =>
+        usable(e.exerciseId) && e.sets.some((s) => s.completedAt !== null) && (b.kind !== 'choice' || e.id === b.pickedExerciseId),
+    );
+    if (done.length === 0) return [];
+    const kind = b.kind === 'superset' && done.length >= 2 ? 'superset' : 'straight';
+    return [{ ...b, kind, pickedExerciseId: null, exercises: done }];
+  });
 }
 
 /** True when a swap from `source` would have at least one exercise (else it can't be offered: nothing to log). */
 export function canSwapFromPast(source: Pick<WorkoutLogDoc, 'blocks'>, usable: ExerciseUsable = ANY_EXERCISE): boolean {
-  return source.blocks.some((b) => copiedExercises(b, usable).length > 0);
+  return copiedBlocks(source.blocks, usable).length > 0;
 }
 
 /**
@@ -90,9 +106,7 @@ export function swapLogFromPast(
 ): WorkoutLogDoc {
   const sectionIds = new Map<string, string>();
   const blocks: LogBlockDoc[] = [];
-  for (const b of source.blocks) {
-    const done = copiedExercises(b, usable);
-    if (done.length === 0) continue;
+  for (const b of copiedBlocks(source.blocks, usable)) {
     let sectionId: string | null = null;
     if (b.sectionId !== null) {
       sectionId = sectionIds.get(b.sectionId) ?? makeId();
@@ -102,8 +116,8 @@ export function swapLogFromPast(
       id: makeId(),
       sectionId,
       pickedExerciseId: null,
-      kind: b.kind === 'superset' && done.length >= 2 ? 'superset' : 'straight',
-      exercises: done.map((e) => ({
+      kind: b.kind,
+      exercises: b.exercises.map((e) => ({
         id: makeId(),
         exerciseId: e.exerciseId,
         exerciseName: e.exerciseName,
