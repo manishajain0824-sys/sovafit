@@ -15,6 +15,8 @@
 //   assign-today-lock-card like assign-today, "Upper body A" for the lock-screen card: RDL 4 x 45 lb x 10; superset
 //                      Dumbbell Bench Press / Seated Cable Rows 3 rounds; Triceps Pushdown + drop; Pushups; Plank 45 s;
 //                      Running 1 mi; pick one of Sled Push / Air Bike
+//   assign-today-partner like assign-today, "E2E Partner": superset Seated Dumbbell Press (warm-up + 2 sets) / Hammer
+//                      Curls (3 sets), then Barbell Squat
 //   coach-profile      sets the demo coach's business (EMAIL) and bio (NAME)
 //   coach-profile-reset  puts the demo business name back and clears the bio (EMAIL ignored; pass '-')
 //   assign-today-mockup like assign-today, "E2E Upper/Core": the simple-logging mock-ups (sections, supersets, a
