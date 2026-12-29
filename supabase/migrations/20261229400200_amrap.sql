@@ -1,5 +1,6 @@
--- AMRAP, database part (plan: ~/sovafit-ops/plans/amrap.md, PR 3). Additive: new nullable columns (and one with a
--- default), checks, an index, grants and functions; nothing dropped, no existing row rewritten.
+-- AMRAP, database part 3 of 3 (plan: ~/sovafit-ops/plans/amrap.md, PR 3). Parts 1 and 2 (20261229400000_amrap_switch,
+-- app_config.amrap_enabled; 20261229400100_amrap_level, profiles.workout_level) run first, each in its own transaction.
+-- Additive: new nullable columns, checks, an index, grants and functions; nothing dropped, no existing row rewritten.
 --
 -- An AMRAP is an ordinary block (straight or superset, never a pick-one group) with a time (amrap_seconds) and an
 -- optional name. A log keeps a snapshot of both plus the score (amrap_rounds) and the phone's clock (amrap_state).
@@ -15,7 +16,7 @@
 -- days) are never refused. The phone reports its level by writing profiles.workout_level (own row only).
 -- The switch (app_config.amrap_enabled) stays off here; the screens read it.
 --
--- Replaced functions, each from its newest body on this branch (marked "AMRAP" or 20261228100000 where changed):
+-- Replaced functions, each from its newest body on this branch (marked "AMRAP" or 20261229400200 where changed):
 --   public.save_workout              20261208500000_exercise_metrics_choice.sql
 --   public.copy_workout_children     20261202120100_cardio_logging.sql
 --   public.workout_content_hash      20261202120100_cardio_logging.sql
@@ -24,26 +25,44 @@
 --   public.coach_last_results        20261224190000_last_time_after_swap.sql
 --   public.progression_history       20261224190000_last_time_after_swap.sql
 --   private.save_workout_log_as      20261129100000_workout_swap.sql
--- Rest day (20261228010000_client_added_workouts.sql, not on this branch) replaces private.save_workout_log_as too:
--- whichever ships second must carry the other's step (tree -> apply_log_amrap -> apply_log_swap -> link_added_workout).
+-- Rest day (20261229130000_client_added_workouts.sql, on main, not on this branch) replaces private.save_workout_log_as
+-- too: this file ships second, so it must carry rest day's step (tree -> apply_log_amrap -> apply_log_swap ->
+-- link_added_workout) before it ships. Likewise 20261229140000_last_results_plan_weight.sql (on main) drops and
+-- re-creates public.last_results and public.coach_last_results with a new last column: their bodies below must be
+-- rebased on that one (a "create or replace" with the old columns fails on a database that has it).
 -- Gyms (feature/gym-definer-scope, 20261228090000_gym_function_scope.sql, not on this branch) replaces
 -- public.progression_history too, swapping public.is_coach_of(w.workspace_id) for
 -- private.can_coach_client(w.workspace_id, w.client_id): whichever ships second carries the other's change. Once
 -- private.can_coach_client is live, public.clients_needing_update must use it in place of is_coach_of, and join the gym
 -- inventory test that lists every definer function.
--- Provisional number: renumber above main's newest migration when it ships (above rest day's).
 
--- A lock limit: a migration that waits on a busy table must fail fast, not hold every save behind it.
+-- Limits: a migration that waits on a busy table must fail fast, not hold every save behind it (lock_timeout); and
+-- once it holds the block tables, no single step (a check's scan of existing rows, the index build) may keep the app's
+-- reads and saves of them waiting for long (statement_timeout). Either one rolls this file back whole; parts 1 and 2
+-- stay applied (harmless on their own) and a later push retries this file only. The check fails the file if the
+-- runner ever stops keeping a "set local" for the whole file (supabase db push runs each file as one transaction).
 set local lock_timeout = '5s';
+set local statement_timeout = '60s';
 
--- Every table this file changes, locked once and up front, in the order a save takes them: a log save starts on
--- workout_logs, a plan save on workouts, and each reaches log_blocks or workout_blocks (and, through the new trigger,
--- profiles) only after that; app_config is read on its own. Taking workout_logs and workouts first means no save that
--- already holds a block table can be running, so this can't deadlock with one. In a do block because "lock table" on
--- its own is refused unless the migration runner opened an explicit transaction (as 20261224070000_any_time_workouts.sql).
+-- Locks, taken once and up front. profiles and app_config are not locked here: parts 1 and 2 changed them, and this
+-- file only reads profiles (in function bodies, a share lock that waits on no save).
+-- workout_logs and workouts in EXCLUSIVE mode: no save can start (a save normally writes one of them first; a plan
+-- save holds workouts before workout_logs, a log save the other way round), while plain reads go on. This file changes
+-- neither.
+-- Then workout_blocks and log_blocks in ACCESS EXCLUSIVE, which this file alters. A save already holding a block table
+-- holds workout_logs or workouts too, so it finishes before this gets past the first lock.
+-- Not deadlock-free: two saves take workout_logs and workouts in opposite orders (and an account delete takes profiles
+-- before workouts), so one running save can hold the one this waits on next. Postgres then cancels one side: the
+-- save (its phone keeps the workout and sends it again) or this file (rolled back whole; run the push again). No data
+-- is lost either way. Run the deploy at a quiet hour to make it rare.
+-- In a do block because "lock table" on its own is refused unless the migration runner opened an explicit transaction
+-- (as 20261224070000_any_time_workouts.sql).
 do $$ begin
-  lock table public.workout_logs, public.workouts, public.workout_blocks, public.log_blocks, public.profiles,
-    public.app_config in access exclusive mode;
+  if current_setting('lock_timeout') <> '5s' then
+    raise exception 'lock_timeout is not in force (%); refusing to run without it', current_setting('lock_timeout');
+  end if;
+  lock table public.workout_logs, public.workouts in exclusive mode;
+  lock table public.workout_blocks, public.log_blocks in access exclusive mode;
 end $$;
 
 -- 1. Columns and checks ------------------------------------------------------------------------------------------
@@ -74,15 +93,7 @@ alter table public.log_blocks
   add constraint log_blocks_amrap_needs_time check (
     amrap_seconds is not null or (amrap_name is null and amrap_rounds is null and amrap_state is null));
 
--- The app level the client's phone reports (1 = knows AMRAP). Null: never reported (an older build, or no phone).
--- Written by the client on their own row (profiles_update_own); no select grant: nobody reads it directly.
-alter table public.profiles
-  add column workout_level smallint,
-  add constraint profiles_workout_level_range check (workout_level between 0 and 100);
-grant update (workout_level) on public.profiles to authenticated;
-
--- The switch for the AMRAP screens (off until the owner turns it on). app_config's table-level select covers it.
-alter table public.app_config add column amrap_enabled boolean not null default false;
+-- profiles.workout_level (the app level a phone reports) and app_config.amrap_enabled (the switch): parts 2 and 1.
 
 -- A client's AMRAP scores (history, "best").
 create index log_blocks_amrap_client_idx on public.log_blocks (client_id) where amrap_seconds is not null;
@@ -324,7 +335,7 @@ $$;
 revoke execute on function private.apply_log_amrap(uuid, uuid, jsonb) from public, anon, authenticated, service_role;
 
 -- 8. save_workout -------------------------------------------------------------------------------------------
--- From 20261208500000_exercise_metrics_choice.sql; changes marked 20261228100000 or AMRAP.
+-- From 20261208500000_exercise_metrics_choice.sql; changes marked 20261229400200 or AMRAP.
 create or replace function public.save_workout(p_workspace_id uuid, p_doc jsonb) returns uuid
 language plpgsql security invoker set search_path = '' as $$
 declare
@@ -363,7 +374,7 @@ declare
   -- Duplicate saves a copy with "rememberChoices": false, so copying a workout doesn't overwrite exercise_prefs.
   v_remember boolean := coalesce((p_doc ->> 'rememberChoices')::boolean, true);
   v_picks boolean;
-  -- AMRAP (20261228100000): the block's time and name; a doc without the "amrap" key keeps what the block has.
+  -- AMRAP (20261229400200): the block's time and name; a doc without the "amrap" key keeps what the block has.
   v_am_seconds integer;
   v_am_name text;
   v_amrap_block uuid;
@@ -696,7 +707,7 @@ end;
 $$;
 
 -- 9. copy_workout_children -------------------------------------------------------------------------------------------
--- From 20261202120100_cardio_logging.sql; changes marked 20261228100000 or AMRAP.
+-- From 20261202120100_cardio_logging.sql; changes marked 20261229400200 or AMRAP.
 create or replace function public.copy_workout_children(p_source uuid, p_target uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -750,7 +761,7 @@ end;
 $$;
 
 -- 10. workout_content_hash -------------------------------------------------------------------------------------------
--- From 20261202120100_cardio_logging.sql; changes marked 20261228100000 or AMRAP.
+-- From 20261202120100_cardio_logging.sql; changes marked 20261229400200 or AMRAP.
 create or replace function public.workout_content_hash(p_workout uuid) returns text
 language sql stable security definer set search_path = '' as $$
   select md5(jsonb_build_array(w.name, w.notes, (
@@ -776,7 +787,7 @@ language sql stable security definer set search_path = '' as $$
       ) order by e.position), '[]'::jsonb)
       from public.workout_exercises e where e.block_id = b.id
     ))
-    -- AMRAP time and name (20261228100000), only when set: a workout without one hashes as it did before.
+    -- AMRAP time and name (20261229400200), only when set: a workout without one hashes as it did before.
     || case when b.amrap_seconds is not null then jsonb_build_array('amrap', b.amrap_seconds, b.amrap_name)
          else '[]'::jsonb end order by b.position), '[]'::jsonb)
     from public.workout_blocks b where b.workout_id = w.id
@@ -786,7 +797,7 @@ $$;
 revoke execute on function public.workout_content_hash(uuid) from public, anon, authenticated;
 
 -- 11. award_inputs -------------------------------------------------------------------------------------------
--- From 20261224150000_award_inputs_swap_marks.sql; changes marked 20261228100000 or AMRAP.
+-- From 20261224150000_award_inputs_swap_marks.sql; changes marked 20261229400200 or AMRAP.
 create or replace function public.award_inputs(p_log_id uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
@@ -875,7 +886,7 @@ language sql stable security definer set search_path = '' as $$
                 ), '[]'::jsonb)) order by e.position)
               from public.log_exercises e where e.block_id = b.id
             ), '[]'::jsonb))
-            -- AMRAP (20261228100000): the block's time, name and score, only on an AMRAP block, so every other block
+            -- AMRAP (20261229400200): the block's time, name and score, only on an AMRAP block, so every other block
             -- reads exactly as before. Never the clock (amrap_state, up to 40 KB a block): no award reads it.
             || case when b.amrap_seconds is not null then jsonb_build_object('amrap_seconds', b.amrap_seconds,
                  'amrap_name', b.amrap_name, 'amrap_rounds', b.amrap_rounds)
@@ -891,7 +902,7 @@ revoke execute on function public.award_inputs(uuid) from public, anon, authenti
 grant execute on function public.award_inputs(uuid) to service_role;
 
 -- 12. last_results -------------------------------------------------------------------------------------------
--- From 20261224190000_last_time_after_swap.sql; changes marked 20261228100000 or AMRAP.
+-- From 20261224190000_last_time_after_swap.sql; changes marked 20261229400200 or AMRAP.
 create or replace function public.last_results(p_exercise_ids uuid[])
 returns table (exercise_id uuid, finished_at timestamptz, set_type public.set_type, actual_reps smallint,
   actual_weight_kg numeric, actual_duration_s integer, actual_distance_m numeric, "position" smallint,
@@ -905,7 +916,7 @@ language sql stable security invoker set search_path = '' as $$
       and le.client_id = (select auth.uid())
       and l.client_id = (select auth.uid())
       and l.status = 'completed'
-      -- Not an AMRAP's sets (20261228100000): one set of 70 pull-ups is a score, not a "last time".
+      -- Not an AMRAP's sets (20261229400200): one set of 70 pull-ups is a score, not a "last time".
       and not exists (select 1 from public.log_blocks ab where ab.id = le.block_id and ab.amrap_seconds is not null)
       and exists (select 1 from public.log_sets s where s.log_exercise_id = le.id and s.completed_at is not null
         and not public.log_set_on_other_exercise(le.exercise_id, le.swapped_from, s.id, s.completed_at))
@@ -924,7 +935,7 @@ revoke execute on function public.last_results(uuid[]) from public, anon;
 grant execute on function public.last_results(uuid[]) to authenticated;
 
 -- 13. coach_last_results -------------------------------------------------------------------------------------------
--- From 20261224190000_last_time_after_swap.sql; changes marked 20261228100000 or AMRAP.
+-- From 20261224190000_last_time_after_swap.sql; changes marked 20261229400200 or AMRAP.
 create or replace function public.coach_last_results(p_client_id uuid, p_exercise_ids uuid[])
 returns table (exercise_id uuid, finished_at timestamptz, set_type public.set_type, actual_reps smallint,
   actual_weight_kg numeric, actual_duration_s integer, actual_distance_m numeric, "position" smallint)
@@ -937,7 +948,7 @@ language sql stable security invoker set search_path = '' as $$
       and le.client_id = p_client_id
       and l.client_id = p_client_id
       and l.status = 'completed'
-      -- Not an AMRAP's sets (20261228100000): one set of 70 pull-ups is a score, not a "last time".
+      -- Not an AMRAP's sets (20261229400200): one set of 70 pull-ups is a score, not a "last time".
       and not exists (select 1 from public.log_blocks ab where ab.id = le.block_id and ab.amrap_seconds is not null)
       and exists (select 1 from public.log_sets s where s.log_exercise_id = le.id and s.completed_at is not null
         and not public.log_set_on_other_exercise(le.exercise_id, le.swapped_from, s.id, s.completed_at))
@@ -956,7 +967,7 @@ revoke execute on function public.coach_last_results(uuid, uuid[]) from public, 
 grant execute on function public.coach_last_results(uuid, uuid[]) to authenticated;
 
 -- 14. progression_history -------------------------------------------------------------------------------------------
--- From 20261224190000_last_time_after_swap.sql; changes marked 20261228100000 or AMRAP.
+-- From 20261224190000_last_time_after_swap.sql; changes marked 20261229400200 or AMRAP.
 create or replace function public.progression_history(p_workout_id uuid, p_exercise_ids uuid[])
 returns table (exercise_id uuid, session integer, set_type public.set_type, completed boolean,
   actual_reps smallint, actual_weight_kg numeric, primary_muscles text[])
@@ -982,7 +993,7 @@ language sql stable security definer set search_path = '' as $$
       and l.workout_id is distinct from wk.id
       and l.finished_at >= now() - interval '8 weeks'
       and le.exercise_id = any (p_exercise_ids)
-      -- Not an AMRAP's sets (20261228100000): one set of 70 pull-ups is a score, not a "last time".
+      -- Not an AMRAP's sets (20261229400200): one set of 70 pull-ups is a score, not a "last time".
       and not exists (select 1 from public.log_blocks ab where ab.id = le.block_id and ab.amrap_seconds is not null)
       and exists (select 1 from public.log_sets s where s.log_exercise_id = le.id and s.completed_at is not null
         and not public.log_set_on_other_exercise(le.exercise_id, le.swapped_from, s.id, s.completed_at))
@@ -1008,14 +1019,14 @@ revoke execute on function public.progression_history(uuid, uuid[]) from public,
 grant execute on function public.progression_history(uuid, uuid[]) to authenticated;
 
 -- 15. private.save_workout_log_as -------------------------------------------------------------------------------------------
--- From 20261129100000_workout_swap.sql (rest day 20261228010000 replaces it too: see the header); changes marked 20261228100000 or AMRAP.
+-- From 20261129100000_workout_swap.sql (rest day 20261228010000 replaces it too: see the header); changes marked 20261229400200 or AMRAP.
 create or replace function private.save_workout_log_as(p_doc jsonb, p_client uuid, p_logger uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   v_result jsonb;
 begin
   v_result := private.save_workout_log_tree_as(p_doc, p_client, p_logger);
-  -- AMRAP (20261228100000): each block's score and clock, after a save that was applied, whoever logs (the client or
+  -- AMRAP (20261229400200): each block's score and clock, after a save that was applied, whoever logs (the client or
   -- their coach). A block without the "amrap" key, or with null, keeps the stored one.
   if coalesce((v_result ->> 'applied')::boolean, false) then
     perform private.apply_log_amrap((p_doc ->> 'id')::uuid, p_client, p_doc -> 'blocks');
