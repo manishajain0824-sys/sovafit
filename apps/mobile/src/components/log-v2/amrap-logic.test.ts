@@ -4,6 +4,15 @@ import {
   COUNTDOWN_STEP_MS,
   SKIP_DEAD_MS,
   amrapPageOpen,
+  SHEET_CLOSE_DEAD_MS,
+  TIME_UP_DEAD_MS,
+  deadAfter,
+  dropsCountdown,
+  needsScroll,
+  newRoundSeen,
+  ringFraction,
+  savedOk,
+  timeUpDead,
   clockText,
   countdownLeft,
   countdownNumber,
@@ -117,7 +126,7 @@ describe('roundTimeRows', () => {
     expect(roundTimeRows(rows, 3).map((r) => r.label)).toEqual(['Round 4', 'Round 3', 'Round 2']);
   });
   it('a round without a time shows a dash', () => {
-    expect(roundTimeRows(rows, 3)[2]).toEqual({ label: 'Round 2', time: '–', spoken: 'Round 2, no time' });
+    expect(roundTimeRows(rows, 3)[2]).toEqual({ label: 'Round 2', time: '–', spoken: 'Round 2, no time', green: false });
   });
   it('one row for a long round', () => {
     expect(roundTimeRows(rows, 1)).toHaveLength(1);
@@ -137,5 +146,52 @@ describe('amrapPageOpen (when the AMRAP window covers the step)', () => {
     expect(amrapPageOpen(log('in_progress', blk(null)) as never, 0, true)).toBe(false);
     expect(amrapPageOpen(log('completed', blk(null)) as never, 0, false)).toBe(false);
     expect(amrapPageOpen(log('in_progress', blk(null)) as never, 3, false)).toBe(false);
+  });
+});
+
+
+describe('guards decided at press time (Opus touch check)', () => {
+  it('Time is up dead 2 s: a press before the first stamp, or under 2 s after it, is ignored', () => {
+    expect(TIME_UP_DEAD_MS).toBe(2000);
+    expect(timeUpDead(null, 10_000)).toBe(true);
+    expect(timeUpDead(9_000, 10_000)).toBe(true);
+    expect(timeUpDead(8_000, 10_000)).toBe(false);
+  });
+  it('0.5 s after a sheet closes or Keep going: a second tap on the same spot is ignored', () => {
+    expect(SHEET_CLOSE_DEAD_MS).toBe(500);
+    expect(deadAfter(null, 10_000, SHEET_CLOSE_DEAD_MS)).toBe(false);
+    expect(deadAfter(9_800, 10_000, SHEET_CLOSE_DEAD_MS)).toBe(true);
+    expect(deadAfter(9_500, 10_000, SHEET_CLOSE_DEAD_MS)).toBe(false);
+  });
+  it('onSaved only when the log really has savedAt', () => {
+    const l = (savedAt: number | null) => ({ blocks: [{ id: 'b', amrap: { state: { savedAt } } }] }) as never;
+    expect(savedOk(l(5), 'b')).toBe(true);
+    expect(savedOk(l(null), 'b')).toBe(false);
+    expect(savedOk(null, 'b')).toBe(false);
+  });
+  it('a round is announced once: only when the count goes above the last one announced', () => {
+    expect(newRoundSeen(8, 9)).toBe(true);
+    expect(newRoundSeen(9, 9)).toBe(false);
+    expect(newRoundSeen(9, 8)).toBe(false);
+  });
+  it('scrolls only when the content is taller than the measured space', () => {
+    expect(needsScroll(600, 580)).toBe(true);
+    expect(needsScroll(500, 580)).toBe(false);
+    expect(needsScroll(600, 0)).toBe(false);
+  });
+  it('the countdown drops only in the background, not for Control Center (inactive)', () => {
+    expect(dropsCountdown('background')).toBe(true);
+    expect(dropsCountdown('inactive')).toBe(false);
+    expect(dropsCountdown('active')).toBe(false);
+  });
+  it('Reduce Motion steps the ring once a second', () => {
+    expect(ringFraction(1500, false)).toBeCloseTo(0.5);
+    expect(ringFraction(1500, true)).toBeCloseTo(2 / 3);
+    expect(ringFraction(0, true)).toBe(0);
+  });
+  it('the newest round row turns green after a tap', () => {
+    const rows = roundTimeRows([{ round: 1, seconds: 80 }, { round: 2, seconds: 90 }], 3, 2);
+    expect(rows.map((r) => r.green)).toEqual([true, false]);
+    expect(roundTimeRows([{ round: 1, seconds: 80 }], 3)[0].green).toBe(false);
   });
 });

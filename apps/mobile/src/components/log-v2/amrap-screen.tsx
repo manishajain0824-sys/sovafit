@@ -21,8 +21,8 @@ import {
   type LogBlockDoc,
 } from '@caltracker/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { type LayoutChangeEvent, AccessibilityInfo, AppState, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AccentEdge } from '@/components/ui/accent-edge';
 import { Modal } from '@/components/ui/app-modal';
 import { Button, Hero } from '@/components/ui';
@@ -37,11 +37,9 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { AmrapCountdown } from './amrap-countdown';
-import { clockText, pressCounts, repsLine, roundTimeRows, stepReps, touchAreaLive, LONG_PRESS_MS } from './amrap-logic';
+import { clockText, deadAfter, dropsCountdown, needsScroll, newRoundSeen, pressCounts, repsLine, roundTimeRows, savedOk, stepReps, timeUpDead, touchAreaLive, LONG_PRESS_MS, SHEET_CLOSE_DEAD_MS } from './amrap-logic';
 import { AMRAP_MAX_FONT, ClockBlock, HandIcon, Note, OWN_REPS_NOTE, PAUSED_NOTE, PencilIcon, PlayIcon, RoundButton, RoundList, RoundTimes, SheetFrame, StepRow, TopBar, type ExRow } from './amrap-parts';
 
-/** Nothing for Save score and Edit reps for this long after the time is up (a late slap can't save or open anything). */
-const TIME_UP_DEAD_MS = 2000;
 const LARGE_TEXT_SCALE = 1.5;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dayText = (iso: string): string => {
@@ -88,7 +86,8 @@ export function AmrapScreen({
   const { log } = useActiveLog();
   const a = useAmrap(blockId);
   const { logText, space } = useTheme();
-  const { fontScale, height } = useWindowDimensions();
+  const { fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const largest = fontScale >= LARGE_TEXT_SCALE;
   const now = useNow(250);
   const block: LogBlockDoc | undefined = log?.blocks.find((b) => b.id === blockId);
@@ -107,6 +106,17 @@ export function AmrapScreen({
   const down = useRef<{ x: number; y: number } | null>(null);
   const long = useRef(false);
   const [contentH, setContentH] = useState(0);
+  const [spaceH, setSpaceH] = useState(0);
+  /** When a sheet or the question last closed, and when Keep going was tapped: the spot under the finger ignores taps for 0.5 s. */
+  const closedAt = useRef<number | null>(null);
+  const keepGoingAt = useRef<number | null>(null);
+  const announced = useRef(0);
+  const saving = useRef(false);
+  const closedNow = () => deadAfter(closedAt.current, Date.now(), SHEET_CLOSE_DEAD_MS);
+  const closeSheet = () => {
+    closedAt.current = Date.now();
+    setSheet(null);
+  };
 
   useAmrapAwake(phase === 'running');
 
@@ -123,7 +133,7 @@ export function AmrapScreen({
   useEffect(() => {
     if (!countdown) return;
     const sub = AppState.addEventListener('change', (s) => {
-      if (s !== 'active') setCountdown(false);
+      if (dropsCountdown(s)) setCountdown(false);
     });
     return () => sub.remove();
   }, [countdown]);
@@ -135,7 +145,7 @@ export function AmrapScreen({
       setCountdown(false);
       if (sheet === 'reps') setSheet(null);
       endedSince.current ??= Date.now();
-    }
+    } else endedSince.current = null;
   }, [phase, sheet]);
 
   const rows: ExRow[] = useMemo(() => {
@@ -154,15 +164,17 @@ export function AmrapScreen({
   const seconds = block.amrap?.seconds ?? 0;
   const long8 = rows.length >= 5;
   const lastTime = times.at(-1)?.seconds ?? null;
-  const dead = phase === 'ended' && endedSince.current !== null && now - endedSince.current < TIME_UP_DEAD_MS;
+  const dead = phase === 'ended' && timeUpDead(endedSince.current, now);
 
   const openReps = () => {
     setDraft(rows.map((r) => r.reps));
     setSheet('reps');
   };
   const onEdit = () => {
-    if (phase === 'ended' || sheet) return;
-    if (phase === 'running') {
+    // The phase is worked out from the clock at this tap, not from the last render (up to 250 ms old).
+    const live = amrapClock(block, log.status, Date.now()).phase;
+    if (live === 'ended' || phase === 'ended' || sheet) return;
+    if (live === 'running') {
       // Pause at once (its own save); the touch area is off from this moment, so no round can be tapped under the sheet.
       setRestart(true);
       void a.beginEdit();
@@ -170,9 +182,9 @@ export function AmrapScreen({
     openReps();
   };
   const closeReps = (keep: boolean) => {
-    setSheet(null);
+    closeSheet();
     const after = () => {
-      if (restart) setCountdown(true);
+      if (restart && !dropsCountdown(AppState.currentState ?? 'active')) setCountdown(true);
       setRestart(false);
     };
     if (keep) void a.setReps(draft).then(after);
@@ -184,10 +196,13 @@ export function AmrapScreen({
   };
   const onRound = async () => {
     if (!touchAreaLive({ phase, countdown, sheet: sheet !== null, ask })) return;
-    const before = st?.laps.length ?? 0;
+    if (deadAfter(keepGoingAt.current, Date.now(), SHEET_CLOSE_DEAD_MS)) return;
+    announced.current = Math.max(announced.current, st?.laps.length ?? 0);
+    const before = announced.current;
     const next = await a.tap();
     const after = next?.blocks.find((b) => b.id === blockId)?.amrap?.state?.laps.length ?? before;
-    if (after > before) {
+    if (newRoundSeen(before, after)) {
+      announced.current = after;
       timerEndHaptic();
       void playAmrapTick();
       const t = amrapRoundTimes(next!.blocks.find((b) => b.id === blockId)!).at(-1)?.seconds;
@@ -199,7 +214,7 @@ export function AmrapScreen({
     else setAsk(true);
   };
   const openEnd = () => {
-    if (dead) return;
+    if (timeUpDead(endedSince.current, Date.now())) return;
     setEndDraft(amrapEndDraft(block));
     setSheet('end');
   };
@@ -209,7 +224,7 @@ export function AmrapScreen({
   const passed = clockText(clock.passedMs);
   const left = clockText(clock.leftMs, 'up');
   const infoRight = own ? 'Your reps today' : cmp.last ? `Last time: ${roundsText(cmp.last.rounds)}` : null;
-  const roundTimesCard = <RoundTimes rows={roundTimeRows(times, long8 || largest ? 1 : 3)} right={infoRight} empty={times.length === 0} />;
+  const roundTimesCard = <RoundTimes rows={roundTimeRows(times, long8 || largest ? 1 : 3, clock.green && !clockPaused ? rounds : null)} right={infoRight} empty={times.length === 0} />;
   const touchLive = touchAreaLive({ phase, countdown, sheet: sheet !== null, ask });
   void stateText;
 
@@ -256,7 +271,15 @@ export function AmrapScreen({
                 {' on the screen after each round. We keep the time.'}
               </Text>
             </View>
-            <Button testID="amrap-start" title="Start" size="logging" onPress={() => void a.start()} />
+            <Button
+              testID="amrap-start"
+              title="Start"
+              size="logging"
+              onPress={() => {
+                if (closedNow()) return;
+                void a.start();
+              }}
+            />
           </ScrollView>
         </>
       );
@@ -301,8 +324,18 @@ export function AmrapScreen({
               size="logging"
               ariaDisabled={!canSave || dead}
               onPress={() => {
-                if (!canSave || dead) return;
-                void a.save().then(onSaved);
+                // Checked at the press: not within 2 s of Time is up, not 0.5 s after a sheet closed, not twice.
+                if (!canSave || timeUpDead(endedSince.current, Date.now()) || closedNow() || saving.current) return;
+                saving.current = true;
+                void a.save().then(
+                  (l) => {
+                    saving.current = false;
+                    if (savedOk(l, blockId)) onSaved();
+                  },
+                  () => {
+                    saving.current = false;
+                  },
+                );
               }}
             />
           </ScrollView>
@@ -316,7 +349,9 @@ export function AmrapScreen({
         <RoundList rows={rows} own={own} long={long8} largest={largest} />
         <RoundButton rounds={rounds} green={green} paused={clockPaused} />
         {clockPaused ? (
-          <Button testID="amrap-resume" title="Resume" size="logging" icon={<PlayIcon size={14} />} iconFirst onPress={() => void a.resume()} />
+          <Button testID="amrap-resume" title="Resume" size="logging" icon={<PlayIcon size={14} />} iconFirst onPress={() => {
+            if (!closedNow()) void a.resume();
+          }} />
         ) : green ? (
           <Text testID="amrap-green" maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.greenText]}>{`✓ Round ${rounds} done${lastTime !== null ? ` in ${clockText(lastTime * 1000)}` : ''}`}</Text>
         ) : (
@@ -327,19 +362,22 @@ export function AmrapScreen({
         )}
       </Hero>
     );
+    // The clock block is inside the touch area too (tap anywhere below the top bar); the bottom strip is padded in.
     const content = (
-      <View style={{ padding: space[4], gap: space[3] }}>
-        {card}
-        {roundTimesCard}
+      <View style={{ paddingBottom: insets.bottom }}>
+        <ClockBlock passed={passed} left={left} fraction={seconds > 0 ? clock.passedMs / (seconds * 1000) : 0} paused={clockPaused} />
+        <View style={{ padding: space[4], gap: space[3] }}>
+          {card}
+          {roundTimesCard}
+        </View>
       </View>
     );
     // Scrolls only when the content is taller (small phone, large text); the ScrollView is AROUND the Pressable, so a scroll cancels the press by itself.
-    const scrolls = contentH > height - 220;
+    const scrolls = needsScroll(contentH, spaceH);
     return (
       <>
         <TopBar title={null} onClose={onX} closeLabel="End this AMRAP" edit={onEdit} pause={clockPaused ? null : () => void a.pause()} />
-        <ClockBlock passed={passed} left={left} fraction={seconds > 0 ? clock.passedMs / (seconds * 1000) : 0} paused={clockPaused} />
-        <ScrollView style={styles.flex} scrollEnabled={scrolls} bounces={false} onContentSizeChange={(_w, h) => setContentH(h)} contentContainerStyle={styles.grow}>
+        <ScrollView style={styles.flex} scrollEnabled={scrolls} bounces={false} onLayout={(e: LayoutChangeEvent) => setSpaceH(e.nativeEvent.layout.height)} onContentSizeChange={(_w, h) => setContentH(h)} contentContainerStyle={styles.grow}>
           {touchLive ? (
             <Pressable
               testID="amrap-touch-area"
@@ -375,8 +413,8 @@ export function AmrapScreen({
   })();
 
   return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => (countdown ? undefined : sheet ? (sheet === 'reps' ? closeReps(false) : setSheet(null)) : ask ? setAsk(false) : onX())}>
-      <SafeAreaView testID="amrap-screen" style={[styles.flex, { backgroundColor: countdown ? palette.primary : palette.bg }]} edges={['top', 'bottom', 'left', 'right']}>
+    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={() => (countdown ? undefined : sheet ? (sheet === 'reps' ? closeReps(false) : closeSheet()) : ask ? setAsk(false) : onX())}>
+      <SafeAreaView testID="amrap-screen" style={[styles.flex, { backgroundColor: countdown ? palette.primary : palette.bg }]} edges={phase === 'running' || phase === 'paused' ? (countdown ? ['top', 'bottom', 'left', 'right'] : ['top', 'left', 'right']) : ['top', 'bottom', 'left', 'right']}>
         {body}
         <SheetFrame
           testID="amrap-reps-sheet"
@@ -396,11 +434,11 @@ export function AmrapScreen({
           visible={sheet === 'end' && endDraft !== null}
           title="Edit reps"
           sub="Fix the rounds, or add reps from a round you did not finish."
-          onClose={() => setSheet(null)}
+          onClose={closeSheet}
         >
           {endDraft ? (
             <>
-              <StepRow testID="amrap-end-rounds" name="Rounds" value={endDraft.rounds} canDown={endDraft.rounds > 0} onStep={(s) => setEndDraft((d) => (d ? draftRounds(block, d, s) : d))} />
+              <StepRow testID="amrap-end-rounds" picture={false} name="Rounds" value={endDraft.rounds} canDown={endDraft.rounds > 0} onStep={(s) => setEndDraft((d) => (d ? draftRounds(block, d, s) : d))} />
               {rows.map((r, i) => (
                 <StepRow
                   key={r.id}
@@ -419,7 +457,7 @@ export function AmrapScreen({
                 size="logging"
                 onPress={() => {
                   const d = endDraft;
-                  setSheet(null);
+                  closeSheet();
                   void a.applyEnd(d);
                 }}
               />
@@ -427,7 +465,15 @@ export function AmrapScreen({
           ) : null}
         </SheetFrame>
         <SheetFrame testID="amrap-ask-sheet" visible={ask && phase !== 'ended'} title="End this AMRAP?" sub={`Your ${roundsText(rounds)} so far become your score.`} onClose={() => setAsk(false)}>
-          <Button testID="amrap-keep-going" title="Keep going" size="logging" onPress={() => setAsk(false)} />
+          <Button
+            testID="amrap-keep-going"
+            title="Keep going"
+            size="logging"
+            onPress={() => {
+              keepGoingAt.current = Date.now();
+              setAsk(false);
+            }}
+          />
           <Button
             testID="amrap-end-now"
             title="End now"

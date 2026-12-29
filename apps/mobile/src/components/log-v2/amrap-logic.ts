@@ -61,18 +61,19 @@ export function stepReps(reps: readonly number[], index: number, step: 1 | -1): 
 /** "3 Pull-ups · 10 Push-ups · 15 Air squats". */
 export const repsLine = (reps: readonly number[], names: readonly string[]): string => reps.map((r, i) => `${r} ${names[i] ?? ''}`.trim()).join(' · ');
 
-export type RoundTimeRow = { label: string; time: string; spoken: string };
+export type RoundTimeRow = { label: string; time: string; spoken: string; green: boolean };
 
 /** The Round times rows: newest first, at most `limit`; a round without a time shows "–" (spoken "no time"). */
-export function roundTimeRows(times: ReadonlyArray<{ round: number; seconds: number | null }>, limit: number): RoundTimeRow[] {
+export function roundTimeRows(times: ReadonlyArray<{ round: number; seconds: number | null }>, limit: number, greenRound: number | null = null): RoundTimeRow[] {
   return [...times]
     .reverse()
     .slice(0, limit)
     .map((t) => {
       const label = `Round ${t.round}`;
-      if (t.seconds === null) return { label, time: '–', spoken: `${label}, no time` };
+      const green = greenRound !== null && t.round === greenRound;
+      if (t.seconds === null) return { label, time: '–', spoken: `${label}, no time`, green };
       const time = clockText(t.seconds * 1000);
-      return { label, time, spoken: `${label}, ${time}` };
+      return { label, time, spoken: `${label}, ${time}`, green };
     });
 }
 
@@ -81,4 +82,48 @@ export function amrapPageOpen(log: Pick<WorkoutLogDoc, 'status' | 'blocks'>, blo
   const block = log.blocks[blockIndex];
   if (readOnly || log.status !== 'in_progress' || !block || !isAmrap(block)) return false;
   return (block.amrap?.state?.savedAt ?? null) === null;
+}
+
+/** Time is up ignores Save score and Edit reps for 2 s (the plan's dead time), decided at the press. */
+export const TIME_UP_DEAD_MS = 2000;
+/** After a sheet closes or Keep going is tapped, the spot under the finger ignores taps for 0.5 s. */
+export const SHEET_CLOSE_DEAD_MS = 500;
+
+/** True when a press now must be ignored: the "Time is up" window has not been shown for 2 s yet (`since` null = not yet stamped). */
+export function timeUpDead(since: number | null, now: number): boolean {
+  return since === null || now - since < TIME_UP_DEAD_MS;
+}
+
+/** True when `now` is within `ms` of `at` (null = it never happened). */
+export function deadAfter(at: number | null, now: number, ms: number): boolean {
+  return at !== null && now - at < ms;
+}
+
+/** The client moves on only when the stored log really says this AMRAP is saved. */
+export function savedOk(log: unknown, blockId: string): boolean {
+  const blocks = (log as { blocks?: Array<{ id?: string; amrap?: { state?: { savedAt?: number | null } | null } | null }> } | null)?.blocks;
+  const block = blocks?.find((b) => b.id === blockId);
+  return (block?.amrap?.state?.savedAt ?? null) !== null;
+}
+
+/** A tap counted a new round only if the round count went above what was last announced (haptic, tick, voice once). */
+export function newRoundSeen(announced: number, now: number): boolean {
+  return now > announced;
+}
+
+/** The content scrolls only when it is taller than the measured space (0 = not measured yet). */
+export function needsScroll(contentH: number, spaceH: number): boolean {
+  return spaceH > 0 && contentH > spaceH;
+}
+
+/** The countdown stops only in the background: Control Center and Notification Center make the app inactive. */
+export function dropsCountdown(appState: string): boolean {
+  return appState === 'background';
+}
+
+/** The ring's fill (1 = full) from the milliseconds left in a 3 s countdown; with Reduce Motion it steps once a second. */
+export function ringFraction(leftMs: number, reduceMotion: boolean): number {
+  const total = COUNTDOWN_FROM * COUNTDOWN_STEP_MS;
+  const ms = reduceMotion ? Math.ceil(leftMs / COUNTDOWN_STEP_MS) * COUNTDOWN_STEP_MS : leftMs;
+  return Math.max(0, Math.min(1, ms / total));
 }

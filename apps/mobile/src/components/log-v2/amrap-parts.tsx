@@ -198,8 +198,8 @@ export function RoundTimes({ rows, right, empty }: { rows: readonly RoundTimeRow
         rows.map((r) => (
           <View key={r.label} accessible accessibilityLabel={r.spoken} style={styles.timeRow}>
             <View style={styles.rowLine} />
-            <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.strong]}>{r.label}</Text>
-            <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.strong, styles.tabular]}>{r.time}</Text>
+            <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.strong, r.green && { color: palette.successText }]}>{r.label}</Text>
+            <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.strong, styles.tabular, r.green && { color: palette.successText }]}>{r.time}</Text>
           </View>
         ))
       )}
@@ -208,11 +208,11 @@ export function RoundTimes({ rows, right, empty }: { rows: readonly RoundTimeRow
 }
 
 /** A reps stepper row: picture, name, - n +. */
-export function StepRow({ name, detail, value, onStep, testID, canDown = true, canUp = true }: { name: string; detail?: ExerciseDetail | undefined; value: number; onStep: (s: 1 | -1) => void; testID: string; canDown?: boolean; canUp?: boolean }) {
+export function StepRow({ name, detail, value, onStep, testID, canDown = true, canUp = true, picture = true }: { picture?: boolean; name: string; detail?: ExerciseDetail | undefined; value: number; onStep: (s: 1 | -1) => void; testID: string; canDown?: boolean; canUp?: boolean }) {
   const { logText, space } = useTheme();
   return (
     <View style={[styles.stepRow, { gap: space[2] }]}>
-      {detail !== undefined || name ? <ExerciseThumb name={name} detail={detail} testID={`${testID}-thumb`} size={44} rounded={10} /> : null}
+      {picture && (detail !== undefined || name) ? <ExerciseThumb name={name} detail={detail} testID={`${testID}-thumb`} size={44} rounded={10} /> : null}
       <Text numberOfLines={2} maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.flex, styles.strong]}>{name}</Text>
       <Round testID={`${testID}-minus`} label={`Fewer ${name}`} glyph="−" onPress={() => onStep(-1)} disabled={!canDown} />
       <Text testID={`${testID}-value`} maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('sectionHeading'), styles.stepValue]}>{value}</Text>
