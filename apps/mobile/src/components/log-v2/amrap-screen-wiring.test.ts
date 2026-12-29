@@ -16,3 +16,32 @@ describe('Time is up', () => {
     expect(before).not.toContain('skipLinkShown');
   });
 });
+
+// The look, against drawing-v9 / v17 (Manager look check, 28 Dec).
+const parts = readFileSync(new URL('./amrap-parts.tsx', import.meta.url), 'utf8');
+
+describe('the look as drawn', () => {
+  it('the plan, score and round cards are the painter hero card (outline and soft gradient)', () => {
+    for (const id of ['amrap-plan', 'amrap-score', 'amrap-round-card']) expect(source).toContain(`<Card testID="${id}" variant="hero"`);
+    expect(source).not.toContain('<Hero');
+  });
+  it('the small labels on the plan and score cards are in the accent text colour', () => {
+    expect(source.match(/styles\.kicker/g)).toHaveLength(2);
+    expect(source).toMatch(/kicker: \{ color: palette\.copperText/);
+  });
+  it('Reps in total has the accent line', () => {
+    expect(source).toContain('<Card testID="amrap-totals" variant="l1" accent');
+  });
+  it('list rows are divided by lines (the Divider view, never a per-side border colour)', () => {
+    expect(source.match(/<View key=\{r\.id\} style=\{styles\.planRow\}>\s*<Divider edge="top" \/>/g)).toHaveLength(2);
+    expect(parts).toMatch(/styles\.stepRow, \{ gap: space\[2\] \}\]\}>\s*<Divider edge="top" \/>/);
+  });
+  it('Save score is not dimmed by the 2 s guard (the press is still ignored)', () => {
+    expect(source).toContain('ariaDisabled={!canSave}');
+    expect(source).toContain('if (!canSave || timeUpDead(endedSince.current, Date.now())');
+  });
+  it('the round times card keeps the height of three rows', () => {
+    expect(parts).toMatch(/timesTall: \{ minHeight: 166 \}/);
+    expect(source).toContain('tall={!(long8 || largest)}');
+  });
+});

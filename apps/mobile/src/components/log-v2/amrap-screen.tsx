@@ -25,7 +25,8 @@ import { type LayoutChangeEvent, AccessibilityInfo, AppState, Pressable, ScrollV
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AccentEdge } from '@/components/ui/accent-edge';
 import { Modal } from '@/components/ui/app-modal';
-import { Button, Hero } from '@/components/ui';
+import { Button, Card } from '@/components/ui';
+import { Divider } from '@/components/ui/divider';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { playAmrapTick } from '@/lib/amrap-sound';
@@ -89,6 +90,8 @@ export function AmrapScreen({
   const { log } = useActiveLog();
   const a = useAmrap(blockId);
   const { logText, space } = useTheme();
+  // The drawn hero card keeps this screen's own spacing.
+  const heroBox = { padding: space[4.5], gap: space[2.5] };
   const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const largest = fontScale >= LARGE_TEXT_SCALE;
@@ -174,7 +177,6 @@ export function AmrapScreen({
   const seconds = block.amrap?.seconds ?? 0;
   const long8 = rows.length >= 5;
   const lastTime = times.at(-1)?.seconds ?? null;
-  const dead = phase === 'ended' && timeUpDead(endedSince.current, now);
 
   const openReps = () => {
     setDraft(rows.map((r) => r.reps));
@@ -246,7 +248,7 @@ export function AmrapScreen({
   const passed = clockText(clock.passedMs);
   const left = clockText(clock.leftMs, 'up');
   const infoRight = own ? 'Your reps today' : cmp.last ? `Last time: ${roundsText(cmp.last.rounds)}` : null;
-  const roundTimesCard = <RoundTimes rows={roundTimeRows(times, long8 || largest ? 1 : 3, clock.green && !clockPaused ? rounds : null)} right={infoRight} empty={times.length === 0} />;
+  const roundTimesCard = <RoundTimes rows={roundTimeRows(times, long8 || largest ? 1 : 3, clock.green && !clockPaused ? rounds : null)} right={infoRight} empty={times.length === 0} tall={!(long8 || largest)} />;
   const touchLive = touchAreaLive({ phase, countdown, sheet: sheet !== null, ask });
   void stateText;
 
@@ -259,8 +261,8 @@ export function AmrapScreen({
         <>
           <TopBar title={title} onClose={onX} closeLabel="Leave workout" edit={null} pause={null} />
           <ScrollView contentContainerStyle={{ padding: space[4], gap: space[3], flexGrow: 1 }} bounces={false}>
-            <Hero testID="amrap-plan">
-              <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.caps]}>{amrapLabel(block)}</Text>
+            <Card testID="amrap-plan" variant="hero" style={heroBox}>
+              <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.caps, styles.kicker]}>{amrapLabel(block)}</Text>
               <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={styles.serif}>As many rounds as you can</Text>
               <View style={styles.between}>
                 <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.strong]}>{own ? 'One round · your reps' : 'One round'}</Text>
@@ -269,14 +271,17 @@ export function AmrapScreen({
                   <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.linkText]}>Edit reps</Text>
                 </Pressable>
               </View>
-              {rows.map((r) => (
-                <View key={r.id} style={styles.planRow}>
-                  <ExerciseThumb name={r.name} detail={r.detail} testID={`amrap-thumb-${r.id}`} size={44} rounded={10} />
-                  <Text numberOfLines={2} maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.strong, styles.flex]}>{r.name}</Text>
-                  <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('sectionHeading'), styles.strong]}>{r.reps}</Text>
-                </View>
-              ))}
-            </Hero>
+              <View>
+                {rows.map((r) => (
+                  <View key={r.id} style={styles.planRow}>
+                    <Divider edge="top" />
+                    <ExerciseThumb name={r.name} detail={r.detail} testID={`amrap-thumb-${r.id}`} size={44} rounded={10} />
+                    <Text numberOfLines={2} maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.strong, styles.flex]}>{r.name}</Text>
+                    <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('sectionHeading'), styles.strong]}>{r.reps}</Text>
+                  </View>
+                ))}
+              </View>
+            </Card>
             {!own && cmp.last ? (
               <View testID="amrap-last-time" style={[styles.lastRow, { padding: space[3] }]}>
                 <AccentEdge radius={14} width={3} tint={palette.primary} />
@@ -316,16 +321,16 @@ export function AmrapScreen({
         <>
           <TopBar title={title} onClose={onX} closeLabel="Leave workout" edit={null} pause={null} />
           <ScrollView contentContainerStyle={{ padding: space[4], gap: space[3], flexGrow: 1 }} bounces={false}>
-            <Hero testID="amrap-score">
-              <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.caps]}>Time is up</Text>
+            <Card testID="amrap-score" variant="hero" style={heroBox}>
+              <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.caps, styles.kicker]}>Time is up</Text>
               <Text testID="amrap-score-rounds" maxFontSizeMultiplier={AMRAP_MAX_FONT} style={styles.serifBig}>{roundsText(rounds)}</Text>
               {own ? (
                 <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.soft]}>With your own reps today. Not compared with earlier scores.</Text>
               ) : cmp.last ? (
                 <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.soft]}>{`Last time: ${roundsText(cmp.last.rounds)}`}</Text>
               ) : null}
-            </Hero>
-            <View style={[styles.card, { padding: space[3] }]}>
+            </Card>
+            <Card testID="amrap-totals" variant="l1" accent style={{ padding: space[3], gap: 0 }}>
               <View style={styles.between}>
                 <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.strong]}>Reps in total</Text>
                 <Pressable testID="amrap-edit-end" onPress={openEnd} accessibilityRole="button" accessibilityLabel="Edit reps" hitSlop={8} style={styles.link}>
@@ -335,19 +340,20 @@ export function AmrapScreen({
               </View>
               {rows.map((r, i) => (
                 <View key={r.id} style={styles.planRow}>
+                  <Divider edge="top" />
                   <ExerciseThumb name={r.name} detail={r.detail} testID={`amrap-total-thumb-${r.id}`} size={44} rounded={10} />
                   <Text numberOfLines={2} maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.strong, styles.flex]}>{r.name}</Text>
                   <Text testID={`amrap-total-${i}`} maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('sectionHeading'), styles.strong]}>{total(i)}</Text>
                 </View>
               ))}
-            </View>
+            </Card>
             <View style={styles.flex} />
             {!canSave ? <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.soft, styles.centre]}>{rounds === 0 ? SKIP_NOTE : 'Add your reps with Edit reps to save a score.'}</Text> : null}
             <Button
               testID="amrap-save"
               title="Save score"
               size="logging"
-              ariaDisabled={!canSave || dead}
+              ariaDisabled={!canSave}
               onPress={() => {
                 // Checked at the press: not within 2 s of Time is up, not 0.5 s after a sheet closed, not twice.
                 if (!canSave || timeUpDead(endedSince.current, Date.now()) || closedNow() || saving.current) return;
@@ -375,7 +381,7 @@ export function AmrapScreen({
     // Running or paused (frames 3 to 6): the touch area is one Pressable under the top bar and the clock.
     const green = clock.green && !clockPaused;
     const card = (
-      <Hero testID="amrap-round-card">
+      <Card testID="amrap-round-card" variant="hero" style={heroBox}>
         <RoundList rows={rows} own={own} long={long8} largest={largest} />
         <RoundButton rounds={rounds} green={green} paused={clockPaused} />
         {clockPaused ? (
@@ -390,7 +396,7 @@ export function AmrapScreen({
             <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.linkText]}>Tap anywhere after each round</Text>
           </View>
         )}
-      </Hero>
+      </Card>
     );
     // The clock block is inside the touch area too (tap anywhere below the top bar); the bottom strip is padded in.
     const content = (
@@ -453,9 +459,11 @@ export function AmrapScreen({
           sub={phase === 'before' ? 'Reps in one round. Only for today.' : `From round ${clock.roundInProgress ?? rounds + 1} on. The rounds you finished keep their reps.`}
           onClose={() => closeReps(false)}
         >
-          {rows.map((r, i) => (
-            <StepRow key={r.id} testID={`amrap-step-${i}`} name={r.name} detail={r.detail} value={draft[i] ?? r.reps} onStep={(s) => setDraft((d) => stepReps(d, i, s))} />
-          ))}
+          <View>
+            {rows.map((r, i) => (
+              <StepRow key={r.id} testID={`amrap-step-${i}`} name={r.name} detail={r.detail} value={draft[i] ?? r.reps} onStep={(s) => setDraft((d) => stepReps(d, i, s))} />
+            ))}
+          </View>
           <Note>{phase === 'before' ? OWN_REPS_NOTE : PAUSED_NOTE}</Note>
           <Button testID="amrap-reps-done" title="Done" size="logging" onPress={() => closeReps(true)} />
         </SheetFrame>
@@ -468,19 +476,21 @@ export function AmrapScreen({
         >
           {endDraft ? (
             <>
-              <StepRow testID="amrap-end-rounds" picture={false} name="Rounds" value={endDraft.rounds} canDown={endDraft.rounds > 0} onStep={(s) => setEndDraft((d) => (d ? draftRounds(block, d, s) : d))} />
-              {rows.map((r, i) => (
-                <StepRow
-                  key={r.id}
-                  testID={`amrap-end-${i}`}
-                  name={r.name}
-                  detail={r.detail}
-                  value={endDraft.totals[i] ?? 0}
-                  canDown={(endDraft.totals[i] ?? 0) > 0}
-                  canUp={(endDraft.totals[i] ?? 0) < AMRAP_MAX_TOTAL}
-                  onStep={(s) => setEndDraft((d) => (d ? draftTotal(d, i, (d.totals[i] ?? 0) + s) : d))}
-                />
-              ))}
+              <View>
+                <StepRow testID="amrap-end-rounds" picture={false} name="Rounds" value={endDraft.rounds} canDown={endDraft.rounds > 0} onStep={(s) => setEndDraft((d) => (d ? draftRounds(block, d, s) : d))} />
+                {rows.map((r, i) => (
+                  <StepRow
+                    key={r.id}
+                    testID={`amrap-end-${i}`}
+                    name={r.name}
+                    detail={r.detail}
+                    value={endDraft.totals[i] ?? 0}
+                    canDown={(endDraft.totals[i] ?? 0) > 0}
+                    canUp={(endDraft.totals[i] ?? 0) < AMRAP_MAX_TOTAL}
+                    onStep={(s) => setEndDraft((d) => (d ? draftTotal(d, i, (d.totals[i] ?? 0) + s) : d))}
+                  />
+                ))}
+              </View>
               <Button
                 testID="amrap-end-done"
                 title="Done"
@@ -534,11 +544,11 @@ const styles = StyleSheet.create({
   skipLink: { alignSelf: 'center', justifyContent: 'center' },
   link: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40 },
   linkText: { color: palette.copperText, fontFamily: fontFamilyFor('sans', 700) },
-  planRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
+  planRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
+  kicker: { color: palette.copperText },
   lastRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, backgroundColor: palette.card, overflow: 'hidden' },
   hint: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   hintIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
-  card: { borderRadius: 16, backgroundColor: palette.card },
   tapHint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   greenText: { textAlign: 'center', color: palette.successText, fontFamily: fontFamilyFor('sans', 700) },
 });

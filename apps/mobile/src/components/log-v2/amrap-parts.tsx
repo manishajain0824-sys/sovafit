@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type ColorValue } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { AccentEdge } from '@/components/ui/accent-edge';
+import { Divider } from '@/components/ui/divider';
 import { CloseIcon } from '@/components/ui/icons';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
@@ -181,10 +182,10 @@ export function RoundButton({ rounds, green, paused }: { rounds: number; green: 
 }
 
 /** Round times card: the last rows, "Last time: 13 rounds" or "Your reps today" on the right. */
-export function RoundTimes({ rows, right, empty }: { rows: readonly RoundTimeRow[]; right: string | null; empty: boolean }) {
+export function RoundTimes({ rows, right, empty, tall }: { rows: readonly RoundTimeRow[]; right: string | null; empty: boolean; tall: boolean }) {
   const { logText, space } = useTheme();
   return (
-    <View testID="amrap-round-times" style={[styles.times, { padding: space[3] }]}>
+    <View testID="amrap-round-times" style={[styles.times, { padding: space[3] }, tall && styles.timesTall]}>
       <AccentEdge radius={16} width={3} tint={palette.primary} />
       <View style={styles.between}>
         <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.strong]}>Round times</Text>
@@ -212,6 +213,7 @@ export function StepRow({ name, detail, value, onStep, testID, canDown = true, c
   const { logText, space } = useTheme();
   return (
     <View style={[styles.stepRow, { gap: space[2] }]}>
+      <Divider edge="top" />
       {picture && (detail !== undefined || name) ? <ExerciseThumb name={name} detail={detail} testID={`${testID}-thumb`} size={44} rounded={10} /> : null}
       <Text numberOfLines={2} maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.flex, styles.strong]}>{name}</Text>
       <Round testID={`${testID}-minus`} label={`Fewer ${name}`} glyph="−" onPress={() => onStep(-1)} disabled={!canDown} />
@@ -286,6 +288,7 @@ const styles = StyleSheet.create({
   button: { position: 'absolute', width: 146, height: 146, borderRadius: 73, alignItems: 'center', justifyContent: 'center' },
   bigCount: { fontSize: 64, lineHeight: 70, fontFamily: fontFamilyFor('sans', 800), fontVariant: ['tabular-nums'] },
   times: { borderRadius: 16, backgroundColor: palette.card, overflow: 'hidden' },
+  timesTall: { minHeight: 166 },
   emptyTimes: { minHeight: 96, alignItems: 'center', justifyContent: 'center' },
   timeRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8 },
   rowLine: { position: 'absolute', top: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: palette.line },
