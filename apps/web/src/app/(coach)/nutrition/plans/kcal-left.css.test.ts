@@ -56,4 +56,8 @@ describe('add-a-meal drawer box', () => {
     expect(rule('.leftTyped')).toContain('opacity: 0.45');
     expect(rule('.useChip')).toContain('min-height: 44px');
   });
+
+  it('the arrow and tick are no smaller than 12px', () => {
+    expect(css).toMatch(/\.diffMark \{[^}]*font-size: 12px/);
+  });
 });

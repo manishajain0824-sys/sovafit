@@ -1436,7 +1436,7 @@
 /* ---------- Calories and macros left (drawing v7, Luis 28 Dec 2026). Phone (< 600 px) is not drawn: it stays as it was ---------- */
 .cellKcal, .totalRoom, .dayCol { display: none; }
 .diffRow { display: contents; }
-.diffMark { font-style: normal; font-size: 11px; margin-right: 5px; }
+.diffMark { font-style: normal; font-size: 12px; margin-right: 5px; }
 @container (max-width: 599.98px) {
   .diffRow > * { display: none; }
 }
