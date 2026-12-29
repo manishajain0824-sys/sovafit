@@ -1,6 +1,6 @@
 # Recipes from <coach> (renamed from "Meals from" in build 13): the seed coach shares "Protein oats" (450 kcal, 35 g
 # protein, 52 g carbs, 11 g fat). Open Recipes from the Coach screen (chat bubble -> chat -> the coach's name in the
-# header): the coach's meals are in "From your coach" with the recipes. Search with a partial word, a filter leaves the
+# header): the coach's meals are in "From coach" with the recipes. Search with a partial word, a filter leaves the
 # meal out, open it, log it (prefilled with its name and numbers), and see it on Food.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
 appId: app.sovafit.client
@@ -57,7 +57,15 @@ env:
 - hideKeyboard
 # A meal has no categories: with a filter on it drops out, and comes back when the filter is cleared.
 - tapOn:
-    id: recipes-filter-chicken
+    id: recipes-filter-open
+- scrollUntilVisible:
+    element:
+      id: recipes-filter-sheet-chicken
+    direction: DOWN
+- tapOn:
+    id: recipes-filter-sheet-chicken
+- tapOn:
+    id: recipes-filter-sheet-show
 - assertNotVisible:
     id: 'coach-meal-Protein oats'
 - tapOn:

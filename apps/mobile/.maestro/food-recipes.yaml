@@ -62,9 +62,17 @@ env:
 - assertVisible: 'Prep about 10 min.*'
 - takeScreenshot: n2-recipes-list
 
-# The Vegetarian filter keeps it.
+# The Vegetarian filter (in the Filters sheet) keeps it.
 - tapOn:
-    id: recipes-filter-vegetarian
+    id: recipes-filter-open
+- scrollUntilVisible:
+    element:
+      id: recipes-filter-sheet-vegetarian
+    direction: DOWN
+- tapOn:
+    id: recipes-filter-sheet-vegetarian
+- tapOn:
+    id: recipes-filter-sheet-show
 - assertVisible: 'E2E Rice bowl.*'
 
 # Open the recipe and log 1 serving.

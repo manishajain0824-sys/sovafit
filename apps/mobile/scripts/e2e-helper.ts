@@ -28,6 +28,7 @@
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-food client@demo.local   delete the demo client's meals and targets
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-coach-meals client@demo.local   the seed coach shares "Protein oats" (450 kcal, 35/52/11 g)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-coach-meals client@demo.local   remove the Demo Coaching shared meals
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-filter-meals client@demo.local   "Protein oats" plus a shared meal with no numbers
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-coach-recipe client@demo.local   the seed coach shares "E2E Rice bowl" (4 servings, vegetarian, 10 min prep)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-coach-recipe -   remove that recipe, its shares and its food (run cleanup-food first; the recipe stays when the service role cannot delete it)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-meal-plan client@demo.local   the seed coach assigns "E2E Meal plan" (2 weeks from today: Lunch "E2E Chicken bowl" today, "E2E Tuna wrap" other days, Dinner picks from the recipe book) and shares "E2E Rice bowl"
@@ -1395,6 +1396,15 @@ export async function seedCoachMeals(): Promise<void> {
   if (error) throw error;
 }
 
+/** "Protein oats" (with numbers) and "E2E Plain snack", a shared meal the coach typed no numbers for. */
+export async function seedFilterMeals(): Promise<void> {
+  await seedCoachMeals();
+  const { data: ws, error: wsErr } = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
+  if (wsErr) throw wsErr;
+  const { error } = await admin.from('coach_meals').insert({ workspace_id: ws.id, name: 'E2E Plain snack', ingredients: '1 apple', how_to: 'Slice and serve.' });
+  if (error) throw error;
+}
+
 const E2E_RECIPE = 'E2E Rice bowl';
 const E2E_RECIPE_FOOD = 'E2E Rice';
 
@@ -1767,6 +1777,7 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'cleanup-food') await cleanupFood(email);
   else if (action === 'seed-coach-meals') await seedCoachMeals();
   else if (action === 'cleanup-coach-meals') await cleanupCoachMeals();
+  else if (action === 'seed-filter-meals') await seedFilterMeals();
   else if (action === 'seed-coach-recipe') await seedCoachRecipe(email);
   else if (action === 'cleanup-coach-recipe') await cleanupCoachRecipe();
   else if (action === 'seed-meal-plan') await seedMealPlan(email);
