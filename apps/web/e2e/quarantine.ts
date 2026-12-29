@@ -19,6 +19,12 @@ export interface QuarantineEntry {
 }
 
 export const QUARANTINE: QuarantineEntry[] = [
+  {
+    file: 'assessments',
+    title: 'start an Initial, run two tests with a mix of severities, finish, and see the score',
+    reason: 'Summary not shown within the 5 s default wait on a loaded CI runner: main 86461d9f and PR 925 (no web change), passed on rerun.',
+    since: '2026-12-29',
+  },
 ];
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
