@@ -46,7 +46,12 @@ export function useOnWake(onWake: () => void): void {
   useEffect(() => listenForWake(() => ref.current()), []);
 }
 
-export type ChangeSpec = { table: 'messages' | 'conversation_reads' | 'coach_notifications' | 'workout_logs' | 'group_messages'; filter: string };
+export type ChangeSpec = {
+  table: 'messages' | 'conversation_reads' | 'coach_notifications' | 'workout_logs' | 'group_messages' | 'group_message_reactions' | 'message_reactions';
+  filter: string;
+  /** Default: every change. Reactions listen to INSERT and UPDATE only: a take-off is an UPDATE to null, and Realtime applies neither the access rules nor the filter to a DELETE. */
+  event?: 'INSERT' | 'UPDATE' | undefined;
+};
 
 /** The few Supabase client parts the subscription needs (so a test can stand in for the real client). */
 type RealtimeClient = Pick<SupabaseClient<Database>, 'channel' | 'removeChannel'> & {
@@ -73,7 +78,7 @@ export function subscribeChanges(
   for (const spec of specs) {
     channel = channel.on(
       'postgres_changes',
-      { event: '*', schema: 'public', table: spec.table, filter: spec.filter },
+      { event: spec.event ?? '*', schema: 'public', table: spec.table, filter: spec.filter },
       (payload) => handlers.onChange(spec.table, payload.new as Record<string, unknown>),
     );
   }

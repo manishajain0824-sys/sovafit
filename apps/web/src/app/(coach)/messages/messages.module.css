@@ -94,6 +94,11 @@
 /* "‹ Messages": phones only (on iPad and desktop the inbox is right there). Never squeezed by a long name. */
 .back { display: none; flex: none; }
 .threadWho { flex: 1; min-width: 0; }
+/* Group chats: a round back button, as drawn (desk/coach-3). Phones only. */
+.threadHead .backRound { display: none; flex: none; align-items: center; justify-content: center; width: var(--ct-tap-min); height: var(--ct-tap-min); margin: 0; padding: 0; border: 1px solid var(--ct-card-edge); border-radius: var(--ct-radius-pill); background: var(--ct-card); box-shadow: var(--ct-shadow-sm); }
+/* Desktop: the button at the end keeps clear of the shell's bell (--coach-bell-room, coach.module.css). */
+@media (min-width: 1200px) { .bellClear { padding-right: max(var(--ct-space-4), var(--coach-bell-room, 0px)); } }
+.nowrap { white-space: nowrap; }
 /* A long name wraps to a second line instead of being cut off; only a third line would be clipped. */
 .threadTitle {
   margin: 0;
@@ -254,6 +259,8 @@
   line-height: 1;
 }
 .error { margin: 0; color: var(--ct-info); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
+/* Takes the write box's place at the foot of a chat; the tab bar is hidden there too (data-no-menu-button). */
+.readOnlyNote.noteAtBottom { text-align: center; padding-bottom: calc(var(--ct-space-3) + env(safe-area-inset-bottom)); }
 .readOnlyNote { margin: 0; padding: var(--ct-space-3) var(--ct-space-4); border-top: 1px solid var(--ct-border); background: var(--ct-surface); color: var(--ct-ink-muted); font-size: var(--ct-size-caption); }
 
 /* Inside the client page (a past client's history). */
@@ -283,6 +290,7 @@
   .threadPane { margin: 0 calc(-1 * var(--ct-space-4)); border-width: 0; border-radius: 0; }
   .threadHead { padding: var(--ct-space-1) var(--ct-space-3); gap: var(--ct-space-2); }
   .back { display: inline-flex; }
+  .threadHead .backRound { display: inline-flex; }
   .composer { padding: var(--ct-space-2) var(--ct-space-3) calc(var(--ct-space-2) + env(safe-area-inset-bottom)); }
   .item { max-width: 85%; }
 }
