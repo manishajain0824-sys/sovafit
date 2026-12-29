@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ErrorCode } from '@caltracker/shared';
 import { Button, ErrorText, TextField } from '@/components/ui';
+import { SignOutForm } from '@/components/sign-out/sign-out-form';
+import { clearDeviceCopies } from '@/lib/device-copies';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { redeemRecoveryCode, verifyCode } from '../actions';
 import styles from '../security.module.css';
@@ -19,7 +21,7 @@ const withNext = (path: string, next: string) => (next === '/home' ? path : `${p
  * handler (the code never reaches Supabase). The form also posts (never GET) as a fallback, so the code can't land in
  * the address, the history or a Referer; a POST here just shows the page again. `data-hydrated` marks the form as ready.
  */
-export function VerifyForm({ kind, next, hasTotp, hasPasskey }: { kind: Kind; next: string; hasTotp: boolean; hasPasskey: boolean }) {
+export function VerifyForm({ kind, next, hasTotp, hasPasskey, userId }: { kind: Kind; next: string; userId: string; hasTotp: boolean; hasPasskey: boolean }) {
   const [codeState, setCode] = useState('');
   const [trust, setTrust] = useState(true);
   const [error, setError] = useState<ErrorCode | null>(null);
@@ -73,6 +75,8 @@ export function VerifyForm({ kind, next, hasTotp, hasPasskey }: { kind: Kind; ne
       }
       const r = await verifyCode({ code, trust: trusted, next });
       if (!r.ok) {
+        // The server ended this sign-in, and nobody was asked about unsent work.
+        if (r.code === 'two_step_method_removed') clearDeviceCopies(userId, { keepUnsentWork: true });
         setError(r.code);
         setCode('');
         return null;
@@ -154,9 +158,9 @@ export function VerifyForm({ kind, next, hasTotp, hasPasskey }: { kind: Kind; ne
           <button type="button" className={styles.link} onClick={passkey} disabled={pending}>Use your passkey instead</button>
         ) : null}
         {/* Back = this sign-in ends, so someone else can't pick it up on a shared computer. */}
-        <form action="/auth/sign-out" method="post">
+        <SignOutForm userId={userId}>
           <button type="submit" className={styles.link}>Back</button>
-        </form>
+        </SignOutForm>
       </div>
     </div>
   );

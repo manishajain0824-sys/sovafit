@@ -1,13 +1,15 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import { authUnreachable } from '@caltracker/shared';
 import { MESSAGES } from '@/lib/admin-security/fresh';
 import { finishSetup, startSetup, type SetupStart } from '@/lib/admin-security/setup';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 export async function startTwoStepSetup(): Promise<SetupStart> {
   const supabase = await createServerSupabase();
-  const { data: auth } = await supabase.auth.getUser();
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authUnreachable(authError)) return { ok: false, error: MESSAGES.unreachable };
   if (!auth.user) return { ok: false, error: MESSAGES.sessionEnded };
   return startSetup(supabase, auth.user.id);
 }
@@ -20,7 +22,8 @@ export type SetupState = { error: string | null };
  */
 export async function finishTwoStepSetup(_prev: SetupState, formData: FormData): Promise<SetupState> {
   const supabase = await createServerSupabase();
-  const { data: auth } = await supabase.auth.getUser();
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authUnreachable(authError)) return { error: MESSAGES.unreachable };
   if (!auth.user) return { error: MESSAGES.sessionEnded };
   const result = await finishSetup(supabase, auth.user.id, formData.get('code'), formData.get('factorId'));
   if (!result.ok) return { error: result.error };

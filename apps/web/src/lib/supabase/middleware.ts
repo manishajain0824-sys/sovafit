@@ -1,7 +1,8 @@
 import { createServerClient } from '@supabase/ssr';
 import { supabasePublicKey } from './keys';
-import { COACH_SESSION_COOKIE_SECONDS, sessionCookieOptions, type Database } from '@caltracker/shared';
+import { COACH_SESSION_COOKIE_SECONDS, authUnreachable, sessionCookieOptions, type Database } from '@caltracker/shared';
 import { NextResponse, type NextRequest } from 'next/server';
+import { signInPath } from '@/lib/coach-security/next-path';
 import { plausiblySecure } from '@/lib/coach-security/rule';
 import { readSecurityCookies, sessionClaims } from '@/lib/coach-security/server';
 
@@ -15,6 +16,25 @@ export function skipsSecurityCheck(path: string): boolean {
     path === '/security' || path.startsWith('/security/') || path.startsWith('/auth/') || path.startsWith('/invite/') || path === '/app/reset' ||
     path === '/csp-report' || path === '/api/vouch'
   );
+}
+
+/**
+ * Supabase Auth can't be reached, so nobody knows whether the visitor is signed in: the page stays shut. A page load gets
+ * the try-again page (app/unavailable) at its own address; anything else (an in-app navigation, which Next.js then turns
+ * into a page load, a server action, /api/vouch) a plain 503.
+ */
+function unavailable(request: NextRequest, response: NextResponse): NextResponse {
+  const headers = { 'Cache-Control': 'no-store' };
+  const pageLoad = (request.method === 'GET' || request.method === 'HEAD') && (request.headers.get('accept') ?? '').includes('text/html');
+  const answer = pageLoad
+    ? NextResponse.rewrite(new URL('/unavailable', request.url), { request: { headers: request.headers }, headers })
+    : new NextResponse(null, { status: 503, headers });
+  // A session renewed just before the failure is kept (its old refresh token is used up): all its pieces, also the emptied
+  // ones, or what's left of a longer old session would break the new one. Only emptied ones is a sign-out, and without an
+  // answer nobody is signed out.
+  const renewed = response.cookies.getAll();
+  if (renewed.some((c) => c.value !== '')) for (const c of renewed) answer.cookies.set(c);
+  return answer;
 }
 
 /**
@@ -46,7 +66,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   // signature locally with the project's public signing key, so a signed-in page load makes no extra trip to
   // Supabase Auth. (getUser asked the Auth server every time.) Data access is still checked by the database's
   // row-level security on every query, which is the real guard.
-  const { data } = await supabase.auth.getClaims();
+  const { data, error } = await supabase.auth.getClaims();
   const path = request.nextUrl.pathname;
   const isPublic = path === '/sign-in' || path === '/forgot-password' || path === '/auth/confirm' || path === '/csp-report' || path.startsWith('/invite/') || path === '/app/reset';
 
@@ -60,7 +80,13 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     return redirect;
   };
 
-  if (!data?.claims && !isPublic) return redirectTo('/sign-in');
+  if (!data?.claims && !isPublic) {
+    // No answer from Supabase Auth is not "signed out". Signing out itself goes on: its route ends this browser's
+    // session with or without Supabase.
+    if (authUnreachable(error)) return path === '/auth/sign-out' ? response : unavailable(request, response);
+    const next = request.method === 'GET' || request.method === 'HEAD' ? path + request.nextUrl.search : '/';
+    return redirectTo('/sign-in', signInPath(next) === '/sign-in' ? undefined : next);
+  }
 
   // Server actions (a POST with a Next-Action header) are left to requireCoach, which every coach action calls: a
   // redirect here would turn the action's POST into a broken navigation.

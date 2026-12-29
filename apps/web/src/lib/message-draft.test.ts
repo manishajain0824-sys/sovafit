@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { clearMessageDrafts, messageDraftKey, readMessageDraft, writeMessageDraft } from './message-draft';
+import { clearDeviceCopies } from './device-copies';
+import { messageDraftKey, readMessageDraft, writeMessageDraft } from './message-draft';
 
 describe('message drafts', () => {
   beforeEach(() => window.sessionStorage.clear());
@@ -17,7 +18,7 @@ describe('message drafts', () => {
     writeMessageDraft(messageDraftKey('coach', 'a'), 'one');
     writeMessageDraft(messageDraftKey('coach', 'b'), 'two');
     window.sessionStorage.setItem('other', 'x');
-    clearMessageDrafts();
+    clearDeviceCopies('coach');
     expect(readMessageDraft(messageDraftKey('coach', 'a'))).toBeNull();
     expect(readMessageDraft(messageDraftKey('coach', 'b'))).toBeNull();
     expect(window.sessionStorage.getItem('other')).toBe('x');

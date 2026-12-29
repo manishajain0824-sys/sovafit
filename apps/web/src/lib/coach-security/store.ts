@@ -117,12 +117,21 @@ export type SecurityEvent = 'code_failed' | 'recovery_failed' | 'recovery_used' 
 
 /**
  * Before a code is checked: takes an attempt slot in one database statement (parallel requests can't slip past the
- * limit). False = code entry is locked (5 tries, then 15 minutes).
+ * limit) and returns its number, 1 to 5. Null = code entry is locked (5 tries, then 15 minutes).
  */
-export async function takeAttempt(userId: string): Promise<boolean> {
+export async function takeAttempt(userId: string): Promise<number | null> {
   const { data, error } = await service().rpc('coach_security_take_attempt', { p_user_id: userId });
   check(error, 'take attempt');
-  return typeof data === 'number';
+  return typeof data === 'number' ? data : null;
+}
+
+/**
+ * Supabase Auth gave no answer to the code this slot was for: the slot goes back. Only while it is still the last one
+ * taken; after another try it stays counted, so a wrong code never drops out of the count.
+ */
+export async function giveBackAttempt(userId: string, slot: number): Promise<void> {
+  const { error } = await service().from('coach_security').update({ failed_attempts: slot - 1 }).eq('user_id', userId).eq('failed_attempts', slot);
+  check(error, 'give back attempt');
 }
 
 /** A wrong code: logged; the 5th wrong one in a row locks code entry straight away. Returns the lock time, or null. */

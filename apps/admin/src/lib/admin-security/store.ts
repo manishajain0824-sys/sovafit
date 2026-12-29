@@ -28,10 +28,19 @@ function check(error: { message: string } | null, what: string): void {
 }
 
 /** Takes an attempt slot before Supabase is asked (one statement: parallel requests can't race past). False = locked. */
-export async function takeAttempt(userId: string): Promise<boolean> {
+export async function takeAttempt(userId: string): Promise<number | null> {
   const { data, error } = await service().rpc('admin_mfa_take_attempt', { p_user_id: userId });
   check(error, 'take attempt');
-  return typeof data === 'number';
+  return typeof data === 'number' ? data : null;
+}
+
+/**
+ * Supabase Auth gave no answer to the code this slot was for: the slot goes back. Only while it is still the last one
+ * taken; after another try it stays counted, so a wrong code never drops out of the count.
+ */
+export async function giveBackAttempt(userId: string, slot: number): Promise<void> {
+  const { error } = await service().from('admin_mfa_attempts').update({ failed_attempts: slot - 1 }).eq('user_id', userId).eq('failed_attempts', slot);
+  check(error, 'give back attempt');
 }
 
 /** A wrong code; the 5th in a row locks code entry. True = now locked. */
