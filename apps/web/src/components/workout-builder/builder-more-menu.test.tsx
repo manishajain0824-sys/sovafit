@@ -261,6 +261,28 @@ describe('the builder More menu (computer and iPad)', () => {
     expect(document.activeElement).toBe(button());
   });
 
+  // Safari (iPad and Mac) never focuses a tapped button: focus goes to the nearest focusable element around it (the
+  // page's <main tabindex="-1">), or nowhere, before the click. Neither may close the menu (live bug, 29 Dec).
+  it.each(['nowhere', 'the focusable page around it'])('stays open for the tap when the focused row blurs to %s', (to) => {
+    host.tabIndex = -1;
+    mount();
+    click(button());
+    act(() => document.activeElement!.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: to === 'nowhere' ? null : host })));
+    expect(menu()).not.toBeNull();
+    click(item('Reorder'));
+    expect(calls).toEqual(['reorder']);
+  });
+
+  it('tabbing out to another control closes it', () => {
+    const other = document.createElement('button');
+    host.after(other);
+    mount();
+    click(button());
+    act(() => other.focus());
+    expect(menu()).toBeNull();
+    other.remove();
+  });
+
   it('a tap outside closes it; a tap inside does not', () => {
     mount();
     click(button());

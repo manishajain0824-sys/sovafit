@@ -219,3 +219,26 @@ describe('FillView: a failed answer is kept and sent again', () => {
     await eventually(() => expect(push).toHaveBeenCalledWith('/clients/c1/forms/form-1'));
   });
 });
+
+// Safari (iPad and Mac) never focuses a tapped button: focus goes to the nearest focusable element around it (the page's
+// <main tabindex="-1">), or nowhere, before the click. The "…" menu must still be there for the click (29 Dec).
+describe('FillView: the "…" menu under Safari focus', () => {
+  const menu = () => host.querySelector('[role="menu"][aria-label="Form options"]');
+  const blurTo = (to: Element | null) => act(() => void document.activeElement!.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: to })));
+
+  it.each(['nowhere', 'the focusable page around it'])('stays open when its focused item blurs to %s', async (to) => {
+    host.tabIndex = -1;
+    await tap('Form options');
+    blurTo(to === 'nowhere' ? null : host);
+    expect(menu()).not.toBeNull();
+  });
+
+  it('tabbing out to another control closes it', async () => {
+    const other = document.createElement('button');
+    document.body.append(other);
+    await tap('Form options');
+    act(() => other.focus());
+    expect(menu()).toBeNull();
+    other.remove();
+  });
+});
