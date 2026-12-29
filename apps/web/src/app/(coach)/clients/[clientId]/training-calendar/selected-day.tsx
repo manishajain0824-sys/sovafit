@@ -8,7 +8,7 @@ import { PendingSwapStatus, calendarAddDomId, calendarItemDomId, previewSummary,
 import { formatShortDay } from '@/components/calendar/format';
 import { exerciseCount, workoutState } from '@/components/calendar/item-state';
 import { startNavProgress } from '@/components/nav-progress';
-import { ButtonLink } from '@/components/ui';
+import { Button, ButtonLink } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { workoutLink } from '@/lib/workout-link';
 import { pendingSwapNote } from '@/lib/workout-swaps';
@@ -17,6 +17,8 @@ import styles from './training-calendar.module.css';
 
 export type DragData = { item: CalendarItem; from: IsoDate };
 
+/** What a workout the client added says where its exercises would be, when there is nothing to open (drawn 24 Dec 2026). */
+const ADDED_NOTE = { ready: null, blank: 'Exercises come when the client starts it.', deleted: 'The original workout was deleted.' } as const;
 const DONE_STAYS = 'Done workouts stay on the day they were done';
 /** Presses on these keep their own behaviour: they never reach the workout's drag sensors (mouse, touch). */
 const stop = (event: { stopPropagation: () => void }) => event.stopPropagation();
@@ -36,6 +38,7 @@ export function SelectedDay({
   onShowDay,
   onAdd,
   menuOf,
+  onOpenAdded,
 }: {
   clientId: string;
   date: IsoDate;
@@ -48,6 +51,8 @@ export function SelectedDay({
   onAdd?: () => void;
   /** A workout's "⋯" menu. */
   menuOf: (item: CalendarItem) => ReactNode;
+  /** Opens a workout the client added to a coming day, to read (it has no page of its own). */
+  onOpenAdded: (item: CalendarItem) => void;
 }) {
   const headingId = useId();
   const day = formatShortDay(date);
@@ -81,7 +86,7 @@ export function SelectedDay({
       {items.length > 0 ? (
         <ul className={styles.workouts}>
           {items.map((item) => (
-            <Workout key={item.id} clientId={clientId} item={item} date={date} today={today} readOnly={readOnly} menu={readOnly || (item.addedByClient && !item.anyTime) ? null : menuOf(item)} />
+            <Workout key={item.id} clientId={clientId} item={item} date={date} today={today} readOnly={readOnly} menu={readOnly || (item.addedByClient && !item.anyTime && !item.added) ? null : menuOf(item)} onOpenAdded={() => onOpenAdded(item)} />
           ))}
         </ul>
       ) : next ? (
@@ -97,15 +102,18 @@ export function SelectedDay({
   );
 }
 
-function Workout({ clientId, item, date, today, readOnly, menu }: { clientId: string; item: CalendarItem; date: IsoDate; today: IsoDate; readOnly: boolean; menu: ReactNode }) {
+function Workout({ clientId, item, date, today, readOnly, menu, onOpenAdded }: { clientId: string; item: CalendarItem; date: IsoDate; today: IsoDate; readOnly: boolean; menu: ReactNode; onOpenAdded: () => void }) {
   const state = workoutState(item, date, today);
   const link = workoutLink(clientId, item);
   // Past client: only a done workout opens (its log).
-  const href = readOnly && !item.logId ? null : link.href;
+  // One the client added opens in a pop-up, to read: never the builder on the workout it was picked from.
+  const added = item.added ?? null;
+  const href = added || (readOnly && !item.logId) ? null : link.href;
+  const canOpen = added?.state === 'ready';
   const live = link.label === 'Watch live' || link.label === 'Continue';
-  const canLog = !readOnly && link.label === 'Open' && !item.swapped && date <= today;
+  const canLog = !added && !readOnly && link.label === 'Open' && !item.swapped && date <= today;
   // A done workout stays on the day it was done, and a workout only moves from today on.
-  const draggable = !readOnly && !item.addedByClient && !item.logId && date >= today;
+  const draggable = !readOnly && (added ? added.state !== 'deleted' : !item.addedByClient) && !item.logId && date >= today;
   const locked = !readOnly && !item.addedByClient && Boolean(item.logId) && date >= today;
   const data: DragData = { item, from: date };
   // The whole workout is the drag source (mouse, or a long press on touch). Its name stays the keyboard handle: it
@@ -156,8 +164,10 @@ function Workout({ clientId, item, date, today, readOnly, menu }: { clientId: st
         },
       }
     : {};
-  const target = (event: MouseEvent<HTMLLIElement>) => (!dragged.current && !(event.target as HTMLElement).closest('a, [data-item-controls]') ? href : null);
+  const onCard = (event: MouseEvent<HTMLLIElement>) => !dragged.current && !(event.target as HTMLElement).closest('a, [data-item-controls]');
+  const target = (event: MouseEvent<HTMLLIElement>) => (onCard(event) ? href : null);
   const open = (event: MouseEvent<HTMLLIElement>) => {
+    if (canOpen && onCard(event)) onOpenAdded();
     const to = target(event);
     if (!to) return;
     if (event.metaKey || event.ctrlKey) window.open(to, '_blank', 'noopener');
@@ -175,7 +185,7 @@ function Workout({ clientId, item, date, today, readOnly, menu }: { clientId: st
   };
   const pendingSwap = pendingSwapNote(item, date, today);
   const programLive = item.liveSync !== undefined && isLiveWorkout({ ...item.liveSync, date }, today);
-  const tone = state === 'done' ? styles.done : state === 'missed' ? styles.missed : state === 'in progress' || date === today ? styles.now : undefined;
+  const tone = state === 'done' ? styles.done : state === 'missed' ? styles.missed : state === 'in progress' || (date === today && !added) ? styles.now : undefined;
   return (
     // A mouse and touch shortcut: the buttons are the keyboard and screen-reader way in.
     <li
@@ -183,7 +193,7 @@ function Workout({ clientId, item, date, today, readOnly, menu }: { clientId: st
       data-calendar-card
       data-state={state}
       {...(draggable ? listeners : lockedHandlers)}
-      className={cx(styles.workout, tone, isDragging && styles.dragging, href && styles.clickable, draggable && styles.grab)}
+      className={cx(styles.workout, tone, isDragging && styles.dragging, (href || canOpen) && styles.clickable, draggable && styles.grab)}
       title={locked ? DONE_STAYS : undefined}
       onClick={open}
       onAuxClick={openInTab}
@@ -215,6 +225,7 @@ function Workout({ clientId, item, date, today, readOnly, menu }: { clientId: st
           </span>
         </>
       ) : null}
+      {added && ADDED_NOTE[added.state] ? <span className={styles.addedNote}>{ADDED_NOTE[added.state]}</span> : null}
       {item.doneSummary ? <span className={styles.workoutPreview}>{item.doneSummary}</span> : null}
       {item.programName ? (
         <span className={styles.workoutLine}>
@@ -229,13 +240,27 @@ function Workout({ clientId, item, date, today, readOnly, menu }: { clientId: st
       ) : null}
       {item.logId && item.loggedByCoach ? <span className={styles.workoutLine}>Logged by coach</span> : null}
       {item.swapNote ? <span className={styles.workoutLine}>{item.swapNote}</span> : null}
-      {item.addedByClient ? <span className={styles.workoutLine}>{item.anyTime ? 'Any time' : item.swapNote === undefined ? 'Added by client' : 'Done by client'}</span> : null}
+      {added ? (
+        // Drawn with "Added by client" beside the menu when there is no Open.
+        canOpen ? <span className={styles.addedLine}>Added by client</span> : null
+      ) : item.addedByClient ? <span className={styles.workoutLine}>{item.anyTime ? 'Any time' : item.swapNote === undefined ? 'Added by client' : 'Done by client'}</span> : null}
       {lockedTip ? (
         <span role="status" className={styles.lockedTip}>
           {DONE_STAYS}
         </span>
       ) : null}
-      {href || menu ? (
+      {added ? (
+        <div className={cx(styles.actions, !canOpen && styles.actionsAdded)} data-item-controls {...keepPress}>
+          {canOpen ? (
+            <Button variant="secondary" size="compact" className={cx(styles.button)} aria-label={`Open: ${item.name}`} aria-haspopup="dialog" onClick={onOpenAdded}>
+              Open
+            </Button>
+          ) : (
+            <span className={styles.addedLine}>Added by client</span>
+          )}
+          <div className={styles.menu}>{menu}</div>
+        </div>
+      ) : href || menu ? (
         <div className={styles.actions} data-item-controls {...keepPress}>
           {href ? (
             <ButtonLink href={href} variant={live ? 'primary' : 'secondary'} size="compact" className={cx(styles.button, live && styles.primary)} aria-label={`${link.label}: ${item.name}`}>

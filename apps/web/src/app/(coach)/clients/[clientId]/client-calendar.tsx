@@ -7,7 +7,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { navigate } from '@/lib/client-shell-nav';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DEFAULT_CALENDAR_VIEW, IsoDateSchema, calendarRange, lastAndNextWorkout, localDateOf, phoneCalendarDay, stepCalendar, switchAnchor, type UnitsLike } from '@caltracker/shared';
-import { errorMessage, type CalendarView, type ExercisePrefs, type IsoDate } from '@caltracker/shared';
+import { addedWorkoutVisible, errorMessage, type CalendarView, type ExercisePrefs, type IsoDate } from '@caltracker/shared';
 import { doneSummary, calendarAddDomId, type CalendarItem } from '@/components/calendar/calendar-item';
 import { formatShortDay } from '@/components/calendar/format';
 import { storeCalendarView, useStoredCalendarView } from '@/components/calendar/stored-view';
@@ -18,12 +18,12 @@ import { BlankExercisesDialog } from '@/components/workout-builder/blank-exercis
 import { prepareAssignSource, type AssignBlank } from '../../assign/prepare-actions';
 import { ActionRefusedError, STALE_DEPLOY_MESSAGE, isStaleDeployError } from '@/lib/action-errors';
 import { useRememberUrl } from '@/lib/history-back';
-import { useLocalToday } from '@/lib/local-today';
+import { useClientToday, useLocalToday } from '@/lib/local-today';
 import { NO_HINTS, type PickerHints } from '@/lib/picker-hints';
 import { WorkoutPicker } from '../../programs/[id]/workout-picker';
 import { WorkoutSheet } from '../../programs/[id]/workout-sheet';
 import { exercisePrefs as loadPrefs } from '../../workouts/actions';
-import { clientWorkoutExists, deleteClientWorkout, giveAnyTimeADay, moveClientWorkout, saveLoggedToLibrary, saveToLibrary, scheduleWorkout, swapClientWorkout, takeBackAnyTime } from './actions';
+import { clientWorkoutExists, deleteClientWorkout, giveAnyTimeADay, moveAddedWorkout, moveClientWorkout, removeAddedWorkout, saveLoggedToLibrary, saveToLibrary, scheduleWorkout, swapClientWorkout, takeBackAnyTime } from './actions';
 import { SwapDialog, canSwap } from './swap-dialog';
 import { LocalDate } from '../../workouts/local-date';
 import { AssignToClientsDialog } from '@/components/assign/assign-to-clients';
@@ -35,7 +35,9 @@ import { TrainingCalendar } from './training-calendar/training-calendar';
 import type { ClientRef } from './client';
 import { DeleteDialog, ItemMenu, LibraryNameDialog, MoveDialog } from './item-menu';
 import { GiveDayDialog, TakeBackDialog } from './any-time-dialogs';
+import { AddedWorkoutDialog, RemoveAddedDialog } from './added-dialogs';
 import { WithoutADay } from './without-a-day';
+import type { AddedWorkoutEntry } from '@/lib/added-data';
 import type { AnyTimeEntry } from '@/lib/any-time-data';
 import Link from 'next/link';
 import { failureCode } from '@/lib/action-errors';
@@ -82,6 +84,19 @@ export type ClientLogEntry = {
 export type PickerProgram = { id: string; name: string; weeks: number; slots: { week: number; day: number }[] };
 type LibraryWorkout = { id: string; name: string };
 
+/** One the client added to a coming day, as the calendar lists it: moved and shown like a workout, but never planned. */
+const fromAdded = (a: AddedWorkoutEntry): CalendarEntry => ({
+  id: a.id,
+  name: a.name,
+  date: a.date,
+  programName: null,
+  logId: null,
+  addedByClient: true,
+  added: { state: a.state, lines: a.lines },
+  ...(a.preview ? { preview: a.preview } : {}),
+});
+const NO_ADDED: readonly AddedWorkoutEntry[] = [];
+
 const noSubscribe = () => () => {};
 /** The browser's time zone, or UTC on the server and during hydration (like useLocalToday). */
 const useTimeZone = () => useSyncExternalStore(noSubscribe, () => Intl.DateTimeFormat().resolvedOptions().timeZone, () => 'UTC');
@@ -111,7 +126,9 @@ export function ClientCalendar({
   coachId,
   view: viewParam,
   from,
-  entries,
+  entries: planned,
+  added = NO_ADDED,
+  clientZone = null,
   clientLogs,
   assignments,
   library,
@@ -137,6 +154,10 @@ export function ClientCalendar({
   /** From ?from= (any day in the range to show), or null for the coach's today. */
   from: IsoDate | null;
   entries: CalendarEntry[];
+  /** Workouts the client added to coming days and hasn't started. */
+  added?: readonly AddedWorkoutEntry[];
+  /** The client's own time zone: an added workout shows until its day is over for them, not for the coach. */
+  clientZone?: string | null;
   /** Shown on the day they finished in the coach's zone, as "Added by client", linking to the log. */
   clientLogs: readonly ClientLogEntry[];
   assignments: AssignmentSummary[];
@@ -158,6 +179,7 @@ export function ClientCalendar({
   nearbyClientLogs?: readonly ClientLogEntry[];
 }) {
   const today = useLocalToday();
+  const theirToday = useClientToday(clientZone);
   const timeZone = useTimeZone();
   const readOnly = client.removedAt !== null;
   const pathname = usePathname();
@@ -173,6 +195,8 @@ export function ClientCalendar({
   const deleted = useRef(new Set<string>());
   // The same ids as state, so a refresh arriving during render can leave them out.
   const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(new Set());
+  // What the client added shares the list, so moves, removals and their undo work the same. `added` tells them apart.
+  const entries = useMemo(() => [...planned, ...added.map(fromAdded)], [planned, added]);
   const [items, setItems] = useState(entries);
   // The adds, moves and swaps made here since the server's last list. One still saving goes on top of the next list, which
   // may not have it yet. One already saved doesn't: the next list is taken as it comes.
@@ -223,6 +247,9 @@ export function ClientCalendar({
   // "Give it a day" and "Take back" on a workout shared without a day (the box under the selected day).
   const [giving, setGiving] = useState<AnyTimeEntry | null>(null);
   const [takingBack, setTakingBack] = useState<{ entry: AnyTimeEntry; times: number } | null>(null);
+  // One the client added: opened to read, or asking before it is removed.
+  const [openedAdded, setOpenedAdded] = useState<CalendarEntry | null>(null);
+  const [removingAdded, setRemovingAdded] = useState<CalendarEntry | null>(null);
   // A refresh or shared link with ?sheet=<id> opens that pop-up again (UI rules §8.3), if what it was about is still
   // on screen.
   useSheetOnLoad((id) => {
@@ -236,23 +263,33 @@ export function ClientCalendar({
       return true;
     }
     const find = (prefix: string) => (id.startsWith(prefix) ? items.find((i) => `${prefix}${i.id}` === id) : undefined);
+    const toOpen = find('added-');
+    if (toOpen?.added?.state === 'ready') {
+      setOpenedAdded(toOpen);
+      return true;
+    }
+    const toRemove = find('remove-added-');
+    if (toRemove?.added) {
+      setRemovingAdded(toRemove);
+      return true;
+    }
     const toMove = find('move-');
-    if (toMove && !toMove.logId) {
+    if (toMove && !toMove.logId && toMove.added?.state !== 'deleted') {
       setMoving(toMove);
       return true;
     }
     const toDelete = find('delete-workout-');
-    if (toDelete) {
+    if (toDelete && !toDelete.added) {
       setDeleting(toDelete);
       return true;
     }
     const toSwap = find('swap-');
-    if (toSwap && canSwap(toSwap)) {
+    if (toSwap && !toSwap.added && canSwap(toSwap)) {
       setSwapping(toSwap);
       return true;
     }
     const toCopy = find('assign-copy-');
-    if (toCopy) {
+    if (toCopy && !toCopy.added) {
       setCopying(toCopy);
       return true;
     }
@@ -307,7 +344,7 @@ export function ClientCalendar({
   // focus step). When the workout has left the selected day (deleted or moved), focus goes to the day's first ⋯, else to
   // its "+", else to "+ Add workout".
   const [returnTo, setReturnTo] = useState<string | null>(null);
-  const dialogOpen = moving !== null || deleting !== null || copying !== null || naming !== null || swapping !== null || giving !== null || takingBack !== null;
+  const dialogOpen = moving !== null || deleting !== null || copying !== null || naming !== null || swapping !== null || giving !== null || takingBack !== null || openedAdded !== null || removingAdded !== null;
   useEffect(() => {
     if (dialogOpen || returnTo === null) return;
     const id = returnTo;
@@ -390,7 +427,8 @@ export function ClientCalendar({
         const save = before
           .catch(() => undefined)
           .then(async () => {
-            const outcome = await moveClientWorkout({ workoutId: itemId, date, today });
+            // One the client added is its own row: never an update of a planned workout.
+            const outcome = entry.added ? await moveAddedWorkout({ addedId: itemId, date, today }) : await moveClientWorkout({ workoutId: itemId, date, today });
             if (!outcome.ok) throw new ActionRefusedError(outcome.code);
           });
         saves.current.set(itemId, save);
@@ -452,7 +490,11 @@ export function ClientCalendar({
       () =>
         added
           .catch(() => undefined)
-          .then(() => deleteClientWorkout(entry.id))
+          .then(async () => {
+            if (!entry.added) return deleteClientWorkout(entry.id);
+            const outcome = await removeAddedWorkout({ addedId: entry.id });
+            if (!outcome.ok) throw new ActionRefusedError(outcome.code);
+          })
           .catch((e: unknown) => {
             deleted.current.delete(entry.id);
             setDeletedIds(new Set(deleted.current));
@@ -538,7 +580,8 @@ export function ClientCalendar({
     const byId = new Map<string, CalendarEntry>();
     // Not one deleted here while the server's refresh is on its way.
     for (const e of nearby) if (!onServer.has(e.id) && !deletedIds.has(e.id)) byId.set(e.id, e);
-    for (const i of items) byId.set(i.id, i);
+    // Not one the client added and hasn't started: it was never planned, so it is neither last nor next.
+    for (const i of items) if (!i.added) byId.set(i.id, i);
     // Workouts the client added themselves count too (done, on the day they finished in the coach's zone).
     for (const l of [...nearbyClientLogs, ...clientLogs]) {
       byId.set(`log-${l.id}`, {
@@ -572,6 +615,18 @@ export function ClientCalendar({
       setReturnTo(buttonId);
       open();
     };
+    // One the client added to a coming day: only the coach's Move and Remove (nothing to move once its original is gone).
+    if (item.added) {
+      return (
+        <ItemMenu
+          item={item}
+          buttonId={buttonId}
+          moveLabel="Move"
+          onMove={item.added.state === 'deleted' ? undefined : via(() => setMoving({ ...item, date }))}
+          onRemove={via(() => setRemovingAdded({ ...item, date }))}
+        />
+      );
+    }
     // A session from the client's Any time list: it has no planned workout of its own, so only its log's options.
     if (item.logId && item.anyTime) {
       return (
@@ -689,7 +744,7 @@ export function ClientCalendar({
     }
   }
   const days: Record<IsoDate, CalendarItem[]> = {};
-  for (const { date, ...item } of items) (days[date] ??= []).push(item);
+  for (const { date, ...item } of items) if (!item.added || addedWorkoutVisible({ id: item.id, day: date, logId: null }, theirToday)) (days[date] ??= []).push(item);
   for (const log of clientLogs) {
     (days[localDateOf(log.finishedAt, timeZone)] ??= []).push({
       id: `log-${log.id}`,
@@ -840,6 +895,7 @@ export function ClientCalendar({
         onDropItem={move}
         onAddToDay={(date) => setPicker({ date })}
         menuOf={itemMenu}
+        onOpenAdded={(item, date) => setOpenedAdded({ ...item, date })}
         below={anyTime.length > 0 ? <WithoutADay entries={anyTime} clientId={client.id} firstName={firstName} today={today} timeZone={timeZone} readOnly={readOnly} menuOf={anyTimeMenu} /> : null}
       />
 
@@ -1000,6 +1056,20 @@ export function ClientCalendar({
             setTakingBack(null);
           }}
           onClose={() => setTakingBack(null)}
+        />
+      ) : null}
+
+      {openedAdded ? <AddedWorkoutDialog entry={openedAdded} onClose={() => setOpenedAdded(null)} /> : null}
+
+      {removingAdded ? (
+        <RemoveAddedDialog
+          entry={removingAdded}
+          alone={(days[removingAdded.date] ?? []).length <= 1}
+          onRemove={() => {
+            remove(removingAdded);
+            setRemovingAdded(null);
+          }}
+          onClose={() => setRemovingAdded(null)}
         />
       ) : null}
 

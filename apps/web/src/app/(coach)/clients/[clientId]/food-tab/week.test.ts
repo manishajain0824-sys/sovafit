@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import type { MealMacros } from '@caltracker/shared';
-import { parseTargetsForm, validTimeZone, weekFromParam, weekRows } from './week';
+import { clientToday } from '@/lib/local-today';
+import { knownTimeZone, parseTargetsForm, validTimeZone, weekFromParam, weekRows } from './week';
 
 describe('weekFromParam', () => {
   it('starts on the Monday of the given day, or of today', () => {
@@ -41,6 +44,22 @@ describe('validTimeZone', () => {
     expect(validTimeZone('')).toBeNull();
     expect(validTimeZone(undefined)).toBeNull();
     expect(validTimeZone('x'.repeat(65))).toBeNull();
+  });
+});
+
+describe('knownTimeZone', () => {
+  it("counts a profile's starting 'UTC' as not known, as the database does", () => {
+    expect(knownTimeZone('UTC')).toBeNull();
+    expect(knownTimeZone('America/Los_Angeles')).toBe('America/Los_Angeles');
+    expect(knownTimeZone('Mars/Olympus')).toBeNull();
+    expect(knownTimeZone(null)).toBeNull();
+  });
+  it('so a workout the client added stays on its day past midnight UTC, on the client page too', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-27T00:30:00Z') }); // 4:30 pm on the 26th in Los Angeles
+    expect(clientToday(knownTimeZone('UTC'))).toBe('2026-12-26');
+    vi.useRealTimers();
+    const loader = readFileSync(path.join(__dirname, '../../../../(coach-shell)/client-shell/load-training.ts'), 'utf8');
+    expect(loader).toContain('clientZone: knownTimeZone(profile.data?.time_zone)');
   });
 });
 

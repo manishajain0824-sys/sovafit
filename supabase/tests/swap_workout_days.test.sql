@@ -3,9 +3,10 @@
 --     side moves the other day's workouts there.
 --   * Refused: signed out, same day, no workout either day, a past day, a day with a started/done/swapped workout, the
 --     coach's switch off. Never touches another client's workouts, other workspaces, or library workouts.
+--   * Workouts the client added to those days (client_added_workouts) move too; a day with only an added one can be traded.
 --   * A moved workout loses its planned swap, is marked customised, and keeps planned_on (its program day).
 begin;
-select plan(29);
+select plan(46);
 
 select tests.create_user('sd-coach@t.local', 'SD Coach') as coach \gset
 select tests.create_user('sd-cleo@t.local', 'SD Cleo') as cleo \gset
@@ -113,6 +114,49 @@ select tests.act_as(:'cleo');
 select throws_ok(format($$select public.swap_workout_days(%L, %L)$$, :'today'::date + 1, :'today'::date + 5), '42501', null, 'with swapping off she can''t trade days');
 reset role;
 select is((select scheduled_on from public.workouts where id = :'w_legs'), :'today'::date + 1, 'and nothing moved');
+
+-- Workouts the client added to a rest day (20261229130000) move with their day, unless started.
+update public.client_settings set allow_workout_swap = true where user_id = :'cleo';
+create function tests.sd_add(p_ws uuid, p_client uuid, p_day date, p_name text) returns uuid language sql as $$
+  insert into public.client_added_workouts (id, workspace_id, client_id, day, source_kind, name)
+  values (gen_random_uuid(), p_ws, p_client, p_day, 'blank', p_name) returning id;
+$$;
+create function tests.sd_day(p_id uuid) returns date language sql security definer as $$
+  select day from public.client_added_workouts where id = p_id;
+$$;
+select tests.sd_add(:'ws', :'cleo', :'today'::date + 15, 'SD Added') as a1 \gset
+select tests.sd_add(:'ws', :'cleo', :'today'::date + 16, 'SD Added 2') as a2 \gset
+select tests.sd_add(:'ws', :'dev', :'today'::date + 15, 'SD Dev added') as a_dev \gset
+select tests.sd_add(:'ws', :'cleo', :'today'::date + 17, 'SD Started') as a_started \gset
+select tests.sd_add(:'ws', :'cleo', :'today'::date + 15, 'SD Removed') as a_removed \gset
+update public.client_added_workouts set log_id = gen_random_uuid() where id = :'a_started';
+update public.client_added_workouts set removed_at = now() where id = :'a_removed';
+select tests.sd_add(:'ws', :'cleo', :'today'::date - 1, 'SD Over') as a_over \gset
+select tests.act_as(:'cleo');
+select is((select count(*)::int from public.swap_workout_days(:'today'::date + 5, :'today'::date + 15)), 1, 'added on one side: the planned one is returned');
+select is(array[tests.sd_day(:'a1'), (select scheduled_on from public.workouts where id = :'w_back')], array[:'today'::date + 5, :'today'::date + 15],
+  'and both changed places');
+select is((select swapped_from_on from public.workouts where id = :'w_back'), :'today'::date + 5, 'the planned one still remembers the day it was swapped from');
+select is((select count(*)::int from public.swap_workout_days(:'today'::date + 5, :'today'::date + 18)), 0, 'only an added one, and a rest day: accepted, no planned workout to return');
+select is(tests.sd_day(:'a1'), :'today'::date + 18, 'it moved to the rest day');
+select lives_ok(format($$select public.swap_workout_days(%L, %L)$$, :'today'::date + 18, :'today'::date + 16), 'only added ones on both days: accepted');
+select is(array[tests.sd_day(:'a1'), tests.sd_day(:'a2')], array[:'today'::date + 16, :'today'::date + 18], 'they changed places');
+select is(tests.sd_day(:'a_dev'), :'today'::date + 15, 'another client''s added workout stays');
+select is(tests.sd_day(:'a_removed'), :'today'::date + 15, 'a removed one stays');
+select throws_ok(format($$select public.swap_workout_days(%L, %L)$$, :'today'::date + 17, :'today'::date + 19), '22023', null, 'a day with only a started one has nothing to trade');
+select lives_ok(format($$select public.swap_workout_days(%L, %L)$$, :'today'::date + 16, :'today'::date + 17), 'trading onto its day');
+select is(array[tests.sd_day(:'a1'), tests.sd_day(:'a_started')], array[:'today'::date + 17, :'today'::date + 17], 'moves the waiting one, not the started one');
+select throws_ok(format($$select public.swap_workout_days(%L, %L)$$, :'today'::date - 1, :'today'::date + 20), '22023', null, 'one from a past day can''t be brought back');
+select throws_ok(format($$select public.swap_workout_days(%L, %L)$$, :'today'::date + 18, :'today'::date - 2), '22023', null, 'nor one moved to a past day');
+
+-- The coach plans a workout on the added one's day: allowed, both stay, and a trade moves both.
+reset role;
+select tests.create_workout(:'ws', 'SD Coach later', :'cleo', :'today'::date + 18, :'ex') as w_later \gset
+select is(tests.sd_day(:'a2'), :'today'::date + 18, 'a workout planned on that day afterwards: both are there');
+select tests.act_as(:'cleo');
+select is((select count(*)::int from public.swap_workout_days(:'today'::date + 18, :'today'::date + 20)), 1, 'the day is traded');
+select is(array[tests.sd_day(:'a2'), (select scheduled_on from public.workouts where id = :'w_later')], array[:'today'::date + 20, :'today'::date + 20], 'and both moved');
+reset role;
 
 select * from finish();
 rollback;
