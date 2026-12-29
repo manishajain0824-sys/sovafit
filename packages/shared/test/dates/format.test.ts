@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MONTHS_SHORT,
   formatDateTime,
+  dayTile,
   formatDayDate,
   formatPlainDay,
   formatTimeOfDay,
@@ -154,5 +155,12 @@ describe('zonedParts', () => {
   it('gives the wall clock in a zone, with seconds and a 0–23 hour', () => {
     expect(zonedParts('2026-11-14T00:05:09Z', 'UTC')).toEqual({ year: 2026, month: 11, day: 14, hour: 0, minute: 5, second: 9 });
     expect(zonedParts(Date.parse('2026-11-14T00:05:09Z'), 'Pacific/Auckland')).toEqual({ year: 2026, month: 11, day: 14, hour: 13, minute: 5, second: 9 });
+  });
+});
+
+describe('dayTile', () => {
+  it('gives the weekday and day number of a plain date, with no time zone', () => {
+    expect(dayTile('2026-12-30')).toEqual({ weekday: 'Wed', day: 30 });
+    expect(dayTile('2027-01-03')).toEqual({ weekday: 'Sun', day: 3 });
   });
 });
