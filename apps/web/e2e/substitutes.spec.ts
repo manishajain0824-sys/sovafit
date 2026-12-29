@@ -152,6 +152,17 @@ test('the substitute has its own card, with Edit sets and Remove', async ({ page
     for (const name of ['Edit sets', 'Remove substitute Barbell Deadlift']) {
       expect((await card.getByRole('button', { name }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
+    // The swap icon's box is filled with the plain card colour, so it stands out from the card's soft gradient.
+    const tile = card.locator('span[aria-hidden="true"]').first();
+    const cardColour = await tile.evaluate((el) => {
+      const probe = el.appendChild(document.createElement('i'));
+      probe.style.backgroundColor = 'var(--ct-card)';
+      const colour = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return colour;
+    });
+    expect(cardColour).not.toBe('rgba(0, 0, 0, 0)');
+    await expect(tile).toHaveCSS('background-color', cardColour);
     if (!SHOTS) return;
 
     // A scheme change reloads the page; added sets aren't saved, so leaving is accepted.

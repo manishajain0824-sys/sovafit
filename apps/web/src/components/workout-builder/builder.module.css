@@ -453,6 +453,7 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   border: var(--ct-border-width-secondary-button) solid var(--ct-primary);
   border-radius: var(--ct-radius-tile);
   color: var(--ct-accent-text);
+  background: var(--ct-card);
 }
 .substituteText { display: flex; min-width: 0; flex-direction: column; overflow-wrap: anywhere; }
 .substituteKicker { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-accent-text); }
