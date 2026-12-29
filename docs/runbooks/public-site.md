@@ -22,7 +22,7 @@ only on the root domain `sovafit.app`. `coach.sovafit.app` and `staging.sovafit.
   India (Cloudflare's `CF-IPCountry: IN`) sees rupees with GST and kilograms; `?region=in` / `?region=us` overrides it.
 - The three forms (request access, contact, gym plans) email support@sovafit.app through Resend. Order of checks: site
   open to this visitor, fields valid, Cloudflare Turnstile, then a database quota (`take_site_form_quota`): 3 per email
-  a day, 5 per visitor an hour and 20 a day, and daily totals of 40 for requests for access and 30 for contact + gym
+  a day, 5 per visitor an hour and 20 a day, and daily totals of 20 for requests for access and 10 for contact + gym
   plans together (separate, so a flood of one can't close the other). A full daily total shows "We're getting a lot of
   messages right now" and is reported to PostHog as `site_form_busy`; a failed Resend send gives its quota back and is
   reported as `site_mail_failed`. Visitors are counted only as an HMAC of their address keyed with
