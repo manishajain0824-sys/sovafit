@@ -1,7 +1,7 @@
 // AMRAP phone screens: the small pure rules the screen draws from (AMRAP plan section 5; PR 5). The clock, the rounds,
 // the guard and every total are @caltracker/shared's (amrapClock, tapRound, setRoundReps ...) and use-amrap's; nothing
 // of that is worked out again here. This file only decides what a touch, a countdown second or a column means.
-import { AMRAP_MAX_ROUND_REPS, isAmrap, type AmrapPhase, type WorkoutLogDoc } from '@caltracker/shared';
+import { AMRAP_MAX_ROUND_REPS, isAmrap, roundsText, type AmrapPhase, type WorkoutLogDoc } from '@caltracker/shared';
 
 /** A press that moved more than this (px) between finger down and up is a drag, not a round. */
 export const PRESS_SLOP = 10;
@@ -131,6 +131,11 @@ export function ringFraction(leftMs: number, reduceMotion: boolean): number {
 /** "Skip this AMRAP" (drawing-v17): before the start, or at time up with 0 rounds; never while the clock runs or is paused. */
 export function skipLinkShown(phase: AmrapPhase, rounds: number, canSave: boolean): boolean {
   return phase === 'before' || (phase === 'ended' && rounds === 0 && !canSave);
+}
+
+/** Under "End this AMRAP?". */
+export function endAskSub(rounds: number): string {
+  return `Your ${roundsText(rounds)} so far ${rounds === 1 ? 'becomes' : 'become'} your score.`;
 }
 
 /** The line under the 0-rounds score (drawing-v17 frame 3). */

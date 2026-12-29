@@ -37,7 +37,7 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { AmrapCountdown } from './amrap-countdown';
-import { clockText, deadAfter, dropsCountdown, needsScroll, newRoundSeen, pressCounts, repsLine, roundTimeRows, savedOk, skipLinkShown, SKIP_NOTE, stepReps, timeUpDead, touchAreaLive, LONG_PRESS_MS, SHEET_CLOSE_DEAD_MS } from './amrap-logic';
+import { clockText, deadAfter, dropsCountdown, needsScroll, newRoundSeen, pressCounts, repsLine, roundTimeRows, savedOk, skipLinkShown, SKIP_NOTE, endAskSub, stepReps, timeUpDead, touchAreaLive, LONG_PRESS_MS, SHEET_CLOSE_DEAD_MS } from './amrap-logic';
 import { AMRAP_MAX_FONT, ClockBlock, HandIcon, Note, OWN_REPS_NOTE, PAUSED_NOTE, PencilIcon, PlayIcon, RoundButton, RoundList, RoundTimes, SheetFrame, StepRow, TopBar, type ExRow } from './amrap-parts';
 
 const LARGE_TEXT_SCALE = 1.5;
@@ -363,9 +363,11 @@ export function AmrapScreen({
                 );
               }}
             />
-            <Pressable testID="amrap-skip" onPress={openSkip} accessibilityRole="button" accessibilityLabel="Skip this AMRAP" hitSlop={8} style={[styles.link, styles.skipLink]}>
-              <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.linkText]}>Skip this AMRAP</Text>
-            </Pressable>
+            {skipLinkShown(phase, rounds, canSave) ? (
+              <Pressable testID="amrap-skip" onPress={openSkip} accessibilityRole="button" accessibilityLabel="Skip this AMRAP" hitSlop={8} style={[styles.link, styles.skipLink]}>
+                <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.linkText]}>Skip this AMRAP</Text>
+              </Pressable>
+            ) : null}
           </ScrollView>
         </>
       );
@@ -496,7 +498,7 @@ export function AmrapScreen({
           <Button testID="amrap-skip-it" title="Skip it" size="logging" onPress={skipIt} />
           <Button testID="amrap-skip-back" title="Go back" variant="secondary" size="logging" onPress={closeSheet} />
         </SheetFrame>
-        <SheetFrame testID="amrap-ask-sheet" visible={ask && phase !== 'ended'} title="End this AMRAP?" sub={`Your ${roundsText(rounds)} so far become your score.`} onClose={closeAsk}>
+        <SheetFrame testID="amrap-ask-sheet" visible={ask && phase !== 'ended'} title="End this AMRAP?" sub={endAskSub(rounds)} onClose={closeAsk}>
           <Button
             testID="amrap-keep-going"
             title="Keep going"

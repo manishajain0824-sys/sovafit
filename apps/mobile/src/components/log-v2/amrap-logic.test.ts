@@ -13,6 +13,7 @@ import {
   ringFraction,
   savedOk,
   skipLinkShown,
+  endAskSub,
   SKIP_NOTE,
   timeUpDead,
   clockText,
@@ -222,6 +223,10 @@ describe('Skip this AMRAP (drawing-v17)', () => {
   });
   it('at time up with 0 rounds, once Edit reps added reps (a score can be saved) the link goes', () => {
     expect(skipLinkShown('ended', 0, true)).toBe(false);
+  });
+  it('the end question says "becomes" for one round', () => {
+    expect(endAskSub(1)).toBe('Your 1 round so far becomes your score.');
+    expect(endAskSub(8)).toBe('Your 8 rounds so far become your score.');
   });
   it('the 0-rounds line is the drawn one', () => {
     expect(SKIP_NOTE).toBe('No rounds yet. Tap Edit reps to add them, or skip.');
