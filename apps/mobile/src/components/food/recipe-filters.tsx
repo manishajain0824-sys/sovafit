@@ -19,7 +19,7 @@ import { Modal } from '@/components/ui/app-modal';
 import { Divider } from '@/components/ui/divider';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { withPressed } from '@/theme/pressed';
-import { chipOffEdge, chipOnEdge, chipOnFill, chipOnPageText, contentMaxWidth, palette, pressedOpacity, sheetFill, tileOnEdge, tileOnFill, tileOnIcon } from '@/theme/theme';
+import { chipOnEdge, chipOnFill, chipOnPageText, contentMaxWidth, palette, pressedOpacity, sheetFill, tileOnEdge, tileOnFill, tileOnIcon } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { filterSectionsFor, FILTER_TILES_PER_ROW, tileRows, type FilterTile } from '@/lib/recipe-filter-sections';
 import { FILTER_ICONS } from './recipe-filter-icons';
@@ -240,13 +240,14 @@ export function RecipeFilterSheet({
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
         <View style={[styles.column, styles.flex]}>
+          {/* The header's line is drawn inside it: as a sibling it ran along the bottom of the sheet, under the buttons. */}
           <View style={[styles.header, { paddingHorizontal: space[4], paddingVertical: space[3] }]}>
             <Text style={[text('screenTitle'), sheetTitle(), styles.flex]} accessibilityRole="header" testID={`${testIDPrefix}-sheet-title`}>
               {meal ? `Filter ${meal.toLowerCase()} recipes` : 'Filter recipes'}
             </Text>
             <CloseButton testID={`${testIDPrefix}-sheet-close`} onPress={onClose} />
+            <Divider edge="bottom" />
           </View>
-          <Divider edge="bottom" />
           <ScrollView style={styles.flex} scrollEnabled={!holding} contentContainerStyle={{ paddingHorizontal: space[4], paddingBottom: space[3] }}>
             {meal ? (
               <Text style={[font(500, 13), foodText.muted]} testID={`${testIDPrefix}-meal-fixed`}>
@@ -313,7 +314,7 @@ const styles = StyleSheet.create({
   tilePad: { flex: 1 },
   tileLabel: { textAlign: 'center', lineHeight: 13 },
   circle: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
-  circleOff: { backgroundColor: palette.card, borderWidth: borderWidth.secondaryButton, borderColor: chipOffEdge },
+  circleOff: { backgroundColor: palette.card, borderWidth: borderWidth.secondaryButton, borderColor: palette.controlEdge },
   circleOn: { backgroundColor: tileOnFill, borderWidth: 2.5, borderColor: tileOnEdge, shadowColor: palette.primary, shadowOpacity: 0.4, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
   tick: { position: 'absolute', top: -3, right: -3, width: 20, height: 20, borderRadius: 10, backgroundColor: tileOnEdge, alignItems: 'center', justifyContent: 'center' },
   pill: { minHeight: tapTarget.min, paddingHorizontal: 14, borderRadius: 999, borderWidth: borderWidth.secondaryButton, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
@@ -330,7 +331,7 @@ const styles = StyleSheet.create({
   range: { gap: 8, paddingVertical: 6 },
   rangeHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
   footer: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  clearAll: { minHeight: 48, paddingHorizontal: 16, borderRadius: 999, justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: chipOffEdge, backgroundColor: palette.surface },
+  clearAll: { minHeight: 48, paddingHorizontal: 16, borderRadius: 999, justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.controlEdge, backgroundColor: palette.card },
   show: { flex: 1, minHeight: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.primary },
   showText: { color: palette.onPrimary },
 });

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { borderWidth } from '@caltracker/design-tokens';
 import { NO_RECIPE_FILTERS, toggleQuickPick, type RecipeFilters } from '@caltracker/shared';
 
 // The Filters bar and sheet, called as functions (no renderer): React Native's primitives are plain tags here.
@@ -11,7 +12,7 @@ vi.mock('@/components/ui/divider', () => ({ Divider: 'Divider' }));
 vi.mock('@/components/ui/nav-buttons', () => ({ CloseButton: 'CloseButton' }));
 vi.mock('@/theme/pressed', () => ({ withPressed: (s: unknown) => s }));
 vi.mock('@/theme/theme', () => ({
-  palette: {}, contentMaxWidth: 600, pressedOpacity: 0.75, chipOffEdge: 'e', chipOnEdge: 'e', chipOnFill: 'f', chipOnPageText: 't', sheetFill: 's', tileOnEdge: 'e', tileOnFill: 'f', tileOnIcon: 'i',
+  palette: { card: 'card', controlEdge: 'control-edge', surface: 'surface', divider: 'divider' }, contentMaxWidth: 600, pressedOpacity: 0.75, chipOffEdge: 'e', chipOnEdge: 'e', chipOnFill: 'f', chipOnPageText: 't', sheetFill: 's', tileOnEdge: 'e', tileOnFill: 'f', tileOnIcon: 'i',
 }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ scheme: 'light', space: [0, 4, 8, 12, 16], text: () => ({}), sheetTitle: () => ({}) }) }));
 vi.mock('@/lib/recipe-filter-sections', () => import('../../lib/recipe-filter-sections'));
@@ -20,7 +21,7 @@ vi.mock('./food-type', () => ({ font: () => ({}), foodText: { muted: {} } }));
 
 const { RecipeFilterBar } = await import('./recipe-filters');
 
-type El = { type: unknown; props: { testID?: string; children?: unknown; accessibilityLabel?: string } };
+type El = { type: unknown; props: { testID?: string; children?: unknown; accessibilityLabel?: string; edge?: string; style?: unknown } };
 const walk = (n: unknown, out: El[] = []): El[] => {
   if (Array.isArray(n)) n.forEach((c) => walk(c, out));
   else if (n && typeof n === 'object' && 'props' in n) {
@@ -35,6 +36,7 @@ const walk = (n: unknown, out: El[] = []): El[] => {
 };
 const text = (n: unknown): string =>
   Array.isArray(n) ? n.map(text).join('') : typeof n === 'string' || typeof n === 'number' ? String(n) : n && typeof n === 'object' && 'props' in n ? text((n as El).props.children) : '';
+const look = (style: unknown): object => ([style] as object[]).flat(3).reduce((all: object, s) => ({ ...all, ...s }), {});
 const bar = (filters: RecipeFilters, meal?: string) =>
   walk(RecipeFilterBar({ filters, onChange: () => undefined, matches: () => 4, testIDPrefix: 'f', meal, children: { type: 'SearchBox', key: null, props: { testID: 'search' } } as never }));
 const ids = (els: El[]) => els.map((e) => e.props.testID).filter((id): id is string => !!id);
@@ -78,5 +80,26 @@ describe('RecipeFilterBar', () => {
     expect(ids(els)).toContain('f-sheet-quick-box');
     expect(ids(els)).toContain('f-meal-fixed');
     expect(ids(els)).not.toContain('f-sheet-breakfast');
+  });
+
+  // Look 1 next to filters-v6.
+  it('rings every unpicked round tile, in all groups, with a thin control-edge line', () => {
+    const els = bar(on);
+    for (const id of ['under_500', 'breakfast', 'vegetarian', 'chicken']) {
+      const circle = walk(find(els, `f-sheet-${id}`)!.props.children).find((e) => e.type === 'View')!;
+      expect(look(circle.props.style), id).toMatchObject({ backgroundColor: 'card', borderColor: 'control-edge', borderWidth: borderWidth.secondaryButton });
+    }
+  });
+
+  it('draws Clear all white with a control-edge outline', () => {
+    const style = find(bar(NO_RECIPE_FILTERS), 'f-sheet-clear')!.props.style as (s: { pressed: boolean }) => unknown;
+    expect(look(style({ pressed: false }))).toMatchObject({ backgroundColor: 'card', borderColor: 'control-edge', borderWidth: borderWidth.secondaryButton });
+  });
+
+  it('keeps the header line inside the header, so none shows under the footer buttons', () => {
+    const els = bar(NO_RECIPE_FILTERS);
+    const header = els.find((e) => e.type === 'View' && walk(e.props.children).some((c) => c.props.testID === 'f-sheet-title') && !walk(e.props.children).some((c) => c.type === 'ScrollView'))!;
+    expect(walk(header.props.children).filter((e) => e.type === 'Divider').map((e) => e.props.edge)).toEqual(['bottom']);
+    expect(els.filter((e) => e.type === 'Divider' && e.props.edge === 'bottom')).toHaveLength(1);
   });
 });
