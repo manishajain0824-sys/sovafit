@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 const css = readFileSync(join(__dirname, 'plans.module.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const start = css.indexOf('.cellKcal, .totalRoom, .dayCol {');
 const part = start < 0 ? '' : css.slice(start);
-const rule = (selector: string, from = part) => new RegExp(`(?<![\\w-])${selector.replace(/[.()[\]*+]/g, (c) => `\\${c}`)} \\{([^}]*)\\}`).exec(from)?.[1] ?? '';
+const rule = (selector: string, from = part) => new RegExp(`(?<![\\w-])${selector.replace(/[\\^$.*+?()[\]{}|]/g, (c) => `\\${c}`)} \\{([^}]*)\\}`).exec(from)?.[1] ?? '';
 const block = (head: string) => {
   const i = part.indexOf(head);
   if (i < 0) return '';
