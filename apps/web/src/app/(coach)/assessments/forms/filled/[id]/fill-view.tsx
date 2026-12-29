@@ -421,9 +421,12 @@ function MoreMenu({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => 
     <span
       className={styles.moreBox}
       ref={box}
-      // Tab (or any focus) leaving the button and its menu closes the menu.
+      // Tabbing out of the button and its menu closes the menu. Not focus going nowhere, or to something around the menu:
+      // Safari (iPad and Mac) never focuses a tapped button, it focuses the nearest focusable element around it (the
+      // page's <main tabindex="-1">) before the click, and closing then took the item away before its click landed.
       onBlur={(e) => {
-        if (open && !box.current?.contains(e.relatedTarget)) setOpen(false);
+        const to = e.relatedTarget;
+        if (open && to && !box.current?.contains(to) && !to.contains(box.current)) setOpen(false);
       }}
     >
       <button
