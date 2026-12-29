@@ -243,7 +243,11 @@ export function recipeWholeLine(totals: { kcal: number; grams: number; servings:
   return `Whole recipe: ${group(totals.kcal)} kcal, ${group(totals.grams)} g, ${s} ${s === 1 ? 'serving' : 'servings'}`;
 }
 
-/** "Shared with 3 clients" / "Not shared yet" for a list row. */
-export function recipeSharedLabel(count: number): string {
-  return count === 0 ? 'Not shared yet' : count === 1 ? 'Shared with 1 client' : `Shared with ${count} clients`;
+/** Who gets a recipe or coach Meal: the clients picked for it, or every client. */
+export type RecipeAudience = 'picked' | 'all';
+
+/** "All clients" / "Shared with 3" / "Not shared" for a list row. */
+export function recipeSharedLabel(count: number, audience: RecipeAudience = 'picked'): string {
+  if (audience === 'all') return 'All clients';
+  return count === 0 ? 'Not shared' : `Shared with ${count}`;
 }
