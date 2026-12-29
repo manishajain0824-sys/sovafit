@@ -127,3 +127,11 @@ export function ringFraction(leftMs: number, reduceMotion: boolean): number {
   const ms = reduceMotion ? Math.ceil(leftMs / COUNTDOWN_STEP_MS) * COUNTDOWN_STEP_MS : leftMs;
   return Math.max(0, Math.min(1, ms / total));
 }
+
+/** "Skip this AMRAP" (drawing-v17): before the start, or at time up with 0 rounds; never while the clock runs or is paused. */
+export function skipLinkShown(phase: AmrapPhase, rounds: number): boolean {
+  return phase === 'before' || (phase === 'ended' && rounds === 0);
+}
+
+/** The line under the 0-rounds score (drawing-v17 frame 3). */
+export const SKIP_NOTE = 'No rounds yet. Tap Edit reps to add them, or skip.';

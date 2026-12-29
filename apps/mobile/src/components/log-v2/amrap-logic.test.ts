@@ -12,6 +12,8 @@ import {
   newRoundSeen,
   ringFraction,
   savedOk,
+  skipLinkShown,
+  SKIP_NOTE,
   timeUpDead,
   clockText,
   countdownLeft,
@@ -193,5 +195,22 @@ describe('guards decided at press time (Opus touch check)', () => {
     const rows = roundTimeRows([{ round: 1, seconds: 80 }, { round: 2, seconds: 90 }], 3, 2);
     expect(rows.map((r) => r.green)).toEqual([true, false]);
     expect(roundTimeRows([{ round: 1, seconds: 80 }], 3)[0].green).toBe(false);
+  });
+});
+
+describe('Skip this AMRAP (drawing-v17)', () => {
+  it('the link shows before the start, and at time up with 0 rounds; never while the clock runs or is paused', () => {
+    expect(skipLinkShown('before', 0)).toBe(true);
+    expect(skipLinkShown('ended', 0)).toBe(true);
+    expect(skipLinkShown('ended', 3)).toBe(false);
+    expect(skipLinkShown('running', 0)).toBe(false);
+    expect(skipLinkShown('paused', 0)).toBe(false);
+  });
+  it('the 0-rounds line is the drawn one', () => {
+    expect(SKIP_NOTE).toBe('No rounds yet. Tap Edit reps to add them, or skip.');
+  });
+  it('Skip it ignores a tap in the first 0.5 s after the question opens (a double tap on the link)', () => {
+    expect(deadAfter(10_000, 10_200, SHEET_CLOSE_DEAD_MS)).toBe(true);
+    expect(deadAfter(10_000, 10_600, SHEET_CLOSE_DEAD_MS)).toBe(false);
   });
 });

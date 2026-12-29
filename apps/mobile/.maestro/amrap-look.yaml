@@ -15,6 +15,13 @@ env:
 # Frame 1: before you start
 - assertVisible: { id: 'amrap-plan' }
 - takeScreenshot: amrap-1-before
+# drawing-v17 frames 1 and 2: the Skip link under Start, and its question (Go back; the flow carries on with the AMRAP)
+- assertVisible: { id: 'amrap-skip' }
+- takeScreenshot: amrap-v17-1-before-skip-link
+- tapOn: { id: 'amrap-skip' }
+- assertVisible: { id: 'amrap-skip-sheet' }
+- takeScreenshot: amrap-v17-2-skip-asks
+- tapOn: { id: 'amrap-skip-back' }
 # Frame 2: Edit reps before the start
 - tapOn: { id: 'amrap-edit-reps' }
 - assertVisible: { id: 'amrap-reps-sheet' }
@@ -62,3 +69,5 @@ env:
 - takeScreenshot: amrap-9-edit-end
 - tapOn: { id: 'amrap-end-done' }
 - tapOn: { id: 'amrap-save' }
+# drawing-v17 frame 3 (Time is up with 0 rounds, its line and the Skip link) needs a clock that runs out with no tap:
+# run amrap-look-zero.yaml (not part of this file: the full flow above taps rounds).

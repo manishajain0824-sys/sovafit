@@ -1,0 +1,17 @@
+# drawing-v17 frame 3: Time is up with 0 rounds. Needs a client with an AMRAP block assigned (short, e.g. 1 min) and nobody taps
+# a round. NOT run by the builder.
+appId: app.sovafit.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- launchApp:
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- tapOn: { id: 'amrap-start' }
+- extendedWaitUntil: { visible: { id: 'amrap-score' }, timeout: 90000 }
+- waitForAnimationToEnd: { timeout: 2500 }
+- assertVisible: { id: 'amrap-skip' }
+- takeScreenshot: amrap-v17-3-zero-rounds

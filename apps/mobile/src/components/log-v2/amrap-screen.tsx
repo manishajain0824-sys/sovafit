@@ -37,7 +37,7 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { AmrapCountdown } from './amrap-countdown';
-import { clockText, deadAfter, dropsCountdown, needsScroll, newRoundSeen, pressCounts, repsLine, roundTimeRows, savedOk, stepReps, timeUpDead, touchAreaLive, LONG_PRESS_MS, SHEET_CLOSE_DEAD_MS } from './amrap-logic';
+import { clockText, deadAfter, dropsCountdown, needsScroll, newRoundSeen, pressCounts, repsLine, roundTimeRows, savedOk, skipLinkShown, SKIP_NOTE, stepReps, timeUpDead, touchAreaLive, LONG_PRESS_MS, SHEET_CLOSE_DEAD_MS } from './amrap-logic';
 import { AMRAP_MAX_FONT, ClockBlock, HandIcon, Note, OWN_REPS_NOTE, PAUSED_NOTE, PencilIcon, PlayIcon, RoundButton, RoundList, RoundTimes, SheetFrame, StepRow, TopBar, type ExRow } from './amrap-parts';
 
 const LARGE_TEXT_SCALE = 1.5;
@@ -95,7 +95,7 @@ export function AmrapScreen({
   const phase = clock?.phase ?? 'before';
 
   // Screen-only state: never in the log (plan section 5).
-  const [sheet, setSheet] = useState<null | 'reps' | 'end'>(null);
+  const [sheet, setSheet] = useState<null | 'reps' | 'end' | 'skip'>(null);
   const [draft, setDraft] = useState<number[]>([]);
   const [endDraft, setEndDraft] = useState<AmrapEndDraft | null>(null);
   const [restart, setRestart] = useState(false);
@@ -112,6 +112,8 @@ export function AmrapScreen({
   const keepGoingAt = useRef<number | null>(null);
   const announced = useRef(0);
   const saving = useRef(false);
+  const skipOpenedAt = useRef<number | null>(null);
+  const skipping = useRef(false);
   const closedNow = () => deadAfter(closedAt.current, Date.now(), SHEET_CLOSE_DEAD_MS);
   // Closing the question any way (Keep going, its X, Back) starts the 0.5 s no-round window.
   const closeAsk = () => {
@@ -218,6 +220,18 @@ export function AmrapScreen({
     if (phase === 'before' || phase === 'ended') onClose();
     else setAsk(true);
   };
+  const openSkip = () => {
+    if (sheet || closedNow()) return;
+    skipOpenedAt.current = Date.now();
+    setSheet('skip');
+  };
+  // Skip it: no score is saved; on like Save score. Once only, and not in the 0.5 s after the question opened.
+  const skipIt = () => {
+    if (skipping.current || deadAfter(skipOpenedAt.current, Date.now(), SHEET_CLOSE_DEAD_MS)) return;
+    skipping.current = true;
+    closeSheet();
+    onSaved();
+  };
   const openEnd = () => {
     if (timeUpDead(endedSince.current, Date.now())) return;
     setEndDraft(amrapEndDraft(block));
@@ -285,6 +299,9 @@ export function AmrapScreen({
                 void a.start();
               }}
             />
+            <Pressable testID="amrap-skip" onPress={openSkip} accessibilityRole="button" accessibilityLabel="Skip this AMRAP" hitSlop={8} style={[styles.link, styles.skipLink]}>
+              <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.linkText]}>Skip this AMRAP</Text>
+            </Pressable>
           </ScrollView>
         </>
       );
@@ -322,7 +339,7 @@ export function AmrapScreen({
               ))}
             </View>
             <View style={styles.flex} />
-            {!canSave ? <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.soft, styles.centre]}>Add your reps with Edit reps to save a score.</Text> : null}
+            {!canSave ? <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.soft, styles.centre]}>{rounds === 0 ? SKIP_NOTE : 'Add your reps with Edit reps to save a score.'}</Text> : null}
             <Button
               testID="amrap-save"
               title="Save score"
@@ -343,6 +360,9 @@ export function AmrapScreen({
                 );
               }}
             />
+            <Pressable testID="amrap-skip" onPress={openSkip} accessibilityRole="button" accessibilityLabel="Skip this AMRAP" hitSlop={8} style={[styles.link, styles.skipLink]}>
+              <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('body'), styles.linkText]}>Skip this AMRAP</Text>
+            </Pressable>
           </ScrollView>
         </>
       );
@@ -469,6 +489,10 @@ export function AmrapScreen({
             </>
           ) : null}
         </SheetFrame>
+        <SheetFrame testID="amrap-skip-sheet" visible={sheet === 'skip' && skipLinkShown(phase, rounds)} title="Skip this AMRAP?" sub="No score is saved. You go on with the rest of your workout." onClose={closeSheet}>
+          <Button testID="amrap-skip-it" title="Skip it" size="logging" onPress={skipIt} />
+          <Button testID="amrap-skip-back" title="Go back" variant="secondary" size="logging" onPress={closeSheet} />
+        </SheetFrame>
         <SheetFrame testID="amrap-ask-sheet" visible={ask && phase !== 'ended'} title="End this AMRAP?" sub={`Your ${roundsText(rounds)} so far become your score.`} onClose={closeAsk}>
           <Button
             testID="amrap-keep-going"
@@ -502,6 +526,7 @@ const styles = StyleSheet.create({
   soft: { color: palette.text2 },
   serif: { fontSize: 26, lineHeight: 32, color: palette.text, fontFamily: fontFamilyFor('serif', 700) },
   serifBig: { fontSize: 40, lineHeight: 48, color: palette.text, fontFamily: fontFamilyFor('serif', 700) },
+  skipLink: { alignSelf: 'center', justifyContent: 'center' },
   link: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40 },
   linkText: { color: palette.copperText, fontFamily: fontFamilyFor('sans', 700) },
   planRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },

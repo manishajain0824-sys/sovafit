@@ -23,6 +23,9 @@ vi.mock('react-native', () => ({
 const active = vi.hoisted(() => ({
   log: null as WorkoutLogDoc | null,
   saves: [] as { activity: boolean }[],
+  /** When set, a change waits here (a slow store) until the test runs it. */
+  slow: false,
+  queue: [] as (() => void)[],
 }));
 vi.mock('./use-active-log', () => ({
   useActiveLog: () => ({

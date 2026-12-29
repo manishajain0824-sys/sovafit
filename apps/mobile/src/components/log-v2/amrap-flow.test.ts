@@ -1,7 +1,7 @@
 // AMRAP PR 5: what the screens rely on, run through the real shared rules and PR 4's tick (no drawing code). The screen
 // only shows these results, so the cases from the plan's Tests list that are about time, guard and Edit live here.
 import { describe, expect, it } from 'vitest';
-import { amrapClock, pauseAmrap, resumeAmrap, setRoundReps, startAmrap, tapRound, endAmrap, type WorkoutLogDoc } from '@caltracker/shared';
+import { amrapClock, amrapScoresOf, pauseAmrap, resumeAmrap, setRoundReps, startAmrap, tapRound, endAmrap, type WorkoutLogDoc } from '@caltracker/shared';
 import { amrapTick } from '../../lib/active-log-logic';
 import { amrapSampleLog } from '../../lib/log-fixtures';
 import { countdownNumber, skipLive, touchAreaLive } from './amrap-logic';
@@ -89,5 +89,19 @@ describe('the screen states', () => {
   it('double tap on Done: the first closes the sheet and starts the 3-2-1; the second lands on Skip, which ignores it for 0.5 s', () => {
     expect(countdownNumber(0)).toBe(3);
     expect(skipLive(120)).toBe(false);
+  });
+});
+
+describe('a skipped AMRAP', () => {
+  it('skipped before the start: the step is as before (not done, no score) and a finished workout stores no AMRAP score', () => {
+    const { log, id } = mk();
+    expect(blk(log, id).amrap?.state?.savedAt ?? null).toBeNull();
+    expect(amrapScoresOf({ ...log, status: 'completed', finishedAt: '2026-11-05T10:00:00.000Z' })).toEqual([]);
+  });
+  it('ended at 0 rounds and skipped: still unsaved, and a finished workout stores no AMRAP score', () => {
+    const { log, id } = run();
+    const ended = endAmrap(log, id, T0 + 20 * MIN);
+    expect(blk(ended, id).amrap?.state?.savedAt ?? null).toBeNull();
+    expect(amrapScoresOf({ ...ended, status: 'completed', finishedAt: '2026-11-05T10:00:00.000Z' })).toEqual([]);
   });
 });
