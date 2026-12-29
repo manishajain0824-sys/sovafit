@@ -255,6 +255,8 @@ export function HomeView({
                       <span className={cx(styles.pill, styles[`pill-${pill.tone}`])}>{pill.label}</span>
                       <Link
                         href={action.href}
+                        // Loading ahead ran the logger's title and the coach layout on the server for every row.
+                        prefetch={false}
                         className={cx(styles.action, styles[`action-${action.style}`])}
                         aria-label={`${action.label}: ${name}, ${r.workout.name}`}
                         data-primary=""

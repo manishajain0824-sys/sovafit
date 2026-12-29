@@ -52,7 +52,8 @@ export async function isClientLockedOut(
   workspaceId: string,
   clientId: string,
 ): Promise<boolean> {
-  const billing = await loadBilling(supabase, workspaceId);
+  // The layout around the conversation asked already.
+  const billing = await getBilling(workspaceId);
   if (!billing?.clientsLockedOut) return false;
   return isClientPaused(supabase, workspaceId, clientId, billing);
 }

@@ -43,7 +43,7 @@ export function Conversation({ conversationId, workspaceId, me, clientId, client
     resignAfterMs: 50 * 60 * 1000,
     load: async (before) => (conversationId ? (await loadMessages(supabase, conversationId, before)).map(toMessage) : []),
     loadReadAt: async () => (conversationId ? loadTheirRead(supabase, conversationId, clientId) : null),
-    markRead: async () => (conversationId ? markRead(conversationId) : undefined),
+    markRead: async () => (conversationId ? markRead(conversationId) : { ok: false }),
     changes: conversationId
       ? [
           { table: 'messages', filter: `conversation_id=eq.${conversationId}` },
