@@ -201,3 +201,45 @@ test.describe('iPad', () => {
     expect(week.x).toBeGreaterThanOrEqual(day.x + day.width);
   });
 });
+
+test('week strip names break between words only; a word wider than its day shrinks to fit', async ({ page }) => {
+  test.slow();
+  await signInAsCoach(page);
+  const today = await browserToday(page);
+  const client = await newClient('Noor');
+  const name = 'Wednesday - Cardiovascular Conditioning Work';
+  await plan(client.id, today, name);
+  // iPad (upright and sideways) and computer: the strip shows the name.
+  for (const width of [744, 820, 1180, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto(`/clients/${client.id}/training`);
+    const label = dayTile(page, today).getByText(name, { exact: true });
+    await expect(label).toBeVisible();
+    // Every word sits on one line and inside its day.
+    await expect
+      .poll(
+        () =>
+          label.evaluate((el) => {
+            const text = el.firstChild as Text;
+            const box = el.getBoundingClientRect();
+            return [...text.data.matchAll(/\S+/g)]
+              .filter((word) => {
+                const range = document.createRange();
+                range.setStart(text, word.index);
+                range.setEnd(text, word.index + word[0].length);
+                const lines = [...range.getClientRects()];
+                return lines.length !== 1 || lines[0]!.left < box.left - 1 || lines[0]!.right > box.right + 1;
+              })
+              .map((word) => word[0]);
+          }),
+        { message: `broken or cut words at ${width} px` },
+      )
+      .toEqual([]);
+  }
+  // Phone: the strip has no names, and the page never scrolls sideways.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/clients/${client.id}/training`);
+  await expect(dayTile(page, today)).toBeVisible();
+  await expect(dayTile(page, today).getByText(name, { exact: true })).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});

@@ -372,7 +372,8 @@
   .line { top: 76px; }
   .tile { padding: 10px 6px 12px; }
   .labelName { display: inline; }
-  .tileName { display: block; margin-top: 10px; font-size: 13px; line-height: 17px; font-weight: 800; overflow-wrap: anywhere; }
+  /* Whole words only: a word wider than its day shrinks the name (fit-name.tsx), never cut. */
+  .tileName { display: block; align-self: stretch; min-width: 0; margin-top: 10px; font-size: 13px; line-height: 17px; font-weight: 800; overflow-wrap: normal; }
   .tileNote { display: block; color: var(--ct-text2); font-size: 12px; line-height: 16px; }
   .tileNone { margin-top: 10px; }
   .tileChip { display: block; margin-top: 6px; }

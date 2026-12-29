@@ -22,6 +22,7 @@ import type { CalendarItem } from '@/components/calendar/calendar-item';
 import { formatLongDay, formatMonth, formatRange, formatRangeShort, formatShortDay, formatSpan, formatWeekday } from '@/components/calendar/format';
 import { countText, dayState, exerciseCount, stateWord, workoutState } from '@/components/calendar/item-state';
 import { cx } from '@/components/ui/cx';
+import { FitName } from './fit-name';
 import { DayMark, Legend, StateChip, Toolbar, WeekSummary } from './parts';
 import { SelectedDay, type DragData } from './selected-day';
 import layout from '@/components/ui/layout.module.css';
@@ -326,7 +327,7 @@ function DayTile(props: DayProps) {
         <DayMark state={state} count={items.length} />
         {first ? (
           <>
-            <span className={styles.tileName}>{first.name}</span>
+            <FitName className={styles.tileName} name={first.name} />
             {items.length > 1 ? (
               <span className={styles.tileNote}>{countText(items.length, 'workout')}</span>
             ) : exercises > 0 ? (
