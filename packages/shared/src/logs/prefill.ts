@@ -125,11 +125,18 @@ function resolveField(sets: readonly LogSetDoc[], index: number, f: Field, lastT
     return null;
   };
   const coach = targetOf(set, f);
+  // The plan's number, or the weight really lifted last time while the plan's number for this set is the one it had then.
+  // (No plan weight on the last result, as from an older server: the plan's number.)
+  const planned = () => {
+    if (f !== 'weightKg') return coach;
+    const last = lastTimeFor(sets, index, lastTime);
+    return last && last.targetWeightKg === coach ? (last.actualWeightKg ?? coach) : coach;
+  };
 
   if (f === 'weightKg') {
     if (set.setType === 'drop') {
-      // 3. The coach's drop weight, else the step above (main set or previous drop).
-      if (coach !== null) return coach;
+      // 3. The coach's drop weight (or last time's, as above), else the step above (main set or previous drop).
+      if (coach !== null) return planned();
       if (index > 0 && sets[index - 1]!.setType !== 'warmup' && carries(sets[index - 1]!)) {
         const above = resolveField(sets, index - 1, f, lastTime, noCarry);
         if (above !== null) return above;
@@ -141,8 +148,8 @@ function resolveField(sets: readonly LogSetDoc[], index: number, f: Field, lastT
     }
   }
 
-  // 4. The coach's number.
-  if (coach !== null) return coach;
+  // 4. The coach's number; for a weight, last time's while the plan is unchanged.
+  if (coach !== null) return planned();
   // 5. The client's own numbers from the nearest earlier set of the same type.
   const sibling = nearestSame((s) => s.setType === set.setType && actualOf(s, f) !== null);
   if (sibling) return actualOf(sibling, f);

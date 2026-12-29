@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ResultSet } from '../../src/logs/format';
-import { EMPTY_VALUES, lastTimeFor, prefillWeightKg, resolveSetValues, valuesToPatch } from '../../src/logs/prefill';
+import { EMPTY_VALUES, lastTimeFor, prefillWeightKg, resolveSetValues, resolveWeightKg, valuesToPatch } from '../../src/logs/prefill';
 import { displayWeight, toKg } from '../../src/units/units';
 import type { LogExerciseDoc, LogSetDoc, LogSetTarget } from '../../src/logs/schema';
 
@@ -248,5 +248,60 @@ describe('resolveSetValues with the client\'s units: the pre-fill is the rounded
     expect(prefillWeightKg(lb45, 'kg')).toBe(20.5);
     expect(displayWeight(toKg(45, 'lb'), 'kg')).toBe(20.5);
     expect(prefillWeightKg(53.75, 'kg')).toBe(53.75);
+  });
+});
+
+describe("the client's last weight wins over an unchanged plan weight", () => {
+  const then = (setType: ResultSet['setType'], lifted: number | null, planned: number | null, reps = 6): ResultSet => ({
+    ...prev(setType, lifted, reps),
+    targetWeightKg: planned,
+  });
+  const weight = (e: ReturnType<typeof ex>, i: number, last: ResultSet[]) => resolveSetValues(e, e.sets[i]!.id, last).weightKg;
+
+  it('fills what was lifted last time, and leaves the reps to the plan', () => {
+    const e = ex([logSet('normal', plan)]);
+    expect(resolveSetValues(e, e.sets[0]!.id, [then('normal', 50, 60)])).toMatchObject({ weightKg: 50, reps: 10 });
+  });
+
+  it("fills the plan's new number when the plan changed since then", () => {
+    const e = ex([logSet('normal', plan)]);
+    expect(weight(e, 0, [then('normal', 50, 57.5)])).toBe(60);
+    expect(weight(e, 0, [then('normal', 50, null)])).toBe(60);
+  });
+
+  it("keeps the plan's number with no plan weight on the last results (older server or copy)", () => {
+    const e = ex([logSet('normal', plan)]);
+    expect(weight(e, 0, [prev('normal', 50, 6)])).toBe(60);
+  });
+
+  it("keeps the plan's number when never done, or done without a weight", () => {
+    const e = ex([logSet('normal', plan)]);
+    expect(weight(e, 0, [])).toBe(60);
+    expect(weight(e, 0, [then('normal', null, 60)])).toBe(60);
+  });
+
+  it('matches set by set, warm-ups and drops included', () => {
+    const e = ex([
+      logSet('warmup', { ...plan, weightKg: 30 }),
+      logSet('normal', plan),
+      logSet('normal', { ...plan, weightKg: 70 }),
+      logSet('drop', { ...plan, weightKg: 40 }),
+    ]);
+    const last = [then('warmup', 35, 30), then('normal', 62.5, 60), then('normal', 65, 67.5), then('drop', 45, 40)];
+    expect(e.sets.map((_, i) => weight(e, i, last))).toEqual([35, 62.5, 70, 45]);
+  });
+
+  it("still puts today's entry and carried change first", () => {
+    const e = ex([logSet('normal', plan, { actualWeightKg: 55 }), logSet('normal', plan)]);
+    const last = [then('normal', 50, 60), then('normal', 50, 60)];
+    expect(weight(e, 0, last)).toBe(55);
+    expect(weight(e, 1, last)).toBe(55);
+  });
+
+  it('gives the added weight of a bodyweight exercise the same rule, rounded as it shows', () => {
+    const e = ex([logSet('normal', plan)]);
+    expect(resolveWeightKg(e, e.sets[0]!.id, [then('normal', 50, 60)])).toBe(50);
+    const lb = resolveSetValues(e, e.sets[0]!.id, [then('normal', 50.01, 60)], 'lb').weightKg;
+    expect(lb).toBe(prefillWeightKg(50.01, 'lb'));
   });
 });

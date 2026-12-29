@@ -9736,6 +9736,7 @@ export type Database = {
           finished_at: string
           position: number
           set_type: Database["public"]["Enums"]["set_type"]
+          target_weight_kg: number
         }[]
       }
       coach_locked_workspaces: { Args: never; Returns: string[] }
@@ -10054,6 +10055,7 @@ export type Database = {
           finished_at: string
           position: number
           set_type: Database["public"]["Enums"]["set_type"]
+          target_weight_kg: number
         }[]
       }
       latest_coach_scans: {
