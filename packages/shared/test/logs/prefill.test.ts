@@ -305,3 +305,41 @@ describe("the client's last weight wins over an unchanged plan weight", () => {
     expect(lb).toBe(prefillWeightKg(50.01, 'lb'));
   });
 });
+
+describe('only a number the client changed carries to later sets', () => {
+  const at = (w: number | null) => ({ repsMin: 8, repsMax: 10, weightKg: w });
+  const then = (w: number, planned: number | null): ResultSet => ({ ...prev('normal', w, 10), targetWeightKg: planned });
+  const weight = (e: ReturnType<typeof ex>, i: number, last: ResultSet[]) => resolveSetValues(e, e.sets[i]!.id, last).weightKg;
+  const ticked = (w: number, target: number | null) => logSet('normal', at(target), { actualWeightKg: w }, true);
+  const open = (target: number | null) => logSet('normal', at(target));
+
+  it.each([[60], [null]])('leaves each later set its own last weight after an unchanged tick (plan %s)', (target) => {
+    const last = [then(50, target), then(55, target), then(57.5, target)];
+    const e = ex([ticked(50, target), ticked(55, target), open(target)]);
+    expect(weight(ex([ticked(50, target), open(target)]), 1, last)).toBe(55);
+    expect(weight(e, 2, last)).toBe(57.5);
+  });
+
+  it('carries a changed number on, also past later sets ticked unchanged', () => {
+    const last = [then(50, 60), then(55, 60), then(57.5, 60)];
+    expect(weight(ex([ticked(52.5, 60), open(60)]), 1, last)).toBe(52.5);
+    expect(weight(ex([ticked(52.5, 60), ticked(52.5, 60), open(60)]), 2, last)).toBe(52.5);
+    expect(weight(ex([ticked(52.5, 60), ticked(45, 60), open(60)]), 2, last)).toBe(45);
+  });
+
+  it('counts a rounded or saved pre-fill as unchanged', () => {
+    const last = [then(27.2155422, null), then(30, null)];
+    // Stored with three decimals.
+    expect(weight(ex([ticked(27.216, null), open(null)]), 1, last)).toBe(30);
+  });
+
+  it('keeps a set with no last weight on what was just lifted', () => {
+    const e = ex([ticked(50, null), open(null)]);
+    expect(weight(e, 1, [then(50, null)])).toBe(50);
+  });
+
+  it('stops a change at a ticked set the coach planned differently', () => {
+    const e = ex([ticked(40, 35), ticked(45, 45), open(35)]);
+    expect(weight(e, 2, [])).toBe(35);
+  });
+});
