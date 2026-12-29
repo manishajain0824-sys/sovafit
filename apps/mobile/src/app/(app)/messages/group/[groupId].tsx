@@ -21,6 +21,7 @@ import {
 import { ChoiceSheet, PhotoViewer, type Choice } from '@/components/community/sheets';
 import { Bubble } from '@/components/messages/bubble';
 import { DeleteAsk, WhoReactedSheet } from '@/components/messages/chat-action-sheets';
+import { ChatBackdrop, DayPill, HeaderLine, chatHeader } from '@/components/messages/chat-look';
 import { Composer } from '@/components/messages/composer';
 import { useHoldList } from '@/components/messages/hold-list';
 import { ActionMenu, HeldMessage, HoldScrim, ReactionTray, type HoldAction } from '@/components/messages/hold-menu';
@@ -28,6 +29,7 @@ import { GroupIcon } from '@/components/messages/group-icon';
 import { useSignedUrls } from '@/components/messages/use-signed-urls';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { KeyboardAvoid } from '@/components/ui/keyboard-avoid';
+import { chatRuns } from '@/lib/chat-runs';
 import { buildChatRows, type ChatRow } from '@/lib/coach-tab';
 import { block } from '@/lib/community-api';
 import { compressProgressPhoto } from '@/lib/compress-photo';
@@ -53,8 +55,8 @@ const ACTION_LABELS: Record<Exclude<PhoneMenuItem, 'block'>, string> = { copy: '
 const say = (message: string) => Alert.alert(message);
 
 /**
- * One group chat. Live messages while open. Press and hold a message (or tap ··· by its time) for the reactions and
- * its actions: Copy, Edit and Delete on my own, Copy, Report and Block on someone else's (chat actions PR 9).
+ * One group chat. Live messages while open. Press and hold a message for the reactions and its
+ * actions: Copy, Edit and Delete on my own, Copy, Report and Block on someone else's (chat actions PR 9).
  */
 export default function GroupThread() {
   const { groupId } = useLocalSearchParams<{ groupId: string }>();
@@ -81,6 +83,8 @@ export default function GroupThread() {
     }));
     return buildChatRows({ items: mergeOutbox(messages, outbox), comments: [], hasMore: thread.hasMore, now: new Date().toISOString(), timeZone });
   }, [entries, messages, thread.hasMore, timeZone]);
+
+  const runs = useMemo(() => chatRuns(rows, me), [rows, me]);
 
   const paths = useMemo(() => {
     const out = new Set<string>();
@@ -140,7 +144,7 @@ export default function GroupThread() {
     if (archived) cancelEdit();
   }, [archived, cancelEdit]);
 
-  /** What press and hold offers for a message, or null for nothing (then there is no ··· either). */
+  /** What press and hold offers for a message, or null for nothing (then the message has no menu). */
   function menuOf(m: GroupMessage) {
     const mine = m.senderId === me;
     const can = canActOn(members, m.senderId, me);
@@ -199,8 +203,8 @@ export default function GroupThread() {
     <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
       <View style={styles.column}>
         <View>
-        <View style={styles.header}>
-          <BackButton testID="group-back" accessibilityLabel="Back" fallback="/messages" />
+        <View style={chatHeader.row}>
+          <BackButton testID="group-back" accessibilityLabel="Back" fallback="/messages" style={chatHeader.back} />
           <Pressable
             testID="group-info"
             accessibilityRole="button"
@@ -212,12 +216,12 @@ export default function GroupThread() {
           >
             <GroupIcon name={info?.name ?? 'Group chat'} iconPath={info?.iconPath ?? null} size={36} />
             <View style={styles.whoText}>
-              <Text style={text('sectionHeading')} numberOfLines={1}>{info?.name ?? 'Group chat'}</Text>
-              {info ? <Text style={[text('caption'), styles.sub]}>{info.archived ? `${sub} · Archived` : sub}</Text> : null}
+              <Text style={[text('sectionHeading'), chatHeader.name]} numberOfLines={1}>{info?.name ?? 'Group chat'}</Text>
+              {info ? <Text style={[text('caption'), chatHeader.sub]}>{info.archived ? `${sub} · Archived` : sub}</Text> : null}
             </View>
           </Pressable>
         </View>
-        <View style={styles.divider} />
+        <HeaderLine />
         {heldKey ? <HoldScrim edge="top" onClose={actions.close} /> : null}
         </View>
         {thread.status === 'loading' ? (
@@ -225,7 +229,7 @@ export default function GroupThread() {
         ) : thread.status === 'gone' ? (
           <View style={styles.center}><Text style={text('body')} testID="group-gone">You’re no longer in this group.</Text></View>
         ) : (
-          <KeyboardAvoid style={styles.fill} safeBottom>
+          <KeyboardAvoid style={archived ? styles.fill : styles.withBox} safeBottom>
             {offline ? (
               <View>
                 {/* Also after an action of mine did not get through (rule J): the tap loads the chat again, it does not repeat the action. */}
@@ -245,10 +249,11 @@ export default function GroupThread() {
             ) : null}
             {hold.wrap(
             <View {...hold.frame}>
+            <ChatBackdrop />
             <FlatList
               {...hold.list}
               testID="group-thread"
-              style={styles.fill}
+              style={styles.thread}
               contentContainerStyle={styles.list}
               data={rows}
               inverted
@@ -270,7 +275,7 @@ export default function GroupThread() {
                 ) : undefined
               }
               renderItem={({ item: r }) => {
-                if (r.kind !== 'message') return r.kind === 'day' ? <Text style={[text('caption'), styles.day]}>{r.label}</Text> : null;
+                if (r.kind !== 'message') return r.kind === 'day' ? <DayPill label={r.label} /> : null;
                 // A row still being sent has no id and no menu (rule G).
                 const stored = 'id' in r.item ? (byId.get(r.item.id) ?? null) : null;
                 const mine = stored ? stored.senderId === me : true;
@@ -279,6 +284,8 @@ export default function GroupThread() {
                   <Bubble
                     item={r.item}
                     mine={mine}
+                    group
+                    {...runs.get(r.key)}
                     sender={stored && !mine ? senderName(members, stored.senderId) : undefined}
                     seen={false}
                     timeZone={timeZone}
@@ -345,16 +352,15 @@ export default function GroupThread() {
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   column: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: space[2.5], paddingHorizontal: space[4], paddingTop: space[2], paddingBottom: space[3] },
   who: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: space[2.5] },
   whoText: { flex: 1, justifyContent: 'center' },
-  sub: { color: palette.text2 },
-  divider: { height: 1, backgroundColor: palette.divider },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space[6] },
   // React Native inverts a list with scaleY on iOS but scale on Android; the flip back matches it.
   flip: { transform: Platform.OS === 'android' ? [{ scale: -1 }] : [{ scaleY: -1 }] },
-  list: { paddingHorizontal: space[4], paddingVertical: space[3], gap: space[2] },
-  day: { alignSelf: 'center', paddingVertical: space[1], color: palette.text2 },
+  // The list is upside down: its top padding is at the bottom of the screen.
+  list: { paddingHorizontal: 8, paddingTop: 8, paddingBottom: 6 },
+  thread: { flex: 1 },
+  withBox: { flex: 1, backgroundColor: palette.card },
   more: { alignSelf: 'center', justifyContent: 'center', minHeight: 44, padding: space[3] },
   banner: { minHeight: 44, justifyContent: 'center', padding: space[3], backgroundColor: palette.warningBg },
   readOnly: { textAlign: 'center', padding: space[4] },

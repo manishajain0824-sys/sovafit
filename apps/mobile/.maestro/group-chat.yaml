@@ -1,5 +1,5 @@
 # Group chat: the client opens the chat bubble on Today, then "Group chats", reads the coach's message, replies,
-# mutes the group, opens the report choices with a long press's button, and leaves.
+# mutes the group, opens the report choices with a long press, and leaves.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
 appId: app.caltracker.client
 env:
@@ -37,10 +37,10 @@ env:
     timeout: 10000
 - assertNotVisible:
     id: message-sending
+# Press and hold the coach's message: its menu holds Report.
+- longPressOn: 'Welcome to the squad'
 - tapOn:
-    id: message-options
-- tapOn:
-    id: group-report
+    id: hold-report
 - assertVisible:
     id: report-reason-spam
 - tapOn:

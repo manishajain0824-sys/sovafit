@@ -21,7 +21,7 @@ function usePhotoCacheReady(cached: boolean): boolean {
 }
 
 /**
- * A private photo shown whole (never cropped) at exactly `size` points. When the screen needs more pixels than the
+ * A private photo shown whole (never cropped, unless `fit` says so) at exactly `size` points. When the screen needs more pixels than the
  * 320 px thumbnail has, the full photo (1600 px long edge) is drawn, with the thumbnail blurred underneath until it
  * has loaded; stretching the thumbnail is what made photos blurry. Small previews keep using the thumbnail.
  * The box is the photo's shape, so `contain` draws it at the box size, never shrunk then stretched.
@@ -39,6 +39,7 @@ export function SharpPhoto({
   radius = 0,
   testID,
   style,
+  fit = 'contain',
 }: {
   full: string | undefined;
   thumb: string | undefined;
@@ -49,6 +50,8 @@ export function SharpPhoto({
   radius?: number;
   testID?: string;
   style?: StyleProp<ViewStyle>;
+  /** `cover` fills a box of another shape (chat bubbles), cropping the edges. */
+  fit?: 'contain' | 'cover';
 }) {
   const wantsFull = photoSourceFor(size, PixelRatio.get()) === 'full';
   // Until the full photo's link is there (or for a photo still on the phone), the thumbnail stands in.
@@ -68,19 +71,19 @@ export function SharpPhoto({
         <CachedImage
           source={photoImageSource(placeholder, keyOf(placeholder))}
           style={StyleSheet.absoluteFill}
-          contentFit="contain"
+          contentFit={fit}
           blurRadius={6}
           accessibilityIgnoresInvertColors
         />
       ) : null}
       {showPlaceholder && !cached ? (
-        <Image source={{ uri: placeholder }} style={StyleSheet.absoluteFill} resizeMode="contain" blurRadius={6} accessibilityIgnoresInvertColors />
+        <Image source={{ uri: placeholder }} style={StyleSheet.absoluteFill} resizeMode={fit} blurRadius={6} accessibilityIgnoresInvertColors />
       ) : null}
       {main && cached && ready ? (
         <CachedImage
           source={photoImageSource(main, keyOf(main))}
           style={StyleSheet.absoluteFill}
-          contentFit="contain"
+          contentFit={fit}
           onLoad={() => setLoaded(main)}
           accessibilityIgnoresInvertColors
           testID={testID ? `${testID}-${main === full ? 'full' : 'thumb'}` : undefined}
@@ -90,7 +93,7 @@ export function SharpPhoto({
         <Image
           source={{ uri: main }}
           style={StyleSheet.absoluteFill}
-          resizeMode="contain"
+          resizeMode={fit}
           onLoad={() => setLoaded(main)}
           accessibilityIgnoresInvertColors
           testID={testID ? `${testID}-${main === full ? 'full' : 'thumb'}` : undefined}
@@ -98,34 +101,6 @@ export function SharpPhoto({
       ) : null}
     </View>
   );
-}
-
-// Natural sizes by storage path (a signed link changes, the file does not), so a bubble keeps its shape on re-render.
-const sizes = new Map<string, PhotoSize>();
-
-/**
- * The natural size of a photo whose size is not stored (chat photos): read from the image once (the thumbnail has the
- * same shape and is quicker), then remembered by `key`. `null` until known.
- */
-export function useNaturalSize(key: string, uri: string | undefined): PhotoSize | null {
-  const [, rerender] = useState(0);
-  useEffect(() => {
-    if (sizes.has(key) || !uri) return;
-    let alive = true;
-    Image.getSize(
-      uri,
-      (width, height) => {
-        if (!(width > 0 && height > 0)) return;
-        sizes.set(key, { width, height });
-        if (alive) rerender((n) => n + 1);
-      },
-      () => undefined,
-    );
-    return () => {
-      alive = false;
-    };
-  }, [key, uri]);
-  return sizes.get(key) ?? null;
 }
 
 const styles = StyleSheet.create({

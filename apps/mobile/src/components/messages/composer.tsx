@@ -1,19 +1,18 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { borderWidth } from '@caltracker/design-tokens';
+import Svg, { Path } from 'react-native-svg';
 import { MAX_PHOTOS, MESSAGE_BODY_MAX, bodyTooLong, editSaveState, keptAsNewMessage, type ErrorCode } from '@caltracker/shared';
 import { CameraIcon } from '@/components/coach/icons';
 import { ErrorText } from '@/components/ui';
 import { CloseIcon } from '@/components/ui/icons';
 import { MenuIcon } from '@/components/ui/menu-sheet';
 import { litBubbleStyle, sendButtonStyle } from '@/components/ui/painter-coach';
-import { iconButtonStyle } from '@/components/ui/painter-style';
 import { PhotoError, compressPhoto } from '@/lib/compress-photo';
 import { PhotoTooBigError } from '@/lib/progress-photos-logic';
 import type { OutboxPhoto } from '@/lib/outbox';
 import { fontFamilyFor } from '@/theme/fonts';
-import { inputFill, palette, pressedOpacity, radius, space, white } from '@/theme/theme';
+import { palette, pressedOpacity, radius, space, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
 import type { ShownError } from '@/lib/error-shown';
@@ -34,9 +33,18 @@ export type ComposerEdit = {
   onCancel: () => void;
 };
 
+/** The send arrow (cleaner chat, picture 2). */
+function SendArrow({ color }: { color: string | undefined }) {
+  return (
+    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M5 12l15-7-5 15-3-6z" />
+    </Svg>
+  );
+}
+
 /**
  * The reply box: the camera button (up to 4 photos, or `maxPhotos`,
- * shrunk on the phone, shown as removable thumbnails), the text box and Send.
+ * shrunk on the phone, shown as removable thumbnails), the text box and the round send arrow.
  */
 export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = MAX_PHOTOS, compress = compressPhoto, coachTask = true, edit = null, notice = null }: {
   onSend: (draft: { body: string; photos: OutboxPhoto[] }) => void;
@@ -46,7 +54,7 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
   compress?: (source: { uri: string; width: number; height: number }) => Promise<OutboxPhoto>;
   /** Count this as "message the coach" (not in group chats). */
   coachTask?: boolean;
-  /** Set while one of my messages is being edited: its words are in the box and Send becomes Save. */
+  /** Set while one of my messages is being edited: its words are in the box and the arrow becomes Save. */
   edit?: ComposerEdit | null;
   /**
    * The message being edited was deleted or removed meanwhile (rule H): this line shows, and the words typed stay in
@@ -100,7 +108,9 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
   // Words kept from an edit whose message went can be longer than a message may be: none are cut, Send waits.
   const tooLong = bodyTooLong(body);
   const canSend = !busy && !tooLong && (body.trim() !== '' || photos.length > 0);
-  const send = sendButtonStyle(edit ? saveState === 'ok' : canSend, scheme);
+  const save = sendButtonStyle(saveState === 'ok', scheme);
+  // The arrow is drawn filled even with nothing to send, as pictured; it is off and says so to a screen reader.
+  const arrow = sendButtonStyle(true, scheme);
 
   async function pick() {
     const room = maxPhotos - photos.length;
@@ -190,7 +200,8 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
           accessibilityLabel="Add photos"
           disabled={busy || photos.length >= maxPhotos}
           onPress={() => void pick()}
-          style={({ pressed }) => [iconButtonStyle(scheme).box, styles.photoButton, (busy || photos.length >= maxPhotos) && styles.disabled, pressed && { opacity: pressedOpacity }]}
+          hitSlop={3}
+          style={({ pressed }) => [styles.photoButton, (busy || photos.length >= maxPhotos) && styles.disabled, pressed && { opacity: pressedOpacity }]}
         >
           <CameraIcon />
         </Pressable>
@@ -221,9 +232,9 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
             accessibilityState={{ disabled: saveState !== 'ok', busy: edit.saving }}
             disabled={saveState !== 'ok'}
             onPress={() => edit.onSave(body)}
-            style={({ pressed }) => [styles.send, send.box, pressed && { opacity: pressedOpacity }]}
+            style={({ pressed }) => [styles.save, save.box, pressed && { opacity: pressedOpacity }]}
           >
-            <Text style={[text('button'), send.text]}>Save</Text>
+            <Text style={[text('button'), save.text]}>Save</Text>
           </Pressable>
         ) : (
         <Pressable
@@ -233,9 +244,10 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
           accessibilityState={{ disabled: !canSend }}
           disabled={!canSend}
           onPress={submit}
-          style={({ pressed }) => [styles.send, send.box, pressed && { opacity: pressedOpacity }]}
+          hitSlop={3}
+          style={({ pressed }) => [styles.send, arrow.box, pressed && { opacity: pressedOpacity }]}
         >
-          <Text style={[text('button'), send.text]}>Send</Text>
+          <SendArrow color={arrow.text.color as string | undefined} />
         </Pressable>
         )}
       </View>
@@ -245,25 +257,27 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: space[2], paddingHorizontal: space[3], paddingVertical: space[2], backgroundColor: palette.bg },
+  wrap: { gap: space[2], paddingHorizontal: 8, paddingTop: 6, paddingBottom: 10, backgroundColor: palette.card },
   divider: { height: 1, backgroundColor: palette.divider },
-  row: { flexDirection: 'row', alignItems: 'flex-end', gap: space[2] },
-  photoButton: { width: 44, height: 44, borderRadius: 22 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  photoButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   input: {
     flex: 1,
     maxHeight: 132,
-    minHeight: 44,
-    borderRadius: 22,
-    borderWidth: borderWidth.secondaryButton,
+    minHeight: 38,
+    borderRadius: 19,
+    borderWidth: 1,
     borderColor: palette.line,
-    backgroundColor: inputFill,
+    backgroundColor: palette.bg,
     color: palette.text,
-    paddingHorizontal: space[3.5],
-    paddingTop: space[3],
-    paddingBottom: space[3],
+    fontSize: 16,
+    paddingHorizontal: 14,
+    paddingTop: space[2],
+    paddingBottom: space[2],
   },
-  // Main action = filled primary; flat and muted while there is nothing to send (sendButtonStyle).
-  send: {
+  send: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  // Save while editing. Main action = filled primary; flat and muted while there is nothing to save (sendButtonStyle).
+  save: {
     minHeight: 44,
     minWidth: 64,
     paddingHorizontal: space[4],

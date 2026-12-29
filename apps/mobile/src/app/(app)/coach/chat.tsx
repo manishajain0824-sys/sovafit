@@ -9,6 +9,7 @@ import { canEditMessage, deleteAskLine, messageReactionSummary, phoneMessageMenu
 import { CoachAvatar } from '@/components/coach-avatar';
 import { Bubble } from '@/components/messages/bubble';
 import { DeleteAsk, WhoReactedSheet } from '@/components/messages/chat-action-sheets';
+import { ChatBackdrop, DayPill, HeaderLine, chatHeader } from '@/components/messages/chat-look';
 import { CommentCard } from '@/components/messages/comment-card';
 import { Composer } from '@/components/messages/composer';
 import { useHoldList } from '@/components/messages/hold-list';
@@ -19,6 +20,7 @@ import { ChatThreadShapes } from '@/components/ui/loading-shapes';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { SERVER_BUSY } from '@/lib/backoff';
 import { COACH_PROFILE_HREF, coachProfileHint } from '@/lib/coach-nav';
+import { chatRuns } from '@/lib/chat-runs';
 import { buildChatRows, coachFirstName, type ChatRow, type WorkoutComment } from '@/lib/coach-tab';
 import { photoStillShown } from '@/lib/group-logic';
 import { fetchMyWorkoutComments } from '@/lib/log-api';
@@ -28,7 +30,6 @@ import { useMessageActions } from '@/lib/use-message-actions';
 import { useMessages, type CoachMessage } from '@/lib/use-messages';
 import { withPressed } from '@/theme/pressed';
 import { palette, pressedOpacity, space } from '@/theme/theme';
-import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -42,8 +43,7 @@ const nothing = () => undefined;
  * The chat with the coach (build 13, chat first): opened straight from the chat bubble on Today or a tapped message push,
  * as the root of the coach stack, so Back returns to Today. The coach's photo and name in the header open the Coach
  * screen on top (its Back comes back here). Realtime messages, the offline outbox, photos, earlier messages and "Seen" come from use-messages; the
- * coach's comments on the client's workouts show inline as small cards. Press and hold a message (or tap ··· by its
- * time) for the reactions and its actions: Copy, Edit and Delete on my own, Copy on the coach's (chat actions PR 9).
+ * coach's comments on the client's workouts show inline as small cards. Press and hold a message for the reactions and its actions: Copy, Edit and Delete on my own, Copy on the coach's (chat actions PR 9).
  */
 export default function CoachChat() {
   const { text } = useTheme();
@@ -99,6 +99,7 @@ export default function CoachChat() {
   );
 
   const me = chat?.me ?? '';
+  const runs = useMemo(() => chatRuns(rows, me), [rows, me]);
   const reactions = chat?.reactions ?? NO_REACTIONS;
   const actions = useMessageActions({
     me,
@@ -158,8 +159,8 @@ export default function CoachChat() {
 
   const header = (
     <View>
-      <View style={styles.header}>
-        <BackButton testID="coach-chat-back" accessibilityLabel="Back" fallback="/today" />
+      <View style={chatHeader.row}>
+        <BackButton testID="coach-chat-back" accessibilityLabel="Back" fallback="/today" style={chatHeader.back} />
         {/* The coach's photo and name: one button (at least 44 pt tall) that opens the Coach screen. */}
         <Pressable
           testID="coach-chat-profile"
@@ -169,16 +170,14 @@ export default function CoachChat() {
           accessibilityHint={coachProfileHint(first)}
           style={({ pressed }) => [styles.who, pressed && styles.pressed]}
         >
-          <CoachAvatar name={coachName ?? 'Coach'} url={coach?.avatarUrl ?? null} size={40} />
+          <CoachAvatar name={coachName ?? 'Coach'} url={coach?.avatarUrl ?? null} size={36} />
           <View style={styles.headerText}>
-            <Text style={[text('sectionHeading'), styles.headerName]} testID="coach-chat-name" numberOfLines={1}>{coachName ?? 'Your coach'}</Text>
-            {coachName ? <Text style={[text('body'), styles.headerSub]}>Your coach</Text> : null}
+            <Text style={[text('sectionHeading'), chatHeader.name]} testID="coach-chat-name" numberOfLines={1}>{coachName ?? 'Your coach'}</Text>
+            {coachName ? <Text style={[text('caption'), chatHeader.sub]}>Your coach</Text> : null}
           </View>
         </Pressable>
       </View>
-      {/* A 1 pt line, not borderBottomColor: iOS draws per-side border colours in the wrong theme after a re-render
-          when the in-app Appearance differs from the phone's. */}
-      <View style={styles.divider} />
+      <HeaderLine />
       {heldKey ? <HoldScrim edge="top" onClose={actions.close} /> : null}
     </View>
   );
@@ -220,16 +219,17 @@ export default function CoachChat() {
       ) : null}
       {/* Pushed without a tab bar, and the SafeAreaView leaves out 'bottom': safeBottom keeps the composer clear of the
           home indicator with the keyboard down, and straight on the keyboard when it is up. */}
-      <KeyboardAvoid style={styles.fill} safeBottom>
+      <KeyboardAvoid style={unavailable ? styles.fill : styles.withBox} safeBottom>
         {unavailable ? (
           <View style={styles.center}><Text style={text('body')}>Your conversation isn’t available right now.</Text></View>
         ) : (
           hold.wrap(
           <View {...hold.frame}>
+          <ChatBackdrop />
           <FlatList
             {...hold.list}
             testID="coach-thread"
-            style={styles.fill}
+            style={styles.thread}
             contentContainerStyle={styles.list}
             data={rows}
             inverted
@@ -250,8 +250,13 @@ export default function CoachChat() {
               ) : undefined
             }
             renderItem={({ item: r }) => {
-              if (r.kind === 'day') return <Text style={[text('sectionHeading'), styles.day]}>{r.label}</Text>;
-              if (r.kind === 'comment') return <CommentCard title={r.title} body={r.comment.body} onPress={() => router.push(`/log/${r.comment.logId}/summary`)} />;
+              if (r.kind === 'day') return <DayPill label={r.label} />;
+              if (r.kind === 'comment')
+                return (
+                  <View style={styles.comment}>
+                    <CommentCard title={r.title} body={r.comment.body} onPress={() => router.push(`/log/${r.comment.logId}/summary`)} />
+                  </View>
+                );
               // A row still being sent has no id and no menu (rule G).
               const stored = 'id' in r.item ? (byId.get(r.item.id) ?? null) : null;
               const mine = stored ? stored.senderId === me : true;
@@ -261,6 +266,7 @@ export default function CoachChat() {
                   item={r.item}
                   mine={mine}
                   from="your coach"
+                  {...runs.get(r.key)}
                   seen={stored !== null && stored.id === chat.seenId}
                   timeZone={timeZone}
                   urls={urls}
@@ -325,26 +331,18 @@ const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   // On iPad and wider, the chat keeps a readable centred column (UI rules: chat at most ~760).
   column: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[2.5],
-    paddingHorizontal: space[4],
-    paddingTop: space[2],
-    paddingBottom: space[3],
-  },
-  divider: { height: 1, backgroundColor: palette.divider },
   who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[2.5], minHeight: 44 },
   pressed: { opacity: pressedOpacity },
   headerText: { flex: 1 },
-  headerName: { fontSize: 18 },
-  headerSub: { fontSize: 14, color: palette.text2 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space[6] },
   // React Native inverts a list with scaleY on iOS but scale (both axes) on Android, so the flip back matches it
   // (the Android emulator check, 1 Dec 2026: the empty state read mirrored).
   flip: { transform: Platform.OS === 'android' ? [{ scale: -1 }] : [{ scaleY: -1 }] },
-  list: { paddingHorizontal: space[4], paddingVertical: space[3], gap: space[2] },
-  day: { alignSelf: 'center', paddingVertical: space[1], fontSize: 13, fontFamily: fontFamilyFor('sans', 800), color: palette.text2 },
+  // The list is upside down: its top padding is at the bottom of the screen.
+  list: { paddingHorizontal: 8, paddingTop: 8, paddingBottom: 6 },
+  thread: { flex: 1 },
+  withBox: { flex: 1, backgroundColor: palette.card },
+  comment: { marginTop: 7 },
   more: { alignSelf: 'center', padding: space[3] },
   banner: { padding: space[3], gap: space[2], backgroundColor: palette.warningBg },
   viewer: { flex: 1, backgroundColor: palette.onBrand, alignItems: 'center', justifyContent: 'center' },

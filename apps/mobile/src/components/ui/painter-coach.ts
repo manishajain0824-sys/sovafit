@@ -1,5 +1,5 @@
 // Painter G4 (P12) coach inbox styles: coach screen buttons, chat bubbles and Send, notification switches. Pure functions of the design tokens.
-import { cardLevels, colors, radius, shadow, type ThemeName } from '@caltracker/design-tokens';
+import { cardLevels, colors, mixHex, radius, shadow, type ThemeName } from '@caltracker/design-tokens';
 import type { TextStyle, ViewStyle } from 'react-native';
 
 /** The Coach screen's big pills (mockup `.big2`): filled primary, or card with a primary border; the count pill inverts. */
@@ -16,16 +16,33 @@ export function bigButtonStyle(tone: 'primary' | 'secondary', scheme: ThemeName)
   };
 }
 
-/** A chat bubble (mockup `.bb`): the corner nearest the sender is tucked in. Mine keeps the soft tint the caller sets. */
-export function bubbleStyle(mine: boolean, scheme: ThemeName): ViewStyle {
-  const lv = cardLevels[scheme];
-  const base: ViewStyle = { borderRadius: 20, borderWidth: 1, boxShadow: shadow.sm[scheme] };
-  return mine ? { ...base, borderColor: colors[scheme].divider, borderBottomRightRadius: 6 } : { ...base, backgroundColor: colors[scheme].card, borderColor: lv.edge, borderBottomLeftRadius: 6 };
+/** A chat bubble (cleaner chat, pictures 2 and 5): `tail` tucks in the sender's corner, on the last one of a run. */
+export function bubbleStyle(mine: boolean, scheme: ThemeName, tail: boolean): ViewStyle {
+  const c = colors[scheme];
+  return {
+    borderRadius: 14,
+    borderWidth: 1,
+    boxShadow: shadow.sm[scheme],
+    backgroundColor: bubbleFill(mine, scheme),
+    borderColor: mine ? c.selectedEdge : cardLevels[scheme].edge,
+    ...(tail ? (mine ? { borderBottomRightRadius: 4 } : { borderBottomLeftRadius: 4 }) : null),
+  };
 }
 
-/** A bubble's own fill as a plain colour: the held message fades into it when it is too tall (picture hold-1). */
+/** A bubble's own fill as a plain colour: mine is 24% primary in the card. A held message too tall fades into it. */
 export function bubbleFill(mine: boolean, scheme: ThemeName): string {
-  return mine ? colors[scheme].mine : colors[scheme].card;
+  const c = colors[scheme];
+  return mine ? mixHex(c.card, c.primary, 0.24) : c.card;
+}
+
+/** The initials circle beside the last bubble of a run in a group chat. */
+export function chatAvatarStyle(scheme: ThemeName): ViewStyle {
+  return { backgroundColor: colors[scheme].card, borderColor: cardLevels[scheme].heroBorder, borderWidth: 1.5 };
+}
+
+/** The soft glows in the chat's page corners: the hero glow, as a colour and its strength (for SVG). */
+export function chatGlow(scheme: ThemeName): { color: string; opacity: number } {
+  return { color: colors[scheme].primary, opacity: Number(/([\d.]+)\)$/.exec(cardLevels[scheme].heroGlow)?.[1] ?? 0) };
 }
 
 /** The message being edited: outlined in the primary colour (picture edit-1). */
