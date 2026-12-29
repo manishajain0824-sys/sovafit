@@ -458,7 +458,7 @@
   .fields4 { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); }
 }
 .runsToIpad { font-size: 12px; }
-@container (min-width: 14.5rem) {
+@container (min-width: 13.25rem) {
   .runsToIpad { position: absolute; right: 36px; bottom: 15px; padding-top: 0; white-space: nowrap; }
 }
 

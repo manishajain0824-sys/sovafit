@@ -15,7 +15,10 @@ describe('the end date of "Runs for"', () => {
   });
   it('is on its own line unless that box is wide enough, and only then inside the field', () => {
     const inside = /@container \(min-width: ([\d.]+)rem\) \{\s*\.runsToIpad \{[^}]*position: absolute/.exec(css);
-    expect(Number(inside?.[1])).toBeGreaterThanOrEqual(14);
+    // Measured (WebKit): the box is 146 to 215 px wide, 12px date about 88 px, longest choice ends at 82 px, 36 px for the
+    // chevron. 215 px (the desktop box) must still take the date inside, as drawn; 206 px must not.
+    expect(Number(inside?.[1]) * 16).toBeGreaterThan(206);
+    expect(Number(inside?.[1]) * 16).toBeLessThanOrEqual(215);
     expect(bodies('.runsToIpad').filter((b) => b.includes('position: absolute'))).toHaveLength(1);
   });
   it('is not drawn on a phone, where the line under the fields says it', () => {
