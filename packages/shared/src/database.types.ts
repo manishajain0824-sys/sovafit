@@ -1940,6 +1940,56 @@ export type Database = {
           },
         ]
       }
+      client_added_workouts: {
+        Row: {
+          client_id: string
+          created_at: string
+          day: string
+          id: string
+          log_id: string | null
+          name: string
+          removed_at: string | null
+          removed_by: string | null
+          source_id: string | null
+          source_kind: string
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          created_at?: string
+          day: string
+          id: string
+          log_id?: string | null
+          name: string
+          removed_at?: string | null
+          removed_by?: string | null
+          source_id?: string | null
+          source_kind: string
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          day?: string
+          id?: string
+          log_id?: string | null
+          name?: string
+          removed_at?: string | null
+          removed_by?: string | null
+          source_id?: string | null
+          source_kind?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_added_workouts_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_documents: {
         Row: {
           client_id: string
@@ -9014,6 +9064,38 @@ export type Database = {
         }
         Returns: string
       }
+      add_workout_to_rest_day: {
+        Args: {
+          p_day: string
+          p_id: string
+          p_name: string
+          p_source_id: string
+          p_source_kind: string
+        }
+        Returns: {
+          client_id: string
+          created_at: string
+          day: string
+          id: string
+          log_id: string | null
+          name: string
+          removed_at: string | null
+          removed_by: string | null
+          source_id: string | null
+          source_kind: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "client_added_workouts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      added_day_over: {
+        Args: { p_client: string; p_day: string; p_workspace: string }
+        Returns: boolean
+      }
       admin_audit: {
         Args: { p_limit?: number }
         Returns: {
@@ -10134,6 +10216,10 @@ export type Database = {
       }
       message_image_conversation: { Args: { p_name: string }; Returns: string }
       metric_layout_keys_valid: { Args: { p_keys: string[] }; Returns: boolean }
+      move_added_workout: {
+        Args: { p_day: string; p_id: string }
+        Returns: undefined
+      }
       move_invite_email: {
         Args: { p_email: string; p_invite_id: string }
         Returns: undefined
@@ -10352,6 +10438,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      remove_added_workout: { Args: { p_id: string }; Returns: undefined }
       remove_client: {
         Args: { p_user_id: string; p_workspace_id: string }
         Returns: undefined

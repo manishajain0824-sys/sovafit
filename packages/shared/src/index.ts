@@ -258,6 +258,8 @@ export {
 export { workoutPreview } from './workouts/preview';
 export { anyTimeEyebrow, anyTimeStatus, anyTimeStatusText, canShare, canTakeBack, nextPlannedDay, plannedCopyForStart, sortAnyTime } from './workouts/any-time';
 export type { AnyTimeItem, AnyTimePlannedCopy, AnyTimeSession, AnyTimeStatus } from './workouts/any-time';
+export { addedWorkoutPlan, addedWorkoutRefusal, addedWorkoutRows, addedWorkoutState, addedWorkoutVisible } from './workouts/added';
+export type { AddedSourceKind, AddedWorkoutLine, AddedWorkoutLog, AddedWorkoutRow, AddedWorkoutState } from './workouts/added';
 export {
   MAX_INCLINE_PCT,
   MAX_LEVEL,
