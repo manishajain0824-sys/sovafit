@@ -326,7 +326,7 @@ describe('with the database function coach_inbox', () => {
     const { db, calls, rpcs } = fakeDb(quietClients(), 'there');
     await loadUnreadTotal(db, WS, ME);
     expect(calls.map((c) => c.table)).toEqual(['group_chats']);
-    expect(rpcs).toEqual([{ name: 'group_unread_counts', get: false }, { name: 'coach_inbox_unread', get: true }]);
+    expect(rpcs).toEqual([{ name: 'group_unread_counts', get: true }, { name: 'coach_inbox_unread', get: true }]);
   });
 
   it('a failing function is an error, not a reason to read the tables', async () => {

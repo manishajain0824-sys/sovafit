@@ -105,7 +105,7 @@ async function mount(messages: ThreadMessage[], a: ThreadActions | undefined, no
     signedSeconds: 60,
     resignAfterMs: 60_000,
     load: async () => [],
-    markRead: async () => undefined,
+    markRead: async () => ({ ok: true }),
     changes: [],
     fromChange: (t, r) => fromChange(t, r),
     photoPaths: () => ({ full: 'f', thumb: 't' }),
