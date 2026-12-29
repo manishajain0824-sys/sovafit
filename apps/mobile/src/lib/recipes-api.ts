@@ -103,7 +103,8 @@ export async function fetchShareTimes(userId: string, workspaceId: string): Prom
     supabase.from('recipes').select('id, audience, shared_all_at').eq('workspace_id', workspaceId).eq('owner_role', 'coach').is('deleted_at', null).limit(500),
     fetchRecipeShares(userId, workspaceId),
     fetchJoinedAt(userId, workspaceId),
-    fetchMealShareTimes(userId, workspaceId),
+    // Meals that cannot be read must not silence the recipes.
+    fetchMealShareTimes(userId, workspaceId).catch((): Record<string, string> => ({})),
   ]);
   if (recipes.error) throw toError(recipes.error);
   const times = [...Object.values(clientShareTimes(recipes.data, shares, joinedAt)), ...Object.values(meals)];
