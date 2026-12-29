@@ -22,8 +22,8 @@ describe('plannedFromLog', () => {
   });
 
   it('shows only what doing it again copies: exercises done and still usable, and their sections', () => {
-    const block = log.blocks[0]!;
-    const done = block.exercises[0]!;
+    const block = log.blocks[0];
+    const done = block.exercises[0];
     const undone = { ...done, id: 'e-undone', exerciseId: 'x-undone', sets: done.sets.map((s) => ({ ...s, completedAt: null })) };
     const gone = { ...done, id: 'e-gone', exerciseId: 'x-gone' };
     const past = {
