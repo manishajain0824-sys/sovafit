@@ -5,6 +5,7 @@ import {
   canReopen,
   describePlanChanges,
   logVolumeKg,
+  summaryShape,
   type AwardResult,
   type RecapHistory,
   type PlanChangeDescription,
@@ -38,6 +39,7 @@ import { useHub } from '@/lib/use-progress-data';
 import { coachFirstName } from '@/lib/workouts-plan';
 import { fontFamilyFor } from '@/theme/fonts';
 import { SummaryLoading } from '@/components/log/summary-loading';
+import { AmrapSummary } from '@/components/log/amrap-summary-cards';
 import { CompareCard, ExerciseList, StatsStrip, SummaryHeader, SummaryHeroCard } from '@/components/log/summary-cards';
 import { fetchWorkoutDetail } from '@/lib/workouts-api';
 import { IconButton, SectionLabel } from '@/components/ui/kit-parts';
@@ -344,6 +346,10 @@ export default function SummaryScreen() {
     setShareMenu(true);
   };
 
+  // AMRAPs are left out of the progress rows: they have their own cards (drawing frame 10).
+  const shape = summaryShape(log, (view?.rows ?? []).map((r) => r.exerciseId));
+  const amrapOnly = shape.amrapOnly;
+
   const footer = (
     <View style={[styles.row, { gap: space[2.5] }]}>
       <Button variant="secondary" title="Share" testID="summary-share" busy={shareWaiting} onPress={share} maxFontScale={SUMMARY_MAX_SCALE} />
@@ -363,7 +369,7 @@ export default function SummaryScreen() {
             </IconButton>
           }
           name={log.name}
-          countText={exerciseCountLabel(view?.rows.length ?? 0)}
+          countText={exerciseCountLabel(shape.exercises)}
         >
           <View style={{ gap: space[1], marginTop: space[1] }}>
             <Text style={[text('sectionHeading'), styles.doneLabel]} {...cap}>{log.autoFinished ? 'Finished for you' : 'Workout done ✓'}</Text>
@@ -385,10 +391,11 @@ export default function SummaryScreen() {
           </View>
         </SummaryHeader>
 
-        {view?.hero ? <SummaryHeroCard hero={view.hero} /> : null}
-        {view?.stats ? <StatsStrip stats={view.stats} /> : null}
-        {view?.compare ? <CompareCard card={view.compare} /> : null}
+        {view?.hero && !amrapOnly ? <SummaryHeroCard hero={view.hero} /> : null}
+        {view?.stats && !amrapOnly ? <StatsStrip stats={view.stats} /> : null}
+        {view?.compare && !amrapOnly ? <CompareCard card={view.compare} /> : null}
         {view && view.rows.length > 0 ? <ExerciseList rows={view.rows} /> : null}
+        <AmrapSummary log={log} hero={amrapOnly} />
 
         {changes.count > 0 ? <ChangesBox heading={changesHeading(log, planned.length)} changes={changes} /> : null}
 

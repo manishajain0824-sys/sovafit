@@ -505,7 +505,8 @@ export function amrapKey(block: WorkoutBlockDoc | LogBlockDoc): string | null {
   );
 }
 
-function logKey(block: LogBlockDoc, ended: boolean): string | null {
+/** A log block's key; `ended` for a finished log (see hasOwnReps). */
+export function logKey(block: LogBlockDoc, ended: boolean): string | null {
   if (!isLogAmrap(block) || ownReps(block, ended)) return null;
   const targets = block.exercises.map((e) => e.sets[0]?.target ?? null);
   return keyFrom(
