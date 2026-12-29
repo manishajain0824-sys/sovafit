@@ -6,6 +6,7 @@ import { SharpPhoto } from '@/components/photo/sharp-photo';
 import { bubbleFill, bubbleStyle, chatAvatarStyle, litBubbleStyle, reactionPillStyle } from '@/components/ui/painter-coach';
 import { clockTime } from '@/lib/chat-format';
 import { initials } from '@/lib/workouts';
+import { italicFont } from '@/theme/italic';
 import { fontFamilyFor } from '@/theme/fonts';
 import { withPressed } from '@/theme/pressed';
 import { palette, pressedOpacity, radius, space } from '@/theme/theme';
@@ -190,7 +191,7 @@ export function Bubble({ item, sender, from, group, first = true, last = true, o
             accessibilityLabel={!mine && !first && sender ? `${sender}: ${line.words}` : line.words}
             {...options}
           >
-            <Text style={[text('body'), styles.words, line.grey && styles.gone, shownPhotos.length > 0 && styles.wordsPhoto]} selectable={!onLongPress && !held}>
+            <Text style={[text('body'), styles.words, line.grey && [styles.gone, italicFont(500)], shownPhotos.length > 0 && styles.wordsPhoto]} selectable={!onLongPress && !held}>
               {line.words}
               {timeAfterWords && i === lines.length - 1 && stamp ? (
                 <Text style={[text('caption'), styles.time, styles.timeRoom]} testID="message-time-room">{roomFor(`${stamp}${seenWords}`)}</Text>
@@ -290,7 +291,7 @@ const styles = StyleSheet.create({
   namePhoto: { paddingTop: 2, paddingHorizontal: 6, paddingBottom: 3 },
   words: { fontSize: 16, lineHeight: 21, color: palette.text },
   wordsPhoto: { paddingTop: 4, paddingHorizontal: 6 },
-  gone: { color: palette.text2, fontStyle: 'italic' },
+  gone: { color: palette.text2 },
   time: { fontSize: 11, lineHeight: 13, color: palette.text2 },
   timeRoom: { color: 'transparent' },
   meta: { flexDirection: 'row' },
