@@ -11,7 +11,7 @@ vi.mock('./service', () => ({
 
 import { createCoachAccount } from './signup-db';
 
-const create = () => createCoachAccount({ email: 'sam@x.test', password: 'a-good-long-password', firstName: 'Sam', lastName: 'B', dateOfBirth: '2016-01-01' });
+const create = () => createCoachAccount({ email: 'sam@x.test', password: 'a-good-long-password', firstName: 'Sam', lastName: 'B', dateOfBirth: '2016-01-01', agreementShown: null });
 
 describe('a refused date of birth at coach sign-up', () => {
   beforeEach(() => {

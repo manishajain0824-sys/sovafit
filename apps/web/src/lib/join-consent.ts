@@ -1,6 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { currentAgreements, errorSummary, stillToAgree, type AgreementKind, type AgreementSource, type Database } from '@caltracker/shared';
+import { reportServerError } from '@/lib/analytics/server';
 import { SET_PASSWORD_TEXTS, SIGNUP_TEXTS, parseShown, shownValue } from './agreement-texts';
 
 // Recording who agreed to the Terms and the other texts, on the website. Everything here is behind one switch,
@@ -8,6 +9,8 @@ import { SET_PASSWORD_TEXTS, SIGNUP_TEXTS, parseShown, shownValue } from './agre
 // something the person didn't see: at worst nothing is saved, and stillToAgree finds them later.
 
 type Db = SupabaseClient<Database>;
+/** Where an error report says it happened: the sign-up action, as its own reports do. */
+const SIGNUP = 'action:marketing/signup';
 type SetPasswordSource = Extract<AgreementSource, 'coach_invite' | 'existing_coach'>;
 
 function logFailure(step: string, error: unknown) {
@@ -103,6 +106,7 @@ export async function recordSignupAgreement(db: Db, userId: string, shown: unkno
   const agreements = parseShown(shown, SIGNUP_TEXTS);
   if (!agreements) {
     console.error('[join-consent] sign-up: no usable note of the texts shown; nothing recorded');
+    reportServerError({ code: 'signup_agreement_no_note', where: SIGNUP });
     return true;
   }
   const source: AgreementSource = 'coach_signup';
@@ -114,6 +118,9 @@ export async function recordSignupAgreement(db: Db, userId: string, shown: unkno
     unknownVersion = error?.hint === 'unknown_version';
     return { error: unknownVersion ? null : error };
   });
-  if (unknownVersion) console.error('[join-consent] sign-up: the form named a version the database doesn’t know; nothing recorded');
+  if (unknownVersion) {
+    console.error('[join-consent] sign-up: the form named a version the database doesn’t know; nothing recorded');
+    reportServerError({ code: 'signup_agreement_unknown_version', where: SIGNUP });
+  }
   return saved;
 }

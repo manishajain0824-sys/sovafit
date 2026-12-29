@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CURRENT_AGREEMENT_VERSIONS, stillToAgree, type AgreementKind } from '@caltracker/shared';
 import { SET_PASSWORD_TEXTS, SIGNUP_TEXTS, shownValue } from './agreement-texts';
+
+const reported = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/analytics/server', () => ({ reportServerError: reported }));
 import { asksOnSetPassword, joinConsentOn, recordSignupAgreement, saveSetPasswordAgreement, setPasswordSource } from './join-consent';
 
 type Answer = { data?: unknown; error?: { message: string } | null };
@@ -37,6 +40,7 @@ const boom = { error: { message: 'boom' } };
 let logged: string[] = [];
 beforeEach(() => {
   logged = [];
+  reported.mockClear();
   vi.spyOn(console, 'error').mockImplementation((m: string) => void logged.push(m));
 });
 
@@ -150,19 +154,21 @@ describe('recordSignupAgreement', () => {
     ['without a version', note({ refunds: '' })],
     ['with something else as a version', note({ refunds: { a: 1 } })],
     ['a file', new File(['x'], 'x')],
-  ])('a note that is %s: nothing saved, one log line, and the sign-up goes on', async (_n, value) => {
+  ])('a note that is %s: nothing saved, one log line and one report, and the sign-up goes on', async (_n, value) => {
     const { db, rpc } = fakeDb({ app_config: ON });
     expect(await recordSignupAgreement(db, 'person-1', value)).toBe(true);
     expect(rpc).toEqual([]);
     expect(logged).toHaveLength(1);
     expect(logged[0]).not.toContain('person-1');
+    expect(reported.mock.calls).toEqual([[{ code: 'signup_agreement_no_note', where: 'action:marketing/signup' }]]);
   });
-  it('a version the database doesn’t know: not tried again, one log line, and the sign-up goes on', async () => {
+  it('a version the database doesn’t know: not tried again, one log line and one report, and the sign-up goes on', async () => {
     const { db, rpc } = fakeDb({ app_config: ON }, [unknownVersion]);
     expect(await recordSignupAgreement(db, 'person-1', note({ terms: 'made-up' }))).toBe(true);
     expect(rpc).toHaveLength(1);
     expect(logged).toHaveLength(1);
     expect(logged[0]).not.toContain('person-1');
+    expect(reported.mock.calls).toEqual([[{ code: 'signup_agreement_unknown_version', where: 'action:marketing/signup' }]]);
   });
   it('any other refusal undoes the sign-up, also one with the same code', async () => {
     const { db, rpc } = fakeDb({ app_config: ON }, [{ error: { message: 'x', code: '22023', hint: 'no_account' } as { message: string } }]);
@@ -183,6 +189,7 @@ describe('recordSignupAgreement', () => {
       expect(await recordSignupAgreement(db, 'u', shown)).toBe(true);
       expect(rpc).toEqual([]);
     }
+    expect(reported).not.toHaveBeenCalled();
   });
   it('tries once more before giving up', async () => {
     expect(await recordSignupAgreement(fakeDb({ app_config: ON }, [boom, { error: null }]).db, 'u', shown)).toBe(true);

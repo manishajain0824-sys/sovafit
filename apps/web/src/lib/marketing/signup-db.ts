@@ -139,11 +139,12 @@ export async function createCoachAccount(a: {
         return { ok: false, reason: undone ? 'unavailable' : 'not_undone' };
       }
     }
-    // The form said "By signing up you agree to …". If saving that fails, the account is undone. Three cases keep the
-    // account without a record: the switch is off, the form sent no usable note, or it named a version we don't know.
+    // The form said "By signing up you agree to …". If saving that fails, the account is undone. Four cases keep the
+    // account without a record: the switch is off, the switch can't be read (that counts as off), the form sent no usable
+    // note, or it named a version we don't know.
     if (!(await recordSignupAgreement(db, data.user.id, a.agreementShown))) {
-      await deleteAccount(data.user.id);
-      return { ok: false, reason: 'unavailable' };
+      const undone = await deleteAccount(data.user.id);
+      return { ok: false, reason: undone ? 'unavailable' : 'not_undone' };
     }
     return { ok: true, userId: data.user.id };
   } catch (e) {
