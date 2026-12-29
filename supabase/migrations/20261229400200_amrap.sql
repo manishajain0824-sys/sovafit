@@ -16,20 +16,17 @@
 -- days) are never refused. The phone reports its level by writing profiles.workout_level (own row only).
 -- The switch (app_config.amrap_enabled) stays off here; the screens read it.
 --
--- Replaced functions, each from its newest body on this branch (marked "AMRAP" or 20261229400200 where changed):
+-- Replaced functions, each from its newest body on main (checked 29 Dec against every migration below this one;
+-- marked "AMRAP" or 20261229400200 where changed, everything else as in the source):
 --   public.save_workout              20261208500000_exercise_metrics_choice.sql
 --   public.copy_workout_children     20261202120100_cardio_logging.sql
 --   public.workout_content_hash      20261202120100_cardio_logging.sql
 --   public.award_inputs              20261224150000_award_inputs_swap_marks.sql
---   public.last_results              20261224190000_last_time_after_swap.sql
---   public.coach_last_results        20261224190000_last_time_after_swap.sql
+--   public.last_results              20261229140000_last_results_plan_weight.sql (keeps its target_weight_kg column)
+--   public.coach_last_results        20261229140000_last_results_plan_weight.sql (keeps its target_weight_kg column)
 --   public.progression_history       20261224190000_last_time_after_swap.sql
---   private.save_workout_log_as      20261129100000_workout_swap.sql
--- Rest day (20261229130000_client_added_workouts.sql, on main, not on this branch) replaces private.save_workout_log_as
--- too: this file ships second, so it must carry rest day's step (tree -> apply_log_amrap -> apply_log_swap ->
--- link_added_workout) before it ships. Likewise 20261229140000_last_results_plan_weight.sql (on main) drops and
--- re-creates public.last_results and public.coach_last_results with a new last column: their bodies below must be
--- rebased on that one (a "create or replace" with the old columns fails on a database that has it).
+--   private.save_workout_log_as      20261229130000_client_added_workouts.sql (keeps rest day's link_added_workout)
+-- A later migration that replaces one of these must start from the body here.
 -- Gyms (feature/gym-definer-scope, 20261228090000_gym_function_scope.sql, not on this branch) replaces
 -- public.progression_history too, swapping public.is_coach_of(w.workspace_id) for
 -- private.can_coach_client(w.workspace_id, w.client_id): whichever ships second carries the other's change. Once
@@ -902,11 +899,11 @@ revoke execute on function public.award_inputs(uuid) from public, anon, authenti
 grant execute on function public.award_inputs(uuid) to service_role;
 
 -- 12. last_results -------------------------------------------------------------------------------------------
--- From 20261224190000_last_time_after_swap.sql; changes marked 20261229400200 or AMRAP.
+-- From 20261229140000_last_results_plan_weight.sql (on main: target_weight_kg column); changes marked 20261229400200.
 create or replace function public.last_results(p_exercise_ids uuid[])
 returns table (exercise_id uuid, finished_at timestamptz, set_type public.set_type, actual_reps smallint,
   actual_weight_kg numeric, actual_duration_s integer, actual_distance_m numeric, "position" smallint,
-  actual_incline_pct numeric, actual_level smallint)
+  actual_incline_pct numeric, actual_level smallint, target_weight_kg numeric)
 language sql stable security invoker set search_path = '' as $$
   with latest as (
     select distinct on (le.exercise_id) le.exercise_id, l.id as log_id, l.finished_at
@@ -916,14 +913,15 @@ language sql stable security invoker set search_path = '' as $$
       and le.client_id = (select auth.uid())
       and l.client_id = (select auth.uid())
       and l.status = 'completed'
-      -- Not an AMRAP's sets (20261229400200): one set of 70 pull-ups is a score, not a "last time".
-      and not exists (select 1 from public.log_blocks ab where ab.id = le.block_id and ab.amrap_seconds is not null)
       and exists (select 1 from public.log_sets s where s.log_exercise_id = le.id and s.completed_at is not null
         and not public.log_set_on_other_exercise(le.exercise_id, le.swapped_from, s.id, s.completed_at))
+      -- Not an AMRAP's sets (20261229400200): one set of 70 pull-ups is a score, not a "last time".
+      and not exists (select 1 from public.log_blocks ab where ab.id = le.block_id and ab.amrap_seconds is not null)
     order by le.exercise_id, l.finished_at desc, l.id
   )
   select latest.exercise_id, latest.finished_at, s.set_type, s.actual_reps, s.actual_weight_kg,
-    s.actual_duration_s, s.actual_distance_m, s.position, s.actual_incline_pct, s.actual_level
+    s.actual_duration_s, s.actual_distance_m, s.position, s.actual_incline_pct, s.actual_level,
+    s.target_weight_kg
   from latest
   join public.log_exercises le on le.log_id = latest.log_id and le.exercise_id = latest.exercise_id
   join public.log_blocks b on b.id = le.block_id and b.amrap_seconds is null
@@ -931,14 +929,15 @@ language sql stable security invoker set search_path = '' as $$
     and not public.log_set_on_other_exercise(le.exercise_id, le.swapped_from, s.id, s.completed_at)
   order by latest.exercise_id, b.position, le.position, s.position;
 $$;
+
 revoke execute on function public.last_results(uuid[]) from public, anon;
 grant execute on function public.last_results(uuid[]) to authenticated;
 
 -- 13. coach_last_results -------------------------------------------------------------------------------------------
--- From 20261224190000_last_time_after_swap.sql; changes marked 20261229400200 or AMRAP.
+-- From 20261229140000_last_results_plan_weight.sql (on main: target_weight_kg column); changes marked 20261229400200.
 create or replace function public.coach_last_results(p_client_id uuid, p_exercise_ids uuid[])
 returns table (exercise_id uuid, finished_at timestamptz, set_type public.set_type, actual_reps smallint,
-  actual_weight_kg numeric, actual_duration_s integer, actual_distance_m numeric, "position" smallint)
+  actual_weight_kg numeric, actual_duration_s integer, actual_distance_m numeric, "position" smallint, target_weight_kg numeric)
 language sql stable security invoker set search_path = '' as $$
   with latest as (
     select distinct on (le.exercise_id) le.exercise_id, l.id as log_id, l.finished_at
@@ -948,14 +947,14 @@ language sql stable security invoker set search_path = '' as $$
       and le.client_id = p_client_id
       and l.client_id = p_client_id
       and l.status = 'completed'
-      -- Not an AMRAP's sets (20261229400200): one set of 70 pull-ups is a score, not a "last time".
-      and not exists (select 1 from public.log_blocks ab where ab.id = le.block_id and ab.amrap_seconds is not null)
       and exists (select 1 from public.log_sets s where s.log_exercise_id = le.id and s.completed_at is not null
         and not public.log_set_on_other_exercise(le.exercise_id, le.swapped_from, s.id, s.completed_at))
+      -- Not an AMRAP's sets (20261229400200): one set of 70 pull-ups is a score, not a "last time".
+      and not exists (select 1 from public.log_blocks ab where ab.id = le.block_id and ab.amrap_seconds is not null)
     order by le.exercise_id, l.finished_at desc, l.id
   )
   select latest.exercise_id, latest.finished_at, s.set_type, s.actual_reps, s.actual_weight_kg,
-    s.actual_duration_s, s.actual_distance_m, s.position
+    s.actual_duration_s, s.actual_distance_m, s.position, s.target_weight_kg
   from latest
   join public.log_exercises le on le.log_id = latest.log_id and le.exercise_id = latest.exercise_id
   join public.log_blocks b on b.id = le.block_id and b.amrap_seconds is null
@@ -963,6 +962,7 @@ language sql stable security invoker set search_path = '' as $$
     and not public.log_set_on_other_exercise(le.exercise_id, le.swapped_from, s.id, s.completed_at)
   order by latest.exercise_id, b.position, le.position, s.position;
 $$;
+
 revoke execute on function public.coach_last_results(uuid, uuid[]) from public, anon;
 grant execute on function public.coach_last_results(uuid, uuid[]) to authenticated;
 
@@ -1019,7 +1019,7 @@ revoke execute on function public.progression_history(uuid, uuid[]) from public,
 grant execute on function public.progression_history(uuid, uuid[]) to authenticated;
 
 -- 15. private.save_workout_log_as -------------------------------------------------------------------------------------------
--- From 20261129100000_workout_swap.sql (rest day 20261228010000 replaces it too: see the header); changes marked 20261229400200 or AMRAP.
+-- From 20261229130000_client_added_workouts.sql (rest day's step kept); changes marked 20261229400200 or AMRAP.
 create or replace function private.save_workout_log_as(p_doc jsonb, p_client uuid, p_logger uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -1034,6 +1034,10 @@ begin
   -- Only the client's own save carries a swap (the coach website never sends one, and would not be the one swapping).
   if coalesce((v_result ->> 'applied')::boolean, false) and p_doc ? 'swap' and p_logger = p_client then
     perform private.apply_log_swap((p_doc ->> 'id')::uuid, p_client, p_doc -> 'swap');
+  end if;
+  -- The same for a workout the client added to a rest day (20261229130000, kept as it is).
+  if coalesce((v_result ->> 'applied')::boolean, false) and p_doc ? 'addedWorkoutId' and p_logger = p_client then
+    perform private.link_added_workout((p_doc ->> 'id')::uuid, p_client, p_doc -> 'addedWorkoutId');
   end if;
   return v_result;
 end;
