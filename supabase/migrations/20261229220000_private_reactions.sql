@@ -1,5 +1,5 @@
 -- Private chat actions, part 1 (plan ~/sovafit-ops/plans/chat-actions.md §3): reactions and editing in coach-client chats.
--- Same shape as the group version (20261229201000). Delete, the fallback words and photo trash are a later migration.
+-- Same shape as the group version (20261229221000). Delete, the fallback words and photo trash are a later migration.
 --
 --   message_reactions     one row per person and message, holding one of the six reaction keys, or null once taken
 --                         off. Nobody writes it directly: set_message_reaction does.
