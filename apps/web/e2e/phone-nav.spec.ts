@@ -102,7 +102,7 @@ test.describe('on an iPhone', () => {
     await signInAsCoach(page);
     await more(page).click();
     await sheet(page).getByRole('link', { name: 'Nutrition' }).click();
-    await expect(page).toHaveURL(/\/meals$/);
+    await expect(page).toHaveURL(/\/nutrition\/recipes$/);
     await expect(sheet(page)).toBeHidden();
     await expect(more(page)).toHaveAttribute('aria-expanded', 'false');
     await expectLit(more(page));

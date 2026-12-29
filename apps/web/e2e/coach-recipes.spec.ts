@@ -3,7 +3,7 @@ import type { Database } from '@caltracker/shared';
 import { expect, test } from '@playwright/test';
 import { COACH_EMAIL, expectHome, fillSignIn, serviceClient, signInAsCoach, vouchForSession } from './helpers';
 
-// The coach website's Nutrition page (N2 PR6): the Meals | Recipes | Meal plans tabs, the recipe builder and the share
+// The coach website's Nutrition page: the Recipes | Meal plans tabs, the one recipe list, the recipe builder and the share
 // picker, where a client who already has the recipe is locked. Seeds its own food, recipe names and clients, removes them after.
 const admin = serviceClient();
 const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
@@ -54,7 +54,7 @@ async function seedClient(lastName: string): Promise<string> {
   return u.data.user.id;
 }
 
-test('Nutrition has the Meals, Recipes and Meal plans tabs; Meal plans opens the plan library', async ({ page }) => {
+test('Nutrition has the Recipes and Meal plans tabs; Meal plans opens the plan library', async ({ page }) => {
   // The empty state needs a workspace with no meal plans, and the shared demo workspace gets plans from coach-meal-plans.spec
   // running in parallel, so this test signs in as its own coach in its own new workspace.
   const email = `coach-recipes-owner-${unique()}@example.com`;
@@ -70,10 +70,10 @@ test('Nutrition has the Meals, Recipes and Meal plans tabs; Meal plans opens the
   await expectHome(page);
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Nutrition' })).toHaveAttribute('href', '/nutrition');
   await page.goto('/nutrition');
-  await expect(page).toHaveURL(/\/meals$/);
+  await expect(page).toHaveURL(/\/nutrition\/recipes$/);
   const tabs = page.getByRole('navigation', { name: 'Nutrition' });
-  await expect(tabs.getByRole('link')).toHaveText(['Meals', 'Recipes', 'Meal plans']);
-  await expect(tabs.getByRole('link', { name: 'Meals' })).toHaveAttribute('aria-current', 'page');
+  await expect(tabs.getByRole('link')).toHaveText(['Recipes', 'Meal plans']);
+  await expect(tabs.getByRole('link', { name: 'Recipes' })).toHaveAttribute('aria-current', 'page');
   await page.goto('/nutrition/plans');
   await expect(page.getByTestId('meal-plans-empty')).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Nutrition' }).getByRole('link', { name: 'Meal plans' })).toHaveAttribute('aria-current', 'page');
@@ -94,7 +94,8 @@ test('a coach builds a recipe and shares it; a client who already has it is lock
   await expect(page.getByRole('heading', { name: 'Nutrition', level: 1 })).toBeVisible();
 
   // Build: 2 x 100 g of the food makes 260 kcal; two servings = 130 kcal each.
-  await page.getByRole('link', { name: 'New recipe' }).click();
+  await page.getByRole('button', { name: 'New recipe' }).click();
+  await page.getByRole('menuitem', { name: 'Recipe', exact: true }).click();
   await page.getByTestId('recipe-name').fill(recipe);
   await page.getByTestId('recipe-yield').fill('2');
   await page.getByTestId('recipe-description').fill('Quick and filling.');
@@ -123,7 +124,7 @@ test('a coach builds a recipe and shares it; a client who already has it is lock
   await expect(page.getByTestId('recipe-kcal')).toHaveText('130');
   await page.getByRole('button', { name: 'Save recipe' }).click();
   await expect(page).toHaveURL(/\/nutrition\/recipes\/[0-9a-f-]{36}$/);
-  await expect(page.getByTestId('recipe-shared-label')).toHaveText('Not shared yet');
+  await expect(page.getByTestId('recipe-shared-label')).toHaveText('Not shared');
   const saved = await admin.from('recipes').select('id, yield_servings, recipe_versions!recipes_current_version_fk(kcal)').eq('workspace_id', workspaceId).eq('name', recipe).single();
   if (saved.error) throw saved.error;
   expect(Number((saved.data.recipe_versions as unknown as { kcal: number }).kcal)).toBe(130);
@@ -144,7 +145,7 @@ test('a coach builds a recipe and shares it; a client who already has it is lock
 
   // Open it again: Ana is locked, Select all skips her, only Ben is picked.
   await page.goto(`/nutrition/recipes/${saved.data.id}`);
-  await expect(page.getByTestId('recipe-shared-label')).toHaveText('Shared with 1 client');
+  await expect(page.getByTestId('recipe-shared-label')).toHaveText('Shared with 1');
   // Shared: the bar offers Unshare; sharing with more clients is in the ⋯ menu.
   await expect(page.getByTestId('recipe-unshare')).toBeVisible();
   await page.getByRole('button', { name: 'More for this recipe' }).click();
@@ -178,7 +179,7 @@ test('a coach builds a recipe and shares it; a client who already has it is lock
   // Unshare stops sharing with everyone who has it.
   await page.getByTestId('recipe-unshare').click();
   await page.getByTestId('unshare-confirm').click();
-  await expect(page.getByTestId('recipe-shared-label')).toHaveText('Not shared yet');
+  await expect(page.getByTestId('recipe-shared-label')).toHaveText('Not shared');
   const none = await admin.from('recipe_shares').select('client_id').eq('recipe_id', saved.data.id);
   expect(none.data).toHaveLength(0);
 
@@ -232,4 +233,60 @@ test('a saved recipe reopens with the same short name and detail line', async ({
   await page.goto(`${page.url()}/edit`);
   await expect(row.locator('b').first()).toHaveText('Zucchini');
   expect(await row.locator('b').first().locator('..').innerText()).toBe(added);
+});
+
+test('the coach shares a recipe and a quick recipe together, then turns All clients on and off from the list', async ({ page }) => {
+  test.slow();
+  const recipe = `E2E Plate ${unique()}`;
+  const meal = `E2E Snack ${unique()}`;
+  created.recipeNames.push(recipe);
+  const cara = await seedClient(`Cara${unique()}`);
+  const r = await admin.from('recipes').insert({ workspace_id: workspaceId, name: recipe, owner_role: 'coach', yield_servings: 1 }).select('id').single();
+  if (r.error) throw r.error;
+  const m = await admin.from('coach_meals').insert({ workspace_id: workspaceId, name: meal, calories: 200, protein_g: 10, audience: 'picked' }).select('id').single();
+  if (m.error) throw m.error;
+  try {
+    await signInAsCoach(page);
+    await page.goto('/nutrition/recipes');
+    const recipeRow = page.getByTestId('recipe-row').filter({ hasText: recipe });
+    const mealRow = page.getByTestId('coach-meal-row').filter({ hasText: meal });
+    await expect(recipeRow).toContainText('Not shared');
+    await expect(mealRow).toContainText('Not shared');
+
+    await page.getByRole('button', { name: 'Choose several' }).click();
+    await expect(page.getByTestId('share-chosen')).toHaveAttribute('aria-disabled', 'true');
+    await recipeRow.getByRole('checkbox').check();
+    await mealRow.getByRole('checkbox').check();
+    await expect(page.getByTestId('recipe-count')).toHaveText('2 chosen');
+    await page.getByTestId('share-chosen').click();
+    const several = page.getByRole('dialog', { name: 'Share 2 recipes with' });
+    await several.getByRole('checkbox', { name: /Rita Cara/ }).check();
+    await several.getByTestId('share-confirm').click();
+    await expect(several).toBeHidden();
+    await expect(recipeRow).toContainText('Shared with 1');
+    await expect(mealRow).toContainText('Shared with 1');
+    expect((await admin.from('recipe_shares').select('client_id').eq('recipe_id', r.data.id)).data).toEqual([{ client_id: cara }]);
+    expect((await admin.from('coach_meal_shares').select('client_id').eq('coach_meal_id', m.data.id)).data).toEqual([{ client_id: cara }]);
+
+    // All clients on.
+    await page.getByRole('button', { name: `Share ${meal}` }).click();
+    const one = page.getByRole('dialog', { name: 'Share recipe' });
+    await one.getByTestId('share-all').check();
+    await one.getByTestId('share-confirm').click();
+    await expect(one).toBeHidden();
+    await expect(mealRow).toContainText('All clients');
+
+    // Off again: the sheet asks first, and Cara keeps it.
+    await page.getByRole('button', { name: `Share ${meal}` }).click();
+    await one.getByTestId('share-all').uncheck();
+    await one.getByTestId('share-confirm').click();
+    const stop = page.getByRole('dialog', { name: /will stop seeing/ });
+    await expect(stop).toContainText('Meals they already logged keep their numbers.');
+    await stop.getByTestId('stop-all-confirm').click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(mealRow).toContainText('Shared with 1');
+    expect((await admin.from('coach_meals').select('audience').eq('id', m.data.id).single()).data?.audience).toBe('picked');
+  } finally {
+    await admin.from('coach_meals').delete().eq('id', m.data.id);
+  }
 });

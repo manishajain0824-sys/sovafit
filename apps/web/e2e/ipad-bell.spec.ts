@@ -132,7 +132,7 @@ for (const { device, width, height } of SIZES) {
 }
 
 // Pages with no header bell of their own (forms, detail pages, settings): on iPad the rail shows its bell, on its own row
-// under the owl, never beside it. Still exactly one bell. /meals/new keeps the Meals header (and its bell) beside the form
+// under the owl, never beside it. Still exactly one bell. /meals/new keeps the Nutrition header (and its bell) beside the form
 // on a wide iPad, and hides it in portrait, where the rail's bell steps in.
 const NO_HEADER_BELL = ['/exercises/new', '/meals/new', '/community/reports', '/clients/choose-active'];
 const headerBellAt = (path: string, width: number) => path === '/meals/new' && width >= 1180;
