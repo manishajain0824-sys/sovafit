@@ -103,7 +103,7 @@ export function UpcomingList({
               <span className={styles.upSub}>{sub}</span>
             </Link>
             {action ? (
-              <Link href={action.href} className={cx(home.action, home[`action-${action.style}`])} aria-label={`${action.label}: ${r.clientName}, ${r.name}`}>
+              <Link href={action.href} prefetch={false} className={cx(home.action, home[`action-${action.style}`])} aria-label={`${action.label}: ${r.clientName}, ${r.name}`}>
                 {action.label === 'Log session' ? (
                   <>
                     <span className={styles.longLabel}>Log session</span>

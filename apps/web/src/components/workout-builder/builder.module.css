@@ -351,24 +351,65 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 }
 .addNotes:hover { background: var(--ct-surface); color: var(--ct-ink); }
 .barTools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-2); }
-.toolButton { display: inline-flex; align-items: center; gap: var(--ct-space-2); }
+/* The round "..." beside "+ Exercise" and its menu (computer and iPad). Rows look like the phone's More rows, smaller. */
+.moreMenuWrap { position: relative; flex: none; }
+.moreMenuButton {
+  display: grid;
+  place-items: center;
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-primary);
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-card);
+  color: var(--ct-ink);
+  box-shadow: var(--ct-shadow-sm);
+  cursor: pointer;
+}
+/* Bold dots: a zero-length round-capped stroke is a dot as wide as the stroke. */
+.moreMenuButton svg { stroke-width: 4; }
+.moreMenuButton:hover, .moreMenuButton[aria-expanded='true'] { background: var(--ct-surface); }
+.moreMenu {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + var(--ct-space-1));
+  right: 0;
+  width: min(340px, calc(100vw - 32px));
+  margin: 0;
+  padding: var(--ct-space-1) var(--ct-space-3);
+  list-style: none;
+  border: 1px solid var(--ct-hero-border);
+  border-radius: var(--ct-radius-card);
+  background: var(--ctx-elevated, var(--ct-card));
+  box-shadow: var(--ctx-lift-elevated, var(--ct-shadow-sticker));
+}
+.moreMenu > .moreMenuItem + .moreMenuItem { border-top: 1px solid var(--ct-divider); }
+.moreMenu .sectionMenu { align-items: stretch; gap: 0; }
+.moreMenuRow {
+  display: flex;
+  align-items: center;
+  gap: var(--ct-space-3);
+  width: 100%;
+  min-height: var(--ct-tap-min);
+  padding: var(--ct-space-2) 0;
+  border: 0;
+  background: transparent;
+  color: var(--ct-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.moreMenuRow:hover:not(:disabled), .moreMenuRow:focus-visible { background: var(--ct-surface); }
+.moreMenuRow:disabled { cursor: not-allowed; opacity: 0.6; }
+.moreMenuRow svg, .moreRow svg { flex: none; color: var(--ct-accent-text); }
+.moreMenuRow:disabled svg, .moreRow:disabled svg { color: var(--ct-text2); }
+/* The phone More sheet's thin accent edge, as drawn. */
+.sheet:has(.moreSheetTitle) { border-top: 1px solid var(--ct-hero-border); }
+.moreMenu .sectionChoices { padding-bottom: var(--ct-space-2); }
+.moreSheetTitle { margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
 .barAdd { margin-left: auto; }
 .addExercise, .saveButton { min-height: 54px; padding-left: var(--ct-space-4-5); padding-right: var(--ct-space-4-5); font-size: 18px; }
 /* "+ Exercise" is the page's big button: 19 px in the light refresh (lib/light-refresh.ts). */
 .addExercise { font-size: var(--ctx-size-big-button, 18px); }
-.sectionPopover { position: relative; }
-.sectionPopover .sectionChoices {
-  position: absolute;
-  z-index: 12;
-  top: calc(100% + var(--ct-space-1));
-  left: 0;
-  width: min(320px, calc(100vw - 32px));
-  padding: var(--ct-space-3);
-  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
-  border-radius: var(--ct-radius-card);
-  background: var(--ct-bg);
-  box-shadow: var(--ct-shadow-sticker);
-}
 
 /* Superset exercises: blue outline, and each exercise's number on its own exercise colour (1 blue, 2 orange, 3 teal,
    4 olive; tokens --ct-exercise1…4 via data-tone). The same colour and number in the list, the cards, the editors,
@@ -714,6 +755,7 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .phoneRow .blockNumber { flex: none; min-width: 32px; height: 32px; }
 .phoneRowChevron { display: grid; flex: none; color: var(--ct-ink-muted); transform: rotate(-90deg); }
 
+.moreButtonBig svg { stroke-width: 4; }
 .moreButtonBig {
   display: flex;
   flex: none;
@@ -725,7 +767,7 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   min-height: 56px;
   border: var(--ct-border-width-secondary-button) solid var(--ct-line);
   border-radius: var(--ct-radius-button);
-  background: var(--ct-bg);
+  background: var(--ct-card);
   color: var(--ct-ink);
   font: inherit;
   font-size: 12px;
@@ -737,16 +779,21 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   align-items: center;
   gap: var(--ct-space-3-5);
   width: 100%;
-  min-height: 68px;
-  padding: 0 var(--ct-space-4);
-  border: var(--ct-border-width-secondary-button) solid var(--ct-line);
-  border-radius: var(--ct-radius-card);
-  background: var(--ct-surface);
+  min-height: var(--ct-tap-min);
+  padding: var(--ct-space-2) 0;
+  border: 0;
+  border-top: 1px solid var(--ct-divider);
+  background: transparent;
   color: var(--ct-ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
+.moreSheetTitle + .moreRow { border-top: 0; }
+.moreRow:focus-visible { outline: 2px solid var(--ct-text); outline-offset: -2px; }
+/* The More sheet's rows sit flush so the hairlines run between them. */
+.sheetInner:has(> .moreSheetTitle) { gap: 0; }
+.sheetInner:has(> .moreSheetTitle) > .moreSheetTitle { padding-bottom: var(--ct-space-2); }
 .moreRow:disabled { cursor: not-allowed; opacity: 0.6; }
 .moreText { display: flex; flex-direction: column; gap: 2px; font-size: 17px; }
 
@@ -1159,7 +1206,7 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 /* iPad and desktop: the tools, "+ Exercise" and Save are one height on one line, with room above and below. */
 @media (min-width: 600px) {
   .saveBar { row-gap: var(--ct-space-3); padding-block: var(--ct-space-3-5); }
-  .saveBar .toolButton, .saveBar > .barAdd, .saveBar > .saveButton { min-height: var(--ct-button-min-height); }
+  .saveBar > .barAdd, .saveBar > .saveButton { min-height: var(--ct-button-min-height); }
   .saveBar > .barAdd, .saveBar > .saveButton { padding-inline: var(--ct-space-4-5); font-size: var(--ct-size-button); }
 }
 
@@ -1245,7 +1292,7 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
   .exerciseFooter { gap: var(--ct-space-2-5); }
   .iconButton { width: var(--ct-tap-min); height: var(--ct-tap-min); }
   .saveBar { row-gap: var(--ct-space-2-5); padding-block: var(--ct-space-3); }
-  .saveBar .toolButton, .saveBar > .barAdd, .saveBar > .saveButton { min-height: var(--ct-tap-min); }
+  .saveBar > .barAdd, .saveBar > .saveButton { min-height: var(--ct-tap-min); }
 }
 
 /* ---------- Wide screens: the list on the left, every exercise's editor stacked on the right ---------- */

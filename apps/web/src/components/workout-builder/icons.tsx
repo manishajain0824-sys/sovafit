@@ -7,12 +7,7 @@ const PATHS = {
     </>
   ),
   reorder: <path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4" />,
-  pickOne: (
-    <>
-      <circle cx="12" cy="12" r="8" />
-      <path d="M8.5 12l2.5 2.5 4.5-5" />
-    </>
-  ),
+  pickOne: <path d="M4 7h10M4 12h10M4 17h6M16 16l2 2 4-5" />,
   section: <path d="M4 6h16M4 12h10M4 18h16" />,
   dots: <path d="M5 12h.01M12 12h.01M19 12h.01" />,
   trash: (

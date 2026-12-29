@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
  * while Vitest and the apps notice nothing:
  *   - a FOLDER import ('./nutrition/label' becomes nutrition/label.ts, which does not exist): write './folder/index';
  *   - `import './x'` and `import('./x')`, double quotes, a second `from` on one line: left without ".ts".
+ *   - a bare '.' or '..' (the folder's index): left as it is.
  * The test applies the script's own rewrite, then every relative import must name an existing .ts file.
  */
 const src = resolve(dirname(fileURLToPath(import.meta.url)), '../src');
@@ -22,9 +23,9 @@ function afterCopy(code: string): string {
     .join('\n');
 }
 
-/** Relative module names in `from '…'`, `import '…'` and `import('…')`, in either kind of quote. */
+/** Relative module names in `from '…'`, `import '…'` and `import('…')`, in either kind of quote; also a bare '.' or '..'. */
 function relativeImports(code: string): string[] {
-  const found = code.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])(\.{1,2}\/[^'"\n]*)\1/g);
+  const found = code.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])(\.{1,2}(?:\/[^'"\n]*)?)\1/g);
   return [...found].map((m) => m[2] ?? '');
 }
 
@@ -59,6 +60,12 @@ describe('what the copy script can and cannot repair', () => {
     expect(brokenInCopy("import './setup';", allThere)).toEqual(['./setup']);
     expect(brokenInCopy("const m = await import('./lazy');", allThere)).toEqual(['./lazy']);
     expect(brokenInCopy("type T = typeof import('../types');", allThere)).toEqual(['../types']);
+  });
+
+  it("a bare '.' or '..' is caught: the script does not touch it and Deno cannot load a folder", () => {
+    expect(brokenInCopy("export * from '..';", allThere)).toEqual(['..']);
+    expect(brokenInCopy("import { a } from '.';", allThere)).toEqual(['.']);
+    expect(brokenInCopy("const m = await import('..');", allThere)).toEqual(['..']);
   });
 
   it('double quotes and a second import on one line are caught', () => {

@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { demoWorkspace, unique } from './assign-helpers';
-import { answerBlankExercises, serviceClient, signInAsCoach } from './helpers';
+import { answerBlankExercises, openMoreRow, serviceClient, signInAsCoach } from './helpers';
 import { SIZES, auditInPage } from './ui-audit-rules';
 
 // Luis's builder feedback (approved board, 29 Nov), at phone, iPad and desktop sizes:
@@ -186,12 +186,7 @@ for (const { size, use } of SIZES) {
     test('Reorder moves whole sections and exercises across them, and drops an emptied section', async ({ page }) => {
       const id = await seed();
       await open(page, id, size);
-      if (size === 'phone') {
-        await page.getByRole('button', { name: 'More', exact: true }).click();
-        await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: /^Reorder/ }).click();
-      } else {
-        await page.getByRole('button', { name: 'Reorder', exact: true }).click();
-      }
+      await openMoreRow(page, 'Reorder');
       const dialog = page.getByRole('dialog', { name: 'Reorder', exact: true });
       // Two or more sections: it opens on "Whole sections", a heading carrying its exercises.
       await expect(dialog.getByText('Drag a section: its exercises move with it.')).toBeVisible();
@@ -236,7 +231,7 @@ test.describe('drag', () => {
   test('dragging a heading moves its section; dragging an exercise past a heading moves it in; Cancel asks first', async ({ page }) => {
     const id = await seed();
     await open(page, id, 'desktop');
-    await page.getByRole('button', { name: 'Reorder', exact: true }).click();
+    await openMoreRow(page, 'Reorder');
     const dialog = page.getByRole('dialog', { name: 'Reorder', exact: true });
     const rows = dialog.locator('li');
     const handle = (text: string | RegExp) => rows.filter({ hasText: text }).locator('[aria-hidden="true"]').first();
