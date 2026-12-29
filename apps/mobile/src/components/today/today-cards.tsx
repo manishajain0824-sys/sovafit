@@ -1,7 +1,8 @@
 // Today's cards (approved TD boards, build 13): the workout photo card in its states, the rest day, the Streak and
 // Newest sticker tiles, Food today and Community. Each card below the workout loads its own data (from the phone's
 // copy first), so one slow read never holds up the rest.
-import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
+import { useFocusEffect } from '@/lib/use-focus-effect';
 import { usePushOnce } from '@/lib/use-push-once';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';

@@ -1,7 +1,8 @@
 // Starting a workout from the Workouts tab and its Preview: one workout at a time (the one going is offered
 // instead), a planned workout from the server's newest copy when it answers quickly, else the copy already on
 // screen, so Start works with poor signal.
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { canSwapFromPast, type WorkoutDoc } from '@caltracker/shared';

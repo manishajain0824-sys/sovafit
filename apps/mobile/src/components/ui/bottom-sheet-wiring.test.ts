@@ -12,6 +12,7 @@ const SHEETS = [
   'components/community/profile-card-sheet.tsx',
   'components/stickers/sticker-sheet.tsx',
   'components/food/when-picker.tsx',
+  'components/food/log-when-sheet.tsx',
   'components/log-v2/history-sheet.tsx',
   'components/log/log-sheets.tsx',
   'components/log/swap-sheet.tsx',
@@ -109,6 +110,7 @@ describe('existing testIDs stay (Maestro flows)', () => {
     'components/community/profile-card-sheet.tsx': ['profile-card-sheet', 'profile-card-scrim', 'profile-card-close'],
     'components/stickers/sticker-sheet.tsx': ['sticker-sheet', 'sheet-close'],
     'components/food/when-picker.tsx': ['when-sheet', 'when-close', 'when-done'],
+    'components/food/log-when-sheet.tsx': ['when-sheet', 'when-backdrop', 'when-done'],
     'components/log-v2/history-sheet.tsx': ['history-sheet', 'history-close'],
     'components/log/log-sheets.tsx': ['substitute-sheet', 'substitute-cancel', 'testID={testID}'],
   };
