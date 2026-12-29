@@ -28,7 +28,7 @@ export function logVolumeKg(log: WorkoutLogDoc): number {
   return Math.round(total * 10) / 10;
 }
 
-/** Ticked sets; an AMRAP is 1 set (workouts/set-count.ts). */
+/** Ticked sets, plus 1 for an AMRAP with something counted: "was anything done", not a count to show (set-count.ts). */
 export function completedSetCount(log: WorkoutLogDoc): number {
   let n = 0;
   for (const b of log.blocks) {

@@ -5,6 +5,7 @@ import { loadStyleOf } from '../awards/load-style';
 import { toTrackingType } from '../exercises/tracking';
 import { dropSetWeightKg } from '../progression/progression';
 import { formatTotalWeight, formatWeight, type Units } from '../units/units';
+import { logSetCount } from '../workouts/set-count';
 import { targetFieldsFor } from '../workouts/targets';
 import { isAmrap } from './amrap';
 import { addDropSet, dropPlan, lastTickedSetId } from './drops';
@@ -14,7 +15,6 @@ import { addLogDrop, updateActual, type ActualPatch } from './ops';
 import { noCarryWeightSetIds } from './swap-weight';
 import { resolveSetValues, resolveWeightKg, type SetValues } from './prefill';
 import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
-import { completedSetCount, openSetCount } from './summary';
 import { countsTowardVolume, isBodyweightLoad, setLiftedKg } from './volume';
 
 export { isBodyweightLoad };
@@ -192,11 +192,15 @@ export function addLoggerDrop(
 // ---------------------------------------------------------------------------------------------------------------
 // Progress: one count for the whole workout
 
-/** "7 of 21 sets": every tickable set of the workout (a pick-one group not yet picked counts its smallest option). */
+/**
+ * "7 of 21 sets": every tickable set of the workout (a pick-one group not yet picked counts its smallest option).
+ * An AMRAP is no set (set-count.ts): an AMRAP-only workout has total 0 and an empty label.
+ */
 export function workoutSetProgress(log: WorkoutLogDoc): { done: number; total: number; fraction: number; label: string } {
-  const done = completedSetCount(log);
-  const total = done + openSetCount(log);
-  return { done, total, fraction: total === 0 ? 0 : done / total, label: `${done} of ${total} ${total === 1 ? 'set' : 'sets'}` };
+  const counts = logSetCount(log);
+  const done = counts.done;
+  const total = counts.total.min;
+  return { done, total, fraction: total === 0 ? 0 : done / total, label: total === 0 ? '' : `${done} of ${total} ${total === 1 ? 'set' : 'sets'}` };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
