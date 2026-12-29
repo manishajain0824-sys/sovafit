@@ -36,17 +36,19 @@ test.beforeAll(async () => {
   const start = addDays(today, -22);
   const a = await admin.from('program_assignments').insert({ workspace_id: c.workspaceId, client_id: c.clientId, program_name: 'Sample Program', weeks: 12, start_date: start });
   if (a.error) throw a.error;
-  const log = (date: string, exercise: string, lb: number, reps: number) =>
-    seedLog(admin, {
+  // seedLog's `blocks` sets are always 20 kg x 8, so this lift's sets are rewritten to the wanted weight and reps.
+  const log = async (date: string, exercise: string, lb: number, reps: number) => {
+    const id = await seedLog(admin, {
       workspaceId: c.workspaceId,
       clientId: c.clientId,
       name: 'Upper Body',
       startedAt: `${date}T06:00:00Z`,
       finishedAt: `${date}T07:00:00Z`,
       blocks: [{ exercises: [exercise] }],
-      weightKg: lb * LB,
-      reps,
     });
+    const sets = await admin.from('log_sets').update({ actual_weight_kg: lb * LB, actual_reps: reps }).eq('log_id', id);
+    if (sets.error) throw sets.error;
+  };
   for (const [week, [lb, reps]] of [[80, 5], [80, 5], [75, 6]].entries()) await log(addDays(start, week * 7 + 1), press, lb!, reps!);
   for (const [ago, lb, reps] of [[22, 60, 12], [11, 70, 9], [1, 80, 5]] as const) await log(addDays(today, -ago), curl, lb, reps);
 });
