@@ -129,7 +129,7 @@ export function BigTimerView({
         {hasLaps ? (
           <Card variant="hero" testID={`${testID}-laps`} style={[styles.lapCard, { marginHorizontal: space[4] }]}>
             <View style={styles.lapHead}>
-              <LapCell style={[styles.lapHeadText, styles.lapName]}>Laps</LapCell>
+              <LapCell style={[styles.lapHeadText, styles.lapHeadName]}>Laps</LapCell>
               <LapCell style={[styles.lapHeadText, styles.lapNumber]}>Time</LapCell>
               <LapCell style={[styles.lapHeadText, styles.lapNumber]}>Total</LapCell>
             </View>
@@ -203,6 +203,8 @@ const styles = StyleSheet.create({
   lapCard: { flex: 1, minHeight: 0, gap: 0, paddingTop: 14, paddingHorizontal: 16, paddingBottom: 0 },
   lapHead: { flexDirection: 'row', alignItems: 'center', minHeight: 30 },
   lapHeadText: { fontSize: 13, color: palette.text2, fontFamily: fontFamilyFor('sans', 700) },
+  // Only the width of a row's name: a column label keeps the label's size and colour.
+  lapHeadName: { flex: 1 },
   lapList: { flex: 1 },
   lapRow: { flexDirection: 'row', alignItems: 'center', minHeight: 52 },
   lapName: { flex: 1, fontSize: 17, color: palette.text, fontFamily: fontFamilyFor('sans', 700) },
