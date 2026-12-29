@@ -13,7 +13,7 @@ describe('heaviestChart: the numbers written on the chart', () => {
 });
 
 describe('strengthNotesFit: a note shows only beside the number it describes', () => {
-  const pt = (date: string, weightKg: number, reps: number) => ({ date, e1rmKg: weightKg, bestSet: { weightKg, reps }, heaviestSet: { weightKg, reps }, logId: date, logName: null });
+  const pt = (date: string, weightKg: number, reps: number) => ({ date, e1rmKg: weightKg, bestSet: { weightKg, reps }, heaviestSet: { weightKg, reps }, logId: date, logName: 'Legs' });
   const sessions = heaviestSessions([pt('2026-09-02', 45, 8), pt('2026-10-02', 62.5, 8), pt('2026-11-17', 50, 5)], 'weight');
   const fits = heaviestChart('Squat', sessions, 'kg', 'weight', '2026-11-19').points.map((p) => strengthNotesFit(p, sessions, 'kg', 'weight'));
 
