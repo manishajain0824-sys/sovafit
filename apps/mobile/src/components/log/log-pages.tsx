@@ -236,10 +236,11 @@ function SingleExercise({
   exerciseNotes,
   lastLoaded,
   between,
+  subline,
   drop,
   onAddExercise,
   addExerciseReason,
-}: Common & { ex: ExerciseModel; rows: RowModel[]; between?: ReactNode; drop: DropButton }) {
+}: Common & { ex: ExerciseModel; rows: RowModel[]; between?: ReactNode; subline?: ReactNode; drop: DropButton }) {
   const { space } = useTheme();
   const idKey = keyOf(page, ex);
   const can = logControls(readOnly);
@@ -283,6 +284,7 @@ function SingleExercise({
   );
   const sets = (
     <>
+      {subline}
       <SetTable
         rows={rows}
         idKey={idKey}
@@ -374,7 +376,7 @@ export function StraightPage({ model, ...common }: Common & { model: StraightPag
  * A pick-one group: a switch between its options (two side by side; more wrap), and only the chosen option's sets.
  * The first option shows until one is chosen; ticking a set picks it. Switching is allowed until a set is ticked.
  */
-export function OptionPage({ model, ...common }: Common & { model: OptionPageModel }) {
+export function OptionPage({ model, subline, ...common }: Common & { model: OptionPageModel; subline?: ReactNode }) {
   const { logText: text, space, radius } = useTheme();
   const can = logControls(common.readOnly);
   const switcher = (
@@ -428,7 +430,7 @@ export function OptionPage({ model, ...common }: Common & { model: OptionPageMod
       )}
     </View>
   );
-  return <SingleExercise {...common} ex={model.exercise} rows={model.rows} between={switcher} drop={model.drop} />;
+  return <SingleExercise {...common} ex={model.exercise} rows={model.rows} between={switcher} subline={subline} drop={model.drop} />;
 }
 
 /**

@@ -19,6 +19,7 @@ import {
   stopCurrentSetIds,
   stopDropBase,
   stopRounds,
+  type LogExerciseDoc,
   type ProgressionHistory,
   type Stop,
   type WorkoutLogDoc,
@@ -72,6 +73,12 @@ export function layerProviders(live: boolean, nav: FieldNav | null, host: RowSwi
       <RowSwipeContext.Provider value={live ? host : null}>{body}</RowSwipeContext.Provider>
     </FieldNavContext.Provider>
   );
+}
+
+/** A pick-one step's "go to failure" line, from the exercise it shows: its table's labels carry numbers only. */
+export function optionSubline(block: { exercises: readonly { id: string; sets: LogExerciseDoc['sets'] }[] }, shownId: string, idKey: string): ReactElement | null {
+  const shown = block.exercises.find((e) => e.id === shownId);
+  return shown ? <FailureLine sets={shown.sets} idKey={idKey} /> : null;
 }
 
 /** The coach's substitute line for the exercise shown: tapping it opens the same sheet as ••• → Swap today. */
@@ -239,6 +246,7 @@ function StepBodyView(props: StepBodyProps): ReactNode {
           {model.kind === 'option' ? (
             <OptionPage
               model={model}
+              subline={optionSubline(block, model.exercise.logExerciseId, idKey)}
               page={pageIndex}
               units={units}
               details={details}
