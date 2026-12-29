@@ -38,7 +38,7 @@ export function StrengthPanel({ data, units }: { data: ClientStrength; units: Un
       {!chosen || !chart ? (
         <p className={styles.caption}>No lifts to chart yet. They appear as the client logs weights and reps.</p>
       ) : (
-        <StrengthLift key={chosen.exerciseId} name={chosen.name} points={chart.points} summary={chart.summary} stats={stats} style={style} units={units} />
+        <StrengthLift key={chosen.exerciseId} name={chosen.name} points={chart.points} sessions={sessions} summary={chart.summary} stats={stats} style={style} units={units} />
       )}
     </Card>
   );

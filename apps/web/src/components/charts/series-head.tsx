@@ -1,7 +1,8 @@
+import type { ReactNode } from 'react';
 import styles from './client-chart.module.css';
 
 /** The line above a plot: its colour, name and note on the left, the picked point's number on the right. */
-export function SeriesHead({ tone, name, note, value, testId }: { tone: 'weight' | 'second'; name: string; note: string; value: string; testId?: string }) {
+export function SeriesHead({ tone, name, note, value, testId }: { tone: 'weight' | 'second'; name: string; note: ReactNode; value: string; testId?: string }) {
   return (
     <p className={styles.head} data-testid={testId}>
       <span className={`${styles.swatch} ${tone === 'weight' ? styles.swatchWeight : styles.swatchSecond}`} aria-hidden="true" />

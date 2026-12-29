@@ -34,6 +34,14 @@ describe('StrengthPanel', () => {
     expect(html).not.toMatch(/est\. max\b|estimated one-rep max over time/);
   });
 
+  it('hides the grey notes, keeping their room, when the number on the right is not the one they describe', () => {
+    const html = renderToStaticMarkup(
+      <StrengthPanel data={[{ exerciseId: 'sq', name: 'Barbell Squat', points: [pt('2026-09-02', 45, 8), pt('2026-10-02', 62.5, 8), pt('2026-11-17', 50, 5)] }]} units="kg" />,
+    );
+    expect(html).toContain('>kg<span style="visibility:hidden"> · +17.5 kg since 2 Sep</span>');
+    expect(html).toContain('>dashed line<span style="visibility:hidden"> · from 62.5 kg × 8</span>');
+  });
+
   it('says "least help" for an assisted exercise, with the session that needed the least', () => {
     const html = renderToStaticMarkup(
       <StrengthPanel

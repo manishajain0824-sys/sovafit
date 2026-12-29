@@ -293,6 +293,19 @@ export function heaviestChart(name: string, inRange: readonly HeaviestSession[],
   };
 }
 
+/**
+ * Which of strengthStats' notes are true of a picked point's own numbers: `change` ("+17.5 kg since 2 Sep") of the best
+ * set's weight, `source` ("From 62.5 kg × 8") of the best estimate. Compared as shown. `sessions` as given to the stats.
+ */
+export function strengthNotesFit(point: HeaviestChartPoint, sessions: readonly HeaviestSession[], units: Units, style: LoadStyle = 'weight'): { change: boolean; source: boolean } {
+  const best = bestOf(sessions, style);
+  const top = bestE1rmOf(sessions)?.e1rm;
+  return {
+    change: !!best && formatWeight(point.heaviestKg, units) === formatWeight(best.heaviest.weightKg, units),
+    source: !!top && point.e1rmKg !== null && formatWeight(point.e1rmKg, units) === formatWeight(top.kg, units),
+  };
+}
+
 export type StrengthExerciseRow = {
   exerciseId: string;
   name: string;
