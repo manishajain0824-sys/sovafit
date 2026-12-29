@@ -97,3 +97,39 @@ test('the eye button shows and hides the password', async ({ page }) => {
   await eye.click();
   await expect(field).toHaveAttribute('type', 'password');
 });
+
+test("a page that can't ask whether the coach is signed in stays shut and offers to try again; it is not a sign-out", async ({ page }) => {
+  await signIn(page, 'coach@demo.local', PASSWORD);
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(page.getByRole('navigation').first()).toBeVisible();
+  const problem = page.getByText("We couldn't load this. Try again.");
+  for (const answer of ['dropped', '503'] as const) {
+    await page.route('**/auth/v1/**', (route) => (answer === 'dropped' ? route.abort('connectionfailed') : route.fulfill({ status: 503, body: 'unavailable' })));
+    // Nothing of the page may be asked for either. The page being left may still be loading: count from the new one.
+    const read: string[] = [];
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) read.length = 0;
+    });
+    page.on('request', (r) => {
+      if (r.url().includes('/rest/v1/')) read.push(r.url());
+    });
+    await page.goto('/activity');
+    await expect(problem).toBeVisible();
+    await expect(page).toHaveURL(/\/activity$/);
+    await expect(page.getByRole('heading', { name: 'Activity' })).toHaveCount(0);
+    expect(read).toEqual([]);
+    page.removeAllListeners('request');
+    page.removeAllListeners('framenavigated');
+    await page.unroute('**/auth/v1/**');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
+    await expect(problem).toBeHidden();
+  }
+});
+
+test('signed out: the page asked for opens after signing in', async ({ page }) => {
+  await page.goto('/profile');
+  await expect(page).toHaveURL(/\/sign-in\?next=%2Fprofile$/);
+  await fillSignIn(page, 'coach@demo.local', PASSWORD, '/profile');
+  await expect(page).toHaveURL(/\/profile$/);
+});

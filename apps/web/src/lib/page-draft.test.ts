@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
+import { clearDeviceCopies } from './device-copies';
 import {
   DEPLOY_RELOAD_GAP_MS,
   DEPLOY_RELOAD_KEY,
   PAGE_DRAFT_MAX_AGE_MS,
-  clearPageDrafts,
   decodePageDraft,
   encodePageDraft,
   fingerprint,
@@ -101,7 +101,7 @@ describe('keys and pruning', () => {
     prunePageDrafts('coach-a');
     expect(readPageDraft(mine)).not.toBeNull();
     expect(readPageDraft(theirs)).toBeNull();
-    clearPageDrafts();
+    clearDeviceCopies('coach-a');
     expect(readPageDraft(mine)).toBeNull();
     expect(sessionStorage.getItem('other')).toBe('kept');
   });

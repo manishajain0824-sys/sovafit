@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database, DistanceUnit, UnitPrefs, Units } from '@caltracker/shared';
+import { authUnreachable, type Database, type DistanceUnit, type UnitPrefs, type Units } from '@caltracker/shared';
 import { coachUnits } from '@/lib/coach-units';
 import { vouchIsFresh } from '@/lib/coach-security/facts';
+import { signInPath } from '@/lib/coach-security/next-path';
 
 // The browser's coach gate for pages served as prebuilt shells (app/(coach-shell)): what requireCoach (lib/auth.ts) does
 // on the server, split between the browser and the Worker's /api/vouch (src/worker/vouch.ts).
@@ -43,7 +44,7 @@ export type VouchAnswer = { status: number; body: { ok?: boolean; error?: string
 /** Where a refused vouch sends the coach. `next`: the page they asked for (path and query). */
 export function afterVouch(answer: VouchAnswer, next: string): GateResult | { kind: 'vouched'; expiresAt: string } {
   if (answer.status === 200 && answer.body?.ok && typeof answer.body.expiresAt === 'string') return { kind: 'vouched', expiresAt: answer.body.expiresAt };
-  if (answer.status === 401) return { kind: 'redirect', to: '/sign-in' };
+  if (answer.status === 401) return { kind: 'redirect', to: signInPath(next) };
   if (answer.status === 403 && answer.body?.error === 'not_a_coach') return { kind: 'redirect', to: '/not-a-coach' };
   // Refused as cross-site: /security couldn't fix that (its rule would pass and send the coach straight back).
   if (answer.status === 403 && answer.body?.error === 'forbidden') return { kind: 'error' };
@@ -72,7 +73,8 @@ export async function loadVouchState(supabase: SupabaseClient<Database>, session
 }
 
 /**
- * Signed out: /sign-in. Not a coach: /not-a-coach. A session the database doesn't accept yet (or soon won't): ask
+ * Signed out: /sign-in, then back here. Supabase Auth out of reach: an error to retry (nobody knows yet whether the
+ * visitor is signed in, so neither /sign-in nor the page). Not a coach: /not-a-coach. A session the database doesn't accept yet (or soon won't): ask
  * /api/vouch, then follow its answer (afterVouch). Otherwise the coach, ready for the page.
  */
 export async function runGate(
@@ -84,11 +86,12 @@ export async function runGate(
   try {
     // getClaims refreshes an expired session and verifies the token (the project's signing key, or Supabase Auth).
     const { data, error } = await supabase.auth.getClaims();
+    if (authUnreachable(error)) return { kind: 'error' };
     const claims = (data?.claims ?? null) as Claims | null;
-    if (error || !claims || typeof claims.sub !== 'string' || !claims.sub) return { kind: 'redirect', to: '/sign-in' };
+    if (error || !claims || typeof claims.sub !== 'string' || !claims.sub) return { kind: 'redirect', to: signInPath(next) };
     const userId = claims.sub;
     const sessionId = typeof claims.session_id === 'string' ? claims.session_id : null;
-    if (!sessionId) return { kind: 'redirect', to: '/sign-in' };
+    if (!sessionId) return { kind: 'redirect', to: signInPath(next) };
 
     const [membership, profile, state] = await Promise.all([
       supabase
@@ -150,7 +153,9 @@ export async function heartbeat(
 ): Promise<{ kind: 'ok'; vouchedUntil: string } | { kind: 'redirect'; to: string } | { kind: 'error' }> {
   try {
     // A token that ran out while the tab sat idle is refreshed (and its cookie rewritten) before /api/vouch reads it.
-    await supabase.auth.getSession();
+    // Out of reach: not now. /api/vouch would find the old token run out and call the coach signed out.
+    const { error } = await supabase.auth.getSession();
+    if (authUnreachable(error)) return { kind: 'error' };
     const state = await loadVouchState(supabase, sessionId);
     if (state.ok && state.expires_at && Date.parse(state.expires_at) > nowMs + HEARTBEAT_AHEAD_MS) return { kind: 'ok', vouchedUntil: state.expires_at };
     const answer = afterVouch(await vouch(), next);

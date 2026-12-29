@@ -1,0 +1,40 @@
+/* The "Sign out?" question (sign-out-question.tsx). */
+.dialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: var(--ct-space-6);
+  border-radius: var(--ct-radius-card);
+  border: 1px solid var(--ct-card-edge);
+  background: var(--ct-card);
+  box-shadow: var(--ct-shadow-lg);
+  color: var(--ct-text);
+}
+.dialog::backdrop { background: var(--ct-scrim); }
+.dialog[open] { display: flex; flex-direction: column; gap: var(--ct-space-3); }
+.grab { display: none; }
+.title { margin: 0; font-size: 20px; font-weight: var(--ct-weight-screen-title); }
+.body { display: flex; flex-direction: column; gap: var(--ct-space-2); }
+.body p { margin: 0; }
+.actions { display: flex; flex-direction: row-reverse; flex-wrap: wrap; justify-content: flex-start; gap: var(--ct-space-2); margin-top: var(--ct-space-1); }
+
+@media (max-width: 599.98px) {
+  .dialog[open] {
+    box-sizing: border-box;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: var(--ct-space-3-5) var(--ct-space-4) calc(26px + env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 26px 26px 0 0;
+  }
+  .grab {
+    display: block;
+    align-self: center;
+    width: 40px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--ct-line);
+  }
+  .actions { flex-direction: column; gap: var(--ct-space-3); padding-top: var(--ct-space-1); }
+  .actions > * { width: 100%; }
+}

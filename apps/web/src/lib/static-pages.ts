@@ -9,6 +9,7 @@
 
 import { CLIENT_SHELL_PATH, clientShellRoute } from '@/lib/client-shell-paths';
 import { LOG_SHELL_PATH, logShellRoute } from '@/lib/log-shell-paths';
+import { signInPath } from '@/lib/coach-security/next-path';
 import { SITE_HOST, decideSite, legalTextLive, siteEnv } from '@/lib/marketing/gate';
 import { DARK_LOOK_ATTRIBUTE, DARK_LOOK_COOKIE, DARK_LOOK_ON, darkLookOnFromCookie } from '@/lib/dark-refresh';
 import { LOOK_ATTRIBUTE, LOOK_COOKIE, LOOK_ON, lookOnFromCookie } from '@/lib/light-refresh';
@@ -104,7 +105,7 @@ export type ShellAnswer = { asset: string } | { redirect: string };
 /**
  * A coach shell page (SHELL_PAGES) for a plain page load on the coach site, or null when Next.js must answer (as
  * before). The proxy's own first step is kept: a visitor without any Supabase session cookie goes straight to sign-in
- * (`hasSession`). Every other check happens in the browser (lib/coach-gate) and, for the data, in the database.
+ * (`hasSession`), and comes back here afterwards. Every other check happens in the browser (lib/coach-gate) and, for the data, in the database.
  * Never on the old address (staging.sovafit.app redirects every coach page) or the root domain (the public site).
  */
 export function shellPageAsset(request: Request, env: Record<string, unknown>, hasSession: boolean): ShellAnswer | null {
@@ -120,7 +121,7 @@ export function shellPageAsset(request: Request, env: Record<string, unknown>, h
     siteEnv(stringVars(env)),
   );
   if (site.kind !== 'not-site') return null;
-  if (!hasSession) return { redirect: new URL('/sign-in', url).toString() };
+  if (!hasSession) return { redirect: new URL(signInPath(url.pathname + url.search), url).toString() };
   return { asset: `${STATIC_PAGES_DIR}${shellPath}.json` };
 }
 

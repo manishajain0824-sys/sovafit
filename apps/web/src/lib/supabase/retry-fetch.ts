@@ -81,3 +81,33 @@ export function retryingFetch(fetchImpl: typeof fetch, delayMs = RETRY_DELAY_MS,
     return sameAnswer(first.res, first.text);
   };
 }
+
+/** Renewing the session: POST /auth/v1/token?grant_type=refresh_token. */
+const isRefresh = (input: RequestInfo | URL) => {
+  const url = new URL(input instanceof Request ? input.url : input, 'http://localhost');
+  return url.pathname.endsWith('/auth/v1/token') && url.searchParams.get('grant_type') === 'refresh_token';
+};
+
+const isJson = (text: string) => {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * `fetchImpl`, for the browser: "too many requests" (429) or a refusal that isn't Supabase's own (no JSON) to renewing
+ * the session is handed on as a 503. The library deletes the session after any 4xx there, though nobody said it ended;
+ * after a 503 it tries again for a while and keeps it. Supabase's own refusals, and every other request, stay as they are.
+ */
+export function refreshKeepsSession(fetchImpl: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const res = await fetchImpl(input, init);
+    if (res.status < 400 || res.status >= 500 || !isRefresh(input)) return res;
+    const text = await res.text().catch(() => '');
+    if (res.status !== 429 && isJson(text)) return sameAnswer(res, text);
+    return new Response('{}', { status: 503, headers: { 'content-type': 'application/json' } });
+  };
+}

@@ -3,7 +3,7 @@ import { siteServiceClient as service } from './service';
 import type { SiteFormKind } from './site-form';
 
 // The public site's form limits (supabase/migrations/20261130030000_site_form_quota.sql): per visitor, per email and
-// daily totals (request access 40, contact + gym 30), so the forms can't flood support or spend the Resend allowance.
+// daily totals (request access 20, contact + gym 10), so the forms can't flood support or spend the Resend allowance.
 // The second place the coach website uses the secret key (the first is lib/coach-security/store.ts); it only ever
 // calls take_/give_back_site_form_quota, which the service role alone may run (client: service.ts, shared with
 // coach sign-up).

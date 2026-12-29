@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import { authUnreachable } from '@caltracker/shared';
 import { AuthShell, Button } from '@/components/ui';
 import { MESSAGES } from '@/lib/admin-security/fresh';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { turnstileSiteKey } from '@/lib/turnstile';
 import { SignInForm } from '../sign-in/sign-in-form';
 import styles from '../auth.module.css';
+import { TryAgain } from '../unavailable/try-again';
 import { SetupForm } from './setup-form';
 
 export const metadata: Metadata = { title: 'Set up two-step' };
@@ -17,7 +19,8 @@ export const metadata: Metadata = { title: 'Set up two-step' };
 export default async function SetUpTwoStepPage({ searchParams }: { searchParams: Promise<{ done?: string }> }) {
   const { done } = await searchParams;
   const supabase = await createServerSupabase();
-  const { data: auth } = await supabase.auth.getUser();
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authUnreachable(authError)) return <TryAgain />;
   if (!auth.user && done === '1') {
     return (
       <AuthShell title="Set up two-step sign-in">

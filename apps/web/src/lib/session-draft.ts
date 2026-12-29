@@ -9,7 +9,7 @@ import { WorkoutLogDoc, draftConflicts, draftEdits, rebaseEdits, type LogEdit } 
 // belongs to and when it was written. Opening the session merges every usable copy onto the server's: when the
 // server is still at `base` the copy is taken whole; when it moved on (another tab or device saved since) only the
 // copy's own changes are redone on top (draftEdits + rebaseEdits), so neither side's sets are lost. Copies of another
-// coach, older than two days, or of a session that has ended are dropped; signing out removes them all.
+// coach, older than two days, or of a session that has ended are dropped; signing out removes that coach's (device-copies.ts).
 
 export const DRAFT_PREFIX = 'caltracker:session-draft:';
 export const DRAFT_MAX_AGE_MS = 48 * 60 * 60 * 1000;
@@ -174,11 +174,6 @@ export function removeDraftKey(key: string): void {
 /** Every kept copy of one session (it has ended). */
 export function clearSessionDrafts(logId: string): void {
   for (const s of readAllDrafts()) if (s.key.startsWith(`${DRAFT_PREFIX}${logId}:`)) removeDraftKey(s.key);
-}
-
-/** Every kept copy (signing out: they hold client data). */
-export function clearAllDrafts(): void {
-  for (const s of readAllDrafts()) removeDraftKey(s.key);
 }
 
 /** Drops broken, other coaches' and old copies (on app load). */

@@ -1,4 +1,4 @@
--- The public website's form quota (20261130030000_site_form_quota.sql). One transaction, so now() is fixed and every
+-- The public website's form quota (20261130030000_site_form_quota.sql; daily totals: 20261229100000). One transaction, so now() is fixed and every
 -- call lands in the same hour and day window. Visitors are passed as the website passes them: already-salted hashes.
 begin;
 select plan(18);
@@ -30,19 +30,19 @@ select throws_ok($$select public.take_site_form_quota('gym', 'visitor-1', 'p6@x.
 select is((select count(*)::int from private.rate_counters where key like '%@%' or key like '%visitor%'), 0,
   'counters never store an email address or visitor value (only hashes)');
 
--- ---------- Daily totals: contact + gym 30 (8 used above), request access 40 on its own ----------
-select lives_ok($$select public.take_site_form_quota('contact', null, 'q' || g || '@x.com') from generate_series(1, 22) g$$,
-  'contact and gym plans share 30 a day');
+-- ---------- Daily totals: contact + gym 10 (8 used above), request access 20 on its own ----------
+select lives_ok($$select public.take_site_form_quota('contact', null, 'q' || g || '@x.com') from generate_series(1, 2) g$$,
+  'contact and gym plans share 10 a day');
 select throws_ok($$select public.take_site_form_quota('gym', null, 'last@x.com')$$, 'PT429', 'site_form_busy',
-  'the 31st contact or gym message of the day is refused as "busy"');
-select lives_ok($$select public.take_site_form_quota('access', null, 'r' || g || '@x.com') from generate_series(1, 40) g$$,
-  'requests for access still have their own 40 a day');
-select throws_ok($$select public.take_site_form_quota('access', null, 'r41@x.com')$$, 'PT429', 'site_form_busy',
-  'the 41st request for access is refused');
+  'the 11th contact or gym message of the day is refused as "busy"');
+select lives_ok($$select public.take_site_form_quota('access', null, 'r' || g || '@x.com') from generate_series(1, 20) g$$,
+  'requests for access still have their own 20 a day');
+select throws_ok($$select public.take_site_form_quota('access', null, 'r21@x.com')$$, 'PT429', 'site_form_busy',
+  'the 21st request for access is refused');
 
 -- ---------- Give back: a send that failed returns its hits ----------
-select public.give_back_site_form_quota('access', null, 'r40@x.com');
-select lives_ok($$select public.take_site_form_quota('access', null, 'r41@x.com')$$,
+select public.give_back_site_form_quota('access', null, 'r20@x.com');
+select lives_ok($$select public.take_site_form_quota('access', null, 'r21@x.com')$$,
   'after a failed send is given back, the next request for access fits again');
 select public.give_back_site_form_quota('contact', 'visitor-1', 'p5@x.com');
 select is((select hits from private.rate_counters where key = private.rate_counter_key(private.site_form_key('ip_h', 'visitor-1'), interval '1 hour')), 4,
