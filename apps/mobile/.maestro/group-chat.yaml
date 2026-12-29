@@ -1,4 +1,4 @@
-# Group chat: the client opens the chat bubble on Today, then "Group chats", reads the coach's message, replies,
+# Group chat: the client opens the chat bubble on Today, then the group, reads the coach's message, replies,
 # mutes the group, opens the report choices with a long press, and leaves.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
 appId: app.sovafit.client
@@ -18,10 +18,8 @@ env:
     id: today-coach-bubble
 - extendedWaitUntil:
     visible:
-      id: coach-chat-groups
+      id: group-row
     timeout: 20000
-- tapOn:
-    id: coach-chat-groups
 - tapOn:
     id: group-row
 - extendedWaitUntil:
