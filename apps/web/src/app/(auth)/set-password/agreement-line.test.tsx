@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { SIGNUP_TEXTS } from '@/lib/agreement-texts';
 import { AgreementLine } from './agreement-line';
 
-const words = (html: string) => html.replace(/<[^>]+>/g, '');
+// The text between the tags. Only for reading a test's own markup, never to make anything safe.
+const words = (html: string) => html.split(/<[^>]+>/).join('');
 
 describe('AgreementLine', () => {
   it('names the texts it saves: today terms and privacy', () => {
