@@ -21,4 +21,13 @@ sample data (Coach Luca, clients Maya Reyes, Cora Lane, Leo Park): cw-builder an
 Update (Dec 2026): the 11 cw-* coach-website screens (36 files, Light and Dark, with phone crops) were re-made from the current
 coach app (Painter look), captured Dec 2026 from a local seeded stack with made-up demo data (coach Luca Bianchi with clients
 Maya Reyes, Cora Lane, Leo Park; client Dana Brooks), using `scripts/marketing-shots/` (see its README). Same file names and
-sizes. They no longer come from staging. The ph-* phone screens are still the old simulator captures (3 Dec 2026).
+sizes. They no longer come from staging.
+
+Update (24 Dec 2026, #864): the home page's "Follow one client" pictures, fc-assess, fc-program, fc-track, fc-track-done,
+fc-adapt, fc-adapt-done and fc-grow (14 files, Light and Dark), are real Sovafit screens with made-up data for the
+sample client Dana: no photo of a person. cw-intake-phone was recut then, from the picture
+above (less 13 px left, 10 px top and the bottom 145 px: 860 x 466).
+
+Update (28 Dec 2026): 20 cw-* files that no page shows since #864 are deleted (correctives, cycle, findings, flags, score,
+strength and weight, with their phone crops and Dark twins). 16 remain: bodymap, builder, clients and intake.
+`scripts/marketing-shots/capture.ts` keeps their crops and no longer writes them. The ph-* phone screens are still the old simulator captures (3 Dec 2026).
