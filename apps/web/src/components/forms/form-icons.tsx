@@ -63,6 +63,12 @@ export const EyeIcon = ({ size = 16 }: { size?: number }) => (
   </Svg>
 );
 
+export const PencilIcon = ({ size = 16 }: { size?: number }) => (
+  <Svg size={size}>
+    <path d="M4 20h4L19 9l-4-4L4 16z" />
+  </Svg>
+);
+
 export const LockIcon = ({ size = 12 }: { size?: number }) => (
   <Svg size={size} width={2.4}>
     <rect x="5" y="10.5" width="14" height="10" rx="2" />

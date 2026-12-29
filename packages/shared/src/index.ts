@@ -183,6 +183,7 @@ export {
   formatPlainDayMonthInYear,
   formatPlainLongWeekday,
   formatNearDay,
+  dayTile,
   formatWeekdayWord,
   nearDayWord,
   groupByLocalDay,
@@ -969,6 +970,9 @@ export {
   suggestionsForWorkout,
   withSuggestion,
 } from './progression/progression';
+export { evenAxis, pointNumbersFit, repsAxis, weightAxis } from './charts/axis';
+export { placePointNumbers } from './charts/labels';
+export type { ChartBox, ChartSpot } from './charts/labels';
 export { REENTRY_GAP_DAYS, STALL_HINT, STALL_SESSIONS, reentrySuggestion, stallHint } from './progression/stall';
 export type {
   BodyRegion,
@@ -1216,6 +1220,7 @@ export {
   strengthExerciseRows,
   strengthRowsByHeaviest,
   strengthLabels,
+  strengthNotes,
   strengthStats,
 } from './progress/heaviest';
 export type {
