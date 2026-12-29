@@ -1,7 +1,7 @@
 import { execSync } from 'node:child_process';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 import { serviceClient, signInAsCoach, signInThroughForm, signOutFromProfile, vouchForSession } from './helpers';
 
 // Coach messages (docs/superpowers/specs/2026-11-05-messages-design.md). The coach's unread badge is shared by every
@@ -208,6 +208,21 @@ test('a message that arrives while the tab is hidden waits, and shows on return 
   const client = await makeClient('Hidda');
   await signInAsCoach(page);
   await page.setViewportSize({ width: 900, height: 900 });
+  // The list is read again with an RSC request (not a link's prefetch). Other tests write to the same workspace, so one
+  // can start at any moment while the tab is visible.
+  const reading = new Set<Request>();
+  let readAt = 0;
+  page.on('request', (r) => {
+    const h = r.headers();
+    if (new URL(r.url()).pathname !== '/messages' || !h['rsc'] || h['next-router-prefetch']) return;
+    reading.add(r);
+    readAt = Date.now();
+  });
+  const done = (r: Request) => {
+    if (reading.delete(r)) readAt = Date.now();
+  };
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
   await page.goto('/messages');
   const row = inboxRow(page, client.name);
   await expect(row).toHaveAttribute('data-unread', '0');
@@ -220,6 +235,8 @@ test('a message that arrives while the tab is hidden waits, and shows on return 
       if (s === 'visible') window.dispatchEvent(new Event('focus'));
     }, state);
   await show('hidden');
+  // A read started just before could still be answered with the message sent next: let it finish.
+  await expect.poll(() => reading.size === 0 && Date.now() - readAt > 500).toBe(true);
   await clientSays(client.id, 'Sent while you looked elsewhere');
   await page.waitForTimeout(2500);
   await expect(row).toHaveAttribute('data-unread', '0');
