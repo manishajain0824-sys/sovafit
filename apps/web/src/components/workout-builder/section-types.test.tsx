@@ -18,9 +18,11 @@ const types: SectionType[] = [
 
 describe('"+ Section" menu', () => {
   it('offers the workspace’s shown types, then Custom… and Edit list…', () => {
-    const html = renderToStaticMarkup(<AddSectionMenu full={false} onAdd={() => {}} popover types={types} defaultOpen />);
+    const html = renderToStaticMarkup(
+      <AddSectionMenu full={false} onAdd={() => {}} types={types} defaultOpen trigger="Section" onEditList={() => {}} />,
+    );
     const labels = [...html.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
-    expect(labels).toEqual(['+ Section', 'Warm-Up', 'Mobility', 'Custom…', 'Edit list…']);
+    expect(labels).toEqual(['Section', 'Warm-Up', 'Mobility', 'Custom…', 'Edit list…']);
   });
 
   it('in the phone’s More sheet: the same list, but no Edit list… (no pop-up from inside the sheet)', () => {
@@ -29,6 +31,13 @@ describe('"+ Section" menu', () => {
     );
     expect(html).toContain('>Mobility<');
     expect(html).not.toContain('Edit list');
+  });
+
+  it('inside the computer’s More menu it offers Edit list… too (the menu opens the window after it closes)', () => {
+    const html = renderToStaticMarkup(
+      <AddSectionMenu full={false} onAdd={() => {}} types={types} defaultOpen trigger={<span>Section</span>} onEditList={() => {}} />,
+    );
+    expect(html).toContain('Edit list…');
   });
 });
 

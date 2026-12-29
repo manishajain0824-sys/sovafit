@@ -1,6 +1,7 @@
 # Marketing shots (coach website)
 
-Re-makes the 12 coach-website pictures of the marketing site, `apps/web/public/site/home/cw-*.webp` (Light `name.webp`,
+Re-makes the coach-website pictures the marketing site shows (bodymap, builder, clients and intake since #864; the crops
+of the others stay in `capture.ts`, in its `NOT_SHOWN` list, and are not written), `apps/web/public/site/home/cw-*.webp` (Light `name.webp`,
 Dark `name-dark.webp`, `-phone` crops), from the real coach website on made-up demo data. Local only: `seed.ts` and `capture.ts` first call `assertLocalOnly`, which throws unless the Supabase URL and the app URL are
 127.0.0.1 or localhost (they delete workspaces and users by name). No staging, no production, no keys. File names and pixel sizes are fixed, so page code, alt text and `shot.tsx` stay untouched.
 

@@ -177,24 +177,7 @@ p .link::after,li .link::after,span .link::after{content:"";position:absolute;le
 }
 
 /* ---------- the loop ---------- */
-.loopSet{margin-top:40px}
-.stepTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
-.stepTab{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:44px;padding:16px 4px 6px 0;border:0;border-top:2px solid var(--line);background:none;color:var(--muted);font:inherit;text-align:left;cursor:pointer;transition:color .15s,border-color .15s}
-.stepTab:hover{color:var(--ink)}
-.stepTab[aria-selected="true"]{color:var(--ink);border-top-color:var(--btn)}
-.stepTab b{font-family:var(--disp);font-weight:700;font-size:20px;line-height:1.2;color:var(--ink)}
-.stepTab[aria-selected="false"] b{color:inherit}
-.stepTab span{font-size:15px;line-height:1.4}
-.stepNum{font:600 14px/1 var(--sans)}
 .stage{display:grid;margin-top:28px;background:var(--card);border-radius:28px;outline:1px solid var(--edge);outline-offset:-1px;box-shadow:var(--lift-sm)}
-.stepPanel{grid-area:1/1}
-.stepBody{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;padding:48px;align-items:start}
-/* the phone's tap-to-open card head: not on wider screens, where the tabs do this */
-.stepSum{display:none}
-.stepPanel:not([data-on]){visibility:hidden}
-.stepCopy h3{font-size:30px;line-height:1.15;letter-spacing:-.015em}
-.stepHead{display:flex;align-items:center;gap:12px}
-.stepHead .stepNum{flex:none;display:inline-grid;place-items:center;width:32px;height:32px;border-radius:999px;box-shadow:inset 0 0 0 1.5px var(--ink);color:var(--ink);font-size:15px}
 .say{margin-top:8px;font-family:var(--disp);font-weight:600;font-size:20px;line-height:1.3}
 .body{margin-top:14px;color:var(--muted)}
 .tests{margin-top:20px;columns:2;column-gap:24px;font-size:15px}
@@ -205,14 +188,8 @@ p .link::after,li .link::after,span .link::after{content:"";position:absolute;le
 .points b{color:var(--ink);font-weight:600}
 .back{display:flex;align-items:center;gap:10px;margin-top:20px;font-size:15px;color:var(--muted)}
 .back svg{width:20px;height:20px;flex:none}
-.stepVis{display:flex;flex-direction:column;align-items:stretch}
 .well{width:100%;min-height:500px;border-radius:20px;background:var(--well);display:flex;align-items:center;justify-content:center;padding:32px}
 .well .shot{width:100%}
-.wScore .shot{max-width:500px}
-.wFind .shot{max-width:440px}
-.wFix .shot{max-width:620px}
-.wFlags .shot{max-width:300px}
-.wCycle .shot{max-width:620px}
 
 /* ---------- live sessions ---------- */
 .split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:56px;align-items:start}
@@ -340,8 +317,6 @@ p .link::after,li .link::after,span .link::after{content:"";position:absolute;le
   .heroCopy{padding-top:0;max-width:680px}
   .read{max-width:760px;padding-bottom:72px}
   .readCard{left:-16px;width:42%}
-  .stepBody{grid-template-columns:1fr;gap:32px;padding:36px}
-  .stepCopy{max-width:640px}
   .well{min-height:440px}
   .split,.flip{grid-template-columns:1fr;gap:40px}
   .liveCopy,.measureCopy,.checkCopy,.appCopy{max-width:680px}
@@ -358,10 +333,6 @@ p .link::after,li .link::after,span .link::after{content:"";position:absolute;le
   .ctaPhoto{aspect-ratio:2/1}
   .footGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .footBrand{grid-column:1/-1}
-}
-/* tablet only: the step tabs wrap their one-liners less */
-@media (min-width:641px) and (max-width:1100px){
-  .stepTab span{display:none}
 }
 
 /* ---------- phone ---------- */
@@ -395,27 +366,10 @@ p .link::after,li .link::after,span .link::after{content:"";position:absolute;le
   .cap{font-size:13.5px}
 
   /* the loop: all five steps, one after another */
-  .loopSet{margin-top:32px}
-  .stepTabs{display:none}
   .stage{margin-top:0;background:none;outline:0;border-radius:0;gap:10px}
-  .stepPanel{grid-area:auto}
-  .stepCard{background:var(--card);border-radius:18px;outline:1px solid var(--edge);outline-offset:-1px;box-shadow:var(--lift-sm)}
-  .stepSum{display:flex;align-items:center;gap:12px;min-height:64px;padding:12px 16px;cursor:pointer;list-style:none;scroll-margin-top:84px}
-  .stepSum::-webkit-details-marker{display:none}
-  .stepSum .stepNum{flex:none;display:inline-grid;place-items:center;width:32px;height:32px;border-radius:999px;box-shadow:inset 0 0 0 1.5px var(--ink);color:var(--ink);font-size:15px}
-  .stepSumText{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-  .stepSumText b{font-family:var(--disp);font-weight:700;font-size:19px;line-height:1.2}
-  .stepSumText span{font-size:14.5px;line-height:1.35;color:var(--muted)}
-  .stepCard[open] .pm::after{transform:rotate(0)}
-  .stepBody{padding:4px 16px 20px;gap:16px}
-  .stepCopy .stepHead{display:none}
-  .stepCopy .say{margin-top:0}
-  .stepPanel:not([data-on]){visibility:visible}
   .say{font-size:18px}
   .tests{column-gap:16px;font-size:14.5px}
   .well{min-height:0;padding:0;background:none;border-radius:0}
-  .wFlags .shot{max-width:200px}
-  .wFind .shot{max-width:260px}
 
   /* live: client chips, then the phone on the photo */
   .clientTabs{align-self:stretch}

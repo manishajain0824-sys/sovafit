@@ -225,7 +225,7 @@ test('the Superset chip makes two exercises a superset (1, 2 on their colours) a
   expect(await savedRests(id, EXERCISES[0]!)).toEqual([90, 90, 90]);
 });
 
-test('More: Reorder moves exercise 8 to the top with the arrows, and + Section adds one', async ({ page }) => {
+test('More: Reorder moves exercise 8 to the top with the arrows, and Section adds one', async ({ page }) => {
   const id = await openSeeded(page);
   const last = EXERCISES[7]!;
   await page.getByRole('button', { name: 'More', exact: true }).click();
@@ -239,7 +239,7 @@ test('More: Reorder moves exercise 8 to the top with the arrows, and + Section a
   expect(await savedOrder(id)).toEqual([last, ...EXERCISES.slice(0, 7)]);
 
   await page.getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: /^\+ Section/ }).click();
+  await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: /^Section/ }).click();
   await page.getByRole('group', { name: 'Add a section' }).getByRole('button', { name: 'Main', exact: true }).click();
   await expect(page.getByRole('group', { name: 'Section Main', exact: true })).toBeVisible();
 });

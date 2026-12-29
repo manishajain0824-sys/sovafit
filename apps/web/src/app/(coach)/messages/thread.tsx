@@ -10,6 +10,7 @@ import { failureCode } from '@/lib/action-errors';
 import type { ActionFailure } from '@/lib/action-result';
 import { PhotoError, compressPhoto } from '@/lib/image-resize';
 import { Composer, type Draft } from './composer';
+import { createReadMarker } from './read-marker';
 import { clockTime, useNow, useTimeZone } from './time';
 import { useBrowserSupabase, useChanges, useOnWake, type ChangeSpec } from './use-realtime';
 import styles from './messages.module.css';
@@ -32,7 +33,8 @@ export type ThreadSource = {
   load: (before?: string) => Promise<ThreadMessage[]>;
   /** The other person's last read time (client conversations only). */
   loadReadAt?: (() => Promise<string | null>) | undefined;
-  markRead: () => Promise<unknown>;
+  /** `ok: false`: not marked, so it is tried again. */
+  markRead: () => Promise<{ ok: boolean }>;
   changes: ChangeSpec[];
   /** A changed row from Realtime: a message, or the other person's read mark. */
   fromChange: (table: ChangeSpec['table'], row: Record<string, unknown>) => { message?: ThreadMessage; readAt?: string };
@@ -238,14 +240,27 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
     [],
   );
 
-  const markIfVisible = useCallback(() => {
-    if (readOnly || !id || document.visibilityState !== 'visible') return;
-    sourceRef.current.markRead().catch(() => {
-      // The next message, focus or visit marks it again.
-    });
-  }, [readOnly, id]);
+  // Marked when it opens and for each new message of someone else's; every mark makes the inbox read itself again.
+  const marker = useRef<{ id: string; seen: ReturnType<typeof createReadMarker> } | null>(null);
+  const markIfVisible = useCallback(
+    (list: readonly ThreadMessage[]) => {
+      if (readOnly || !id) return;
+      if (marker.current?.id !== id) {
+        marker.current = {
+          id,
+          seen: createReadMarker({
+            mark: async () => (await sourceRef.current.markRead()).ok,
+            canMark: () => document.visibilityState === 'visible',
+          }),
+        };
+      }
+      marker.current.seen(list.filter((m) => m.senderId !== me));
+    },
+    [readOnly, id, me],
+  );
+  const opened = useRef(initial);
   useEffect(() => {
-    markIfVisible();
+    markIfVisible(opened.current);
   }, [markIfVisible]);
 
   /** Catches up on anything Realtime missed (a sleeping laptop, a dropped connection, a removed message). */
@@ -256,7 +271,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
       ([latest, read]) => {
         setMessages((prev) => mergeById(prev, latest));
         setTheirReadAt((prev) => (read && (!prev || Date.parse(read) > Date.parse(prev)) ? read : prev));
-        markIfVisible();
+        markIfVisible(latest);
       },
       () => {
         // Offline for now: the next focus or reconnect tries again.
@@ -270,7 +285,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
       if (change.message) {
         const m = change.message;
         setMessages((prev) => mergeById(prev, [m]));
-        if (m.senderId !== me) markIfVisible();
+        if (m.senderId !== me) markIfVisible([m]);
       }
       if (change.readAt) {
         const at = change.readAt;
