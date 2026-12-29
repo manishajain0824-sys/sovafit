@@ -11,8 +11,8 @@ export const COACH_CHAT_HREF = '/coach/chat';
 /** The Coach screen (the coach's profile), pushed on top of the chat. */
 export const COACH_PROFILE_HREF = '/coach';
 
-/** Screens that sit above the chat in the coach stack (the Coach screen and Recipes from <coach>, which it opens). */
-const ABOVE_CHAT = /^\/coach(-meals)?(\/|$)/;
+/** Screens that sit above the chat in the coach stack (the Coach screen, and the recipe list and pages it opens). */
+const ABOVE_CHAT = /^\/(coach(-meals)?|recipes)(\/|$)/;
 
 /** A navigation state as React Navigation keeps it (only what is read here). */
 export type NavState = { routes: ReadonlyArray<{ name: string; state?: NavState }> } | undefined;
@@ -25,7 +25,7 @@ export function chatInStack(state: NavState): boolean {
 
 /**
  * How to show the chat from the current screen: nothing when it is already open; back down to the existing chat
- * (dismissTo) from a screen above it in the coach stack; push a chat when the screen is Recipes from <coach> opened
+ * (dismissTo) from a screen above it in the coach stack; push a chat when the screen is Recipes opened
  * from the Food tab (no chat under it); otherwise open it as the coach stack's root (navigate).
  */
 export function openChatFrom(currentPath: string, hasChat = true): 'navigate' | 'dismissTo' | 'push' | null {
