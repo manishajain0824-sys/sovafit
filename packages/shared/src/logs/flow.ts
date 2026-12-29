@@ -1,5 +1,6 @@
 import { formatClock } from '../units/units';
 import { groupDropSets } from '../workouts/drop-sets';
+import { amrapDone, isAmrap } from './amrap';
 import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
 
 export type StepKind = 'warmup' | 'normal' | 'drop';
@@ -178,6 +179,8 @@ export function cursorStep(block: LogBlockDoc): Step | null {
 }
 
 export function isBlockDone(block: LogBlockDoc): boolean {
+  // An AMRAP has its sets ticked from round 1: it is done when its clock has ended (or it was scored in person).
+  if (isAmrap(block)) return amrapDone(block);
   return !needsPick(block) && liveExercises(block).every(({ exercise }) => exercise.sets.every((s) => s.completedAt !== null));
 }
 
@@ -196,6 +199,7 @@ export function afterDone(log: WorkoutLogDoc, blockIndex: number, setId: string)
   const block = log.blocks[blockIndex]!;
   const openElsewhere = (b: LogBlockDoc) =>
     needsPick(b) ||
+    (isAmrap(b) && !amrapDone(b)) ||
     liveExercises(b).some(({ exercise }) => exercise.sets.some((s) => s.id !== setId && s.completedAt === null));
   if (!log.blocks.some(openElsewhere)) return { kind: 'last' };
 
