@@ -165,6 +165,24 @@ export async function syncTimeZone(userId: string): Promise<void> {
   }
 }
 
+/** What this app's workout screens can run. 1 = AMRAP: the server then lets the coach assign one (workout_level). */
+const WORKOUT_LEVEL = 1;
+
+/**
+ * Tells the server this phone can run an AMRAP (profiles.workout_level, own row). The app may write it but not read it,
+ * so a successful write is remembered here. Best effort: after a failure the next sign-in or return to the app tries again.
+ */
+export async function sendWorkoutLevel(userId: string): Promise<void> {
+  try {
+    const key = `caltracker.workoutLevel.${userId}`;
+    if ((await AsyncStorage.getItem(key)) === String(WORKOUT_LEVEL)) return;
+    const { error } = await supabase.from('profiles').update({ workout_level: WORKOUT_LEVEL }).eq('id', userId);
+    if (!error) await AsyncStorage.setItem(key, String(WORKOUT_LEVEL));
+  } catch {
+    // retried at the next sign-in
+  }
+}
+
 /** How long the reveal waits for the client's ladder history before using the copy on the phone. */
 export const LADDER_HISTORY_WAIT_MS = 1500;
 
