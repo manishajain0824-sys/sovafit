@@ -3,6 +3,8 @@
 // @caltracker/shared.
 import type { UnitsLike } from '@caltracker/shared';
 import {
+  amrapLabel,
+  isAmrap,
   addDays,
   countExercises,
   diffDays,
@@ -323,6 +325,11 @@ export function planLineParts(e: Pick<WorkoutExerciseDoc, 'sets' | 'trackingType
 /** The same line as words, for screen readers: "warm-up 20 kg × 10, then 3 × 8 at 60 kg, drop 25 kg to failure". */
 export function planLineSpoken(parts: readonly PlanPart[]): string {
   return parts.map((p) => (p.kind === 'warmup' ? `warm-up ${p.text}` : p.kind === 'drop' ? `drop ${p.text}` : p.text)).join(', ');
+}
+
+/** How the preview groups a block: an AMRAP is one group under "AMRAP · 20 min"; every other block is drawn by its kind. */
+export function previewGroup(block: Pick<WorkoutBlockDoc, 'kind' | 'amrap'>): { kind: WorkoutBlockDoc['kind'] | 'amrap'; heading: string | null } {
+  return isAmrap(block) ? { kind: 'amrap', heading: amrapLabel(block) } : { kind: block.kind, heading: null };
 }
 
 /**

@@ -64,6 +64,7 @@ import {
   planTotals,
   previewMetaLine,
   lastTimeText,
+  previewGroup,
   supersetPlanInfo,
   usualRest,
   type PlannedWorkout,
@@ -530,15 +531,17 @@ function BlockRows({
   onInfo: (e: WorkoutExerciseDoc) => void;
 }) {
   const { text, space, radius, lift } = useTheme();
-  if (block.kind === 'straight') {
+  const group = previewGroup(block);
+  if (group.kind === 'straight') {
     const e = block.exercises[0];
     return e ? <ExerciseRow exercise={e} usualRest={usual} units={units} last={last} detail={details[e.exerciseId]} onInfo={() => onInfo(e)} /> : null;
   }
-  if (block.kind === 'superset') {
-    const info = supersetPlanInfo(block.exercises);
+  if (group.kind === 'superset' || group.kind === 'amrap') {
+    // An AMRAP: its time as the heading, the reps of one round in each row; no rest and no last time.
+    const info = group.heading !== null ? { heading: group.heading, rest: null } : supersetPlanInfo(block.exercises);
     return (
       <View
-        testID={`plan-superset-${block.id}`}
+        testID={`plan-${group.kind}-${block.id}`}
         style={[styles.superset, { borderRadius: radius.button, paddingHorizontal: space[3], paddingTop: space[2], paddingBottom: 2 }, lift('card')]}
       >
         {/* Wraps: at large text the rest goes under the heading instead of squeezing it. */}
@@ -552,7 +555,7 @@ function BlockRows({
             exercise={e}
             dotIndex={i}
             units={units}
-            last={last}
+            last={group.kind === 'amrap' ? null : last}
             detail={details[e.exerciseId]}
             onInfo={() => onInfo(e)}
             grouped

@@ -87,7 +87,7 @@ export function HistorySheet({ visible, history, onClose }: { visible: boolean; 
                     <Text style={text('sectionHeading')}>{line.name}</Text>
                     <Text style={text('body')}>{line.topText ?? 'First time'}</Text>
                   </View>
-                  {line.needsMore ? <Text style={text('caption')}>Needs 2 sessions</Text> : <TopSetLine line={line} />}
+                  {line.amrap ? null : line.needsMore ? <Text style={text('caption')}>Needs 2 sessions</Text> : <TopSetLine line={line} />}
                 </Card>
               ))}
             </>

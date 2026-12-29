@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { amrapKey, endAmrap, startAmrap, tapRound, type AmrapScore } from '../../src/logs/amrap';
-import { amrapResultText, amrapSummaryCards, summaryShape } from '../../src/logs/amrap-view';
+import { amrapResultOf, amrapResultText, amrapSummaryCards, summaryShape } from '../../src/logs/amrap-view';
 import { finishLog } from '../../src/logs/ops';
 import type { AmrapState, WorkoutLogDoc } from '../../src/logs/schema';
 import { amrapBlockOf, amrapLog, iso, LIB, T0, withAmrapState, type AmrapOpts } from './amrap-fixture';
@@ -93,5 +93,15 @@ describe('summaryShape (what the summary counts and hides)', () => {
   it('without a counted AMRAP it is today\'s count', () => {
     expect(summaryShape(finishLog(amrapLog().log, iso(T0 + 1000)), ['bench'])).toEqual({ exercises: 1, amrapOnly: false });
     expect(summaryShape(finishLog(amrapLog().log, iso(T0 + 1000)), [])).toEqual({ exercises: 0, amrapOnly: false });
+  });
+});
+
+describe('amrapResultOf (one exercise\'s AMRAP in a finished log)', () => {
+  it('rounds and this exercise\'s reps', () => {
+    expect(amrapResultOf(done([60_000, 120_000]), LIB[1]!)).toEqual({ rounds: 2, reps: 20 });
+  });
+  it('null when skipped or not in an AMRAP', () => {
+    expect(amrapResultOf(amrapLog().log, LIB[1]!)).toBeNull();
+    expect(amrapResultOf(done([60_000]), 'other')).toBeNull();
   });
 });

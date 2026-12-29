@@ -544,7 +544,7 @@ export function compareAmrap(key: string | null, scores: readonly AmrapScore[], 
 }
 
 /** "AMRAP · 20 min" ("AMRAP · 1 min 30 s" off the minute). */
-export function amrapLabel(block: AnyBlock): string {
+export function amrapLabel(block: { amrap?: { seconds: number } | null | undefined }): string {
   const seconds = block.amrap?.seconds ?? 0;
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;

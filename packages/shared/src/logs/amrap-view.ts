@@ -47,5 +47,15 @@ export function summaryShape(log: Pick<WorkoutLogDoc, 'blocks'>, rowIds: readonl
   return { exercises: amrap.length === 0 ? rowIds.length : new Set([...rowIds, ...amrap]).size, amrapOnly: amrap.length > 0 && rowIds.length === 0 };
 }
 
+/** An exercise's AMRAP in a log: the rounds and its reps; null when it was in no AMRAP that counted. */
+export function amrapResultOf(log: Pick<WorkoutLogDoc, 'blocks'>, exerciseId: string): { rounds: number; reps: number } | null {
+  for (const block of [...log.blocks].reverse()) {
+    if (!isAmrap(block) || !amrapSetDone(block)) continue;
+    const e = block.exercises.find((x) => x.exerciseId === exerciseId);
+    if (e) return { rounds: block.amrap?.rounds ?? 0, reps: e.sets[0]?.actualReps ?? 0 };
+  }
+  return null;
+}
+
 /** "14 rounds · 70 reps": an AMRAP in an exercise's history (rounds and reps, never "1 set of 70"). */
 export const amrapResultText = (rounds: number, reps: number): string => `${roundsText(rounds)} · ${reps} ${reps === 1 ? 'rep' : 'reps'}`;
