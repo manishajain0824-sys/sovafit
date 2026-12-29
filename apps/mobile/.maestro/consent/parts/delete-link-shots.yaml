@@ -62,10 +62,18 @@ appId: app.sovafit.client
 - waitForAnimationToEnd
 - runFlow: close-warnings.yaml
 - takeScreenshot: ${LOOK}-delete-1-opened
-# The delete button stays off: nothing is typed.
+# The delete button stays off: nothing is typed. At large text the buttons scroll with the page, below the fold.
+- scrollUntilVisible:
+    element:
+      id: delete-account-confirm
+    timeout: 90000
 - assertVisible:
     id: delete-account-confirm
     enabled: false
+- scrollUntilVisible:
+    element:
+      id: delete-account-cancel
+    timeout: 90000
 - tapOn:
     id: delete-account-cancel
 - extendedWaitUntil:
