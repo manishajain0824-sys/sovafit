@@ -1,5 +1,6 @@
+import { ActionRefusedError } from '@/lib/action-errors';
 import { describe, expect, it } from 'vitest';
-import { movableEntry, onAnyDay, withUnsaved, withoutDeleted, type UnsavedChange } from './calendar-merge';
+import { movableEntry, onAnyDay, withUnsaved, withoutDeleted, type UnsavedChange, goneMeanwhile } from './calendar-merge';
 
 const a = { id: 'a', date: '2026-12-07' };
 const b = { id: 'b', date: '2026-12-08' };
@@ -55,5 +56,14 @@ describe('onAnyDay', () => {
   it('adds the days beyond the screen, and nothing the screen no longer shows on its own days', () => {
     const later = { id: 'c', date: '2026-12-20' };
     expect(onAnyDay([a], [b, later], week)).toEqual([a, later]);
+  });
+});
+
+describe('goneMeanwhile', () => {
+  it('is only a started or removed refusal', () => {
+    expect(goneMeanwhile(new ActionRefusedError('added_started'))).toBe(true);
+    expect(goneMeanwhile(new ActionRefusedError('added_removed'))).toBe(true);
+    expect(goneMeanwhile(new ActionRefusedError('added_save_failed'))).toBe(false);
+    expect(goneMeanwhile(new Error('added_started'))).toBe(false);
   });
 });

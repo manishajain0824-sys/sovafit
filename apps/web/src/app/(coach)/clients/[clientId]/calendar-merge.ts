@@ -4,6 +4,8 @@
  * A save's server refresh can land after an optimistic Delete yet still include that workout, so fresh server
  * data must not bring back anything deleted here.
  */
+
+import { ActionRefusedError } from '@/lib/action-errors';
 export function withoutDeleted<T extends { id: string }>(fresh: readonly T[], deleted: ReadonlySet<string>): T[] {
   return deleted.size === 0 ? [...fresh] : fresh.filter((x) => !deleted.has(x.id));
 }
@@ -43,3 +45,10 @@ export function onAnyDay<T extends { id: string; date: string }>(items: readonly
   const here = new Set(items.map((i) => i.id));
   return [...items, ...upcoming.filter((w) => !here.has(w.id) && (w.date < range.start || w.date > range.end))];
 }
+
+/**
+ * Refused because the workout the client added was started or removed meanwhile. It must not be put back: the list the
+ * server sent with the refusal no longer has it.
+ */
+export const goneMeanwhile = (failure: unknown): boolean =>
+  failure instanceof ActionRefusedError && (failure.code === 'added_started' || failure.code === 'added_removed');
