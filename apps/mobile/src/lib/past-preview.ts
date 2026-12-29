@@ -1,16 +1,20 @@
 // A past workout's plan, for the preview of a swapped card whose chosen workout is a finished log (never its summary).
 // Pure: the log's own targets become a planned workout the ordinary preview can draw.
-import { localDateOf, type WorkoutDoc, type WorkoutLogDoc } from '@caltracker/shared';
+import { copiedBlocks, localDateOf, type ExerciseUsable, type WorkoutDoc, type WorkoutLogDoc } from '@caltracker/shared';
 import type { PlannedWorkout } from './workouts-plan';
 
-/** The log as a planned workout: its name, notes, sections, blocks and per-set targets (not what was done). */
-export function plannedFromLog(log: WorkoutLogDoc, timeZone: string): PlannedWorkout {
+/**
+ * The log as a planned workout: its name, notes and per-set targets (not what was done), with only the exercises and
+ * sections that doing it again copies (copiedBlocks).
+ */
+export function plannedFromLog(log: WorkoutLogDoc, timeZone: string, usable?: ExerciseUsable): PlannedWorkout {
+  const copied = copiedBlocks(log.blocks, usable);
   const doc: WorkoutDoc = {
     id: log.id,
     name: log.name,
     notes: log.notes,
-    sections: log.sections,
-    blocks: log.blocks.flatMap((b) => {
+    sections: log.sections.filter((s) => copied.some((b) => b.sectionId === s.id)),
+    blocks: copied.map((b) => {
       const exercises = b.exercises.map((e) => ({
         id: e.id,
         exerciseId: e.exerciseId,
@@ -37,9 +41,7 @@ export function plannedFromLog(log: WorkoutLogDoc, timeZone: string): PlannedWor
           note: null,
         })),
       }));
-      return exercises.length === 0
-        ? []
-        : [{ id: b.id, sectionId: b.sectionId, kind: b.kind, exercises }];
+      return { id: b.id, sectionId: b.sectionId, kind: b.kind, exercises };
     }),
   };
   const finished = log.finishedAt ?? log.startedAt;

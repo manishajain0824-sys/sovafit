@@ -52,6 +52,7 @@ import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { DETAIL_WAIT_MS, startFailed, useStartWorkout } from '@/lib/use-start-workout';
 import { useUnitPrefs } from '@/lib/use-units';
 import { useWorkoutSwap } from '@/lib/use-workout-swap';
+import { fetchUsableExercises } from '@/lib/workout-swap-api';
 import { useSwapWithoutStart } from '@/lib/swap-without-start-flag';
 import { plannedPreviewAction, swapPreviewAction, swapSourceKey } from '@/lib/workout-swap-logic';
 import { formatDayLabel } from '@/lib/workouts';
@@ -245,7 +246,13 @@ export default function PlanPreview() {
           throw e;
         });
         if (!log) return setLoaded({ kind: 'missing' });
-        const w = plannedFromLog(log, deviceTimeZone());
+        // Only what Start will copy: exercises that can't be logged any more are left out. Without signal, the added
+        // workout's saved check stands in, else every exercise counts as usable (Start checks again).
+        const usable = await fetchUsableExercises(log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))).catch(async () => {
+          const copied = addedParam ? (await readAddedSources())[swapSourceKey({ sourceKind: 'past', sourceId: id ?? '' })] : null;
+          return copied?.kind === 'past' ? copied.usable : undefined;
+        });
+        const w = plannedFromLog(log, deviceTimeZone(), usable);
         shown.current = true;
         setLoaded({ kind: 'ok', workout: w });
         void fetchLastResults(exerciseIdsOf(w)).then(setLast, () => setLast(null));
