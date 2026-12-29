@@ -18,8 +18,18 @@ test.beforeAll(async () => {
 });
 
 test.afterEach(async () => {
-  for (const name of groupNames.splice(0)) await admin.from('group_chats').delete().eq('workspace_id', workspaceId).eq('name', name);
-  for (const id of userIds.splice(0)) await admin.auth.admin.deleteUser(id);
+  // Every delete is tried; then the test fails with what could not be removed. A group or client left behind
+  // would otherwise only show up later, as some other test's wrong list.
+  const left: string[] = [];
+  for (const name of groupNames.splice(0)) {
+    const { error } = await admin.from('group_chats').delete().eq('workspace_id', workspaceId).eq('name', name);
+    if (error) left.push(`group "${name}": ${error.message}`);
+  }
+  for (const id of userIds.splice(0)) {
+    const { error } = await admin.auth.admin.deleteUser(id);
+    if (error) left.push(`client ${id}: ${error.message}`);
+  }
+  expect(left, 'removing what the test made').toEqual([]);
 });
 
 async function makeClient(first: string) {
