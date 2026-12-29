@@ -1447,6 +1447,7 @@
   .page .grid .tgCell { min-height: 30px; display: flex; align-items: center; justify-content: center; border-bottom: 1px solid var(--ct-border); }
   .page .grid .tgRowIpad, .page .grid .totalRow { padding-block: 0; background: none; border-radius: 0; }
   .page .grid .tgRowIpad .totalsLabel { font-size: 14px; font-weight: 700; }
+  .page .grid .tgRowIpad .totalsLabel, .page .grid .totalRow .totalsLabel { background: none; border-radius: 0; padding-left: 0; }
   .page .grid .cellWrap { min-height: 66px; padding: 5px; align-items: center; }
   .page .grid .cell { min-height: 56px; border-radius: 10px; font-weight: 800; }
   /* Plain meals only: the picked, swap and recipe-book looks keep their own edges. */

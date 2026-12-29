@@ -65,4 +65,10 @@ describe('add-a-meal drawer box', () => {
     expect(rule('.page .grid .tgRowIpad, .page .grid .totalRow', wide)).toContain('background: none');
     expect(rule('.page .grid .totals', wide)).toContain('margin: 5px 1px 0');
   });
+
+  it('the Day goal and Day total names are plain, level with the Calories name (no pill, as drawn)', () => {
+    const label = rule('.page .grid .tgRowIpad .totalsLabel, .page .grid .totalRow .totalsLabel', wide);
+    expect(label).toContain('background: none');
+    expect(label).toContain('padding-left: 0');
+  });
 });
