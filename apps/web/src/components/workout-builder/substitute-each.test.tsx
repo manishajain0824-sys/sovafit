@@ -38,3 +38,18 @@ describe('a substitute reads "each" like the builder does for dumbbells', () => 
     expect(host.textContent).not.toContain('each');
   });
 });
+
+describe('the substitute card', () => {
+  it('says what it is, names the exercise, shortens equal sets and keeps the button names', () => {
+    render({ ...sub('Dumbbell', 'Dumbbell Row'), sets: [set, set, set] } as unknown as WorkoutSubstituteDoc);
+    expect(host.textContent).toContain('Or do this instead');
+    expect(host.textContent).toContain('3 × 10 @ 20 kg each');
+    expect(host.textContent).not.toMatch(/weight and reps|or: /);
+    expect(host.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Substitute: Dumbbell Row');
+    const edit = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Edit sets')!;
+    expect(edit.getAttribute('aria-expanded')).toBe('false');
+    act(() => edit.click());
+    expect(edit.textContent).toBe('Hide sets');
+    expect(host.querySelector('[aria-label="Remove substitute Dumbbell Row"]')).not.toBeNull();
+  });
+});

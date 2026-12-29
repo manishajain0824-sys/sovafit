@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { pickExercise, seedLog, serviceClient, setRow, signInAsCoach, answerBlankExercises, openMoreRow } from './helpers';
+import { devices, expect, test, webkit, type Page } from '@playwright/test';
+import { pickExercise, seedLog, serviceClient, setRow, signInAsCoach, answerBlankExercises, openMoreRow, WEB_URL } from './helpers';
 
 // Coach-added substitutes (spec: docs/superpowers/specs/2026-11-06-substitutes-design.md): the builder adds,
 // edits and removes them; the logged workout page says when the client did one.
@@ -49,7 +49,7 @@ test('add a substitute to an exercise and to a superset exercise, edit its sets,
   await expect(again).toBeHidden();
 
   const sub = page.getByRole('group', { name: 'Substitute: Barbell Deadlift' });
-  await expect(sub.getByText('or: Barbell Deadlift')).toBeVisible();
+  await expect(sub.getByText('Or do this instead')).toBeVisible();
   // Collapsed by default; its sets are a copy of the squat's.
   const subSet1 = setRow(page, 'Barbell Deadlift (substitute)', 'set 1');
   await expect(subSet1).toBeHidden();
@@ -93,7 +93,7 @@ test('add a substitute to an exercise and to a superset exercise, edit its sets,
 
   await page.reload();
   const reloaded = page.getByRole('group', { name: 'Substitute: Barbell Deadlift' });
-  await expect(reloaded.getByText('or: Barbell Deadlift')).toBeVisible();
+  await expect(reloaded.getByText('Or do this instead')).toBeVisible();
   await reloaded.getByRole('button', { name: 'Edit sets' }).click();
   await expect(setRow(page, 'Barbell Deadlift (substitute)', 'set 1').getByLabel('Weight (kg)')).toHaveValue('80');
   await expect(setRow(page, 'Barbell Deadlift (substitute)', 'set 4')).toBeVisible();
@@ -109,6 +109,82 @@ test('add a substitute to an exercise and to a superset exercise, edit its sets,
 
   const id = page.url().split('/').pop()!;
   await admin.from('workouts').delete().eq('id', id);
+});
+
+// The substitute's own card (approved 29 Dec). SUBSTITUTE_SHOTS=<folder> also saves Light and Dark screenshots at phone,
+// iPad and desktop sizes, and taps the two buttons in a WebKit iPad (needs `playwright install webkit`).
+const SHOTS = process.env.SUBSTITUTE_SHOTS;
+
+/** The substitute's card: on an iPhone inside the exercise's own screen, below 900 px inside the unfolded card. */
+async function substituteCard(page: Page) {
+  await expect(page.getByLabel('Workout name')).toBeVisible();
+  const folded = page.getByRole('button', { name: /^Barbell Squat: / }).first();
+  if ((await folded.isVisible()) && (await folded.getAttribute('aria-expanded')) !== 'true') await folded.click();
+  const card = page.getByRole('group', { name: 'Substitute: Barbell Deadlift' });
+  await expect(card).toBeVisible();
+  return card;
+}
+
+test('the substitute has its own card, with Edit sets and Remove', async ({ page }) => {
+  test.slow();
+  await signInAsCoach(page);
+  await page.goto('/workouts/new');
+  await page.getByLabel('Workout name').fill(`Card ${unique()}`);
+  await pickExercise(page, '+ Exercise', 'Barbell Squat');
+  const first = setRow(page, 'Barbell Squat', 'set 1');
+  await first.getByLabel('Weight (kg)').fill('60');
+  await first.getByLabel('Reps', { exact: false }).first().fill('12');
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Add a set to Barbell Squat' }).click();
+  await page.getByRole('button', { name: 'Add a substitute for Barbell Squat' }).click();
+  await pickInDialog(page, 'Barbell Deadlift');
+  await page.getByRole('button', { name: 'Save workout' }).click();
+  await answerBlankExercises(page);
+  await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
+  const url = page.url();
+
+  try {
+    const card = await substituteCard(page);
+    await expect(card.getByText('Or do this instead')).toBeVisible();
+    await expect(card.getByText('3 × 12 @ 60 kg')).toBeVisible();
+    for (const name of ['Edit sets', 'Remove substitute Barbell Deadlift']) {
+      expect((await card.getByRole('button', { name }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    if (!SHOTS) return;
+
+    const sizes = { phone: { width: 390, height: 844 }, ipad: { width: 820, height: 1180 }, desktop: { width: 1280, height: 800 } };
+    for (const [size, viewport] of Object.entries(sizes)) {
+      for (const scheme of ['light', 'dark']) {
+        await page.setViewportSize(viewport);
+        await page.context().addCookies([{ name: 'ct-theme', value: scheme, url: WEB_URL }]);
+        await page.goto(url);
+        const shown = await substituteCard(page);
+        await shown.scrollIntoViewIfNeeded();
+        await shown.screenshot({ path: `${SHOTS}/substitute-${size}-${scheme}.png` });
+        await shown.getByRole('button', { name: 'Edit sets' }).click();
+        await expect(shown.getByRole('button', { name: 'Hide sets' })).toBeVisible();
+        expect(await shown.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+        await shown.screenshot({ path: `${SHOTS}/substitute-${size}-${scheme}-open.png` });
+      }
+    }
+
+    // Safari doesn't focus a tapped button, so both buttons are tapped in a WebKit iPad too.
+    const safari = await webkit.launch();
+    try {
+      const context = await safari.newContext({ ...devices['iPad (gen 7)'], baseURL: test.info().project.use.baseURL ?? WEB_URL });
+      const ipad = await context.newPage();
+      await signInAsCoach(ipad);
+      await ipad.goto(url);
+      const tapped = await substituteCard(ipad);
+      await tapped.getByRole('button', { name: 'Edit sets' }).tap();
+      await expect(tapped.getByRole('button', { name: 'Hide sets' })).toBeVisible();
+      await tapped.getByRole('button', { name: 'Remove substitute Barbell Deadlift' }).tap();
+      await expect(ipad.getByRole('group', { name: 'Substitute: Barbell Deadlift' })).toHaveCount(0);
+    } finally {
+      await safari.close();
+    }
+  } finally {
+    await admin.from('workouts').delete().eq('id', url.split('/').pop()!);
+  }
 });
 
 test('the logged workout page says when the client did the substitute', async ({ page }) => {

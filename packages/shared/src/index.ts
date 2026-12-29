@@ -297,7 +297,7 @@ export { blockBadges, blockMarks, supersetLetter } from './workouts/badges';
 export type { BlockMark } from './workouts/badges';
 export { MAX_SUPERSET_EXERCISES, supersetExerciseMark } from './workouts/superset-marks';
 export type { ExerciseTone } from './workouts/superset-marks';
-export { blockCollapsedSummary, exerciseCollapsedLine, stepReps, stepWeight, weightStep } from './workouts/collapsed';
+export { blockCollapsedSummary, exerciseCollapsedLine, stepReps, stepWeight, substituteSetsLine, weightStep } from './workouts/collapsed';
 export type { CollapsedBlock } from './workouts/collapsed';
 export {
   DEFAULT_REPS,
