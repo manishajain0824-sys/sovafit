@@ -41,10 +41,11 @@ export function amrapSummaryCards(log: WorkoutLogDoc, scores: readonly AmrapScor
   });
 }
 
-/** The summary's exercise count with AMRAP exercises in it, and whether only AMRAPs counted (`rowIds` = its normal rows). */
+/** The summary's exercise count with AMRAP exercises in it, and whether nothing but AMRAPs was ticked (`rowIds` = its progress rows). */
 export function summaryShape(log: Pick<WorkoutLogDoc, 'blocks'>, rowIds: readonly string[]): { exercises: number; amrapOnly: boolean } {
   const amrap = log.blocks.filter((b) => isAmrap(b) && amrapSetDone(b)).flatMap((b) => b.exercises.map((e) => e.exerciseId));
-  return { exercises: amrap.length === 0 ? rowIds.length : new Set([...rowIds, ...amrap]).size, amrapOnly: amrap.length > 0 && rowIds.length === 0 };
+  const other = log.blocks.some((b) => !isAmrap(b) && b.exercises.some((e) => e.sets.some((s) => s.completedAt !== null)));
+  return { exercises: amrap.length === 0 ? rowIds.length : new Set([...rowIds, ...amrap]).size, amrapOnly: amrap.length > 0 && !other };
 }
 
 /** An exercise's AMRAP in a log: the rounds and its reps; null when it was in no AMRAP that counted. */

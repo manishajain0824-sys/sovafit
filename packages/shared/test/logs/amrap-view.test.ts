@@ -88,7 +88,13 @@ describe('summaryShape (what the summary counts and hides)', () => {
     expect(summaryShape(done([60_000]), [])).toEqual({ exercises: 3, amrapOnly: true });
   });
   it('mixed: normal rows plus the AMRAP ones, each exercise once', () => {
-    expect(summaryShape(done([60_000]), ['bench', LIB[0]!])).toEqual({ exercises: 4, amrapOnly: false });
+    const log = done([60_000], { withStraight: true });
+    const ticked = { ...log, blocks: log.blocks.map((x) => (x.amrap ? x : { ...x, exercises: x.exercises.map((e) => ({ ...e, sets: e.sets.map((t) => ({ ...t, completedAt: iso(T0) })) })) })) };
+    expect(summaryShape(ticked, ['bench', LIB[0]!])).toEqual({ exercises: 4, amrapOnly: false });
+    // Ticked sets with no progress row (warm-ups only) still keep today's cards.
+    expect(summaryShape(ticked, [])).toEqual({ exercises: 3, amrapOnly: false });
+    // Nothing else ticked: the AMRAP cards stand alone.
+    expect(summaryShape(log, [])).toEqual({ exercises: 3, amrapOnly: true });
   });
   it('without a counted AMRAP it is today\'s count', () => {
     expect(summaryShape(finishLog(amrapLog().log, iso(T0 + 1000)), ['bench'])).toEqual({ exercises: 1, amrapOnly: false });
