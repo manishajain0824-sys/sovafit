@@ -1,7 +1,7 @@
 begin;
 select plan(28);
 
--- 20261224253000_coach_inbox.sql and 20261224254000_coach_inbox_deleted.sql: the Messages list in one read, the same as
+-- 20261229205000_coach_inbox.sql and 20261229206000_coach_inbox_deleted.sql: the Messages list in one read, the same as
 -- reading the tables one by one, and the badge's total.
 
 select ok((select not p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
@@ -122,6 +122,9 @@ select is((select unread from public.coach_inbox(:'ws_a') where client_id = :'c1
 select set_eq(format('select * from public.coach_inbox(%L)', :'ws_a'), format('select * from pg_temp.by_tables(%L)', :'ws_a'),
   'and also gets what the tables give');
 select is(public.coach_inbox_unread(:'ws_a'), (select sum(unread)::int from pg_temp.by_tables(:'ws_a')), 'their badge is their own total');
+-- Without their own read mark a client would have unread rows here, so a lost workspace check shows.
+reset role;
+delete from public.conversation_reads where conversation_id = :'k1' and user_id = :'c1';
 select tests.act_as(:'c1');
 select is_empty(format('select * from public.coach_inbox(%L)', :'ws_a'), 'a client gets nothing, not even their own row');
 select is(public.coach_inbox_unread(:'ws_a'), 0, 'and no count');

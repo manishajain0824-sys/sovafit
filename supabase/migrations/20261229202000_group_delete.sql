@@ -43,7 +43,7 @@ end;
 $$;
 revoke execute on function private.group_message_locked(uuid) from public, anon, authenticated, service_role;
 
--- Same rules as in 20261224192000_group_reactions.sql; the first half moved to group_message_locked, which delete shares.
+-- Same rules as in 20261229201000_group_reactions.sql; the first half moved to group_message_locked, which delete shares.
 create or replace function private.group_message_for_action(p_id uuid) returns public.group_messages
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -108,7 +108,7 @@ revoke execute on function private.chat_report_opens_words(uuid, uuid), private.
   private.group_message_reports_hold(uuid), private.group_message_keeps_words(uuid)
   from public, anon, authenticated, service_role;
 
--- Same rules as in 20261224192000_group_reactions.sql; who opens the words moved to chat_report_opens_words.
+-- Same rules as in 20261229201000_group_reactions.sql; who opens the words moved to chat_report_opens_words.
 create or replace function public.chat_report_earlier_words(p_report_id uuid) returns table (body text, replaced_at timestamptz)
 language plpgsql stable security definer set search_path = '' as $$
 declare

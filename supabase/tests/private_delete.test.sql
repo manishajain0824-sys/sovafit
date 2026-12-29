@@ -1,9 +1,9 @@
 begin;
 select no_plan();
 
--- Deleting your own private message (migration 20261224195000). The words, photos and reactions go for both sides; an
+-- Deleting your own private message (migration 20261229204000). The words, photos and reactions go for both sides; an
 -- emptied row stays, so a phone's retry can't bring it back; nobody can destroy or take over somebody else's photo; the
--- waiting notification and the badge forget it. Also two cases owed for reactions and editing (20261224170000): a removed
+-- waiting notification and the badge forget it. Also two cases owed for reactions and editing (20261229200000): a removed
 -- coach, and a second staff member with a colleague's message.
 
 -- 'ok', or '<sqlstate>:<hint>' of the error the statement raised (run as the current role).

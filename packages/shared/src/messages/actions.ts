@@ -1,5 +1,5 @@
 // Reactions and editing on chat messages (plan ~/sovafit-ops/plans/chat-actions.md §2, §6). The limits mirror the
-// database (20261224192000). The server's answer always wins over these checks: they only decide what to offer.
+// database (20261229201000). The server's answer always wins over these checks: they only decide what to offer.
 import { REACTIONS, summarizeReactions, type ReactionKey, type ReactionSummary } from '../community/reactions';
 
 /** The sender can change the words for 15 minutes after the server stamped the message. */
