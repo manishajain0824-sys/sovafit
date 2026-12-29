@@ -109,6 +109,14 @@ describe('Add-a-meal drawer: what is left, on top (drawing v7 screens 1-2)', () 
     expect(text('left-kcal')).toBe('947 kcal left');
   });
 
+  it('a recipe-book slot adds on top even with "Offer a choice" ticked, so its budget still counts down', async () => {
+    await mount(monday('Breakfast', [{ slot: 'Breakfast', total: { kcal: 350, protein: 25, carbs: 35, fat: 12 } }, empty('Lunch')]), 'Breakfast', { canChoose: true });
+    await click(q('offer-choice')!);
+    await click(q('book-toggle')!);
+    await type(q('book-kcal')!, '297');
+    expect(text('left-kcal')).toBe('650 kcal left');
+  });
+
   it('no gram goals: calories only', async () => {
     await mount(monday('Breakfast', [empty('Breakfast')], false));
     expect(text('left-kcal')).toBe('1,297 kcal left');

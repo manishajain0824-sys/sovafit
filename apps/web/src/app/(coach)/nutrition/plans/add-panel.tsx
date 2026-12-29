@@ -165,7 +165,8 @@ export function AddPanel({
   const macros = (m: typeof EMPTY) => ({ kcal: numOr0(m.kcal), protein: numOr0(m.protein), carbs: numOr0(m.carbs), fat: numOr0(m.fat) });
   // Drawing v7 screen 2: what is being typed (the recipe-book budget, or a quick line) counts down before it is added.
   // A swap replaces the meal and an offered choice is eaten instead of it, so neither is counted on top.
-  const replaces = swapping !== null || (asChoice && canChoose);
+  // A recipe-book slot always adds on top, choice or not.
+  const replaces = swapping !== null || (!book && asChoice && canChoose);
   const typed = replaces ? null : book ? macros(budget) : tab === 'quick' ? macros(line) : null;
   const lf = left ? mealLeft({ goal: left.goal, slot: left.slot, meals: left.meals, typed }) : null;
   const useEach = lf?.aboutEach ?? null;
