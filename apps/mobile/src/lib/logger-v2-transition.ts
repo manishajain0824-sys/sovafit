@@ -122,6 +122,18 @@ export function startMove<K>(
   return { layers, t0, startedAt: now, ms: moveMs(t0, reduce), reduce };
 }
 
+/**
+ * The layers as drawn, the shown step last (on top): it draws `at`, the step as the log has it now. A sync or an edit
+ * in the middle of a move can make `at` the step another layer holds: that layer is left out, as two children with one
+ * React key can leave one of them on screen for good.
+ */
+export function drawnLayers<K>(scene: Scene<K>, at: K, same: (a: K, b: K) => boolean): Array<{ layer: Layer<K>; stop: K; live: boolean }> {
+  return [...scene.layers]
+    .sort((x, y) => (x.slot === 0 ? 1 : 0) - (y.slot === 0 ? 1 : 0))
+    .map((layer) => ({ layer, stop: layer.slot === 0 ? at : layer.key, live: layer.slot === 0 }))
+    .filter((d) => d.live || !same(d.stop, at));
+}
+
 /** When a move ends: only the target stays. */
 export function finish<K>(scene: Scene<K>): Scene<K> {
   const target = scene.layers.find((l) => l.slot === 0);

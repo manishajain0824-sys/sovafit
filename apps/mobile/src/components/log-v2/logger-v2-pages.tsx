@@ -63,7 +63,7 @@ import { isCompact, loggerV2Layout } from '@/lib/logger-v2-layout';
 import { firstUntickedStop, startFinish, supersetSkip } from '@/lib/logger-v2-finish';
 import { NO_MOVE, onLogChange, startMoveWait, wayTo, type OfferedMove, type PendingTick } from '@/lib/logger-v2-move';
 import { claimsSwipe, swipeStep } from '@/lib/logger-v2-swipe';
-import { dragOffset, finish, layerOpacity, layerX, layerXRange, positionAt, settled, startMove, withPeeks, type Scene } from '@/lib/logger-v2-transition';
+import { dragOffset, drawnLayers, finish, layerOpacity, layerX, layerXRange, positionAt, settled, startMove, withPeeks, type Scene } from '@/lib/logger-v2-transition';
 import { useReduceMotion, useScreenReaderSetting } from '@/components/ui/button';
 import { holdStop, stepOnScreen, type HeldStop } from '@/lib/logger-v2-hold';
 import { useSetTimer } from '@/lib/use-set-timer';
@@ -820,19 +820,13 @@ export function LoggerV2Pages({
             }}
           >
             {scene ? (
-              [...scene.layers]
-                .sort((x, y) => (x.slot === 0 ? 1 : 0) - (y.slot === 0 ? 1 : 0))
-                .map((l) => {
-                  const live = l.slot === 0;
-                  const stop = live ? at : l.key;
-                  return (
-                    <Animated.View key={stopKey(stop)} style={[StyleSheet.absoluteFill, layerStyle(l.slot, l.fadeFrom, l.fadeTo)]}>
-                      <StripMotionContext.Provider value={stripMotion(l.slot, l.fadeFrom, l.fadeTo)}>
-                        <StepBody stop={stop} live={live} {...common} />
-                      </StripMotionContext.Provider>
-                    </Animated.View>
-                  );
-                })
+              drawnLayers(scene, at, sameStep).map(({ layer: l, stop, live }) => (
+                <Animated.View key={stopKey(stop)} style={[StyleSheet.absoluteFill, layerStyle(l.slot, l.fadeFrom, l.fadeTo)]}>
+                  <StripMotionContext.Provider value={stripMotion(l.slot, l.fadeFrom, l.fadeTo)}>
+                    <StepBody stop={stop} live={live} {...common} />
+                  </StripMotionContext.Provider>
+                </Animated.View>
+              ))
             ) : (
               <View key="in-place" style={StyleSheet.absoluteFill}>
                 <StepBody stop={at} live {...common} />
