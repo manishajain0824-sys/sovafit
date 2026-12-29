@@ -1,6 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '@caltracker/shared';
+import { authUnreachable, type Database } from '@caltracker/shared';
 import { MESSAGES, normaliseCode } from './fresh';
 import * as store from './store';
 
@@ -19,12 +19,19 @@ export async function checkAdminCode(
   code: unknown,
   factorId?: unknown,
 ): Promise<CodeResult> {
-  if (!(await store.takeAttempt(userId))) return { ok: false, error: MESSAGES.locked };
+  const slot = await store.takeAttempt(userId);
+  if (slot === null) return { ok: false, error: MESSAGES.locked };
+  // Supabase Auth gave no answer, so no code was checked: the slot goes back.
+  const unanswered = async (): Promise<CodeResult> => {
+    await store.giveBackAttempt(userId, slot).catch(() => undefined);
+    return { ok: false, error: MESSAGES.unreachable };
+  };
   const wrong = async (): Promise<CodeResult> => ({ ok: false, error: (await store.noteFailure(userId)) ? MESSAGES.locked : MESSAGES.codeWrong });
   const digits = normaliseCode(code);
   if (!digits) return wrong();
 
   const factors = await supabase.auth.mfa.listFactors();
+  if (authUnreachable(factors.error)) return unanswered();
   if (factors.error) throw new Error(`admin-security: list factors: ${factors.error.message}`);
   const totps = factors.data.all.filter((f) => f.factor_type === 'totp');
   const [verifiedFactor, extra] = totps.filter((f) => f.status === 'verified');
@@ -36,6 +43,7 @@ export async function checkAdminCode(
   if (!factor) return wrong();
 
   const verified = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: digits });
+  if (authUnreachable(verified.error)) return unanswered();
   if (verified.error) return wrong();
   await store.clearFailures(userId);
   return { ok: true };

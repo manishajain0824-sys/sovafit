@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import type { ErrorCode } from '@caltracker/shared';
+import { SignOutForm } from '@/components/sign-out/sign-out-form';
 import { AuthShell, Button, ErrorText, TextField } from '@/components/ui';
 import { confirmRecoveryCodes, createRecoveryCodes, sendSetupEmailCode, verifySetupEmailCode } from '../actions';
 import { AuthenticatorEnrol } from '../authenticator-enrol';
@@ -40,7 +41,7 @@ const TITLES: Record<Step, { title: string; note: string }> = {
   codes: { title: 'Recovery codes', note: 'Each works once. Keep them safe.' },
 };
 
-export function SetupFlow({ initialStep, email, next, recovery }: { initialStep: Step; email: string; next: string; recovery: boolean }) {
+export function SetupFlow({ initialStep, email, next, recovery, userId }: { userId: string; initialStep: Step; email: string; next: string; recovery: boolean }) {
   const [step, setStep] = useState<Step>(initialStep);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
@@ -88,7 +89,7 @@ export function SetupFlow({ initialStep, email, next, recovery }: { initialStep:
   }
 
   const { title, note } = TITLES[step];
-  const emailStep = step === 'email' ? <EmailStep email={email} onDone={() => setStep('pick')} /> : null;
+  const emailStep = step === 'email' ? <EmailStep userId={userId} email={email} onDone={() => setStep('pick')} /> : null;
   return (
     <AuthShell title={title} note={recovery && step === 'pick' ? 'You used a recovery code. Set up a new way to sign in.' : note}>
       {emailStep}
@@ -118,9 +119,9 @@ export function SetupFlow({ initialStep, email, next, recovery }: { initialStep:
             </li>
           </ul>
           {error ? <ErrorText code={error} /> : null}
-          <form action="/auth/sign-out" method="post" className={styles.links}>
+          <SignOutForm userId={userId} className={styles.links}>
             <button type="submit" className={styles.link}>Sign out</button>
-          </form>
+          </SignOutForm>
         </div>
       ) : null}
       {step === 'authenticator' ? <AuthenticatorEnrol onDone={() => setStep('codes')} onBack={() => setStep('pick')} /> : null}
@@ -141,7 +142,7 @@ export function SetupFlow({ initialStep, email, next, recovery }: { initialStep:
 }
 
 /** Before the first set-up: a one-time code sent to the account's email (Supabase email OTP). */
-function EmailStep({ email, onDone }: { email: string; onDone: () => void }) {
+function EmailStep({ userId, email, onDone }: { userId: string; email: string; onDone: () => void }) {
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState('');
   const [error, setError] = useState<ErrorCode | null>(null);
@@ -210,9 +211,9 @@ function EmailStep({ email, onDone }: { email: string; onDone: () => void }) {
       <p className={styles.lead}>Before you set up two-step sign-in, we check it’s really you with a code sent to <strong data-ph-block="">{email}</strong>.</p>
       {error ? <ErrorText code={error} /> : null}
       <Button type="button" onClick={() => void send()} pending={pending} className={styles.full}>{pending ? 'Sending…' : 'Email me a code'}</Button>
-      <form action="/auth/sign-out" method="post" className={styles.links}>
+      <SignOutForm userId={userId} className={styles.links}>
         <button type="submit" className={styles.link}>Sign out</button>
-      </form>
+      </SignOutForm>
     </div>
   );
 }

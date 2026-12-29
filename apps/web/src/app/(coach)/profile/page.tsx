@@ -109,12 +109,12 @@ export default async function ProfilePage() {
         <PasswordForm />
       </Card>
 
-      <SecurityCard data={security} />
+      <SecurityCard data={security} userId={coach.userId} />
 
       <PrivacyCard initialShareUsage={shareUsage} />
 
       <div className={styles.signOutRow}>
-        <SignOut />
+        <SignOut userId={coach.userId} />
       </div>
     </div>
     </MountainPage>

@@ -7,7 +7,7 @@ vi.mock('@/lib/supabase/client', () => ({ createBrowserSupabase: vi.fn() }));
 const { VerifyForm } = await import('./verify-form');
 
 // The server render is what the browser shows before React takes over the page.
-const html = (kind: 'code' | 'recovery') => renderToStaticMarkup(<VerifyForm kind={kind} next="/home" hasTotp hasPasskey={false} />);
+const html = (kind: 'code' | 'recovery') => renderToStaticMarkup(<VerifyForm userId="u1" kind={kind} next="/home" hasTotp hasPasskey={false} />);
 const codeForm = (out: string) => /<form class="[^"]*"[^>]*>/.exec(out.slice(out.indexOf('<form')))?.[0] ?? '';
 
 describe('VerifyForm before React takes over', () => {

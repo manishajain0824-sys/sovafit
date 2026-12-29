@@ -28,7 +28,7 @@ export default async function VerifyPage({ searchParams }: { searchParams: Promi
   const note = kind === 'recovery' ? 'Each code works once.' : kind === 'code' ? 'From your authenticator app.' : 'Face ID, Touch ID or your phone.';
   return (
     <AuthShell title={title} note={note}>
-      <VerifyForm kind={kind} next={to} hasTotp={methods.totp} hasPasskey={methods.passkey} />
+      <VerifyForm userId={ctx.claims.userId} kind={kind} next={to} hasTotp={methods.totp} hasPasskey={methods.passkey} />
     </AuthShell>
   );
 }

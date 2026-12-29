@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { retryingFetch } from './retry-fetch';
+import { createClient } from '@supabase/supabase-js';
+import { refreshKeepsSession, retryingFetch } from './retry-fetch';
 
 const res = (status: number) => new Response(JSON.stringify({ message: status === 502 ? 'An invalid response was received from the upstream server' : 'ok' }), { status });
 
@@ -176,5 +177,53 @@ describe('retryingFetch', () => {
     const picture = fake(200);
     await retryingFetch(picture, 0)('https://x.supabase.co/storage/v1/object/sign/a.jpg?token=t');
     expect(picture.mock.calls[0]![1]?.cache).toBeUndefined();
+  });
+});
+
+describe('refreshKeepsSession (the browser)', () => {
+  const site = 'https://project.supabase.test';
+  const json = { 'content-type': 'application/json' };
+  const refresh = `${site}/auth/v1/token?grant_type=refresh_token`;
+  const answering = (status: number, body: string) => vi.fn<typeof fetch>(() => Promise.resolve(new Response(body, { status, headers: json })));
+
+  it('a 429, or a 4xx without JSON, to renewing the session becomes a 503', async () => {
+    for (const [status, body] of [[429, '{"code":"over_request_rate_limit"}'], [403, '<html>blocked</html>'], [400, '']] as const) {
+      expect((await refreshKeepsSession(answering(status, body))(refresh, { method: 'POST' })).status).toBe(503);
+    }
+  });
+  it('Supabase\'s own refusal, a good answer and every other request stay as they are', async () => {
+    const refused = await refreshKeepsSession(answering(400, '{"error_code":"refresh_token_not_found"}'))(refresh, { method: 'POST' });
+    expect([refused.status, await refused.json()]).toEqual([400, { error_code: 'refresh_token_not_found' }]);
+    expect((await refreshKeepsSession(answering(200, '{}'))(refresh, { method: 'POST' })).status).toBe(200);
+    for (const url of [`${site}/auth/v1/token?grant_type=password`, `${site}/auth/v1/user`, `${site}/rest/v1/clients?grant_type=refresh_token`]) {
+      expect((await refreshKeepsSession(answering(429, 'slow down'))(url, { method: 'POST' })).status, url).toBe(429);
+    }
+  });
+
+  /** The real library with a session whose time is up, and `status` as the answer to renewing it. */
+  async function afterRefresh(status: number, body: string) {
+    const kept = new Map<string, string>();
+    const user = { id: 'u1', aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
+    kept.set('s', JSON.stringify({ access_token: 'a.b.c', refresh_token: 'r1', token_type: 'bearer', expires_in: 3600, expires_at: 1000, user }));
+    const db = createClient(site, 'key', {
+      global: { fetch: refreshKeepsSession(answering(status, body)) },
+      auth: {
+        storageKey: 's', autoRefreshToken: false, detectSessionInUrl: false,
+        storage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) },
+      },
+    });
+    vi.useFakeTimers();
+    try {
+      const asked = db.auth.getSession();
+      await vi.advanceTimersByTimeAsync(60_000);
+      await asked;
+    } finally {
+      vi.useRealTimers();
+    }
+    return kept.has('s');
+  }
+  it('with the real library: a 429 keeps the session, a refused refresh token ends it', async () => {
+    expect(await afterRefresh(429, '{"error_code":"over_request_rate_limit","msg":"slow down"}')).toBe(true);
+    expect(await afterRefresh(400, '{"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token"}')).toBe(false);
   });
 });
