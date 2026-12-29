@@ -152,17 +152,17 @@ export function ProgressionChart({ exercises, weeks, units }: { exercises: reado
       </p>
       {/* Hidden by its box: a table ignores width: 1px, so on its own it widened the page on a phone. */}
       <div className={chart.srOnly}>
-      <table>
-        <caption>{exercise.name}, top set by week</caption>
-        <thead>
-          <tr><th scope="col">Week</th><th scope="col">Weight ({units})</th><th scope="col">Reps</th></tr>
-        </thead>
-        <tbody>
-          {pts.map((p) => (
-            <tr key={p.week}><th scope="row">{p.week}</th><td>{p.weight}</td><td>{p.reps}</td></tr>
-          ))}
-        </tbody>
-      </table>
+        <table>
+          <caption>{exercise.name}, top set by week</caption>
+          <thead>
+            <tr><th scope="col">Week</th><th scope="col">Weight ({units})</th><th scope="col">Reps</th></tr>
+          </thead>
+          <tbody>
+            {pts.map((p) => (
+              <tr key={p.week}><th scope="row">{p.week}</th><td>{p.weight}</td><td>{p.reps}</td></tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );
