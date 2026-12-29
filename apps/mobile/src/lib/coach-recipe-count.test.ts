@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const store = vi.hoisted(() => ({ kept: null as number | null, written: [] as number[], server: 0 }));
+const store = vi.hoisted((): { kept: number | null; written: number[]; server: number | Error } => ({ kept: null, written: [], server: 0 }));
 vi.mock('./recipe-local', () => ({
   readRecipeCount: () => Promise.resolve(store.kept),
   writeRecipeCount: (_u: string, _w: string, n: number) => {
