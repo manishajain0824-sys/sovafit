@@ -25,8 +25,9 @@ describe('StrengthPanel', () => {
       <StrengthPanel data={[{ exerciseId: 'sq', name: 'Barbell Squat', points: [pt('2026-09-02', 45, 8), pt('2026-11-17', 62.5, 8)] }]} units="kg" />,
     );
     const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-    expect(text).toContain('Heaviest weight kg 17 Nov: 62.5 kg × 8');
-    expect(text).toContain('Estimated 1-rep max dashed line 79.2 kg');
+    // The change since the first session and the set behind the best estimate sit beside the names.
+    expect(text).toContain('Heaviest weight kg · +17.5 kg since 2 Sep 17 Nov: 62.5 kg × 8');
+    expect(text).toContain('Estimated 1-rep max dashed line · from 62.5 kg × 8 79.2 kg');
     // A number on each dot.
     expect(html).toMatch(/>45<\/text>[\s\S]*>62\.5<\/text>/);
     expect(html).toContain('heaviest weight per session and estimated 1-rep max');
@@ -42,7 +43,9 @@ describe('StrengthPanel', () => {
     );
     expect(html).toContain('Least help');
     expect(html).toContain('20 kg assist × 8');
-    expect(html).not.toContain('Estimated 1-rep max');
+    // No dashed line for an assisted lift: the row says why, as before.
+    expect(html).not.toContain('dashed line');
+    expect(html).toContain('data-testid="strength-e1rm"');
     expect(html).toContain('Assisted Pull-Up, least help per session');
     expect(html).not.toMatch(/heaviest (weight|yet|\d)/i);
   });

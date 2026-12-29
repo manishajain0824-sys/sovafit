@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { heaviestChart, heaviestSessions, loadStyleOf, type Units } from '@caltracker/shared';
+import { heaviestChart, heaviestSessions, loadStyleOf, strengthStats, type Units } from '@caltracker/shared';
 import { Card, SelectField } from '@/components/ui';
 import type { ClientStrength } from '@/lib/client-strength';
 import { useLocalToday } from '@/lib/local-today';
@@ -21,6 +21,7 @@ export function StrengthPanel({ data, units }: { data: ClientStrength; units: Un
   const chosen = data.find((e) => e.exerciseId === id) ?? data[0];
   const style = chosen ? loadStyleOf(chosen.name) : 'weight';
   const sessions = chosen ? heaviestSessions(chosen.points, style) : [];
+  const stats = strengthStats(sessions, units, style, today);
   const chart = chosen ? heaviestChart(chosen.name, sessions, units, style, today) : null;
   return (
     <Card className={styles.card} aria-labelledby="strength-heading">
@@ -37,7 +38,7 @@ export function StrengthPanel({ data, units }: { data: ClientStrength; units: Un
       {!chosen || !chart ? (
         <p className={styles.caption}>No lifts to chart yet. They appear as the client logs weights and reps.</p>
       ) : (
-        <StrengthLift key={chosen.exerciseId} name={chosen.name} points={chart.points} summary={chart.summary} style={style} units={units} />
+        <StrengthLift key={chosen.exerciseId} name={chosen.name} points={chart.points} summary={chart.summary} stats={stats} style={style} units={units} />
       )}
     </Card>
   );

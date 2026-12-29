@@ -8,12 +8,14 @@ import {
   diffDays,
   evenAxis,
   fromKg,
+  placePointNumbers,
   pointNumbersFit,
   pointsInRange,
   strengthLabels,
   type HeaviestChartPoint,
   type LoadStyle,
   type StrengthRange,
+  type StrengthStats,
   type Units,
 } from '@caltracker/shared';
 import { nearestIndex, textWidth } from '@/components/charts/chart-geometry';
@@ -36,9 +38,10 @@ const BAND = 56;
  * One lift's chart: the heaviest weight per session (solid, a number on each dot) and the estimated 1-rep max (dashed,
  * where there is one), over 1 month, 3 months or all time like the client's app; days sit where they fall in the chosen
  * window. The latest session is picked on open (a tap, the mouse or the arrow keys pick another): it is shaded, a
- * dotted line runs from its dot to the side numbers, and its set and estimate are written above.
+ * dotted line runs from its dot to the side numbers, and its set and estimate are written above. Beside the names, in
+ * grey: the change since the first session and the set behind the best estimate (all sessions, whatever is picked).
  */
-export function StrengthLift({ name, points, summary, style, units }: { name: string; points: readonly HeaviestChartPoint[]; summary: string; style: LoadStyle; units: Units }) {
+export function StrengthLift({ name, points, summary, stats, style, units }: { name: string; points: readonly HeaviestChartPoint[]; summary: string; stats: StrengthStats; style: LoadStyle; units: Units }) {
   const today = useLocalToday();
   const labels = strengthLabels(style);
   const [range, setRange] = useState<StrengthRange>('3m');
@@ -98,6 +101,32 @@ export function StrengthLift({ name, points, summary, style, units }: { name: st
     return dot - line >= 36 ? line + 18 : Math.min(line, dot - 18) - 10;
   };
 
+  // A dot's number moves (or goes) rather than sit on a line or touch a neighbour; the picked one always shows.
+  const dots = xs.map((x, i) => ({ x, y: y(weights[i]!) }));
+  const estimateDots = estimates.map((v, i) => (v === null ? null : { x: xs[i]!, y: y(v) }));
+  const estimateY = here?.e1rm ? estimateAt(current) : null;
+  const spots = here
+    ? placePointNumbers({
+        dots,
+        widths: inRange.map((p) => textWidth(p.heaviest, 14)),
+        picked: current,
+        lines: [
+          dots,
+          ...estimateDots.slice(1).map((b, i) => (b && estimateDots[i] ? [estimateDots[i], b] : [])),
+          [{ x: LEFT, y: dots[current]!.y }, { x: dots[current]!.x, y: dots[current]!.y }],
+        ],
+        taken:
+          estimateY === null
+            ? []
+            : [{ x0: xs[current]! - textWidth(here.e1rm!, 13) / 2, y0: estimateY - 10, x1: xs[current]! + textWidth(here.e1rm!, 13) / 2, y1: estimateY + 1 }],
+        left: LEFT,
+        right: W,
+      })
+    : [];
+
+  const change = stats.change?.text ?? stats.heaviestDetail;
+  const source = stats.e1rmDetail.charAt(0).toLowerCase() + stats.e1rmDetail.slice(1);
+
   return (
     <>
       <ul className={styles.ranges} aria-label="Range">
@@ -110,12 +139,17 @@ export function StrengthLift({ name, points, summary, style, units }: { name: st
         ))}
       </ul>
       <div ref={box}>
+        <SeriesHead tone="weight" name={labels.tile} note={change ? `${units} · ${change}` : units} value={here ? `${here.day}: ${here.set}` : '—'} testId="strength-heaviest" />
+        {/* With no dashed line in this range, the row still gives the best estimate, or why there is none. */}
+        <SeriesHead
+          tone="second"
+          name="Estimated 1-rep max"
+          note={hasE1rm ? (stats.e1rm ? `dashed line · ${source}` : 'dashed line') : source}
+          value={hasE1rm ? (here?.e1rm ? `${here.e1rm} ${units}` : '—') : (stats.e1rm ?? '—')}
+          testId="strength-e1rm"
+        />
         {here ? (
           <>
-            <SeriesHead tone="weight" name={labels.tile} note={units} value={`${here.day}: ${here.set}`} testId="strength-heaviest" />
-            {hasE1rm ? (
-              <SeriesHead tone="second" name="Estimated 1-rep max" note="dashed line" value={here.e1rm ? `${here.e1rm} ${units}` : '—'} testId="strength-e1rm" />
-            ) : null}
             <div
               className={chart.plot}
               role="application"
@@ -144,15 +178,15 @@ export function StrengthLift({ name, points, summary, style, units }: { name: st
                 {inRange.map((p, i) => (
                   <g key={`${p.date}-${i}`}>
                     <circle cx={xs[i]} cy={y(weights[i]!)} r={i === current ? 7 : 5} className={chart.dot} data-testid="chart-point" />
-                    {allNumbers || i === current ? (
-                      <text x={xs[i]} y={y(weights[i]!) - 13} textAnchor="middle" className={chart.number}>{p.heaviest}</text>
+                    {(allNumbers || i === current) && spots[i] ? (
+                      <text x={spots[i].x} y={spots[i].y} textAnchor="middle" className={chart.number}>{p.heaviest}</text>
                     ) : null}
                     {allDays || i === current ? (
                       <text x={xs[i]} y={242} textAnchor="middle" className={i === current ? chart.on : undefined}>{p.day}</text>
                     ) : null}
                   </g>
                 ))}
-                {here.e1rm ? <text x={xs[current]} y={estimateAt(current)} textAnchor="middle">{here.e1rm}</text> : null}
+                {here.e1rm ? <text x={xs[current]} y={estimateY!} textAnchor="middle">{here.e1rm}</text> : null}
               </svg>
             </div>
             <p className={chart.srOnly} aria-live={byKey ? 'polite' : 'off'} data-testid="chart-readout">{here.label}</p>

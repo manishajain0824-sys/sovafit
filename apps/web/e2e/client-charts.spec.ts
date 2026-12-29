@@ -114,7 +114,9 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByRole('combobox', { name: /^Exercise/ }).selectOption({ label: curl });
       await expect(page.getByTestId('chart-point')).toHaveCount(3);
       await expect(page.getByTestId('strength-heaviest')).toContainText('80 lb × 5');
+      await expect(page.getByTestId('strength-heaviest')).toContainText('+20 lb since');
       await expect(page.getByTestId('strength-e1rm')).toContainText('dashed line');
+      await expect(page.getByTestId('strength-e1rm')).toContainText(/from \d+ lb × \d+/);
       await expect(page.getByTestId('chart-line-secondary')).toHaveCount(1);
       await page.getByTestId('line-chart').focus();
       await page.keyboard.press('Home');

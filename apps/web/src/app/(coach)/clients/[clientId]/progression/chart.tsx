@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { fromKg, pointNumbersFit, repsAxis, weightAxis, type ExerciseSeries, type Units } from '@caltracker/shared';
+import { fromKg, placePointNumbers, pointNumbersFit, repsAxis, weightAxis, type ExerciseSeries, type Units } from '@caltracker/shared';
 import { nearestIndex, textWidth } from '@/components/charts/chart-geometry';
 import { SeriesHead } from '@/components/charts/series-head';
 import { useBoxWidth } from '@/components/charts/use-box-width';
@@ -50,7 +50,17 @@ export function ProgressionChart({ exercises, weeks, units }: { exercises: reado
     const all = pointNumbersFit(xs, Math.max(...values.map((v) => textWidth(String(v), 14))) + 6);
     return (week: number) => all || week === active.week;
   };
+  // A weight's number also moves (or goes) rather than sit on the line or touch a neighbour.
+  const dots = pts.map((p) => ({ x: x(p.week), y: yW(p.weight) }));
   const weightNumber = numbered(pts.map((p) => p.weight));
+  const weightSpots = placePointNumbers({
+    dots,
+    widths: pts.map((p) => textWidth(String(p.weight), 14)),
+    picked: pts.indexOf(active),
+    lines: [dots],
+    left: LEFT,
+    right: W,
+  });
   const repsNumber = numbered(pts.map((p) => p.reps));
   // A phone has no room for every week's name: every other one (or fewer), and always the picked one.
   const every = Math.max(Math.ceil(30 / slot), 1);
@@ -120,11 +130,11 @@ export function ProgressionChart({ exercises, weeks, units }: { exercises: reado
           {band(WEIGHT.height)}
           {grid(wTicks, yW)}
           <polyline points={pts.map((p) => `${x(p.week)},${yW(p.weight)}`).join(' ')} className={chart.line} />
-          {pts.map((p) => (
+          {pts.map((p, i) => (
             <g key={p.week}>
               <circle cx={x(p.week)} cy={yW(p.weight)} r={p.week === active.week ? 7 : 5} className={chart.dot} />
-              {weightNumber(p.week) ? (
-                <text x={x(p.week)} y={yW(p.weight) - 13} textAnchor="middle" className={chart.number}>{p.weight}</text>
+              {weightNumber(p.week) && weightSpots[i] ? (
+                <text x={weightSpots[i].x} y={weightSpots[i].y} textAnchor="middle" className={chart.number}>{p.weight}</text>
               ) : null}
             </g>
           ))}

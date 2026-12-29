@@ -1,11 +1,12 @@
 /* The client charts (approved drawing-v1, 29 Dec 2026). Colours only via var(--ct-*). */
-.head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--ct-space-2-5); margin: 0; font-size: 15px; }
+.head { display: flex; align-items: baseline; column-gap: var(--ct-space-2-5); margin: 0; font-size: 15px; }
 .swatch { flex: none; align-self: center; width: 10px; height: 10px; margin-right: -3px; border-radius: 3px; }
 .swatchWeight { background: var(--ct-primary); }
 .swatchSecond { background: var(--ct-chart-reps); }
+.label { display: flex; flex: 1; flex-wrap: wrap; align-items: baseline; column-gap: var(--ct-space-2-5); min-width: 0; }
 .name { font-weight: 800; }
 .note { color: var(--ct-text2); font-size: 13px; }
-.value { margin-left: auto; font-weight: 800; font-variant-numeric: tabular-nums; }
+.value { flex: none; font-weight: 800; font-variant-numeric: tabular-nums; }
 
 /* A vertical swipe still scrolls the page; a sideways drag moves along the points. */
 .plot { min-width: 0; border-radius: var(--ct-radius-input); cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none; }

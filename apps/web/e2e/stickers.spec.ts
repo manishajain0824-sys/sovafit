@@ -157,8 +157,8 @@ test('the client page charts an exercise\'s heaviest weight (est. 1RM second) ov
   await page.getByRole('combobox', { name: /^Exercise/ }).selectOption({ label: 'Barbell Squat' });
   await expect(page.getByTestId('chart-point')).toHaveCount(3);
   // Heaviest weight is the headline, the estimated 1-rep max second: the picked (latest) session's numbers.
-  await expect(page.getByTestId('strength-heaviest')).toContainText(/Heaviest weight.*(100 kg|220(\.5)? lb) × 5/);
-  await expect(page.getByTestId('strength-e1rm')).toContainText(/Estimated 1-rep max.*(116\.7 kg|257(\.\d)? lb)/);
+  await expect(page.getByTestId('strength-heaviest')).toContainText(/Heaviest weight.*(\+20 kg|\+44(\.1)? lb) since.*(100 kg|220(\.5)? lb) × 5/);
+  await expect(page.getByTestId('strength-e1rm')).toContainText(/Estimated 1-rep max.*from (100 kg|220(\.5)? lb) × 5.*(116\.7 kg|257(\.\d)? lb)/);
   // The newest workout (100 kg x 5, est. 116.7 kg) is the point read out first.
   await expect(page.getByTestId('chart-readout')).toContainText(/heaviest (100 kg|220(\.5)? lb) × 5.*(116\.7 kg|257(\.\d)? lb)/);
 

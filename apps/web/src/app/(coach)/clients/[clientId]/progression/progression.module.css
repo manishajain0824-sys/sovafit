@@ -13,7 +13,8 @@
 
 /* Ring + timeline */
 .overview { display: flex; flex-direction: column; align-items: center; gap: var(--ct-space-4); }
-.ringPercent { font-family: var(--ct-family-big-number); font-size: var(--ct-size-big-number); font-weight: var(--ct-weight-big-number); font-variant-numeric: tabular-nums; }
+/* The bold sans, as in the approved drawing. */
+.ringPercent { font-family: var(--ct-font-sans), system-ui, sans-serif; font-size: var(--ct-size-big-number); font-weight: 800; font-variant-numeric: tabular-nums; }
 .ringWord { font-weight: var(--ct-weight-section-heading); }
 .ringSmall { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .timeline { display: flex; flex-direction: column; gap: var(--ct-space-3); width: 100%; min-width: 0; }
