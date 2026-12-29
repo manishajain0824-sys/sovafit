@@ -26,6 +26,7 @@ import {
   splitColumns,
   stepReps,
   stepRowsReadOnly,
+  inAmrapBlock,
   touchAreaLive,
 } from './amrap-logic';
 
@@ -247,5 +248,12 @@ describe('stepRowsReadOnly (no dead ticks on an AMRAP\'s set rows)', () => {
     expect(stepRowsReadOnly(log, 1, false)).toBe(false);
     expect(stepRowsReadOnly(log, 1, true)).toBe(true);
     expect(stepRowsReadOnly(log, 9, false)).toBe(false);
+  });
+});
+
+describe('inAmrapBlock', () => {
+  const log = { blocks: [{ kind: 'straight', amrap: { seconds: 1200 }, exercises: [{ id: 'a' }] }, { kind: 'straight', exercises: [{ id: 'b' }] }] } as never;
+  it('tells an AMRAP exercise from any other', () => {
+    expect([inAmrapBlock(log, 'a'), inAmrapBlock(log, 'b'), inAmrapBlock(log, 'z')]).toEqual([true, false, false]);
   });
 });

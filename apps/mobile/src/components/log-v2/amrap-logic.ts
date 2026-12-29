@@ -90,6 +90,11 @@ export function stepRowsReadOnly(log: Pick<WorkoutLogDoc, 'blocks'>, blockIndex:
   return readOnly || (!!block && isAmrap(block));
 }
 
+/** Whether a logged exercise belongs to an AMRAP (its History offers no numbers to fill). */
+export function inAmrapBlock(log: Pick<WorkoutLogDoc, 'blocks'>, logExerciseId: string): boolean {
+  return log.blocks.some((b) => isAmrap(b) && b.exercises.some((e) => e.id === logExerciseId));
+}
+
 /** Time is up ignores Save score and Edit reps for 2 s (the plan's dead time), decided at the press. */
 export const TIME_UP_DEAD_MS = 2000;
 /** After a sheet closes or Keep going is tapped, the spot under the finger ignores taps for 0.5 s. */

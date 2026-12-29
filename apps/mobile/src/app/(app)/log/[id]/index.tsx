@@ -162,6 +162,7 @@ import { LoggerV2Pages, type V2Jump } from '@/components/log-v2/logger-v2-pages'
 import { placeOfBlock } from '@/components/log-v2/step-body';
 import { HistorySheet } from '@/components/log-v2/history-sheet';
 import { fetchPastSessions } from '@/lib/past-sessions-api';
+import { inAmrapBlock } from '@/components/log-v2/amrap-logic';
 import { PAST_SESSIONS, nothingToFillNote, pastNotes, sessionsToShow, sheetPages, type PastSession } from '@/lib/past-sessions';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
@@ -1477,7 +1478,7 @@ function OpenLog({
           units={units}
           pages={sheetPages(lastSheet.ex, sessionsToShow(lastSheet.fetched, last[lastSheet.ex.exerciseId]), units, coachName, new Date(), lastSheet.fetched !== null && lastSheet.fetched.length > 0 && lastSheet.fetched.length < PAST_SESSIONS)}
           loading={lastSheet.fetched === null}
-          canUse={!readOnly && lastSheet.ex.sets.some((x) => x.completedAt === null)}
+          canUse={!readOnly && !inAmrapBlock(log, lastSheet.ex.id) && lastSheet.ex.sets.some((x) => x.completedAt === null)}
           note={lastSheet.note ?? null}
           onUse={(i) => {
             const sessions = sessionsToShow(lastSheet.fetched, last[lastSheet.ex.exerciseId]);
