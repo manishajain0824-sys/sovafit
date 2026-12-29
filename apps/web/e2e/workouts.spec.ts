@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { addSection, pickExercise, pickSetType, serviceClient, setRow, signInAsCoach, workoutNotes, workoutPageMenu, fillSignIn, answerBlankExercises } from './helpers';
+import { addSection, pickExercise, pickSetType, serviceClient, setRow, signInAsCoach, workoutNotes, workoutPageMenu, fillSignIn, answerBlankExercises, openMoreRow } from './helpers';
 
 // Workout library and builder (phase 2 Task 14). The pounds test uses its own coach in its own workspace, so it never
 // changes the shared demo coach's units while other files run alongside it.
@@ -320,7 +320,7 @@ test.describe('sections and pick-one groups', () => {
 
     // Finisher: pick one of Medicine Ball Slam (15 x 12 x 3) or Farmer's Walk.
     await addSection(page, 'Finisher');
-    await page.getByRole('button', { name: '+ Pick one', exact: true }).click();
+    await openMoreRow(page, 'Pick one');
     const picker = page.getByRole('dialog', { name: 'Add a pick-one group' });
     await picker.getByLabel('Search exercises').fill(X('Medicine Ball Slam'));
     await picker.getByRole('option', { name: X('Medicine Ball Slam'), exact: true }).click();
@@ -406,7 +406,9 @@ test.describe('sections and pick-one groups', () => {
     await pickExercise(page, '+ Exercise', X('Arm Circles'));
     await expect(page.getByRole('textbox', { name: 'Section name', exact: true })).toHaveCount(0);
     await expect(page.getByRole('combobox', { name: /to a section/ })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: '+ Section', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await expect(page.getByRole('group', { name: 'More', exact: true }).getByRole('button', { name: /^Section/ })).toBeVisible();
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Save workout' }).click();
     await answerBlankExercises(page);
     await expect(page).toHaveURL(/\/workouts\/[0-9a-f-]{36}$/);
