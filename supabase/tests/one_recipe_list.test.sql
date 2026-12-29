@@ -1,5 +1,5 @@
 begin;
-select plan(77);
+select plan(88);
 
 -- One recipe list, database part (20261229200000_one_recipe_list.sql). Recipes and coach Meals each get an audience
 -- ('picked' | 'all'); Meals can be shared with picked clients (coach_meal_shares). Defaults keep today's rule: every

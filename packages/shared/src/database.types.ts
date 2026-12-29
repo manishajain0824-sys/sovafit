@@ -3202,8 +3202,48 @@ export type Database = {
           },
         ]
       }
+      coach_meal_shares: {
+        Row: {
+          client_id: string
+          coach_meal_id: string
+          created_at: string
+          shared_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          coach_meal_id: string
+          created_at?: string
+          shared_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          coach_meal_id?: string
+          created_at?: string
+          shared_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coach_meal_shares_workspace_id_coach_meal_id_fkey"
+            columns: ["workspace_id", "coach_meal_id"]
+            isOneToOne: false
+            referencedRelation: "coach_meals"
+            referencedColumns: ["workspace_id", "id"]
+          },
+          {
+            foreignKeyName: "coach_meal_shares_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       coach_meals: {
         Row: {
+          audience: string
           calories: number | null
           carbs_g: number | null
           created_at: string
@@ -3219,10 +3259,12 @@ export type Database = {
           photo_thumb_path: string | null
           photo_width: number | null
           protein_g: number | null
+          shared_all_at: string | null
           updated_at: string
           workspace_id: string
         }
         Insert: {
+          audience?: string
           calories?: number | null
           carbs_g?: number | null
           created_at?: string
@@ -3238,10 +3280,12 @@ export type Database = {
           photo_thumb_path?: string | null
           photo_width?: number | null
           protein_g?: number | null
+          shared_all_at?: string | null
           updated_at?: string
           workspace_id: string
         }
         Update: {
+          audience?: string
           calories?: number | null
           carbs_g?: number | null
           created_at?: string
@@ -3257,6 +3301,7 @@ export type Database = {
           photo_thumb_path?: string | null
           photo_width?: number | null
           protein_g?: number | null
+          shared_all_at?: string | null
           updated_at?: string
           workspace_id?: string
         }
@@ -7940,6 +7985,7 @@ export type Database = {
       }
       recipes: {
         Row: {
+          audience: string
           categories: string[]
           cook_minutes: number | null
           cooked_weight_g: number | null
@@ -7959,11 +8005,13 @@ export type Database = {
           photo_thumb_path: string | null
           photo_width: number | null
           prep_minutes: number | null
+          shared_all_at: string | null
           updated_at: string
           workspace_id: string
           yield_servings: number
         }
         Insert: {
+          audience?: string
           categories?: string[]
           cook_minutes?: number | null
           cooked_weight_g?: number | null
@@ -7983,11 +8031,13 @@ export type Database = {
           photo_thumb_path?: string | null
           photo_width?: number | null
           prep_minutes?: number | null
+          shared_all_at?: string | null
           updated_at?: string
           workspace_id: string
           yield_servings: number
         }
         Update: {
+          audience?: string
           categories?: string[]
           cook_minutes?: number | null
           cooked_weight_g?: number | null
@@ -8007,6 +8057,7 @@ export type Database = {
           photo_thumb_path?: string | null
           photo_width?: number | null
           prep_minutes?: number | null
+          shared_all_at?: string | null
           updated_at?: string
           workspace_id?: string
           yield_servings?: number
@@ -11139,6 +11190,10 @@ export type Database = {
         Args: { p_client: string; p_required: string[]; p_workspace: string }
         Returns: undefined
       }
+      set_coach_meal_audience: {
+        Args: { p_audience: string; p_meal_id: string }
+        Returns: undefined
+      }
       set_community_post_pinned: {
         Args: { p_pinned: boolean; p_post_id: string }
         Returns: undefined
@@ -11249,6 +11304,10 @@ export type Database = {
         Args: { p_program_id: string; p_weeks: number }
         Returns: number
       }
+      set_recipe_audience: {
+        Args: { p_audience: string; p_recipe_id: string }
+        Returns: undefined
+      }
       set_required_metrics_for_all: {
         Args: { p_required: string[]; p_workspace: string }
         Returns: number
@@ -11256,6 +11315,10 @@ export type Database = {
       set_share_usage: { Args: { p_on: boolean }; Returns: undefined }
       set_workout_swap_for_all: {
         Args: { p_new_clients?: boolean; p_on: boolean; p_workspace: string }
+        Returns: number
+      }
+      share_coach_meal: {
+        Args: { p_client_ids: string[]; p_meal_id: string }
         Returns: number
       }
       share_new_workout_any_time: {
@@ -11275,6 +11338,15 @@ export type Database = {
       share_recipe: {
         Args: { p_client_ids: string[]; p_recipe_id: string }
         Returns: number
+      }
+      share_recipes_and_meals: {
+        Args: {
+          p_all: boolean
+          p_client_ids: string[]
+          p_meal_ids: string[]
+          p_recipe_ids: string[]
+        }
+        Returns: Json
       }
       share_workout_any_time: {
         Args: { p_client_id: string; p_new_id: string; p_workout_id: string }
@@ -11421,6 +11493,10 @@ export type Database = {
         Returns: string[]
       }
       unregister_push_device: { Args: { p_token: string }; Returns: undefined }
+      unshare_coach_meal: {
+        Args: { p_client_ids: string[]; p_meal_id: string }
+        Returns: number
+      }
       unshare_recipe: {
         Args: { p_client_ids: string[]; p_recipe_id: string }
         Returns: number
