@@ -70,4 +70,10 @@ describe('Week grid: calories and macros left (drawing v7)', () => {
     expect(q('left-line')?.textContent).toBe('Monday · goal 1,500 · breakfast 1,060 · lunch 400');
     expect((q('left-kcal')?.textContent ?? '').replace(/\s+/g, ' ')).toBe('40 kcal left');
   });
+
+  it('each day column is its own box: it ends on the next line, not at the edge of the grid', async () => {
+    await mount(base({ items: [breakfast] }), [ann], 'c1');
+    const cols = [...host.querySelectorAll<HTMLElement>('[data-day-col]')];
+    expect(cols.map((c) => c.style.gridColumn)).toEqual([2, 3, 4, 5, 6, 7, 8].map((n) => `${n} / ${n + 1}`));
+  });
 });

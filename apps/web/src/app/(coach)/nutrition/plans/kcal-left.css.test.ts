@@ -60,4 +60,9 @@ describe('add-a-meal drawer box', () => {
   it('the arrow and tick are no smaller than 12px', () => {
     expect(css).toMatch(/\.diffMark \{[^}]*font-size: 12px/);
   });
+
+  it('nothing inside a column paints over its outline: no band behind Day goal or Day total', () => {
+    expect(rule('.page .grid .tgRowIpad, .page .grid .totalRow', wide)).toContain('background: none');
+    expect(rule('.page .grid .totals', wide)).toContain('margin: 5px 1px 0');
+  });
 });

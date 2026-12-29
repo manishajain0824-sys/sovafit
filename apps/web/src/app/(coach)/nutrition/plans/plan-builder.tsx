@@ -552,7 +552,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
               </div>
               <div className={styles.grid} role="grid" aria-label={`Meal plan, week ${shownWeek}`}>
                 {/* Drawing v7: one outlined column per day, from 600 px up (decoration only). */}
-                {DAYS.map((d) => <div key={`col-${d}`} aria-hidden="true" className={styles.dayCol} style={{ gridColumn: d + 1 }} />)}
+                {DAYS.map((d) => <div key={`col-${d}`} aria-hidden="true" data-day-col className={styles.dayCol} style={{ gridColumn: `${d + 1} / ${d + 2}` }} />)}
                 <div role="row" className={cx(styles.gridRow, styles.headRow)}>
                   <div />
                   {DAYS.map((d) => <div key={d} role="columnheader" className={styles.dayHead}>{dayName(d)}</div>)}

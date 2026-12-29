@@ -1445,6 +1445,7 @@
   .page .grid .dayCol { display: block; position: absolute; inset: 0; grid-row: 1; z-index: -1; border: 1px solid var(--ct-control-edge); border-radius: 16px; background: var(--ct-bg); pointer-events: none; }
   .page .grid .dayHead { height: 34px; display: flex; align-items: center; justify-content: center; padding: 0; font-size: 16px; font-weight: 800; color: var(--ct-text); background: none; }
   .page .grid .tgCell { min-height: 30px; display: flex; align-items: center; justify-content: center; border-bottom: 1px solid var(--ct-border); }
+  .page .grid .tgRowIpad, .page .grid .totalRow { padding-block: 0; background: none; border-radius: 0; }
   .page .grid .tgRowIpad .totalsLabel { font-size: 14px; font-weight: 700; }
   .page .grid .cellWrap { min-height: 66px; padding: 5px; align-items: center; }
   .page .grid .cell { min-height: 56px; border-radius: 10px; font-weight: 800; }
@@ -1454,7 +1455,7 @@
   .page .grid .cellKcal { display: block; font-size: 15px; font-weight: 800; color: var(--ct-text); }
   .page .grid .cell:has(> .cellKcal) > :not(.cellKcal) { display: none; }
   .page .grid .slotName { font-size: 15px; font-weight: 700; color: var(--ct-text); }
-  .page .grid .totals { height: 46px; min-height: 46px; margin-top: 5px; padding: 0; border: 0; border-top: 2px solid var(--ct-primary); border-radius: 0; background: color-mix(in srgb, var(--ct-primary) 14%, transparent); justify-content: center; align-items: center; }
+  .page .grid .totals { height: 46px; min-height: 46px; margin: 5px 1px 0; padding: 0; border: 0; border-top: 2px solid var(--ct-primary); border-radius: 0; background: color-mix(in srgb, var(--ct-primary) 14%, transparent); justify-content: center; align-items: center; }
   .page .grid .totals > :not(.totalRoom) { display: none; }
   .page .grid .totalRoom { display: block; font-size: 19px; font-weight: 800; color: var(--ct-text); }
   .page .grid .totalRow .totalsLabel { margin-top: 5px; font-size: 15px; font-weight: 700; }
