@@ -968,6 +968,7 @@ export {
   suggestionsForWorkout,
   withSuggestion,
 } from './progression/progression';
+export { evenAxis, pointNumbersFit, repsAxis, weightAxis } from './charts/axis';
 export { REENTRY_GAP_DAYS, STALL_HINT, STALL_SESSIONS, reentrySuggestion, stallHint } from './progression/stall';
 export type {
   BodyRegion,

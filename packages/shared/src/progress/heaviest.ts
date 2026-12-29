@@ -250,12 +250,29 @@ export function heaviestSessionRows(sessions: readonly HeaviestSession[], units:
 }
 
 /** One chart point: the session's heaviest weight (solid line) and its estimated 1-rep max (dashed, may be missing). */
-export type HeaviestChartPoint = { date: IsoDate; heaviestKg: number; e1rmKg: number | null; label: string };
+export type HeaviestChartPoint = {
+  date: IsoDate;
+  heaviestKg: number;
+  e1rmKg: number | null;
+  label: string;
+  /** "28 Dec" (with the year when it is not this one). */
+  day: string;
+  /** "80 lb × 5". */
+  set: string;
+  /** The numbers written by the dots, without their unit: "80" and "98". */
+  heaviest: string;
+  e1rm: string | null;
+};
 
 /** The chart's points and a sentence that says what it shows (its text alternative). */
 export function heaviestChart(name: string, inRange: readonly HeaviestSession[], units: Units, style: LoadStyle, today: IsoDate): { points: HeaviestChartPoint[]; summary: string } {
+  const number = (kg: number) => formatWeight(kg, units).replace(/ (kg|lb)$/, '');
   const points = inRange.map((s) => ({
     date: s.date,
+    day: formatPlainDayMonthInYear(s.date, today),
+    set: setText(s.heaviest, units, style),
+    heaviest: number(s.heaviest.weightKg),
+    e1rm: s.e1rm ? number(s.e1rm.kg) : null,
     heaviestKg: s.heaviest.weightKg,
     e1rmKg: s.e1rm?.kg ?? null,
     label: `${formatPlainDayMonthInYear(s.date, today)}: ${bestWord(style)} ${setText(s.heaviest, units, style)}${s.e1rm ? `, estimated 1-rep max ${formatWeight(s.e1rm.kg, units)}` : ''}`,
