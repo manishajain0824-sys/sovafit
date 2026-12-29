@@ -1,7 +1,7 @@
 # Group chat: the client opens the chat bubble on Today, then "Group chats", reads the coach's message, replies,
 # mutes the group, opens the report choices with a long press, and leaves.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
-appId: app.caltracker.client
+appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123
