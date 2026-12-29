@@ -222,6 +222,7 @@ Deno.test('create: invites the coach, creates the workspace as the calling owner
       options: { data: { first_name: 'Sam', last_name: 'Rivera' }, redirectTo: 'https://sovafit.app/set-password' },
     },
   ]);
+  // Nothing more: we never record an agreement for the coach. They agree themselves on /set-password.
   assertEquals(admin.calls, [
     { name: 'admin_coach_email_status', args: { p_admin_id: OWNER, p_email: 'sam@samfit.com' } },
     { name: 'admin_create_coach', args: { p_admin_id: OWNER, p_user_id: NEW_USER, p_workspace_name: 'Sam Fit Coaching' } },

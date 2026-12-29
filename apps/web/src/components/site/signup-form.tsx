@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { Turnstile, type TurnstileHandle } from '@/components/turnstile';
 import { finishSignup, startSignup, type SignupState } from '@/app/marketing/signup/actions';
+import { SHOWN_FIELD } from '@/lib/agreement-texts';
 import { HONEYPOT_FIELD } from '@/lib/marketing/site-form';
 import { PASSWORD_MAX_LENGTH, SIGNUP_LIMITS, type SignupField } from '@/lib/marketing/signup';
 import { cx } from './cx';
@@ -19,9 +20,13 @@ type Props = {
   /** The visitor's country from Cloudflare (shown, not sent: the server reads the header itself). */
   country: string | null;
   legal: React.ReactNode;
+  /** Which texts `legal` names, at which version (shownValue): sent back with the code, to record what was agreed. */
+  shown: string;
 };
 
-export function SignupForm({ siteKey, country, legal }: Props) {
+export function SignupForm({ siteKey, country, legal, shown }: Props) {
+  // As first shown: a page refreshed in place after an update must not claim a newer text.
+  const [firstShown] = useState(shown);
   // The answer shown: whichever action answered last (or nothing after "go back").
   const [current, setCurrent] = useState<SignupState>(INITIAL);
   const detailsTurnstile = useRef<TurnstileHandle>(null);
@@ -159,6 +164,7 @@ export function SignupForm({ siteKey, country, legal }: Props) {
           <input type="hidden" name="signupId" value={started.signupId} />
           <input type="hidden" name="password" value={password} />
           <input type="hidden" name="dob" value={dob} />
+          <input type="hidden" name={SHOWN_FIELD} value={firstShown} />
           {adult ? <input type="hidden" name="adult" value="on" /> : null}
           <input type="hidden" name="timezone" defaultValue="" />
           <label>

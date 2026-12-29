@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { JoinAgreement } from '../agreements/versions';
 import { FirstName, LastName } from './schema';
 
 /** Raw invite tokens are base64url (send-invite makes 43 characters); anything else cannot match. */
@@ -26,6 +27,8 @@ export const AcceptInviteRequest = z.object({
   dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   /** The "I'm 18 or older" tick box: must be ticked. */
   adult: z.literal(true).optional(),
+  /** The texts agreed to on the join form. Absent from an app without the question: it still joins, and is asked later. */
+  agreement: JoinAgreement.optional(),
 }).refine(
   // Both or neither. Neither = a binary's built-in JS from before the age gate (a fresh install runs it on first
   // launch, before the OTA): the join goes through and the app then asks for the date of birth on Today.

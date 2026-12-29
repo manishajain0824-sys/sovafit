@@ -1,6 +1,7 @@
 import 'server-only';
 import { siteServiceClient } from './service';
 import { errorSummary } from '@caltracker/shared';
+import { recordSignupAgreement } from '@/lib/join-consent';
 
 // Coach self sign-up's calls to the database and Supabase Auth, as the service role
 // (supabase/migrations/20261130300000_coach_signup.sql). Each returns a plain result and never throws, so the actions
@@ -102,7 +103,7 @@ export type CreateAccountResult =
 /**
  * The account, with the email already confirmed: the code proved the inbox. Public sign-up stays off in Auth. The
  * optional date of birth goes on the profile (never in user_metadata, which every session token carries); the database
- * refuses under 18, and then the account is removed again.
+ * refuses under 18, and then the account is removed again. The same if saving the agreement fails.
  */
 export async function createCoachAccount(a: {
   email: string;
@@ -110,6 +111,8 @@ export async function createCoachAccount(a: {
   firstName: string;
   lastName: string;
   dateOfBirth: string | null;
+  /** The form's own note of the texts it showed (SHOWN_FIELD), as it came in. */
+  agreementShown: unknown;
 }): Promise<CreateAccountResult> {
   const db = siteServiceClient();
   if (!db) return { ok: false, reason: 'unavailable' };
@@ -135,6 +138,13 @@ export async function createCoachAccount(a: {
         if (dobError.hint === 'under_18') return { ok: false, reason: 'under_18', ...(undone ? {} : { accountStays: true as const }) };
         return { ok: false, reason: undone ? 'unavailable' : 'not_undone' };
       }
+    }
+    // The form said "By signing up you agree to …". If saving that fails, the account is undone. Four cases keep the
+    // account without a record: the switch is off, the switch can't be read (that counts as off), the form sent no usable
+    // note, or it named a version we don't know.
+    if (!(await recordSignupAgreement(db, data.user.id, a.agreementShown))) {
+      const undone = await deleteAccount(data.user.id);
+      return { ok: false, reason: undone ? 'unavailable' : 'not_undone' };
     }
     return { ok: true, userId: data.user.id };
   } catch (e) {

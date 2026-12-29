@@ -201,7 +201,7 @@ describe('startSignup', () => {
 
 describe('finishSignup', () => {
   const code = (extra: Record<string, string> = {}) =>
-    fd({ signupId: '0b6c3f4e-5d1a-4c2b-9e8f-7a6b5c4d3e2f', email: 'maya@example.com', code: '123 456', password: 'correct horse battery', adult: 'on', 'cf-turnstile-response': 't', ...extra });
+    fd({ signupId: '0b6c3f4e-5d1a-4c2b-9e8f-7a6b5c4d3e2f', email: 'maya@example.com', code: '123 456', password: 'correct horse battery', adult: 'on', agreement_shown: 'S', 'cf-turnstile-response': 't', ...extra });
   const AT_CODE: SignupState = { ...START, step: 'code', signupId: '0b6c3f4e-5d1a-4c2b-9e8f-7a6b5c4d3e2f', email: 'maya@example.com' };
 
   it('checks the code, creates the account, completes, welcomes, then sends the coach to sign in', async () => {
@@ -210,7 +210,7 @@ describe('finishSignup', () => {
     // No email in the address.
     expect((err as Redirect).url).toBe('https://coach.sovafit.app/sign-in?welcome=1');
     expect(calls).toEqual(['billingEnabled', 'turnstile', 'checkSignupCode', 'createCoachAccount', 'completeSignup', 'mail']);
-    expect(db.createCoachAccount.mock.calls[0]![0]).toEqual({ email: 'maya@example.com', password: 'correct horse battery', firstName: 'Maya', lastName: 'Torres', dateOfBirth: null });
+    expect(db.createCoachAccount.mock.calls[0]![0]).toEqual({ email: 'maya@example.com', password: 'correct horse battery', firstName: 'Maya', lastName: 'Torres', dateOfBirth: null, agreementShown: 'S' });
     expect(mailed[0]!.subject).toBe('Welcome to Sovafit');
   });
 

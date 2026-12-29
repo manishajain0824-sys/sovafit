@@ -127,6 +127,24 @@ export type Database = {
         }
         Relationships: []
       }
+      agreement_versions: {
+        Row: {
+          added_at: string
+          kind: string
+          version: string
+        }
+        Insert: {
+          added_at?: string
+          kind: string
+          version: string
+        }
+        Update: {
+          added_at?: string
+          kind?: string
+          version?: string
+        }
+        Relationships: []
+      }
       app_config: {
         Row: {
           admin_db_two_step: boolean
@@ -147,6 +165,7 @@ export type Database = {
           ios_latest_build: number
           ios_min_build: number
           ios_update_url: string
+          join_consent_enabled: boolean
           new_stickers_min_build: number | null
           one_sticker_from: string | null
           one_sticker_min_build: number | null
@@ -174,6 +193,7 @@ export type Database = {
           ios_latest_build?: number
           ios_min_build?: number
           ios_update_url?: string
+          join_consent_enabled?: boolean
           new_stickers_min_build?: number | null
           one_sticker_from?: string | null
           one_sticker_min_build?: number | null
@@ -201,6 +221,7 @@ export type Database = {
           ios_latest_build?: number
           ios_min_build?: number
           ios_update_url?: string
+          join_consent_enabled?: boolean
           new_stickers_min_build?: number | null
           one_sticker_from?: string | null
           one_sticker_min_build?: number | null
@@ -8192,6 +8213,41 @@ export type Database = {
           },
         ]
       }
+      user_agreements: {
+        Row: {
+          agreed_at: string
+          kind: string
+          recorded_at: string
+          source: string
+          user_id: string
+          version: string
+        }
+        Insert: {
+          agreed_at: string
+          kind: string
+          recorded_at?: string
+          source: string
+          user_id: string
+          version: string
+        }
+        Update: {
+          agreed_at?: string
+          kind?: string
+          recorded_at?: string
+          source?: string
+          user_id?: string
+          version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_agreements_version_fk"
+            columns: ["kind", "version"]
+            isOneToOne: false
+            referencedRelation: "agreement_versions"
+            referencedColumns: ["kind", "version"]
+          },
+        ]
+      }
       user_food_servings: {
         Row: {
           food_id: string
@@ -10342,6 +10398,10 @@ export type Database = {
         Returns: string[]
       }
       reclaim_workout_log: { Args: { p_log_id: string }; Returns: Json }
+      record_agreements_for: {
+        Args: { p_agreements: Json; p_source: string; p_user_id: string }
+        Returns: undefined
+      }
       register_push_device: {
         Args: {
           p_app_build?: number
@@ -10539,6 +10599,10 @@ export type Database = {
           p_order: string[]
           p_workspace: string
         }
+        Returns: undefined
+      }
+      save_my_agreements: {
+        Args: { p_agreed_at?: string; p_agreements: Json; p_source: string }
         Returns: undefined
       }
       save_my_client_flag: {

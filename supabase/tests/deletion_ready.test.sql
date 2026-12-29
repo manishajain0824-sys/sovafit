@@ -133,6 +133,7 @@ select is(
     -- Shopping lists: the client's own; erased with the account (items go with their list).
     'shopping_lists(client_id)>auth.users:c',
     'sticker_awards(client_id)>auth.users:c',
+    'user_agreements(user_id)>auth.users:c',
     'user_food_servings(user_id)>auth.users:c',
     'workout_log_comments(author_id)>auth.users:n',
     'workout_logs(client_id)>auth.users:c', 'workout_logs(corrected_by)>auth.users:n',
@@ -369,6 +370,7 @@ insert into public.foods (kind, source_id, name) values ('usda', 'dr-fav-1', 'De
 insert into public.food_favourites (user_id, food_id, serving_label, quantity) values (:'vic', :'dr_fav_food', '100 g', 1);
 insert into public.scanned_foods (user_id, food_id) values (:'vic', :'dr_fav_food');
 insert into public.hidden_food_items (user_id, kind, item_key) values (:'vic', 'saved_food', 'dr-hidden');
+insert into public.user_agreements (user_id, kind, version, agreed_at, source) select :'vic', v.kind, v.version, now(), 'join' from public.agreement_versions v;
 insert into public.user_food_servings (user_id, food_id, label, grams) values (:'vic', :'dr_fav_food', 'Packet (34 g)', 34);
 -- A shopping list with an item, Vic's own.
 insert into public.shopping_lists (workspace_id, client_id, kind, name) values (:'ws', :'vic', 'own', 'DR list') returning id as dr_sl \gset

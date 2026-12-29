@@ -4,6 +4,7 @@ import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { SUPPORT_EMAIL, UNDER_18_MESSAGE, renderSignupCodeEmail, renderSignupNoticeEmail, renderWelcomeEmail } from '@caltracker/shared';
 import { TURNSTILE_FIELD, hostnameOf, verifyTurnstile } from '@/lib/coach-security/turnstile';
+import { SHOWN_FIELD } from '@/lib/agreement-texts';
 import { PREVIEW_COOKIE, decideSite, siteEnv } from '@/lib/marketing/gate';
 import { sendCoachEmail } from '@/lib/marketing/mailer';
 import { visitorHash, visitorSalt } from '@/lib/marketing/quota';
@@ -189,6 +190,7 @@ export async function finishSignup(prev: SignupState, form: FormData): Promise<S
     firstName: checked.firstName,
     lastName: checked.lastName,
     dateOfBirth: dob.date,
+    agreementShown: form.get(SHOWN_FIELD),
   });
   if (!account.ok) {
     if (account.reason === 'under_18') {

@@ -1,6 +1,7 @@
 import { assert, assertEquals } from '@std/assert';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { createHandler } from './index.ts';
+import { CURRENT_AGREEMENT_VERSIONS } from '@caltracker/shared';
+import { createHandler, errorText } from './index.ts';
 
 const URL_ = Deno.env.get('SUPABASE_URL') ?? 'http://127.0.0.1:54321';
 const ANON = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -580,4 +581,150 @@ t('a password over 72 bytes is refused up front', async () => {
   const res = await join(token, { password: 'é'.repeat(37) });
   assertEquals(res.status, 400);
   assertEquals(await findUser(to), undefined);
+});
+
+// ---------- The agreement (optional) ----------
+
+const AGREEMENT = {
+  terms: CURRENT_AGREEMENT_VERSIONS.terms,
+  privacy: CURRENT_AGREEMENT_VERSIONS.privacy,
+  health_data: CURRENT_AGREEMENT_VERSIONS.health_data,
+};
+async function agreements(userId: string) {
+  const { data, error } = await admin
+    .from('user_agreements')
+    .select('kind, version, source')
+    .eq('user_id', userId)
+    .order('kind');
+  if (error) throw error;
+  return data;
+}
+async function inviteOpen(inviteId: string) {
+  const { data } = await admin.from('client_invites').select('accepted_at').eq('id', inviteId).single();
+  return data?.accepted_at === null;
+}
+/** A handler whose agreement save fails; everything else is real. */
+function handlerWithFailingSave() {
+  const patched = patchableAdmin();
+  const realRpc = patched.rpc.bind(patched);
+  patched.rpc = ((name: string, args: never) =>
+    name === 'record_agreements_for'
+      ? Promise.resolve({ data: null, error: { message: 'connection lost' } })
+      : realRpc(name, args)) as never;
+  return createHandler({ supabaseAdmin: patched });
+}
+const joinBody = (token: string) =>
+  new Request('http://localhost/accept-invite', {
+    method: 'POST',
+    body: JSON.stringify({
+      token, password: PASSWORD, firstName: 'Sam', lastName: 'Lee', dateOfBirth: DOB, adult: true, agreement: AGREEMENT,
+    }),
+  });
+
+t('with an agreement: joins, and the three texts are saved with their versions', async () => {
+  const { ws, ownerId } = await makeWorkspace('Agree A');
+  const to = email('agree');
+  const { token } = await makeInvite(ws, ownerId, to);
+  assertEquals(await (await join(token, { agreement: AGREEMENT })).json(), { ok: true, email: to });
+  const user = await findUser(to);
+  assert(user);
+  assertEquals(await agreements(user.id), [
+    { kind: 'health_data', version: AGREEMENT.health_data, source: 'join' },
+    { kind: 'privacy', version: AGREEMENT.privacy, source: 'join' },
+    { kind: 'terms', version: AGREEMENT.terms, source: 'join' },
+  ]);
+  assertEquals(await membership(user.id), [{ workspace_id: ws, role: 'client' }]);
+});
+
+t('without an agreement (an older app): joins as before, nothing saved', async () => {
+  const { ws, ownerId } = await makeWorkspace('Agree B');
+  const to = email('no-agree');
+  const { token } = await makeInvite(ws, ownerId, to);
+  assertEquals(await (await join(token)).json(), { ok: true, email: to });
+  assertEquals(await agreements((await findUser(to))!.id), []);
+});
+
+t('a bad agreement is an invalid request: no account, and the invite stays open', async () => {
+  const { ws, ownerId } = await makeWorkspace('Agree C');
+  const to = email('bad-agree');
+  const { token, inviteId } = await makeInvite(ws, ownerId, to);
+  for (const agreement of [
+    null,
+    {},
+    { terms: AGREEMENT.terms, privacy: AGREEMENT.privacy },
+    { ...AGREEMENT, health_data: false },
+    { ...AGREEMENT, refunds: CURRENT_AGREEMENT_VERSIONS.refunds },
+    { ...AGREEMENT, terms: 'never-published' },
+  ]) {
+    const res = await join(token, { agreement });
+    assertEquals(res.status, 400, JSON.stringify(agreement));
+    assertEquals(await res.json(), { ok: false, reason: 'invalid_request' });
+  }
+  assertEquals(await findUser(to), undefined);
+  assert(await inviteOpen(inviteId));
+});
+
+t('an unknown version never touches an unconfirmed account', async () => {
+  const { ws, ownerId } = await makeWorkspace('Agree D');
+  const to = email('bad-unconfirmed');
+  await makeUser(to, { confirmed: false });
+  const { token } = await makeInvite(ws, ownerId, to);
+  assertEquals((await join(token, { agreement: { ...AGREEMENT, terms: 'never-published' } })).status, 400);
+  assert(!(await findUser(to))?.email_confirmed_at);
+});
+
+t('a confirmed account: account_exists, and no agreement is saved for it', async () => {
+  const { ws, ownerId } = await makeWorkspace('Agree E');
+  const to = email('exists-agree');
+  const userId = await makeUser(to);
+  const { token } = await makeInvite(ws, ownerId, to);
+  assertEquals(await (await join(token, { agreement: AGREEMENT })).json(), { ok: false, reason: 'account_exists' });
+  assertEquals(await agreements(userId), []);
+});
+
+t('the save fails for a new account: still joins (the app asks later), nothing half-saved', async () => {
+  const { ws, ownerId } = await makeWorkspace('Agree F');
+  const to = email('save-fails');
+  const { token, inviteId } = await makeInvite(ws, ownerId, to);
+  assertEquals(await (await handlerWithFailingSave()(joinBody(token))).json(), { ok: true, email: to });
+  const user = await findUser(to);
+  assert(user);
+  assert(await canSignIn(to, PASSWORD));
+  assertEquals(await membership(user.id), [{ workspace_id: ws, role: 'client' }]);
+  assertEquals(await agreements(user.id), []);
+  assert(!(await inviteOpen(inviteId)));
+});
+
+t('the save fails for an unconfirmed account: still joins', async () => {
+  const { ws, ownerId } = await makeWorkspace('Agree G');
+  const to = email('save-fails-unconfirmed');
+  const userId = await makeUser(to, { confirmed: false });
+  const { token } = await makeInvite(ws, ownerId, to);
+  assertEquals(await (await handlerWithFailingSave()(joinBody(token))).json(), { ok: true, email: to });
+  assert(await canSignIn(to, PASSWORD));
+  assertEquals(await membership(userId), [{ workspace_id: ws, role: 'client' }]);
+  assertEquals(await agreements(userId), []);
+});
+
+t('an unconfirmed account and two taps at once: one joins, each text is saved once', async () => {
+  const { ws, ownerId } = await makeWorkspace('Agree H');
+  const to = email('agree-race');
+  const userId = await makeUser(to, { confirmed: false });
+  const { token } = await makeInvite(ws, ownerId, to);
+  const both = [join(token, { agreement: AGREEMENT }), join(token, { agreement: AGREEMENT })];
+  const results = await Promise.all(both.map(async (r) => (await r).json()));
+  assertEquals(results.filter((r) => r.ok).length, 1, JSON.stringify(results));
+  for (const r of results.filter((r) => !r.ok)) assert(['account_exists', 'used'].includes(r.reason), JSON.stringify(r));
+  assertEquals((await agreements(userId)).length, 3);
+});
+
+Deno.test('a database error is logged by its code and message, never the row or the bad value', () => {
+  assertEquals(
+    errorText({ code: '23505', message: 'duplicate key value violates unique constraint "x_pkey"', details: 'Key (email)=(a@b.c)' }),
+    '23505 duplicate key value violates unique constraint "x_pkey"',
+  );
+  assertEquals(errorText({ code: '22008', message: 'date/time field value out of range: "1990-02-31"' }), '22008 date/time field value out of range: "…"');
+  assertEquals(errorText(new Error('no row')), 'no row');
+  assertEquals(errorText({}), 'unknown error');
+  assertEquals(errorText('text'), 'text');
 });

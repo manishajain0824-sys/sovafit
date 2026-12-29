@@ -2,10 +2,12 @@
 
 import { redirect } from 'next/navigation';
 import { PASSWORD_MIN_LENGTH, authUnreachable, type ErrorCode } from '@caltracker/shared';
+import { SHOWN_FIELD } from '@/lib/agreement-texts';
 import { landingPath } from '@/lib/coach-security/landing';
 import { linkSignInFresh } from '@/lib/coach-security/rule';
 import { sessionClaims } from '@/lib/coach-security/server';
 import { bumpEpoch, logEvent } from '@/lib/coach-security/store';
+import { saveSetPasswordAgreement, setPasswordSource } from '@/lib/join-consent';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 export type SetPasswordState = { code: ErrorCode | null };
@@ -38,7 +40,7 @@ export async function setPassword(_prev: SetPasswordState, formData: FormData): 
     await bumpEpoch(signedIn.userId, signedIn.sessionId);
     await logEvent(signedIn.userId, 'password_changed', details);
   };
-  const { error } = await supabase.auth.updateUser({ password });
+  const { data: updated, error } = await supabase.auth.updateUser({ password });
   if (authUnreachable(error)) {
     // The answer got lost, so the new password may be saved.
     await endOthers({ via: 'email_link', confirmed: false });
@@ -49,7 +51,15 @@ export async function setPassword(_prev: SetPasswordState, formData: FormData): 
     if (error.code === 'insufficient_aal') return { code: 'two_step_code_needed' };
     return { code: error.code === 'same_password' ? 'password_reused' : 'password_save_failed' };
   }
+  // The page showed the agreement sentence. Whether this coach is new is read now: endOthers below leaves the same trace
+  // as an earlier password.
+  const shown = formData.get(SHOWN_FIELD);
+  const source = shown === null ? null : await setPasswordSource(supabase, signedIn.userId, updated.user?.invited_at);
   await endOthers({ via: 'email_link' });
   // On to the code step or the set-up: a password alone never opens the coach site.
-  redirect(await landingPath(supabase, null));
+  const next = await landingPath(supabase, null);
+  // Last: a refused password records nothing, and nobody else is still signed in to the account. If it can't be saved,
+  // the coach still goes on with the new password.
+  if (source) await saveSetPasswordAgreement(supabase, signedIn.userId, shown, source);
+  redirect(next);
 }

@@ -69,6 +69,7 @@ select is(
     'pick_from_recipe_book',       -- the caller picking a recipe for their own plan assignment (as the client)
     'recent_exercises_for_client', -- the caller's own logs
     'register_push_device',        -- the caller's own device
+    'save_my_agreements',          -- the caller's own agreements only; a new coach agrees before two-step is set up
     'save_workout_log',            -- the caller logging their own workout as a client
     'search_ref_foods',            -- global reference foods only (kind ref); no workspace data
     'set_group_mute',              -- the caller's own group membership (as the client)

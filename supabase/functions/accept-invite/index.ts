@@ -31,9 +31,20 @@ const refuse = (reason: Extract<AcceptInviteResponse, { ok: false }>['reason'], 
   json({ ok: false, reason }, status);
 const serverError = () => json({ error: 'Something went wrong. Please try again.' }, 500);
 
-/** Never log the password or token: only the step and the error message. */
+/** A database error is a plain object, not an Error: its code and message. `details` can hold the row, so never that. */
+export function errorText(err: unknown): string {
+  if (typeof err !== 'object' || err === null) return String(err);
+  const { code, message } = err as { code?: unknown; message?: unknown };
+  const codeText = typeof code === 'string' ? code : '';
+  let text = typeof message === 'string' ? message : 'unknown error';
+  // Class 22 (bad value) messages quote the value itself, which can be a date of birth.
+  if (codeText.startsWith('22')) text = text.replace(/"[^"]*"/g, '"…"');
+  return `${codeText} ${text}`.trim();
+}
+
+/** Never log the password, token or personal data: only the step, the error's code and its message. */
 function logFailure(step: string, err: unknown) {
-  console.error(`accept-invite: ${step} failed`, err instanceof Error ? err.message : String(err));
+  console.error(`accept-invite: ${step} failed`, errorText(err));
 }
 
 /** Tomorrow's date in UTC (ISO): the latest "today" anywhere on Earth, give or take a few hours. */
@@ -65,7 +76,7 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
     }
     const parsed = AcceptInviteRequest.safeParse(raw);
     if (!parsed.success) return refuse('invalid_request', 400);
-    const { token, password, firstName, lastName, dateOfBirth } = parsed.data;
+    const { token, password, firstName, lastName, dateOfBirth, agreement } = parsed.data;
     // Sovafit is for adults 18 and over (8 Dec 2026). Checked against tomorrow in UTC, so an 18th birthday that has
     // already begun in the client's time zone counts; the database trigger checks the same again.
     // No date of birth and no tick (the schema allows only both or neither): an app binary from before the age gate
@@ -93,6 +104,15 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
       if (row.user_is_coach) return refuse('coach_account');
       // Someone already uses this account: never change its password. Signing in links the coach.
       if (row.user_id && row.user_confirmed) return refuse('account_exists');
+
+      // A text or version we don't know is refused before anything is created. No agreement (an app without the
+      // question) joins as before; the app asks later.
+      if (agreement) {
+        const { data: known, error } = await admin.from('agreement_versions').select('kind, version');
+        if (error) logFailure('agreement versions', error);
+        const isKnown = ([kind, version]: [string, string]) => known?.some((k) => k.kind === kind && k.version === version);
+        if (!error && !Object.entries(agreement).every(isKnown)) return refuse('invalid_request', 400);
+      }
 
       let userId: string;
       let createdHere = false;
@@ -150,6 +170,18 @@ export function createHandler({ supabaseAdmin: admin }: HandlerDeps) {
           await deleteNewAccount(admin, userId, 'accept-invite');
         }
         return dobError.hint === 'under_18' ? refuse('under_18') : serverError();
+      }
+
+      // Not saved: join anyway, like an app without the question, and the app asks later. Undoing the account as above
+      // would lock the client out: deleting an account also deletes the open invites to its email
+      // (20261110000100_deletion_ready.sql), so their link would stop working.
+      if (agreement) {
+        const { error } = await admin.rpc('record_agreements_for', {
+          p_user_id: userId,
+          p_agreements: agreement,
+          p_source: 'join',
+        });
+        if (error) logFailure('agreement', error);
       }
 
       const { data: outcome, error: acceptError } = await admin.rpc('accept_invite_for', {

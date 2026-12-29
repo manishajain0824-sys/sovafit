@@ -20,7 +20,7 @@ vi.mock('./actions', () => ({
 
 const { SetPasswordForm } = await import('./set-password-form');
 
-const page = <SetPasswordForm />;
+const page = <SetPasswordForm asks={false} />;
 let box: HTMLDivElement;
 let root: Root | null;
 beforeEach(() => {
