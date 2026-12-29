@@ -102,6 +102,15 @@ describe('the full-screen stopwatch: the lap list', () => {
     const head = kids(card.props.children)[0];
     expect(cells(head).map((c) => c.text)).toEqual(['Laps', 'Time', 'Total']);
   });
+  it('"Laps" is a column label like Time and Total: the same small grey text, not a card title (look check, 28 Dec)', () => {
+    const labels = find(kids(card.props.children)[0], (x) => x.type === 'Text').map((t) => flat(t.props.style));
+    expect(labels.map((l) => l.fontSize)).toEqual([13, 13, 13]);
+    expect(labels.map((l) => l.color)).toEqual(['TEXT2', 'TEXT2', 'TEXT2']);
+    expect(new Set(labels.map((l) => l.fontFamily)).size).toBe(1);
+    // It still takes the room left of the two number columns, so Time and Total stay over their numbers.
+    expect(labels[0].flex).toBe(1);
+    expect(labels.slice(1).map((l) => l.width)).toEqual([92, 92]);
+  });
   it('the list scrolls inside the card (the header, the time and the buttons are outside it), newest first', () => {
     expect(list.type).toBe('FlatList');
     expect((list.props.data as { n: number }[]).map((r) => r.n)).toEqual([4, 3, 2, 1]);
