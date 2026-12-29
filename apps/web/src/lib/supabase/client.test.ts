@@ -26,3 +26,34 @@ describe('createBrowserSupabase during server rendering', () => {
     }
   });
 });
+
+describe('createBrowserSupabase in the page', () => {
+  it('too many requests while renewing the session: the session cookies stay', async () => {
+    const user = { id: 'u1', aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
+    const session = JSON.stringify({ access_token: 'a.b.c', refresh_token: 'r1', token_type: 'bearer', expires_in: 3600, expires_at: 1000, user });
+    const start = `sb-127-auth-token=${encodeURIComponent(session)}`;
+    const written: string[] = [];
+    vi.stubGlobal('window', { location: { host: 'coach.test' } });
+    vi.stubGlobal('document', {
+      get cookie() {
+        return start;
+      },
+      set cookie(c: string) {
+        written.push(c);
+      },
+    });
+    const asked = vi.fn(() => Promise.resolve(new Response('{"error_code":"over_request_rate_limit"}', { status: 429 })));
+    vi.stubGlobal('fetch', asked);
+    vi.useFakeTimers();
+    try {
+      const read = createBrowserSupabase().auth.getSession();
+      await vi.advanceTimersByTimeAsync(60_000);
+      await read;
+      expect(asked).toHaveBeenCalled();
+      expect(written).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+});

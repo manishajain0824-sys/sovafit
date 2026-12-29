@@ -2,13 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-const takeAttempt = vi.fn<(id: string) => Promise<boolean>>();
+const takeAttempt = vi.fn<(id: string) => Promise<number | null>>();
+const giveBackAttempt = vi.fn<(id: string, slot: number) => Promise<void>>();
 const noteFailure = vi.fn<(id: string) => Promise<boolean>>();
 const clearFailures = vi.fn<(id: string) => Promise<void>>();
 const codeFresh = vi.fn<(id: string, sid: string | null) => Promise<boolean>>();
 const recordCode = vi.fn<(id: string, sid: string) => Promise<boolean>>();
 vi.mock('./store', () => ({
   takeAttempt: (id: string) => takeAttempt(id),
+  giveBackAttempt: (id: string, slot: number) => giveBackAttempt(id, slot),
   noteFailure: (id: string) => noteFailure(id),
   clearFailures: (id: string) => clearFailures(id),
   codeFresh: (id: string, sid: string | null) => codeFresh(id, sid),
@@ -18,16 +20,17 @@ vi.mock('./store', () => ({
 import { checkAdminCode, ensureFreshCode, type CodeResult } from './verify';
 
 const err = (r: CodeResult) => (r.ok ? '' : r.error);
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { AuthApiError, AuthRetryableFetchError, AuthUnknownError, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
 
 const challengeAndVerify = vi.fn<(a: { factorId: string; code: string }) => Promise<{ error: unknown }>>();
+let factorsError: unknown = null;
 let amr: Array<{ method: string; timestamp: number }> = [];
 let factors = [{ id: 'f-new', factor_type: 'totp', status: 'unverified' }, { id: 'f1', factor_type: 'totp', status: 'verified' }];
 const supabase = {
   auth: {
     mfa: {
-      listFactors: () => Promise.resolve({ error: null, data: { all: factors } }),
+      listFactors: () => Promise.resolve(factorsError ? { error: factorsError, data: null } : { error: null, data: { all: factors } }),
       challengeAndVerify: (a: { factorId: string; code: string }) => challengeAndVerify(a),
     },
     getClaims: () => Promise.resolve({ data: { claims: { amr, session_id: 's1' } } }),
@@ -35,7 +38,9 @@ const supabase = {
 } as unknown as SupabaseClient<Database>;
 
 beforeEach(() => {
-  takeAttempt.mockReset().mockResolvedValue(true);
+  takeAttempt.mockReset().mockResolvedValue(3);
+  giveBackAttempt.mockReset().mockResolvedValue();
+  factorsError = null;
   noteFailure.mockReset().mockResolvedValue(false);
   clearFailures.mockReset().mockResolvedValue();
   challengeAndVerify.mockReset().mockResolvedValue({ error: null });
@@ -47,7 +52,7 @@ beforeEach(() => {
 
 describe('checkAdminCode (admin two-step, on the server)', () => {
   it('takes an attempt slot before asking Supabase, and refuses while locked', async () => {
-    takeAttempt.mockResolvedValue(false);
+    takeAttempt.mockResolvedValue(null);
     expect(err(await checkAdminCode(supabase, 'u1', '123456'))).toContain('Too many wrong codes');
     expect(challengeAndVerify).not.toHaveBeenCalled();
   });
@@ -58,6 +63,32 @@ describe('checkAdminCode (admin two-step, on the server)', () => {
     expect(err(await checkAdminCode(supabase, 'u1', '123456'))).toContain('Too many');
     expect(noteFailure).toHaveBeenCalledTimes(2);
     expect(clearFailures).not.toHaveBeenCalled();
+  });
+  it('no answer from Supabase is not a wrong code: nothing is counted and the slot goes back', async () => {
+    const down = [new AuthRetryableFetchError('fetch failed', 0), new AuthRetryableFetchError('down', 503), new AuthApiError('slow down', 429, 'over_request_rate_limit'), new AuthUnknownError('not JSON', null)];
+    for (const error of down) {
+      giveBackAttempt.mockClear();
+      challengeAndVerify.mockResolvedValue({ error });
+      expect(err(await checkAdminCode(supabase, 'u1', '123456'))).toBe("We couldn't load this. Try again.");
+      expect(giveBackAttempt.mock.calls).toEqual([['u1', 3]]);
+    }
+    challengeAndVerify.mockClear();
+    giveBackAttempt.mockClear().mockRejectedValue(new Error('database down too'));
+    factorsError = down[0];
+    expect(err(await checkAdminCode(supabase, 'u1', '123456'))).toBe("We couldn't load this. Try again.");
+    expect(giveBackAttempt).toHaveBeenCalledOnce();
+    expect(challengeAndVerify).not.toHaveBeenCalled();
+    expect(noteFailure).not.toHaveBeenCalled();
+    expect(clearFailures).not.toHaveBeenCalled();
+  });
+  it('a refused code always counts and never gives its slot back', async () => {
+    for (const status of [400, 401, 403, 422]) {
+      noteFailure.mockClear();
+      challengeAndVerify.mockResolvedValue({ error: new AuthApiError('Invalid TOTP code entered', status, 'mfa_verification_failed') });
+      expect(err(await checkAdminCode(supabase, 'u1', '123456'))).toContain("didn't work");
+      expect(noteFailure).toHaveBeenCalledOnce();
+    }
+    expect(giveBackAttempt).not.toHaveBeenCalled();
   });
   it('a malformed code counts as wrong without asking Supabase', async () => {
     await checkAdminCode(supabase, 'u1', 'abc');

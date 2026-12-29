@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { AuthApiError, AuthRetryableFetchError, AuthSessionMissingError, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
 import { afterVouch, heartbeat, runGate, securityPath, type VouchAnswer } from './gate';
 
@@ -15,6 +15,8 @@ type Fake = {
   vouchRow: { expires_at: string } | null;
   sessionOk: boolean;
   fail?: string;
+  /** What getClaims and getSession answer instead of a session. */
+  authError?: Error;
 };
 
 function fakeSupabase(f: Fake) {
@@ -32,7 +34,7 @@ function fakeSupabase(f: Fake) {
     return b;
   };
   return {
-    auth: { getSession: () => Promise.resolve({ data: { session: null }, error: null }), getClaims: () => Promise.resolve(f.claims ? { data: { claims: f.claims }, error: null } : { data: null, error: new Error('no session') }) },
+    auth: { getSession: () => Promise.resolve({ data: { session: null }, error: f.authError ?? null }), getClaims: () => Promise.resolve(f.claims ? { data: { claims: f.claims }, error: null } : { data: null, error: f.authError ?? null }) },
     from: builder,
     rpc: () => Promise.resolve(result('rpc', f.sessionOk)),
   } as unknown as SupabaseClient<Database>;
@@ -55,8 +57,23 @@ describe('runGate', () => {
   });
   it('signed out: /sign-in (and never asks /api/vouch)', async () => {
     const vouch = answer(200, { ok: true, expiresAt: inAnHour });
-    expect(await runGate(fakeSupabase({ ...base(), claims: null }), vouch, '/activity', NOW)).toEqual({ kind: 'redirect', to: '/sign-in' });
-    expect(await runGate(fakeSupabase({ ...base(), claims: { sub: 'u1' } }), vouch, '/activity', NOW)).toEqual({ kind: 'redirect', to: '/sign-in' });
+    expect(await runGate(fakeSupabase({ ...base(), claims: null }), vouch, '/activity', NOW)).toEqual({ kind: 'redirect', to: '/sign-in?next=%2Factivity' });
+    expect(await runGate(fakeSupabase({ ...base(), claims: { sub: 'u1' } }), vouch, '/activity', NOW)).toEqual({ kind: 'redirect', to: '/sign-in?next=%2Factivity' });
+    expect(vouch).not.toHaveBeenCalled();
+  });
+  it('a session Supabase Auth says is over: /sign-in, coming back to the page', async () => {
+    const vouch = answer(200, { ok: true, expiresAt: inAnHour });
+    for (const authError of [new AuthSessionMissingError(), new AuthApiError('Invalid Refresh Token: Already Used', 400, 'refresh_token_already_used')]) {
+      expect(await runGate(fakeSupabase({ ...base(), claims: null, authError }), vouch, '/clients?tab=x', NOW)).toEqual({ kind: 'redirect', to: '/sign-in?next=%2Fclients%3Ftab%3Dx' });
+    }
+    expect(await runGate(fakeSupabase({ ...base(), claims: null }), vouch, '/home', NOW)).toEqual({ kind: 'redirect', to: '/sign-in' });
+  });
+  it('Supabase Auth out of reach (a dropped connection, a server error): an error to retry, never signed out, never the page', async () => {
+    const vouch = answer(200, { ok: true, expiresAt: inAnHour });
+    for (const status of [0, 500, 502, 503, 504]) {
+      const authError = new AuthRetryableFetchError('Failed to fetch', status);
+      expect(await runGate(fakeSupabase({ ...base(), claims: null, authError }), vouch, '/activity', NOW), String(status)).toEqual({ kind: 'error' });
+    }
     expect(vouch).not.toHaveBeenCalled();
   });
   it('not a coach: /not-a-coach', async () => {
@@ -80,7 +97,7 @@ describe('runGate', () => {
   });
   it('vouch says signed out: /sign-in; not a coach: /not-a-coach', async () => {
     const f = { ...base(), vouchRow: null, sessionOk: false };
-    expect(await runGate(fakeSupabase(f), answer(401, { ok: false, error: 'signed_out' }), '/activity', NOW)).toEqual({ kind: 'redirect', to: '/sign-in' });
+    expect(await runGate(fakeSupabase(f), answer(401, { ok: false, error: 'signed_out' }), '/activity', NOW)).toEqual({ kind: 'redirect', to: '/sign-in?next=%2Factivity' });
     expect(await runGate(fakeSupabase(f), answer(403, { ok: false, error: 'not_a_coach' }), '/activity', NOW)).toEqual({ kind: 'redirect', to: '/not-a-coach' });
   });
   it('vouch unavailable or unreadable: an error to retry, never "ready" and never a redirect loop', async () => {
@@ -110,7 +127,13 @@ describe('heartbeat', () => {
   it('sends the coach away when the rule now fails (signed out everywhere, cookie expired)', async () => {
     const f = { ...base(), sessionOk: false };
     expect(await heartbeat(fakeSupabase(f), 's1', answer(403, { ok: false, error: 'not_secure' }), '/activity', NOW)).toEqual({ kind: 'redirect', to: '/security?next=%2Factivity' });
-    expect(await heartbeat(fakeSupabase(f), 's1', answer(401, { ok: false, error: 'signed_out' }), '/activity', NOW)).toEqual({ kind: 'redirect', to: '/sign-in' });
+    expect(await heartbeat(fakeSupabase(f), 's1', answer(401, { ok: false, error: 'signed_out' }), '/activity', NOW)).toEqual({ kind: 'redirect', to: '/sign-in?next=%2Factivity' });
+  });
+  it('a refresh that can\'t reach Supabase Auth is retried on the next beat, though /api/vouch would call the old token signed out', async () => {
+    const vouch = answer(401, { ok: false, error: 'signed_out' });
+    const f = { ...base(), sessionOk: false, authError: new AuthRetryableFetchError('Failed to fetch', 0) };
+    expect(await heartbeat(fakeSupabase(f), 's1', vouch, '/activity', NOW)).toEqual({ kind: 'error' });
+    expect(vouch).not.toHaveBeenCalled();
   });
   it('an outage is retried on the next beat (no redirect)', async () => {
     expect(await heartbeat(fakeSupabase({ ...base(), sessionOk: false }), 's1', answer(503, null), '/activity', NOW)).toEqual({ kind: 'error' });

@@ -7,7 +7,7 @@ const noteSetup = vi.fn<(id: string) => Promise<void>>();
 vi.mock('./store', () => ({
   takeSetup: (id: string) => takeSetup(id),
   noteSetup: (id: string) => noteSetup(id),
-  takeAttempt: () => Promise.resolve(true),
+  takeAttempt: () => Promise.resolve(1),
   noteFailure: () => Promise.resolve(false),
   clearFailures: () => Promise.resolve(),
 }));
