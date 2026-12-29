@@ -421,6 +421,7 @@ export const ERROR_CODES = {
   delete_account_failed: 'Something went wrong. Try again.',
   today_load_failed: 'Couldn’t load today. Check your connection and try again.',
   workouts_load_failed: 'Couldn’t load your workouts. Check your connection and try again.',
+  added_workout_save_failed: 'Couldn’t add the workout. Check your connection and try again.',
   swap_past_load_failed: 'Couldn’t load your past workouts. Check your connection and try again.',
   photo_prepare_failed: "Couldn't prepare that photo. Please try another.",
   weight_invalid: 'Check the weight and try again.',

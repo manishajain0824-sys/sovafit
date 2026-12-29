@@ -1,7 +1,7 @@
 -- A client adds a workout to a coming rest day (20261229130000_client_added_workouts.sql): client_added_workouts, its
 -- four functions, "gone the next day" in the select policy, the link to the session, and day trades.
 begin;
-select plan(196);
+select plan(199);
 
 -- ---------- Fixtures ----------
 select tests.create_user('ca-coach-a@t.local', 'Coach A') as coach_a \gset
@@ -529,6 +529,19 @@ from (values ('tick', 'automation_tick'), ('runs', 'the nudges it wrote'), ('rem
 select isnt(:'with_planned'::jsonb -> k, :'without_added'::jsonb -> k, label || ': a planned workout does change it')
 from (values ('runs', 'the nudges'), ('reminders', 'push_reminder_candidates'), ('overview', 'coach_home_overview'),
   ('insights', 'insights_inputs')) t(k, label);
+
+-- ---------- A client with sessions in two workspaces ----------
+-- Nobody is a client of two at once (one_workspace_per_client, core_rls.test.sql). Ben trained in C before he joined B:
+-- his own old session there is refused, his session here is not.
+reset role;
+select tests.create_log(:'ws_c', :'ben', null, 'completed') as log_ben_c \gset
+select tests.act_as(:'ben');
+select is(tests.ca_add(gen_random_uuid(), :'today'::date + 3, 'past', :'log_ben_c'), '42501 source',
+  'his own session in the other workspace is refused');
+select is(tests.ca_add(gen_random_uuid(), :'today'::date + 3, 'past', :'log_ben'), 'ok', 'his session in this one is fine');
+reset role;
+select is((select array_agg(distinct workspace_id) from public.client_added_workouts where client_id = :'ben'),
+  array[:'ws_b'::uuid], 'and nothing was added in the other workspace');
 
 select * from finish();
 rollback;
