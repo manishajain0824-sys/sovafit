@@ -84,6 +84,12 @@ export function amrapPageOpen(log: Pick<WorkoutLogDoc, 'status' | 'blocks'>, blo
   return (block.amrap?.state?.savedAt ?? null) === null;
 }
 
+/** An AMRAP's set rows are read only: its sets refuse every tick and edit outside the AMRAP screens (skipped or saved). */
+export function stepRowsReadOnly(log: Pick<WorkoutLogDoc, 'blocks'>, blockIndex: number, readOnly: boolean): boolean {
+  const block = log.blocks[blockIndex];
+  return readOnly || (!!block && isAmrap(block));
+}
+
 /** Time is up ignores Save score and Edit reps for 2 s (the plan's dead time), decided at the press. */
 export const TIME_UP_DEAD_MS = 2000;
 /** After a sheet closes or Keep going is tapped, the spot under the finger ignores taps for 0.5 s. */

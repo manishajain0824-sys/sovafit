@@ -25,6 +25,7 @@ import {
   skipLive,
   splitColumns,
   stepReps,
+  stepRowsReadOnly,
   touchAreaLive,
 } from './amrap-logic';
 
@@ -234,5 +235,17 @@ describe('Skip this AMRAP (drawing-v17)', () => {
   it('Skip it ignores a tap in the first 0.5 s after the question opens (a double tap on the link)', () => {
     expect(deadAfter(10_000, 10_200, SHEET_CLOSE_DEAD_MS)).toBe(true);
     expect(deadAfter(10_000, 10_600, SHEET_CLOSE_DEAD_MS)).toBe(false);
+  });
+});
+
+describe('stepRowsReadOnly (no dead ticks on an AMRAP\'s set rows)', () => {
+  const log = { blocks: [{ kind: 'straight', amrap: { seconds: 1200, name: null, rounds: null, state: null } }, { kind: 'straight' }] } as never;
+  it('an AMRAP block\'s rows are read only: skipped or saved, its sets refuse every tick', () => {
+    expect(stepRowsReadOnly(log, 0, false)).toBe(true);
+  });
+  it('other blocks follow the page', () => {
+    expect(stepRowsReadOnly(log, 1, false)).toBe(false);
+    expect(stepRowsReadOnly(log, 1, true)).toBe(true);
+    expect(stepRowsReadOnly(log, 9, false)).toBe(false);
   });
 });

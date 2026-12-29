@@ -40,6 +40,7 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { palette } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
+import { stepRowsReadOnly } from './amrap-logic';
 import { ClassicHeader } from './classic-header';
 import { ProgressionLine, SubstituteLine } from './coach-lines';
 import { ExerciseStrip, type StripNeighbour } from './exercise-strip';
@@ -132,6 +133,7 @@ function StepBodyView(props: StepBodyProps): ReactNode {
   if (!place || !page || !model) return null;
   const pageIndex = place.page;
   const block = log.blocks[stop.blockIndex];
+  const rowsReadOnly = stepRowsReadOnly(log, stop.blockIndex, readOnly);
   if (!block) return null;
   const ex: ExerciseModel | undefined = model.kind === 'superset' ? (model.exercises.find((e) => e.exerciseIndex === stop.exerciseIndex) ?? model.exercises[0]) : model.exercise;
   const doc = block.exercises[stop.exerciseIndex] ?? block.exercises[0];
@@ -284,17 +286,17 @@ function StepBodyView(props: StepBodyProps): ReactNode {
                   idKey={idKey}
                   units={units}
                   page={pageIndex}
-                  readOnly={readOnly}
+                  readOnly={rowsReadOnly}
                   recentSetId={recentSetId}
                   handlers={table}
-                  onMarkAll={readOnly || card.rows.every((r) => r.done) ? null : () => onMarkAll([ex.logExerciseId], null)}
+                  onMarkAll={rowsReadOnly || card.rows.every((r) => r.done) ? null : () => onMarkAll([ex.logExerciseId], null)}
                   onPill={(pill) =>
                     pill === 'Weight per hand'
                       ? showInfo({ title: 'Weight per hand', lines: ['Type the weight you hold in one hand, not both together.'], testID: 'weight-per-hand-info' })
                       : showInfo({ title: 'Each side', lines: [ex.badgeHelp ?? 'Do the reps on one side, then the same on the other side.'], testID: 'each-side-info' })
                   }
-                  drop={!readOnly && drop.show ? () => handlers.onDrop(ex, drop.afterSetId) : null}
-                  onAddSet={readOnly ? null : () => handlers.onAddSet(ex)}
+                  drop={!rowsReadOnly && drop.show ? () => handlers.onDrop(ex, drop.afterSetId) : null}
+                  onAddSet={rowsReadOnly ? null : () => handlers.onAddSet(ex)}
                   subline={<ProgressionLine line={ex.progression} idKey={idKey} />}
                 />
               </View>

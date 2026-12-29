@@ -58,3 +58,16 @@ describe('the look as drawn', () => {
     expect(source).toContain('const notCompared = hasOwnRepsWith(block, draft.length ? draft : rows.map((r) => r.reps));');
   });
 });
+
+const stepBody = readFileSync(new URL('./step-body.tsx', import.meta.url), 'utf8');
+
+describe('a skipped AMRAP\'s set rows', () => {
+  const setsCardPart = stepBody.slice(stepBody.indexOf('<SetsCard'), stepBody.indexOf('subline={<ProgressionLine'));
+  it('look read only: no tick, mark all, drop or add set', () => {
+    expect(stepBody).toContain('stepRowsReadOnly(log, stop.blockIndex, readOnly)');
+    expect(setsCardPart).toContain('readOnly={rowsReadOnly}');
+    expect(setsCardPart).toContain('onMarkAll={rowsReadOnly ||');
+    expect(setsCardPart).toContain('drop={!rowsReadOnly &&');
+    expect(setsCardPart).toContain('onAddSet={rowsReadOnly ?');
+  });
+});
