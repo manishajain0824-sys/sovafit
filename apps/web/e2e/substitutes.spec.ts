@@ -154,6 +154,8 @@ test('the substitute has its own card, with Edit sets and Remove', async ({ page
     }
     if (!SHOTS) return;
 
+    // A scheme change reloads the page; added sets aren't saved, so leaving is accepted.
+    page.on('dialog', (d) => void d.accept());
     const sizes = { phone: { width: 390, height: 844 }, ipad: { width: 820, height: 1180 }, desktop: { width: 1280, height: 800 } };
     for (const [size, viewport] of Object.entries(sizes)) {
       for (const scheme of ['light', 'dark']) {
@@ -167,6 +169,22 @@ test('the substitute has its own card, with Edit sets and Remove', async ({ page
         await expect(shown.getByRole('button', { name: 'Hide sets' })).toBeVisible();
         expect(await shown.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
         await shown.screenshot({ path: `${SHOTS}/substitute-${size}-${scheme}-open.png` });
+        if (size !== 'phone') continue;
+
+        // The phone editor's column names stick while the sets scroll under them: a row's values sit behind the words.
+        for (let i = 0; i < 7; i++) await shown.getByRole('button', { name: 'Add a set to substitute Barbell Deadlift' }).click();
+        const header = shown.getByText('Weight (kg)', { exact: true }).locator('..');
+        const row = setRow(page, 'Barbell Deadlift (substitute)', 'set 3');
+        await row.evaluate((el, head) => {
+          let body = el.parentElement!;
+          while (getComputedStyle(body).overflowY !== 'auto') body = body.parentElement!;
+          const r = el.getBoundingClientRect();
+          body.scrollTop += r.top + r.height / 2 - (body.getBoundingClientRect().top + head!.getBoundingClientRect().height / 2);
+        }, await header.elementHandle());
+        const [h, r] = [(await header.boundingBox())!, (await row.boundingBox())!];
+        expect(r.y).toBeLessThan(h.y + h.height);
+        expect(r.y + r.height).toBeGreaterThan(h.y);
+        await page.screenshot({ path: `${SHOTS}/substitute-${size}-${scheme}-stuck.png` });
       }
     }
 
