@@ -1,9 +1,10 @@
 // Wave 2 of the red-muscle exercise pictures: the exact list in the drawing library's wave-2-list.csv (slug,name,pictures
 // = start+end | hold | reuse). Same recipe, processing and bucket paths as wave 1 (exercise-pictures-red.ts); the output goes to a
-// NEW folder (default ~/sovafit-ops/exercise-drawings/upload-red-wave-2) and wave 1's folder is only read.
+// NEW folder (default ~/sovafit-ops/exercise-drawings/upload-red-wave-<n>) and earlier waves' folders are only read.
+// --wave 3 and --wave 4 use the same script with that wave's list (waveSettings).
 //
 //   pnpm --filter @caltracker/scripts exec tsx exercise-pictures-wave-2.ts [--library <dir>] [--dest <dir>] [--wave1 <upload-red dir>]
-//     [--dry-run] [--migration supabase/migrations/20261224146000_exercise_pictures_wave_2.sql]
+//     [--wave 2|3|4] [--dry-run] [--migration supabase/migrations/20261224146000_exercise_pictures_wave_2.sql]
 //
 // Rules: every list slug must match exactly one built-in external_id of the library (exercises.json; the "caltracker:" prefix
 // is optional in the list); the six held-back exercises, the coach-made exercises and every wave-1 exercise stop the script;
@@ -30,6 +31,9 @@ export const SWAP_ORDER = ['Triceps_Overhead_Extension_with_Rope'];
 
 /** The six held back in wave 2, released for wave 3 (Manager, 25 Dec): pictures only, no muscle label changes. Wave 3's list is wave-3-list.csv plus wave-3-extra.csv with these. */
 export const WAVE_3_RELEASED = ['Barbell_Deadlift', 'Sumo_Deadlift', 'One-Arm_Kettlebell_Swings', 'Mountain_Climbers', 'jumping-jack', 'Rope_Jumping'];
+
+/** Not in wave 4 (28 Dec): four exercises whose rows are not live yet and two drawings that failed review. */
+export const WAVE_4_KEPT_OUT = ['torso-rotation-machine', 'lateral-raise-machine', 'dragon-flag', 'barbell-single-leg-romanian-deadlift', 'Bench_Sprint', 'Linear_Acceleration_Wall_Drill'];
 
 export interface ListRow {
   slug: string;
@@ -75,13 +79,15 @@ export function nameDifferences(rows: readonly ListRow[], ids: ReadonlyMap<strin
 }
 
 /** Throws when the list holds a held-back, a coach-made or a wave-1 exercise. Pure. */
-export function checkExcluded(input: { ids: readonly string[]; names: ReadonlyMap<string, string>; coachNames: readonly string[]; wave1: ReadonlySet<string>; /** held-back exercises the Manager has released for this wave (slug, with or without caltracker:) */ released?: readonly string[] }): void {
+export function checkExcluded(input: { ids: readonly string[]; names: ReadonlyMap<string, string>; coachNames: readonly string[]; wave1: ReadonlySet<string>; /** held-back exercises the Manager has released for this wave (slug, with or without caltracker:) */ released?: readonly string[]; /** exercises this wave must not hold */ keptOut?: readonly string[] }): void {
+  const kept = new Set((input.keptOut ?? []).map(key));
   const released = new Set((input.released ?? []).map(key));
   const held = new Set(HELD_BACK.map(key).filter((k) => !released.has(k)));
   const coach = new Set(input.coachNames.map((n) => n.trim().toLowerCase()));
   const w1 = new Set([...input.wave1].map(key));
   const problems = input.ids.flatMap((id) => [
     ...(held.has(key(id)) ? [`${id} is held back`] : []),
+    ...(kept.has(key(id)) ? [`${id} is kept out of this wave`] : []),
     ...(coach.has((input.names.get(id) ?? '').trim().toLowerCase()) ? [`${id} has the name of a coach-made exercise`] : []),
     ...(w1.has(key(id)) ? [`${id} is in an earlier wave`] : []),
   ]);
@@ -171,6 +177,8 @@ export interface BuildOptions {
   waveNumber?: number;
   /** Held-back exercises released for this wave. */
   released?: readonly string[];
+  /** Exercises that must not be in this wave. */
+  keptOut?: readonly string[];
   /** More list rows (same format) appended to the list, e.g. the exercises released from the hold. */
   extraListFile?: string;
   /** The list must hold exactly this many exercises. */
@@ -193,7 +201,7 @@ export async function buildWave2(opts: BuildOptions): Promise<Wave2Result> {
   const wave1: WaveEntry[] = [];
   for (const d of priorDirs) wave1.push(...(JSON.parse(await readFile(path.join(d, 'wave.json'), 'utf8')) as WaveEntry[]));
   const coach = JSON.parse(await readFile(path.join(library, 'coach-made.json'), 'utf8')) as { name: string }[];
-  checkExcluded({ ids: [...ids.values()], names, coachNames: coach.map((c) => c.name), wave1: new Set(wave1.map((w) => w.external_id)), released: opts.released ?? [] });
+  checkExcluded({ ids: [...ids.values()], names, coachNames: coach.map((c) => c.name), wave1: new Set(wave1.map((w) => w.external_id)), released: opts.released ?? [], keptOut: opts.keptOut ?? [] });
   const status = csvObjects(await readFile(path.join(library, 'status.csv'), 'utf8')) as { slug: string; picture: string; result: string }[];
   const reuse0 = reuseSources(list, status);
   // A reuse row whose source is a library drawing that is not an exercise of its own: build its own files from that drawing.
@@ -260,20 +268,35 @@ export async function buildWave2(opts: BuildOptions): Promise<Wave2Result> {
   return { wave, noSource, nameDiffs: nameDifferences(list, ids, names), files: manifest.length, bytes: manifest.reduce((n, m) => n + m.bytes, 0), added, alreadyThere };
 }
 
+/** The command line's settings for one wave: the output folder and what differs from the defaults. `ops` holds all the upload folders. Pure. */
+export function waveSettings(wave: number, ops: string): { dest: string; options: Partial<BuildOptions> } {
+  if (wave !== 2 && wave !== 3 && wave !== 4) throw new Error('--wave 2|3|4');
+  const folder = (n: number) => path.join(ops, `upload-red-wave-${n}`);
+  return {
+    dest: folder(wave),
+    options: {
+      waveNumber: wave,
+      listFile: `wave-${wave}-list.csv`,
+      ...(wave === 3 && { priorDirs: [folder(2)], expectExercises: 197, extraListFile: path.join(ops, 'wave-3-extra.csv'), released: WAVE_3_RELEASED }),
+      ...(wave === 4 && { priorDirs: [folder(2), folder(3)], expectExercises: 153, keptOut: WAVE_4_KEPT_OUT }),
+    },
+  };
+}
+
 async function main(): Promise<void> {
   const { values } = parseArgs({ options: { library: { type: 'string' }, dest: { type: 'string' }, wave1: { type: 'string' }, wave: { type: 'string' }, 'dry-run': { type: 'boolean' }, migration: { type: 'string' } } });
   const home = os.homedir();
   const ops = path.join(home, 'sovafit-ops/exercise-drawings');
   const wave = Number(values.wave ?? '2');
-  if (wave !== 2 && wave !== 3) throw new Error('--wave 2|3');
+  const settings = waveSettings(wave, ops);
   const library = values.library ?? path.join(ops, 'library-2026-12-24');
-  const dest = values.dest ?? path.join(ops, wave === 2 ? 'upload-red-wave-2' : 'upload-red-wave-3');
+  const dest = values.dest ?? settings.dest;
   const wave1Dir = values.wave1 ?? path.join(ops, 'upload-red');
   if (path.resolve(dest).startsWith(path.resolve(library))) throw new Error('dest must not be inside the library (read-only)');
   if (path.resolve(dest).startsWith(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'))) throw new Error('dest must be outside the repo');
   const r = await buildWave2({
-    library, dest, wave1Dir, waveNumber: wave, listFile: `wave-${wave}-list.csv`, dryRun: values['dry-run'] === true,
-    ...(wave === 3 && { priorDirs: [path.join(ops, 'upload-red-wave-2')], expectExercises: 197, extraListFile: path.join(ops, 'wave-3-extra.csv'), released: WAVE_3_RELEASED }),
+    ...settings.options,
+    library, dest, wave1Dir, dryRun: values['dry-run'] === true,
     ...(values.migration !== undefined && { migrationFile: values.migration }),
   });
   console.log(`Wave ${wave}: ${r.wave.length} exercises, ${r.files} files (${(r.bytes / 1048576).toFixed(1)} MB); added ${r.added}, already there ${r.alreadyThere}; left out ${r.noSource.length}; name differences ${r.nameDiffs.length}`);
