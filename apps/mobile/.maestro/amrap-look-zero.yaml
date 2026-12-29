@@ -27,3 +27,10 @@ env:
 - takeScreenshot: amrap-v17-4-finish-after-skip
 - tapOn: { id: 'finish-keep-going' }
 - assertNotVisible: { id: 'amrap-screen' }
+# drawing 29 Dec (amrap-skipped-view), A: the skipped AMRAP, read only. One button, no tools, sets or Skip superset.
+- assertVisible: 'Skipped'
+- assertVisible: 'No score. Nothing here can be changed.'
+- assertVisible: 'One round'
+- assertVisible: { id: 'page-done' }
+- assertNotVisible: { id: 'progress-count' }
+- takeScreenshot: amrap-skipped-read-only

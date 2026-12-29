@@ -1,7 +1,7 @@
 // AMRAP phone screens: the small pure rules the screen draws from (AMRAP plan section 5; PR 5). The clock, the rounds,
 // the guard and every total are @caltracker/shared's (amrapClock, tapRound, setRoundReps ...) and use-amrap's; nothing
 // of that is worked out again here. This file only decides what a touch, a countdown second or a column means.
-import { AMRAP_MAX_ROUND_REPS, isAmrap, roundsText, type AmrapPhase, type WorkoutLogDoc } from '@caltracker/shared';
+import { AMRAP_MAX_ROUND_REPS, amrapSetDone, isAmrap, roundsText, type AmrapPhase, type WorkoutLogDoc } from '@caltracker/shared';
 
 /** A press that moved more than this (px) between finger down and up is a drag, not a round. */
 export const PRESS_SLOP = 10;
@@ -88,6 +88,16 @@ export function amrapPageOpen(log: Pick<WorkoutLogDoc, 'status' | 'blocks'>, blo
 export function stepRowsReadOnly(log: Pick<WorkoutLogDoc, 'blocks'>, blockIndex: number, readOnly: boolean): boolean {
   const block = log.blocks[blockIndex];
   return readOnly || (!!block && isAmrap(block));
+}
+
+/**
+ * A skipped AMRAP's own page (drawing 29 Dec, A): no score, nothing counted, and either skipped here or in a workout no
+ * longer in progress. A scored one keeps its read-only rows.
+ */
+export function amrapSkippedView(log: Pick<WorkoutLogDoc, 'status' | 'blocks'>, blockIndex: number, skipped: readonly string[]): boolean {
+  const block = log.blocks[blockIndex];
+  if (!block || !isAmrap(block) || amrapSetDone(block) || (block.amrap?.state?.savedAt ?? null) !== null) return false;
+  return log.status !== 'in_progress' || skipped.includes(block.id);
 }
 
 /** Whether a logged exercise belongs to an AMRAP (its History offers no numbers to fill). */

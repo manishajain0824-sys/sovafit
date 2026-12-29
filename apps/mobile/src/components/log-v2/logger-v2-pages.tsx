@@ -45,6 +45,7 @@ import {
   stopName,
   supersetWithNextName,
   tickedSetStop,
+  openSetCount,
   workoutSetProgress,
   type ProgressionHistory,
   type Stop,
@@ -75,7 +76,7 @@ import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
 import { StepBody, placeOfBlock } from './step-body';
 import { useSession } from '@/lib/session';
-import { amrapPageOpen } from './amrap-logic';
+import { amrapPageOpen, amrapSkippedView } from './amrap-logic';
 import { AmrapScreen } from './amrap-screen';
 import { StepFooter } from './step-footer';
 import { StripMotionContext, type StripMotion } from './strip-motion';
@@ -574,6 +575,8 @@ export function LoggerV2Pages({
   const block = log.blocks[blockIndex];
   const superset = model.kind === 'superset';
   const progress = workoutSetProgress(log);
+  // A skipped AMRAP's page has no superset parts: the workout's name alone on top, Prev / Next only with other steps.
+  const skippedView = amrapSkippedView(log, blockIndex, skippedAmraps);
   const letter = superset ? (supersetLetters(log.blocks)[blockIndex] ?? null) : null;
   const prev = prevStop(log, blockOrder, at);
   const next = nextStop(log, blockOrder, at);
@@ -583,7 +586,8 @@ export function LoggerV2Pages({
   const showNext = !readOnly;
   const toastRoom = toastOpen || advance ? toastHeight + space[2] : 0;
   const finishFlow = () =>
-    startFinish(progress.total - progress.done, {
+    // The warning counts an unscored AMRAP as still open; the footer's set count doesn't count it.
+    startFinish(openSetCount(log), {
       cancelMove,
       finish: onFinish,
       ask: (ask) => {
@@ -746,6 +750,7 @@ export function LoggerV2Pages({
     setTimer,
     onTimerStart,
     onTimerStop,
+    skippedAmraps,
   };
   // Each layer's animated style, built once per move, width and set of layers (not every render: new nodes would
   // re-attach the native animated props).
@@ -795,14 +800,14 @@ export function LoggerV2Pages({
               testID="pages-title"
               onPress={onSections}
               accessibilityRole="button"
-              accessibilityLabel={superset ? title : `${title}, exercise ${position} of ${blockOrder.length}`}
+              accessibilityLabel={superset || skippedView ? title : `${title}, exercise ${position} of ${blockOrder.length}`}
               accessibilityHint="Shows every exercise, to jump to any of them."
               style={({ pressed }) => [styles.headerTitle, pressed && { opacity: pressedOpacity }]}
             >
               <Text style={[logText('sectionHeading'), styles.centre]} numberOfLines={1} maxFontSizeMultiplier={HEADER_MAX_SCALE}>
-                {superset ? `${title} ▾` : title}
+                {superset || skippedView ? `${title} ▾` : title}
               </Text>
-              {superset ? null : (
+              {superset || skippedView ? null : (
                 <Text testID="pages-position" style={[text('caption'), styles.soft, styles.centre]} numberOfLines={1} maxFontSizeMultiplier={HEADER_MAX_SCALE}>
                   Exercise {position} of {blockOrder.length} ▾
                 </Text>
@@ -871,14 +876,14 @@ export function LoggerV2Pages({
           </View>
           <View onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}>
             <StepFooter
-              kind={superset ? 'superset' : 'single'}
+              kind={skippedView ? (prev || next ? 'superset' : 'single') : superset ? 'superset' : 'single'}
               done={progress.done}
               total={progress.total}
-              nextLabel={!showNext ? null : superset ? (next ? 'Next' : 'Finish workout') : loggerNextLabel(log, blockOrder, at)}
+              nextLabel={!showNext ? null : superset || (skippedView && prev) ? (next ? 'Next' : 'Finish workout') : loggerNextLabel(log, blockOrder, at)}
               nextHint={next ? `Next: ${nextName}${next.blockIndex === blockIndex && log.blocks[blockIndex]?.kind === 'superset' ? `, round ${next.round}` : ''}` : null}
               onNext={onNext}
               onPrev={onPrev}
-              onSkip={onSkip}
+              onSkip={skippedView ? null : onSkip}
               skipLabel={skip?.label ?? null}
               bottomInset={insets.bottom}
             />

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { startAmrap, tapRound } from '@caltracker/shared';
+import { amrapLog, T0 } from '../../../../../packages/shared/test/logs/amrap-fixture';
 import {
   COUNTDOWN_FROM,
   COUNTDOWN_STEP_MS,
   SKIP_DEAD_MS,
   amrapPageOpen,
+  amrapSkippedView,
   SHEET_CLOSE_DEAD_MS,
   TIME_UP_DEAD_MS,
   deadAfter,
@@ -255,5 +258,20 @@ describe('inAmrapBlock', () => {
   const log = { blocks: [{ kind: 'straight', amrap: { seconds: 1200 }, exercises: [{ id: 'a' }] }, { kind: 'straight', exercises: [{ id: 'b' }] }] } as never;
   it('tells an AMRAP exercise from any other', () => {
     expect([inAmrapBlock(log, 'a'), inAmrapBlock(log, 'b'), inAmrapBlock(log, 'z')]).toEqual([true, false, false]);
+  });
+});
+
+describe('amrapSkippedView (drawing 29 Dec, A: a skipped AMRAP, read only)', () => {
+  const { log, blockId } = amrapLog({ withStraight: true });
+
+  it('shows once it was skipped, and in a finished workout that never ran it', () => {
+    expect(amrapSkippedView(log, 1, [blockId])).toBe(true);
+    expect(amrapSkippedView({ ...log, status: 'completed' }, 1, [])).toBe(true);
+  });
+
+  it('not before it is skipped, not with a score, not for a normal block', () => {
+    expect(amrapSkippedView(log, 1, [])).toBe(false);
+    expect(amrapSkippedView(tapRound(startAmrap(log, blockId, T0), blockId, T0 + 60_000), 1, [blockId])).toBe(false);
+    expect(amrapSkippedView(log, 0, [blockId])).toBe(false);
   });
 });
