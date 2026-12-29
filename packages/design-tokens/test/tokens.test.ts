@@ -76,4 +76,7 @@ describe('superset exercise palette (logger board, 2026-11-28)', () => {
     expect(css).toContain('--ct-exercise3:#5EEAD4;');
     expect(css).toContain('--ct-on-exercise:#FFFFFF;');
   });
+  it("the meal plan's under-goal blue is the one in the drawing", () => {
+    expect([colors.light.under, colors.dark.under]).toEqual(['#2f6fd6', '#6fa8ff']);
+  });
 });

@@ -45,9 +45,9 @@ const monday = (slot: 'Breakfast' | 'Lunch', meals: AddPanelLeft['meals'], grams
   slot,
   meals,
 });
-async function mount(left: AddPanelLeft | null, slot: 'Breakfast' | 'Lunch' = 'Breakfast') {
+async function mount(left: AddPanelLeft | null, slot: 'Breakfast' | 'Lunch' = 'Breakfast', over: { swapping?: string | null; canChoose?: boolean } = {}) {
   await act(async () => {
-    root.render(<AddPanel title={`Add to Monday ${slot.toLowerCase()}`} slot={slot} canChoose={false} swapping={null} onAdd={() => null} onCancelSwap={vi.fn()} onClose={vi.fn()} current={[]} onSwapItem={vi.fn()} onRemoveItem={vi.fn()} left={left} />);
+    root.render(<AddPanel title={`Add to Monday ${slot.toLowerCase()}`} slot={slot} canChoose={over.canChoose ?? false} swapping={over.swapping ?? null} onAdd={() => null} onCancelSwap={vi.fn()} onClose={vi.fn()} current={[]} onSwapItem={vi.fn()} onRemoveItem={vi.fn()} left={left} />);
   });
   await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
 }
@@ -90,6 +90,23 @@ describe('Add-a-meal drawer: what is left, on top (drawing v7 screens 1-2)', () 
     await type(q('line-kcal')!, '297');
     expect(text('left-kcal')).toBe('1,000 kcal left');
     expect(text('left-empty')).toBe('After this breakfast · 1 meal empty · about 1,000 each');
+  });
+
+  const quickLine = () => click([...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === 'Quick line')!);
+
+  it('swapping a meal: the typed line replaces it, so it is not counted on top', async () => {
+    await mount(monday('Breakfast', [{ slot: 'Breakfast', total: { kcal: 350, protein: 25, carbs: 35, fat: 12 } }, empty('Lunch')]), 'Breakfast', { swapping: 'Oats' });
+    await quickLine();
+    await type(q('line-kcal')!, '297');
+    expect(text('left-kcal')).toBe('947 kcal left');
+  });
+
+  it('offering a choice: the option is not eaten as well, so it is not counted', async () => {
+    await mount(monday('Breakfast', [{ slot: 'Breakfast', total: { kcal: 350, protein: 25, carbs: 35, fat: 12 } }, empty('Lunch')]), 'Breakfast', { canChoose: true });
+    await quickLine();
+    await click(q('offer-choice')!);
+    await type(q('line-kcal')!, '297');
+    expect(text('left-kcal')).toBe('947 kcal left');
   });
 
   it('no gram goals: calories only', async () => {

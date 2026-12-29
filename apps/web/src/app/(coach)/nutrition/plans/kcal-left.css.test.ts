@@ -34,18 +34,27 @@ describe('week grid, 600 px and up', () => {
     expect(rule('.page .grid .totals > :not(.totalRoom)', wide)).toContain('display: none');
   });
   it('blue under, red over, green tick', () => {
-    expect(rule('.page .grid .diff[data-kind=\'under\']', wide)).toContain('color: var(--ct-info)');
+    expect(rule('.page .grid .diff[data-kind=\'under\']', wide)).toContain('color: var(--ct-under)');
     expect(rule('.page .grid .diff[data-kind=\'over\']', wide)).toContain('color: var(--ct-error)');
     expect(rule('.page .grid .diff[data-kind=\'meets\']', wide)).toContain('color: var(--ct-success-text)');
-    // Status colours are tokens only (styles.test.ts): --ct-info is the blue in both themes.
+    // Colours are tokens only (styles.test.ts): --ct-under is the drawing's blue in both themes.
     expect(part).not.toMatch(/#[0-9a-f]{3,8}\b/i);
   });
 });
 
 describe('phone (not drawn): stays as it was', () => {
   it('hides the new rows, numbers and outlines', () => {
-    expect(rule('.diffRow > *', phone)).toContain('display: none');
+    // The whole row: hiding only its cells left four empty boxes under Day total.
+    expect(rule('.page .grid .diffRow', phone)).toContain('display: none');
     expect(rule('.cellKcal, .totalRoom, .dayCol')).toContain('display: none');
+  });
+});
+
+describe('narrow columns (600 to 719 px)', () => {
+  it('the difference values are smaller, so they clear the column lines', () => {
+    const narrow = block('@container (min-width: 600px) and (max-width: 719.98px)');
+    expect(rule('.page .grid .diff', narrow)).toContain('font-size: 13px');
+    expect(rule('.page .grid .diffMark', narrow)).toContain('margin-right: 2px');
   });
 });
 
@@ -55,6 +64,12 @@ describe('add-a-meal drawer box', () => {
     expect(rule('.leftBar')).toContain('height: 10px');
     expect(rule('.leftTyped')).toContain('opacity: 0.45');
     expect(rule('.useChip')).toContain('min-height: 44px');
+  });
+
+  it('the empty-meals line is regular weight and small enough for one line', () => {
+    const line = rule('.leftSub.leftEmpty');
+    expect(line).toContain('font-weight: 400');
+    expect(line).toContain('font-size: 12px');
   });
 
   it('the arrow and tick are no smaller than 12px', () => {

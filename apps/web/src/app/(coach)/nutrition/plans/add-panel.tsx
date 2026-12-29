@@ -164,7 +164,9 @@ export function AddPanel({
   const showSuggestions = swapping !== null && !asChoice && tab === 'recipes' && q.trim() === '' && suggestions.length > 0;
   const macros = (m: typeof EMPTY) => ({ kcal: numOr0(m.kcal), protein: numOr0(m.protein), carbs: numOr0(m.carbs), fat: numOr0(m.fat) });
   // Drawing v7 screen 2: what is being typed (the recipe-book budget, or a quick line) counts down before it is added.
-  const typed = book && swapping === null ? macros(budget) : tab === 'quick' ? macros(line) : null;
+  // A swap replaces the meal and an offered choice is eaten instead of it, so neither is counted on top.
+  const replaces = swapping !== null || (asChoice && canChoose);
+  const typed = replaces ? null : book ? macros(budget) : tab === 'quick' ? macros(line) : null;
   const lf = left ? mealLeft({ goal: left.goal, slot: left.slot, meals: left.meals, typed }) : null;
   const useEach = lf?.aboutEach ?? null;
   const searchLabel = tab === 'recipes' ? 'Search recipes' : tab === 'meals' ? 'Search coach meals' : 'Search foods';
@@ -195,7 +197,7 @@ export function AddPanel({
             <span className={styles.leftTyped} style={{ width: `${lf.typedShare * 100}%` }} />
           </div>
           {lf.aboutEach !== null ? (
-            <div className={styles.leftSub} data-testid="left-empty">
+            <div className={cx(styles.leftSub, styles.leftEmpty)} data-testid="left-empty">
               {[lf.afterThis ? `After this ${left.slot.toLowerCase()}` : null, `${lf.emptyMeals} ${lf.emptyMeals === 1 ? 'meal' : 'meals'} empty`, `about ${groupNumber(lf.aboutEach)} each`].filter(Boolean).join(' \u00b7 ')}
             </div>
           ) : null}

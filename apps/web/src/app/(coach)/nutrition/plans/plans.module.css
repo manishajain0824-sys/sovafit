@@ -1438,7 +1438,7 @@
 .diffRow { display: contents; }
 .diffMark { font-style: normal; font-size: 12px; margin-right: 5px; }
 @container (max-width: 599.98px) {
-  .diffRow > * { display: none; }
+  .page .grid .diffRow { display: none; }
 }
 @container (min-width: 600px) {
   .page .grid { position: relative; isolation: isolate; row-gap: 0; }
@@ -1464,15 +1464,21 @@
   .page .grid .diffRow + .diffRow .diffLabel { border-top: 1px solid var(--ct-border); }
   .page .grid .diff { height: 36px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; white-space: nowrap; }
   .page .grid .diffRow + .diffRow .diff { border-top: 1px solid var(--ct-border); }
-  .page .grid .diff[data-kind='under'] { color: var(--ct-info); }
+  .page .grid .diff[data-kind='under'] { color: var(--ct-under); }
   .page .grid .diff[data-kind='over'] { color: var(--ct-error); }
   .page .grid .diff[data-kind='meets'] { color: var(--ct-success-text); }
   .page .grid .diff[data-kind='meets'] .diffMark { font-size: 14px; }
 }
 
+/* Narrow columns (a tablet upright): smaller values, so they clear the column lines */
+@container (min-width: 600px) and (max-width: 719.98px) {
+  .page .grid .diff { font-size: 13px; }
+  .page .grid .diffMark { margin-right: 2px; }
+}
 /* The add-a-meal drawer: what is left of the day, on top (screens 1-2, words as drawn) */
 .leftBox { padding: 14px 16px; border-radius: 16px; background: var(--ct-bg); border: 1px solid var(--ct-border); border-left: 4px solid var(--ct-primary); }
 .leftSub { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.leftSub.leftEmpty { font-size: 12px; font-weight: 400; }
 .leftKcal { display: block; font-size: 32px; font-weight: 800; line-height: 1.1; color: var(--ct-text); }
 .leftKcal small { font-size: 15px; font-weight: 600; color: var(--ct-text2); margin-left: 8px; }
 .leftOver { color: var(--ct-error); }
