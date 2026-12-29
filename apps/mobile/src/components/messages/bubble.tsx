@@ -52,7 +52,7 @@ function BubblePhoto({ full, thumb }: { full: string | undefined; thumb: string 
 const PHOTO_SIZE = { width: 220, height: 170 };
 
 /** The reactions pill: the emojis and, from two people up, their number. Sits over the bubble's bottom edge. */
-function ReactionPill({ face, mine, onOpen }: { face: ReactionPillFace; mine: boolean; onOpen: (() => void) | undefined }) {
+function ReactionPill({ face, onOpen }: { face: ReactionPillFace; onOpen: (() => void) | undefined }) {
   const { text, scheme } = useTheme();
   const look = reactionPillStyle(face.mine, scheme);
   const inside = (
@@ -248,7 +248,7 @@ export function Bubble({ item, sender, from, group, first = true, last = true, o
         >
           {inside}
         </Pressable>
-        {face ? <ReactionPill face={face} mine={mine} onOpen={onOpenReactions} /> : null}
+        {face ? <ReactionPill face={face} onOpen={onOpenReactions} /> : null}
         {failed && pending ? (
           <View style={styles.failedRow}>
             <Pressable
