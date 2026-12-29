@@ -2,7 +2,7 @@
 
 import { planBarsForRange } from '@/lib/meal-plan-view';
 import type { PlanSpan } from '@/lib/meal-plan-client';
-import { onAnyDay, movableEntry, withUnsaved, withoutDeleted, type UnsavedChange } from './calendar-merge';
+import { onAnyDay, movableEntry, withUnsaved, withoutDeleted, type UnsavedChange, goneMeanwhile } from './calendar-merge';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { navigate } from '@/lib/client-shell-nav';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -386,7 +386,7 @@ export function ClientCalendar({
   function optimistic(
     apply: (s: CalendarEntry[]) => CalendarEntry[],
     save: () => Promise<void>,
-    undo: (s: CalendarEntry[]) => CalendarEntry[],
+    undo: (s: CalendarEntry[], failure: unknown) => CalendarEntry[],
     /** What it changes on a workout, kept through a refresh until it is saved (a delete has `deleted` for that). */
     change?: { entry: CalendarEntry; show: (x: CalendarEntry) => CalendarEntry; add?: true },
   ) {
@@ -400,7 +400,7 @@ export function ClientCalendar({
         setUnsaved((all) => all.map((c) => (c.key === key ? { ...c, saved: true } : c)));
       })
       .catch((e: unknown) => {
-        setItems(undo);
+        setItems((s) => undo(s, e));
         // After a failed add there is no workout for its later changes either.
         setUnsaved((all) => all.filter((c) => c.key !== key && !(change?.add && c.id === change.entry.id)));
         if (isStaleDeployError(e)) say(STALE_DEPLOY_MESSAGE);
@@ -434,7 +434,7 @@ export function ClientCalendar({
         saves.current.set(itemId, save);
         return save;
       },
-      (s) => s.map((x) => (x.id === itemId ? { ...x, date: from } : x)),
+      (s, e) => (goneMeanwhile(e) ? s.filter((x) => x.id !== itemId) : s.map((x) => (x.id === itemId ? { ...x, date: from } : x))),
       { entry: { ...entry, date }, show: (x) => ({ ...x, date }) },
     );
     return entry;
@@ -500,7 +500,7 @@ export function ClientCalendar({
             setDeletedIds(new Set(deleted.current));
             throw e;
           }),
-      (s) => (s.some((x) => x.id === entry.id) ? s : [...s, current]),
+      (s, e) => (goneMeanwhile(e) || s.some((x) => x.id === entry.id) ? s : [...s, current]),
     );
   }
 
