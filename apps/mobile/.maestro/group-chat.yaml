@@ -57,8 +57,11 @@ env:
     id: group-leave
 - tapOn: 'Leave'
 - extendedWaitUntil:
-    visible: 'No group chats yet. Your coach can add you to one.'
+    visible:
+      id: chat-row-coach
     timeout: 10000
+- assertNotVisible:
+    id: group-row
 - runScript:
     file: helpers/call.js
     env: { ACTION: cleanup-groups, EMAIL: '-' }
