@@ -66,7 +66,13 @@ async function shot(card: Locator, name: string) {
 
 async function noSidewaysScroll(page: Page) {
   const [sw, w] = await page.evaluate(() => [document.scrollingElement!.scrollWidth, innerWidth]);
-  expect(sw).toBeLessThanOrEqual(w + 1);
+  const wide = await page.evaluate(() =>
+    [...document.querySelectorAll('body *')]
+      .filter((e) => e.getBoundingClientRect().right > innerWidth + 1)
+      .slice(0, 12)
+      .map((e) => `${e.tagName} ${e.getAttribute('class')} l=${Math.round(e.getBoundingClientRect().left)} w=${Math.round(e.getBoundingClientRect().width)} ${(e.textContent ?? '').slice(0, 40)}`),
+  );
+  expect(sw, wide.join('\n')).toBeLessThanOrEqual(w + 1);
 }
 
 /** The card (the nearest painted box) holding a heading. */
@@ -75,11 +81,13 @@ const cardOf = (page: Page, heading: string) => page.locator('[class*="card" i]'
 for (const scheme of ['light', 'dark'] as const) {
   for (const size of SIZES) {
     test(`client charts at ${size.name}, ${scheme}`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: scheme });
       await page.setViewportSize({ width: size.width, height: 1100 });
       await signInAs(page, c.email);
+      // The coach site's appearance is a cookie (Profile › Appearance), not the device's colour scheme.
+      await page.context().addCookies([{ name: 'ct-theme', value: scheme, url: page.url() }]);
 
       await page.goto(`/clients/${c.clientId}/progression`);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
       const weeks = page.getByRole('listitem').filter({ hasText: /^W\d+Week \d+/ });
       await expect(weeks).toHaveCount(12);
       // Rows of 6, not touching.
