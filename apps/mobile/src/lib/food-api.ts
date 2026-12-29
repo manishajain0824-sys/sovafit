@@ -170,8 +170,7 @@ const backend: FoodBackend = {
   },
   deleteMealIfEmpty: (id) => deleteMealIfEmpty(supabase, id),
   async insertMeal(row) {
-    // client_id: the writer when the queue names one (the database accepts only the caller's own id); otherwise the
-    // database fills it in from the session.
+    // client_id is filled by the database from the session (no client may set it).
     const { error, status } = await supabase.from('meals').insert(row);
     return error && { ...error, status };
   },
@@ -191,7 +190,7 @@ const backend: FoodBackend = {
 };
 
 /** Sends one queued operation (see food-send.ts). Safe to repeat. Throws OutboxSendError. */
-export const sendFoodOp = (op: FoodOp, writerHere?: () => boolean, writer?: string): Promise<void> => sendFoodOpWith(backend, op, writerHere, writer);
+export const sendFoodOp = (op: FoodOp, writerHere?: () => boolean): Promise<void> => sendFoodOpWith(backend, op, writerHere);
 
 /** The client's active goal, the floor the coach set, and the coach's own last numbers (for "Coach: 202 g"). */
 export type MyGoal = {

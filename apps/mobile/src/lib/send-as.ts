@@ -10,7 +10,7 @@ import { waitForWriter, WRITER_AWAY } from './writer-name';
 
 function sendAs<T, R>(
   userId: string,
-  send: (item: T, writerHere: () => boolean, writer: string) => Promise<R>,
+  send: (item: T, writerHere: () => boolean) => Promise<R>,
   wait: () => Error,
   /** True for a failure that is kept as it is even when the writer is gone (no signal already waits). */
   keep: (e: unknown) => boolean,
@@ -20,7 +20,7 @@ function sendAs<T, R>(
     if (!here()) throw wait();
     let sent: R;
     try {
-      sent = await send(item, here, userId);
+      sent = await send(item, here);
     } catch (e) {
       // The writer changed while this was running: whatever the server answered, it answered someone else's request.
       if (!here() && !keep(e)) throw wait();
@@ -35,15 +35,12 @@ function sendAs<T, R>(
 
 const isNetwork = (e: unknown) => e instanceof OutboxSendError && e.kind === 'network';
 
-/**
- * For createOutbox and createFoodQueue: 'network' keeps the item waiting and schedules a retry. `send` also gets a check
- * that the writer is still signed in (for a long send) and the writer's id, to name in the row it inserts.
- */
-export function sendAsOutbox<T, R>(userId: string, send: (item: T, writerHere: () => boolean, writer: string) => Promise<R>): (item: T) => Promise<R> {
+/** For createOutbox and createFoodQueue: 'network' keeps the item waiting and schedules a retry. `send` also gets a check that the writer is still signed in (for a long send). */
+export function sendAsOutbox<T, R>(userId: string, send: (item: T, writerHere: () => boolean) => Promise<R>): (item: T) => Promise<R> {
   return sendAs(userId, send, waitForWriter, isNetwork);
 }
 
 /** For createFormQueue: anything but a FormRefusedError counts as no signal, so the answer is kept and retried. */
-export function sendAsForm<T, R>(userId: string, send: (item: T, writerHere: () => boolean, writer: string) => Promise<R>): (item: T) => Promise<R> {
+export function sendAsForm<T, R>(userId: string, send: (item: T, writerHere: () => boolean) => Promise<R>): (item: T) => Promise<R> {
   return sendAs(userId, send, () => new Error(WRITER_AWAY), () => false);
 }

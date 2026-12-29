@@ -21,7 +21,7 @@ import { isSignedOutAnswer, isStorageSignedOut, isNetworkFailure } from './netwo
 import { photoUri } from './outbox-files';
 import { OutboxSendError, type OutboxEntry } from './outbox';
 import { loadReactionRows } from './reactions-api';
-import { waitForWriter, writerNotNameable } from './writer-name';
+import { waitForWriter } from './writer-name';
 import { supabase } from './supabase';
 
 type Insert = Database['public']['Tables']['group_messages']['Insert'];
@@ -131,10 +131,7 @@ async function uploadPhoto(path: string, uri: string, contentType: string): Prom
   throw new OutboxSendError('photo', "Couldn't upload the photo. Please try again.");
 }
 
-/**
- * Uploads an entry's photos (under my own folder), then inserts the message, named as mine (sender_id): the database
- * accepts only the caller's own id, so it is refused when someone else is signed in by then, and waits. Safe to repeat.
- */
+/** Uploads an entry's photos (under my own folder), then inserts the message. Safe to repeat. */
 export async function sendGroupEntry(entry: OutboxEntry, workspaceId: string, me: string, writerHere: () => boolean = () => true): Promise<GroupMessageRow> {
   const groupId = entry.conversationId;
   const imagePaths: string[] = [];
@@ -150,18 +147,11 @@ export async function sendGroupEntry(entry: OutboxEntry, workspaceId: string, me
     imagePaths.push(target.full);
   }
   const row = { group_id: groupId, body: entry.body, image_paths: imagePaths, client_msg_id: entry.clientMsgId };
-  // After a slow upload it must not go out as someone else who signed in meanwhile: it waits for its writer. (The row
-  // names its sender too, below; this answers without asking the server, and covers a database from before that.)
+  // The message row names no sender (the database fills in the caller): after a slow upload it must not go out as
+  // someone else who signed in meanwhile. It waits for its writer.
   if (!writerHere()) throw waitForWriter();
   // workspace_id is copied by a trigger (no privilege to set it), so the narrow row is cast.
-  const insert = (r: typeof row & { sender_id?: string }) => supabase.from('group_messages').insert(r as Insert).select(COLUMNS).single();
-  let answer = await insert({ ...row, sender_id: me });
-  if (answer.error && writerNotNameable(answer.error, answer.status)) {
-    // A database from before the sender could be named: as before, but still never as someone else.
-    if (!writerHere()) throw waitForWriter();
-    answer = await insert(row);
-  }
-  const { data, error, status } = answer;
+  const { data, error, status } = await supabase.from('group_messages').insert(row as Insert).select(COLUMNS).single();
   if (!error) return data;
   if (error.code === '23505') {
     const again = await supabase.from('group_messages').select(COLUMNS).eq('sender_id', me).eq('client_msg_id', entry.clientMsgId).single();
@@ -175,11 +165,7 @@ export async function sendGroupEntry(entry: OutboxEntry, workspaceId: string, me
     reportPausedRefusal();
     throw new OutboxSendError('network', CLIENT_PAUSED_MESSAGE);
   }
-  if (error.code === '42501') {
-    // The database refuses a message named for someone who is not the caller: someone else is signed in. It waits.
-    if (!writerHere()) throw waitForWriter();
-    throw new OutboxSendError('refused', "You can't post in this group any more.");
-  }
+  if (error.code === '42501') throw new OutboxSendError('refused', "You can't post in this group any more.");
   throw new OutboxSendError('refused', errorMessage('message_send_failed'));
 }
 
