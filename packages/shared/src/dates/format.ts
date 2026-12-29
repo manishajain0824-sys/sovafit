@@ -133,6 +133,12 @@ export function formatPlainDay(d: IsoDate): string {
   return `${WEEKDAYS_SHORT[p.weekday]} ${p.day} ${MONTHS_SHORT[p.month - 1]}`;
 }
 
+/** A plain calendar date as "Thu, Nov 12" (the saved summary picture). */
+export function formatPlainDayMonthFirst(d: IsoDate): string {
+  const p = plainParts(d);
+  return `${WEEKDAYS_SHORT[p.weekday]}, ${MONTHS_SHORT[p.month - 1]} ${p.day}`;
+}
+
 /** A plain calendar date as "31 Oct". */
 export function formatPlainDayMonth(d: IsoDate): string {
   const p = plainParts(d);

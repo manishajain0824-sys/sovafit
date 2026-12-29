@@ -168,6 +168,27 @@ describe('summary view: Steady session variants', () => {
   });
 });
 
+describe('summary view: the big total for a first time', () => {
+  it('first ever: the total weight lifted, as the main number', () => {
+    const v = view(thisSession, []);
+    expect(v.firstTotal).toEqual({ valueText: v.stats?.value, caption: 'total weight lifted' });
+  });
+  it('a workout measured in reps says total reps', () => {
+    const reps = log(NOW, [{ id: PUSH, name: 'Push-Up', type: 'reps', sets: [{ reps: 18 }, { reps: 14 }] }]);
+    expect(view(reps, []).firstTotal).toEqual({ valueText: '32 reps', caption: 'total reps' });
+  });
+  it('nothing with a past workout to compare', () => {
+    expect(view(thisSession, [lastSession]).firstTotal).toBeNull();
+  });
+  it('nothing while the earlier workouts are unknown', () => {
+    expect(view(thisSession, null).firstTotal).toBeNull();
+  });
+  it('nothing when there is no total to show', () => {
+    const held = log(NOW, [{ id: PLANK, name: 'Plank', type: 'time', sets: [{ s: 60 }] }]);
+    expect(view(held, []).firstTotal).toBeNull();
+  });
+});
+
 describe('summary view: first time and unknown history', () => {
   it('first ever: Steady, no comparison words, a stub bar and the first-time note', () => {
     const v = view(thisSession, []);

@@ -45,6 +45,9 @@ export type ExerciseRowView = {
   yetText?: string;
 };
 
+/** A first time (no past workout to compare): the total as the screen's main number, in place of the comparison cards. */
+export type BigTotalView = { valueText: string; caption: 'total weight lifted' | 'total reps' };
+
 export type SummaryView = {
   /** False while the earlier workouts are unknown (loading, no signal): nothing is compared and no "First time" is claimed. */
   known: boolean;
@@ -52,6 +55,8 @@ export type SummaryView = {
   stats: StatsView | null;
   compare: CompareCardView | null;
   rows: ExerciseRowView[];
+  /** Set only for a known first time with a total; the shared workout card in the community never sets it. */
+  firstTotal?: BigTotalView | null;
 };
 
 export const BAR_MAX_HEIGHT = 80;
@@ -157,6 +162,12 @@ export function exerciseRowsFromTallies(
   });
 }
 
+export function firstTotal(c: LastSessionCompare, known: boolean): BigTotalView | null {
+  const t = c.total;
+  if (!known || c.hasPrevious || !t) return null;
+  return { valueText: t.thisTime.text, caption: t.metric === 'reps' ? 'total reps' : 'total weight lifted' };
+}
+
 /**
  * The whole summary from a finished log and the client's earlier finished logs (null: not known yet). The earlier log is the
  * last time this workout was done (previousComparableLog).
@@ -176,5 +187,6 @@ export function buildSummaryView(
     stats: summaryStats(compare, known),
     compare: compareCard(compare, known),
     rows: exerciseRows(compare, log, last, units, known),
+    firstTotal: firstTotal(compare, known),
   };
 }
