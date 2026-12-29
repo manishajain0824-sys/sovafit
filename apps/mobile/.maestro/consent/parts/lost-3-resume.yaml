@@ -1,0 +1,59 @@
+# nothing-lost.yaml, part 3 of 5: online (messages and meals held back), the question switched on: straight back to the workout, which is finished. Each part goes on where the one before stopped.
+appId: app.sovafit.client
+env:
+  EMAIL: e2e-consent@x.com
+  PASSWORD: e2e-password-123
+---
+# Online again (messages and meals held back), the question is on, the app is opened: straight back to the workout.
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'on' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-hold, EMAIL: '-' }
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: 'Continue'
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+- assertNotVisible:
+    id: agreement-question
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sent, EMAIL: '${EMAIL}', NAME: '0 messages, 0 meals, 0 workouts, 2 sets' }
+- assertTrue: '${output.call == "0 messages, 0 meals, 0 workouts, 2 sets"}'
+- tapOn: 'Continue'
+- extendedWaitUntil:
+    visible:
+      id: pages-title
+    timeout: 20000
+- assertVisible:
+    id: tick-0-0-0
+    text: 'checkbox, checked'
+- assertVisible:
+    id: tick-0-0-1
+    text: 'checkbox, checked'
+- takeScreenshot: kept-1-workout
+- tapOn:
+    id: page-done
+# The third set isn't ticked, so the app asks first. Its Finish workout lies over the page's own button of that name.
+- extendedWaitUntil:
+    visible: 'Finish with 1 set not ticked?'
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    text: 'Finish workout'
+    above: 'Keep going'
+- runFlow: ../../helpers/finish-from-sheet.yaml
+- tapOn:
+    id: summary-done
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 20000
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sent, EMAIL: '${EMAIL}', NAME: '0 messages, 0 meals, 1 workouts, 2 sets' }
+- assertTrue: '${output.call == "0 messages, 0 meals, 1 workouts, 2 sets"}'

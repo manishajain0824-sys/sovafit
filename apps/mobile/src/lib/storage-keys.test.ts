@@ -33,6 +33,8 @@ const KNOWN_NAMES = new Set([
   'caltracker.',
   // Billing step 4: the last my_access answer per account (forgotten on Sign out, like every account key).
   'caltracker.access.',
+  // Join consent: a yes to the terms and health data not sent yet, per account (forgotten on Sign out; asked again).
+  'caltracker.agreement.',
   'caltracker.today.',
   // The coach's exercise picture PATHS per user and workspace (never signed links); forgotten on Sign out.
   'caltracker.coachPictures.',
@@ -110,6 +112,7 @@ const KNOWN_WRITERS = new Set([
   'lib/meal-sizes.ts',
   'lib/logger-v2-flag.ts',
   'lib/use-access.ts',
+  'lib/join-consent.ts', // caltracker.agreement.<user>
   'components/today/push-card.tsx',
   'components/today/nudge-cards.tsx', // caltracker.nudgesDismissed.<user>
   'components/metrics/metrics-screen-v2.tsx', // caltracker.metricGroupsCollapsed.<user>

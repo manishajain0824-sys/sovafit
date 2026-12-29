@@ -1,0 +1,200 @@
+# Pictures others-6 (an email that already has an account) and others-7 (the question on Home), then joins from Home.
+# Inputs (env): EMAIL, PASSWORD, LOOK, THEME, SIZE.
+appId: app.sovafit.client
+---
+# Scroll limits are 90 s: at the largest text on the small phone a page is up to 13 swipes long, 2.7 s each (measured).
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'on' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: cleanup, EMAIL: '${EMAIL}' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: create-user, EMAIL: '${EMAIL}', NAME: 'Ana Silva' }
+- runScript:
+    file: ../../helpers/invite-link.js
+    env: { EMAIL: '${EMAIL}', NAME: 'Ana Silva' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- extendedWaitUntil:
+    visible:
+      id: email-input
+    timeout: 60000
+- openLink: ${output.link}
+# Safari or iOS may ask "Open in Sovafit?"; the prompt can appear late.
+- repeat:
+    times: 3
+    while:
+      notVisible: 'Join Demo Coaching.*'
+    commands:
+      - tapOn:
+          text: Open
+          optional: true
+- extendedWaitUntil:
+    visible: 'Join Demo Coaching.*'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: toggle-password
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: toggle-password
+- scrollUntilVisible:
+    element:
+      id: password-input
+    direction: UP
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: password-input
+- inputText: ${PASSWORD}
+- scrollUntilVisible:
+    element:
+      id: dob-day
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: dob-day
+- inputText: '14'
+- scrollUntilVisible:
+    element:
+      id: dob-month
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: dob-month
+- inputText: '03'
+- scrollUntilVisible:
+    element:
+      id: dob-year
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: dob-year
+- inputText: '1992'
+# A tap on the page's margin puts the number pad away: it covers the boxes, and Maestro counts what is under it as visible.
+- tapOn:
+    point: '2%,25%'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: adult-tick
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: adult-tick
+# Down to Join and back up: at the largest text the middle of this row is otherwise under the number pad.
+- scrollUntilVisible:
+    element:
+      id: join-button
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- runFlow: tick-health.yaml
+- scrollUntilVisible:
+    element:
+      id: join-button
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: join-button
+- extendedWaitUntil:
+    visible:
+      id: go-sign-in
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: go-sign-in
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- takeScreenshot: ${LOOK}-others-6-account-exists
+- assertNotVisible:
+    id: health-tick
+# A fresh open, signed in, with the invite waiting on Home.
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sim-look, EMAIL: '${THEME}', NAME: large }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- extendedWaitUntil:
+    visible:
+      id: email-input
+    timeout: 60000
+- tapOn:
+    id: email-input
+- waitForAnimationToEnd
+- inputText: ${EMAIL}
+- pressKey: Enter
+- waitForAnimationToEnd
+- inputText: ${PASSWORD}
+- pressKey: Enter
+- tapOn:
+    text: Not Now
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: health-tick
+    timeout: 30000
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sim-look, EMAIL: '${THEME}', NAME: '${SIZE}' }
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- takeScreenshot: ${LOOK}-others-7-home
+- scrollUntilVisible:
+    element:
+      id: join-invite
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: join-invite
+# The app itself scrolls to the message, at any text size.
+- waitForAnimationToEnd
+- assertVisible:
+    id: health-tick-error
+- runFlow: tick-health.yaml
+- scrollUntilVisible:
+    element:
+      id: join-invite
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- takeScreenshot: ${LOOK}-others-7-ticked
+- tapOn:
+    id: join-invite
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 30000
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: agreements, EMAIL: '${EMAIL}', NAME: '3' }
+- assertTrue: '${output.call.startsWith("3 join ")}'

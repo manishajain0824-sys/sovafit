@@ -1,0 +1,115 @@
+# never-in-the-way.yaml: a workout is finished with no signal and the app is opened again, still with no signal and with the
+# question switched on: Today, never the question (pictures others-8, Light and Dark). Back online the workout arrives, once
+# and whole. Starts on Today, online, with "E2E Log" planned for today; ends on Today, online, with that workout done and a
+# new "E2E Log" planned. Inputs (env): EMAIL.
+appId: app.sovafit.client
+---
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'off' }
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- runFlow:
+    file: ../../helpers/logger-v2-start.yaml
+    env: { NAME: 'E2E Log' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-down, EMAIL: '-' }
+- tapOn:
+    id: tick-0-0-0
+- assertVisible:
+    id: tick-0-0-0
+    text: 'checkbox, checked'
+- tapOn:
+    id: tick-0-0-1
+- assertVisible:
+    id: tick-0-0-1
+    text: 'checkbox, checked'
+- runFlow: close-warnings.yaml
+- tapOn:
+    id: page-done
+# The third set isn't ticked, so the app asks first. Its Finish workout lies over the page's own button of that name.
+- extendedWaitUntil:
+    visible: 'Finish with 1 set not ticked?'
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    text: 'Finish workout'
+    above: 'Keep going'
+- runFlow: ../../helpers/finish-from-sheet.yaml
+- tapOn:
+    id: summary-done
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 20000
+# Nothing of it has arrived, and the question is on now.
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sent, EMAIL: '${EMAIL}', NAME: '0 messages, 0 meals, 0 workouts, 0 sets' }
+- assertTrue: '${output.call == "0 messages, 0 meals, 0 workouts, 0 sets"}'
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'on' }
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+- assertNotVisible:
+    id: agreement-question
+- runFlow: close-warnings.yaml
+- takeScreenshot: light-others-8-unsent
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sim-look, EMAIL: dark, NAME: large }
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+- assertNotVisible:
+    id: agreement-question
+- runFlow: close-warnings.yaml
+- takeScreenshot: dark-others-8-unsent
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sim-look, EMAIL: light, NAME: large }
+# Opened with a connection and the workout still unsent (the signal comes back while the app is closed, so nothing can be
+# sent before): it is sent, once, with both sets, and the question waits for the next open.
+- stopApp
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 60000
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sent, EMAIL: '${EMAIL}', NAME: '0 messages, 0 meals, 1 workouts, 2 sets' }
+- assertTrue: '${output.call == "0 messages, 0 meals, 1 workouts, 2 sets"}'
+- waitForAnimationToEnd:
+    timeout: 8000
+- assertNotVisible:
+    id: agreement-question
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: agreements, EMAIL: '${EMAIL}', NAME: '0' }
+- assertTrue: '${output.call == "0"}'
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: assign-today, EMAIL: '${EMAIL}' }

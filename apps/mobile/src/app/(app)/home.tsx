@@ -1,17 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
+import { AgreementAsk, QuietButton } from '@/components/consent/consent-parts';
+import { authCardStyle, authLeadStyle, authTitleStyle } from '@/components/ui/painter-auth';
 import { Button, Card, ErrorText, Logo, Screen, TextButton } from '@/components/ui';
 import { OpenInNewIcon } from '@/components/ui/icons';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { joinQuestion, type ClaimedWorkspace } from '@/lib/claim';
 import type { CoachAccount } from '@/lib/coach-account';
 import { coachSiteUrl, signedInAs, siteHost } from '@/lib/coach-account-logic';
+import { tickNow } from '@/lib/join-consent';
+import { agreementQueue, askOnJoin } from '@/lib/join-consent-api';
 import { useSession } from '@/lib/session';
 import { useActiveLog } from '@/lib/use-active-log';
 import { askToSignOut } from '@/lib/sign-out-prompt';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { TITLE_MAX_SCALE } from '@/lib/large-text';
 
 /**
  * Shown only while the client has no coach: never invited, or removed. With a coach they get the tabs. A coach's own
@@ -40,13 +45,15 @@ type AskProps = {
   pendingInvite: ClaimedWorkspace | null;
   claimError: string | null;
   recheck: () => Promise<void>;
-  join: () => Promise<void>;
+  join: () => Promise<boolean>;
 };
 
 function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck, join }: AskProps) {
   // e.g. "You're no longer with …, so this workout wasn't saved." after a removal mid-workout.
   const { banner, dismissBanner } = useActiveLog();
-  const { text } = useTheme();
+  const { text, scheme } = useTheme();
+  const { session } = useSession();
+  const userId = session?.user.id ?? null;
   const [checking, setChecking] = useState(false);
   const [joining, setJoining] = useState(false);
 
@@ -56,9 +63,32 @@ function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck
     setChecking(false);
   }
 
+  // Join consent (lib/join-consent.ts): today's question until we know the switch is on and something is missing.
+  const [ask, setAsk] = useState(false);
+  const [health, setHealth] = useState(false);
+  const [missing, setMissing] = useState(0);
+  const invited = pendingInvite !== null;
+  useEffect(() => {
+    if (!invited || !userId) return;
+    let alive = true;
+    void askOnJoin(userId).then((v) => {
+      if (alive && v) setAsk(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [invited, userId]);
+
   async function joinCoach() {
+    if (joining) return;
+    if (ask && !health) {
+      setMissing((n) => n + 1);
+      return;
+    }
     setJoining(true);
-    await join();
+    const tick = ask ? tickNow('join') : null;
+    // Agreed "by joining": only when a coach really was linked.
+    if ((await join()) && tick && userId) void agreementQueue.add(userId, tick);
     setJoining(false);
   }
 
@@ -77,7 +107,25 @@ function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck
           </View>
         </Card>
       ) : null}
-      {question ? (
+      {question && ask ? (
+        <Card variant="hero" style={authCardStyle(scheme)} testID="join-invite-question">
+          <Text style={authTitleStyle(scheme)} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+            {question.title}
+          </Text>
+          <Text style={authLeadStyle(scheme)}>{question.body}</Text>
+          <AgreementAsk
+            when="join"
+            on={health}
+            onToggle={() => {
+              setHealth((h) => !h);
+              setMissing(0);
+            }}
+            missing={missing}
+          />
+          {claimError ? <ErrorText code="claim_failed">{claimError}</ErrorText> : null}
+          <Button testID="join-invite" title={question.button} onPress={() => void joinCoach()} busy={joining} />
+        </Card>
+      ) : question ? (
         <Card variant="l1" testID="join-invite-question">
           <Text style={text('screenTitle')} accessibilityRole="header">
             {question.title}
@@ -100,7 +148,11 @@ function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck
           <Button testID="check-again" title="Check again" onPress={() => void checkAgain()} busy={checking} />
         </Card>
       )}
-      <TextButton testID="sign-out" title="Sign out" onPress={() => void askToSignOut()} />
+      {question && ask ? (
+        <QuietButton testID="sign-out" title="Sign out" onPress={() => void askToSignOut()} />
+      ) : (
+        <TextButton testID="sign-out" title="Sign out" onPress={() => void askToSignOut()} />
+      )}
     </Screen>
   );
 }

@@ -1,0 +1,92 @@
+# nothing-lost.yaml, part 1 of 5: signs in, then with no signal a message and a meal. Each part goes on where the one before stopped.
+appId: app.sovafit.client
+env:
+  EMAIL: e2e-consent@x.com
+  PASSWORD: e2e-password-123
+---
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'off' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: consent-client, EMAIL: '${EMAIL}', NAME: 'Ana Silva' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: assign-today, EMAIL: '${EMAIL}' }
+- runFlow:
+    file: ../../helpers/fresh-sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- assertVisible:
+    id: today-greeting
+# The chat is open when the signal goes.
+- tapOn:
+    id: today-coach-bubble
+# A client who is also in a group gets the list of chats first.
+- runFlow:
+    when:
+      visible:
+        id: chat-row-coach
+    commands:
+      - tapOn:
+          id: chat-row-coach
+- extendedWaitUntil:
+    visible:
+      id: coach-composer-input
+    timeout: 20000
+- waitForAnimationToEnd
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-down, EMAIL: '-' }
+- tapOn:
+    id: coach-composer-input
+- inputText: 'Sent with no signal'
+- tapOn:
+    id: coach-send
+- extendedWaitUntil:
+    visible: 'Sent with no signal'
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: message-sending
+    timeout: 10000
+# A meal, still with no signal.
+- openLink: caltracker://food/add
+- tapOn:
+    text: Open
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: add-meal-create
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: add-meal-create
+- extendedWaitUntil:
+    visible:
+      id: create-menu
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: create-type_calories
+- extendedWaitUntil:
+    visible:
+      id: add-manual-name
+    timeout: 20000
+- tapOn:
+    id: add-manual-name
+- inputText: 'Offline toast'
+- tapOn:
+    id: add-manual-calories
+- inputText: '320'
+- tapOn:
+    id: add-manual-done
+- waitForAnimationToEnd
+- tapOn:
+    id: add-manual-log
+- extendedWaitUntil:
+    notVisible:
+      id: add-manual-log
+    timeout: 20000

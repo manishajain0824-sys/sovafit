@@ -1,0 +1,26 @@
+# Join consent: the trip to Delete account and back starts the app again on Today, and nothing the client had done is lost
+# or sent twice. With no signal: a message, a meal and a workout with two sets. Back online the workout is still there to
+# resume and "One quick thing" stays away from it (with a workout on the phone it is never asked, so the trip can't start
+# then). Once it is finished: the question, Delete account, back, their yes. The message and the meal, held back all along,
+# are still on the phone, and then reach the server exactly once.
+# Needs scripts/mobile-e2e.sh: pnpm mobile:e2e consent/nothing-lost.yaml
+appId: app.sovafit.client
+env:
+  EMAIL: e2e-consent@x.com
+  PASSWORD: e2e-password-123
+onFlowComplete:
+  - runScript:
+      file: ../helpers/call.js
+      env: { ACTION: net-up, EMAIL: '-' }
+  - runScript:
+      file: ../helpers/call.js
+      env: { ACTION: consent-switch, EMAIL: 'off' }
+  - runScript:
+      file: ../helpers/call.js
+      env: { ACTION: cleanup, EMAIL: '${EMAIL}' }
+---
+- runFlow: parts/lost-1-queue.yaml
+- runFlow: parts/lost-2-workout.yaml
+- runFlow: parts/lost-3-resume.yaml
+- runFlow: parts/lost-4-trip.yaml
+- runFlow: parts/lost-5-arrive.yaml

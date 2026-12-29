@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { useScrollToTop } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { needsReveal } from '@/lib/needs-reveal';
 import { contentMaxWidth, palette, space } from '@/theme/theme';
 import { Divider } from '@/components/ui/divider';
 import { ToastLayer } from '@/components/ui/toast';
@@ -26,6 +27,7 @@ const ABOVE_FOCUSED = space[10];
 
 type RevealField = (field: RefObject<HostInstance | null>) => void;
 const RevealContext = createContext<RevealField>(() => undefined);
+const ShowContext = createContext<RevealField>(() => undefined);
 
 type LockScroll = (locked: boolean) => void;
 const ScrollLockContext = createContext<LockScroll>(() => undefined);
@@ -44,6 +46,11 @@ export type ScreenScroll = { offset: (this: void) => number; toTop: (this: void)
 /** Lets a field ask the surrounding Screen to scroll it into view when it gains focus. */
 export function useRevealOnFocus(): RevealField {
   return useContext(RevealContext);
+}
+
+/** Lets a message ask the surrounding Screen to scroll to it, only when it is out of view (at large text, above the button). */
+export function useShowInScreen(): RevealField {
+  return useContext(ShowContext);
 }
 
 /** Tapping the tab you are already on scrolls its content to the top (React Navigation's tabPress). A component, so only tab screens need a navigator. */
@@ -148,6 +155,19 @@ export function Screen({
     [scrollTo],
   );
 
+  const showInScreen = useCallback<RevealField>(
+    (thing) => {
+      const area = scrollRef.current;
+      if (!thing.current || !area) return;
+      thing.current.measureInWindow((_x, y, _w, height) => {
+        area.measureInWindow((_ax, areaY, _aw, areaHeight) => {
+          if (needsReveal({ y, height }, { y: areaY, height: areaHeight })) scrollTo(thing);
+        });
+      });
+    },
+    [scrollTo],
+  );
+
   // The keyboard shrinks the scroll area after focus; scroll again once it is fully shown.
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', () => focused.current && scrollTo(focused.current));
@@ -195,6 +215,7 @@ export function Screen({
 
   return (
     <RevealContext.Provider value={value}>
+    <ShowContext.Provider value={showInScreen}>
     <ScrollLockContext.Provider value={setScrollLocked}>
       <SafeAreaView style={styles.fill} edges={backdrop || bleedTop ? ['left', 'right'] : ['top', 'left', 'right']}>
         <KeyboardAvoidingView
@@ -250,6 +271,7 @@ export function Screen({
         </KeyboardAvoidingView>
       </SafeAreaView>
     </ScrollLockContext.Provider>
+    </ShowContext.Provider>
     </RevealContext.Provider>
   );
 }

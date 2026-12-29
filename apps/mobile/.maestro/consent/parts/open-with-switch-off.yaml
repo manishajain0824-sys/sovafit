@@ -1,0 +1,19 @@
+# A fresh open of the app with nothing to ask yet, then one of its pages by link. Inputs (env): LINK.
+appId: app.sovafit.client
+---
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'off' }
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- openLink: ${LINK}
+- tapOn:
+    text: Open
+    optional: true
+- waitForAnimationToEnd

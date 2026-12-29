@@ -1,0 +1,119 @@
+# Join consent: "One quick thing" never comes offline or over a workout, and the workout stays usable. The switch is on and
+# this client never agreed. Needs scripts/mobile-e2e.sh: pnpm mobile:e2e consent/never-in-the-way.yaml
+appId: app.sovafit.client
+env:
+  EMAIL: e2e-consent@x.com
+  PASSWORD: e2e-password-123
+onFlowComplete:
+  - runScript:
+      file: ../helpers/call.js
+      env: { ACTION: net-up, EMAIL: '-' }
+  - runScript:
+      file: ../helpers/call.js
+      env: { ACTION: consent-switch, EMAIL: 'off' }
+  - runScript:
+      file: ../helpers/call.js
+      env: { ACTION: sim-look, EMAIL: light, NAME: large }
+  - runScript:
+      file: ../helpers/call.js
+      env: { ACTION: cleanup, EMAIL: '${EMAIL}' }
+---
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'off' }
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: consent-client, EMAIL: '${EMAIL}', NAME: 'Ana Silva' }
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: assign-today, EMAIL: '${EMAIL}' }
+- runFlow:
+    file: ../helpers/fresh-sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+# Opened with no connection: today's app, no question.
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'on' }
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: net-down, EMAIL: '-' }
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+- assertNotVisible:
+    id: agreement-question
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
+# A finished workout that couldn't be sent yet (drawing others-8).
+- runFlow:
+    file: parts/unsent-workout.yaml
+    env: { EMAIL: '${EMAIL}' }
+# A workout in progress, app reopened online: straight back to it, no question.
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'off' }
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 60000
+- runFlow: parts/close-warnings.yaml
+- runFlow:
+    file: ../helpers/logger-v2-start.yaml
+    env: { NAME: 'E2E Log' }
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'on' }
+- tapOn:
+    id: tick-0-0-0
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: 'Continue'
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 8000
+- assertNotVisible:
+    id: agreement-question
+- runFlow: parts/close-warnings.yaml
+- tapOn: 'Continue'
+- extendedWaitUntil:
+    visible:
+      id: pages-title
+    timeout: 20000
+- assertNotVisible:
+    id: agreement-question
+- runFlow: parts/close-warnings.yaml
+- tapOn:
+    id: close-section
+- tapOn: 'Discard workout'
+- tapOn: 'Discard'
+- extendedWaitUntil:
+    visible: 'Start workout'
+    timeout: 20000
+# Not in the same open; at the next one.
+- assertNotVisible:
+    id: agreement-question
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: agreements, EMAIL: '${EMAIL}', NAME: '0' }
+- assertTrue: '${output.call == "0"}'
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: agreement-question
+    timeout: 60000
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: cleanup-workouts, EMAIL: '-' }

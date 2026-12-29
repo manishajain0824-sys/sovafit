@@ -48,7 +48,7 @@ export type JoinFailure =
   | { ok: false; reason: AcceptInviteReason | 'offline' | 'server' }
   /** The account exists and is linked, but signing in right after failed: they can sign in normally. */
   | { ok: false; reason: 'joined_sign_in_failed'; email: string };
-export type JoinResult = { ok: true; email: string } | JoinFailure;
+export type JoinResult = { ok: true; email: string; userId: string } | JoinFailure;
 
 async function readBody(error: FunctionsHttpError): Promise<unknown> {
   try {
@@ -58,8 +58,10 @@ async function readBody(error: FunctionsHttpError): Promise<unknown> {
   }
 }
 
-/** Creates the account from the invite, then signs in. A signed-in session takes the app to Today. Never throws. */
-export async function joinInvite(client: Client, input: AcceptInviteRequest): Promise<JoinResult> {
+type Answer = AcceptInviteResponse | { ok: false; reason: 'offline' | 'server' };
+
+/** One call of accept-invite. Never throws. */
+async function acceptInvite(client: Client, input: AcceptInviteRequest): Promise<Answer> {
   let body: unknown;
   try {
     const res = await client.functions.invoke<unknown>('accept-invite', { body: input });
@@ -72,13 +74,22 @@ export async function joinInvite(client: Client, input: AcceptInviteRequest): Pr
     return { ok: false, reason: isNoSignal(e) ? 'offline' : 'server' };
   }
   const parsed = AcceptInviteResponse.safeParse(body);
-  if (!parsed.success) return { ok: false, reason: 'server' };
-  if (!parsed.data.ok) return parsed.data;
+  return parsed.success ? parsed.data : { ok: false, reason: 'server' };
+}
 
-  const { email } = parsed.data;
-  const { error } = await client.auth.signInWithPassword({ email, password: input.password });
+/** Creates the account from the invite, then signs in. A signed-in session takes the app to Today. Never throws. */
+export async function joinInvite(client: Client, input: AcceptInviteRequest): Promise<JoinResult> {
+  const { agreement, ...plain } = input;
+  let answer = await acceptInvite(client, input);
+  // A server that doesn't know this app's text answers invalid_request before it creates anything. That must not keep
+  // anyone from joining: join without it (the phone keeps the yes and sends it later, join-consent.ts).
+  if (agreement && !answer.ok && answer.reason === 'invalid_request') answer = await acceptInvite(client, plain);
+  if (!answer.ok) return answer;
+
+  const { email } = answer;
+  const { data, error } = await client.auth.signInWithPassword({ email, password: input.password });
   if (error) return { ok: false, reason: 'joined_sign_in_failed', email };
-  return { ok: true, email };
+  return { ok: true, email, userId: data.user.id };
 }
 
 /** Plain-language copy for each way joining can fail. */

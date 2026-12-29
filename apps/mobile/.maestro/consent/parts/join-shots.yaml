@@ -1,0 +1,235 @@
+# Pictures join-1 to join-7 and sizes-1 (its end), then really joins. Inputs (env): EMAIL, PASSWORD, LOOK (names the shots).
+appId: app.sovafit.client
+---
+# Scroll limits are 90 s: at the largest text on the small phone a page is up to 13 swipes long, 2.7 s each (measured).
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: cleanup, EMAIL: '${EMAIL}' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'on' }
+- runScript:
+    file: ../../helpers/invite-link.js
+    env: { EMAIL: '${EMAIL}', NAME: 'Ana Silva' }
+- launchApp:
+    clearState: true
+    permissions: { notifications: allow }
+- extendedWaitUntil:
+    visible:
+      id: email-input
+    timeout: 60000
+- openLink: ${output.link}
+# Safari or iOS may ask "Open in Sovafit?"; the prompt can appear late.
+- repeat:
+    times: 3
+    while:
+      notVisible: 'Join Demo Coaching.*'
+    commands:
+      - tapOn:
+          text: Open
+          optional: true
+- extendedWaitUntil:
+    visible: 'Join Demo Coaching.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- takeScreenshot: ${LOOK}-join-1-top
+# Show the password: iOS's "Use Strong Password?" sheet swallows text typed in a hidden box.
+- scrollUntilVisible:
+    element:
+      id: toggle-password
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: toggle-password
+- scrollUntilVisible:
+    element:
+      id: password-input
+    direction: UP
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: password-input
+- inputText: ${PASSWORD}
+- scrollUntilVisible:
+    element:
+      id: dob-day
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: dob-day
+- inputText: '14'
+- scrollUntilVisible:
+    element:
+      id: dob-month
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: dob-month
+- inputText: '03'
+- scrollUntilVisible:
+    element:
+      id: dob-year
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: dob-year
+- inputText: '1992'
+# A tap on the page's margin puts the number pad away: it covers the boxes, and Maestro counts what is under it as visible.
+- tapOn:
+    point: '2%,25%'
+- waitForAnimationToEnd
+# No box ticked: both say what is missing, nobody joins.
+- scrollUntilVisible:
+    element:
+      id: join-button
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: join-button
+- scrollUntilVisible:
+    element:
+      id: health-tick-error
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- assertVisible:
+    id: health-tick-error
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- takeScreenshot: ${LOOK}-join-2-boxes
+- scrollUntilVisible:
+    element:
+      id: join-button
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- takeScreenshot: ${LOOK}-join-2-end
+# Not centred: on a small phone that scrolls the box under the number pad, which Maestro counts as visible.
+- scrollUntilVisible:
+    element:
+      id: adult-tick
+    direction: UP
+    timeout: 90000
+- waitForAnimationToEnd
+- tapOn:
+    id: adult-tick
+- assertNotVisible:
+    id: adult-tick-error
+- scrollUntilVisible:
+    element:
+      id: health-tick-error
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- takeScreenshot: ${LOOK}-join-3-health-missing
+- runFlow: tick-health.yaml
+- assertNotVisible:
+    id: health-tick-error
+- scrollUntilVisible:
+    element:
+      id: join-button
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- takeScreenshot: ${LOOK}-join-4-ready
+# No connection: everything typed and ticked stays.
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-down, EMAIL: '-' }
+- tapOn:
+    id: join-button
+- extendedWaitUntil:
+    visible:
+      id: join-error
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: join-button
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- takeScreenshot: ${LOOK}-join-6-offline
+- assertVisible: 'No connection. Check your internet and try again.'
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
+# The number pad open again: Join must be reachable above the keys. Up to 10 swipes at the largest text, 2.7 s each.
+- scrollUntilVisible:
+    element:
+      id: dob-year
+    direction: UP
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: dob-year
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: join-button
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+# The message pushes Join under the number pad, which Maestro counts as visible: bring it above the keys first.
+- swipe:
+    start: 50%,45%
+    end: 50%,20%
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- takeScreenshot: ${LOOK}-join-7-above-keys
+# The answer comes 8 s late, so the waiting button can be seen. The join itself goes through once.
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: join-late, EMAIL: '-' }
+- tapOn:
+    id: join-button
+    waitToSettleTimeoutMs: 500
+- takeScreenshot: ${LOOK}-join-5-joining
+# The spinner beside the word is read with it, so the button's text is longer than "Joining...".
+- assertVisible:
+    text: '.*Joining\.\.\..*'
+# iOS may offer to save the password; dismiss it if shown.
+- tapOn:
+    text: Not Now
+    optional: true
+# It also matches the notifications card's "Not now", which can move the app to You: back to Today.
+- tapOn:
+    id: tab-today
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 30000
+- assertNotVisible:
+    id: agreement-question
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: agreements, EMAIL: '${EMAIL}', NAME: '3' }
+- assertTrue: '${output.call.startsWith("3 join ")}'

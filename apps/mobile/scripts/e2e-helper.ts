@@ -47,6 +47,10 @@
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-form vera.e2e@x.com   coach "Luca Bravo" (own workspace) sends
 //                    client "Vera Kim" the ready-made "Initial client interview" with a note (QN6/QN7); cleanup-form
 //                    deletes both accounts and the workspace; form-status prints the form's status and progress
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts consent-switch on|off   app_config.join_consent_enabled (put it back to off)
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts consent-client <email> "<name>"   a new Demo Coaching client who never agreed
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts agreements <email> <n>   "<n> <source> <now|late>" of the agreements saved
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts sim-look light|dark [content size]   the booted simulator's look and text size
 //   seed-rest-day client@demo.local   rest day + a finished "E2E Past Squat"; log-sets <email> <n> counts done sets
 // `serve <port>` exposes the same actions over http://127.0.0.1 for Maestro (see run-e2e.sh). With E2E_PROXY_PORT set
 // it also relays that port to local Supabase, switched by net-down / net-up (scripts/mobile-e2e.sh).
@@ -863,14 +867,17 @@ export async function seedTasks(email: string): Promise<void> {
   if (done.error) throw done.error;
 }
 
-/** The only account whose logs the flows may delete. */
+/** The seed client: with CONSENT_CLIENT, the only accounts whose logs the flows may delete. */
 const DEMO_CLIENT = 'client@demo.local';
+/** Made and removed by the .maestro/consent flows. */
+const CONSENT_CLIENT = 'e2e-consent@x.com';
 
-/** Deletes every workout log of the seed demo client (blocks, sets and comments cascade). Nobody else's. */
+/** Deletes every workout log of the seed demo client, or of the consent flows' own client (blocks, sets and comments cascade). Nobody else's. */
 export async function cleanupLogs(email: string): Promise<void> {
-  if (email.toLowerCase() !== DEMO_CLIENT) throw new Error(`cleanup-logs only clears ${DEMO_CLIENT}`);
-  const id = await findUserId(DEMO_CLIENT);
-  if (!id) throw new Error(`Seed client ${DEMO_CLIENT} not found (run pnpm db:reset).`);
+  const who = email.toLowerCase();
+  if (who !== DEMO_CLIENT && who !== CONSENT_CLIENT) throw new Error(`cleanup-logs only clears ${DEMO_CLIENT} and ${CONSENT_CLIENT}`);
+  const id = await findUserId(who);
+  if (!id) throw new Error(`Client ${who} not found (run pnpm db:reset for the seed client).`);
   const { error } = await admin.from('workout_logs').delete().eq('client_id', id);
   if (error) throw error;
   // What the logs earned goes too (awards go with their log), so every flow starts with an empty zoo book.
@@ -1223,6 +1230,13 @@ export async function logSets(email: string, expected: string, waitS = 45): Prom
 // net-up opens it again.
 let relay: Server | null = null;
 const relaySockets = new Set<Socket>();
+/** net-hold: the app is online, but its new messages and meals are cut off before they reach the server. */
+let holding = false;
+const HELD = /^POST \/rest\/v1\/(messages|meals)\b/;
+/** join-late: the join goes through at once, but its answer reaches the app 8 s later ("Joining..." stays up that long). */
+let joinLate = false;
+const JOIN = /^POST \/functions\/v1\/accept-invite\b/;
+const JOIN_LATE_MS = 8000;
 
 function relayTarget(): { host: string; port: number } {
   const u = new URL(localUrl());
@@ -1238,6 +1252,23 @@ function openRelay(port: number): Promise<void> {
       s.on('close', () => relaySockets.delete(s));
       s.on('error', () => s.destroy());
     }
+    client.on('data', (chunk: Buffer) => {
+      const line = chunk.subarray(0, 64).toString('latin1');
+      const held = holding && HELD.test(line);
+      // The path only, never what is in it: a failed count can then be explained from the log.
+      const post = /^POST (\/rest\/v1\/[\w/]+)/.exec(line);
+      if (joinLate && JOIN.test(line)) {
+        upstream.unpipe(client);
+        setTimeout(() => {
+          if (!client.destroyed && !upstream.destroyed) upstream.pipe(client);
+        }, JOIN_LATE_MS);
+      }
+      if (post) console.log(`${new Date().toISOString()} relay ${held ? 'cut off' : 'passed'} ${post[1]}`);
+      if (!held) return;
+      // The server's side first: the pipe below still hands this same piece on, and it must not arrive.
+      upstream.destroy();
+      client.destroy();
+    });
     client.pipe(upstream).pipe(client);
     client.on('close', () => upstream.destroy());
     upstream.on('close', () => client.destroy());
@@ -1568,6 +1599,9 @@ export async function cleanupForm(email: string): Promise<void> {
   await cleanup(FORM_COACH);
 }
 
+/** The run's own simulator, so a second one can be on beside it; without it the only one that is on. */
+const SIM: string = (process.env.E2E_SIM_UDID as string | undefined) ?? 'booted';
+
 /**
  * Delivers a coach-message push to the run's simulator (xcrun simctl push), as the server would send it: title, body and
  * data { type: 'message', route: '/coach' }. `body` is the message text. Local only.
@@ -1580,6 +1614,77 @@ function simPush(body: string): void {
   });
 }
 
+/** Join consent (24 Dec 2026): the switch every phone reads. Local only; the flows put it back to off. */
+async function consentSwitch(value: string): Promise<void> {
+  if (value !== 'on' && value !== 'off') throw new Error('consent-switch takes on or off');
+  const { error } = await admin.from('app_config').update({ join_consent_enabled: value === 'on' }).eq('id', true);
+  if (error) throw error;
+}
+
+/** A fresh client of Demo Coaching (password e2e-password-123) with nothing agreed. Agreements go only with the account. */
+async function consentClient(email: string, name: string): Promise<void> {
+  await cleanup(email);
+  await createUser(email, name);
+  const userId = await findUserId(email);
+  if (!userId) throw new Error(`No user with email ${email}`);
+  const { workspaceId } = await demoCommunity();
+  const { error } = await admin.from('workspace_members').insert({ workspace_id: workspaceId, user_id: userId, role: 'client' });
+  if (error) throw error;
+}
+
+/**
+ * What the server holds for this person: "<count> <sources> <now|late>", or "0". Late = agreed over 5 s before it was
+ * saved (a yes kept on the phone). Waits up to 45 s for `expected` agreements.
+ */
+async function agreements(email: string, expected: string): Promise<string> {
+  const userId = await findUserId(email);
+  if (!userId) throw new Error(`No user with email ${email}`);
+  let last = '0';
+  for (let i = 0; i < 90; i += 1) {
+    const { data, error } = await admin.from('user_agreements').select('source, agreed_at, recorded_at').eq('user_id', userId);
+    if (error) throw error;
+    if (data.length > 0) {
+      const late = data.some((a) => Date.parse(a.recorded_at) - Date.parse(a.agreed_at) > 5000);
+      last = `${data.length} ${[...new Set(data.map((a) => a.source))].sort().join('+')} ${late ? 'late' : 'now'}`;
+    }
+    if (String(data.length) === expected) return last;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return last;
+}
+
+/**
+ * Everything the server holds from this person: "<messages> messages, <meals> meals, <finished> workouts, <n> sets".
+ * Waits up to 45 s for `expected`; the caller asks again later to see that nothing arrived twice.
+ */
+async function sent(email: string, expected: string): Promise<string> {
+  const id = await findUserId(email);
+  if (!id) throw new Error(`No user with email ${email}`);
+  let last = '';
+  for (let i = 0; i < 90; i += 1) {
+    const [messages, meals, logs, sets] = await Promise.all([
+      admin.from('messages').select('id', { count: 'exact' }).limit(1).eq('sender_id', id),
+      admin.from('meals').select('id', { count: 'exact' }).limit(1).eq('client_id', id),
+      admin.from('workout_logs').select('id', { count: 'exact' }).limit(1).eq('client_id', id).eq('status', 'completed'),
+      admin.from('log_sets').select('id', { count: 'exact' }).limit(1).eq('client_id', id).not('completed_at', 'is', null),
+    ]);
+    for (const r of [messages, meals, logs, sets]) if (r.error) throw new Error(`${r.error.code} ${r.error.message}`);
+    last = `${messages.count} messages, ${meals.count} meals, ${logs.count} workouts, ${sets.count} sets`;
+    if (last === expected) return last;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  console.log(`${new Date().toISOString()} sent: expected ${expected}; found ${last}`);
+  return last;
+}
+
+/** Light or Dark and the text size of the booted simulator (iOS names: large is the default). */
+function simLook(look: string, size: string): void {
+  if (look !== 'light' && look !== 'dark') throw new Error('sim-look takes light or dark');
+  if (!/^[a-z-]+$/.test(size)) throw new Error('sim-look: not a text size');
+  execFileSync('xcrun', ['simctl', 'ui', SIM, 'appearance', look]);
+  execFileSync('xcrun', ['simctl', 'ui', SIM, 'content_size', size]);
+}
+
 async function run(action: string, email: string, name: string): Promise<string | void> {
   if (action === 'confirmlink') return confirmLink(email);
   if (action === 'invitelink') return inviteLink(email, name);
@@ -1587,14 +1692,32 @@ async function run(action: string, email: string, name: string): Promise<string 
   if (action === 'form-status') return formStatus(email);
   // For log-sets the "name" is the expected count.
   if (action === 'log-sets') return logSets(email, name);
+  if (action === 'agreements') return agreements(email, name);
   if (action === 'net-down') return netSwitch(false);
-  if (action === 'net-up') return netSwitch(true);
+  if (action === 'net-up') {
+    holding = false;
+    joinLate = false;
+    return netSwitch(true);
+  }
+  if (action === 'net-hold') {
+    holding = true;
+    return netSwitch(true);
+  }
+  if (action === 'join-late') {
+    joinLate = true;
+    return netSwitch(true);
+  }
+  if (action === 'sent') return sent(email, name);
   if (action === 'invite') await invite(email, name);
   else if (action === 'confirm') await confirm(email);
   else if (action === 'create-user') await createUser(email, name);
   else if (action === 'cleanup') await cleanup(email);
   else if (action === 'remove') await remove(email);
   else if (action === 'sim-push') simPush(email);
+  // The "email" is on or off; then light or dark (the "name" is the text size).
+  else if (action === 'consent-switch') await consentSwitch(email);
+  else if (action === 'sim-look') simLook(email, name || 'large');
+  else if (action === 'consent-client') await consentClient(email, name);
   else if (action === 'assign') await assign(email);
   else if (action === 'cleanup-workouts') await cleanupWorkouts();
   else if (action === 'assign-today') await assignToday(email);

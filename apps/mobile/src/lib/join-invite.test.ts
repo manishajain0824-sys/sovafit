@@ -9,12 +9,12 @@ const input = { token, password: 'password-10', firstName: 'Sam', lastName: 'Lee
 function fakeClient(opts: {
   preview?: { data: unknown; error: unknown } | Error;
   invoke?: { data: unknown; error: unknown } | Error;
-  signIn?: { error: unknown };
+  signIn?: { data?: unknown; error: unknown };
 }) {
   const settle = <T>(v: T | Error) => (v instanceof Error ? Promise.reject(v) : Promise.resolve(v));
   const rpc = vi.fn(() => settle(opts.preview ?? { data: [], error: null }));
-  const invoke = vi.fn(() => settle(opts.invoke ?? { data: null, error: null }));
-  const signInWithPassword = vi.fn(() => Promise.resolve(opts.signIn ?? { error: null }));
+  const invoke = vi.fn<(name: string, options: unknown) => Promise<{ data: unknown; error: unknown }>>(() => settle(opts.invoke ?? { data: null, error: null }));
+  const signInWithPassword = vi.fn(() => Promise.resolve({ data: { user: { id: 'u1' } }, ...(opts.signIn ?? { error: null }) }));
   return {
     client: { rpc, functions: { invoke }, auth: { signInWithPassword } } as never,
     rpc,
@@ -80,7 +80,7 @@ describe('loadInvite', () => {
 describe('joinInvite', () => {
   it('joins, then signs in with the invited email and the chosen password', async () => {
     const { client, invoke, signInWithPassword } = fakeClient({ invoke: { data: { ok: true, email: 'sam@x.com' }, error: null } });
-    expect(await joinInvite(client, input)).toEqual({ ok: true, email: 'sam@x.com' });
+    expect(await joinInvite(client, input)).toEqual({ ok: true, email: 'sam@x.com', userId: 'u1' });
     expect(invoke).toHaveBeenCalledWith('accept-invite', { body: input });
     expect(signInWithPassword).toHaveBeenCalledWith({ email: 'sam@x.com', password: 'password-10' });
   });
@@ -125,6 +125,41 @@ describe('joinInvite', () => {
       signIn: { error: { message: 'network' } },
     });
     expect(await joinInvite(client, input)).toEqual({ ok: false, reason: 'joined_sign_in_failed', email: 'sam@x.com' });
+  });
+});
+
+describe('joinInvite with the agreement (join consent)', () => {
+  const agreement = { terms: 'v1', privacy: 'v1', health_data: 'v1' };
+  const joinedBody = { data: { ok: true, email: 'sam@x.com' }, error: null };
+  const invalid = () => ({ data: null, error: httpError(400, { ok: false, reason: 'invalid_request' }) });
+
+  it('sends what the screen showed', async () => {
+    const { client, invoke } = fakeClient({ invoke: joinedBody });
+    expect(await joinInvite(client, { ...input, agreement })).toMatchObject({ ok: true });
+    expect(invoke.mock.calls).toEqual([['accept-invite', { body: { ...input, agreement } }]]);
+  });
+
+  it('a server that doesn’t know this text yet never keeps anyone from joining: it joins without it', async () => {
+    const { client, invoke } = fakeClient({ invoke: joinedBody });
+    invoke.mockImplementationOnce(() => Promise.resolve(invalid()));
+    expect(await joinInvite(client, { ...input, agreement })).toMatchObject({ ok: true });
+    expect(invoke.mock.calls).toEqual([
+      ['accept-invite', { body: { ...input, agreement } }],
+      ['accept-invite', { body: input }],
+    ]);
+  });
+
+  it('tries once more only for that refusal, and only once', async () => {
+    const bad = fakeClient({});
+    bad.invoke.mockImplementation(() => Promise.resolve(invalid()));
+    expect(await joinInvite(bad.client, { ...input, agreement })).toEqual({ ok: false, reason: 'invalid_request' });
+    expect(bad.invoke).toHaveBeenCalledTimes(2);
+    const other = fakeClient({ invoke: { data: { ok: false, reason: 'account_exists' }, error: null } });
+    await joinInvite(other.client, { ...input, agreement });
+    expect(other.invoke).toHaveBeenCalledTimes(1);
+    const plain = fakeClient({ invoke: invalid() });
+    await joinInvite(plain.client, input);
+    expect(plain.invoke).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -1,0 +1,12 @@
+# Development builds only: the "Open debugger to view warnings" bar lies over the bottom buttons and takes their taps.
+# Closes it by its own × (right end of the bar) when it is there. A release build never shows it.
+appId: app.sovafit.client
+---
+- runFlow:
+    when:
+      visible: '.*Open debugger to view warnings.*'
+    commands:
+      - tapOn:
+          text: '.*Open debugger to view warnings.*'
+          point: '94%,50%'
+      - waitForAnimationToEnd

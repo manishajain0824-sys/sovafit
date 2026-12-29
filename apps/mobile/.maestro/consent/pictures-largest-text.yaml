@@ -1,0 +1,49 @@
+# The same pictures at iOS's largest text, Light then Dark (drawings sizes-1 and sizes-2). See pictures.yaml.
+appId: app.sovafit.client
+env:
+  EMAIL: e2e-consent@x.com
+  PASSWORD: e2e-password-123
+onFlowComplete:
+  - runScript:
+      file: ../helpers/call.js
+      env: { ACTION: net-up, EMAIL: '-' }
+  - runScript:
+      file: ../helpers/call.js
+      env: { ACTION: consent-switch, EMAIL: 'off' }
+  - runScript:
+      file: ../helpers/call.js
+      env: { ACTION: sim-look, EMAIL: light, NAME: large }
+  - runScript:
+      file: ../helpers/call.js
+      env: { ACTION: cleanup, EMAIL: '${EMAIL}' }
+---
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: sim-look, EMAIL: light, NAME: accessibility-extra-extra-extra-large }
+- runFlow:
+    file: parts/join-shots.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-light, THEME: light, SIZE: accessibility-extra-extra-extra-large }
+- runFlow:
+    file: parts/question-shots.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-light, THEME: light, SIZE: accessibility-extra-extra-extra-large }
+- runFlow:
+    file: parts/delete-link-shots.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-light, THEME: light, SIZE: accessibility-extra-extra-extra-large }
+- runFlow:
+    file: parts/home-shots.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-light, THEME: light, SIZE: accessibility-extra-extra-extra-large }
+- runScript:
+    file: ../helpers/call.js
+    env: { ACTION: sim-look, EMAIL: dark, NAME: accessibility-extra-extra-extra-large }
+- runFlow:
+    file: parts/join-shots.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-dark, THEME: dark, SIZE: accessibility-extra-extra-extra-large }
+- runFlow:
+    file: parts/question-shots.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-dark, THEME: dark, SIZE: accessibility-extra-extra-extra-large }
+- runFlow:
+    file: parts/delete-link-shots.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-dark, THEME: dark, SIZE: accessibility-extra-extra-extra-large }
+- runFlow:
+    file: parts/home-shots.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}', LOOK: largest-dark, THEME: dark, SIZE: accessibility-extra-extra-extra-large }

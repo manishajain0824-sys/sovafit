@@ -1,0 +1,133 @@
+# Pictures others-1 to others-4 and sizes-2: "One quick thing", asked of a client who joined before. The client signs in with
+# the switch off (as today), and the question comes at the next open. Inputs (env): EMAIL, PASSWORD, LOOK, THEME, SIZE.
+appId: app.sovafit.client
+---
+# Scroll limits are 90 s: at the largest text on the small phone a page is up to 13 swipes long, 2.7 s each (measured).
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'off' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: consent-client, EMAIL: '${EMAIL}', NAME: 'Ana Silva' }
+# Signs in at the normal text size: the shared step can't reach the boxes at the largest one.
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sim-look, EMAIL: '${THEME}', NAME: large }
+- runFlow:
+    file: ../../helpers/fresh-sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: sim-look, EMAIL: '${THEME}', NAME: '${SIZE}' }
+- assertNotVisible:
+    id: agreement-question
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: consent-switch, EMAIL: 'on' }
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: agreement-question
+    timeout: 60000
+- assertVisible: 'One quick thing'
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- takeScreenshot: ${LOOK}-others-1-top
+# Not ticked: Continue says what is missing and nothing is saved.
+- scrollUntilVisible:
+    element:
+      id: agreement-continue
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: agreement-continue
+- assertVisible:
+    id: agreement-question
+# The app itself scrolls to the message, at any text size.
+- waitForAnimationToEnd
+- assertVisible:
+    id: health-tick-error
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- takeScreenshot: ${LOOK}-others-2-missing
+- scrollUntilVisible:
+    element:
+      id: agreement-sign-out
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- takeScreenshot: ${LOOK}-others-2-end
+- runFlow: tick-health.yaml
+- scrollUntilVisible:
+    element:
+      id: agreement-sign-out
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- takeScreenshot: ${LOOK}-others-3-ticked
+# The connection drops after ticking: they carry on, and the yes goes later with its own time.
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-down, EMAIL: '-' }
+- scrollUntilVisible:
+    element:
+      id: agreement-continue
+    direction: UP
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: agreement-continue
+- extendedWaitUntil:
+    visible:
+      id: agreement-offline
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: agreement-sign-out
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- runFlow: close-warnings.yaml
+- takeScreenshot: ${LOOK}-others-4-offline
+- scrollUntilVisible:
+    element:
+      id: agreement-continue
+    direction: UP
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    id: agreement-continue
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 20000
+- assertNotVisible:
+    id: agreement-question
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: net-up, EMAIL: '-' }
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 60000
+- runScript:
+    file: ../../helpers/call.js
+    env: { ACTION: agreements, EMAIL: '${EMAIL}', NAME: '3' }
+- assertTrue: '${output.call == "3 existing_client late"}'
+- assertNotVisible:
+    id: agreement-question

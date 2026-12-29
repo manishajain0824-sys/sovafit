@@ -55,6 +55,7 @@ vi.mock('./secure-storage', () => ({
     },
   },
 }));
+vi.mock('./join-consent-api', () => ({ agreementQueue: { forget: () => void calls.push('forgetAgreements') } }));
 vi.mock('./push', () => ({
   unregisterDevice: () => {
     calls.push('unregister');
@@ -133,6 +134,8 @@ describe('signOutAndForget', () => {
     expect(calls).toContain('notifications');
     // The session kept in memory (build 18) is dropped too, so the next account never reads the last one's.
     expect(calls.indexOf('signOut')).toBeLessThan(calls.indexOf('forgetMemory'));
+    // A yes to the agreements still waiting in memory goes with the account that gave it.
+    expect(calls.indexOf('signOut')).toBeLessThan(calls.indexOf('forgetAgreements'));
   });
 
   it('drops the "Added …" line waiting for Food: the next account never sees it', async () => {
@@ -158,6 +161,7 @@ describe('signOutAndForget', () => {
     expect(calls).not.toContain('notifications');
     expect(calls).not.toContain('photos');
     expect(calls).not.toContain('forgetMemory');
+    expect(calls).not.toContain('forgetAgreements');
   });
 
   it('empties the image caches too (coach exercise pictures sit on disk), and a failure there never stops the sign-out', async () => {
