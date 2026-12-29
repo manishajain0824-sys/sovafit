@@ -52,7 +52,7 @@ describe('worker.ts serves the log page shell', () => {
     expect(shellPageAsset(get(`https://test.sovafit.app/clients/${C}/logs/${L}?award=1`), {}, true)).toEqual(asset);
   });
   it('signed out: sign-in; navigations, actions, the old host and other pages: Next.js', () => {
-    expect(shellPageAsset(get(`https://coach.sovafit.app/clients/${C}/logs/${L}`), {}, false)).toEqual({ redirect: 'https://coach.sovafit.app/sign-in' });
+    expect(shellPageAsset(get(`https://coach.sovafit.app/clients/${C}/logs/${L}`), {}, false)).toEqual({ redirect: `https://coach.sovafit.app/sign-in?next=%2Fclients%2F${C}%2Flogs%2F${L}` });
     expect(shellPageAsset(get(`https://coach.sovafit.app/clients/${C}/logs/${L}`, { rsc: '1' }), {}, true)).toBeNull();
     expect(shellPageAsset(get(`https://coach.sovafit.app/clients/${C}/logs/${L}`, { 'next-action': 'x' }, 'POST'), {}, true)).toBeNull();
     expect(shellPageAsset(get(`https://staging.sovafit.app/clients/${C}/logs/${L}`), {}, true)).toBeNull();

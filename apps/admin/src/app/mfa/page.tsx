@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import { authUnreachable } from '@caltracker/shared';
 import { AuthShell, Button } from '@/components/ui';
 import { MESSAGES } from '@/lib/admin-security/fresh';
 import { sessionState } from '@/lib/admin-security/store';
 import { createServerSupabase } from '@/lib/supabase/server';
 import styles from '../auth.module.css';
+import { TryAgain } from '../unavailable/try-again';
 import { MfaForm } from './mfa-form';
 
 export const metadata: Metadata = { title: 'Two-step sign-in' };
@@ -16,13 +18,15 @@ export const metadata: Metadata = { title: 'Two-step sign-in' };
 export default async function MfaPage({ searchParams }: { searchParams: Promise<{ ended?: string }> }) {
   const { ended } = await searchParams;
   const supabase = await createServerSupabase();
-  const { data: auth } = await supabase.auth.getUser();
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authUnreachable(authError)) return <TryAgain />;
   if (!auth.user) redirect('/sign-in');
   const me = await supabase.rpc('admin_me');
   if (me.error) throw new Error(`Could not check admin access: ${me.error.message}`);
   if (me.data.length === 0) redirect('/not-authorised?reason=account');
 
-  const { data: claims } = await supabase.auth.getClaims();
+  const { data: claims, error: claimsError } = await supabase.auth.getClaims();
+  if (authUnreachable(claimsError)) return <TryAgain />;
   const sessionId = typeof claims?.claims.session_id === 'string' ? claims.claims.session_id : null;
   const state = await sessionState(auth.user.id, sessionId);
   if (state === 'expired' || ended === '1') {

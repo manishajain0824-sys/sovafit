@@ -1,77 +1,67 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { AuthApiError, AuthRetryableFetchError } from '@supabase/supabase-js';
 
-// Setting the password and saving the agreement: the order, and that neither undoes the other.
-const calls: string[] = [];
-const now = Math.floor(Date.now() / 1000);
-let passwordError: { code: string } | null = null;
-const INVITED = '2026-12-25T10:00:00Z';
-const step = <T>(name: string, value: T): Promise<T> => {
-  calls.push(name);
-  return Promise.resolve(value);
-};
+// Set password (reset or invite link): whoever knew the old password is out, also when Supabase Auth stops answering
+// halfway.
+
+const down = new AuthRetryableFetchError('fetch failed', 503);
+const getClaims = vi.fn();
+const updateUser = vi.fn();
+const signOut = vi.fn();
+const bumpEpoch = vi.fn();
+const logEvent = vi.fn();
+vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve({ auth: { getClaims, updateUser, signOut } }) }));
+vi.mock('@/lib/coach-security/store', () => ({ bumpEpoch, logEvent }));
+vi.mock('@/lib/coach-security/server', () => ({ sessionClaims: (c: unknown) => c }));
+vi.mock('@/lib/coach-security/landing', () => ({ landingPath: () => Promise.resolve('/security/verify') }));
 vi.mock('next/navigation', () => ({
-  redirect: (url: string) => {
-    throw new Error(`REDIRECT ${url}`);
+  redirect: (to: string) => {
+    throw new Error(`redirect ${to}`);
   },
 }));
-vi.mock('@/lib/supabase/server', () => ({
-  createServerSupabase: () =>
-    Promise.resolve({
-      auth: {
-        getClaims: () => Promise.resolve({ data: { claims: { sub: 'u1', session_id: 's1', amr: [{ method: 'otp', timestamp: now }] } } }),
-        updateUser: () => step('password', { data: { user: { invited_at: INVITED } }, error: passwordError }),
-        signOut: () => step('sign out others', { error: null }),
-      },
-    }),
-}));
-vi.mock('@/lib/coach-security/landing', () => ({ landingPath: () => step('next page', '/security/setup') }));
-vi.mock('@/lib/coach-security/store', () => ({ bumpEpoch: () => step('end trusted devices', undefined), logEvent: () => step('log', undefined) }));
-vi.mock('@/lib/coach-security/server', () => ({
-  sessionClaims: (c: { sub: string; session_id: string; amr: unknown }) => ({ userId: c.sub, sessionId: c.session_id, amr: c.amr }),
-}));
-vi.mock('@/lib/coach-security/rule', () => ({ linkSignInFresh: () => true }));
-vi.mock('@/lib/join-consent', () => ({
-  setPasswordSource: (_db: unknown, id: string, invitedAt: unknown) => step(`source ${id} ${String(invitedAt)}`, 'coach_invite'),
-  saveSetPasswordAgreement: (_db: unknown, id: string, shown: unknown, source: unknown) => step(`agreement ${id} ${String(shown)} ${String(source)}`, undefined),
-}));
 
-import { SHOWN_FIELD } from '@/lib/agreement-texts';
-import { setPassword } from './actions';
+const { setPassword } = await import('./actions');
 
-const form = (o: { confirm?: string; shown?: string } = {}) => {
-  const f = new FormData();
-  f.set('password', 'a-good-long-password');
-  f.set('confirm', o.confirm ?? 'a-good-long-password');
-  if (o.shown) f.set(SHOWN_FIELD, o.shown);
-  return f;
+const save = () => {
+  const form = new FormData();
+  form.set('password', 'a long new password');
+  form.set('confirm', 'a long new password');
+  return setPassword({ code: null }, form);
 };
 
 beforeEach(() => {
-  calls.length = 0;
-  passwordError = null;
+  vi.clearAllMocks();
+  const claims = { userId: 'u1', sessionId: 's1', amr: [{ method: 'otp', timestamp: Math.floor(Date.now() / 1000) }] };
+  getClaims.mockResolvedValueOnce({ data: { claims }, error: null }).mockResolvedValue({ data: null, error: down });
+  updateUser.mockResolvedValue({ error: null });
+  signOut.mockResolvedValue({ error: null });
 });
 
-describe('setPassword', () => {
-  it('saves the agreement last, once every other session is out; who they are is read before our own step changes it', async () => {
-    await expect(setPassword({ code: null }, form({ shown: 'S' }))).rejects.toThrow('REDIRECT /security/setup');
-    expect(calls).toEqual([
-      'password',
-      `source u1 ${INVITED}`,
-      'sign out others',
-      'end trusted devices',
-      'log',
-      'next page',
-      'agreement u1 S coach_invite',
-    ]);
-  });
-  it('a page without the sentence saves nothing', async () => {
-    await expect(setPassword({ code: null }, form())).rejects.toThrow('REDIRECT');
-    expect(calls).toEqual(['password', 'sign out others', 'end trusted devices', 'log', 'next page']);
-  });
-  it('a refused password records nothing', async () => {
-    expect(await setPassword({ code: null }, form({ shown: 'S', confirm: 'different-password' }))).toEqual({ code: 'password_mismatch' });
-    passwordError = { code: 'same_password' };
-    expect(await setPassword({ code: null }, form({ shown: 'S' }))).toEqual({ code: 'password_reused' });
-    expect(calls).toEqual(['password']);
-  });
+it('ends the other sessions and the trusted devices, also when the session can\'t be asked for again', async () => {
+  await expect(save()).rejects.toThrow('redirect /security/verify');
+  expect(signOut.mock.calls).toEqual([[{ scope: 'others' }]]);
+  expect(bumpEpoch.mock.calls).toEqual([['u1', 's1']]);
+  expect(logEvent).toHaveBeenCalledWith('u1', 'password_changed', { via: 'email_link' });
+});
+
+it('no answer to ending the other sessions: asked once more, and the trusted devices end anyway', async () => {
+  signOut.mockResolvedValue({ error: down });
+  await expect(save()).rejects.toThrow('redirect /security/verify');
+  expect(signOut).toHaveBeenCalledTimes(2);
+  expect(bumpEpoch).toHaveBeenCalledOnce();
+});
+
+it('no answer to the new password itself (it may be saved): the other sessions and the trusted devices end, and the page says try again', async () => {
+  updateUser.mockResolvedValue({ error: down });
+  expect(await save()).toEqual({ code: 'coach_gate_unavailable' });
+  expect(signOut.mock.calls).toEqual([[{ scope: 'others' }]]);
+  expect(bumpEpoch.mock.calls).toEqual([['u1', 's1']]);
+  expect(logEvent.mock.calls).toEqual([['u1', 'password_changed', { via: 'email_link', confirmed: false }]]);
+});
+
+it('a refused password changes nothing', async () => {
+  updateUser.mockResolvedValue({ error: new AuthApiError('same', 422, 'same_password') });
+  expect(await save()).toEqual({ code: 'password_reused' });
+  expect(bumpEpoch).not.toHaveBeenCalled();
+  expect(signOut).not.toHaveBeenCalled();
 });

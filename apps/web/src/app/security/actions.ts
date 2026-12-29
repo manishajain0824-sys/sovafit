@@ -2,7 +2,7 @@
 
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { ErrorCode } from '@caltracker/shared';
+import { authUnreachable, type ErrorCode } from '@caltracker/shared';
 import { deviceLabel } from '@/lib/coach-security/device-label';
 import { clearLookHints } from '@/lib/dark-refresh';
 import { coachNextPath } from '@/lib/coach-security/next-path';
@@ -56,10 +56,16 @@ function emailProven(ctx: SecurityContext): boolean {
 
 /**
  * Takes an attempt slot before Supabase is even asked (one atomic database statement, so parallel requests can't
- * race past the limit). True = locked out: refuse.
+ * race past the limit). Null = locked out: refuse.
  */
-async function locked(ctx: SecurityContext): Promise<boolean> {
-  return !(await store.takeAttempt(ctx.claims.userId));
+function takeSlot(ctx: SecurityContext): Promise<number | null> {
+  return store.takeAttempt(ctx.claims.userId);
+}
+
+/** Supabase Auth gave no answer, so no code was checked: the slot goes back, and it isn't logged as a wrong code. */
+async function unanswered(ctx: SecurityContext, slot: number): Promise<{ ok: false; code: ErrorCode }> {
+  await store.giveBackAttempt(ctx.claims.userId, slot).catch(() => undefined);
+  return fail('coach_gate_unavailable');
 }
 
 /** A wrong code: logged; the 5th in a row locks code entry for 15 minutes. */
@@ -84,13 +90,15 @@ export async function verifyCode(input: { code: string; trust: boolean; next?: s
   const forPassword = codeForNewPassword(ctx, next);
   if (v.kind === 'secure' && !forPassword) return { ok: true, next };
   if (v.kind !== 'not_secure' && v.kind !== 'method_check' && !forPassword) return fail('permission_denied');
-  if (await locked(ctx)) return fail('two_step_locked');
+  const slot = await takeSlot(ctx);
+  if (slot === null) return fail('two_step_locked');
   const code = typeof input.code === 'string' ? input.code.replace(/\s/g, '') : '';
   const factorId = ctx.row?.totp_factor_id;
   if (!/^\d{6}$/.test(code) || !factorId) return wrong(ctx, 'code_failed', 'two_step_code_wrong');
 
   // Only the authenticator CalTracker approved is ever asked, never another factor on the account.
   const verified = await ctx.supabase.auth.mfa.challengeAndVerify({ factorId, code });
+  if (authUnreachable(verified.error)) return unanswered(ctx, slot);
   if (verified.error) return wrong(ctx, 'code_failed', 'two_step_code_wrong');
   await store.clearFailures(ctx.claims.userId);
 
@@ -124,11 +132,13 @@ export async function verifyCode(input: { code: string; trust: boolean; next?: s
 export async function stepUpCode(input: { code: string }): Promise<SecurityResult> {
   const ctx = await context();
   if (ctx.state.verdict.kind !== 'secure') return fail('permission_denied');
-  if (await locked(ctx)) return fail('two_step_locked');
+  const slot = await takeSlot(ctx);
+  if (slot === null) return fail('two_step_locked');
   const code = typeof input?.code === 'string' ? input.code.replace(/\s/g, '') : '';
   const factorId = ctx.row?.totp_factor_id;
   if (!/^\d{6}$/.test(code) || !factorId) return wrong(ctx, 'code_failed', 'two_step_code_wrong');
   const verified = await ctx.supabase.auth.mfa.challengeAndVerify({ factorId, code });
+  if (authUnreachable(verified.error)) return unanswered(ctx, slot);
   if (verified.error) return wrong(ctx, 'code_failed', 'two_step_code_wrong');
   await store.clearFailures(ctx.claims.userId);
   await setFreshProof(await cookies(), ctx.host, await freshClaims(ctx));
@@ -159,7 +169,7 @@ export async function checkFreshProof(): Promise<SecurityResult> {
 export async function redeemRecoveryCode(input: { code: string }): Promise<SecurityResult> {
   const ctx = await context();
   if (ctx.state.verdict.kind !== 'not_secure') return fail('permission_denied');
-  if (await locked(ctx)) return fail('two_step_locked');
+  if ((await takeSlot(ctx)) === null) return fail('two_step_locked');
   const m = await ctx.methods();
   const code = typeof input.code === 'string' ? normaliseRecoveryCode(input.code) : null;
   if (!code || !(m.passkey || m.totp)) return wrong(ctx, 'recovery_failed', 'two_step_recovery_wrong');
@@ -195,11 +205,13 @@ export async function sendSetupEmailCode(): Promise<SecurityResult> {
 export async function verifySetupEmailCode(input: { code: string }): Promise<SecurityResult> {
   const ctx = await context();
   if (!(await isFirstSetup(ctx)) || !ctx.email) return fail('permission_denied');
-  if (await locked(ctx)) return fail('two_step_locked');
+  const slot = await takeSlot(ctx);
+  if (slot === null) return fail('two_step_locked');
   const code = typeof input.code === 'string' ? input.code.replace(/\s/g, '') : '';
   if (!/^\d{6,10}$/.test(code)) return wrong(ctx, 'code_failed', 'two_step_code_wrong');
   // A new session for the same account, signed in by the email code; the set-up continues in it.
   const verified = await ctx.supabase.auth.verifyOtp({ email: ctx.email, token: code, type: 'email' });
+  if (authUnreachable(verified.error)) return unanswered(ctx, slot);
   if (verified.error || !verified.data.session) return wrong(ctx, 'code_failed', 'two_step_code_wrong');
   await store.clearFailures(ctx.claims.userId);
   const claims = await freshClaims(ctx);

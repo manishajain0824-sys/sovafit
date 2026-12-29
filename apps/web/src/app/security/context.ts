@@ -2,7 +2,7 @@ import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from '@caltracker/shared';
+import { authUnreachable, type Database } from '@caltracker/shared';
 import {
   hasSecondMethod,
   loadSecurityRow,
@@ -31,7 +31,9 @@ export type SecurityContext = {
 
 async function load(): Promise<SecurityContext> {
   const supabase = await createServerSupabase();
-  const { data } = await supabase.auth.getClaims();
+  const { data, error } = await supabase.auth.getClaims();
+  // Out of reach is not signed out: stay shut, with an error to retry (as requireCoach).
+  if (authUnreachable(error)) throw new Error('Could not check the session: Supabase Auth did not answer');
   const claims = data?.claims ? sessionClaims(data.claims) : null;
   if (!claims) redirect('/sign-in');
 

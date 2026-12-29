@@ -4,7 +4,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { keepRedPictures, parseManifest } from './exercise-pictures-red';
-import { buildWave2, checkExcluded, composeWave, expectedFileCount, matchSlugs, nameDifferences, orderPaths, parseWaveList, reuseSources, HELD_BACK, SWAP_ORDER, WAVE_3_RELEASED } from './exercise-pictures-wave-2';
+import { buildWave2, checkExcluded, composeWave, expectedFileCount, matchSlugs, nameDifferences, orderPaths, parseWaveList, reuseSources, HELD_BACK, SWAP_ORDER, WAVE_3_RELEASED, waveSettings, WAVE_4_KEPT_OUT } from './exercise-pictures-wave-2';
 
 // Nothing here checks a picture's size, so the pictures are small: encoding large ones is slow on GitHub's runners.
 const SMALL = { width: 160, height: 80 };
@@ -204,5 +204,27 @@ describe('wave 3 (extra rows, released exercises, earlier waves, drawings withou
     expect(keepRedPictures(red, ['free-exercise-db/Rope_Jumping/0.webp'])).toEqual(red);
     const two = ['caltracker/red/hip-circles-prone/617bd1817b/0.webp', 'caltracker/red/hip-circles-prone/617bd1817b/1.webp'];
     expect(keepRedPictures(two, ['free-exercise-db/x/0.webp'])).toEqual(two);
+  });
+});
+
+describe('wave 4', () => {
+  it('reads all earlier folders, expects 153 exercises and writes to its own folder', () => {
+    const s = waveSettings(4, '/ops');
+    expect(s.dest).toBe('/ops/upload-red-wave-4');
+    expect(s.options).toEqual({
+      waveNumber: 4,
+      listFile: 'wave-4-list.csv',
+      priorDirs: ['/ops/upload-red-wave-2', '/ops/upload-red-wave-3'],
+      expectExercises: 153,
+      keptOut: WAVE_4_KEPT_OUT,
+    });
+    expect(waveSettings(3, '/ops').dest).toBe('/ops/upload-red-wave-3');
+    expect(() => waveSettings(5, '/ops')).toThrow(/--wave/);
+  });
+
+  it('refuses the four new exercises, the two failed drawings and the one still on hold', () => {
+    const out = ['torso-rotation-machine', 'caltracker:lateral-raise-machine', 'dragon-flag', 'barbell-single-leg-romanian-deadlift', 'Bench_Sprint', 'Linear_Acceleration_Wall_Drill'];
+    for (const id of out) expect(() => checkExcluded({ ids: [id], names: new Map(), coachNames: [], wave1: new Set(), keptOut: WAVE_4_KEPT_OUT })).toThrow(/kept out/);
+    expect(() => checkExcluded({ ids: ['Close-Grip_Barbell_Bench_Press'], names: new Map(), coachNames: [], wave1: new Set(), keptOut: WAVE_4_KEPT_OUT })).toThrow(/held back/);
   });
 });

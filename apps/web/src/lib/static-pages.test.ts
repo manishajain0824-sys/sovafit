@@ -73,8 +73,11 @@ describe('shellPageAsset: coach shell pages (no Next.js, the browser checks the 
     expect(shellPageAsset(get('https://coach.sovafit.app/activity', {}, 'HEAD'), {}, true)).toEqual(asset);
     expect(shellPageAsset(get('https://coach.sovafit.app/home?needs=missed'), {}, true)).toEqual({ asset: 'cdn-cgi/_sovafit_static/home.json' });
   });
-  it('no session cookie at all: straight to sign-in, as the proxy does', () => {
-    expect(shellPageAsset(get('https://coach.sovafit.app/activity?page=2'), {}, false)).toEqual({ redirect: 'https://coach.sovafit.app/sign-in' });
+  it('no session cookie at all: straight to sign-in, and back here afterwards, as the proxy does', () => {
+    expect(shellPageAsset(get('https://coach.sovafit.app/activity?page=2'), {}, false)).toEqual({ redirect: 'https://coach.sovafit.app/sign-in?next=%2Factivity%3Fpage%3D2' });
+    expect(shellPageAsset(get('https://coach.sovafit.app/schedule'), {}, false)).toEqual({ redirect: 'https://coach.sovafit.app/sign-in?next=%2Fschedule' });
+    // Everyone lands on /home anyway.
+    expect(shellPageAsset(get('https://coach.sovafit.app/home'), {}, false)).toEqual({ redirect: 'https://coach.sovafit.app/sign-in' });
   });
   it('the old address and the root domain keep their own behaviour (redirects, public site): Next.js', () => {
     expect(shellPageAsset(get('https://staging.sovafit.app/activity'), {}, true)).toBeNull();

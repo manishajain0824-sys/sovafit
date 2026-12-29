@@ -33,9 +33,9 @@ test('the privacy policy has the short version and every section', async ({ page
 
 test('the proxy lets only the legal pages through without a session', async ({ page }) => {
   await page.goto('/privacy-and-more');
-  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page).toHaveURL(/\/sign-in\?next=%2Fprivacy-and-more$/);
   await page.goto('/terms/anything');
-  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page).toHaveURL(/\/sign-in\?next=%2Fterms%2Fanything$/);
 });
 
 test('the sign-in page links both pages', async ({ page }) => {
