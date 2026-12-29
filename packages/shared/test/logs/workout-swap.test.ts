@@ -12,6 +12,7 @@ import {
   swapStatusNote,
   swapHeadline,
   swapLogEmpty,
+  copiedBlocks,
   swapLogFromPast,
   withUsableExercises,
 } from '../../src/logs/workout-swap';
@@ -134,6 +135,27 @@ describe('swapLogFromPast', () => {
     expect(copy.sections[0]!.id).not.toBe(src.sections[0]!.id);
     expect(copy.blocks.every((b) => b.sectionId === copy.sections[0]!.id)).toBe(true);
     expect(WorkoutLogDoc.safeParse(copy).success).toBe(true);
+  });
+});
+
+describe('copiedBlocks', () => {
+  it('is what the copy takes, in the source’s own blocks: done and usable exercises, a group left with one straight', () => {
+    const source = finishedSource();
+    const ss = source.blocks[1]!;
+    const second = ss.exercises[1]!.id;
+    const src = {
+      blocks: [
+        source.blocks[0]!,
+        { ...ss, exercises: ss.exercises.map((e) => (e.id === second ? { ...e, sets: e.sets.map((s) => ({ ...s, completedAt: null })) } : e)) },
+      ],
+    };
+    const blocks = copiedBlocks(src.blocks);
+    expect(blocks.map((b) => [b.id, b.kind, b.exercises.map((e) => e.id)])).toEqual([
+      [source.blocks[0]!.id, 'straight', [source.blocks[0]!.exercises[0]!.id]],
+      [ss.id, 'straight', [ss.exercises[0]!.id]],
+    ]);
+    const gone = source.blocks[0]!.exercises[0]!.exerciseId;
+    expect(copiedBlocks(src.blocks, (id) => id !== gone).map((b) => b.id)).toEqual([ss.id]);
   });
 });
 

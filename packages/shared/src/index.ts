@@ -505,6 +505,7 @@ export {
   swapHeadline,
   swapLogEmpty,
   swapLogFromPast,
+  copiedBlocks,
   swapStatusNote,
   withUsableExercises,
 } from './logs/workout-swap';
