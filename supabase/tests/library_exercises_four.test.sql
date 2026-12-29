@@ -1,4 +1,4 @@
--- Migration 20261228250000: 4 new built-in exercises, no pictures. Add-only: every other exercise, and coaches' own exercises, stay as they were.
+-- Migration 20261229150000: 4 new built-in exercises, no pictures. Add-only: every other exercise, and coaches' own exercises, stay as they were.
 begin;
 select plan(26);
 

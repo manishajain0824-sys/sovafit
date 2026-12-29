@@ -12,7 +12,7 @@ const block = renderInsertSql(defs).replace(/library-11 rows[^\n]*/g, 'library-f
 
 describe('library-exercises-four.json matches the migration and the pgTAP file', () => {
   it('the migration carries exactly the rows of the JSON', async () => {
-    const sql = await readFile(path.join(ROOT, 'supabase/migrations/20261228250000_library_exercises_four.sql'), 'utf8');
+    const sql = await readFile(path.join(ROOT, 'supabase/migrations/20261229150000_library_exercises_four.sql'), 'utf8');
     expect(sql).toContain(block);
     expect(sql.split('-- >>> library-four rows')).toHaveLength(2);
   });
