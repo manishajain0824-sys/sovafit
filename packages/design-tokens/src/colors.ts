@@ -72,7 +72,7 @@ export type ColorToken =
   | 'warningBg'
   | 'info'
   | 'infoBg'
-  /** Under a goal in the meal plan's week columns (▼), the blue of the agreed drawing. */
+  /** Under a goal in the meal plan's week columns (▼): the agreed drawing's blue (Light a step darker, for text contrast). */
   | 'under'
   | 'error'
   | 'errorBg'
@@ -232,7 +232,7 @@ const light: Roles = {
   warningBg: '#F1E8D3',
   info: '#3F6482',
   infoBg: '#E1EAF2',
-  under: '#2f6fd6',
+  under: '#2a66cc',
   error: '#A8432F',
   errorBg: '#F4DFDA',
   onError: '#FFFFFF',
