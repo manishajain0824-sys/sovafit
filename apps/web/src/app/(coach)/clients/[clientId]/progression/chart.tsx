@@ -150,7 +150,9 @@ export function ProgressionChart({ exercises, weeks, units }: { exercises: reado
       <p className={chart.srOnly} aria-live={byKey ? 'polite' : 'off'}>
         Week {active.week}: {active.weight} {units}, {active.reps} reps
       </p>
-      <table className={chart.srOnly}>
+      {/* Hidden by its box: a table ignores width: 1px, so on its own it widened the page on a phone. */}
+      <div className={chart.srOnly}>
+      <table>
         <caption>{exercise.name}, top set by week</caption>
         <thead>
           <tr><th scope="col">Week</th><th scope="col">Weight ({units})</th><th scope="col">Reps</th></tr>
@@ -161,6 +163,7 @@ export function ProgressionChart({ exercises, weeks, units }: { exercises: reado
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }
