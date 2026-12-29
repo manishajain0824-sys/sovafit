@@ -471,6 +471,7 @@ export {
   endAmrap,
   fixAmrapClock,
   hasOwnReps,
+  hasOwnRepsWith,
   isAmrap,
   pauseAmrap,
   resumeAmrap,

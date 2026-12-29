@@ -101,6 +101,13 @@ export function hasOwnReps(block: LogBlockDoc): boolean {
   return isLogAmrap(block) && ownReps(block, block.amrap.state?.endedAt !== null && block.amrap.state?.endedAt !== undefined);
 }
 
+/** The Edit sheet's "not compared" note: a finished round, or the numbers in the sheet, differ from the coach's. */
+export function hasOwnRepsWith(block: LogBlockDoc, draft: readonly number[]): boolean {
+  if (!isLogAmrap(block)) return false;
+  const targets = targetsOf(block);
+  return !sameList(draft, targets) || (block.amrap.state?.laps.some((lap) => !sameList(lap.reps, targets)) ?? false);
+}
+
 const lastMeasured = (st: AmrapState): number => {
   for (let i = st.laps.length - 1; i >= 0; i -= 1) {
     const ms = st.laps[i]!.ms;

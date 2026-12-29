@@ -162,14 +162,17 @@ export function RoundList({ rows, own, long, largest }: { rows: readonly ExRow[]
 /** The round button: the rounds done, green with "Round N done in m:ss" for 2 s after a counted tap. */
 export function RoundButton({ rounds, green, paused }: { rounds: number; green: boolean; paused: boolean }) {
   const { logText } = useTheme();
-  const bg = paused ? palette.card : green ? palette.success : palette.primary;
+  const bg = paused ? palette.fill : green ? palette.success : palette.primary;
   const ink = paused ? palette.text : green ? palette.onSuccess : palette.onPrimary;
-  const halo = paused ? palette.line : bg;
   return (
     <View style={styles.ringOuter} pointerEvents="none">
-      <View style={[styles.halo, { backgroundColor: halo, opacity: 0.1, width: 190, height: 190, borderRadius: 95 }]} />
-      <View style={[styles.halo, { backgroundColor: halo, opacity: 0.24, width: 168, height: 168, borderRadius: 84 }]} />
-      <View testID="amrap-round-button" style={[styles.button, { backgroundColor: bg }, paused && { borderWidth: 1, borderColor: palette.line }]}>
+      {paused ? null : (
+        <>
+          <View style={[styles.halo, { backgroundColor: bg, opacity: 0.1, width: 190, height: 190, borderRadius: 95 }]} />
+          <View style={[styles.halo, { backgroundColor: bg, opacity: 0.24, width: 168, height: 168, borderRadius: 84 }]} />
+        </>
+      )}
+      <View testID="amrap-round-button" style={[styles.button, { backgroundColor: bg }, paused && { borderWidth: 1.5, borderColor: palette.line }]}>
         <Text testID="amrap-rounds" maxFontSizeMultiplier={1.15} style={[styles.bigCount, { color: ink }]}>
           {rounds}
         </Text>
@@ -230,17 +233,19 @@ function Round({ glyph, label, onPress, testID, disabled }: { glyph: string; lab
   );
 }
 
-/** The sheet shell: title with its X, a sub line, the content. */
-export function SheetFrame({ visible, title, sub, onClose, children, testID }: { visible: boolean; title: string; sub?: string | null; onClose: () => void; children: ReactNode; testID: string }) {
+/** The sheet shell: title with its X (Edit reps only; the End and Skip questions have their two buttons), a sub line, the content. */
+export function SheetFrame({ visible, title, sub, onClose, children, testID, closeX = true }: { visible: boolean; title: string; sub?: string | null; onClose: () => void; children: ReactNode; testID: string; closeX?: boolean }) {
   const { logText, space } = useTheme();
   return (
     // Tapping the dimmed screen does nothing (plan: only X or Done close it); Android Back and a pull down = X.
     <BottomSheet visible={visible} onClose={onClose} scrimCloses={false} dragToDismiss sheetTestID={testID} sheetStyle={[styles.sheet, { padding: space[4], gap: space[3] }]}>
       <View style={styles.between}>
         <Text accessibilityRole="header" maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('sectionHeading'), styles.flex]}>{title}</Text>
-        <Pressable testID={`${testID}-x`} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} style={styles.close}>
-          <CloseIcon size={14} />
-        </Pressable>
+        {closeX ? (
+          <Pressable testID={`${testID}-x`} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} style={styles.close}>
+            <CloseIcon size={14} />
+          </Pressable>
+        ) : null}
       </View>
       {sub ? <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.soft]}>{sub}</Text> : null}
       {children}
@@ -249,7 +254,8 @@ export function SheetFrame({ visible, title, sub, onClose, children, testID }: {
 }
 
 export const OWN_REPS_NOTE = 'With your own reps, this score is not compared with your earlier scores.';
-export const PAUSED_NOTE = `The clock is paused while you edit. ${OWN_REPS_NOTE}`;
+export const PAUSED_ONLY_NOTE = 'The clock is paused while you edit.';
+export const PAUSED_NOTE = `${PAUSED_ONLY_NOTE} ${OWN_REPS_NOTE}`;
 
 export function Note({ children }: { children: string }) {
   const { logText, space } = useTheme();

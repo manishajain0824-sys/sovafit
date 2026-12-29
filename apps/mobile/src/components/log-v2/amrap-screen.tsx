@@ -14,7 +14,7 @@ import {
   compareAmrap,
   draftRounds,
   draftTotal,
-  hasOwnReps,
+  hasOwnReps, hasOwnRepsWith,
   roundsText,
   type AmrapEndDraft,
   type AmrapScore,
@@ -39,7 +39,7 @@ import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { AmrapCountdown } from './amrap-countdown';
 import { clockText, deadAfter, dropsCountdown, needsScroll, newRoundSeen, pressCounts, repsLine, roundTimeRows, savedOk, skipLinkShown, SKIP_NOTE, endAskSub, stepReps, timeUpDead, touchAreaLive, LONG_PRESS_MS, SHEET_CLOSE_DEAD_MS } from './amrap-logic';
-import { AMRAP_MAX_FONT, ClockBlock, HandIcon, Note, OWN_REPS_NOTE, PAUSED_NOTE, PencilIcon, PlayIcon, RoundButton, RoundList, RoundTimes, SheetFrame, StepRow, TopBar, type ExRow } from './amrap-parts';
+import { AMRAP_MAX_FONT, ClockBlock, HandIcon, Note, OWN_REPS_NOTE, PAUSED_NOTE, PAUSED_ONLY_NOTE, PencilIcon, PlayIcon, RoundButton, RoundList, RoundTimes, SheetFrame, StepRow, TopBar, type ExRow } from './amrap-parts';
 
 const LARGE_TEXT_SCALE = 1.5;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -172,6 +172,7 @@ export function AmrapScreen({
   const rounds = st && st.startedAt !== null ? st.laps.length : (block.amrap?.rounds ?? 0);
   const times = amrapRoundTimes(block);
   const own = hasOwnReps(block);
+  const notCompared = hasOwnRepsWith(block, draft.length ? draft : rows.map((r) => r.reps));
   const cmp = compareAmrap(amrapKey(block), scores, log.id, log.startedAt, phase === 'ended' ? rounds : null);
   const names = rows.map((r) => r.name);
   const seconds = block.amrap?.seconds ?? 0;
@@ -464,7 +465,7 @@ export function AmrapScreen({
               <StepRow key={r.id} testID={`amrap-step-${i}`} name={r.name} detail={r.detail} value={draft[i] ?? r.reps} onStep={(s) => setDraft((d) => stepReps(d, i, s))} />
             ))}
           </View>
-          <Note>{phase === 'before' ? OWN_REPS_NOTE : PAUSED_NOTE}</Note>
+          {phase === 'before' ? (notCompared ? <Note>{OWN_REPS_NOTE}</Note> : null) : <Note>{notCompared ? PAUSED_NOTE : PAUSED_ONLY_NOTE}</Note>}
           <Button testID="amrap-reps-done" title="Done" size="logging" onPress={() => closeReps(true)} />
         </SheetFrame>
         <SheetFrame
@@ -504,11 +505,11 @@ export function AmrapScreen({
             </>
           ) : null}
         </SheetFrame>
-        <SheetFrame testID="amrap-skip-sheet" visible={sheet === 'skip' && skipLinkShown(phase, rounds, canSaveAmrap(block))} title="Skip this AMRAP?" sub="No score is saved. You go on with the rest of your workout." onClose={closeSheet}>
+        <SheetFrame testID="amrap-skip-sheet" closeX={false} visible={sheet === 'skip' && skipLinkShown(phase, rounds, canSaveAmrap(block))} title="Skip this AMRAP?" sub="No score is saved. You go on with the rest of your workout." onClose={closeSheet}>
           <Button testID="amrap-skip-it" title="Skip it" size="logging" onPress={skipIt} />
           <Button testID="amrap-skip-back" title="Go back" variant="secondary" size="logging" onPress={closeSheet} />
         </SheetFrame>
-        <SheetFrame testID="amrap-ask-sheet" visible={ask && phase !== 'ended'} title="End this AMRAP?" sub={endAskSub(rounds)} onClose={closeAsk}>
+        <SheetFrame testID="amrap-ask-sheet" closeX={false} visible={ask && phase !== 'ended'} title="End this AMRAP?" sub={endAskSub(rounds)} onClose={closeAsk}>
           <Button
             testID="amrap-keep-going"
             title="Keep going"

@@ -44,4 +44,17 @@ describe('the look as drawn', () => {
     expect(parts).toMatch(/timesTall: \{ minHeight: 166 \}/);
     expect(source).toContain('tall={!(long8 || largest)}');
   });
+  it('the paused dial is one plain grey circle with a thin border, no rings', () => {
+    expect(parts).toMatch(/\{paused \? null : \(\s*<>/);
+    expect(parts).toContain('paused && { borderWidth: 1.5, borderColor: palette.line }');
+    expect(parts).toContain('const bg = paused ? palette.fill');
+  });
+  it('the End and Skip sheets have no X (Edit reps keeps it)', () => {
+    for (const id of ['amrap-ask-sheet', 'amrap-skip-sheet']) expect(source).toMatch(new RegExp(`testID="${id}" closeX=\\{false\\}`));
+    expect(source.match(/closeX=\{false\}/g)).toHaveLength(2);
+    expect(parts).toMatch(/\{closeX \? \(\s*<Pressable testID=\{`\$\{testID\}-x`\}/);
+  });
+  it('"not compared" shows only once a rep number differs from the coach', () => {
+    expect(source).toContain('const notCompared = hasOwnRepsWith(block, draft.length ? draft : rows.map((r) => r.reps));');
+  });
 });
