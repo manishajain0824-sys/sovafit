@@ -133,7 +133,7 @@ test('the substitute has its own card, with Edit sets and Remove', async ({ page
   await pickExercise(page, '+ Exercise', 'Barbell Squat');
   const first = setRow(page, 'Barbell Squat', 'set 1');
   await first.getByLabel('Weight (kg)').fill('60');
-  await first.getByLabel('Reps', { exact: false }).first().fill('12');
+  await first.getByLabel('Reps', { exact: true }).fill('12');
   for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Add a set to Barbell Squat' }).click();
   await page.getByRole('button', { name: 'Add a substitute for Barbell Squat' }).click();
   await pickInDialog(page, 'Barbell Deadlift');
