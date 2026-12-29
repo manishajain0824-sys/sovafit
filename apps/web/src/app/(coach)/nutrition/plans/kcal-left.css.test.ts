@@ -1,0 +1,59 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+// Drawing v7 (calories and macros left, Luis 28 Dec). jsdom has no layout, so these read the CSS.
+const css = readFileSync(join(__dirname, 'plans.module.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const start = css.indexOf('.cellKcal, .totalRoom, .dayCol {');
+const part = start < 0 ? '' : css.slice(start);
+const rule = (selector: string, from = part) => new RegExp(`(?<![\\w-])${selector.replace(/[.()[\]*+]/g, (c) => `\\${c}`)} \\{([^}]*)\\}`).exec(from)?.[1] ?? '';
+const block = (head: string) => {
+  const i = part.indexOf(head);
+  if (i < 0) return '';
+  let depth = 0;
+  for (let j = part.indexOf('{', i); j < part.length; j++) {
+    if (part[j] === '{') depth++;
+    if (part[j] === '}' && --depth === 0) return part.slice(i, j + 1);
+  }
+  return '';
+};
+const wide = block('@container (min-width: 600px)');
+const phone = block('@container (max-width: 599.98px)');
+
+describe('week grid, 600 px and up', () => {
+  it('outlines one column per day behind its cells', () => {
+    expect(rule('.page .grid', wide)).toContain('isolation: isolate');
+    const col = rule('.page .grid .dayCol', wide);
+    expect(col).toContain('position: absolute');
+    expect(col).toContain('z-index: -1');
+    expect(col).toContain('border: 1px solid var(--ct-control-edge)');
+    expect(col).toContain('border-radius: 16px');
+  });
+  it('a meal shows its kcal, not its names; the Day total shows its number only', () => {
+    expect(rule('.page .grid .cell:has(> .cellKcal) > :not(.cellKcal)', wide)).toContain('display: none');
+    expect(rule('.page .grid .totals > :not(.totalRoom)', wide)).toContain('display: none');
+  });
+  it('blue under, red over, green tick', () => {
+    expect(rule('.page .grid .diff[data-kind=\'under\']', wide)).toContain('color: var(--kl-under)');
+    expect(rule('.page .grid .diff[data-kind=\'over\']', wide)).toContain('color: var(--ct-error)');
+    expect(rule('.page .grid .diff[data-kind=\'meets\']', wide)).toContain('color: var(--ct-success-text)');
+    expect(part).toContain('--kl-under: #2f6fd6');
+    expect(part).toContain('--kl-under: #6fa8ff');
+  });
+});
+
+describe('phone (not drawn): stays as it was', () => {
+  it('hides the new rows, numbers and outlines', () => {
+    expect(rule('.diffRow > *', phone)).toContain('display: none');
+    expect(rule('.cellKcal, .totalRoom, .dayCol')).toContain('display: none');
+  });
+});
+
+describe('add-a-meal drawer box', () => {
+  it('has the accent line, the bar and the Use chip as drawn', () => {
+    expect(rule('.leftBox')).toContain('border-left: 4px solid var(--ct-primary)');
+    expect(rule('.leftBar')).toContain('height: 10px');
+    expect(rule('.leftTyped')).toContain('opacity: 0.45');
+    expect(rule('.useChip')).toContain('min-height: 44px');
+  });
+});

@@ -1432,3 +1432,55 @@
   .goalDrawer .trio { flex: 1; min-width: 0; grid-template-columns: auto auto minmax(0, 1fr); column-gap: 10px; padding-right: 0; }
   .goalDrawer .trio .num { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
 }
+
+/* ---------- Calories and macros left (drawing v7, Luis 28 Dec 2026). Phone (< 600 px) is not drawn: it stays as it was ---------- */
+.cellKcal, .totalRoom, .dayCol { display: none; }
+.diffRow { display: contents; }
+.diffMark { font-style: normal; font-size: 11px; margin-right: 5px; }
+@container (max-width: 599.98px) {
+  .diffRow > * { display: none; }
+}
+@container (min-width: 600px) {
+  .page .grid { --kl-under: #2f6fd6; position: relative; isolation: isolate; row-gap: 0; }
+  .page .grid .dayCol { display: block; position: absolute; inset: 0; grid-row: 1; z-index: -1; border: 1px solid var(--ct-control-edge); border-radius: 16px; background: var(--ct-bg); pointer-events: none; }
+  .page .grid .dayHead { height: 34px; display: flex; align-items: center; justify-content: center; padding: 0; font-size: 16px; font-weight: 800; color: var(--ct-text); background: none; }
+  .page .grid .tgCell { min-height: 30px; display: flex; align-items: center; justify-content: center; border-bottom: 1px solid var(--ct-border); }
+  .page .grid .tgRowIpad .totalsLabel { font-size: 14px; font-weight: 700; }
+  .page .grid .cellWrap { min-height: 66px; padding: 5px; align-items: center; }
+  .page .grid .cell { min-height: 56px; border-radius: 10px; font-weight: 800; }
+  /* Plain meals only: the picked, swap and recipe-book looks keep their own edges. */
+  .page .grid .cell:not(.cellSelected, .cellQuiet, .cellSwap, .book) { background: var(--ct-card); border: 1px solid var(--ct-border); }
+  .page .grid .cell.cellEmpty:not(.cellSelected, .cellQuiet) { background: none; border: 1px dashed var(--ct-border); color: var(--ct-text2); }
+  .page .grid .cellKcal { display: block; font-size: 15px; font-weight: 800; color: var(--ct-text); }
+  .page .grid .cell:has(> .cellKcal) > :not(.cellKcal) { display: none; }
+  .page .grid .slotName { font-size: 15px; font-weight: 700; color: var(--ct-text); }
+  .page .grid .totals { height: 46px; min-height: 46px; margin-top: 5px; padding: 0; border: 0; border-top: 2px solid var(--ct-primary); border-radius: 0; background: color-mix(in srgb, var(--ct-primary) 14%, transparent); justify-content: center; align-items: center; }
+  .page .grid .totals > :not(.totalRoom) { display: none; }
+  .page .grid .totalRoom { display: block; font-size: 19px; font-weight: 800; color: var(--ct-text); }
+  .page .grid .totalRow .totalsLabel { margin-top: 5px; font-size: 15px; font-weight: 700; }
+  .page .grid .diffLabel { height: 36px; display: flex; align-items: center; font-size: 15px; font-weight: 800; color: var(--ct-text); }
+  .page .grid .diffRow + .diffRow .diffLabel { border-top: 1px solid var(--ct-border); }
+  .page .grid .diff { height: 36px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; white-space: nowrap; }
+  .page .grid .diffRow + .diffRow .diff { border-top: 1px solid var(--ct-border); }
+  .page .grid .diff[data-kind='under'] { color: var(--kl-under); }
+  .page .grid .diff[data-kind='over'] { color: var(--ct-error); }
+  .page .grid .diff[data-kind='meets'] { color: var(--ct-success-text); }
+  .page .grid .diff[data-kind='meets'] .diffMark { font-size: 14px; }
+  :global(:root[data-theme='dark']) .page .grid { --kl-under: #6fa8ff; }
+}
+@media (prefers-color-scheme: dark) { @container (min-width: 600px) { :global(:root[data-theme='system']) .page .grid { --kl-under: #6fa8ff; } } }
+
+/* The add-a-meal drawer: what is left of the day, on top (screens 1-2, words as drawn) */
+.leftBox { padding: 14px 16px; border-radius: 16px; background: var(--ct-bg); border: 1px solid var(--ct-border); border-left: 4px solid var(--ct-primary); }
+.leftSub { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.leftKcal { display: block; font-size: 32px; font-weight: 800; line-height: 1.1; color: var(--ct-text); }
+.leftKcal small { font-size: 15px; font-weight: 600; color: var(--ct-text2); margin-left: 8px; }
+.leftOver { color: var(--ct-error); }
+.leftBar { height: 10px; border-radius: 9px; background: var(--ct-border); overflow: hidden; display: flex; margin: 10px 0 8px; }
+.leftUsed { background: var(--ct-primary); }
+.leftTyped { background: var(--ct-primary); opacity: 0.45; }
+.leftGrams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.leftGrams > div { border-top: 1px solid var(--ct-border); padding-top: 8px; }
+.leftGrams b { display: block; font-size: 19px; font-weight: 800; color: var(--ct-text); }
+.leftGrams span { font-size: 12px; font-weight: 600; color: var(--ct-text2); }
+.useChip { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--ct-primary); background: none; color: var(--ct-accent-text); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
