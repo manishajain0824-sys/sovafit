@@ -16,15 +16,18 @@ const item = (title: string) => {
 };
 
 const migrations = join(import.meta.dirname, '../../../../../../supabase/migrations');
-/** The distinct day counts in the newest version of a database function. */
-const daysIn = (name: string) => {
-  const start = new RegExp(`create (or replace )?function private\\.${name}\\(`);
-  const newest = readdirSync(migrations)
+const startOf = (name: string) => new RegExp(`create (or replace )?function private\\.${name}\\(`);
+const newestWith = (name: string) =>
+  readdirSync(migrations)
     .filter((f) => f.endsWith('.sql'))
     .sort()
     .map((f) => readFileSync(join(migrations, f), 'utf8'))
-    .filter((sql) => start.test(sql))
+    .filter((sql) => startOf(name).test(sql))
     .at(-1);
+/** The distinct day counts in the newest version of a database function. */
+const daysIn = (name: string) => {
+  const start = startOf(name);
+  const newest = newestWith(name);
   if (!newest) throw new Error(`No migration defines private.${name}`);
   const from = newest.search(start);
   const body = newest.slice(from, newest.indexOf('\n$$;', from));
@@ -46,8 +49,36 @@ describe('privacy policy: chat messages', () => {
     }
   });
 
-  it('says a report keeps a copy of the words', () => {
-    expect(item('Reports')).toContain('The copy stays even if the post, comment or message is removed');
+  it('says a community report keeps a copy of the words', () => {
+    expect(item('A reported community post or comment')).toContain('The copy stays even if the post or comment is removed');
+  });
+
+  it('says a deleted message goes right away, and what stays', () => {
+    const text = item('A message you delete');
+    expect(text).toContain('erased from the chat right away');
+    expect(text).toContain('still shows that you deleted a message');
+    expect(text).toContain('a notification already on a phone can’t be taken back');
+  });
+
+  it('says how long the words from before an edit are kept, who can read them, and that private chats keep none', () => {
+    const text = item('A message you edit in a group chat');
+    expect(text).toContain('kept for 30 days');
+    expect(text).toContain('Only your coach can read them, and only if a client in the group reports the message');
+    expect(text).toContain('In the chat with only your coach, earlier words are not kept');
+  });
+
+  it('says what a reported message keeps, for how long, and what is left after that', () => {
+    const text = item('A reported group message');
+    expect(text).toContain('for 90 days after the last one is closed, even if the message is deleted');
+    expect(text).toContain('we keep only who wrote the message, how many photos it had, who reported it');
+    expect(text).toContain('who closed the report');
+    expect(text).toContain('the person who made that report deletes their account');
+  });
+
+  // Fails until the group delete migration is on this branch: this text must not ship without it.
+  it('gives edited and reported words the days the database gives them', () => {
+    expect(daysIn('group_words_expire')).toEqual([30]);
+    expect(daysIn('chat_report_holds')).toEqual([90]);
   });
 
   it('says deleted messages and photos stay in backups for a while', () => {
