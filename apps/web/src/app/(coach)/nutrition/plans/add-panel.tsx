@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { nutrientsForServings, servingChoices, type ErrorCode, type FoodHit, type LoggableFood, type MealPlanSlot } from '@caltracker/shared';
+import { mealLeft, nutrientsForServings, servingChoices, type ErrorCode, type FoodHit, type LoggableFood, type MealLeftInput, type MealPlanSlot } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, Segment, notAContact } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { newQuickItem, numOr0, type NewItem } from '@/lib/meal-plan-builder';
@@ -21,7 +21,11 @@ const MACROS = ['kcal', 'protein', 'carbs', 'fat'] as const;
 const macroLabel = (k: (typeof MACROS)[number]) => (k === 'kcal' ? 'kcal' : k === 'protein' ? 'Protein g' : k === 'carbs' ? 'Carbs g' : 'Fat g');
 const EMPTY = { name: '', kcal: '', protein: '', carbs: '', fat: '' };
 const kcalText = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-const servingsText = (n: number) => `${n} ${n === 1 ? 'serving' : 'servings'}`;
+const minus = (n: number) => (n < 0 ? `\u2212${groupNumber(-n)}` : groupNumber(n));
+const GRAMS = ['protein', 'carbs', 'fat'] as const;
+
+/** What the drawer's top box needs (drawing v7): the day's name and goal, and each meal of that day with its total. Null = no goal, no box. */
+export type AddPanelLeft = { day: string } & Omit<MealLeftInput, 'typed'>;
 
 /**
  * "Add to Tuesday lunch" (Addendum 4): the same solid right drawer as Edit calories on iPad, a full-screen sheet on phone,
@@ -41,6 +45,7 @@ export function AddPanel({
   onSwapItem,
   onRemoveItem,
   suggestions = [],
+  left = null,
 }: {
   title: string;
   slot: MealPlanSlot;
@@ -59,6 +64,8 @@ export function AddPanel({
   onRemoveItem: (key: string) => void;
   /** Up to 3 other meals the plan already uses for this slot (Addendum 5 g6): shown on the Recipes tab of a swap before anything is typed. `meta` is the line under the name. */
   suggestions?: ReadonlyArray<{ item: NewItem; meta: string }> | undefined;
+  /** The day's goal and meals, for the "kcal left" box on top; null when there is no goal. */
+  left?: AddPanelLeft | null;
 }) {
   const [tab, setTab] = useState<Tab>('recipes');
   const [q, setQ] = useState('');
@@ -156,6 +163,13 @@ export function AddPanel({
 
   const showSuggestions = swapping !== null && !asChoice && tab === 'recipes' && q.trim() === '' && suggestions.length > 0;
   const macros = (m: typeof EMPTY) => ({ kcal: numOr0(m.kcal), protein: numOr0(m.protein), carbs: numOr0(m.carbs), fat: numOr0(m.fat) });
+  // Drawing v7 screen 2: what is being typed (the recipe-book budget, or a quick line) counts down before it is added.
+  // A swap replaces the meal and an offered choice is eaten instead of it, so neither is counted on top.
+  // A recipe-book slot always adds on top, choice or not.
+  const replaces = swapping !== null || (!book && asChoice && canChoose);
+  const typed = replaces ? null : book ? macros(budget) : tab === 'quick' ? macros(line) : null;
+  const lf = left ? mealLeft({ goal: left.goal, slot: left.slot, meals: left.meals, typed }) : null;
+  const useEach = lf?.aboutEach ?? null;
   const searchLabel = tab === 'recipes' ? 'Search recipes' : tab === 'meals' ? 'Search coach meals' : 'Search foods';
   const row = (id: string, name: string, meta: string, onPick: () => void) => (
     <li key={id}>
@@ -175,6 +189,29 @@ export function AddPanel({
   return (
     <AdaptiveDialog historyId="meal-plan-add" dirty={[...Object.values(line), ...Object.values(budget)].some((v) => v.trim() !== '')} side fullScreenOnPhone titleSafe title={title} onClose={onClose} className={cx(styles.addDrawer)}>
     <section className={cx(styles.panelWrap, styles.panel)} aria-label={title} data-testid="add-panel">
+      {left && lf ? (
+        <div className={styles.leftBox} data-testid="left-box">
+          <div className={styles.leftSub} data-testid="left-line">{[left.day, `goal ${groupNumber(left.goal.kcal)}`, ...lf.filled.map((f) => `${f.slot.toLowerCase()} ${groupNumber(f.kcal)}`)].join(' \u00b7 ')}</div>
+          <b className={cx(styles.leftKcal, styles.num, lf.kcal < 0 && styles.leftOver)} data-testid="left-kcal" aria-live="polite">{minus(lf.kcal)}{' '}<small>kcal left</small></b>
+          <div className={styles.leftBar} aria-hidden="true">
+            <span className={styles.leftUsed} style={{ width: `${lf.usedShare * 100}%` }} />
+            <span className={styles.leftTyped} style={{ width: `${lf.typedShare * 100}%` }} />
+          </div>
+          {lf.aboutEach !== null ? (
+            <div className={cx(styles.leftSub, styles.leftEmpty)} data-testid="left-empty">
+              {[lf.afterThis ? `After this ${left.slot.toLowerCase()}` : null, `${lf.emptyMeals} ${lf.emptyMeals === 1 ? 'meal' : 'meals'} empty`, `about ${groupNumber(lf.aboutEach)} each`].filter(Boolean).join(' \u00b7 ')}
+            </div>
+          ) : null}
+          {GRAMS.some((k) => lf[k] !== null) ? (
+            <div className={styles.leftGrams} data-testid="left-grams">
+              {GRAMS.map((k) => {
+                const v = lf[k];
+                return v === null ? null : <div key={k}><b className={cx(styles.num, v < 0 && styles.leftOver)}>{minus(v)} g</b>{' '}<span>{k} left</span>{' '}</div>;
+              })}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {current.length > 0 ? (
         <ul className={styles.currentMeal} aria-label="Meal now in this cell">
           {current.map((c) => (
@@ -234,7 +271,8 @@ export function AddPanel({
               {(tab === 'recipes' ? recipes : meals).map((r) => {
                 const item = tab === 'recipes' ? scaleRecipe(r) : r;
                 const id = `${r.kind}-${r.refId}`;
-                return row(id, r.name, tab === 'recipes' ? `${kcalText(item.kcal)} kcal · ${servingsText(recipeQty)}` : `${kcalText(item.kcal)} kcal`, () => add(item, id));
+                // Drawing v7: recipe rows show protein, carbs and fat (the servings are in the Servings box above).
+                return row(id, r.name, tab === 'recipes' ? `${kcalText(item.kcal)} kcal · P ${Math.round(item.protein)} · C ${Math.round(item.carbs)} · F ${Math.round(item.fat)}` : `${kcalText(item.kcal)} kcal`, () => add(item, id));
               })}
             </ul>
           ) : food ? (
@@ -306,6 +344,9 @@ export function AddPanel({
                     </label>
                   ))}
                 </div>
+                {useEach !== null && budget.kcal.trim() === '' ? (
+                  <button type="button" className={styles.useChip} onClick={() => setBudget({ ...budget, kcal: String(useEach) })} data-testid="book-use">Use {groupNumber(useEach)}</button>
+                ) : null}
                 <div className={styles.footerRow}>
                   <Button size="compact" variant="secondary" disabled={!(macros(budget).kcal > 0)} disabledReason="Set a calorie budget" data-testid="book-add" onClick={() => { if (add(newQuickItem.pick('', macros(budget)), `book-${Date.now()}`, false)) { setBudget(EMPTY); setBook(false); } }} phSafe>
                     Add recipe-book slot

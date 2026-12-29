@@ -45,9 +45,9 @@ describe('Weekly plan card (Version 24)', () => {
     expect(h).toContain('aria-disabled="true"');
   });
   it('the below-minimum box prints the exact words', () => {
-    const box = { headline: 'Meals will be saved. The day targets will not be saved until this is fixed.', reason: 'Lower days would be 1,124 kcal, below the 1,200 kcal minimum.', fixes: ['Use 1 higher day'] };
+    const box = { headline: 'Meals will be saved. The day goals will not be saved until this is fixed.', reason: 'Lower days would be 1,124 kcal, below the 1,200 kcal minimum.', fixes: ['Use 1 higher day'] };
     const h = renderToStaticMarkup(<WeeklyPlanCard {...props({ belowMinimum: box })} />);
-    expect(h).toContain('Meals will be saved. The day targets will not be saved until this is fixed.');
+    expect(h).toContain('Meals will be saved. The day goals will not be saved until this is fixed.');
   });
   it('week pills only for plans of 2 weeks or more', () => {
     expect(renderToStaticMarkup(<WeeklyPlanCard {...props()} />)).not.toContain('Week 2');

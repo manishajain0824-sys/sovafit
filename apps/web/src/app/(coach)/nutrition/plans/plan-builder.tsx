@@ -2,12 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { DAY_FLOOR_KCAL, ZIGZAG_MAX_HIGH_DAYS, addDays, MEAL_PLAN_SLOTS, PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEntry, groupNumber, localToday, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, validateMealPlan, weekTotalLine, gramsKcal, type ErrorCode, type IsoDate, type MealPlanSlot, type PlanBase, type WeekPlan } from '@caltracker/shared';
+import { DAY_FLOOR_KCAL, ZIGZAG_MAX_HIGH_DAYS, addDays, MEAL_PLAN_SLOTS, PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEntry, groupNumber, localToday, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, validateMealPlan, weekTotalLine, gramsKcal, goalDifference, type ErrorCode, type IsoDate, type MealPlanSlot, type PlanBase, type WeekPlan } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, PageHeader, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import {
   addToCell,
   cellGroups,
+  cellTotals,
   cellItems,
   copyDay,
   copyWeek,
@@ -27,7 +28,7 @@ import { createSaveRunner } from '@/lib/meal-plan-save';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import nutriStyles from '../nutrition.module.css';
 import { archiveMealPlan, assignMealPlan, loadClientCalories, loadFoodNotesFor, loadHersFor, saveMealPlan } from './actions';
-import { AddPanel } from './add-panel';
+import { AddPanel, type AddPanelLeft } from './add-panel';
 import { saveWeekPlan } from '../../clients/[clientId]/nutrition-tab/week-plan-actions';
 import { FoodNotesRow } from './food-notes-row';
 import type { FoodNotesData } from '@/lib/nutrition';
@@ -43,6 +44,9 @@ const canon = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => (x &
 const DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 const FULL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 const slotWord = (s: MealPlanSlot) => s.toLowerCase();
+// Drawing v7 (Luis, 28 Dec): under the Day total, one row per goal with only the difference (blue under, red over, green tick within 3 %).
+const DIFF_ROWS = [['kcal', 'Calories'], ['protein', 'Protein'], ['carbs', 'Carbs'], ['fat', 'Fat']] as const;
+const DIFF_MARK = { under: '\u25BC', over: '\u25B2', meets: '\u2713' } as const;
 const fullDay = (d: number) => FULL_DAYS[d - 1] ?? '';
 const signed = (n: number) => (n > 0 ? `+${groupNumber(n)}` : n < 0 ? `−${groupNumber(-n)}` : '0');
 const signature = (name: string, note: string, cycle: number, items: readonly BuilderItem[], extra = '') =>
@@ -299,6 +303,21 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const shownWeek = Math.min(picked.week, cycle);
   const selected: Cell = { ...picked, week: shownWeek };
   const phoneDay = picked.day;
+  // Drawing v7: the day goals the difference rows and the drawer's "kcal left" box compare with (none while a lower day
+  // would go below 0). A gram row only when that goal is set: a client with no protein, carbs or fat goal shows calories only.
+  const goalDays = days && !negativeDay ? days : null;
+  const diffRows = goalDays ? DIFF_ROWS.filter(([k]) => k === 'kcal' || goalDays.every((r) => (r[k] ?? 0) > 0)) : [];
+  const gramOn = (k: 'protein' | 'carbs' | 'fat') => diffRows.some(([x]) => x === k);
+  const leftFor = (c: Cell): AddPanelLeft | null => {
+    const r = goalDays?.[c.day - 1];
+    if (!r) return null;
+    return {
+      day: fullDay(c.day),
+      slot: c.slot,
+      goal: { kcal: r.kcal, protein: gramOn('protein') ? r.protein : null, carbs: gramOn('carbs') ? r.carbs : null, fat: gramOn('fat') ? r.fat : null },
+      meals: MEAL_PLAN_SLOTS.map((slot) => ({ slot, total: cellTotals(items, { week: c.week, day: c.day, slot }) })),
+    };
+  };
   const swapping = swapKey !== null ? items.find((i) => i.key === swapKey) ?? null : null;
   const checked = validateMealPlan({ name, note, cycleWeeks: cycle, items: toPlanItems(items.filter((i) => i.week <= cycle)) });
 
@@ -532,12 +551,14 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                 ) : null}
               </div>
               <div className={styles.grid} role="grid" aria-label={`Meal plan, week ${shownWeek}`}>
+                {/* Drawing v7: one outlined column per day, from 600 px up (decoration only). */}
+                {DAYS.map((d) => <div key={`col-${d}`} aria-hidden="true" data-day-col className={styles.dayCol} style={{ gridColumn: `${d + 1} / ${d + 2}` }} />)}
                 <div role="row" className={cx(styles.gridRow, styles.headRow)}>
                   <div />
                   {DAYS.map((d) => <div key={d} role="columnheader" className={styles.dayHead}>{dayName(d)}</div>)}
                 </div>
                 <div role="row" className={cx(styles.gridRow, styles.tgRowIpad)}>
-                  <div role="rowheader" className={styles.totalsLabel}>Day target</div>
+                  <div role="rowheader" className={styles.totalsLabel}>Day goal</div>
                   {DAYS.map((day) => (
                     <DayTargetCell key={day} day={day} dashed={negativeDay} row={(negativeDay ? daysRaw : days)?.[day - 1] ?? null} tappable={zigzagActive} drawn={viewInputs.pattern === 'zigzag' && !zigzagIsOff && !idle} plain={readOnly && single && (hersTraining || !shownHasGoal)} onToggle={() => { tapDay(day); }} />
                   ))}
@@ -576,7 +597,10 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                           >
                             {here.length === 0 ? (
                               <span aria-hidden="true">+</span>
-                            ) : (
+                            ) : null}
+                            {/* Drawing v7: from 600 px up a meal shows its kcal only (names stay in the label above and on phone). */}
+                            {here.length > 0 ? <span className={cx(styles.cellKcal, styles.num)} aria-hidden="true" data-testid={`cellkcal-${day}-${slot}`}>{groupNumber(cellTotals(items, cell)?.kcal ?? 0)}</span> : null}
+                            {here.length === 0 ? null : (
                               groups.map((g, gi) =>
                                 g.options.length > 1 ? (
                                   <span key={gi} className={styles.choice}>
@@ -600,12 +624,31 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                     const t = dayTotals(items, shownWeek, day);
                     return (
                       <div key={day} role="gridcell" className={cx(styles.totals, !t && styles.totalsFree, day !== phoneDay && styles.otherDay)} data-testid={`total-${day}`}>
+                        <span className={cx(styles.totalRoom, styles.num)} data-testid={`total-num-${day}`}>{groupNumber(t ? t.kcal : 0)}</span>
                         {t ? <span className={styles.totalNum}>{groupNumber(t.kcal)}<span className={styles.totalUnit}> kcal</span></span> : <span className={styles.totalDash} aria-hidden="true">–</span>}
                         {(() => { const m = dayTotalMark(t ? t.kcal : null, negativeDay ? null : days?.[day - 1]?.kcal ?? null, { belowMinimumOpen: issues?.belowMinimum != null }); return m ? <span className={styles.mark} data-tone={m.startsWith('Fits') ? 'ok' : 'bad'} data-testid={`mark-${day}`}>{m}</span> : null; })()}
                       </div>
                     );
                   })}
                 </div>
+                {diffRows.map(([k, label]) => (
+                  <div key={k} role="row" className={cx(styles.gridRow, styles.diffRow)}>
+                    <div role="rowheader" className={styles.diffLabel}>{label}</div>
+                    {DAYS.map((day) => {
+                      const goal = goalDays?.[day - 1]?.[k] ?? 0;
+                      const t = dayTotals(items, shownWeek, day);
+                      const d = goalDifference(t ? t[k] : 0, goal);
+                      const unit = k === 'kcal' ? ' kcal' : ' g';
+                      const said = d.kind === 'meets' ? `meets the goal (${groupNumber(d.amount)}${unit} off)` : `${groupNumber(d.amount)}${unit} ${d.kind} the goal`;
+                      return (
+                        <div key={day} role="gridcell" className={cx(styles.diff, day !== phoneDay && styles.otherDay)} data-kind={d.kind} aria-label={`${fullDay(day)} ${k === 'kcal' ? 'calories' : k}: ${said}`} data-testid={`diff-${k}-${day}`}>
+                          <span className={styles.diffMark} aria-hidden="true">{DIFF_MARK[d.kind]}</span>
+                          <span className={styles.num}>{groupNumber(d.amount)}{k === 'kcal' ? '' : ' g'}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
               {items.length === 0 && picked_clients.length < 2 ? <p className={cx(styles.hint, styles.nmCaption)} data-testid="no-meals-caption">Tap a cell to add a meal.</p> : null}
               <div className={styles.copyRow}>
@@ -646,6 +689,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
               onSwapItem={(k) => setSwapKey(k)}
               onRemoveItem={(k) => { setItems((cur) => removeItem(cur, k)); setSwapKey(null); }}
               title={`${swapping ? 'Swap' : 'Add to'} ${fullDay(selected.day)} ${slotWord(selected.slot)}`}
+              left={leftFor(selected)}
               slot={selected.slot}
               canChoose={cellItems(items, selected).length > 0}
               swapping={swapping ? swapping.name : null}
