@@ -5,6 +5,7 @@
 #   - after every move the Sets card is the exercise named on the card (never the partner's table);
 #   - with every set of the superset ticked, on to the next exercise.
 # Row ids are <page>-<exercise>-<row>. The lock-screen card follows the same rule (unit tests in packages/shared).
+# The card, the header and a set's tag are each one accessibility element, read by their labels.
 # Needs a development or staging build (the preview switch).
 # Run via `pnpm --filter mobile e2e .maestro/superset-partner.yaml`.
 appId: app.sovafit.client
@@ -27,11 +28,11 @@ env:
     env: { NAME: 'E2E Partner' }
 
 - assertVisible:
-    id: strip-current-name
-    text: 'Seated Dumbbell Press'
+    id: strip-current
+    text: '.*Seated Dumbbell Press'
 - assertVisible:
     id: tag-0-0-0
-    text: 'W'
+    text: 'Warm-up 1.*'
 - takeScreenshot: partner-1-a1-before-w
 
 # ---- W ticked: to the partner, which has no warm-up ----
@@ -39,8 +40,8 @@ env:
     id: tick-0-0-0
 - extendedWaitUntil:
     visible:
-      id: strip-current-name
-      text: 'Hammer Curls'
+      id: strip-current
+      text: '.*Hammer Curls'
     timeout: 5000
 - assertVisible:
     id: round-label
@@ -56,8 +57,8 @@ env:
     id: tick-0-1-0
 - extendedWaitUntil:
     visible:
-      id: strip-current-name
-      text: 'Seated Dumbbell Press'
+      id: strip-current
+      text: '.*Seated Dumbbell Press'
     timeout: 5000
 - assertVisible:
     id: round-label
@@ -68,8 +69,8 @@ env:
     id: tick-0-0-1
 - extendedWaitUntil:
     visible:
-      id: strip-current-name
-      text: 'Hammer Curls'
+      id: strip-current
+      text: '.*Hammer Curls'
     timeout: 5000
 - assertVisible:
     id: round-label
@@ -80,8 +81,8 @@ env:
     id: tick-0-1-1
 - extendedWaitUntil:
     visible:
-      id: strip-current-name
-      text: 'Seated Dumbbell Press'
+      id: strip-current
+      text: '.*Seated Dumbbell Press'
     timeout: 5000
 - assertVisible:
     id: round-label
@@ -89,7 +90,7 @@ env:
 # A1's own table under A1's card: it starts with W, and none of A2's rows are there.
 - assertVisible:
     id: tag-0-0-0
-    text: 'W'
+    text: 'Warm-up 1.*'
 - assertNotVisible:
     id: tick-0-1-0
 - takeScreenshot: partner-4-a1-set-2
@@ -99,8 +100,8 @@ env:
     id: tick-0-0-2
 - extendedWaitUntil:
     visible:
-      id: strip-current-name
-      text: 'Hammer Curls'
+      id: strip-current
+      text: '.*Hammer Curls'
     timeout: 5000
 - assertVisible:
     id: round-label
@@ -114,7 +115,8 @@ env:
     id: tick-0-1-2
 - extendedWaitUntil:
     visible:
-      id: pages-position
+      id: pages-title
+      text: '.*exercise 2 of 2'
     timeout: 5000
 - assertVisible: 'Barbell Squat'
 - assertNotVisible:
