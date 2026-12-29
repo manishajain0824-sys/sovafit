@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ResultSet } from '../../src/logs/format';
-import { EMPTY_VALUES, lastTimeFor, prefillWeightKg, resolveSetValues, valuesToPatch } from '../../src/logs/prefill';
+import { EMPTY_VALUES, lastTimeFor, prefillWeightKg, resolveSetValues, resolveWeightKg, valuesToPatch } from '../../src/logs/prefill';
 import { displayWeight, toKg } from '../../src/units/units';
 import type { LogExerciseDoc, LogSetDoc, LogSetTarget } from '../../src/logs/schema';
 
@@ -248,5 +248,98 @@ describe('resolveSetValues with the client\'s units: the pre-fill is the rounded
     expect(prefillWeightKg(lb45, 'kg')).toBe(20.5);
     expect(displayWeight(toKg(45, 'lb'), 'kg')).toBe(20.5);
     expect(prefillWeightKg(53.75, 'kg')).toBe(53.75);
+  });
+});
+
+describe("the client's last weight wins over an unchanged plan weight", () => {
+  const then = (setType: ResultSet['setType'], lifted: number | null, planned: number | null, reps = 6): ResultSet => ({
+    ...prev(setType, lifted, reps),
+    targetWeightKg: planned,
+  });
+  const weight = (e: ReturnType<typeof ex>, i: number, last: ResultSet[]) => resolveSetValues(e, e.sets[i]!.id, last).weightKg;
+
+  it('fills what was lifted last time, and leaves the reps to the plan', () => {
+    const e = ex([logSet('normal', plan)]);
+    expect(resolveSetValues(e, e.sets[0]!.id, [then('normal', 50, 60)])).toMatchObject({ weightKg: 50, reps: 10 });
+  });
+
+  it("fills the plan's new number when the plan changed since then", () => {
+    const e = ex([logSet('normal', plan)]);
+    expect(weight(e, 0, [then('normal', 50, 57.5)])).toBe(60);
+    expect(weight(e, 0, [then('normal', 50, null)])).toBe(60);
+  });
+
+  it("keeps the plan's number with no plan weight on the last results (older server or copy)", () => {
+    const e = ex([logSet('normal', plan)]);
+    expect(weight(e, 0, [prev('normal', 50, 6)])).toBe(60);
+  });
+
+  it("keeps the plan's number when never done, or done without a weight", () => {
+    const e = ex([logSet('normal', plan)]);
+    expect(weight(e, 0, [])).toBe(60);
+    expect(weight(e, 0, [then('normal', null, 60)])).toBe(60);
+  });
+
+  it('matches set by set, warm-ups and drops included', () => {
+    const e = ex([
+      logSet('warmup', { ...plan, weightKg: 30 }),
+      logSet('normal', plan),
+      logSet('normal', { ...plan, weightKg: 70 }),
+      logSet('drop', { ...plan, weightKg: 40 }),
+    ]);
+    const last = [then('warmup', 35, 30), then('normal', 62.5, 60), then('normal', 65, 67.5), then('drop', 45, 40)];
+    expect(e.sets.map((_, i) => weight(e, i, last))).toEqual([35, 62.5, 70, 45]);
+  });
+
+  it("still puts today's entry and carried change first", () => {
+    const e = ex([logSet('normal', plan, { actualWeightKg: 55 }), logSet('normal', plan)]);
+    const last = [then('normal', 50, 60), then('normal', 50, 60)];
+    expect(weight(e, 0, last)).toBe(55);
+    expect(weight(e, 1, last)).toBe(55);
+  });
+
+  it('gives the added weight of a bodyweight exercise the same rule, rounded as it shows', () => {
+    const e = ex([logSet('normal', plan)]);
+    expect(resolveWeightKg(e, e.sets[0]!.id, [then('normal', 50, 60)])).toBe(50);
+    const lb = resolveSetValues(e, e.sets[0]!.id, [then('normal', 50.01, 60)], 'lb').weightKg;
+    expect(lb).toBe(prefillWeightKg(50.01, 'lb'));
+  });
+});
+
+describe('only a number the client changed carries to later sets', () => {
+  const at = (w: number | null) => ({ repsMin: 8, repsMax: 10, weightKg: w });
+  const then = (w: number, planned: number | null): ResultSet => ({ ...prev('normal', w, 10), targetWeightKg: planned });
+  const weight = (e: ReturnType<typeof ex>, i: number, last: ResultSet[]) => resolveSetValues(e, e.sets[i]!.id, last).weightKg;
+  const ticked = (w: number, target: number | null) => logSet('normal', at(target), { actualWeightKg: w }, true);
+  const open = (target: number | null) => logSet('normal', at(target));
+
+  it.each([[60], [null]])('leaves each later set its own last weight after an unchanged tick (plan %s)', (target) => {
+    const last = [then(50, target), then(55, target), then(57.5, target)];
+    const e = ex([ticked(50, target), ticked(55, target), open(target)]);
+    expect(weight(ex([ticked(50, target), open(target)]), 1, last)).toBe(55);
+    expect(weight(e, 2, last)).toBe(57.5);
+  });
+
+  it('carries a changed number on, also past later sets ticked unchanged', () => {
+    const last = [then(50, 60), then(55, 60), then(57.5, 60)];
+    expect(weight(ex([ticked(52.5, 60), open(60)]), 1, last)).toBe(52.5);
+    expect(weight(ex([ticked(52.5, 60), ticked(52.5, 60), open(60)]), 2, last)).toBe(52.5);
+    expect(weight(ex([ticked(52.5, 60), ticked(45, 60), open(60)]), 2, last)).toBe(45);
+  });
+
+  it('counts a rounded or saved pre-fill as unchanged', () => {
+    const last = [then(27.2155422, null), then(30, null)];
+    // Stored with three decimals.
+    expect(weight(ex([ticked(27.216, null), open(null)]), 1, last)).toBe(30);
+  });
+
+  it('keeps a set with no last weight on what was just lifted', () => {
+    const e = ex([ticked(50, null), open(null)]);
+    expect(weight(e, 1, [then(50, null)])).toBe(50);
+  });
+
+  it('stops a change at a ticked set the coach planned differently', () => {
+    const e = ex([ticked(40, 35), ticked(45, 45), open(35)]);
+    expect(weight(e, 2, [])).toBe(35);
   });
 });

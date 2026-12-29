@@ -201,7 +201,8 @@ export async function fetchSwapSource(swap: PlannedSwap): Promise<SwapSource | n
   return source;
 }
 
-async function readSwapSource(swap: PlannedSwap): Promise<SwapSource | null> {
+/** The same, read from the server only: nothing is saved on the phone (an added workout keeps its own copies). */
+export async function readSwapSource(swap: PlannedSwap): Promise<SwapSource | null> {
   if (swap.sourceKind === 'alternate') {
     const doc = await fetchAlternateWorkout(swap.workoutId, swap.sourceId);
     return doc ? { kind: 'coach', doc } : null;

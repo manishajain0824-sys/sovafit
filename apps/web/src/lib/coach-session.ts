@@ -32,6 +32,7 @@ export async function loadLastTimes(supabase: SupabaseClient<Database>, clientId
       // Cardio incline and level, once coach_last_results returns them (older databases don't: no key).
       ...('actual_incline_pct' in row ? { actualInclinePct: num(row.actual_incline_pct) } : {}),
       ...('actual_level' in row ? { actualLevel: num(row.actual_level) } : {}),
+      ...('target_weight_kg' in row ? { targetWeightKg: num(row.target_weight_kg) } : {}),
     });
   }
   return out;

@@ -149,6 +149,8 @@ export type LastResultSet = {
   /** Cardio: done incline % and machine level. Missing from an older server's or an offline copy's rows. */
   actualInclinePct?: number | null;
   actualLevel?: number | null;
+  /** The plan's weight for the set in that session. Missing from an older server's rows. */
+  targetWeightKg?: number | null;
 };
 /** Per exercise id: the completed sets from the most recent finished log that has any ("Last time: …"). */
 export type LastResults = Record<string, { finishedAt: string; sets: LastResultSet[] }>;
@@ -174,6 +176,7 @@ export async function fetchLastResults(exerciseIds: string[]): Promise<LastResul
       actualDistanceM: numOrNull(row.actual_distance_m as number | string | null),
       ...(row.actual_incline_pct !== undefined ? { actualInclinePct: numOrNull(row.actual_incline_pct as number | string | null) } : {}),
       ...(row.actual_level !== undefined ? { actualLevel: numOrNull(row.actual_level as number | null) } : {}),
+      ...(row.target_weight_kg !== undefined ? { targetWeightKg: numOrNull(row.target_weight_kg as number | string | null) } : {}),
     });
   }
   return out;

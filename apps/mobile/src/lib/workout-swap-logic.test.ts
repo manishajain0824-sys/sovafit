@@ -559,9 +559,20 @@ describe('where the Workouts tab offers "+ Add a workout" (24 Dec 2026)', () => 
   const place = (selected: string, rest: boolean, allowSwap = true) => addWorkoutPlace({ selected, today, rest, allowSwap });
   it("on today's rest day it is on the day's card, and only there", () => expect(place(today, true)).toBe('card'));
   it('on a workout day, or once something is logged today, it is the pill lower down', () => expect(place(today, false)).toBe('pill'));
-  it('on another rest day, past or coming, the card has no button and the pill stays', () => {
+  const coming = (p: { rest: boolean; onlyAdded?: boolean; canAdd?: boolean; allowSwap?: boolean }) =>
+    addWorkoutPlace({ selected: '2026-12-27', today, allowSwap: true, canAdd: true, ...p });
+  it('on a coming rest day it is on the card; more than 4 weeks ahead there is no button at all, as drawn', () => {
+    expect(coming({ rest: true })).toBe('card');
+    expect(coming({ rest: true, canAdd: false })).toBeNull();
+    expect(coming({ rest: true, allowSwap: false })).toBeNull();
+  });
+  it('a coming day with only an added workout has neither; with a planned one the pill stays', () => {
+    expect(coming({ rest: false, onlyAdded: true })).toBeNull();
+    expect(coming({ rest: false })).toBe('pill');
+    expect(addWorkoutPlace({ selected: today, today, rest: false, allowSwap: true, onlyAdded: true })).toBe('pill');
+  });
+  it('on a past rest day the card has no button and the pill stays', () => {
     expect(place('2026-12-22', true)).toBe('pill');
-    expect(place('2026-12-27', true)).toBe('pill');
   });
   it('nowhere when the coach does not allow swapping', () => {
     expect(place(today, true, false)).toBeNull();
