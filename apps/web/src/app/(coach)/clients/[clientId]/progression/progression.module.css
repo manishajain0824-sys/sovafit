@@ -17,17 +17,14 @@
 .ringWord { font-weight: var(--ct-weight-section-heading); }
 .ringSmall { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .timeline { display: flex; flex-direction: column; gap: var(--ct-space-3); width: 100%; min-width: 0; }
-.weeks { --dot: var(--wk-dot-phone); display: grid; grid-template-columns: repeat(var(--wk-cols-phone), minmax(0, 1fr)); gap: var(--ct-space-3) 0; margin: 0; padding: 0; list-style: none; }
-.weekItem { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--ct-space-1); }
-/* The rail between dots. */
-.weekItem::before { content: ''; position: absolute; top: calc(var(--dot) / 2 - 1px); left: -50%; right: 50%; height: 2px; background: var(--ct-line); }
-.weekItem[data-state='done']::before { background: var(--ct-brand); }
-.weekItem[data-start-phone]::before { display: none; }
-.weekDot { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: var(--dot); height: var(--dot); border-radius: var(--ct-radius-pill); box-shadow: inset 0 0 0 2px var(--ct-line); background: var(--ct-card); font-size: calc(var(--ct-size-caption) + 2px); font-weight: var(--ct-weight-button); font-variant-numeric: tabular-nums; }
-.weekItem[data-state='done'] .weekDot { background: var(--ct-brand); box-shadow: none; color: var(--ct-on-primary); }
-.weekItem[data-state='next'] .weekDot { box-shadow: inset 0 0 0 2px var(--ct-brand); }
-.weekLabel { font-size: calc(var(--ct-size-caption) + 2px); color: var(--ct-ink-muted); }
-.weekItem[data-state='next'] .weekLabel { color: var(--ct-text); font-weight: var(--ct-weight-button); }
+.weeks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: var(--ct-space-3-5); margin: 0; padding: 0; list-style: none; }
+.weekItem { display: flex; flex-direction: column; align-items: center; gap: var(--ct-space-1); }
+.weekDot { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: var(--ct-radius-pill); box-shadow: inset 0 0 0 2px var(--ct-control-edge); }
+.weekItem[data-state='done'] .weekDot { background: var(--ct-primary); box-shadow: none; color: var(--ct-on-primary); }
+.weekItem[data-state='next'] .weekDot { box-shadow: inset 0 0 0 3px var(--ct-primary); }
+.weekItem[data-state='next'] .weekDot::after { content: ''; width: 10px; height: 10px; border-radius: var(--ct-radius-pill); background: var(--ct-primary); }
+.weekLabel { font-size: calc(var(--ct-size-caption) + 1px); color: var(--ct-text2); }
+.weekItem[data-state='next'] .weekLabel { color: var(--ct-text); font-weight: 800; }
 
 /* Stat cards */
 .stats { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-3); margin: 0; padding: 0; list-style: none; }
@@ -44,31 +41,6 @@
 /* Chart */
 .chartCard { min-width: 0; }
 .chartBox { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
-.chartHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-3); }
-.exercisePick { flex: 0 1 360px; min-width: min(100%, 240px); }
-.plot { position: relative; min-width: 0; }
-/* The readout chip has its own row above the drawing (never over the title or the plot); it still follows the chosen week. */
-.tipRow { position: relative; height: calc(var(--ct-size-body) * 1.6 + var(--ct-space-1) * 2); margin-bottom: var(--ct-space-1); }
-.svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
-.svg:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); border-radius: var(--ct-radius-input); }
-.grid { stroke: var(--ct-divider); stroke-width: 1; }
-.axis, .axisNow, .axisTitle { fill: var(--ct-ink-muted); font-size: var(--ct-size-body); font-variant-numeric: tabular-nums; }
-.axisNow { fill: var(--ct-text); font-weight: var(--ct-weight-button); }
-.cursor { stroke: var(--ct-line); stroke-width: 1; stroke-dasharray: 3 3; }
-.lineWeight, .lineReps { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-.lineWeight { stroke: var(--ct-chart-weight); }
-.lineReps { stroke: var(--ct-chart-reps); }
-.dotWeight { fill: var(--ct-chart-weight); stroke: var(--ct-card); stroke-width: 2; }
-.dotReps { fill: var(--ct-chart-reps); stroke: var(--ct-card); stroke-width: 2; }
-.tip { position: absolute; top: 0; transform: translateX(-50%); display: inline-flex; gap: var(--ct-space-1) var(--ct-space-2); max-width: 100%; padding: var(--ct-space-1) var(--ct-space-2-5); border-radius: var(--ct-radius-input); background: var(--ct-fill); font-size: var(--ct-size-body); font-weight: var(--ct-weight-button); pointer-events: none; white-space: nowrap; }
-.tipWeek { color: var(--ct-ink-muted); }
-.tipWeight { color: var(--ct-chart-weight); }
-.tipReps { color: var(--ct-chart-reps); }
-.legend { display: flex; justify-content: center; gap: var(--ct-space-4); margin: 0; padding: 0; list-style: none; font-size: var(--ct-size-body); color: var(--ct-ink-muted); }
-.legend li { display: inline-flex; align-items: center; gap: var(--ct-space-2); }
-.swatch { width: 22px; height: 3px; border-radius: var(--ct-radius-pill); }
-.swatchWeight { background: var(--ct-chart-weight); }
-.swatchReps { background: var(--ct-chart-reps); }
 
 /* Key Takeaways + Next Up */
 .pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-3); }
@@ -83,13 +55,10 @@
 
 @media (min-width: 600px) {
   .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .weeks { --dot: var(--wk-dot); grid-template-columns: repeat(var(--wk-cols), minmax(0, 1fr)); }
-  .weekItem[data-start-phone]::before { display: block; }
-  .weekItem[data-start-wide]::before { display: none; }
 }
 @media (min-width: 820px) {
   .overview { flex-direction: row; align-items: center; gap: var(--ct-space-8); }
-  .timeline { padding-left: var(--ct-space-8); border-left: 1px solid var(--ct-divider); }
+  .timeline { flex: 1; }
   .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -99,8 +68,4 @@
 .stat::after { content: ''; position: absolute; inset: auto 0 0 0; height: 16px; border-radius: 0 0 var(--ct-radius-card) var(--ct-radius-card); border-bottom: 3.5px solid var(--ct-accent-small-line); pointer-events: none; }
 .pill { border: 1px solid var(--ct-card-nest-bd); box-shadow: var(--ct-shadow-sm); }
 .cardTitle, .nextTitle { font-weight: 800; }
-.tip { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
-.tipWeek { color: var(--ct-text2); }
-.weekDot { box-shadow: inset 0 0 0 2px var(--ct-line), var(--ct-shadow-sm); }
-.weekItem[data-state='next'] .weekDot { box-shadow: inset 0 0 0 2px var(--ct-brand), var(--ct-shadow-sm); }
 .bullet { border: 1px solid var(--ct-card-nest-bd); }
