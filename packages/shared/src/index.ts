@@ -1978,6 +1978,8 @@ export { ML_PER_CUP, ML_PER_FL_OZ, foodResultLine, volumeOfServing } from './foo
 export type { ResultLineInput, UnitSystem } from './food/food-result-line';
 export { PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEntry, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, weekTotalLine } from './food/plan-day-targets';
 export type { BelowMinimumWords, DiffersBox, PlanBase, PlanDayRow, PlanIssueWords } from './food/plan-day-targets';
+export { KCAL_LEFT_MEETS_SHARE, goalDifference, mealLeft, withinShare } from './food/kcal-left';
+export type { GoalDifference, MealLeft, MealLeftInput } from './food/kcal-left';
 export { formatIntakeProjection, intakeChangeOver, intakeProjection } from './nutrition/intake-projection';
 export type { IntakeProjection, IntakeProjectionText, ProjectionDirection, ProjectionUnit } from './nutrition/intake-projection';
 export { parseLabel, readLabel } from './nutrition/label/index';
