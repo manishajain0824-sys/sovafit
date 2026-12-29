@@ -65,6 +65,16 @@ env:
 - tapOn:
     id: recipes-filter-sheet-high_protein
 - takeScreenshot: recipe-filters-sheet
+# The rest of the sheet: Dish type and Per serving, down to the last slider above the pinned buttons.
+- scrollUntilVisible:
+    element:
+      id: recipes-filter-range-fat
+    direction: DOWN
+    visibilityPercentage: 100
+- swipe:
+    start: '3%, 80%'
+    end: '3%, 25%'
+- takeScreenshot: recipe-filters-sheet-end
 - tapOn:
     id: recipes-filter-sheet-show
 
