@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const db = vi.hoisted(() => ({ rows: {} as Record<string, unknown>, failing: new Set<string>() }));
+const db = vi.hoisted(() => ({ rows: {}, failing: new Set<string>() }));
 vi.mock('./supabase', () => {
   // Every query is a chain that ends by being awaited: the table decides the answer.
   const query = (table: string) => {
