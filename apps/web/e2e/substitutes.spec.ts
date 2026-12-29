@@ -146,6 +146,9 @@ test('the substitute has its own card, with Edit sets and Remove', async ({ page
     const card = await substituteCard(page);
     await expect(card.getByText('Or do this instead')).toBeVisible();
     await expect(card.getByText('3 × 12 @ 60 kg')).toBeVisible();
+    const name = card.getByText('Barbell Deadlift', { exact: true });
+    await expect(name).toHaveCSS('font-size', '18px');
+    await expect(name).toHaveCSS('font-weight', '800');
     for (const name of ['Edit sets', 'Remove substitute Barbell Deadlift']) {
       expect((await card.getByRole('button', { name }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }

@@ -456,7 +456,7 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 }
 .substituteText { display: flex; min-width: 0; flex-direction: column; overflow-wrap: anywhere; }
 .substituteKicker { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-accent-text); }
-.substituteName { font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-button); }
+.substituteName { font-size: 18px; font-weight: 800; }
 .substituteSets { font-variant-numeric: tabular-nums; }
 .substituteTools { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
 .substituteButton {
@@ -476,6 +476,8 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .substituteButton:disabled { cursor: not-allowed; opacity: 0.6; }
 .substituteBody { display: flex; flex-direction: column; gap: var(--ct-space-2); }
 .substituteBody[hidden] { display: none; }
+/* Phone editor: the stuck column names let the card show through; the blur keeps them readable over scrolling rows. */
+.phoneEditorBody .substitute .setColumns { background: color-mix(in srgb, var(--ct-card) 40%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
 
 .checkbox { width: 24px; height: 24px; margin: 0; accent-color: var(--ct-ink); cursor: pointer; }
 .checkbox:disabled { cursor: not-allowed; }
