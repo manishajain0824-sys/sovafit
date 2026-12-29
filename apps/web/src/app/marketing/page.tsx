@@ -11,9 +11,9 @@ import { TabSet } from '@/components/site/r7/tab-set';
 import { FOOD_ITEMS, FOOD_NOTE, FOOD_SUB, FOOD_TITLE } from '@/components/site/food-copy';
 import { loadSite, type SitePageProps, price } from '@/components/site/site';
 
-// The home page, r7 (8 Dec 2026): the loop (assess, find, fix, protect, re-assess) first, then live sessions,
-// measured progress, check-ins and the client app, everything else, pricing, FAQ. Mockup and benchmark notes:
-// sovafit-ops/mockups/website-r7.
+// The home page, r7 (8 Dec 2026): "Follow one client" first (five steps on one phone, since 24 Dec 2026, #864; it
+// replaced the assess, find, fix, protect, re-assess loop), then live sessions, measured progress, food, check-ins and
+// the client app, everything else, pricing, FAQ. Mockup and benchmark notes: sovafit-ops/mockups/website-r7.
 export const metadata: Metadata = {
   title: { absolute: 'Sovafit: coaching software that knows the body doing the workout' },
   description:

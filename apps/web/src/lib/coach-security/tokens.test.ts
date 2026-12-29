@@ -170,7 +170,7 @@ describe('coachNextPath', () => {
       expect(to).toMatch(/^\/(?![/\\])/);
       expect(new URL(to, 'https://coach.test').origin).toBe('https://coach.test');
     }
-  });
+  }, 30_000); // 65,536 addresses: about 7.5 s on a busy CI runner
   it('keeps double slashes and encoded signs further on', () => {
     expect(coachNextPath('/clients//abc?u=//x')).toBe('/clients//abc?u=//x');
     expect(coachNextPath('/clients/../library')).toBe('/library');

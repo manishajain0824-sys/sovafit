@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { demoWorkspace } from './assign-helpers';
-import { seedLoggerWorkout, serviceClient, signInAsCoach } from './helpers';
+import { openMoreRow, seedLoggerWorkout, serviceClient, signInAsCoach } from './helpers';
 
 // Coach Luca's logger changes on the coach website (approved logger board, 2026-11-28): a visible "↓ Drop set" beside
 // "+ Add set" with the line saying where the drop goes, ··· on every set row and swipe left to Delete (no "Are you
@@ -286,7 +286,7 @@ test('the builder: a superset holds up to 4 exercises, and Reorder shows numbers
   await shoot(page, 'builder-limit-desktop');
 
   // Reorder: the superset's exercises read 1–4 on their colours, the next exercise is step 2.
-  await page.getByRole('button', { name: 'Reorder', exact: true }).click();
+  await openMoreRow(page, 'Reorder');
   const reorder = page.getByRole('dialog', { name: /Reorder/ });
   await expect(reorder.locator('[data-tone]')).toHaveText(['1', '2', '3', '4']);
   await expect(reorder).not.toContainText('A1');

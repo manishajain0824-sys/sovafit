@@ -1019,7 +1019,9 @@ t('an expired invite with its id is still sent again, with a new link', async ()
   const { wsA, jwt } = await setup();
   const { mailer, sent } = fakeMailer();
   const id = await sentInvite(wsA, jwt, 'late@x.com');
-  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  // One clock reading: two could differ by a millisecond, which puts the pair past the 14-day window.
+  const now = Date.now();
+  const ago = (days: number) => new Date(now - days * 86_400_000).toISOString();
   const { error } = await admin.from('client_invites').update({ sent_at: ago(20), expires_at: ago(6) }).eq('id', id);
   if (error) throw error;
   const res = await call(handlerWith(mailer), resendOf(wsA, id, 'late@x.com'), jwt);

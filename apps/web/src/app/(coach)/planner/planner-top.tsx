@@ -51,7 +51,6 @@ export function PlannerTop({ mode, programs, program, week, scope, workoutCount,
       </svg>
     </button>
   );
-  // Two halves (side by side on a wide screen) whenever the analytics half exists: always for Picked, with a program picked for Program.
   // Two halves only where the right half has a switch to hold: Program with a program picked.
   const split = mode === 'program' && program !== null;
   return (

@@ -195,9 +195,21 @@ export async function pickExercise(page: Page, buttonName: string, exercise: str
 
 const SECTION_PRESETS = ['Warm-Up', 'Core', 'Main', 'Finisher', 'Cool-down'];
 
+/**
+ * Taps a row of the builder's More: the round "..." menu on a computer or iPad, the bottom More sheet on an iPhone.
+ * `title` is the row's title: "Pick one", "Section" or "Reorder".
+ */
+export async function openMoreRow(page: Page, title: 'Pick one' | 'Section' | 'Reorder') {
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  const phone = (page.viewportSize()?.width ?? 1280) < 600;
+  const name = new RegExp(`^${title}`);
+  if (phone) await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name }).click();
+  else await page.getByRole('group', { name: 'More', exact: true }).getByRole('button', { name }).click();
+}
+
 /** Adds a section at the end of the builder: a preset by its name, anything else through "Custom…". */
 export async function addSection(page: Page, name: string) {
-  await page.getByRole('button', { name: '+ Section', exact: true }).click();
+  await openMoreRow(page, 'Section');
   const menu = page.getByRole('group', { name: 'Add a section', exact: true });
   if (SECTION_PRESETS.includes(name)) {
     await menu.getByRole('button', { name, exact: true }).click();

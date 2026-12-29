@@ -1960,6 +1960,8 @@ export {
   planShoppingLines,
   shoppingFromText,
   shoppingIsLiquid,
+  shoppingRecipeServings,
+  shoppingServingsDivisor,
   shoppingLineKey,
   shoppingListText,
   shoppingSummary,
