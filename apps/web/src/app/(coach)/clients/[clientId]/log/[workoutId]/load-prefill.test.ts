@@ -18,7 +18,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   m.requireCoach.mockResolvedValue({ workspaceId: 'w' });
   m.rpc.mockImplementation((name) => Promise.resolve({
-    data: name === 'coach_last_results' ? [{ exercise_id: PRESS, set_type: 'normal', actual_reps: 12, actual_weight_kg: 40, actual_duration_s: null, actual_distance_m: null }] : [],
+    data: name === 'coach_last_results' ? [{ exercise_id: PRESS, set_type: 'normal', actual_reps: 12, actual_weight_kg: 40, actual_duration_s: null, actual_distance_m: null, target_weight_kg: '45' }] : [],
     error: null,
   }));
 });
@@ -27,6 +27,7 @@ describe('loadPrefill', () => {
   it('gives the swapped-in exercise its own last time', async () => {
     const out = await loadPrefill({ clientId: CLIENT, workoutId: WORKOUT, exerciseIds: [PRESS, 'nope'] });
     expect(out.lastTimes[PRESS]?.map((s) => s.actualWeightKg)).toEqual([40]);
+    expect(out.lastTimes[PRESS]?.[0]?.targetWeightKg).toBe(45);
     expect(m.rpc.mock.calls.map(([name]) => name).sort()).toEqual(['coach_last_results', 'progression_history']);
     for (const [, args] of m.rpc.mock.calls) expect(args).toMatchObject({ p_exercise_ids: [PRESS] });
   });

@@ -110,6 +110,47 @@ function noCarryOf(ex: Prefilled): NoCarry {
   };
 }
 
+/**
+ * The plan's weight for this set, or the weight really lifted last time while the plan's number for it is the one it had
+ * then. (No plan weight on the last result, as from an older server: the plan's number.)
+ */
+function plannedWeight(sets: readonly LogSetDoc[], index: number, lastTime: readonly ResultSet[]): number | null {
+  const coach = targetOf(sets[index]!, 'weightKg');
+  const last = lastTimeFor(sets, index, lastTime);
+  return last && last.targetWeightKg === coach ? (last.actualWeightKg ?? coach) : coach;
+}
+
+/** The logged number is the one that was filled in: exact, rounded as the client's unit shows it, or as saved (3 decimals). */
+const asFilled = (logged: number, filled: number | null): boolean =>
+  filled !== null && [filled, prefillWeightKg(filled, 'kg'), prefillWeightKg(filled, 'lb')].some((w) => Math.abs(w - logged) < 0.001);
+
+/**
+ * The weight of a set that isn't a drop and has no entry of its own. In order: a number the client CHANGED on an earlier
+ * set of the same type (unless the coach planned a different weight here), the plan's (plannedWeight), last time's, then
+ * the nearest earlier set's. A set ticked as it was filled in is no change, so it doesn't override later sets' own.
+ */
+function setWeight(sets: readonly LogSetDoc[], index: number, lastTime: readonly ResultSet[], carries: (s: LogSetDoc) => boolean): number | null {
+  const type = sets[index]!.setType;
+  let changed: LogSetDoc | null = null;
+  let logged: number | null = null;
+  const fill = (i: number): number | null => {
+    const coach = targetOf(sets[i]!, 'weightKg');
+    if (changed && (coach === null || coach === targetOf(changed, 'weightKg'))) return changed.actualWeightKg;
+    if (coach !== null) return plannedWeight(sets, i, lastTime);
+    return lastOf(lastTimeFor(sets, i, lastTime), 'weightKg') ?? logged;
+  };
+  for (let i = 0; i < index; i++) {
+    const s = sets[i]!;
+    if (s.setType !== type || s.actualWeightKg === null || !carries(s)) continue;
+    const coach = targetOf(s, 'weightKg');
+    if (!asFilled(s.actualWeightKg, fill(i))) changed = s;
+    // An earlier change stops at a ticked set the coach planned differently, as before.
+    else if (changed && coach !== null && coach !== targetOf(changed, 'weightKg')) changed = null;
+    logged = s.actualWeightKg;
+  }
+  return fill(index);
+}
+
 function resolveField(sets: readonly LogSetDoc[], index: number, f: Field, lastTime: readonly ResultSet[], noCarry: NoCarry): number | null {
   const set = sets[index]!;
   // 1. What the client already entered on this set.
@@ -128,16 +169,15 @@ function resolveField(sets: readonly LogSetDoc[], index: number, f: Field, lastT
 
   if (f === 'weightKg') {
     if (set.setType === 'drop') {
-      // 3. The coach's drop weight, else the step above (main set or previous drop).
-      if (coach !== null) return coach;
+      // 3. The coach's drop weight (or last time's, as above), else the step above (main set or previous drop).
+      if (coach !== null) return plannedWeight(sets, index, lastTime);
       if (index > 0 && sets[index - 1]!.setType !== 'warmup' && carries(sets[index - 1]!)) {
         const above = resolveField(sets, index - 1, f, lastTime, noCarry);
         if (above !== null) return above;
       }
     } else {
-      // 2. A change the client made carries forward, unless the coach planned a different weight here.
-      const base = nearestSame((s) => s.setType === set.setType && actualOf(s, f) !== null);
-      if (base && (coach === null || coach === targetOf(base, f))) return actualOf(base, f);
+      // 2. A change the client made carries forward, else the plan's or last time's (setWeight).
+      return setWeight(sets, index, lastTime, carries);
     }
   }
 

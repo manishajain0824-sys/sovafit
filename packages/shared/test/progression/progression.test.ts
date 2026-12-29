@@ -623,3 +623,13 @@ describe('light weights never jump more than the step', () => {
     expect(out.map((r) => r.actualWeightKg)).toEqual([5, 6.25]);
   });
 });
+
+describe('a plan weight keeps Auto progression off, so last time stays what was lifted', () => {
+  it('passes last time through untouched', () => {
+    const planned = logExercise(1, uuid(1), [logSet(1, { target: { ...target, weightKg: 60 } })]);
+    const history = { [uuid(1)]: { region: 'upper' as const, primaryMuscles: [], flags: [], sessions: [session([50, 10])] } };
+    const lastTime = [{ setType: 'normal' as const, actualReps: 10, actualWeightKg: 50, actualDurationS: null, actualDistanceM: null, targetWeightKg: 60 }];
+    expect(prefillLastTime(planned, lastTime, history, 'kg')).toBe(lastTime);
+    expect(resolveSetValues(planned, planned.sets[0]!.id, lastTime).weightKg).toBe(50);
+  });
+});
