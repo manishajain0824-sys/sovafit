@@ -1,5 +1,6 @@
 // The client's side of the one recipe list (phone): when an item became theirs, "From your coach" and Assigned.
-import { activeFilterCount, filterRecipes, type FilterableRecipe, type RecipeFilters } from './recipe-filters';
+import type { MealMacros } from '../food/food';
+import { filterMeals, filterRecipes, type FilterableRecipe, type RecipeFilters } from './recipe-filters';
 
 type Audience = { audience: string; sharedAllAt: string | null };
 
@@ -39,9 +40,9 @@ const at = (e: Named) => (e.sharedAt === null ? 0 : Date.parse(e.sharedAt));
 
 /**
  * "From your coach": recipes and quick recipes (Meals), newest share first, then A to Z. Search looks at both names;
- * the filters go by categories and times, which a Meal does not have, so Meals drop out while one is on.
+ * the filters work on both, as far as a Meal has what they ask for (filterMeals).
  */
-export function coachTabList<R extends FilterableRecipe & { name: string; sharedAt: string | null }, M extends { id: string; name: string }>(
+export function coachTabList<R extends FilterableRecipe & { name: string; sharedAt: string | null }, M extends { id: string; name: string; macros: MealMacros }>(
   recipes: readonly R[],
   meals: readonly M[],
   mealSharedAt: Readonly<Record<string, string>>,
@@ -50,7 +51,7 @@ export function coachTabList<R extends FilterableRecipe & { name: string; shared
   const q = query.trim().toLowerCase();
   const entries: ClientEntry<R, M>[] = [
     ...filterRecipes(recipes, filters).map((item): ClientEntry<R, M> => ({ kind: 'recipe', item, sharedAt: item.sharedAt })),
-    ...(activeFilterCount(filters) > 0 ? [] : meals).map((item): ClientEntry<R, M> => ({ kind: 'meal', item, sharedAt: mealSharedAt[item.id] ?? null })),
+    ...filterMeals(meals, filters).map((item): ClientEntry<R, M> => ({ kind: 'meal', item, sharedAt: mealSharedAt[item.id] ?? null })),
   ];
   return entries.filter((e) => !q || e.item.name.toLowerCase().includes(q)).sort((a, b) => at(b) - at(a) || byName(a, b));
 }

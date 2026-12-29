@@ -1,6 +1,6 @@
 // Recipe filters (N2 PR7, reused by N4 Pick your meals). Category groups come from the recipe's categories
-// (recipe-categories.ts); quick picks are derived (not stored): High protein = HIGH_PROTEIN_G+ per serving, and the
-// time picks use prep + cook minutes (a recipe with neither never matches a time pick). The four numbers are per
+// (recipe-categories.ts); quick picks are derived (not stored): High protein = HIGH_PROTEIN_G+, Under 500 kcal =
+// UNDER_KCAL or less, Low carb = LOW_CARB_G of carbs or less (all per serving), and the time picks use prep + cook minutes (a recipe with neither never matches a time pick). The four numbers are per
 // serving. Pure, so it is unit tested. An untouched range is "Any" and is not counted.
 // Combining: quick picks and diets must all hold ("and": they are constraints; vegan counts as vegetarian); protein
 // source, meal and dish type are any-of within the group; the groups combine with "and".
@@ -17,6 +17,7 @@ import {
   type RecipeMealCategory,
   type RecipeProteinCategory,
 } from './recipe-categories';
+import type { MealMacros } from '../food/food';
 
 export const FILTER_DIETS = RECIPE_DIET_CATEGORIES;
 export const FILTER_PROTEINS = RECIPE_PROTEIN_CATEGORIES;
@@ -27,15 +28,30 @@ export type FilterProtein = RecipeProteinCategory;
 export type FilterMeal = RecipeMealCategory;
 export type FilterDish = RecipeDishCategory;
 
-/** The one-tap row next to the Filters button when nothing is picked (any group; toggle with toggleFilterCategory). */
-export const FILTER_BAR_PICKS = ['vegetarian', 'chicken', 'turkey', 'beef', 'fish'] as const satisfies readonly RecipeCategory[];
-
-export const FILTER_QUICK_PICKS = ['high_protein', 'max_15_min', 'max_30_min'] as const;
+export const FILTER_QUICK_PICKS = ['high_protein', 'under_500', 'low_carb', 'max_15_min', 'max_30_min'] as const;
 export type QuickPick = (typeof FILTER_QUICK_PICKS)[number];
-export const QUICK_PICK_LABELS: Record<QuickPick, string> = { high_protein: 'High protein', max_15_min: '15 min or less', max_30_min: '30 min or less' };
+export const QUICK_PICK_LABELS: Record<QuickPick, string> = {
+  high_protein: 'High protein',
+  under_500: 'Under 500 kcal',
+  low_carb: 'Low carb',
+  max_15_min: '15 min or less',
+  max_30_min: '30 min or less',
+};
 /** High protein: at least this many grams per serving. */
 export const HIGH_PROTEIN_G = 30;
-const QUICK_MAX_MINUTES: Partial<Record<QuickPick, number>> = { max_15_min: 15, max_30_min: 30 };
+/** Under 500 kcal: this many calories or less. */
+export const UNDER_KCAL = 500;
+/** Low carb: this many grams of carbs or less. */
+export const LOW_CARB_G = 20;
+/** The quick picks that go by numbers (also the coach meal chips, meal-search.ts). A missing number never matches. */
+export const NUMBER_PICK_TESTS = {
+  high_protein: (m: MealMacros) => m.protein !== null && m.protein >= HIGH_PROTEIN_G,
+  under_500: (m: MealMacros) => m.calories !== null && m.calories <= UNDER_KCAL,
+  low_carb: (m: MealMacros) => m.carbs !== null && m.carbs <= LOW_CARB_G,
+} satisfies Partial<Record<QuickPick, (m: MealMacros) => boolean>>;
+type TimePick = Exclude<QuickPick, keyof typeof NUMBER_PICK_TESTS>;
+const QUICK_MAX_MINUTES: Record<TimePick, number> = { max_15_min: 15, max_30_min: 30 };
+const isTimePick = (q: QuickPick): q is TimePick => q in QUICK_MAX_MINUTES;
 
 export const FILTER_MACROS = ['kcal', 'protein', 'carbs', 'fat'] as const;
 export type FilterMacro = (typeof FILTER_MACROS)[number];
@@ -81,9 +97,19 @@ export function recipeTotalMinutes(r: { prepMinutes: number | null; cookMinutes:
 }
 
 function matchesQuick(r: FilterableRecipe, q: QuickPick): boolean {
-  if (q === 'high_protein') return r.perServing.protein >= HIGH_PROTEIN_G;
+  if (!isTimePick(q)) return NUMBER_PICK_TESTS[q]({ ...r.perServing, calories: r.perServing.kcal });
   const total = recipeTotalMinutes(r);
-  return total !== null && total <= QUICK_MAX_MINUTES[q]!;
+  return total !== null && total <= QUICK_MAX_MINUTES[q];
+}
+
+/** Every moved slider holds; a number that is missing is outside any range. */
+function inRanges(f: RecipeFilters, value: (k: FilterMacro) => number | null): boolean {
+  return FILTER_MACROS.every((k) => {
+    const { min, max } = f.ranges[k];
+    if (min === null && max === null) return true;
+    const v = value(k);
+    return v !== null && (min === null || v >= min) && (max === null || v <= max);
+  });
 }
 
 /** Vegan recipes count as vegetarian. */
@@ -133,11 +159,7 @@ export function filterRecipes<T extends FilterableRecipe>(list: readonly T[], f:
     if (f.dishes.length > 0 && !f.dishes.some((d) => r.categories.includes(d))) return false;
     if (f.proteins.length > 0 && !f.proteins.some((p) => r.categories.includes(p))) return false;
     if (f.meals.length > 0 && !f.meals.some((m) => r.categories.includes(m))) return false;
-    return FILTER_MACROS.every((k) => {
-      const { min, max } = f.ranges[k];
-      const v = r.perServing[k];
-      return (min === null || v >= min) && (max === null || v <= max);
-    });
+    return inRanges(f, (k) => r.perServing[k]);
   });
 }
 
@@ -160,6 +182,18 @@ export function categoryFilterPills(f: RecipeFilters): { key: string; label: str
 
 /** The sheet's main button: "Show 1 recipe", "Show 5 recipes". */
 export const showRecipesLabel = (n: number): string => `Show ${n} ${n === 1 ? 'recipe' : 'recipes'}`;
+
+/**
+ * The same filters on coach Meals. A Meal has numbers (any may be missing) but no categories and no times, so a
+ * category or time filter drops every Meal; a number pick or slider needs that number.
+ */
+export function filterMeals<M extends { macros: MealMacros }>(meals: readonly M[], f: RecipeFilters): M[] {
+  if (f.diets.length + f.proteins.length + f.meals.length + f.dishes.length > 0 || f.quick.some(isTimePick)) return [];
+  return meals.filter(
+    ({ macros }) =>
+      f.quick.every((q) => !isTimePick(q) && NUMBER_PICK_TESTS[q](macros)) && inRanges(f, (k) => (k === 'kcal' ? macros.calories : macros[k])),
+  );
+}
 
 /** "Any", "Up to 650 kcal", "30 g or more", "10 to 20 g", "40 g" (the sheet's line under each slider). */
 export function rangeSummary(key: FilterMacro, r: FilterRange): string {

@@ -6,6 +6,7 @@ import { buildSmartIndex, normalizeSearchText, smartMatch } from '../search/smar
 import { compactMacroLine } from './coach-meals';
 import { hasAnyMacro, MACRO_KEYS, shortDayLabel, type LabelFields, type MealMacros } from './food';
 import { laterOf } from './hidden-items';
+import { NUMBER_PICK_TESTS } from '../nutrition/recipe-filters';
 import { mealTitle } from './meal-type';
 
 /** One of the client's own past meals, as the phone keeps it for search and "log again". */
@@ -243,9 +244,9 @@ export const COACH_MEAL_CHIPS: readonly { id: CoachMealChip; label: string }[] =
 ];
 
 const CHIP_TEST: Record<CoachMealChip, (m: MealMacros) => boolean> = {
-  highProtein: (m) => m.protein !== null && m.protein >= 30,
-  under500: (m) => m.calories !== null && m.calories <= 500,
-  lowCarb: (m) => m.carbs !== null && m.carbs <= 20,
+  highProtein: NUMBER_PICK_TESTS.high_protein,
+  under500: NUMBER_PICK_TESTS.under_500,
+  lowCarb: NUMBER_PICK_TESTS.low_carb,
 };
 
 /** Meals from <coach>: the chips (all must match) and the search; A to Z with no search, by match tier with one. */

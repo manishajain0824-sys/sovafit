@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { RecipeFilters } from '../../src/nutrition/recipe-filters';
 import { clientShareTime, clientShareTimes, coachTabList, assignedList } from '../../src/nutrition/client-recipes';
 import type { RecipeCategory } from '../../src/nutrition/recipe-categories';
 import { NO_RECIPE_FILTERS } from '../../src/nutrition/recipe-filters';
@@ -61,7 +62,8 @@ describe('clientShareTimes (a whole table of items)', () => {
 });
 
 const recipe = (name: string, sharedAt: string | null = null, categories: RecipeCategory[] = []) => ({ id: name, name, sharedAt, categories, prepMinutes: null, cookMinutes: null, perServing: { kcal: 300, protein: 20, carbs: 30, fat: 10, fiber: 5 } });
-const meal = (name: string) => ({ id: name, name });
+const NONE = { calories: null, protein: null, carbs: null, fat: null };
+const meal = (name: string, macros: Partial<Record<keyof typeof NONE, number>> = {}) => ({ id: name, name, macros: { ...NONE, ...macros } });
 const names = (list: { item: { name: string } }[]) => list.map((e) => e.item.name);
 
 describe('coachTabList ("From your coach": recipes and quick recipes in one list)', () => {
@@ -84,9 +86,36 @@ describe('coachTabList ("From your coach": recipes and quick recipes in one list
     expect(names(show('dal'))).toEqual(['Dal']);
   });
 
-  it('with a filter on, quick recipes drop out (they have no categories)', () => {
-    expect(names(show('', { ...NO_RECIPE_FILTERS, quick: ['high_protein'] }))).not.toContain('Oats');
-    expect(show('', { ...NO_RECIPE_FILTERS, diets: ['vegan'] })).toEqual([]);
+  it('a number pick works on quick recipes too: one without that number does not match', () => {
+    const list = [meal('Eggs', { calories: 500, protein: 30, carbs: 20 }), meal('Rice', { calories: 501, protein: 29, carbs: 21 }), meal('Plain')];
+    const pick = (quick: RecipeFilters['quick']) => names(coachTabList([], list, {}, { query: '', filters: { ...NO_RECIPE_FILTERS, quick } }));
+    expect(pick([])).toEqual(['Eggs', 'Plain', 'Rice']);
+    expect(pick(['high_protein'])).toEqual(['Eggs']);
+    expect(pick(['under_500'])).toEqual(['Eggs']);
+    expect(pick(['low_carb'])).toEqual(['Eggs']);
+    expect(pick(['high_protein', 'under_500', 'low_carb'])).toEqual(['Eggs']);
+  });
+
+  it('a number pick keeps both kinds, and search still applies', () => {
+    const list = coachTabList([recipe('Bowl')], [meal('Oats', { calories: 450 }), meal('Dal', { calories: 900 })], {}, { query: '', filters: { ...NO_RECIPE_FILTERS, quick: ['under_500'] } });
+    expect(names(list)).toEqual(['Bowl', 'Oats']);
+    expect(names(coachTabList([recipe('Bowl')], [meal('Oats', { calories: 450 })], {}, { query: 'oat', filters: { ...NO_RECIPE_FILTERS, quick: ['under_500'] } }))).toEqual(['Oats']);
+  });
+
+  it('category and time filters drop quick recipes (they have neither), even with a number pick they pass', () => {
+    const list = [meal('Eggs', { calories: 300, protein: 40, carbs: 5 })];
+    const show2 = (f: Partial<RecipeFilters>) => coachTabList([], list, {}, { query: '', filters: { ...NO_RECIPE_FILTERS, ...f } });
+    for (const f of [{ diets: ['vegan'] }, { proteins: ['eggs'] }, { meals: ['lunch'] }, { dishes: ['soup'] }, { quick: ['max_15_min'] }, { quick: ['max_30_min'] }, { quick: ['high_protein', 'max_30_min'] }] as Partial<RecipeFilters>[]) {
+      expect(show2(f), JSON.stringify(f)).toEqual([]);
+    }
+  });
+
+  it('per serving ranges go by the numbers a quick recipe has', () => {
+    const list = [meal('Eggs', { calories: 300, protein: 40 }), meal('Plain')];
+    const range = (ranges: Partial<RecipeFilters['ranges']>) => names(coachTabList([], list, {}, { query: '', filters: { ...NO_RECIPE_FILTERS, ranges: { ...NO_RECIPE_FILTERS.ranges, ...ranges } } }));
+    expect(range({ kcal: { min: null, max: 300 } })).toEqual(['Eggs']);
+    expect(range({ protein: { min: 45, max: null } })).toEqual([]);
+    expect(range({ fat: { min: null, max: 80 } })).toEqual([]);
   });
 });
 
