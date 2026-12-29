@@ -42,6 +42,9 @@ env:
       id: summary-share
 - tapOn:
     id: summary-share
+# Share opens its choices: "Save as image", then the community ones.
+- tapOn:
+    id: summary-share-workout
 - extendedWaitUntil:
     visible: 'Share to community'
     timeout: 10000

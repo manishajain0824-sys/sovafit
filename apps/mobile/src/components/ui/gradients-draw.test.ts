@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { cardLevels } from '@caltracker/design-tokens';
 
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
-const { heroGlowImage, longCardImage, tileWashImage } = await import('./painter-style');
+const { bigTotalImage, heroGlowImage, longCardImage, tileWashImage } = await import('./painter-style');
 
 /**
  * React Native's OWN reader of `backgroundImage` (Libraries/StyleSheet/processBackgroundImage.js), compiled here the way
@@ -48,6 +48,14 @@ describe('the gradients the cards draw are ones React Native can read', () => {
     expect(glow).toMatchObject({ type: 'radial-gradient', shape: 'ellipse', size: { x: 240, y: 100 }, position: { top: 0, left: 0 } });
     expect(glow.colorStops).toHaveLength(2);
     expect(glow.colorStops.every((s) => s.color !== null)).toBe(true);
+  });
+
+  it.each(themes)('the big total on a first-time summary in %s: the accent wash from the corner', (t) => {
+    const [wash, ...rest] = read(bigTotalImage(t));
+    expect(rest).toEqual([]);
+    expect(wash).toMatchObject({ type: 'linear-gradient' });
+    expect(wash.colorStops).toHaveLength(2);
+    expect(wash.colorStops.every((s) => s.color !== null)).toBe(true);
   });
 
   it.each(themes)('the tile wash and the long card in %s are read whole', (t) => {

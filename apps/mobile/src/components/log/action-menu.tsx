@@ -24,6 +24,7 @@ export function menuIconFor(testID: string): MenuIconName | undefined {
   if (testID === 'menu-delete-set' || testID.startsWith('menu-line-delete-')) return 'bin';
   if (testID === 'menu-line-note') return 'note';
   if (testID.startsWith('summary-share-')) return 'share';
+  if (testID === 'summary-save-as-image') return 'image';
   return undefined;
 }
 

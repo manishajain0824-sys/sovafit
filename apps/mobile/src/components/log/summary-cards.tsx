@@ -4,13 +4,13 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { colors, groupSpace } from '@caltracker/design-tokens';
 import { Card } from '@/components/ui';
 import { Pill, SectionLabel } from '@/components/ui/kit-parts';
-import { ladderText } from '@/components/ui/painter-style';
+import { bigTotalImage, ladderText } from '@/components/ui/painter-style';
 import { fontFamilyFor } from '@/theme/fonts';
 import { TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useLargeText, useStackedRows } from '../../lib/use-large-text';
 import { compareBars, keepRepsTogether, keepSetTogether, keepTogether, ringWordsMaxScale, summaryRing, SUMMARY_MAX_SCALE } from '../../lib/large-text';
-import type { CompareCardView, ExerciseRowView, StatsView, SummaryHeroView } from '@caltracker/shared';
+import type { BigTotalView, CompareCardView, ExerciseRowView, StatsView, SummaryHeroView } from '@caltracker/shared';
 
 // The Workout Summary's painter cards (mockup workout-summary.html): ring hero, stats strip, Total load compare card and the
 // Exercise progress list. The numbers and words come from lib/summary-view.ts (shared compareWithLastSession); this file only draws.
@@ -19,6 +19,8 @@ const hidden = { accessibilityElementsHidden: true, importantForAccessibility: '
 /** Words on this screen stop growing here (large-text.ts has the rules); titles stop at TITLE_MAX_SCALE (1.8). */
 const cap = { maxFontSizeMultiplier: SUMMARY_MAX_SCALE } as const;
 const titleCap = { maxFontSizeMultiplier: TITLE_MAX_SCALE } as const;
+/** `still` (the saved picture): words stay at their normal size and the layout is the normal one, whatever the phone. */
+const fixed = { maxFontSizeMultiplier: 1 } as const;
 
 function useKit() {
   const { scheme, text } = useTheme();
@@ -91,13 +93,30 @@ export function SummaryHeader({ back, name, countText, children }: { back: React
 }
 
 /** The hero (one per screen): the ring "6/8 Exercises improved" and the headline with its plain sentence. */
-export function SummaryHeroCard({ hero }: { hero: SummaryHeroView }) {
+export function SummaryHeroCard({ hero, ring = true, still }: { hero: SummaryHeroView; ring?: boolean; still?: boolean }) {
   const { c, ladder } = useKit();
-  const large = useLargeText();
+  const largeText = useLargeText();
+  const large = largeText && !still;
   const { size: RING, stroke: RING_STROKE } = summaryRing(large);
   const r = (RING - RING_STROKE) / 2;
   const circ = 2 * Math.PI * r;
-  const ringCap = { maxFontSizeMultiplier: ringWordsMaxScale(large) };
+  const ringCap = still ? fixed : { maxFontSizeMultiplier: ringWordsMaxScale(large) };
+  const words = (
+    <>
+      <Text testID="summary-headline" accessibilityRole="header" style={ladder('heroValue')} {...(large ? titleCap : {})} {...(still ? fixed : {})}>
+        {hero.headline}
+      </Text>
+      <Text style={[ladder('secondary'), { marginTop: large ? 10 : 6 }]} {...(large ? cap : {})} {...(still ? fixed : {})}>{hero.sentence}</Text>
+    </>
+  );
+  // A first time has nothing to count, so no ring: a plain card, and the big total under it is the accent one.
+  if (!ring) {
+    return (
+      <Card variant="l1" testID="summary-hero" style={styles.heroPlain}>
+        {words}
+      </Card>
+    );
+  }
   return (
     <Card variant="hero" testID="summary-hero" style={large ? styles.heroColumn : styles.heroRow}>
       <View
@@ -127,37 +146,53 @@ export function SummaryHeroCard({ hero }: { hero: SummaryHeroView }) {
         </View>
       </View>
       <View style={large ? [styles.hr, { backgroundColor: c.divider }] : [styles.vr, { backgroundColor: c.divider }]} />
-      <View style={large ? styles.selfStretch : styles.flex}>
-        <Text testID="summary-headline" accessibilityRole="header" style={ladder('heroValue')} {...(large ? titleCap : {})}>
-          {hero.headline}
+      <View style={large ? styles.selfStretch : styles.flex}>{words}</View>
+    </Card>
+  );
+}
+
+/** A first time: the total is the screen's main card (accent border and wash), the number large above its words. */
+export function BigTotalCard({ total, still }: { total: BigTotalView; still?: boolean }) {
+  const { scheme, c } = useKit();
+  const largeText = useLargeText();
+  const large = largeText && !still;
+  return (
+    <Card variant="l1" testID="summary-total" style={[styles.total, { borderColor: c.primary, backgroundImage: bigTotalImage(scheme) }]}>
+      <View accessible accessibilityLabel={`${total.valueText} ${total.caption}`} style={styles.totalWords}>
+        <Text style={[styles.totalValue, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit {...(large ? titleCap : {})} {...(still ? fixed : {})}>
+          {total.valueText}
         </Text>
-        <Text style={[ladder('secondary'), { marginTop: large ? 10 : 6 }]} {...(large ? cap : {})}>{hero.sentence}</Text>
+        <Text style={[styles.totalCaption, { color: c.text2 }]} {...(large ? cap : {})} {...(still ? fixed : {})}>
+          {total.caption}
+        </Text>
       </View>
     </Card>
   );
 }
 
 /** Total volume and its change since last time, side by side in one card. */
-export function StatsStrip({ stats }: { stats: StatsView }) {
+export function StatsStrip({ stats, still }: { stats: StatsView; still?: boolean }) {
   const { c, ladder } = useKit();
   const accent = stats.changeTone === 'up' ? c.copperText : c.text;
-  const large = useLargeText();
+  const largeText = useLargeText();
+  const large = largeText && !still;
+  const words = still ? fixed : cap;
   // Large text: the halves stack, centred, with a horizontal divider; number and unit stay together.
   const cell = large ? [styles.selfStretch, styles.statCell] : [styles.flex, styles.statCell];
   return (
     <Card variant="l1" testID="summary-stats" style={large ? styles.statsColumn : styles.stats}>
       <View style={cell}>
-        <Text testID="summary-stat-value" style={ladder('cardValue')} {...cap}>
+        <Text testID="summary-stat-value" style={ladder('cardValue')} {...words}>
           {large ? keepTogether(stats.value) : stats.value}
         </Text>
-        <Text style={ladder('meta')} {...cap}>{stats.label}</Text>
+        <Text style={ladder('meta')} {...words}>{stats.label}</Text>
       </View>
       <View style={large ? [styles.hr, { backgroundColor: c.divider }] : [styles.vr, { backgroundColor: c.divider }]} />
       <View style={cell}>
-        <Text testID="summary-stat-change" style={[ladder('cardValue'), { color: accent }]} {...cap}>
+        <Text testID="summary-stat-change" style={[ladder('cardValue'), { color: accent }]} {...words}>
           {stats.changeText}
         </Text>
-        <Text style={ladder('meta')} {...cap}>Since last time</Text>
+        <Text style={ladder('meta')} {...words}>Since last time</Text>
       </View>
     </Card>
   );
@@ -186,9 +221,10 @@ function UpArrowIcon({ color, scale = 1 }: { color: string; scale?: number }) {
  * Total load (or Total reps): the big value on the left, two bars on a shared baseline on the right. Last time is the muted
  * bar (a dashed stub with "—" the first time), This time the accent bar and the bold value; the change pill sits above the arrow.
  */
-export function CompareCard({ card }: { card: CompareCardView }) {
+export function CompareCard({ card, still }: { card: CompareCardView; still?: boolean }) {
   const { c, ladder } = useKit();
-  const large = useLargeText();
+  const largeText = useLargeText();
+  const large = largeText && !still;
   const bars = compareBars(large);
   const [last, now] = card.bars;
   const a11y = [`${card.title} ${card.valueText}`, last.stub ? 'first time' : `last time ${last.valueText}`, card.percentText]
@@ -201,6 +237,7 @@ export function CompareCard({ card }: { card: CompareCardView }) {
         numberOfLines={1}
         adjustsFontSizeToFit
         {...(large ? titleCap : {})}
+        {...(still ? fixed : {})}
       >
         {b.valueText}
       </Text>
@@ -213,22 +250,22 @@ export function CompareCard({ card }: { card: CompareCardView }) {
         ]}
       />
       <View style={[styles.baseline, { backgroundColor: c.divider }]} />
-      <Text style={[ladder('meta'), strong ? { color: c.text } : null]} {...(large ? titleCap : {})}>{b.label}</Text>
+      <Text style={[ladder('meta'), strong ? { color: c.text } : null]} {...(large ? titleCap : {})} {...(still ? fixed : {})}>{b.label}</Text>
     </View>
   );
   return (
     <Card variant="l1" testID="summary-total" style={{ gap: 6 }}>
       <View accessible accessibilityLabel={a11y} style={large ? styles.cmpColumn : styles.cmp}>
         <View style={large ? undefined : [styles.flex, styles.cmpLeft]}>
-          <Text style={[ladder('cardTitle'), large ? null : styles.cmpTitle]} {...(large ? cap : {})}>{card.title}</Text>
-          <Text style={[styles.big, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit {...(large ? titleCap : {})}>
+          <Text style={[ladder('cardTitle'), large ? null : styles.cmpTitle]} {...(large ? cap : {})} {...(still ? fixed : {})}>{card.title}</Text>
+          <Text style={[styles.big, { color: c.text }]} numberOfLines={1} adjustsFontSizeToFit {...(large ? titleCap : {})} {...(still ? fixed : {})}>
             {large ? keepTogether(card.valueText) : card.valueText}
           </Text>
         </View>
         <View style={large ? styles.barsLarge : styles.bars}>
           {card.percentText ? (
             <View style={styles.pct} {...hidden}>
-              <Pill label={card.percentText} variant="action" {...(large ? { maxScale: SUMMARY_MAX_SCALE } : {})} />
+              <Pill label={card.percentText} variant="action" {...(large ? { maxScale: SUMMARY_MAX_SCALE } : {})} {...(still ? { maxScale: 1 } : {})} />
               <UpArrowIcon color={c.primary} scale={bars.scale} />
             </View>
           ) : null}
@@ -238,7 +275,7 @@ export function CompareCard({ card }: { card: CompareCardView }) {
           </View>
         </View>
       </View>
-      {card.firstTimeNote ? <Text style={ladder('meta')} {...(large ? cap : {})}>{card.firstTimeNote}</Text> : null}
+      {card.firstTimeNote ? <Text style={ladder('meta')} {...(large ? cap : {})} {...(still ? fixed : {})}>{card.firstTimeNote}</Text> : null}
     </Card>
   );
 }
@@ -247,14 +284,17 @@ export function CompareCard({ card }: { card: CompareCardView }) {
  * Exercise progress: one nested row per exercise (name, last or best set, a bar, a status pill, "Heaviest yet").
  * `inPost`: inside an opened post's card, so the rows have the Comment button's grey and the label stands alone (no line beside it) at its full distance to them.
  */
-export function ExerciseList({ rows, inPost }: { rows: ExerciseRowView[]; inPost?: boolean }) {
+export function ExerciseList({ rows, inPost, still }: { rows: ExerciseRowView[]; inPost?: boolean; still?: boolean }) {
   const { c, ladder } = useKit();
   // From font scale 1.1 every row uses the stacked layout (the whole list together, never row by row).
-  const stacked = useStackedRows();
+  const largeRows = useStackedRows();
+  const stacked = largeRows && !still;
   const sc = stacked ? cap : {};
+  const sf = still ? fixed : {};
+  const pillScale = still ? { maxScale: 1 } : {};
   return (
     <View style={inPost && { gap: groupSpace.betweenCards }}>
-      <SectionLabel rule={!inPost} {...(stacked ? { maxScale: SUMMARY_MAX_SCALE } : {})}>Exercise progress</SectionLabel>
+      <SectionLabel rule={!inPost} {...(stacked ? { maxScale: SUMMARY_MAX_SCALE } : {})} {...pillScale}>Exercise progress</SectionLabel>
       <View style={{ gap: groupSpace.betweenCards }}>
         {rows.map((e) => {
           const a11y = [e.name, e.detail, e.pill, e.heaviestYet ? (e.yetText ?? 'Heaviest yet').toLowerCase() : null].filter(Boolean).join(', ');
@@ -284,9 +324,9 @@ export function ExerciseList({ rows, inPost }: { rows: ExerciseRowView[]; inPost
             <Card key={e.exerciseId} variant="row" accent testID={`summary-best-${e.exerciseId}`} style={[styles.exRow, inPost && { backgroundColor: c.fill }]}>
               <View accessible accessibilityLabel={a11y} style={[styles.row, styles.flex, { gap: 10 }]}>
                 <View style={styles.exName}>
-                  <Text style={ladder('cardTitleSmall')}>{e.name}</Text>
-                  {e.detail ? <Text style={ladder('meta')}>{keepRepsTogether(e.detail)}</Text> : null}
-                  {e.heaviestYet ? <Text style={[ladder('meta'), { color: c.copperText }]}>{e.yetText ?? 'Heaviest yet'}</Text> : null}
+                  <Text style={ladder('cardTitleSmall')} {...sf}>{e.name}</Text>
+                  {e.detail ? <Text style={ladder('meta')} {...sf}>{keepRepsTogether(e.detail)}</Text> : null}
+                  {e.heaviestYet ? <Text style={[ladder('meta'), { color: c.copperText }]} {...sf}>{e.yetText ?? 'Heaviest yet'}</Text> : null}
                 </View>
                 {e.pill ? (
                   <View style={styles.bar}>
@@ -297,7 +337,7 @@ export function ExerciseList({ rows, inPost }: { rows: ExerciseRowView[]; inPost
                 ) : (
                   <View style={styles.flex} />
                 )}
-                {e.pill ? <Pill label={e.pill} variant={e.status === 'up' || e.status === 'first' ? 'action' : 'neutral'} /> : null}
+                {e.pill ? <Pill label={e.pill} variant={e.status === 'up' || e.status === 'first' ? 'action' : 'neutral'} {...pillScale} /> : null}
               </View>
             </Card>
           );
@@ -316,6 +356,11 @@ const styles = StyleSheet.create({
   selfStretch: { alignSelf: 'stretch' },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   heroColumn: { flexDirection: 'column', alignItems: 'stretch', gap: 14 },
+  heroPlain: { gap: 0 },
+  total: { alignItems: 'center', paddingVertical: 24, paddingHorizontal: 16 },
+  totalWords: { alignSelf: 'stretch', alignItems: 'center' },
+  totalValue: { fontFamily: fontFamilyFor('serif', 700), fontSize: 54, lineHeight: 62, textAlign: 'center', alignSelf: 'stretch' },
+  totalCaption: { fontFamily: fontFamilyFor('sans', 800), fontSize: 15, textAlign: 'center' },
   hr: { height: 1, alignSelf: 'stretch' },
   statsColumn: { flexDirection: 'column', alignItems: 'stretch', gap: 12, paddingVertical: 12 },
   cmpColumn: { flexDirection: 'column', gap: 14 },

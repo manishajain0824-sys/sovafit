@@ -4,6 +4,7 @@ import {
   canReopen,
   describePlanChanges,
   logVolumeKg,
+  summaryPictureLine,
   type AwardResult,
   type RecapHistory,
   type PlanChangeDescription,
@@ -28,7 +29,7 @@ import {
   workoutShareCard,
 } from '@/lib/community-share';
 import { ActionMenu } from '@/components/log/action-menu';
-import { useSaveCard } from '@/lib/use-save-card';
+import { useSaveCard, useSaveOnDemand } from '@/lib/use-save-card';
 import { milestoneLine, summaryHero } from '@/lib/awards-logic';
 import { changesHeading, effortLine, formatCommentTime, summaryHeadline, unfinishedLines } from '@/lib/active-log-logic';
 import { useCoachProfile } from '@/lib/use-coach-profile';
@@ -37,7 +38,9 @@ import { useHub } from '@/lib/use-progress-data';
 import { coachFirstName } from '@/lib/workouts-plan';
 import { fontFamilyFor } from '@/theme/fonts';
 import { SummaryLoading } from '@/components/log/summary-loading';
-import { CompareCard, ExerciseList, StatsStrip, SummaryHeader, SummaryHeroCard } from '@/components/log/summary-cards';
+import { SummaryHeader } from '@/components/log/summary-cards';
+import { SummaryPicture } from '@/components/log/summary-picture';
+import { SummaryResult } from '@/components/log/summary-result';
 import { fetchWorkoutDetail } from '@/lib/workouts-api';
 import { IconButton, SectionLabel } from '@/components/ui/kit-parts';
 import { LoggedByCoachPill } from '@/components/log/coach-logging-banner';
@@ -73,7 +76,8 @@ type Earlier = { forId: string; history: RecapHistory | null };
  * A finished workout (approved Summary board): the progress recap (head coach #46: header, Total Load against the last
  * time this workout was done, each exercise against its last time, one overall %; components/log/progress-recap.tsx);
  * sets, skipped, time and weight; what the client told the coach; changes from the plan; the sticker with its
- * maths; a milestone (shown here once, never later as a surprise); the coach's comment; Share and Done. Done goes back
+ * maths; a milestone (shown here once, never later as a surprise); the coach's comment; Share (save the summary as a
+ * picture, or post to the community) and Done. Done goes back
  * to where the workout was opened from. Right after Finish it shows the log the phone remembers, so it works with no
  * signal; opened later (Today's done row, History) it reads the log from the server.
  */
@@ -102,6 +106,13 @@ export default function SummaryScreen() {
   const [reopening, setReopening] = useState(false);
   const card = useRef<HostInstance>(null);
   const { saving, save: saveImage, toast: saveToast, clearToast } = useSaveCard(card);
+  // "Save as image": the summary's own picture, drawn off screen only once it is asked for.
+  const picture = useSaveOnDemand('own');
+  const clearPictureToast = picture.clearToast;
+  const clearToasts = useCallback(() => {
+    clearToast();
+    clearPictureToast();
+  }, [clearToast, clearPictureToast]);
   const hasLocal = local !== null;
   const coach = useCoachLogging(id, false);
   const coachFirst = coachFirstName(useCoachProfile()?.name);
@@ -331,21 +342,21 @@ export default function SummaryScreen() {
   };
 
   const prCard = prShareCard(log, award);
-  // Share: the workout card, or (when it set PRs) a choice of the workout or the PRs.
-  // Before the award is there: a workout just finished on this phone waits for it (it is being asked for above);
+  // Share opens its choices: "Save as image" (needs no sticker and no signal), then what can go to the community.
+  const share = () => setShareMenu(true);
+  // "Share this workout". Before the award is there: a workout just finished on this phone waits for it (it is being asked for above);
   // anything else has none coming and says so.
   const awardComing = hasLocal && !awardGone;
-  const share = () => {
+  const shareWorkout = () => {
     const step = shareTapStep(workoutCard !== null, awardComing);
     if (step === 'wait') return setShareWaiting(shareStillWaiting('wait'));
     if (step === 'not_ready' || !workoutCard) return Alert.alert(SHARE_NOT_READY);
-    if (!prCard) return router.push(shareHref(workoutCard));
-    setShareMenu(true);
+    router.push(shareHref(workoutCard));
   };
 
   const footer = (
     <View style={[styles.row, { gap: space[2.5] }]}>
-      <Button variant="secondary" title="Share" testID="summary-share" busy={shareWaiting} onPress={share} maxFontScale={SUMMARY_MAX_SCALE} />
+      <Button variant="secondary" title="Share" testID="summary-share" busy={shareWaiting || picture.saving} onPress={share} maxFontScale={SUMMARY_MAX_SCALE} />
       <View style={styles.flex}>
         <Button title="Done" testID="summary-done" onPress={done} copper maxFontScale={SUMMARY_MAX_SCALE} />
       </View>
@@ -353,7 +364,7 @@ export default function SummaryScreen() {
   );
 
   return (
-    <Screen footer={footer} maxWidth={maxWidth} toast={<Toast message={saveToast} onHide={clearToast} testID="summary-save-toast" />}>
+    <Screen footer={footer} maxWidth={maxWidth} toast={<Toast message={saveToast ?? picture.toast} onHide={clearToasts} testID="summary-save-toast" />}>
       <View style={{ gap: groupSpace.betweenCards }}>
         <SummaryHeader
           back={
@@ -384,10 +395,12 @@ export default function SummaryScreen() {
           </View>
         </SummaryHeader>
 
-        {view?.hero ? <SummaryHeroCard hero={view.hero} /> : null}
-        {view?.stats ? <StatsStrip stats={view.stats} /> : null}
-        {view?.compare ? <CompareCard card={view.compare} /> : null}
-        {view && view.rows.length > 0 ? <ExerciseList rows={view.rows} /> : null}
+        {view ? <SummaryResult view={view} /> : null}
+        {view && picture.mounted ? (
+          <OffScreen>
+            <SummaryPicture ref={picture.shot} name={log.name} line={summaryPictureLine(log, timeZone())} view={view} onReady={picture.onReady} />
+          </OffScreen>
+        ) : null}
 
         {changes.count > 0 ? <ChangesBox heading={changesHeading(log, planned.length)} changes={changes} /> : null}
 
@@ -452,15 +465,16 @@ export default function SummaryScreen() {
         <ActionMenu
           title={shareMenu ? 'Share' : null}
           items={[
-            ...(workoutCard
-              ? [
-                  {
-                    title: 'Share this workout',
-                    testID: 'summary-share-workout',
-                    onPress: () => router.push(shareHref(workoutCard)),
-                  },
-                ]
-              : []),
+            {
+              title: 'Save as image',
+              testID: 'summary-save-as-image',
+              onPress: () => void picture.save(),
+            },
+            {
+              title: 'Share this workout',
+              testID: 'summary-share-workout',
+              onPress: shareWorkout,
+            },
             ...(prCard
               ? [
                   {

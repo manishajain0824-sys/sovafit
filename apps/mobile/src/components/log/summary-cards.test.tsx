@@ -6,14 +6,14 @@ vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s, absolu
 vi.mock('react-native-svg', () => ({ default: 'Svg', Circle: 'Circle', Path: 'Path', Rect: 'Rect' }));
 vi.mock('@/components/ui', () => ({ Card: 'Card' }));
 vi.mock('@/components/today/icons', () => ({ PlusIcon: 'PlusIcon' }));
-vi.mock('@/components/ui/painter-style', () => ({ ladderText: () => ({}), sectionLabelSpacing: {} }));
-vi.mock('../ui/painter-style', () => ({ ladderText: () => ({}), sectionLabelSpacing: {} }));
+vi.mock('@/components/ui/painter-style', () => ({ bigTotalImage: () => '', ladderText: () => ({}), sectionLabelSpacing: {} }));
+vi.mock('../ui/painter-style', () => ({ bigTotalImage: () => '', ladderText: () => ({}), sectionLabelSpacing: {} }));
 vi.mock('@/components/ui/kit-parts', () => import('../ui/kit-parts'));
 vi.mock('@/theme/theme', () => ({ pressedOpacity: 0.75, TITLE_MAX_SCALE: 1.8 }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'sans' }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ scheme: 'light', text: () => ({}) }) }));
 
-const { ExerciseList, StatsStrip, SummaryHeroCard } = await import('./summary-cards');
+const { BigTotalCard, ExerciseList, StatsStrip, SummaryHeroCard } = await import('./summary-cards');
 
 type El = { type: unknown; props: Record<string, unknown> };
 const walk = (n: unknown, out: El[] = []): El[] => {
@@ -67,6 +67,44 @@ describe('Total volume', () => {
     const style = (s: number) => flat(at(s, () => walk(StatsStrip({ stats }))).find((e) => e.type === 'Card')!.props.style);
     expect(style(1.49)).toMatchObject({ flexDirection: 'row' });
     expect(style(1.5)).toMatchObject({ flexDirection: 'column' });
+  });
+});
+
+describe('a first time: the total is the main card', () => {
+  const total = { valueText: '26,230 lb', caption: 'total weight lifted' } as const;
+  const draw = (s: number, still = false) => at(s, () => walk(BigTotalCard({ total, still })));
+
+  it('shows the number and its words, read aloud as one', () => {
+    const tree = draw(1);
+    expect(tree.find((e) => e.props.children === '26,230 lb')).toBeDefined();
+    expect(tree.find((e) => e.props.children === 'total weight lifted')).toBeDefined();
+    expect(tree.find((e) => e.props.accessible)!.props.accessibilityLabel).toBe('26,230 lb total weight lifted');
+    expect(tree.find((e) => e.type === 'Card')!.props.testID).toBe('summary-total');
+  });
+
+  it('the session card has no empty circle and is a plain card, leaving the accent to the total', () => {
+    const first = { ...hero, ringText: '—', ringFraction: 0, headline: 'Steady session' };
+    const tree = at(1, () => walk(SummaryHeroCard({ hero: first, ring: false })));
+    expect(tree.some((e) => e.type === 'Svg' || e.type === 'Circle')).toBe(false);
+    expect(tree.some((e) => e.props.children === 'Exercises\nimproved' || e.props.children === '—')).toBe(false);
+    expect(tree.find((e) => e.type === 'Card')!.props.variant).toBe('l1');
+    expect(tree.find((e) => e.props.testID === 'summary-headline')!.props.children).toBe('Steady session');
+    expect(tree.some((e) => e.props.children === first.sentence)).toBe(true);
+  });
+});
+
+describe('the saved picture: the same cards whatever the phone’s text size', () => {
+  const texts = (tree: El[]) => tree.filter((e) => e.type === 'Text');
+  it.each([1, 1.5, 2.6])('words do not grow and rows stay side by side at %s', (s) => {
+    const drawn = at(s, () => [
+      ...walk(SummaryHeroCard({ hero, still: true })),
+      ...walk(StatsStrip({ stats, still: true })),
+      ...walk(ExerciseList({ rows, still: true })),
+      ...walk(BigTotalCard({ total: { valueText: '1 lb', caption: 'total weight lifted' }, still: true })),
+    ]);
+    expect(texts(drawn).length).toBeGreaterThan(8);
+    expect(texts(drawn).filter((e) => e.props.maxFontSizeMultiplier !== 1)).toEqual([]);
+    expect(drawn.some((e) => e.props.children === 'Last 50 lb ×\u00A010')).toBe(true);
   });
 });
 
