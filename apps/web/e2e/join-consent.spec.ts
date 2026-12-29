@@ -171,6 +171,8 @@ test('the invite page has the two links only while the switch is on, and only on
   const ids: string[] = [];
   const invite = async (expiresInDays: number) => {
     const token = randomBytes(32).toString('base64url');
+    // One clock reading: two could differ by a millisecond, which puts the pair past the 14-day window.
+    const now = Date.now();
     const { data, error } = await admin
       .from('client_invites')
       .insert({
@@ -180,8 +182,8 @@ test('the invite page has the two links only while the switch is on, and only on
         last_name: 'Person',
         token_hash: createHash('sha256').update(token).digest('hex'),
         // An invite lasts at most 14 days.
-        sent_at: new Date(Date.now() + (expiresInDays - 14) * 86_400_000).toISOString(),
-        expires_at: new Date(Date.now() + expiresInDays * 86_400_000).toISOString(),
+        sent_at: new Date(now + (expiresInDays - 14) * 86_400_000).toISOString(),
+        expires_at: new Date(now + expiresInDays * 86_400_000).toISOString(),
         created_by: coachId,
       })
       .select('id')
