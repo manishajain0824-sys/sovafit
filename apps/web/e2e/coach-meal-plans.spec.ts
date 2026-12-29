@@ -64,10 +64,13 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
   await expect(page.getByTestId('cell-1-Lunch')).toContainText('Choose 1');
   await page.getByRole('dialog').getByLabel('Close').click();
 
-  // Only the first option counts: 780 against 800 fits (a tick, no words).
-  await expect(page.getByTestId('total-1')).toContainText('780');
-  await expect(page.getByTestId('mark-1')).toBeVisible();
-  await expect(page.getByTestId('total-2')).toHaveText('–');
+  // Only the first option counts: 780 against 800 is within 3 % (drawing v7: the Calories row shows a green tick and 20, no words).
+  await expect(page.getByTestId('total-num-1')).toHaveText('780');
+  await expect(page.getByTestId('cellkcal-1-Lunch')).toHaveText('780');
+  await expect(page.getByTestId('diff-kcal-1')).toHaveAttribute('data-kind', 'meets');
+  await expect(page.getByTestId('diff-kcal-1')).toBeVisible();
+  await expect(page.getByTestId('mark-1')).toBeHidden();
+  await expect(page.getByTestId('total-num-2')).toHaveText('0');
 
   // Tuesday snack: a recipe-book slot with a budget.
   await page.getByTestId('cell-2-Snack').click();

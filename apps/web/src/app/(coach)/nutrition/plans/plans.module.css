@@ -62,7 +62,7 @@
 .page .panel { gap: var(--ct-space-2-5); }
 .page .panelTitle { color: var(--ct-text); font-size: 12px; letter-spacing: 0.07em; } /* mockup .lbl */
 
-/* ---------- Week grid: meals down, Mon to Sun across. Seven equal columns that always fit (no sideways scroll) ---------- */
+/* ---------- Week grid: meals down, Mon to Sun across. Seven equal columns; from 600 px up see "whole words" below ---------- */
 .grid { display: grid; grid-template-columns: minmax(78px, max-content) repeat(7, minmax(0, 1fr)); column-gap: 6px; row-gap: var(--ct-space-3-5); align-items: stretch; }
 .gridRow { display: contents; }
 .dayHead { text-align: center; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ct-text); background: var(--ct-card-nest); border-radius: 8px; padding: 6px 0; }
@@ -304,7 +304,7 @@
 
 .runsShort, .runsToPhone, .statusPhone { display: none; }
 @container (max-width: 599.98px) {
-  .runsFull, .runsToIpad, .statusIpad { display: none; }
+  .runsFull, .runsToRoom, .statusIpad { display: none; }
   .runsShort { display: block; }
   .runsToPhone, .statusPhone { display: block; }
   .statusPhone { order: -1; flex-basis: 100%; }
@@ -429,7 +429,10 @@
 .dateInput::-webkit-datetime-edit { color: transparent; }
 .dateText { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); pointer-events: none; font-weight: 600; color: var(--ct-text); white-space: nowrap; }
 .field { position: relative; }
-.runsToIpad { position: absolute; right: 40px; bottom: 15px; pointer-events: none; }
+/* "Runs for" end date: its own line under the box; inside the box only where the box is wide enough for both. The
+   margin takes back the field's gap, so the wide layout measures from the bottom of the box. */
+.runsToRoom { display: block; position: relative; margin-top: -7px; container-type: inline-size; }
+.runsToIpad { display: block; padding-top: 7px; pointer-events: none; }
 .goalDrawer input { background: var(--ct-card); border: 1px solid var(--ct-border-strong); border-radius: 12px; min-height: 48px; }
 @container (max-width: 599.98px) {
   .dateDow { display: none; }
@@ -454,7 +457,10 @@
 @container (min-width: 600px) {
   .fields4 { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); }
 }
-.runsToIpad { font-size: 12px; right: 36px; }
+.runsToIpad { font-size: 12px; }
+@container (min-width: 13.25rem) {
+  .runsToIpad { position: absolute; right: 36px; bottom: 15px; padding-top: 0; white-space: nowrap; }
+}
 
 /* Phone look fix: the short date and "4 wk" fit their boxes beside the native icon / chevron */
 @container (max-width: 599.98px) {
@@ -650,6 +656,14 @@
 .cell .itemName { font-size: 13px; font-weight: 600; }
 .cell .itemSub { font-size: 12.5px; font-weight: 500; }
 .totals { min-height: 46px; padding: 3px 2px; gap: 1px; background: var(--ct-card); }
+
+/* Whole words only in meal names (MJ, iPad): a day column is never narrower than its longest word, so the grid scrolls
+   sideways when seven do not fit; names stop after three lines. The padding/margin pair keeps focus rings unclipped. */
+@container (min-width: 600px) {
+  .grid { grid-template-columns: minmax(78px, max-content) repeat(7, minmax(min-content, 1fr)); overflow-x: auto; padding: 4px; margin: -4px; }
+  .grid .itemName { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: break-word; }
+  .grid .opt { padding: 4px 2px; }
+}
 
 .weekly .pillSeg { height: 40px; min-height: 40px; box-sizing: border-box; padding: 3px; gap: 0; font-size: 14px; font-weight: 600; color: var(--ct-text2); }
 .tgRowIpad .tg { font-weight: 800; }
@@ -1418,3 +1432,61 @@
   .goalDrawer .trio { flex: 1; min-width: 0; grid-template-columns: auto auto minmax(0, 1fr); column-gap: 10px; padding-right: 0; }
   .goalDrawer .trio .num { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
 }
+
+/* ---------- Calories and macros left (drawing v7, Luis 28 Dec 2026). Phone (< 600 px) is not drawn: it stays as it was ---------- */
+.cellKcal, .totalRoom, .dayCol { display: none; }
+.diffRow { display: contents; }
+.diffMark { font-style: normal; font-size: 12px; margin-right: 5px; }
+@container (max-width: 599.98px) {
+  .page .grid .diffRow { display: none; }
+}
+@container (min-width: 600px) {
+  .page .grid { position: relative; isolation: isolate; row-gap: 0; }
+  .page .grid .dayCol { display: block; position: absolute; inset: 0; grid-row: 1; z-index: -1; border: 1px solid var(--ct-control-edge); border-radius: 16px; background: var(--ct-bg); pointer-events: none; }
+  .page .grid .dayHead { height: 34px; display: flex; align-items: center; justify-content: center; padding: 0; font-size: 16px; font-weight: 800; color: var(--ct-text); background: none; }
+  .page .grid .tgCell { min-height: 30px; display: flex; align-items: center; justify-content: center; border-bottom: 1px solid var(--ct-border); }
+  .page .grid .tgRowIpad, .page .grid .totalRow { padding-block: 0; background: none; border-radius: 0; }
+  .page .grid .tgRowIpad .totalsLabel { font-size: 14px; font-weight: 700; }
+  .page .grid .tgRowIpad .totalsLabel, .page .grid .totalRow .totalsLabel { background: none; border-radius: 0; padding-left: 0; }
+  .page .grid .cellWrap { min-height: 66px; padding: 5px; align-items: center; }
+  .page .grid .cell { min-height: 56px; border-radius: 10px; font-weight: 800; }
+  /* Plain meals only: the picked, swap and recipe-book looks keep their own edges. */
+  .page .grid .cell:not(.cellSelected, .cellQuiet, .cellSwap, .book) { background: var(--ct-card); border: 1px solid var(--ct-border); }
+  .page .grid .cell.cellEmpty:not(.cellSelected, .cellQuiet) { background: none; border: 1px dashed var(--ct-border); color: var(--ct-text2); }
+  .page .grid .cellKcal { display: block; font-size: 15px; font-weight: 800; color: var(--ct-text); }
+  .page .grid .cell:has(> .cellKcal) > :not(.cellKcal) { display: none; }
+  .page .grid .slotName { font-size: 15px; font-weight: 700; color: var(--ct-text); }
+  .page .grid .totals { height: 46px; min-height: 46px; margin: 5px 1px 0; padding: 0; border: 0; border-top: 2px solid var(--ct-primary); border-radius: 0; background: color-mix(in srgb, var(--ct-primary) 14%, transparent); justify-content: center; align-items: center; }
+  .page .grid .totals > :not(.totalRoom) { display: none; }
+  .page .grid .totalRoom { display: block; font-size: 19px; font-weight: 800; color: var(--ct-text); }
+  .page .grid .totalRow .totalsLabel { margin-top: 5px; font-size: 15px; font-weight: 700; }
+  .page .grid .diffLabel { height: 36px; display: flex; align-items: center; font-size: 15px; font-weight: 800; color: var(--ct-text); }
+  .page .grid .diffRow + .diffRow .diffLabel { border-top: 1px solid var(--ct-border); }
+  .page .grid .diff { height: 36px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; white-space: nowrap; }
+  .page .grid .diffRow + .diffRow .diff { border-top: 1px solid var(--ct-border); }
+  .page .grid .diff[data-kind='under'] { color: var(--ct-under); }
+  .page .grid .diff[data-kind='over'] { color: var(--ct-error); }
+  .page .grid .diff[data-kind='meets'] { color: var(--ct-success-text); }
+  .page .grid .diff[data-kind='meets'] .diffMark { font-size: 14px; }
+}
+
+/* Narrow columns (a tablet upright): smaller values, so they clear the column lines */
+@container (min-width: 600px) and (max-width: 719.98px) {
+  .page .grid .diff { font-size: 13px; }
+  .page .grid .diffMark { margin-right: 2px; }
+}
+/* The add-a-meal drawer: what is left of the day, on top (screens 1-2, words as drawn) */
+.leftBox { padding: 14px 16px; border-radius: 16px; background: var(--ct-bg); border: 1px solid var(--ct-border); border-left: 4px solid var(--ct-primary); }
+.leftSub { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.leftSub.leftEmpty { font-size: 12px; font-weight: 400; }
+.leftKcal { display: block; font-size: 32px; font-weight: 800; line-height: 1.1; color: var(--ct-text); }
+.leftKcal small { font-size: 15px; font-weight: 600; color: var(--ct-text2); margin-left: 8px; }
+.leftOver { color: var(--ct-error); }
+.leftBar { height: 10px; border-radius: 9px; background: var(--ct-border); overflow: hidden; display: flex; margin: 10px 0 8px; }
+.leftUsed { background: var(--ct-primary); }
+.leftTyped { background: var(--ct-primary); opacity: 0.45; }
+.leftGrams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.leftGrams > div { border-top: 1px solid var(--ct-border); padding-top: 8px; }
+.leftGrams b { display: block; font-size: 19px; font-weight: 800; color: var(--ct-text); }
+.leftGrams span { font-size: 12px; font-weight: 600; color: var(--ct-text2); }
+.useChip { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--ct-primary); background: none; color: var(--ct-accent-text); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }

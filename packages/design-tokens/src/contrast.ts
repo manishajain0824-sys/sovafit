@@ -98,6 +98,8 @@ export const CONTRAST_PAIRS: ReadonlyArray<{ fg: ColorToken; bg: ColorToken; min
   { fg: 'copperText', bg: 'warningBg', min: 4.5, use: 'Live pill' },
   ...statusSurfaces.map((bg) => ({ fg: 'info' as const, bg, min: 4.5, use: 'Info, notes' })),
   { fg: 'info', bg: 'infoBg', min: 4.5, use: 'Info on its tint' },
+  { fg: 'under', bg: 'card', min: 4.5, use: 'Under the goal' },
+  { fg: 'under', bg: 'bg', min: 4.5, use: 'Under the goal, in a week column' },
   { fg: 'text', bg: 'infoBg', min: 4.5, use: "Coach's note text" },
   ...statusSurfaces.map((bg) => ({ fg: 'error' as const, bg, min: 4.5, use: 'Errors, Delete' })),
   { fg: 'error', bg: 'errorBg', min: 4.5, use: 'Error on its tint' },

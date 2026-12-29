@@ -100,7 +100,10 @@ export function PlanSettingsCard(p: PlanSettingsProps) {
               <select className={cx(styles.select, styles.runsShort)} value={p.runWeeks} onChange={(e) => p.onRunWeeks(Number(e.target.value))} aria-label="Runs for" data-testid="plan-runs-short">
                 {RUN_CHOICES.map((n) => <option key={n} value={n} aria-label={weeksWord(n)}>{n === 1 ? '1 week' : `${n} wk`}</option>)}
               </select>
-              <span className={cx(styles.hint, styles.runsToIpad)} data-testid="plan-runs-to">to {runsTo(p.startsOn, p.runWeeks)}</span>
+              {/* The end date sits inside the box where it fits, else on its own line (plans.module.css). */}
+              <span className={styles.runsToRoom}>
+                <span className={cx(styles.hint, styles.runsToIpad)} data-testid="plan-runs-to">to {runsTo(p.startsOn, p.runWeeks)}</span>
+              </span>
             </label>
           </>
         ) : null}

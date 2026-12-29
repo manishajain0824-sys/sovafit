@@ -156,7 +156,7 @@ describe('planIssueWords', () => {
     const plan = z([6, 7], extra1940);
     const r = w(plan, { clientName: 'Priya' });
     expect(r.belowMinimum).toEqual({
-      headline: 'Meals will be saved. The day targets will not be saved until this is fixed.',
+      headline: 'Meals will be saved. The day goals will not be saved until this is fixed.',
       reason: 'Lower days would be 1,124 kcal, below the 1,200 kcal minimum. Until then Priya keeps her own weekly plan.',
       fixes: [
         'Keep the extra at 1,750 kcal or less (now 1,940)',

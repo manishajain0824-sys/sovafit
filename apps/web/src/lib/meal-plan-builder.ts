@@ -169,6 +169,12 @@ export function dayTotals(items: readonly BuilderItem[], week: number, day: numb
   return sumMacros([...slots].flatMap((s) => countedItems(toPlanItems(here.filter((i) => i.slot === s)))));
 }
 
+/** One meal's counted total (the first option of a choice counts, as in the day total); null when the meal is empty. */
+export function cellTotals(items: readonly BuilderItem[], cell: Cell): PlanMacros | null {
+  const here = cellItems(items, cell);
+  return here.length === 0 ? null : sumMacros(countedItems(toPlanItems(here)));
+}
+
 /** The chip under a day total: tick, arrow with percent, or dash. No words (labels are for screen readers and hover). */
 export function dayChip(plannedKcal: number | null, targetKcal: number | null): FitChip {
   return fitChip(fitCheck(plannedKcal, targetKcal));

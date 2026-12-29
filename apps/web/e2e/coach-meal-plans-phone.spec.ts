@@ -209,7 +209,10 @@ test.describe('wider than a phone', () => {
     await page.getByTestId('plan-daily').fill('1800');
     await expect(page.getByTestId('cell-1-Dinner')).toContainText('Choose 1');
     await auditSizes(page, 'desktop, week with a choice');
-    await expect(page.getByTestId('mark-1')).toBeVisible();
+    // Drawing v7: from a tablet up the Calories difference row says it, in place of the phone's "Under 25%" mark.
+    await expect(page.getByTestId('diff-kcal-1')).toHaveAttribute('data-kind', 'under');
+    await expect(page.getByTestId('diff-kcal-1')).toBeVisible();
+    await expect(page.getByTestId('mark-1')).toBeHidden();
 
     // Swap: a tap on the filled cell opens the drawer in Swap; it offers the plan's other lunches with the calorie difference.
     await page.getByTestId('cell-1-Lunch').click();
