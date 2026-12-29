@@ -229,7 +229,10 @@ test.describe('wide (1440)', () => {
     const liveId = await s.planned(liveName, addDays(s.today, 1));
     await seedLog(admin, { workspaceId, clientId: s.clientId, name: liveName, plannedWorkoutId: liveId, status: 'in_progress', startedAt: new Date(Date.now() - 600_000).toISOString(), loggedBy: s.clientId });
     const ownName = `Own ${s.tag}`;
-    await seedLog(admin, { workspaceId, clientId: s.clientId, name: ownName, startedAt: new Date(Date.now() - 7_200_000).toISOString(), finishedAt: new Date(Date.now() - 3_000_000).toISOString(), loggedBy: s.clientId });
+    // This one has no planned day: the calendar puts it on the day it finished. 50 minutes ago is yesterday until 00:50, so never before today began.
+    const dayStart = await page.evaluate((d) => new Date(`${d}T00:00:00`).getTime(), s.today);
+    const ownFinish = new Date(Math.max(Date.now() - 3_000_000, dayStart)).toISOString();
+    await seedLog(admin, { workspaceId, clientId: s.clientId, name: ownName, startedAt: new Date(Date.now() - 7_200_000).toISOString(), finishedAt: ownFinish, loggedBy: s.clientId });
     const planName = `Plan ${s.tag}`;
     await s.planned(planName, addDays(s.today, 2));
 

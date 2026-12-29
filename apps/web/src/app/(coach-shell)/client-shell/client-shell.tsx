@@ -303,8 +303,9 @@ export function ClientShell({ stamp }: { stamp: object }) {
         <ClientHeader
           key={client.id}
           client={{ id: client.id, name: client.name, firstName: client.firstName, removedAt: client.removedAt, avatarUrl: frame?.frame?.avatarUrl ?? null, notificationsOff: frame?.frame?.notificationsOff ?? false }}
-        />
-        <ClientTabs clientId={client.id} segment={route.tab === 'body' ? 'metrics' : route.tab} swiped={swipedTabs} />
+        >
+          <ClientTabs clientId={client.id} segment={route.tab === 'body' ? 'metrics' : route.tab} swiped={swipedTabs} />
+        </ClientHeader>
       </div>
       {/* data-reloads: how many reloads the tab on screen has had (0 = its first load); tests wait for the first live
           join's reload (LiveRefresh always refreshes once) before opening a menu, which that reload would close. */}

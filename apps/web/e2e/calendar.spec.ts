@@ -133,8 +133,12 @@ test('assign a program from next Monday; a double click still copies it once', a
 
   // The client's name on the Clients list opens their page (Overview); the Training tab has the calendar.
   await page.goto('/clients');
-  await page.getByRole('list', { name: 'Clients', exact: true }).getByRole('link', { name: new RegExp(`^${meName}`) }).click();
-  await expect(page).toHaveURL(new RegExp(`/clients/${me}$`));
+  // The rows grow when their workouts and plans arrive, so a tap at that moment can miss the name: tap until it opens.
+  const mine = page.getByRole('list', { name: 'Clients', exact: true }).getByRole('link', { name: new RegExp(`^${meName}`) });
+  await expect(async () => {
+    if (await mine.isVisible()) await mine.click({ timeout: 2000 });
+    await expect(page).toHaveURL(new RegExp(`/clients/${me}$`), { timeout: 5000 });
+  }).toPass({ timeout: 30_000 });
   await expect(page.getByRole('heading', { level: 1, name: meName })).toBeVisible();
   await page.getByRole('navigation', { name: 'Client sections' }).getByRole('link', { name: 'Training' }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${me}/training$`));
@@ -158,9 +162,9 @@ test('assign a program from next Monday; a double click still copies it once', a
   await expect(await item(page, addDays(monday, 9), workout)).toHaveCount(1);
   expect(await countOnCalendar(page, workout, [monday, addDays(monday, 9)], me)).toBe(2);
 
-  const { count } = await admin.from('program_assignments').select('id', { count: 'exact', head: true }).eq('program_name', program);
+  const { count } = await admin.from('program_assignments').select('id', { count: 'exact' }).limit(1).eq('program_name', program);
   expect(count).toBe(1);
-  const copies = await admin.from('workouts').select('id', { count: 'exact', head: true }).eq('name', workout).eq('client_id', me);
+  const copies = await admin.from('workouts').select('id', { count: 'exact' }).limit(1).eq('name', workout).eq('client_id', me);
   expect(copies.count).toBe(2);
 });
 
@@ -211,7 +215,7 @@ test('a lost response, then a different date, then the same date again still cop
 
   const assignments = await admin.from('program_assignments').select('id, start_date').eq('program_name', program);
   expect(assignments.data).toEqual([{ id: expect.any(String), start_date: monday }]);
-  const { count } = await admin.from('workouts').select('id', { count: 'exact', head: true }).eq('name', workout).eq('client_id', me);
+  const { count } = await admin.from('workouts').select('id', { count: 'exact' }).limit(1).eq('name', workout).eq('client_id', me);
   expect(count).toBe(2);
 });
 
@@ -480,7 +484,12 @@ test('a past client opens read-only from Past clients; their workout editor is a
   if (gone.error) throw gone.error;
 
   await signInAsCoach(page);
-  await page.getByRole('heading', { name: /Past clients \(\d+\)/ }).getByRole('button').click();
+  // The section moves down when the rows above it fill in, so a tap at that moment can miss it: tap until it is open.
+  const pastSection = page.getByRole('heading', { name: /Past clients \(\d+\)/ }).getByRole('button');
+  await expect(async () => {
+    if ((await pastSection.getAttribute('aria-expanded', { timeout: 5000 })) !== 'true') await pastSection.click({ timeout: 2000 });
+    await expect(pastSection).toHaveAttribute('aria-expanded', 'true', { timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
   await page.getByRole('list', { name: 'Past clients' }).getByRole('link', { name: new RegExp(`^Pat ${lastName}`) }).click();
   await expect(page).toHaveURL(new RegExp(`/clients/${pastId}$`));
   await expect(page.getByText('Past client', { exact: true })).toBeVisible();
@@ -972,12 +981,12 @@ test('assigning over days that already have workouts warns first, lists the days
   expect(wed.data?.map((x) => x.name).sort()).toEqual([taken, workout].sort());
 
   // Cancel leaves the calendar alone.
-  const before = await admin.from('workouts').select('id', { count: 'exact', head: true }).eq('client_id', cleo);
+  const before = await admin.from('workouts').select('id', { count: 'exact' }).limit(1).eq('client_id', cleo);
   const again = await openAssign(page, program);
   await expect(again.getByRole('status').filter({ hasText: 'already have a workout' })).toContainText('2 days already have a workout for Cleo');
   await again.getByRole('button', { name: 'Cancel' }).click();
   await expect(again).toBeHidden();
-  const after = await admin.from('workouts').select('id', { count: 'exact', head: true }).eq('client_id', cleo);
+  const after = await admin.from('workouts').select('id', { count: 'exact' }).limit(1).eq('client_id', cleo);
   expect(after.count).toBe(before.count);
 });
 

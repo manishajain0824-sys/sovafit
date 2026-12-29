@@ -517,3 +517,14 @@ function cardLabel(card: Omit<StickerCardData, 'label'>): string {
   const spoken = spokenBadge(card);
   return [spoken, `${card.head} ${card.pill}.`, card.sub ? `${card.sub}.` : null, `${card.title}.`, cardInfoText(card)].filter(Boolean).join(' ');
 }
+
+/** The big sticker view (approved option B): 330 pt on a 390 pt phone, scaling with the width, never past 330 pt, and short enough to leave room for the name and sentence. */
+export const ENLARGED_ART_MAX = 330;
+export function enlargedArtSize(windowWidth: number, windowHeight: number): number {
+  const byWidth = (ENLARGED_ART_MAX / 390) * Math.max(windowWidth, 0);
+  const byHeight = 0.5 * Math.max(windowHeight, 0);
+  return Math.floor(Math.min(ENLARGED_ART_MAX, byWidth, byHeight));
+}
+
+/** What VoiceOver reads for the sticker button on a card: the card's own label, then what a tap does. */
+export const enlargeLabel = (cardLabel: string): string => `${cardLabel} Opens the sticker full size.`;

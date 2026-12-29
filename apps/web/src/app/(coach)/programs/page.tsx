@@ -26,7 +26,7 @@ export default async function ProgramsPage({ searchParams }: { searchParams: Pro
   // program can still be found by its name.
   const [{ data, error }, counted] = await Promise.all([
     programs().order('updated_at', { ascending: false }).limit(LIMIT + 1),
-    supabase.from('programs').select('id', { count: 'exact', head: true }).eq('workspace_id', workspaceId),
+    supabase.from('programs').select('id', { count: 'exact' }).limit(1).eq('workspace_id', workspaceId),
   ]);
   if (error) throw new Error(`Could not load programs: ${error.message}`);
   const limited = data.length > LIMIT;

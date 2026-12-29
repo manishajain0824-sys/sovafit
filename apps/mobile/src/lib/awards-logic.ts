@@ -322,6 +322,11 @@ export type RevealQueue = {
   /** Adds the entry, or merges into the one with the same logId: a known result is never replaced by null. */
   add(entry: PendingReveal): Promise<void>;
   remove(logId: string): Promise<void>;
+  /**
+   * Fills in the server's answer for an entry that is still waiting for one. False, and nothing is written, when the
+   * entry is gone (shown and removed meanwhile) or already has an answer: an answer never puts an entry back.
+   */
+  answer(logId: string, result: AwardResult): Promise<boolean>;
 };
 
 function isPending(v: unknown): v is PendingReveal {
@@ -367,6 +372,15 @@ export function createRevealQueue(storage: KeyValueStorage, userId: string): Rev
         if (left.length === 0) await storage.removeItem(key);
         else await storage.setItem(key, JSON.stringify(left));
       }),
+    answer: (logId, result) =>
+      serial(async () => {
+        const all = await read();
+        const at = all.findIndex((e) => e.logId === logId);
+        if (at === -1 || all[at].result) return false;
+        all[at] = { ...all[at], result };
+        await storage.setItem(key, JSON.stringify(all));
+        return true;
+      }),
   };
 }
 
@@ -381,6 +395,123 @@ export function classifyAwardFailure(status: number | null, hint: string | null)
   if (status === 403 && hint === 'not_a_client') return 'none';
   if (status === 404 || status === 409) return 'retry';
   return 'later';
+}
+
+/** One answer from award-workout, as the phone reads it (see classifyAwardFailure). */
+export type AwardCall = { kind: 'ok'; result: AwardResult } | { kind: 'none' } | { kind: 'retry' } | { kind: 'later' };
+
+/**
+ * Asks made at the same moment under one key share one request: the reveal, the summary, Today and the ask after an
+ * upload never have two calls to award-workout on their way for the same workout. An ask made after the request has
+ * ended is a new request. `going(key)`: a request under this key is on its way right now.
+ */
+export type SharedCalls<T> = ((key: string, start: () => Promise<T>) => Promise<T>) & { going: (key: string) => boolean };
+export function createSharedCalls<T>(): SharedCalls<T> {
+  const going = new Map<string, Promise<T>>();
+  const call = (key: string, start: () => Promise<T>): Promise<T> => {
+    const running = going.get(key);
+    if (running) return running;
+    const mine = start().finally(() => {
+      if (going.get(key) === mine) going.delete(key);
+    });
+    going.set(key, mine);
+    return mine;
+  };
+  return Object.assign(call, { going: (key: string) => going.has(key) });
+}
+
+/**
+ * Awards waiting to be shown (Today's "Surprise!" check): asks the server for the ones it hasn't answered yet and
+ * returns those it has. Entries that are too old are dropped; an entry whose log still hasn't reached the server
+ * stays queued.
+ */
+export async function collectQueued(deps: { queue: RevealQueue; ask: (logId: string) => Promise<AwardCall>; now: () => number }): Promise<PendingReveal[]> {
+  const ready: PendingReveal[] = [];
+  for (const e of await deps.queue.list()) {
+    if (e.result) {
+      ready.push(e);
+      continue;
+    }
+    const r = await deps.ask(e.logId);
+    if (r.kind === 'ok') {
+      const done = { ...e, result: r.result };
+      await deps.queue.add(done);
+      ready.push(done);
+    } else if (r.kind === 'none' || expired(e, deps.now())) {
+      await deps.queue.remove(e.logId);
+    }
+  }
+  return ready;
+}
+
+/** True for a save the server applied and now holds as a finished workout of the client's own (not one the coach logs). */
+export function finishedLogSaved(result: { applied: boolean; status: string; loggedByOther?: boolean }): boolean {
+  return result.applied && result.status === 'completed' && result.loggedByOther !== true;
+}
+
+/**
+ * A finished workout has just reached the server (finishedLogSaved): if its award is still waiting in the queue
+ * without an answer (finished with no signal, or the server was slow), ask for it now, once, and keep the answer in
+ * the queue. Before (owner, 27 Dec 2026) the queued ask went out again only when Today came back into view or the app
+ * returned to the front, so a client who stayed on Today saw "Updating…" on the Streak and sticker tiles until the
+ * server's own job ran, up to 15 minutes later.
+ *
+ * Nothing is shown from here: the answer waits in the queue and "Surprise!" opens when Today next looks, as before.
+ * `signedIn`: still the account the queue belongs to, checked before the ask and again before the answer is used. A
+ * failed ask leaves the entry as it was, for Today's next look. Never throws.
+ *
+ * `joins`: a request for this workout is already on its way (asks share one request, createSharedCalls). Such a
+ * request may have left before the workout was on the server, so its "not yet" (retry / later) says nothing about
+ * now: this asks once more after it, never a third time. Its own request that ends in "not yet" is not asked again.
+ */
+export async function askQueuedAward(deps: {
+  logId: string;
+  queue: RevealQueue;
+  ask: (logId: string) => Promise<AwardCall>;
+  signedIn: () => boolean;
+  joins?: (logId: string) => boolean;
+}): Promise<'answered' | 'removed' | 'kept' | 'nothing-queued' | 'signed-out'> {
+  try {
+    if (!deps.signedIn()) return 'signed-out';
+    const waiting = (await deps.queue.list()).find((e) => e.logId === deps.logId);
+    if (!waiting || waiting.result) return 'nothing-queued';
+    // Read in the same step as the ask (nothing awaited between), so it is true exactly when this ask joins.
+    const joined = deps.joins?.(deps.logId) ?? false;
+    let r = await deps.ask(deps.logId);
+    // Someone else (or nobody) is signed in now: the answer may be theirs to a question that was not.
+    if (!deps.signedIn()) return 'signed-out';
+    if (joined && (r.kind === 'retry' || r.kind === 'later')) {
+      r = await deps.ask(deps.logId);
+      if (!deps.signedIn()) return 'signed-out';
+    }
+    if (r.kind === 'ok') return (await deps.queue.answer(deps.logId, r.result)) ? 'answered' : 'nothing-queued';
+    if (r.kind === 'none') {
+      await deps.queue.remove(deps.logId);
+      return 'removed';
+    }
+    return 'kept';
+  } catch {
+    return 'kept';
+  }
+}
+
+/**
+ * The summary's award for a workout finished on this phone: the stored one, or, when the server has none yet, one
+ * ask to award-workout (it stores and returns the award once the finished log has uploaded). Before (owner, 26 Dec
+ * 2026) the summary only read the stored award: when the reveal's own ask had failed or given up (no signal, an
+ * upload slower than its wait), nothing asked again until the next visit to Today, so Share stayed "not ready" for
+ * as long as the summary was open. `gone`: the client was removed, there never will be an award, stop asking.
+ * Never throws (both reads answer null or a kind).
+ */
+export async function storedOrAskedAward(
+  read: () => Promise<AwardResult | null>,
+  ask: () => Promise<AwardCall>,
+): Promise<{ award: AwardResult | null; gone: boolean }> {
+  const stored = await read();
+  if (stored) return { award: stored, gone: false };
+  const asked = await ask();
+  if (asked.kind === 'ok') return { award: asked.result, gone: false };
+  return { award: null, gone: asked.kind === 'none' };
 }
 
 /** True when a pending entry is too old to keep trying. */

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import styles from '@/components/admin.module.css';
+import { BillingAttention } from '@/components/billing-attention';
 import { LocalTime } from '@/components/local-time';
 import { PageHeader } from '@/components/page-header';
 import { Pill } from '@/components/pill';
@@ -9,6 +10,7 @@ import { Button } from '@/components/ui';
 import { requireAdmin } from '@/lib/admin';
 import { UUID } from '@/lib/actions-shared';
 import { eventResult } from '@/lib/billing';
+import type { BillingListRow } from '@/lib/billing-list';
 import { showTestAccounts, testToggleHref } from '@/lib/owner-overview';
 import { createServerSupabase } from '@/lib/supabase/server';
 
@@ -16,7 +18,7 @@ export const metadata: Metadata = { title: 'Billing log' };
 
 const one = (v: string | string[] | undefined) => (typeof v === 'string' && v !== '' ? v : null);
 
-/** Billing events (webhooks as received), newest first, by coach workspace and type, with a CSV download. */
+/** What needs a person (admin_billing_list), then the billing events (webhooks as received), newest first, by coach workspace and type, with a CSV download. */
 export default async function BillingLogPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdmin('owner');
   const sp = await searchParams;
@@ -24,14 +26,18 @@ export default async function BillingLogPage({ searchParams }: { searchParams: P
   const ws = wsParam && UUID.test(wsParam) ? wsParam : null;
   const type = one(sp.type);
   const showTest = showTestAccounts(sp.test);
+  const flaggedOnly = one(sp.flagged) === '1';
   const supabase = await createServerSupabase();
-  const [events, types, coaches] = await Promise.all([
-    supabase.rpc('admin_billing_events', { ...(ws ? { p_ws: ws } : {}), ...(type ? { p_type: type } : {}), p_limit: 200, p_show_test: showTest }),
+  const [events, types, coaches, attention] = await Promise.all([
+    supabase.rpc('admin_billing_events', { ...(ws ? { p_ws: ws } : {}), ...(type ? { p_type: type } : {}), p_limit: 200, p_show_test: showTest, p_flagged_only: flaggedOnly }),
     supabase.rpc('admin_billing_event_types'),
     supabase.rpc('admin_coaches'),
+    supabase.rpc('admin_billing_list'),
   ]);
   if (events.error) throw new Error(`Could not load billing events: ${events.error.message}`);
   if (types.error) throw new Error(`Could not load event types: ${types.error.message}`);
+  // The panel says so; the log below still loads.
+  if (attention.error) console.error('billing: could not load the attention list', attention.error.code ?? '');
   if (coaches.error) throw new Error(`Could not load coaches: ${coaches.error.message}`);
 
   // One option per workspace; the owner is who "Coach" links to.
@@ -47,11 +53,12 @@ export default async function BillingLogPage({ searchParams }: { searchParams: P
 
   return (
     <>
-      <PageHeader title="Billing log" subtitle="Payment events from Razorpay, newest first. Empty until payments go live.">
+      <PageHeader title="Billing log" subtitle="Plans, payments and what needs you.">
         <div className={styles.headerTools}>
           <TestToggle on={showTest} href={testToggleHref('/billing', sp, showTest)} />
         </div>
       </PageHeader>
+      <BillingAttention rows={attention.error ? null : (attention.data as unknown as BillingListRow[])} />
       <div className={styles.filterForm}>
         <form method="get" action="/billing" className={styles.filterForm}>
           {showTest ? <input type="hidden" name="test" value="1" /> : null}
@@ -69,6 +76,10 @@ export default async function BillingLogPage({ searchParams }: { searchParams: P
               {types.data.map((t) => <option key={t} value={t}>{t}</option>)}
             </select>
           </label>
+          <label className={styles.filterField}>
+            <span>Flagged only</span>
+            <input type="checkbox" name="flagged" value="1" defaultChecked={flaggedOnly} />
+          </label>
           <Button type="submit" variant="secondary">Show</Button>
         </form>
         {/* A POST (it writes an audit row), with the filters shown above. */}
@@ -76,6 +87,7 @@ export default async function BillingLogPage({ searchParams }: { searchParams: P
           {ws ? <input type="hidden" name="ws" value={ws} /> : null}
           {type ? <input type="hidden" name="type" value={type} /> : null}
           {showTest ? <input type="hidden" name="test" value="1" /> : null}
+          {flaggedOnly ? <input type="hidden" name="flagged" value="1" /> : null}
           <Button type="submit" variant="secondary">Download CSV</Button>
         </form>
       </div>
@@ -87,7 +99,7 @@ export default async function BillingLogPage({ searchParams }: { searchParams: P
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <thead>
-                <tr><th>WHEN</th><th>COACH</th><th>TYPE</th><th>RESULT</th><th>TRIES</th><th>ERROR</th></tr>
+                <tr><th>WHEN</th><th>COACH</th><th>TYPE</th><th>RESULT</th><th>FLAG</th><th>TRIES</th><th>ERROR</th></tr>
               </thead>
               <tbody>
                 {events.data.map((e) => {
@@ -100,6 +112,7 @@ export default async function BillingLogPage({ searchParams }: { searchParams: P
                       <td>{owner ? <Link href={`/coaches/${owner}`} className={styles.rowLink}>{name}</Link> : name}</td>
                       <td>{e.event_type}<span className={styles.cellNote}>{e.razorpay_event_id}</span></td>
                       <td><Pill tone={result.tone}>{result.label}</Pill></td>
+                      <td>{e.flag ?? ''}</td>
                       <td>{e.attempts}</td>
                       <td>{e.error ?? ''}</td>
                     </tr>

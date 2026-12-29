@@ -325,3 +325,8 @@
   .homeStart { width: 100%; }
 }
 .homeFail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+
+/* Clients tab: the search box is not drawn on a desktop when the list is short (8 clients or fewer). */
+@media (min-width: 1200px) {
+  .searchNotDesktop { display: none; }
+}

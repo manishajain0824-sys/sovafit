@@ -8,6 +8,8 @@ import { seedLoggerWorkout, serviceClient, signInAsCoach } from './helpers';
 const admin = serviceClient();
 const created: { workouts: string[]; users: string[] } = { workouts: [], users: [] };
 let workspaceId: string;
+/** The logger saves after this long without a change (SAVE_DELAY_MS in session-logger.tsx). */
+const SAVE_PAUSE_MS = 400;
 
 test.beforeAll(async () => {
   workspaceId = await demoWorkspace(admin);
@@ -46,6 +48,13 @@ const savedNote = async (workoutId: string, exercise: string) => {
   if (!ex.data) return null;
   const row = await admin.from('log_exercises').select('note').eq('log_id', l.data.id).eq('exercise_id', ex.data.id).maybeSingle();
   return row.data?.note ?? null;
+};
+
+const doneSets = async (workoutId: string) => {
+  const l = await admin.from('workout_logs').select('id').eq('workout_id', workoutId).maybeSingle();
+  if (!l.data) return 0;
+  const sets = await admin.from('log_sets').select('id').eq('log_id', l.data.id).not('completed_at', 'is', null);
+  return sets.data?.length ?? 0;
 };
 
 const squatNote = (page: Page) => page.getByRole('textbox', { name: 'Note on Barbell Squat' });
@@ -100,14 +109,22 @@ for (const s of SIZES) {
         if (r.method() === 'POST' && r.headers()['next-action']) saves += 1;
       });
       await squatNote(page).click();
+      // The page's clock stands still while typing, so how long the machine takes between keys can't start a save.
+      // 10 s ahead: a time already past by the time the call arrives would be refused on a slow machine.
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000));
       await squatNote(page).pressSequentially('Ab cd ef gh ij kl mn op', { delay: 20 });
       await page.keyboard.press('ArrowLeft');
       await page.keyboard.press('ArrowLeft');
       await page.keyboard.type('X ');
       await expect(squatNote(page)).toHaveValue('Ab cd ef gh ij kl mn X op');
+      // 25 keys, no pause: nothing sent yet. Then the pause passes: one save, with everything in it.
+      await page.clock.runFor(SAVE_PAUSE_MS - 1);
+      expect(saves).toBe(0);
+      await page.clock.runFor(1);
+      await page.clock.resume();
       await expect.poll(() => savedNote(workoutId, 'Barbell Squat'), { timeout: 15_000 }).toBe('Ab cd ef gh ij kl mn X op');
-      // 25 keys without a pause: one save, or a few when the machine stalls between keys.
-      expect(saves).toBeLessThan(5);
+      await expect(page.getByText('All changes saved').first()).toBeVisible({ timeout: 15_000 });
+      expect(saves).toBe(1);
 
       // Reload straight after typing, without leaving the box.
       await squatNote(page).pressSequentially('!', { delay: 0 });
@@ -132,6 +149,9 @@ for (const s of SIZES) {
 
       // A note typed and not left goes with Finish (one set ticked so the session can finish).
       await page.getByRole('button', { name: /^Done: / }).first().click();
+      // "All changes saved" can still be there from before the tick: ask the server. Reloading before the tick is saved
+      // makes the page put it back afterwards, which takes the cursor out of the note.
+      await expect.poll(() => doneSets(workoutId), { timeout: 15_000 }).toBe(1);
       await expect(page.getByText('All changes saved').first()).toBeVisible({ timeout: 15_000 });
       await page.reload();
       await page.getByRole('button', { name: 'Finish session' }).waitFor();

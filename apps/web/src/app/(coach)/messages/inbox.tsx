@@ -5,6 +5,7 @@ import { createContext, useCallback, useEffect, useMemo, useRef, useState } from
 import { dayLabel, smartFilter } from '@caltracker/shared';
 import { Button, ButtonLink, ListRow, RowList, SearchBox, SearchEmpty, useSearchQuery } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
+import { createRefreshScheduler, type RefreshScheduler } from '@/lib/live-refresh';
 import { initials } from '../clients/avatar';
 import { BroadcastDialog } from './broadcast-dialog';
 import { badgeText, filterInbox, type GroupRow, type InboxRow, GROUP_READ_EVENT, shownGroupUnread } from './model';
@@ -71,17 +72,23 @@ export function MessagesShell({
   const { query, setQuery, debounced } = useSearchQuery({ urlParam: 'q' });
   const [now, refreshNow] = useNow();
 
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const refresh = useCallback(() => {
     refreshNow();
     router.refresh();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshNow is recreated each render; router is stable
   }, [router]);
-  const soon = useCallback(() => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(refresh, 200);
+  // Each refresh reads the whole page again, so what comes together (the join, my own read mark, a message) is one
+  // refresh, and a hidden tab waits: coming back always refreshes (useOnWake below).
+  const scheduler = useRef<RefreshScheduler | null>(null);
+  useEffect(() => {
+    const s = createRefreshScheduler({ refresh, isVisible: () => document.visibilityState === 'visible' });
+    scheduler.current = s;
+    return () => {
+      s.dispose();
+      scheduler.current = null;
+    };
   }, [refresh]);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const soon = useCallback(() => scheduler.current?.change(), []);
 
   useChanges(
     supabase,
@@ -96,10 +103,10 @@ export function MessagesShell({
       // Every join refetches, the first one too: a message sent between the server render and the join was never
       // pushed, so its row kept the old preview until the next change while the unread badge (which refetches on
       // every join) already counted it (messages.spec.ts:130). Rejoins after a drop refetch for the same reason.
-      onReady: refresh,
+      onReady: soon,
     },
   );
-  useOnWake(refresh);
+  useOnWake(soon);
 
   // Groups read since this list was read from the server: their count is stale until the next one.
   const [seen, setSeen] = useState<{ from: GroupRow[]; ids: ReadonlySet<string> }>(() => ({ from: groups, ids: new Set() }));

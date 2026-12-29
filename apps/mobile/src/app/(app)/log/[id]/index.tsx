@@ -1,5 +1,5 @@
 import { randomUUID } from 'expo-crypto';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
@@ -96,9 +96,18 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { useCoachLogging, useServerCopy } from '@/lib/coach-logging';
 import { LogLayoutProvider, useLogLayout } from '@/lib/log-layout';
 import { coachWatchSource, followCoach, latestTickedSetId, logControls, revealAfterCoachFinish } from '@/lib/coach-watch';
-import { ignoreTick, repeatTap, type LastDone } from '@/lib/done-guard';
+import { ignoreTick, repeatTap, tickWithTap, type LastDone } from '@/lib/done-guard';
 import { tickLine } from '@/lib/superset-table';
-import { readCachedDetail, type LastResults } from '@/lib/log-api';
+import { fetchLog, readCachedDetail, type LastResults } from '@/lib/log-api';
+import { within } from '@/lib/active-log-logic';
+import {
+  MISSING_LOG_LOOKUP_MS,
+  actOnMissingLog,
+  endedHere,
+  missingLogStep,
+  shouldLookUpMissingLog,
+  type MissingLogLookup,
+} from '@/lib/missing-log';
 import { lastResultsFor, progressionFor } from '@/lib/prefill-cache';
 import { fetchWorkoutDetail } from '@/lib/workouts-api';
 import { useCoachProfile } from '@/lib/use-coach-profile';
@@ -144,14 +153,15 @@ import {
   type RowModel,
 } from '@/lib/log-flow-model';
 import { tapHaptic } from '@/lib/log-notifications';
-import { useActiveLog } from '@/lib/use-active-log';
+import { NothingToResume, useActiveLog } from '@/lib/use-active-log';
+import { PAST_FAILED } from '@/lib/use-start-workout';
 import { useLoggerV2 } from '@/lib/logger-v2-flag';
 import { offsetAfterKeyboard } from '@/lib/logger-v2-scroll';
 import { LoggerV2Pages, type V2Jump } from '@/components/log-v2/logger-v2-pages';
 import { placeOfBlock } from '@/components/log-v2/step-body';
 import { HistorySheet } from '@/components/log-v2/history-sheet';
 import { fetchPastSessions } from '@/lib/past-sessions-api';
-import { PAST_SESSIONS, pastNotes, sessionsToShow, sheetPages, type PastSession } from '@/lib/past-sessions';
+import { PAST_SESSIONS, nothingToFillNote, pastNotes, sessionsToShow, sheetPages, type PastSession } from '@/lib/past-sessions';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
 import { useUnitPrefs } from '@/lib/use-units';
@@ -212,6 +222,89 @@ const DELETE_UNDO_MS = 8000;
 /** The last set delete, for its Undo toast. A newer delete replaces it. */
 type DeletedUndo = { id: number; message: string; removed: RemovedSets[] };
 
+/** The words of a workout that is open somewhere else, not here (mockup L "ended"). */
+const NOT_OPEN_HERE = 'This workout isn’t open on this phone any more.';
+
+/**
+ * The logging screen for a workout this phone holds no open copy of (missing-log.ts; owner, 26 Dec 2026: it used to
+ * stop at "This workout isn't open on this phone any more."). Asks the server what became of it: finished opens its
+ * summary, still going elsewhere is taken over as Continue does (when the client just opened this screen for it),
+ * discarded or unknown leaves. What stays on screen: "no signal", in the words Continue uses, with Try again; and a
+ * workout another phone took from this open screen, in the words it always had.
+ */
+function MissingLog({ id, back, local, hadCopyHere }: { id: string | undefined; back: () => void; local: WorkoutLogDoc | null; hadCopyHere: boolean }) {
+  const router = useRouter();
+  const { text, space, scheme } = useTheme();
+  const { finishedLog, pending, takeOver } = useActiveLog();
+  const ended = endedHere(id, { local, finishedLog, pending });
+  const [lookup, setLookup] = useState<MissingLogLookup>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  // Under another screen it neither asks nor navigates; back on it, it asks afresh (the answer may be hours old).
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (ended || !id || !focused) return;
+    let alive = true;
+    setLookup({ kind: 'loading' });
+    // within: a request that hangs on poor signal ends as "no signal" (null) instead of a spinner with no way out.
+    void within(
+      fetchLog(id).then((found): MissingLogLookup => ({ kind: 'found', status: found?.status ?? null })),
+      MISSING_LOG_LOOKUP_MS,
+    ).then((answer) => alive && setLookup(answer ?? { kind: 'failed' }));
+    return () => {
+      alive = false;
+    };
+  }, [id, ended, attempt, focused]);
+
+  const step = id ? missingLogStep({ ended, hadCopyHere, focused }, lookup) : focused ? 'leave' : 'wait';
+  // One navigation per answer (the effect runs again when its callbacks change).
+  const acted = useRef<string | null>(null);
+  useEffect(() => {
+    if (step === 'wait' || step === 'offline' || step === 'elsewhere') {
+      acted.current = null;
+      return;
+    }
+    if (acted.current === step) return;
+    acted.current = step;
+    return actOnMissingLog(step, id, {
+      back,
+      toSummary: () => id && router.replace({ pathname: '/log/[id]/summary', params: { id } }),
+      // dismissTo: back to that workout's logging screen when it is already open under this one (one per workout),
+      // else it takes this screen's place.
+      toLogger: (other) => router.dismissTo({ pathname: '/log/[id]', params: { id: other } }),
+      takeOver,
+      finishedBy: (e) => (e instanceof NothingToResume ? e.finishedId : null),
+      failed: () => setLookup({ kind: 'failed' }),
+      notOpened: () => setLookup({ kind: 'held' }),
+    });
+  }, [step, id, back, router, takeOver]);
+
+  if (step !== 'offline' && step !== 'elsewhere') {
+    return (
+      <Screen>
+        <ActivityIndicator color={painterSpinnerColor(scheme)} accessibilityLabel="Loading" />
+      </Screen>
+    );
+  }
+  return (
+    <Screen>
+      <Card variant="l1">
+        <View style={[styles.endRow, { gap: space[3] }]}>
+          <Image
+            source={stickerImage('corgi', 'sm') ?? undefined}
+            style={styles.endArt}
+            resizeMode="contain"
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+          />
+          <Text style={[text('sectionHeading'), styles.flexText]}>{step === 'offline' ? PAST_FAILED : NOT_OPEN_HERE}</Text>
+        </View>
+        {step === 'offline' ? <Button title="Try again" testID="missing-log-retry" onPress={() => setAttempt((n) => n + 1)} /> : null}
+        <Button variant="secondary" title="Back to Today" testID="back" onPress={back} />
+      </Card>
+    </Screen>
+  );
+}
+
 export default function LogScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   // Single active logger: while the coach logs this workout, the client sees the same pages read only, following the
@@ -230,6 +323,12 @@ export default function LogScreen() {
   const log = source === 'server' && server.kind === 'ok' ? server.log : local;
 
   const back = useCallback(() => (router.canGoBack() ? router.back() : router.replace('/today')), [router]);
+  // Whether this screen ever had the workout open (it then never takes it back from another phone by itself), and
+  // whether its own Finish or Discard is leaving right now (they navigate themselves): missing-log.ts.
+  const hadCopy = useRef(false);
+  if (local) hadCopy.current = true;
+  // State, not a ref: a Finish that fails after the workout went away has to redraw to look it up.
+  const [leaving, setLeaving] = useState(false);
   const view = source === 'local' || source === 'server' ? 'watch' : source;
   // Watching when the coach finishes: straight to the sticker reveal, then the summary ("Logged by Luca").
   const watched = useRef(false);
@@ -254,7 +353,14 @@ export default function LogScreen() {
     );
   }
 
-  if (!log || log.status !== 'in_progress') {
+  // No open copy on this phone (a reminder or lock-screen card tapped after the workout ended; left open for 3 hours
+  // and finished by the app itself; finished on another phone): never a dead end. A screen whose own Finish or Discard
+  // is leaving shows what it always did for that moment (its handler navigates).
+  const open = log && log.status === 'in_progress' ? log : null;
+  if (!open) {
+    if (shouldLookUpMissingLog({ leavingHere: leaving })) {
+      return <MissingLog id={id} back={back} local={local} hadCopyHere={hadCopy.current} />;
+    }
     return (
       <Screen>
         <Card variant={log ? 'hero' : 'l1'}>
@@ -267,9 +373,7 @@ export default function LogScreen() {
               accessibilityElementsHidden
               importantForAccessibility="no"
             />
-            <Text style={[text('sectionHeading'), styles.flexText]}>
-              {log ? 'This workout is finished.' : 'This workout isn’t open on this phone any more.'}
-            </Text>
+            <Text style={[text('sectionHeading'), styles.flexText]}>{log ? 'This workout is finished.' : NOT_OPEN_HERE}</Text>
           </View>
           <Button variant="secondary" title="Back to Today" testID="back" onPress={back} />
         </Card>
@@ -282,7 +386,7 @@ export default function LogScreen() {
   return (
     <LogLayoutProvider>
       <CoachWatchFrame coach={watching ? { ...coach, live: coach.live && !stale } : null}>
-        <OpenLog log={log} units={units} back={back} readOnly={watching} />
+        <OpenLog log={open} units={units} back={back} readOnly={watching} setLeaving={setLeaving} />
       </CoachWatchFrame>
     </LogLayoutProvider>
   );
@@ -335,7 +439,20 @@ function usePlanNote(workoutId: string | null): PlanNotes {
   return note;
 }
 
-function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: UnitsLike; back: () => void; readOnly: boolean }) {
+function OpenLog({
+  log,
+  units,
+  back,
+  readOnly,
+  setLeaving,
+}: {
+  log: WorkoutLogDoc;
+  units: UnitsLike;
+  back: () => void;
+  readOnly: boolean;
+  /** This screen's own Finish or Discard is under way (true) or didn't go through (false): see missing-log.ts. */
+  setLeaving: (on: boolean) => void;
+}) {
   const router = useRouter();
   const { syncStatus, op: edit, tick: toggle, markDone: tickAll, undoTicks, finish, discard } = useActiveLog();
   // Read only (the coach logs it): every edit stops here too, not only in the hidden controls. The store refuses
@@ -550,6 +667,13 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   // row redraws only when its own numbers change.
   const logRef = useRef(log);
   logRef.current = log;
+  /** A ✓ on screen: ticks and buzzes with the press. Nothing while the coach logs it. */
+  const tickNow = useCallback(
+    (edit: (l: WorkoutLogDoc) => WorkoutLogDoc) => {
+      if (canRef.current.tick) void tickWithTap({ shown: logRef.current, edit, count: completedSetCount, save: markDone, tap: tapHaptic });
+    },
+    [markDone],
+  );
   const lastRef = useRef(last);
   lastRef.current = last;
   const progressionRef = useRef<Progression>({ history, units });
@@ -685,7 +809,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             return;
           }
           // The numbers are worked out from the stored doc as the edit runs, like the boxes show them.
-          void markDone((l) => {
+          tickNow((l) => {
             const picked = pickFirst(l);
             const doc = picked.blocks.flatMap((b) => b.exercises).find((e) => e.id === exId);
             if (!doc) return l;
@@ -693,7 +817,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
             // for every other exercise).
             const values = v2Ref.current ? loggerSetValues : resolveSetValues;
             return completeSetWith(picked, row.setId, values(doc, row.setId, prefillSets(doc, lastRef.current, progressionRef.current), weightUnitOf(progressionRef.current.units)), nowIso());
-          }).then((ticked) => ticked && tapHaptic());
+          });
         },
         onDelete: (row) => deleteNow(exId, row.setId),
         onAddDrop: (row) => addDropNow(exId, row.setId),
@@ -729,7 +853,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
       cache.set(exId, made);
       return made;
     };
-  }, [withPick, op, tick, markDone, docOf, addDropNow, deleteNow]);
+  }, [withPick, op, tick, tickNow, docOf, addDropNow, deleteNow]);
 
   /** Last time's sheet (showHistory below, which reads the latest last results). */
   const showHistoryRef = useRef<(ex: LogExerciseDoc) => void>(() => undefined);
@@ -798,7 +922,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
           if (canRef.current.tick) void op((l) => tickLine(l, sets, true, ctx()));
           return;
         }
-        void markDone((l) => tickLine(l, sets, false, ctx(), skippedSets.current)).then((ticked) => ticked && tapHaptic());
+        tickNow((l) => tickLine(l, sets, false, ctx(), skippedSets.current));
       },
       // The line's menu: each exercise's Add drop set and Delete set (off on its last set, saying why).
       onLineMenu: (title, entries) => {
@@ -872,7 +996,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
         if (all.length > 0) setSetMenu({ title, items: all });
       },
     }),
-    [tableFor, op, withPick, docOf, addDropNow, addDropsNow, markDone, deleteNow, coachName],
+    [tableFor, op, withPick, docOf, addDropNow, addDropsNow, markDone, tickNow, deleteNow, coachName],
   );
 
   /** Last time's sheet for an exercise (the Last time chip, or "Last: …" on a superset): the date and each set. */
@@ -925,7 +1049,7 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   const fillNumbers = (ex: LogExerciseDoc, sets: PastSession['sets']) => {
     // Nothing would change: say so quietly on the sheet itself (no second sheet over it), and keep it open.
     if (fillFromPast(log, ex.id, sets).filledSetIds.length === 0) {
-      setLastSheet((cur) => (cur ? { ...cur, note: 'Nothing to fill: every set is ticked already, or already has these numbers.' } : cur));
+      setLastSheet((cur) => (cur ? { ...cur, note: nothingToFillNote(sets) } : cur));
       return;
     }
     setLastSheet(null);
@@ -1182,7 +1306,12 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
   // Read only: the coach may have taken over while the alert was open. iOS can't close an open Alert from code, so
   // its buttons do nothing then (the edits below are gated too).
   const discardNow = () => {
-    if (canRef.current.discard) void discard().then(back);
+    if (!canRef.current.discard) return;
+    setLeaving(true);
+    void discard().then(back, (e: unknown) => {
+      setLeaving(false);
+      throw e;
+    });
   };
   const confirmDiscard = () =>
     Alert.alert('Discard this workout?', 'Your ticked sets won’t be saved.', [
@@ -1247,11 +1376,17 @@ function OpenLog({ log, units, back, readOnly }: { log: WorkoutLogDoc; units: Un
     try {
       await op((l) => setLogNotes(l, composeFinishNotes(feel, note), nowIso()));
       // Finish, then the sticker reveal, then the summary. Each replaces this screen.
+      setLeaving(true);
       if (await finish()) {
         lastScreen.delete(log.id);
         setFinishOpen(false);
         router.replace({ pathname: '/log/[id]/reveal', params: { id: log.id } });
+      } else {
+        setLeaving(false);
       }
+    } catch (e) {
+      setLeaving(false);
+      throw e;
     } finally {
       setFinishing(false);
     }

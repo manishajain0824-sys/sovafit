@@ -151,8 +151,12 @@ export type Database = {
           android_latest_build: number | null
           android_min_build: number | null
           android_update_url: string | null
+          billing_cancel_enabled: boolean
+          billing_checkout_enabled: boolean
+          billing_emails_enabled: boolean
           billing_enabled: boolean
           billing_enforced: boolean
+          billing_event_cleanup_enabled: boolean
           billing_invoices_live: boolean
           billing_lock_min_build: number | null
           billing_usd_checkout: boolean
@@ -167,6 +171,7 @@ export type Database = {
           one_sticker_min_build: number | null
           referrals_enabled: boolean
           sticker_set2_min_build: number | null
+          supplier_state_code: string | null
           updated_at: string
         }
         Insert: {
@@ -174,8 +179,12 @@ export type Database = {
           android_latest_build?: number | null
           android_min_build?: number | null
           android_update_url?: string | null
+          billing_cancel_enabled?: boolean
+          billing_checkout_enabled?: boolean
+          billing_emails_enabled?: boolean
           billing_enabled?: boolean
           billing_enforced?: boolean
+          billing_event_cleanup_enabled?: boolean
           billing_invoices_live?: boolean
           billing_lock_min_build?: number | null
           billing_usd_checkout?: boolean
@@ -190,6 +199,7 @@ export type Database = {
           one_sticker_min_build?: number | null
           referrals_enabled?: boolean
           sticker_set2_min_build?: number | null
+          supplier_state_code?: string | null
           updated_at?: string
         }
         Update: {
@@ -197,8 +207,12 @@ export type Database = {
           android_latest_build?: number | null
           android_min_build?: number | null
           android_update_url?: string | null
+          billing_cancel_enabled?: boolean
+          billing_checkout_enabled?: boolean
+          billing_emails_enabled?: boolean
           billing_enabled?: boolean
           billing_enforced?: boolean
+          billing_event_cleanup_enabled?: boolean
           billing_invoices_live?: boolean
           billing_lock_min_build?: number | null
           billing_usd_checkout?: boolean
@@ -213,6 +227,7 @@ export type Database = {
           one_sticker_min_build?: number | null
           referrals_enabled?: boolean
           sticker_set2_min_build?: number | null
+          supplier_state_code?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -946,35 +961,91 @@ export type Database = {
           },
         ]
       }
+      billing_cancel_requests: {
+        Row: {
+          cancelled_at: string | null
+          closed_at: string | null
+          ended_at: string | null
+          failed_reason: string | null
+          id: string
+          razorpay_subscription_id: string
+          requested_at: string
+          requested_by: string | null
+          source: string
+          status: string
+          workspace_id: string
+        }
+        Insert: {
+          cancelled_at?: string | null
+          closed_at?: string | null
+          ended_at?: string | null
+          failed_reason?: string | null
+          id?: string
+          razorpay_subscription_id: string
+          requested_at?: string
+          requested_by?: string | null
+          source: string
+          status?: string
+          workspace_id: string
+        }
+        Update: {
+          cancelled_at?: string | null
+          closed_at?: string | null
+          ended_at?: string | null
+          failed_reason?: string | null
+          id?: string
+          razorpay_subscription_id?: string
+          requested_at?: string
+          requested_by?: string | null
+          source?: string
+          status?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_cancel_requests_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       billing_checkout_attempts: {
         Row: {
+          checked_at: string | null
           created_at: string
           created_by: string | null
           id: string
           interval: Database["public"]["Enums"]["billing_interval"]
           market: Database["public"]["Enums"]["billing_market"]
+          razorpay_plan_id: string | null
           razorpay_subscription_id: string
           status: string
           tier_code: Database["public"]["Enums"]["billing_tier"]
           workspace_id: string
         }
         Insert: {
+          checked_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
           interval: Database["public"]["Enums"]["billing_interval"]
           market: Database["public"]["Enums"]["billing_market"]
+          razorpay_plan_id?: string | null
           razorpay_subscription_id: string
           status?: string
           tier_code: Database["public"]["Enums"]["billing_tier"]
           workspace_id: string
         }
         Update: {
+          checked_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
           interval?: Database["public"]["Enums"]["billing_interval"]
           market?: Database["public"]["Enums"]["billing_market"]
+          razorpay_plan_id?: string | null
           razorpay_subscription_id?: string
           status?: string
           tier_code?: Database["public"]["Enums"]["billing_tier"]
@@ -986,6 +1057,77 @@ export type Database = {
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_consent_versions: {
+        Row: {
+          created_at: string
+          id: string
+          sentence: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+          sentence: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          sentence?: string
+        }
+        Relationships: []
+      }
+      billing_credit_notes: {
+        Row: {
+          amount_minor: number
+          billing_invoice_id: string
+          cgst_minor: number
+          currency: string
+          fy: string
+          id: string
+          igst_minor: number
+          is_test: boolean
+          issued_at: string
+          number: string
+          sgst_minor: number
+          taxable_minor: number
+        }
+        Insert: {
+          amount_minor: number
+          billing_invoice_id: string
+          cgst_minor?: number
+          currency: string
+          fy: string
+          id?: string
+          igst_minor?: number
+          is_test: boolean
+          issued_at?: string
+          number: string
+          sgst_minor?: number
+          taxable_minor: number
+        }
+        Update: {
+          amount_minor?: number
+          billing_invoice_id?: string
+          cgst_minor?: number
+          currency?: string
+          fy?: string
+          id?: string
+          igst_minor?: number
+          is_test?: boolean
+          issued_at?: string
+          number?: string
+          sgst_minor?: number
+          taxable_minor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_credit_notes_billing_invoice_id_fkey"
+            columns: ["billing_invoice_id"]
+            isOneToOne: true
+            referencedRelation: "billing_invoices"
             referencedColumns: ["id"]
           },
         ]
@@ -1019,12 +1161,96 @@ export type Database = {
           },
         ]
       }
+      billing_email_outbox: {
+        Row: {
+          attempts: number
+          claimed_at: string | null
+          created_at: string
+          email_key: string
+          first_claimed_at: string | null
+          handled_at: string | null
+          handled_by: string | null
+          handled_note: string | null
+          id: string
+          kind: string
+          payment_id: string | null
+          plan_interval: Database["public"]["Enums"]["billing_interval"] | null
+          plan_tier: Database["public"]["Enums"]["billing_tier"] | null
+          razorpay_subscription_id: string
+          reason: string | null
+          renews_at: string | null
+          sent_at: string | null
+          status: string
+          workspace_id: string
+        }
+        Insert: {
+          attempts?: number
+          claimed_at?: string | null
+          created_at?: string
+          email_key: string
+          first_claimed_at?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          handled_note?: string | null
+          id?: string
+          kind: string
+          payment_id?: string | null
+          plan_interval?: Database["public"]["Enums"]["billing_interval"] | null
+          plan_tier?: Database["public"]["Enums"]["billing_tier"] | null
+          razorpay_subscription_id: string
+          reason?: string | null
+          renews_at?: string | null
+          sent_at?: string | null
+          status?: string
+          workspace_id: string
+        }
+        Update: {
+          attempts?: number
+          claimed_at?: string | null
+          created_at?: string
+          email_key?: string
+          first_claimed_at?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          handled_note?: string | null
+          id?: string
+          kind?: string
+          payment_id?: string | null
+          plan_interval?: Database["public"]["Enums"]["billing_interval"] | null
+          plan_tier?: Database["public"]["Enums"]["billing_tier"] | null
+          razorpay_subscription_id?: string
+          reason?: string | null
+          renews_at?: string | null
+          sent_at?: string | null
+          status?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_email_outbox_payment_id_fkey"
+            columns: ["payment_id"]
+            isOneToOne: false
+            referencedRelation: "billing_payments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_email_outbox_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       billing_events: {
         Row: {
           attempts: number
           error: string | null
           event_type: string
           flag: string | null
+          handled_at: string | null
+          handled_by: string | null
+          handled_note: string | null
           id: string
           next_retry_at: string | null
           payload: Json
@@ -1039,6 +1265,9 @@ export type Database = {
           error?: string | null
           event_type: string
           flag?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          handled_note?: string | null
           id?: string
           next_retry_at?: string | null
           payload: Json
@@ -1053,6 +1282,9 @@ export type Database = {
           error?: string | null
           event_type?: string
           flag?: string | null
+          handled_at?: string | null
+          handled_by?: string | null
+          handled_note?: string | null
           id?: string
           next_retry_at?: string | null
           payload?: Json
@@ -1096,6 +1328,7 @@ export type Database = {
           billing_payment_id: string
           buyer_gstin: string | null
           buyer_name: string | null
+          buyer_state_code: string | null
           cgst_minor: number
           currency: string
           fy: string
@@ -1115,6 +1348,7 @@ export type Database = {
           billing_payment_id: string
           buyer_gstin?: string | null
           buyer_name?: string | null
+          buyer_state_code?: string | null
           cgst_minor?: number
           currency: string
           fy: string
@@ -1134,6 +1368,7 @@ export type Database = {
           billing_payment_id?: string
           buyer_gstin?: string | null
           buyer_name?: string | null
+          buyer_state_code?: string | null
           cgst_minor?: number
           currency?: string
           fy?: string
@@ -1171,19 +1406,24 @@ export type Database = {
           card_issuer_country: string | null
           card_last4: string | null
           card_network: string | null
+          charge_after_cancel: boolean
           created_at: string
           currency: string
           fee_minor: number | null
           id: string
           initiated_by: string | null
           interval: Database["public"]["Enums"]["billing_interval"] | null
+          invoice_paid_at: string | null
           list_amount_minor: number | null
           method: string | null
           paid_at: string | null
+          period_end: string | null
+          period_start: string | null
           price_book: number | null
           promo_code: string | null
           razorpay_payment_id: string
           razorpay_subscription_id: string | null
+          refund_mark: string | null
           status: string
           tax_minor: number | null
           tier_code: Database["public"]["Enums"]["billing_tier"] | null
@@ -1196,19 +1436,24 @@ export type Database = {
           card_issuer_country?: string | null
           card_last4?: string | null
           card_network?: string | null
+          charge_after_cancel?: boolean
           created_at?: string
           currency: string
           fee_minor?: number | null
           id?: string
           initiated_by?: string | null
           interval?: Database["public"]["Enums"]["billing_interval"] | null
+          invoice_paid_at?: string | null
           list_amount_minor?: number | null
           method?: string | null
           paid_at?: string | null
+          period_end?: string | null
+          period_start?: string | null
           price_book?: number | null
           promo_code?: string | null
           razorpay_payment_id: string
           razorpay_subscription_id?: string | null
+          refund_mark?: string | null
           status: string
           tax_minor?: number | null
           tier_code?: Database["public"]["Enums"]["billing_tier"] | null
@@ -1221,19 +1466,24 @@ export type Database = {
           card_issuer_country?: string | null
           card_last4?: string | null
           card_network?: string | null
+          charge_after_cancel?: boolean
           created_at?: string
           currency?: string
           fee_minor?: number | null
           id?: string
           initiated_by?: string | null
           interval?: Database["public"]["Enums"]["billing_interval"] | null
+          invoice_paid_at?: string | null
           list_amount_minor?: number | null
           method?: string | null
           paid_at?: string | null
+          period_end?: string | null
+          period_start?: string | null
           price_book?: number | null
           promo_code?: string | null
           razorpay_payment_id?: string
           razorpay_subscription_id?: string | null
+          refund_mark?: string | null
           status?: string
           tax_minor?: number | null
           tier_code?: Database["public"]["Enums"]["billing_tier"] | null
@@ -1244,6 +1494,69 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "billing_payments_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_renewal_consents: {
+        Row: {
+          agreed_at: string
+          amount_minor: number
+          consent_version: string
+          currency: string
+          first_payment_at: string | null
+          id: string
+          interval: Database["public"]["Enums"]["billing_interval"]
+          razorpay_subscription_id: string
+          tier_code: Database["public"]["Enums"]["billing_tier"]
+          user_id: string | null
+          user_name: string
+          workspace_id: string | null
+          workspace_name: string
+        }
+        Insert: {
+          agreed_at?: string
+          amount_minor: number
+          consent_version: string
+          currency: string
+          first_payment_at?: string | null
+          id?: string
+          interval: Database["public"]["Enums"]["billing_interval"]
+          razorpay_subscription_id: string
+          tier_code: Database["public"]["Enums"]["billing_tier"]
+          user_id?: string | null
+          user_name: string
+          workspace_id?: string | null
+          workspace_name: string
+        }
+        Update: {
+          agreed_at?: string
+          amount_minor?: number
+          consent_version?: string
+          currency?: string
+          first_payment_at?: string | null
+          id?: string
+          interval?: Database["public"]["Enums"]["billing_interval"]
+          razorpay_subscription_id?: string
+          tier_code?: Database["public"]["Enums"]["billing_tier"]
+          user_id?: string | null
+          user_name?: string
+          workspace_id?: string | null
+          workspace_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_renewal_consents_consent_version_fkey"
+            columns: ["consent_version"]
+            isOneToOne: false
+            referencedRelation: "billing_consent_versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "billing_renewal_consents_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -7444,8 +7757,10 @@ export type Database = {
           deleted_at: string | null
           description: string | null
           how_to: string
+          how_to_marks: Json
           id: string
           name: string
+          notes: string | null
           owner_id: string | null
           owner_role: string
           photo_height: number | null
@@ -7466,8 +7781,10 @@ export type Database = {
           deleted_at?: string | null
           description?: string | null
           how_to?: string
+          how_to_marks?: Json
           id?: string
           name: string
+          notes?: string | null
           owner_id?: string | null
           owner_role: string
           photo_height?: number | null
@@ -7488,8 +7805,10 @@ export type Database = {
           deleted_at?: string | null
           description?: string | null
           how_to?: string
+          how_to_marks?: Json
           id?: string
           name?: string
+          notes?: string | null
           owner_id?: string | null
           owner_role?: string
           photo_height?: number | null
@@ -8459,6 +8778,9 @@ export type Database = {
       workspace_billing: {
         Row: {
           active_choice_at: string | null
+          buyer_gstin: string | null
+          buyer_legal_name: string | null
+          buyer_state_code: string | null
           cancel_at_period_end: boolean
           cancelled_at: string | null
           client_limit_override: number | null
@@ -8475,6 +8797,9 @@ export type Database = {
           past_due_since: string | null
           payment_method_kind: string | null
           pending_tier_code: Database["public"]["Enums"]["billing_tier"] | null
+          plan_ended_at: string | null
+          plan_ended_reason: string | null
+          plan_ended_tier: Database["public"]["Enums"]["billing_tier"] | null
           price_book: number
           promo_code: string | null
           promo_discount: Json | null
@@ -8494,6 +8819,9 @@ export type Database = {
         }
         Insert: {
           active_choice_at?: string | null
+          buyer_gstin?: string | null
+          buyer_legal_name?: string | null
+          buyer_state_code?: string | null
           cancel_at_period_end?: boolean
           cancelled_at?: string | null
           client_limit_override?: number | null
@@ -8510,6 +8838,9 @@ export type Database = {
           past_due_since?: string | null
           payment_method_kind?: string | null
           pending_tier_code?: Database["public"]["Enums"]["billing_tier"] | null
+          plan_ended_at?: string | null
+          plan_ended_reason?: string | null
+          plan_ended_tier?: Database["public"]["Enums"]["billing_tier"] | null
           price_book?: number
           promo_code?: string | null
           promo_discount?: Json | null
@@ -8529,6 +8860,9 @@ export type Database = {
         }
         Update: {
           active_choice_at?: string | null
+          buyer_gstin?: string | null
+          buyer_legal_name?: string | null
+          buyer_state_code?: string | null
           cancel_at_period_end?: boolean
           cancelled_at?: string | null
           client_limit_override?: number | null
@@ -8545,6 +8879,9 @@ export type Database = {
           past_due_since?: string | null
           payment_method_kind?: string | null
           pending_tier_code?: Database["public"]["Enums"]["billing_tier"] | null
+          plan_ended_at?: string | null
+          plan_ended_reason?: string | null
+          plan_ended_tier?: Database["public"]["Enums"]["billing_tier"] | null
           price_book?: number
           promo_code?: string | null
           promo_discount?: Json | null
@@ -8746,6 +9083,21 @@ export type Database = {
           target_user_id: string
         }[]
       }
+      admin_billing_attention: {
+        Args: { p_limit?: number }
+        Returns: {
+          attempts: number
+          error: string
+          event_type: string
+          flag: string
+          id: string
+          processed_at: string
+          razorpay_event_id: string
+          received_at: string
+          workspace_id: string
+          workspace_name: string
+        }[]
+      }
       admin_billing_coaches: {
         Args: never
         Returns: {
@@ -8774,6 +9126,7 @@ export type Database = {
       admin_billing_event_types: { Args: never; Returns: string[] }
       admin_billing_events: {
         Args: {
+          p_flagged_only?: boolean
           p_limit?: number
           p_show_test?: boolean
           p_type?: string
@@ -8783,6 +9136,7 @@ export type Database = {
           attempts: number
           error: string
           event_type: string
+          flag: string
           id: string
           next_retry_at: string
           processed_at: string
@@ -8793,11 +9147,17 @@ export type Database = {
         }[]
       }
       admin_billing_events_export: {
-        Args: { p_show_test?: boolean; p_type?: string; p_ws?: string }
+        Args: {
+          p_flagged_only?: boolean
+          p_show_test?: boolean
+          p_type?: string
+          p_ws?: string
+        }
         Returns: {
           attempts: number
           error: string
           event_type: string
+          flag: string
           id: string
           next_retry_at: string
           processed_at: string
@@ -8806,6 +9166,40 @@ export type Database = {
           workspace_id: string
           workspace_name: string
         }[]
+      }
+      admin_billing_list: {
+        Args: { p_limit?: number; p_ws?: string }
+        Returns: {
+          amount_minor: number
+          can_check: boolean
+          currency: string
+          delete_allowed_until: string
+          ends_with_trial: boolean
+          event_type: string
+          handle_id: string
+          handle_kind: string
+          happened_at: string
+          kind: string
+          last_answer: string
+          last_answered_at: string
+          last_status: string
+          other_paid_at: string
+          other_payment_id: string
+          paid_at: string
+          paid_twice_listed: boolean
+          payment_id: string
+          plan_running: boolean
+          reason: string
+          right_account: boolean
+          subscription_ended: boolean
+          subscription_id: string
+          workspace_id: string
+          workspace_name: string
+        }[]
+      }
+      admin_billing_mark_handled: {
+        Args: { p_id: string; p_kind: string; p_note: string }
+        Returns: undefined
       }
       admin_billing_paused: {
         Args: { p_ws: string }
@@ -9072,6 +9466,31 @@ export type Database = {
         }
         Returns: Json
       }
+      billing_cancel_failed:
+        | { Args: { p_request: string }; Returns: string }
+        | { Args: { p_reason: string; p_request: string }; Returns: string }
+      billing_cancel_open: {
+        Args: { p_user: string; p_ws: string }
+        Returns: Json
+      }
+      billing_check_save: {
+        Args: {
+          p_admin: string
+          p_answer: string
+          p_plan_id?: string
+          p_status?: string
+          p_subscription_id: string
+        }
+        Returns: Json
+      }
+      billing_check_target: {
+        Args: { p_admin: string; p_subscription_id: string }
+        Returns: Json
+      }
+      billing_checkout_plan: {
+        Args: { p_plan_id: string; p_subscription_id: string }
+        Returns: undefined
+      }
       billing_checkout_prepare: {
         Args: {
           p_interval: Database["public"]["Enums"]["billing_interval"]
@@ -9081,16 +9500,44 @@ export type Database = {
         }
         Returns: Json
       }
-      billing_checkout_record: {
-        Args: {
-          p_interval: Database["public"]["Enums"]["billing_interval"]
-          p_subscription_id: string
-          p_tier: Database["public"]["Enums"]["billing_tier"]
-          p_user: string
-          p_ws: string
-        }
-        Returns: string
-      }
+      billing_checkout_record:
+        | {
+            Args: {
+              p_interval: Database["public"]["Enums"]["billing_interval"]
+              p_subscription_id: string
+              p_tier: Database["public"]["Enums"]["billing_tier"]
+              p_user: string
+              p_ws: string
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              p_amount_minor: number
+              p_consent_version: string
+              p_currency: string
+              p_interval: Database["public"]["Enums"]["billing_interval"]
+              p_subscription_id: string
+              p_tier: Database["public"]["Enums"]["billing_tier"]
+              p_user: string
+              p_ws: string
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              p_amount_minor: number
+              p_consent_version: string
+              p_currency: string
+              p_first_payment_at: string
+              p_interval: Database["public"]["Enums"]["billing_interval"]
+              p_subscription_id: string
+              p_tier: Database["public"]["Enums"]["billing_tier"]
+              p_user: string
+              p_ws: string
+            }
+            Returns: string
+          }
       billing_client_activity: {
         Args: { p_ws: string }
         Returns: {
@@ -9098,6 +9545,8 @@ export type Database = {
           last_active_at: string
         }[]
       }
+      billing_email_retry: { Args: { p_id: string }; Returns: undefined }
+      billing_email_sent: { Args: { p_id: string }; Returns: undefined }
       billing_enforce_dry_run: {
         Args: never
         Returns: {
@@ -9111,7 +9560,14 @@ export type Database = {
           would_pause_names: string[]
         }[]
       }
+      billing_live_readiness: {
+        Args: never
+        Returns: {
+          problem: string
+        }[]
+      }
       billing_rebalance: { Args: { p_ws: string }; Returns: undefined }
+      billing_reconcile_dispatch: { Args: never; Returns: undefined }
       billing_retry_dispatch: { Args: never; Returns: undefined }
       billing_trial_dispatch: { Args: never; Returns: undefined }
       birth_dates: {
@@ -9183,6 +9639,33 @@ export type Database = {
         Args: { p_active: string[]; p_ws: string }
         Returns: undefined
       }
+      claim_billing_emails: {
+        Args: never
+        Returns: {
+          active_clients: number
+          amount_minor: number
+          cancelled_at: string
+          card_last4: string
+          card_network: string
+          currency: string
+          email: string
+          email_key: string
+          first_name: string
+          id: string
+          kind: string
+          method: string
+          paid_at: string
+          paid_until: string
+          payment_id: string
+          period_end: string
+          period_start: string
+          plan_interval: Database["public"]["Enums"]["billing_interval"]
+          plan_tier: Database["public"]["Enums"]["billing_tier"]
+          renews_amount_minor: number
+          renews_at: string
+          timezone: string
+        }[]
+      }
       claim_billing_events_for_retry: {
         Args: { p_limit?: number }
         Returns: {
@@ -9191,6 +9674,29 @@ export type Database = {
           payload: Json
           razorpay_event_id: string
           received_at: string
+        }[]
+      }
+      claim_billing_reconcile: {
+        Args: { p_limit?: number }
+        Returns: {
+          current_period_end: string
+          status: string
+          subscription_id: string
+          workspace_id: string
+        }[]
+      }
+      claim_billing_running: {
+        Args: { p_limit?: number }
+        Returns: {
+          subscription_id: string
+          workspace_id: string
+        }[]
+      }
+      claim_billing_unended: {
+        Args: { p_limit?: number }
+        Returns: {
+          subscription_id: string
+          workspace_id: string
         }[]
       }
       claim_invites: {
@@ -9446,6 +9952,7 @@ export type Database = {
         Args: { p_dead_tokens: string[]; p_results: Json }
         Returns: undefined
       }
+      first_meal_amounts: { Args: { p_meal_ids: string[] }; Returns: Json }
       form_doc_ok: { Args: { p_doc: Json }; Returns: boolean }
       get_food_search_cache: {
         Args: { p_page: number; p_q: string }
@@ -9625,6 +10132,15 @@ export type Database = {
           p_slot?: string
         }
         Returns: string
+      }
+      log_set_on_other_exercise: {
+        Args: {
+          p_completed_at: string
+          p_exercise_id: string
+          p_set_id: string
+          p_swapped_from: Json
+        }
+        Returns: boolean
       }
       lookup_members_by_email: {
         Args: { emails: string[] }
@@ -10235,6 +10751,10 @@ export type Database = {
           p_workspace_id: string
         }
         Returns: Json
+      }
+      set_billing_buyer_details: {
+        Args: { p_gstin: string; p_name: string; p_state: string; p_ws: string }
+        Returns: undefined
       }
       set_client_required_metrics: {
         Args: { p_client: string; p_required: string[]; p_workspace: string }

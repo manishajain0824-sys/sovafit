@@ -127,7 +127,7 @@ async function loadActivity(supabase: Db, workspaceId: string, me: string) {
 
 /** Exact unread count of one conversation (the other person's messages after my last read), counted by the database. */
 async function exactUnread(supabase: Db, conversationId: string, me: string, readAt: string | null): Promise<number> {
-  let q = supabase.from('messages').select('id', { count: 'exact', head: true }).eq('conversation_id', conversationId).neq('sender_id', me);
+  let q = supabase.from('messages').select('id', { count: 'exact' }).limit(1).eq('conversation_id', conversationId).neq('sender_id', me);
   if (readAt) q = q.gt('created_at', readAt);
   const { count, error } = await q;
   if (error) throw new Error(`Could not count unread messages: ${error.message}`);
@@ -141,8 +141,9 @@ async function exactUnread(supabase: Db, conversationId: string, me: string, rea
 async function loadGroupUnreadTotal(supabase: Db, workspaceId: string): Promise<number> {
   // The function counts every workspace the coach is in; the badge is for the one on screen.
   const [counts, groups] = await Promise.all([
-    supabase.rpc('group_unread_counts'),
-    supabase.from('group_chats').select('id').eq('workspace_id', workspaceId),
+    // Both exactly as loadGroupRows asks them: the messages page needs the two, and the same read in one page is made once.
+    supabase.rpc('group_unread_counts', undefined, { get: true }),
+    supabase.from('group_chats').select('id, name, last_message_at, archived_at').eq('workspace_id', workspaceId),
   ]);
   if (counts.error || groups.error) return 0;
   const mine = new Set(groups.data.map((g) => g.id));
@@ -173,7 +174,8 @@ export async function loadUnreadTotal(supabase: Db, workspaceId: string, me: str
   const [groupUnread, members, conversations, reads, quick] = await Promise.all([
     loadGroupUnreadTotal(supabase, workspaceId),
     supabase.from('workspace_members').select('user_id').eq('workspace_id', workspaceId).eq('role', 'client'),
-    supabase.from('conversations').select('id, client_id').eq('workspace_id', workspaceId),
+    // The same columns as the inbox (loadActivity), so one page asks once for both.
+    supabase.from('conversations').select('id, client_id, last_message_at').eq('workspace_id', workspaceId),
     supabase.from('conversation_reads').select('conversation_id, last_read_at').eq('user_id', me),
     recentFrom(QUICK_LIMIT, null),
   ]);

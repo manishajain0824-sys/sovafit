@@ -54,7 +54,10 @@ export type TrainingNow = {
   inProgressIds: string[];
 };
 
-type Row = LogTreeRow & { client_id: string; logged_by: string | null };
+type Row = LogTreeRow & { client_id: string; logged_by: string | null; any_time_workout_id: string | null };
+
+/** The workout a session was started from: its own, else the item of the client's "Any time" list it names (a list session has no workout of its own). */
+export const sessionWorkoutId = (r: Pick<Row, 'workout_id' | 'any_time_workout_id'>): string | null => r.workout_id ?? r.any_time_workout_id;
 
 export async function loadTrainingNow(
   supabase: SupabaseClient<Database>,
@@ -86,7 +89,7 @@ export async function loadTrainingNow(
   const profileOf = new Map(profiles.data.map((p) => [p.id, p]));
   const live = rows.filter((r) => current.has(r.client_id));
 
-  const watched = live.filter((r) => r.logged_by !== coachId || r.workout_id === null);
+  const watched = live.filter((r) => r.logged_by !== coachId || sessionWorkoutId(r) === null);
   const exerciseIds = [...new Set(watched.flatMap((r) => logRowToDoc(r).blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))))];
   const [exercises, awards] = await Promise.all([
     exerciseIds.length ? supabase.from('exercises').select('id, image_paths').in('id', exerciseIds) : Promise.resolve({ data: [], error: null }),
@@ -120,11 +123,12 @@ export async function loadTrainingNow(
         log,
         flags: flagsOf.get(r.client_id) ?? [],
       };
-      if (r.logged_by === coachId && r.workout_id !== null) {
-        const workout = await loadWorkoutDoc(supabase, r.workout_id);
+      const workoutId = sessionWorkoutId(r);
+      if (r.logged_by === coachId && workoutId !== null) {
+        const workout = await loadWorkoutDoc(supabase, workoutId);
         if (!workout) return null;
         const ids = log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId));
-        const [lastTimes, progression] = await Promise.all([loadLastTimes(supabase, r.client_id, ids), loadProgression(supabase, r.workout_id, ids, flagsOf.get(r.client_id) ?? [])]);
+        const [lastTimes, progression] = await Promise.all([loadLastTimes(supabase, r.client_id, ids), loadProgression(supabase, workoutId, ids, flagsOf.get(r.client_id) ?? [])]);
         return { ...base, kind: 'session', workout: workout.doc, scheduledOn: workout.scheduledOn, lastTimes, progression };
       }
       const byOtherCoach = r.logged_by !== null && r.logged_by !== r.client_id;

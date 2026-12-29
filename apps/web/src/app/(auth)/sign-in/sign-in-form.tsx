@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useEffect, useRef, useState } from 'react';
+import { useActionState, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ErrorCode } from '@caltracker/shared';
 import { Turnstile, type TurnstileHandle } from '@/components/turnstile';
 import { Button, ErrorText, TextField } from '@/components/ui';
@@ -17,6 +17,14 @@ export function SignInForm({ siteKey, next }: { siteKey: string | null; next: st
   // Controlled, because React resets a form's uncontrolled fields after its action runs: a wrong password would
   // otherwise wipe the email too. The password is left uncontrolled so it does clear.
   const [email, setEmail] = useState('');
+  const form = useRef<HTMLFormElement>(null);
+  // The box can hold an email before this code has started (typed fast, or filled in by the browser). React leaves
+  // that text alone while it takes the page over, but the next draw would write our empty value over it and Continue
+  // would have nothing to send. So take over what is already there, once, before anything else can draw.
+  useLayoutEffect(() => {
+    const box = form.current?.elements.namedItem('email');
+    if (box instanceof HTMLInputElement && box.value) setEmail(box.value);
+  }, []);
   const [passkeyError, setPasskeyError] = useState<ErrorCode | null>(null);
   const [passkeyPending, setPasskeyPending] = useState(false);
   const [token, setToken] = useState('');
@@ -60,7 +68,7 @@ export function SignInForm({ siteKey, next }: { siteKey: string | null; next: st
       </Button>
       {passkeyError ? <ErrorText code={passkeyError} /> : null}
       <p className={styles.or} aria-hidden="true"><span>or</span></p>
-      <form action={action} className={styles.signInForm}>
+      <form ref={form} action={action} className={styles.signInForm}>
         <input type="hidden" name="next" value={next} />
         <TextField
           label="Email"

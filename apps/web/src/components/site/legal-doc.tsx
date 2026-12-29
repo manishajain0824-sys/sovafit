@@ -59,6 +59,7 @@ export function LegalDoc({
   current,
   title,
   lede,
+  updated,
   short,
   sections,
 }: {
@@ -66,6 +67,8 @@ export function LegalDoc({
   current: SitePage;
   title: string;
   lede: ReactNode;
+  /** The day this page's text last changed, as shown: "20 December 2026". Each page has its own. */
+  updated: string;
   /** "The short version": a few plain lines above the full text. */
   short: ReactNode;
   sections: LegalSection[];
@@ -82,7 +85,7 @@ export function LegalDoc({
         <div className={cx('wrap lgrid')}>
           <div className={cx('doc')}>
             <p className={cx('meta')}>
-              Last updated: 20 December 2026 · Version 1.0
+              Last updated: {updated} · Version 1.0
             </p>
             <div className={cx('docShort')}>
               <h2 id="short-version">The short version</h2>

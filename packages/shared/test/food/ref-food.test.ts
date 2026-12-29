@@ -12,6 +12,7 @@ import {
   regionServingHint,
   suggestFoodRegion,
   toggleFoodRegion,
+  withLabelNumbers,
 } from '../../src';
 
 const row = (over: Record<string, unknown>) => ({
@@ -24,12 +25,29 @@ describe('parseRefRows', () => {
     const [f] = parseRefRows([row({})]);
     expect(f).toMatchObject({ source: 'ref', versionId: 'v1', attribution: TACO_CREDIT, regions: ['BR'], score: 2.6 });
     expect(f!.snapshot.per100g.kcal).toBe(128);
-    expect(f!.snapshot.per100g.unknown).toEqual(['fiber']);
+    expect(f!.snapshot.per100g.unknown).toEqual(['fiber', 'sugar', 'satFat', 'sodium']);
     expect(f!.snapshot.servings).toEqual([{ label: 'colher de sopa', grams: 25 }]);
   });
   it('skips rows without a name or ids, and non-arrays', () => {
     expect(parseRefRows([row({ name: ' ' }), row({ version_id: null }), null])).toEqual([]);
     expect(parseRefRows(null)).toEqual([]);
+  });
+});
+
+describe('withLabelNumbers (search leaves out sugar, saturated fat and sodium)', () => {
+  const numbers = (over: Record<string, unknown> = {}) => ({ id: 'v1', sugar_g: '0.4', sat_fat_g: 0, sodium_mg: 12, micros: { potassium: 30, bad: 'x' }, ...over });
+  it('shows the known numbers, a known 0 too', () => {
+    const [f] = withLabelNumbers(parseRefRows([row({ fiber_g: 1.6 })]), [numbers()]);
+    expect(f!.snapshot.per100g).toMatchObject({ kcal: 128, fiber: 1.6, sugar: 0.4, satFat: 0, sodium: 12, micros: { potassium: 30 } });
+    expect(f!.snapshot.per100g.unknown).toBeUndefined();
+  });
+  it('keeps an empty number not known, and fiber as the search gave it', () => {
+    const [f] = withLabelNumbers(parseRefRows([row({})]), [numbers({ sugar_g: null })]);
+    expect(f!.snapshot.per100g.unknown).toEqual(['fiber', 'sugar']);
+  });
+  it('leaves a food without a row as it was', () => {
+    const foods = parseRefRows([row({})]);
+    expect(withLabelNumbers(foods, [numbers({ id: 'other' })])).toEqual(foods);
   });
 });
 

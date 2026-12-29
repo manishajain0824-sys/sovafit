@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { demoWorkspace, unique } from './assign-helpers';
-import { WEB_URL, answerBlankExercises, serviceClient, signInAsCoach } from './helpers';
+import { answerBlankExercises, openMoreRow, serviceClient, signInAsCoach } from './helpers';
 import { SIZES, auditInPage } from './ui-audit-rules';
 
 // Luis's builder feedback (approved board, 29 Nov), at phone, iPad and desktop sizes:
@@ -186,12 +186,7 @@ for (const { size, use } of SIZES) {
     test('Reorder moves whole sections and exercises across them, and drops an emptied section', async ({ page }) => {
       const id = await seed();
       await open(page, id, size);
-      if (size === 'phone') {
-        await page.getByRole('button', { name: 'More', exact: true }).click();
-        await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: /^Reorder/ }).click();
-      } else {
-        await page.getByRole('button', { name: 'Reorder', exact: true }).click();
-      }
+      await openMoreRow(page, 'Reorder');
       const dialog = page.getByRole('dialog', { name: 'Reorder', exact: true });
       // Two or more sections: it opens on "Whole sections", a heading carrying its exercises.
       await expect(dialog.getByText('Drag a section: its exercises move with it.')).toBeVisible();
@@ -230,38 +225,13 @@ for (const { size, use } of SIZES) {
   });
 }
 
-for (const { size, use } of SIZES) {
-  test.describe(`${size}, light theme`, () => {
-    test.use(use);
-
-    test('screenshots only: the boxes and Reorder in the light theme', async ({ page }) => {
-      test.skip(!SHOTS, 'Only takes screenshots (set LUIS_SHOTS_DIR).');
-      const id = await seed();
-      await open(page, id, size);
-      await page.context().addCookies([{ name: 'ct-theme', value: 'light', url: WEB_URL }]);
-      await page.reload();
-      await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-      await expect(visible(listOf(page, size).getByRole('group', { name: `Superset: ${DEADLIFT} and ${RDL}`, exact: true }))).toBeVisible();
-      await shot(page, `supersets-${size}-light`);
-      if (size === 'phone') {
-        await page.getByRole('button', { name: 'More', exact: true }).click();
-        await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name: /^Reorder/ }).click();
-      } else {
-        await page.getByRole('button', { name: 'Reorder', exact: true }).click();
-      }
-      await expect(page.getByRole('dialog', { name: 'Reorder', exact: true })).toBeVisible();
-      await shot(page, `reorder-${size}-light`);
-    });
-  });
-}
-
 test.describe('drag', () => {
   test.use(SIZES[2]!.use);
 
   test('dragging a heading moves its section; dragging an exercise past a heading moves it in; Cancel asks first', async ({ page }) => {
     const id = await seed();
     await open(page, id, 'desktop');
-    await page.getByRole('button', { name: 'Reorder', exact: true }).click();
+    await openMoreRow(page, 'Reorder');
     const dialog = page.getByRole('dialog', { name: 'Reorder', exact: true });
     const rows = dialog.locator('li');
     const handle = (text: string | RegExp) => rows.filter({ hasText: text }).locator('[aria-hidden="true"]').first();

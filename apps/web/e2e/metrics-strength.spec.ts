@@ -89,6 +89,27 @@ for (const size of SIZES) {
   });
 }
 
+test('an assisted exercise says least help, with the session that needed the least', async ({ page }) => {
+  const ex = await admin.from('exercises').insert({ workspace_id: c.workspaceId, source: 'custom', name: 'Assisted Pull-Up', tracking_type: 'weight_reps' }).select('id').single();
+  if (ex.error) throw ex.error;
+  for (const s of [{ ago: 30, weightKg: 25 }, { ago: 12, weightKg: 15 }, { ago: 5, weightKg: 20 }]) {
+    const logId = await seedLog(admin, { workspaceId: c.workspaceId, clientId: c.clientId, name: 'Pull day', startedAt: daysAgo(s.ago), sets: 2, weightKg: s.weightKg, reps: 8 });
+    const swap = await admin.from('log_exercises').update({ exercise_id: ex.data.id }).eq('log_id', logId);
+    if (swap.error) throw swap.error;
+  }
+  await signInAs(page, c.email);
+  await page.goto(`/clients/${c.clientId}/metrics`);
+  await page.getByTestId('strength-section').getByRole('link', { name: /^Assisted Pull-Up: least help 15 kg assist/ }).click();
+
+  const tile = page.getByRole('region', { name: 'Least help', exact: true });
+  await expect(tile).toContainText('15 kg assist');
+  await expect(page.getByRole('application', { name: /^Assisted Pull-Up, least help per session/ })).toBeVisible();
+  const sessions = page.getByTestId('strength-sessions');
+  await expect(sessions.getByText('Least help yet')).toHaveCount(1);
+  await expect(sessions.getByRole('link', { name: /^15 kg assist × 8.*Least help yet/ })).toBeVisible();
+  await expect(page.getByRole('main').getByText(/heaviest/i)).toHaveCount(0);
+});
+
 test('the back link returns to the client’s Metrics tab', async ({ page }) => {
   await signInAs(page, c.email);
   await page.goto(`/clients/${c.clientId}/metrics/strength/${(await admin.from('exercises').select('id').eq('name', 'Barbell Squat').is('workspace_id', null).limit(1).single()).data!.id}?range=all`);

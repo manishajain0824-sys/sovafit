@@ -3,6 +3,13 @@ import tseslint from 'typescript-eslint';
 import nextVitals from 'eslint-config-next/core-web-vitals';
 import reactHooks from 'eslint-plugin-react-hooks';
 
+// A count without rows ({ head: true }) goes out as HEAD. The database API (PostgREST before v14.15) closes the connection
+// after each one without saying so, and the next save the gateway sends on it fails with a 502.
+const noHeadCount = {
+  selector: 'CallExpression[callee.property.name=/^(select|rpc)$/] > ObjectExpression > Property:matches([key.name="head"], [key.value="head"])',
+  message: "Count with .select('id', { count: 'exact' }).limit(1): a HEAD count can make the next save fail with a 502.",
+};
+
 export default tseslint.config(
   {
     ignores: [
@@ -53,6 +60,10 @@ export default tseslint.config(
     rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
   {
+    files: ['**/*.{js,mjs,ts,tsx}'],
+    rules: { 'no-restricted-syntax': ['error', noHeadCount] },
+  },
+  {
     // Analytics goes through one wrapper per app, which strips anything personal before it leaves.
     files: ['apps/**/*.{ts,tsx}'],
     ignores: ['apps/web/src/lib/analytics/**', 'apps/mobile/src/lib/analytics/**'],
@@ -70,6 +81,7 @@ export default tseslint.config(
     rules: {
       'no-restricted-syntax': [
         'error',
+        noHeadCount, // repeated: this block replaces the one above for the website and the phone app
         // Any spelling: role="alert", role={'alert'}, role={`alert`}, role={bad ? 'alert' : undefined}.
         { selector: "JSXAttribute[name.name=/^(role|accessibilityRole)$/] Literal[value='alert']", message: 'Use ErrorText with a code' },
         { selector: "JSXAttribute[name.name=/^(role|accessibilityRole)$/] TemplateElement[value.raw='alert']", message: 'Use ErrorText with a code' },

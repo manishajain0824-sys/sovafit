@@ -5,8 +5,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { WORKOUT_TREE_SELECT, workoutRowToDoc } from '@caltracker/shared';
 import type { DistanceUnit, IsoDate, Units, WorkoutDoc, WorkoutTreeRow } from '@caltracker/shared';
 import { todayCacheKey } from './device-cache-keys';
-import { parseCachedPlan, type CachedPlan } from './plan-cache';
-import { requireMyId } from './me';
+import type { AnyTimeEntry } from './any-time-logic';
+import { parseCachedPlan, planToSave, type CachedPlan } from './plan-cache';
+import { isSignedInAs, requireMyId } from './me';
 import { isPostgrestShapeError } from './network-failure';
 import { supabase } from './supabase';
 import { programDayOf, type PlannedWorkout } from './workouts-plan';
@@ -182,10 +183,13 @@ export async function fetchMyCoachName(): Promise<string | null> {
 // ---- The Workouts tab's plan (whole workouts, with their program week and day) -------------------------------
 
 /** A whole workout plus the program day it was copied for and its assignment (name and start). */
-const PLANNED_SELECT = `${WORKOUT_TREE_SELECT}, planned_on, program_assignments(program_name, start_date)`;
+const PLANNED_SELECT = `${WORKOUT_TREE_SELECT}, planned_on, any_time, from_any_time_id, program_assignments(program_name, start_date)`;
 
 type PlannedRow = WorkoutTreeRow & {
   planned_on: string | null;
+  /** Missing on rows read before shared Any time workouts. */
+  any_time?: boolean | null;
+  from_any_time_id?: string | null;
   program_assignments: { program_name: string; start_date: string } | null;
 };
 
@@ -198,6 +202,8 @@ function toPlanned(row: PlannedRow): PlannedWorkout {
     programName: assignment?.program_name ?? null,
     // A copy moved to another day still stands for its program day (planned_on).
     programDay: assignment ? programDayOf(assignment.start_date, row.planned_on ?? scheduledOn) : null,
+    ...(row.any_time === true ? { anyTime: true } : {}),
+    ...(row.from_any_time_id ? { fromAnyTimeId: row.from_any_time_id } : {}),
   };
 }
 
@@ -240,15 +246,54 @@ export async function fetchPlannedWorkout(id: string): Promise<PlannedWorkout | 
   return data ? toPlanned(data) : null;
 }
 
+/**
+ * The workouts the coach shared with the client with no day (the Workouts tab's "Any time" list), newest shared first,
+ * with their plans so Preview and Start work from the saved copy. Taken-back ones are left out.
+ */
+export async function fetchAnyTimeItems(): Promise<AnyTimeEntry[]> {
+  const { data, error } = await supabase
+    .from('workouts')
+    .select(`${WORKOUT_TREE_SELECT}, created_at`)
+    .eq('client_id', await myId())
+    .eq('any_time', true)
+    .is('taken_back_at', null)
+    .order('created_at', { ascending: false });
+  if (error) throw failed('any time workouts', error);
+  // Built by concatenation, so supabase-js cannot infer the shape; WorkoutTreeRow describes it.
+  return (data as unknown as Array<WorkoutTreeRow & { created_at: string }>).map((row) => ({ doc: workoutRowToDoc(row), createdAt: row.created_at }));
+}
+
 export type { CachedPlan } from './plan-cache';
 
 // Under the Today prefix, so Sign out forgets it (device-cache-keys).
 const planKey = (userId: string) => todayCacheKey('workoutsPlan', userId);
 
-/** Saves this week's plan, Coming up and the week's logs (see plan-cache.ts). */
-export async function cachePlan(plan: CachedPlan): Promise<void> {
+/**
+ * Saves a whole week (plan, Coming up, logs, extras, Any time: plan-cache.ts) under `userId`'s own key, with the time.
+ * False, and nothing written, once that person has signed out or someone else has signed in (Sign out forgot the copy;
+ * it must stay forgotten). A write the phone refuses throws, so week-warm.ts can wait before it tries again.
+ */
+export async function cachePlanFor(userId: string, plan: Omit<CachedPlan, 'savedAt'>): Promise<boolean> {
+  if (!isSignedInAs(userId)) return false;
+  await AsyncStorage.setItem(planKey(userId), JSON.stringify({ ...plan, savedAt: Date.now() }));
+  return true;
+}
+
+/**
+ * The Workouts tab's own save after a load that began while `userId` was signed in. `whole`: every part was read from
+ * the server just now. A week with a part filled in from the saved copy is kept without a time and never replaces a
+ * whole one (planToSave). Never throws: the copy on the phone is a convenience.
+ */
+export async function saveLoadedPlan(userId: string, plan: Omit<CachedPlan, 'savedAt'>, whole: boolean): Promise<void> {
   try {
-    await AsyncStorage.setItem(planKey(await myId()), JSON.stringify(plan));
+    if (whole) {
+      await cachePlanFor(userId, plan);
+      return;
+    }
+    if (!isSignedInAs(userId)) return;
+    const next = planToSave(plan, false, parseCachedPlan(await AsyncStorage.getItem(planKey(userId))), Date.now());
+    if (!next || !isSignedInAs(userId)) return;
+    await AsyncStorage.setItem(planKey(userId), JSON.stringify(next));
   } catch {
     // the copy on the phone is a convenience
   }

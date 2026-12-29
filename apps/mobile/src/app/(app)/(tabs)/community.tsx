@@ -1,21 +1,25 @@
 import { useFocusEffect } from 'expo-router';
 import { usePushOnce } from '@/lib/use-push-once';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { badgeLabel, coachFilterLabel, communitySubtitle, filterFeed, sortFeed, withoutBlocked, type FeedFilter } from '@caltracker/shared';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { badgeLabel, coachFilterLabel, communitySubtitle, filterFeed, sortFeed, type FeedFilter } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { BellIcon, PhotoIcon } from '@/components/community/icons';
+import { FeedFooter } from '@/components/community/feed-footer';
 import { PostItem, ProfileTap, type PostContext } from '@/components/community/post-item';
 import { ProfileCardSheet, type CardPerson } from '@/components/community/profile-card-sheet';
 import { usePostMedia } from '@/components/community/use-post-media';
-import { Card, ErrorText, OfflineTitle, Screen } from '@/components/ui';
+import { Card, ErrorText, ListScreen, OfflineTitle } from '@/components/ui';
+import { CommunityFeedShapes } from '@/components/ui/loading-shapes';
 import { CountBadge } from '@/components/ui/count-badge';
 import { shareBoxStyle } from '@/components/ui/painter-community';
 import { chipStyle, iconButtonStyle, ladderText, sectionLabelSpacing } from '@/components/ui/painter-style';
-import { loadFeed, myProfile, namesOf, type FeedPost } from '@/lib/community-api';
-import { cacheFeed, readCachedFeed } from '@/lib/community-cache';
+import { myProfile, namesOf, type FeedPost } from '@/lib/community-api';
+import type { FeedOnly } from '@/lib/community-feed-query';
 import { useLive } from '@/lib/community-live';
+import { hideBlocked } from '@/lib/community-pages';
 import { useCommunity } from '@/lib/use-community';
+import { useCommunityFeed } from '@/lib/use-community-feed';
 import { useSession } from '@/lib/session';
 import { COMMUNITY_OFFLINE_EMPTY, communityOfflineState, offlinePillA11y, UPDATING_A11Y } from '@/lib/offline-pill';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
@@ -27,6 +31,10 @@ import type { ShownError } from '@/lib/error-shown';
 /**
  * The community feed, a tab of its own (TH3; no Back): a box to share, filters (all, the coach's posts, wins), pinned posts
  * first, then newest, each with its newest comments. New posts, comments and reactions arrive live.
+ *
+ * The feed loads as you scroll: 20 posts first, the next page before the bottom is reached, and only the posts near the
+ * screen are drawn (ListScreen). The reading is in use-community-feed.ts; blocked, reported and filtered posts are
+ * left out here, on every page.
  */
 export default function CommunityScreen() {
   const push = usePushOnce();
@@ -35,8 +43,6 @@ export default function CommunityScreen() {
   const me = session?.user.id ?? '';
   const units = useUnits() ?? 'lb';
   const { community, ready, removed, offline, coaches, blocked, setBlocked, unread, refresh, reported, hideReported } = useCommunity();
-  const [posts, setPosts] = useState<FeedPost[] | null>(null);
-  const [error, setError] = useState<ShownError | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [filter, setFilter] = useState<FeedFilter>('all');
@@ -53,48 +59,25 @@ export default function CommunityScreen() {
       .catch(() => undefined);
   }, [community]);
 
-  // Build 18 ("stale-while-revalidate"): the feed saved at the last read shows at once, then the server's replaces it.
-  const feedShown = useRef<string | null>(null);
-  const postsRef = useRef(posts);
-  postsRef.current = posts;
-  // "Updating…" beside the title while the saved feed is on screen and a read is in flight (savedCopyStatus).
-  const [feedFromSaved, setFeedFromSaved] = useState(false);
-  const inFlight = useRef(0);
-  const [feedLoading, setFeedLoading] = useState(false);
-  useEffect(() => {
-    if (!community || !me) return;
-    let alive = true;
-    void readCachedFeed(me, community.id).then((saved) => {
-      if (!alive || !saved || feedShown.current === community.id || postsRef.current !== null) return;
-      setPosts(saved);
-      setFeedFromSaved(true);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [community, me]);
-
-  const load = useCallback(async () => {
-    if (!community) return;
-    inFlight.current += 1;
-    setFeedLoading(true);
-    try {
-      const fresh = await loadFeed(community.id);
-      feedShown.current = community.id;
-      setPosts(fresh);
-      setError(null);
-      if (me) void cacheFeed(me, community.id, fresh);
-    } catch {
-      setError({ code: 'community_load_failed' });
-    }
-    // Fresh feed in, or the read failed (its error or the Offline pill shows instead): no longer "Updating…".
-    setFeedFromSaved(false);
-    inFlight.current -= 1;
-    if (inFlight.current === 0) setFeedLoading(false);
-    setNow(Date.now());
-  }, [community, me]);
-
   const coachKey = [...coaches].sort().join(',');
+  // Wins and the coach's posts read their own older pages (a filter never pages through every post).
+  const only = useMemo<FeedOnly | null>(
+    () => (filter === 'wins' ? { filter: 'wins' } : filter === 'coach' ? { filter: 'coach', coachIds: coachKey ? coachKey.split(',') : [] } : null),
+    [filter, coachKey],
+  );
+  // Build 18 ("stale-while-revalidate"): the feed saved at the last read shows at once, then the server's replaces it.
+  const feed = useCommunityFeed(me, community?.id ?? null, only);
+  const { reload, restart, postChanged, topUp } = feed;
+  const posts = feed.view.posts;
+  const error: ShownError | null = feed.view.failed ? { code: 'community_load_failed' } : null;
+  // "Updating…" beside the title while the saved feed is on screen and a read is in flight (savedCopyStatus).
+  const feedFromSaved = feed.view.fromSaved;
+  const feedLoading = feed.view.loading;
+  /** Reads the top again; the loaded pages and the place in the list stay. */
+  const load = useCallback(() => reload().then(() => setNow(Date.now())), [reload]);
+  // The post whose page was opened: read again on coming back, wherever it is in the list.
+  const opened = useRef<string | null>(null);
+
   useEffect(() => {
     const ids = coachKey ? coachKey.split(',') : [];
     let alive = true;
@@ -109,9 +92,16 @@ export default function CommunityScreen() {
   useFocusEffect(
     useCallback(() => {
       void refresh();
-      void load();
       loadExtras();
-    }, [refresh, load, loadExtras]),
+    }, [refresh, loadExtras]),
+  );
+  // Its own effect: it runs again once the feed can be read, without fetching the community and my photo again.
+  useFocusEffect(
+    useCallback(() => {
+      if (opened.current) postChanged(opened.current);
+      opened.current = null;
+      void load();
+    }, [load, postChanged]),
   );
 
   useLive(
@@ -127,24 +117,62 @@ export default function CommunityScreen() {
     () => void load(),
   );
 
-  const visible = useMemo(() => sortFeed(withoutBlocked(posts ?? [], blocked)).filter((p) => !reported.has(p.id)), [posts, blocked, reported]);
+  // Someone I blocked is hidden in everything loaded at once (posts, preview comments, reactions), whatever page it is on.
+  const visible = useMemo(() => sortFeed(hideBlocked(posts ?? [], blocked)).filter((p) => !reported.has(p.id)), [posts, blocked, reported]);
   const shown = useMemo(() => filterFeed(visible, filter, coaches), [visible, filter, coaches]);
   const myAvatarPaths = useMemo(() => [profile?.avatarPath ?? null], [profile]);
   const media = usePostMedia(visible, myAvatarPaths, blocked);
-  const ctx: PostContext | null = community
-    ? {
-        me,
-        workspaceId: community.workspaceId,
-        coaches,
-        blocked,
-        units,
-        now,
-        onChanged: () => void load(),
-        onBlocked: (id) => setBlocked(new Set([...blocked, id])),
-        onReported: hideReported,
-        onOpenProfile: setCardFor,
-      }
-    : null;
+  // Fewer rows than a page on screen while the server has more (a filter, blocked or reported posts): read on.
+  const older = feed.view.older;
+  const loaded = posts !== null;
+  useEffect(() => {
+    if (loaded) topUp(shown.length);
+  }, [loaded, topUp, shown.length, older]);
+  const workspaceId = community?.workspaceId ?? null;
+  const ctx = useMemo<PostContext | null>(
+    () =>
+      workspaceId
+        ? {
+            me,
+            workspaceId,
+            coaches,
+            blocked,
+            units,
+            now,
+            // Each row passes its own (FeedRow): only the post that changed is read again.
+            onChanged: () => void load(),
+            // Hidden at once (hideBlocked); the read brings the counts and the saved copy up to date.
+            onBlocked: (id) => {
+              setBlocked(new Set([...blocked, id]));
+              void load();
+            },
+            onReported: hideReported,
+            onOpenProfile: setCardFor,
+          }
+        : null,
+    [me, workspaceId, coaches, blocked, units, now, load, setBlocked, hideReported],
+  );
+  const { avatarUrl, avatarOf, photos, fullUrl } = media;
+  const renderRow = useCallback(
+    (p: FeedPost) =>
+      ctx ? (
+        <FeedRow
+          post={p}
+          ctx={ctx}
+          onPostChanged={postChanged}
+          pinnerName={p.pinnedBy ? (coachNames[p.pinnedBy] ?? null) : null}
+          avatarUrl={avatarUrl(p)}
+          avatarOf={avatarOf}
+          photoUrls={photos}
+          fullUrls={fullUrl}
+          onOpenComments={() => {
+            opened.current = p.id;
+            push({ pathname: '/community/[id]', params: { id: p.id } });
+          }}
+        />
+      ) : null,
+    [ctx, postChanged, coachNames, avatarUrl, avatarOf, photos, fullUrl, push],
+  );
 
   const badge = badgeLabel(unread);
   const subtitle = communitySubtitle(workspace?.workspaceName ?? null);
@@ -159,16 +187,8 @@ export default function CommunityScreen() {
   const feedStatus = useSavedCopyStatus({ fromSaved: feedFromSaved, loading: feedLoading, offline: offlineState === 'pill' });
   const feedUpdating = feedStatus === 'updating';
 
-  return (
-    <Screen
-      inTabs
-      refreshing={refreshing}
-      onRefresh={() => {
-        setRefreshing(true);
-        loadExtras();
-        void Promise.all([refresh(), load()]).finally(() => setRefreshing(false));
-      }}
-    >
+  const header = (
+    <View style={{ gap: space[6] }}>
       <View style={[styles.row, { gap: space[2.5] }]}>
         <View style={styles.flex} accessibilityRole="header" accessible accessibilityLabel={[
             'Community',
@@ -207,7 +227,7 @@ export default function CommunityScreen() {
         ) : null}
       </View>
 
-      {!ready ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" /> : null}
+      {!ready ? <CommunityFeedShapes label="Loading" /> : null}
       {ready && removed ? (
         <Card>
           <Text style={text('sectionHeading')} testID="community-removed">
@@ -274,13 +294,13 @@ export default function CommunityScreen() {
           </View>
 
           {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
-          {posts === null && !error ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading posts" /> : null}
-          {posts !== null && visible.length === 0 ? (
+          {posts === null && !error ? <CommunityFeedShapes /> : null}
+          {posts !== null && visible.length === 0 && older === 'end' ? (
             <Text style={text('body')} testID="community-empty">
               No posts yet. Say hello!
             </Text>
           ) : null}
-          {posts !== null && visible.length > 0 && shown.length === 0 ? (
+          {posts !== null && visible.length > 0 && shown.length === 0 && older === 'end' ? (
             <Text style={text('body')} testID="community-filter-empty">
               {filter === 'wins' ? 'No wins shared yet. Share a workout or a sticker!' : 'Nothing here yet.'}
             </Text>
@@ -290,25 +310,44 @@ export default function CommunityScreen() {
               Recent posts
             </Text>
           ) : null}
-          {shown.map((p) => (
-            <PostItem
-              key={p.id}
-              post={p}
-              ctx={ctx}
-              variant={p.pinnedAt ? 'pinned' : 'feed'}
-              pinnerName={p.pinnedBy ? (coachNames[p.pinnedBy] ?? null) : null}
-              avatarUrl={media.avatarUrl(p)}
-              avatarOf={media.avatarOf}
-              photoUrls={media.photos}
-              fullUrls={media.fullUrl}
-              onOpenComments={() => push({ pathname: '/community/[id]', params: { id: p.id } })}
-            />
-          ))}
-          <ProfileCardSheet person={cardFor} communityId={community.id} me={me} onClose={() => setCardFor(null)} />
         </View>
       ) : null}
-    </Screen>
+    </View>
   );
+
+  return (
+    <>
+      <ListScreen
+        testID="community-feed"
+        data={community && ctx ? shown : NO_POSTS}
+        keyOf={postKey}
+        renderRow={renderRow}
+        header={header}
+        footer={community && ctx && older !== 'idle' && older !== 'end' ? <FeedFooter older={older} onRetry={feed.retryOlder} /> : undefined}
+        rowGap={space[3.5]}
+        refreshing={refreshing}
+        // Pull to refresh goes back to the first page.
+        onRefresh={() => {
+          setRefreshing(true);
+          loadExtras();
+          void Promise.all([refresh(), restart().then(() => setNow(Date.now()))]).finally(() => setRefreshing(false));
+        }}
+        onEndReached={feed.loadOlder}
+      />
+      {community ? <ProfileCardSheet person={cardFor} communityId={community.id} me={me} onClose={() => setCardFor(null)} /> : null}
+    </>
+  );
+}
+
+const NO_POSTS: FeedPost[] = [];
+const postKey = (p: FeedPost) => p.id;
+
+type RowProps = Omit<Parameters<typeof PostItem>[0], 'variant'> & { onPostChanged: (id: string) => void };
+
+/** One post of the feed. Its own changes (a reaction, a delete) read just this post again, not the whole feed. */
+function FeedRow({ post, ctx, onPostChanged, ...rest }: RowProps) {
+  const own = useMemo<PostContext>(() => ({ ...ctx, onChanged: () => onPostChanged(post.id) }), [ctx, onPostChanged, post.id]);
+  return <PostItem post={post} ctx={own} variant={post.pinnedAt ? 'pinned' : 'feed'} {...rest} />;
 }
 
 const styles = StyleSheet.create({

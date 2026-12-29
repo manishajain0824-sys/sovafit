@@ -1,0 +1,14 @@
+# Read by Cloudflare (Workers static assets) at deploy; it is not served as a file there.
+#
+# One rule, on purpose: the build's own files under /_next/static/ (scripts, styles, fonts). Each has a hash of its
+# content in its name, so a changed file gets a new address and a browser may keep the old one for a year without
+# asking again. Before this, every one of them was re-checked on every page load (max-age=0, must-revalidate).
+#
+# Do not add pages, /api, or the pictures in public/ (their names don't change when they do), and nothing personal:
+# a year-long "immutable" answer can't be taken back. scripts/static-cache-headers.test.mjs pins these lines.
+# A file that is missing under this path is answered by the Worker, not by this rule, so a 404 is never kept.
+#
+# Other hosts: Vercel and Next.js's own server already send this exact header for /_next/static/ by themselves, so a
+# move needs nothing here; this file would then just be an unused text file (it holds no secrets).
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable

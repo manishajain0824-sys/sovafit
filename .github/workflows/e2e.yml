@@ -48,7 +48,8 @@ env:
 jobs:
   # The web e2e suite, split over 8 runners (the shard total is the matrix size, strategy.job-total). Each shard has its
   # own Supabase stack and builds the app once. playwright.config.ts sets fullyParallel, so Playwright splits by test
-  # (equal test counts per shard), not by file. The shard jobs are not required checks; the aggregate `e2e` job is.
+  # (consecutive slices of the test list, sized by PWTEST_SHARD_WEIGHTS below), not by file. The shard jobs are not
+  # required checks; the aggregate `e2e` job is.
   e2e-shard:
     name: e2e (shard ${{ matrix.shard }}/${{ strategy.job-total }})
     if: inputs.full && inputs.web
@@ -139,9 +140,9 @@ jobs:
           specs=""
           if [ "$WEB_SPECS" = all ]; then
             # The 8 weights are for the whole suite split over 8 shards: test counts of 8 contiguous slices, fitted to measured
-            # per-test durations (Dec 10 runs, docs/runbooks/ci.md "Shard weights"). Shard 1 is a little short on purpose: it also
-            # runs the quarantined tests (~114 s).
-            export PWTEST_SHARD_WEIGHTS='89:105:100:181:155:160:107:62'
+            # per-test durations (Dec 26 runs, docs/runbooks/ci.md "Shard weights"). Shard 1 gets a full share because the
+            # quarantine list is empty; give it less again if tests are quarantined for long.
+            export PWTEST_SHARD_WEIGHTS='146:121:116:209:166:181:147:122'
           else
             for s in $WEB_SPECS; do
               case "$s" in e2e/*.spec.ts) ;; *) echo "::error::unexpected spec $s"; exit 1 ;; esac
@@ -186,6 +187,26 @@ jobs:
             echo '|---|---|---|'
             jq -r '[.. | objects | select(has("specs")) | .specs[] | {t: .title, r: (.tests[0].results | map(.status) | last), d: ((.tests[0].results | map(.duration) | add) / 1000 | floor)}] | .[] | "| \(.t) | \(.r) | \(.d) |"' quarantine-results.json
           } >> "$GITHUB_STEP_SUMMARY"
+      # The coach passkey tests skip above: the pinned Supabase CLI's sign-in server has no passkeys. This step swaps in a
+      # newer one on the same stack (so it comes after every other test) and runs just those tests. Blocking, and a skip
+      # counts as a failure (E2E_PASSKEYS).
+      - name: Passkey tests (newer sign-in server)
+        id: passkeys
+        if: ${{ matrix.shard == 1 && (inputs.web_specs == 'all' || contains(inputs.web_specs, 'e2e/coach-signin-security.spec.ts')) }}
+        run: |
+          node scripts/ci/passkey-auth.mjs
+          pnpm test:e2e e2e/coach-signin-security.spec.ts --grep passkey
+        env:
+          CI: 'true'
+          E2E_PASSKEYS: required
+          PLAYWRIGHT_BLOB_OUTPUT_DIR: blob-report-passkeys
+      # Its own name: the merged report below reads blob-report-* and would count these tests twice.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() && steps.passkeys.outcome == 'failure' }}
+        with:
+          name: passkey-report
+          path: apps/web/blob-report-passkeys
+          retention-days: 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -431,3 +452,14 @@ jobs:
         run: |
           echo "::error::The visual regression job did not pass (${{ needs.visual.result }}). Download the visual-diffs artifact and follow docs/runbooks/visual-tests.md."
           exit 1
+      # Evidence markers, the last steps: reached only when every check above passed. Each says "this part ran in full here"
+      # (scripts/ci/reuse-pr-pass.sh reads them from the jobs API). A narrowed web selection or fewer shards earns no marker.
+      - name: "Evidence: web full"
+        if: inputs.full && inputs.web && inputs.web_specs == 'all' && inputs.web_shards == '[1,2,3,4,5,6,7,8]' && needs.e2e-shard.result == 'success'
+        run: echo "all 8 web shards passed with every spec"
+      - name: "Evidence: admin full"
+        if: inputs.full && inputs.admin && needs.admin-e2e.result == 'success'
+        run: echo "admin e2e passed"
+      - name: "Evidence: visual full"
+        if: inputs.full && inputs.visual && needs.visual.result == 'success'
+        run: echo "visual regression passed"

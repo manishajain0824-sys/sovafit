@@ -1,6 +1,6 @@
-import { toKg } from '@caltracker/shared';
+import { addLogExercise, emptyLog, fillFromPast, toKg } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
-import { parsePastSessions, pastNotes, sessionTitle, sessionWhen, sessionsToShow, sheetPages, shortDate, type PastSession } from './past-sessions';
+import { nothingToFillNote, parsePastSessions, pastNotes, sessionTitle, sessionWhen, sessionsToShow, sheetPages, shortDate, type PastSession } from './past-sessions';
 
 const LOG = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const set = (position: number, set_type: string, w: number | string | null, reps: number | null, done = true) => ({
@@ -106,6 +106,19 @@ describe('sheetPages', () => {
     ]);
     expect(pages[1]).toMatchObject({ title: '2 sessions ago', trend: null, notes: [] });
   });
+  it('assisted: less help is the top set and progress; the trend is a sentence with "than", no arrow', () => {
+    const ex = { trackingType: 'weight_reps' as const, exerciseName: 'Assisted Pull-Up' };
+    const less = sheetPages(ex, [s('2026-11-29T12:00:00', 40), s('2026-11-22T12:00:00', 50)], 'lb', null, now);
+    expect(less[0].trend).toEqual({ text: 'Top set: 10 lb less help than Sun 22 Nov', dir: 'up' });
+    const more = sheetPages(ex, [s('2026-11-29T12:00:00', 50), s('2026-11-22T12:00:00', 40)], 'lb', null, now);
+    expect(more[0].trend).toEqual({ text: 'Top set: 10 lb more help than Sun 22 Nov', dir: 'down' });
+    // Logged without a weight both times: the reps line keeps its arrow, so it keeps "vs" too.
+    const reps = (at: string, n: number) => s(at, 0, { sets: [{ setType: 'normal', actualReps: n, actualWeightKg: null, actualDurationS: null, actualDistanceM: null }] });
+    expect(sheetPages(ex, [reps('2026-11-29T12:00:00', 8), reps('2026-11-22T12:00:00', 6)], 'lb', null, now)[0].trend).toEqual({ text: 'Top set ↑ 2 reps vs Sun 22 Nov', dir: 'up' });
+    const same = sheetPages(ex, [s('2026-11-29T12:00:00', 40), s('2026-11-22T12:00:00', 40)], 'lb', null, now);
+    expect(same[0].trend).toEqual({ text: 'Top set same vs Sun 22 Nov', dir: 'same' });
+    expect(less[0].summary.total).toBeNull();
+  });
   it('a second session the same day is skipped: compared with the previous DIFFERENT day', () => {
     const ex = { trackingType: 'weight_reps' as const, exerciseName: 'Barbell Squat' };
     const pages = sheetPages(ex, [s('2026-11-30T18:00:00', 135), s('2026-11-30T09:00:00', 135), s('2026-11-26T12:00:00', 125)], 'lb', null, now);
@@ -140,5 +153,65 @@ describe('pastNotes (logger v2 Notes sheet)', () => {
   it('none: empty', () => {
     expect(pastNotes([])).toEqual([]);
     expect(pastNotes([page('Sun 29 Nov', [])])).toEqual([]);
+  });
+});
+
+describe('sets done on another exercise before a swap', () => {
+  const [A, B] = [LOG(101), LOG(102)];
+  const at = '2026-11-29T10:00:00Z';
+  /** 100 x 5 ticked on A, swapped to B, then 60 x 5 on B. */
+  const swapped = (done?: unknown[]) =>
+    row(1, '2026-11-29T11:00:00Z', [], {
+      log_blocks: [
+        {
+          position: 0,
+          log_exercises: [
+            {
+              position: 0,
+              exercise_id: B,
+              note: null,
+              swapped_from: { exerciseId: A, exerciseName: 'Squat', trackingType: 'weight_reps', swappedFromExerciseId: null, sets: [], ...(done ? { done } : {}) },
+              log_sets: [{ ...set(0, 'normal', 100, 5), id: LOG(201), completed_at: '2026-11-29T10:00:00+00:00' }, { ...set(1, 'normal', 60, 5), id: LOG(202), completed_at: '2026-11-29T10:09:00+00:00' }],
+            },
+          ],
+        },
+      ],
+    });
+  const earlier = row(2, '2026-11-22T11:00:00Z', [set(0, 'normal', 55, 5)]);
+  const pages = (r: unknown) => sheetPages({ trackingType: 'weight_reps', exerciseName: 'Row' }, parsePastSessions([r, earlier]), 'kg', null, new Date('2026-11-30T12:00:00'));
+
+  it('are listed and in the total, but never the best set or the trend', () => {
+    const [p] = pages(swapped([{ setId: LOG(201), exerciseId: A, completedAt: at }]));
+    expect(p.sets.map((x) => x.actualWeightKg)).toEqual([100, 60]);
+    expect(p.summary.rows.map((r) => r.best)).toEqual([false, true]);
+    expect(p.summary).toMatchObject({ bestKg: 60, total: { text: '800 kg' } });
+    expect(p.trend).toMatchObject({ dir: 'up' });
+    expect(p.trend?.text).toContain('5 kg');
+  });
+  it('"Use these numbers" leaves them out; the set after keeps its place', () => {
+    let n = 300;
+    const id = () => LOG(n++);
+    const log = addLogExercise(emptyLog('W', id, at), { id: B, name: 'Row', trackingType: 'weight_reps' }, id, at);
+    const ex = log.blocks[0].exercises[0];
+    const [p] = pages(swapped([{ setId: LOG(201), exerciseId: A, completedAt: at }]));
+    expect(fillFromPast(log, ex.id, p.sets).log.blocks[0].exercises[0].sets.map((s) => s.actualWeightKg)).toEqual([null, 60, null]);
+  });
+  it('without a mark (a log from an older build) reads as before', () => {
+    expect(pages(swapped())[0].summary.bestKg).toBe(100);
+  });
+});
+
+describe('nothingToFillNote', () => {
+  const set = (beforeSwap = false) => ({ setType: 'normal', actualReps: 8, actualWeightKg: 60, actualDurationS: null, actualDistanceM: null, ...(beforeSwap ? { beforeSwap: true as const } : {}) }) as PastSession['sets'][number];
+  it('every set was done before a swap: they were for a different exercise', () => {
+    expect(nothingToFillNote([set(true), set(true)])).toBe('Those sets were for a different exercise.');
+  });
+  it('some for another exercise, the rest filled already', () => {
+    expect(nothingToFillNote([set(), set(true)])).toBe('Nothing left to fill in.');
+  });
+  it('otherwise the usual reason', () => {
+    expect(nothingToFillNote([set(true), set()])).toBe('Nothing left to fill in.');
+    expect(nothingToFillNote([set()])).toBe('Nothing to fill: every set is ticked already, or already has these numbers.');
+    expect(nothingToFillNote([])).toBe('Nothing to fill: every set is ticked already, or already has these numbers.');
   });
 });

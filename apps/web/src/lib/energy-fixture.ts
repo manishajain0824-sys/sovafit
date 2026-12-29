@@ -24,6 +24,7 @@ export function fixture(over: Partial<EnergyData> = {}): EnergyData {
     factorIsDefault: true,
     base: { calories: 2400, protein: 150, carbs: 250, fat: 70 },
     plans: [],
+    temps: [],
     scheduled: [
       { date: d('2026-12-14'), name: 'Lower body' },
       { date: d('2026-12-16'), name: 'Upper body' },

@@ -80,10 +80,11 @@ export function deleteFieldStyle(focused: boolean, scheme: ThemeName): TextStyle
  * The "Are you sure?" dialog (frame c8): a centred card on the scrim, title 15.5/800, body 13/700 text2 (600 is not bundled), two equal buttons
  * under a divider. No = copperText 800 (the safe answer, read first); Yes = the error colour. Each button is >= 48 high.
  */
-export function deleteDialogStyle(scheme: ThemeName) {
+export function deleteDialogStyle(scheme: ThemeName, large = false) {
   const c = colors[scheme];
   const lv = cardLevels[scheme];
-  const btn: ViewStyle = { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8 };
+  // At large text the two answers stand under each other: half the box is too narrow for "account".
+  const btn: ViewStyle = { ...(large ? {} : { flex: 1 }), minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8 };
   const btnText: TextStyle = { fontFamily: fontFamilyFor('sans', 800), fontSize: 15, lineHeight: 20, textAlign: 'center' };
   return {
     scrim: { flex: 1, justifyContent: 'center', paddingHorizontal: 40, backgroundColor: c.scrim } as ViewStyle,
@@ -91,9 +92,9 @@ export function deleteDialogStyle(scheme: ThemeName) {
     body: { paddingHorizontal: 14, paddingTop: 16, paddingBottom: 14, gap: 4 } as ViewStyle,
     title: { fontFamily: fontFamilyFor('sans', 800), fontSize: 16, lineHeight: 21, textAlign: 'center', color: c.text } as TextStyle,
     message: { fontFamily: fontFamilyFor('sans', 700), fontSize: 13, lineHeight: 18, textAlign: 'center', color: c.text2 } as TextStyle,
-    buttons: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: c.divider } as ViewStyle,
+    buttons: { flexDirection: large ? 'column' : 'row', borderTopWidth: 1, borderTopColor: c.divider } as ViewStyle,
     no: btn,
-    yes: { ...btn, borderLeftWidth: 1, borderLeftColor: c.divider } as ViewStyle,
+    yes: { ...btn, ...(large ? { borderTopWidth: 1, borderTopColor: c.divider } : { borderLeftWidth: 1, borderLeftColor: c.divider }) } as ViewStyle,
     noText: { ...btnText, color: c.copperText } as TextStyle,
     yesText: { ...btnText, color: c.error } as TextStyle,
   };

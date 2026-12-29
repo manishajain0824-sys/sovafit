@@ -10,6 +10,7 @@ import {
   firstSelectedDay,
   lastTimeLine,
   cardEyebrow,
+  eyebrowOnPhoto,
   lastTimeText,
   planRowLabel,
   muscleTags,
@@ -432,10 +433,30 @@ describe('cardEyebrow', () => {
   });
 });
 
+describe('eyebrowOnPhoto', () => {
+  it('breaks after the first part, with no dot at the break, and is read as one sentence', () => {
+    expect(eyebrowOnPhoto("Today's workout · Week 2 · Day 4")).toEqual({ shown: "Today's workout\nWeek 2 · Day 4", spoken: "Today's workout, Week 2, Day 4" });
+    expect(eyebrowOnPhoto(cardEyebrow('2026-12-17', '2026-12-14', { week: 12, day: 3 }))).toEqual({ shown: 'Thu 17 Dec\nWeek 12 · Day 3', spoken: 'Thu 17 Dec, Week 12, Day 3' });
+  });
+
+  it('stays one line without a week and day', () => {
+    expect(eyebrowOnPhoto("Today's workout")).toEqual({ shown: "Today's workout", spoken: "Today's workout" });
+  });
+});
+
 describe('lastTimeText', () => {
   it('words the preview line: Last time, First time once history was read, nothing before', () => {
     expect(lastTimeText('Last time: 70 lb × 8', true)).toBe('Last time 70 lb × 8');
     expect(lastTimeText(null, true)).toBe('First time');
     expect(lastTimeText(null, false)).toBeNull();
+  });
+});
+
+describe('Preview of a shared Any time workout (no day)', () => {
+  it('never shows "undefined": no date, no leading dot', () => {
+    for (const out of [previewSubtitle('', null, null), previewMetaLine('', null, null, planTotals({ blocks: [] }))]) {
+      expect(String(out)).not.toMatch(/undefined|Invalid/);
+      expect(String(out)).not.toMatch(/^\s*·/);
+    }
   });
 });

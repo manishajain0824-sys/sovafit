@@ -1,13 +1,14 @@
 'use client';
 
-import { createContext, useContext, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useId, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ActionResult } from '@/lib/actions-shared';
 import { FreshCodeField } from './fresh-code-field';
 import { Button, ErrorText } from './ui';
 import styles from './admin.module.css';
 
-type Report = (message: string) => void;
+/** `tick` false: a line that isn't about something done here. */
+type Report = (message: string, tick?: boolean) => void;
 const StatusContext = createContext<Report | null>(null);
 
 /**
@@ -15,10 +16,11 @@ const StatusContext = createContext<Report | null>(null);
  * when the action removes its own row (a resent invite leaves "Needs attention").
  */
 export function ActionStatus({ children }: { children: ReactNode }) {
-  const [message, setMessage] = useState<string | null>(null);
+  const [said, setSaid] = useState<{ message: string; tick: boolean } | null>(null);
+  const report = useCallback<Report>((message, tick = true) => setSaid({ message, tick }), []);
   return (
-    <StatusContext.Provider value={setMessage}>
-      {message ? <p role="status" className={styles.status}>✓ {message}</p> : null}
+    <StatusContext.Provider value={report}>
+      {said?.message ? <p role="status" className={styles.status}>{said.tick ? '✓ ' : ''}{said.message}</p> : null}
       {children}
     </StatusContext.Provider>
   );

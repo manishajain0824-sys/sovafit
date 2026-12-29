@@ -74,7 +74,6 @@ import { useRemovalUndo } from './removal-undo';
 import { fingerprint, reloadAfterDeploy, reloadingForDeploy } from '@/lib/page-draft';
 import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
 import { useWorkoutDraft } from '@/lib/use-workout-draft';
-import { AddSectionMenu } from './add-section-menu';
 import { BlankExercisesDialog, BlankExercisesPanel } from './blank-exercises-prompt';
 import { SectionHeader } from './section-header';
 import { BlockEditor, restState, type BlockActions } from './block-editor';
@@ -83,6 +82,7 @@ import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import { backOrReplace } from '@/lib/history-back';
 import { setFlash } from '@/lib/flash';
 import { Icon } from './icons';
+import { BuilderMoreMenu } from './builder-more-menu';
 import { MoreSheet, PhoneExerciseEditor, PhoneRow, phoneCardHasErrors, type Card } from './phone-builder';
 import { ReorderDialog, type ReorderItem } from './reorder-dialog';
 import { SupersetBox, SupersetChip } from './superset-switch';
@@ -90,7 +90,8 @@ import { restoreTop } from './keep-in-place';
 import { useKeyboardOffset } from './use-keyboard-offset';
 import styles from './builder.module.css';
 
-export type BuilderMode = 'library' | { clientName: string; date: IsoDate };
+/** `date: null`: a workout shared with the client without a day ("Any time"). */
+export type BuilderMode = 'library' | { clientName: string; date: IsoDate | null };
 
 type Props = {
   initial: WorkoutDoc;
@@ -1054,7 +1055,7 @@ export function WorkoutBuilder({
       ) : null}
       {mode !== 'library' ? (
         <p className={styles.modeBanner}>
-          {mode.clientName}&apos;s workout for {formatDay(mode.date)}. Changes here don&apos;t touch your library.
+          {mode.date ? `${mode.clientName}'s workout for ${formatDay(mode.date)}.` : `${mode.clientName}'s “Any time” workout.`} Changes here don&apos;t touch your library.
         </p>
       ) : null}
 
@@ -1219,16 +1220,6 @@ export function WorkoutBuilder({
         <BuilderStatus pending={pending} dirty={dirty} failed={failed} everSaved={everSaved} savedAt={savedAt} />
         {/* iPad and desktop: the name and status get the first row to themselves, the tools the next. */}
         <span className={styles.barBreak} aria-hidden="true" />
-        <span className={styles.barTools}>
-          <Button variant="secondary" className={styles.toolButton} disabled={doc.blocks.length + doc.sections.length < 2} onClick={() => setReordering(true)} data-ph-capture-attribute-label="workout_reorder">
-            <Icon name="reorder" size={18} />
-            Reorder
-          </Button>
-          <Button variant="secondary" className={styles.toolButton} disabled={full} onClick={() => setPicker({ kind: 'choice' })} data-ph-capture-attribute-label="workout_add_pick_one" data-ph-safe="">
-            + Pick one
-          </Button>
-          <AddSectionMenu full={sectionsFull} popover onAdd={addSectionNamed} />
-        </span>
         <Button
           variant="big"
           className={cx(styles.addExercise, styles.barAdd)}
@@ -1240,6 +1231,17 @@ export function WorkoutBuilder({
         >
           + Exercise
         </Button>
+        {/* The round "..." beside "+ Exercise": Pick one, Section and Reorder. On a phone they are in the bottom bar's More sheet. */}
+        <span className={styles.barTools}>
+          <BuilderMoreMenu
+            full={full}
+            sectionsFull={sectionsFull}
+            canReorder={doc.blocks.length + doc.sections.length >= 2}
+            onPickOne={() => setPicker({ kind: 'choice' })}
+            onReorder={() => setReordering(true)}
+            onAddSection={addSectionNamed}
+          />
+        </span>
         {/* Done (nothing to save) is an outline here, beside the copper "+ Exercise"; on a phone it is the copper one. */}
         {showSave ? saveButton('workout_save', cx(styles.saveButton, hideWideSave && styles.saveHidden), doneOnly ? 'secondary' : undefined) : null}
         {(errors.get('general') ?? []).map((m) => (
@@ -1335,6 +1337,7 @@ export function WorkoutBuilder({
 
       {moreOpen ? (
         <MoreSheet
+          canReorder={doc.blocks.length + doc.sections.length >= 2}
           full={full}
           sectionsFull={sectionsFull}
           onReorder={() => {

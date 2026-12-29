@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FoodGroup, FoodSectionLabel } from '@/components/food/food-ui';
 import { painterCardStyle } from '@/components/ui/painter-style';
@@ -10,6 +10,7 @@ import { Button, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { coachMealPhotoUrls } from '@/lib/coach-meals-api';
 import { recipeLines, recipeMacroTiles, recipeSteps } from '@/lib/coach-recipes-logic';
+import { STEP_NUMBER_MAX_SCALE, stepDotSize, stepLayout } from '@/lib/large-text';
 import { useFood } from '@/lib/use-food';
 import { palette, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -27,6 +28,9 @@ export default function CoachMealScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { text, radius, scheme } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  // From text scale 1.5 a step's number sits above its step, as on the recipe page (null below: as drawn).
+  const stacked = stepLayout(fontScale);
   const food = useFood();
   const { id } = useLocalSearchParams<{ id: string }>();
   const meal = food?.coachMeals.find((m) => m.id === id) ?? null;
@@ -117,13 +121,13 @@ export default function CoachMealScreen() {
       {steps.length > 0 ? (
         <View style={{ gap: space[2] }} testID="coach-meal-steps">
           <FoodSectionLabel>How to make it</FoodSectionLabel>
-          <View style={[painterCardStyle('l1', scheme), { gap: space[3] }]}>
+          <View style={[painterCardStyle('l1', scheme), { gap: space[3] }, stacked?.list]}>
           {steps.map((step, i) => (
-            <View key={`${i}-${step}`} style={[styles.step, { gap: space[3] }]} accessible accessibilityLabel={`Step ${i + 1}. ${step}`}>
-              <View style={[styles.stepNumber, { borderRadius: radius.pill }]}>
-                <Text style={[text('caption'), styles.stepNumberText]}>{i + 1}</Text>
+            <View key={`${i}-${step}`} style={[styles.step, { gap: space[3] }, stacked?.row]} accessible accessibilityLabel={`Step ${i + 1}. ${step}`}>
+              <View style={[styles.stepNumber, { borderRadius: radius.pill }, stepDotSize(fontScale, 24)]}>
+                <Text style={[text('caption'), styles.stepNumberText]} maxFontSizeMultiplier={STEP_NUMBER_MAX_SCALE}>{i + 1}</Text>
               </View>
-              <Text style={[text('body'), styles.flex]}>{step}</Text>
+              <Text style={[text('body'), styles.flex, stacked?.text]}>{step}</Text>
             </View>
           ))}
           </View>

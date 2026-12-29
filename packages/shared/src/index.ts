@@ -2,6 +2,7 @@ export type { Database } from './database.types';
 export { NAME_MAX_LENGTH, compareByLastName, formatFullName, splitFullName } from './names';
 export type { PersonName } from './names';
 export {
+  INVITE_CHANGED_MESSAGE,
   INVITE_RESULT_STATUSES,
   INVITE_CHUNK_SIZE,
   FirstName,
@@ -264,6 +265,8 @@ export {
   countsWeightTimesReps,
 } from './workouts/targets';
 export { workoutPreview } from './workouts/preview';
+export { anyTimeEyebrow, anyTimeStatus, anyTimeStatusText, canShare, canTakeBack, nextPlannedDay, plannedCopyForStart, sortAnyTime } from './workouts/any-time';
+export type { AnyTimeItem, AnyTimePlannedCopy, AnyTimeSession, AnyTimeStatus } from './workouts/any-time';
 export {
   MAX_INCLINE_PCT,
   MAX_LEVEL,
@@ -409,6 +412,7 @@ export {
   filterClients,
   nextFreeDay,
   nextMonday,
+  shareWithSummary,
   workoutClashes,
 } from './programs/assign-targets';
 export { PICKER_HINT_SIZE, pickerSections, workoutHints } from './programs/picker-hints';
@@ -442,6 +446,7 @@ export {
   parseWorkoutLogDocLenient,
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
+export { doneBeforeSwapSetIds, isAssistedName, liftedBeforeSwapSetIds, weightReadsEach } from './logs/swap-weight';
 export { emptyLog, planWeightPerSide, startLogFromWorkout } from './logs/start';
 export { loggedWorkoutDoc } from './logs/to-library';
 export type { LoggedWorkoutDocResult } from './logs/to-library';
@@ -716,8 +721,8 @@ export { DROP_CHANCE, DROP_CHANCE_BEFORE_ONE_STICKER, SHINY_CHANCE, rollDrop, ro
 export type { Rng } from './awards/rolls';
 export { awardHasPrs, bestsNewestFirst, personalBestRows, RECENT_BESTS_SHOWN, streakLabel } from './awards/bests';
 export type { NamedRecord, PersonalBestRow } from './awards/bests';
-export { shortDate, strengthExercises, strengthSeries, strengthSeriesAll } from './awards/strength-series';
-export type { StrengthPoint } from './awards/strength-series';
+export { shortDate, strengthExercises, strengthSeries, strengthSeriesAll, zeroHelpAll } from './awards/strength-series';
+export type { StrengthPoint, ZeroHelp } from './awards/strength-series';
 export { awardPrEvents, liftsImprovedBetween, liftsImprovedListBetween, prsThisWeek, prsThisWeekByClient } from './awards/week-prs';
 export type { PrEvent } from './awards/week-prs';
 export { RECENT_PR_DAYS, RECENT_PR_LIMIT, awardRecords, recentPrAmount, recentPrs } from './awards/recent-prs';
@@ -1006,6 +1011,7 @@ export {
   LABEL_NAMES,
   LABEL_UNITS,
   labelNaturalSugar,
+  fitLabel,
   labelProblems,
   scaleLabel,
   scaleMacros,
@@ -1017,7 +1023,7 @@ export {
   weekDays,
 } from './food/food';
 export type { LabelFields, LabelKey, DailyTotals, KcalCard, MacroKey, MacroProgress, MacroTargets, MealMacros, MealPhotoExt, StripDay } from './food/food';
-export { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, compactStripTitle, showTodayJump, slotGroupHead, stripTitle, weeksBackOf } from './food/food-tab';
+export { dayInitial, heroLogLabel, heroMoreLinks, kcalLeftLine, mealFactsLine, planListTitle, planRowStatus, planTotalsLine, compactStripTitle, slotGroupHead, stripTitle, weeksBackOf } from './food/food-tab';
 export type { PlanRowKind } from './food/food-tab';
 export { MEAL_TYPES, USUAL_MEAL_MINUTES, macroSumHint, mealTitle, mealTypeForMinutes, mealTypeForTime, mealTypeOf, mealTypeTag, storedMealType } from './food/meal-type';
 export type { MealType } from './food/meal-type';
@@ -1077,13 +1083,17 @@ export {
   frequentMeals,
   mealSearchItems,
   mealSearchMeta,
-  recentAndFrequentMeals,
+  mostLoggedFirst, recentAndFrequentMeals,
   searchMeals,
 } from './food/meal-search';
 export type { CoachMeal, CoachMealChip, CoachMealPhoto, HistoryMeal, MealSearchItem } from './food/meal-search';
-export { MEAL_ITEMS_MAX, amountLabel, contentsLine, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, usualAmount } from './food/recent-foods';
+export { MEAL_ITEMS_MAX, amountLabel, contentsLine, mealsYouLogged, pickedTotal, recentDayLabel, recentFrequentFoods, scaleLoggedItem, servingCount, usualAmount } from './food/recent-foods';
+export { MEALS_ASKED_MAX, mealAmounts, mealSizes, readLoggedAmounts, servingsOf } from './food/meal-once';
+export type { LoggedAmount, MealAmount, MealSize, ServingCount } from './food/meal-once';
 export { hiddenFrom, hiddenIn, hiddenKey, laterOf, mealSignature } from './food/hidden-items';
 export type { HiddenItem, HiddenKind } from './food/hidden-items';
+export { versionToLog } from './food/newest-version';
+export type { StoredVersion } from './food/newest-version';
 export type { CoreMacros, FoodAmount, LoggedItem, LoggedMealCard, RecentFood } from './food/recent-foods';
 export {
   COACH_MEAL_LIMITS,
@@ -1160,7 +1170,9 @@ export {
 export type { DayReading, DayStatus, Feedback, FeedbackDay, FeedbackKey, FeedbackKind, FeedbackOptions, FeedbackText, FeedbackWording, WordingIssue } from './food/day-feedback';
 export { WEEK_METRICS, mealShares, topFoods, weekRecap } from './food/your-week';
 export type { MealShare, RecapMeal, TopFood, WeekMetric, WeekRecap } from './food/your-week';
-export { DAY_STATUS_LABELS, HIGH_DAY_TEXT, WEEK_PLAN_DB_COLUMNS, clientFloorKcal, dayTargetView, kcalByDay, planOn, weekPlanRecordOf, weekView } from './food/week-view';
+export { DAY_STATUS_LABELS, HIGH_DAY_TEXT, WEEK_PLAN_DB_COLUMNS, clientFloorKcal, dayTargetView, kcalByDay, planOn, tempGoalLowestKcal, weekPlanRecordOf, weekView } from './food/week-view';
+export { TEMP_GOAL_DB_COLUMNS, TEMP_GOAL_LABEL_MAX, TEMP_GOAL_MAX_DAYS, stretchTag, tempGoalOf, tempGoalOn } from './food/temp-goal';
+export type { TempGoal, TempGoalDbRow } from './food/temp-goal';
 export type { DayTargetView, WeekPlanDbRow, WeekPlanRecord, WeekRow, WeekRowStatus, WeekView } from './food/week-view';
 export { currentProgramLabel, thisWeekSummary, weekSentence } from './progress/week';
 export type { ProgramAssignmentLite, WeekCounts, WeekSummary } from './progress/week';
@@ -1187,6 +1199,7 @@ export {
   bestE1rmOf,
   belowBest,
   bestOf,
+  bestWord,
   heaviestChange,
   heaviestChart,
   heaviestSentence,
@@ -1199,6 +1212,7 @@ export {
   setText,
   strengthExerciseRows,
   strengthRowsByHeaviest,
+  strengthLabels,
   strengthStats,
 } from './progress/heaviest';
 export type {
@@ -1211,6 +1225,8 @@ export type {
   StrengthExerciseRow,
   StrengthStats,
 } from './progress/heaviest';
+export { CHART_MANY_SESSIONS, CHART_MAX_MONTHS, CHART_MAX_WEEKS, bestPerGroup, strengthChartView, strengthGrouping } from './progress/strength-chart';
+export type { StrengthChartDot, StrengthChartView, StrengthGrouping } from './progress/strength-chart';
 export { compareWithLast, sessionBestRows } from './progress/session-best';
 export type { SessionBestRow, SessionCompare } from './progress/session-best';
 export { SUMMARY_RULES, bestText, exerciseTallies, metricOf, metricValue, overallChange, previousComparableLog, progressRecap, recapBadge, totalOf, totalText, weightRecords } from './progress/recap';
@@ -1421,7 +1437,8 @@ export {
   parseBillingState,
   seatsLeft,
 } from './billing/limits';
-export type { BillingBanner, BillingRefusal, BillingState } from './billing/limits';
+export { nextRenewal, renewalSentence, type RenewalConsentWords } from './billing/consent';
+export type { BillingBanner, BillingRefusal, BillingState, EndedPlan, OwnerPayments, PlanInterval } from './billing/limits';
 export {
   addLoggerDrop,
   addedWeightBox,
@@ -1447,10 +1464,12 @@ export {
   settleStop,
   sideCard,
   skipSupersetStop,
+  supersetNextStep,
   sideCards,
   jumpStop,
   exerciseSetProgress,
   stopKey,
+  moveName,
   stopName,
   stopPosition,
   stopRounds,
@@ -1622,6 +1641,7 @@ export {
   RECIPE_PHOTO_BUCKET,
   emptyRecipeForm,
   filterShareClients,
+  firstRecipeProblem,
   idsToShare,
   ingredientGrams,
   minutesLine,
@@ -1644,7 +1664,7 @@ export {
 } from './nutrition/recipe-form';
 export { RECIPE_PHOTO_MAX_BYTES, RECIPE_PHOTO_STEPS, RecipePhotoTooBigError, fitPhotoUnder } from './nutrition/recipe-photo';
 export type { PhotoStep } from './nutrition/recipe-photo';
-export type { RecipeFields, RecipeForm, RecipeFormIngredient, RecipeLine, RecipePhoto, ShareClient } from './nutrition/recipe-form';
+export type { RecipeFields, RecipeForm, RecipeFormIngredient, RecipeLine, RecipePhoto, RecipeProblem, RecipeStep, ShareClient } from './nutrition/recipe-form';
 export {
   AMOUNT_MAX,
   AMOUNT_STEP,
@@ -1709,6 +1729,7 @@ export {
   foodRegionsLabel,
   orderRefFoods,
   parseRefRows,
+  withLabelNumbers,
   refAttribution,
   regionServingHint,
   suggestFoodRegion,
@@ -1796,6 +1817,18 @@ export { weeklyDraftMessage, weeklySummary } from './insights/weekly';
 export type { DraftDay, WeeklyDraftInput, WeeklySummary } from './insights/weekly';
 export { applyBillingIntent } from './billing/transitions';
 export type { BillingFlag, BillingIntent, BillingSnapshot, TransitionResult } from './billing/transitions';
+export { PAID_PLAN_BLOCKED_COUNTRIES, canBuyPaidPlan } from './billing/paid-countries';
+export { cancelledMoney, cancelOutcome, chargeTiming, refundVerdict } from './billing/late-charges';
+export type {
+  BillingPaymentFacts,
+  CancelledMoney,
+  CancelOutcome,
+  ChargeTiming,
+  ChargeTimingInput,
+  RefundMark,
+  RefundVerdict,
+  RefundVerdictInput,
+} from './billing/late-charges';
 export { GST_PERCENT, REFUND_WINDOW_DAYS, financialYear, gstSplit, invoiceNumber, proRataRefund } from './billing/tax';
 export type { GstSplit, IntervalCode, PlaceOfSupply } from './billing/tax';
 export { razorpayEventIntent } from './billing/events';
@@ -1935,6 +1968,8 @@ export {
   planShoppingLines,
   shoppingFromText,
   shoppingIsLiquid,
+  shoppingRecipeServings,
+  shoppingServingsDivisor,
   shoppingLineKey,
   shoppingListText,
   shoppingSummary,
@@ -1954,5 +1989,15 @@ export { ML_PER_CUP, ML_PER_FL_OZ, foodResultLine, volumeOfServing } from './foo
 export type { ResultLineInput, UnitSystem } from './food/food-result-line';
 export { PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEntry, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, weekTotalLine } from './food/plan-day-targets';
 export type { BelowMinimumWords, DiffersBox, PlanBase, PlanDayRow, PlanIssueWords } from './food/plan-day-targets';
-export { formatIntakeProjection, intakeProjection } from './nutrition/intake-projection';
+export { formatIntakeProjection, intakeChangeOver, intakeProjection } from './nutrition/intake-projection';
 export type { IntakeProjection, IntakeProjectionText, ProjectionDirection, ProjectionUnit } from './nutrition/intake-projection';
+export { parseLabel, readLabel } from './nutrition/label/index';
+export type { LabelNutrient, LabelOptions, LabelPass, LabelPoint, LabelQuad, LabelReading, LabelResult, LabelTextLine, LabelWord } from './nutrition/label/index';
+export { completeLabel, hasNutrients, nutrientText, nutrientsOf, partialNote, sumNutrients, type NutrientSum } from './food/more-nutrients';
+export {
+  continueNumbers, editMarks, isMarked, markRuns, marksFromDb, marksToDb, MAX_RECIPE_MARKS, recipeStepRuns, toggleMark, toggleNumbers, trimMarked,
+  type Selection as TextSelection, type TextMark, type TextRun,
+} from './nutrition/recipe-marks';
+export {
+  cursorMoved, redoText, startTextEditor, styleIsOn, tapNumbers, tapStyle, typeText, undoText, type TextEditor, type TextEditorStep,
+} from './nutrition/recipe-text-editor';

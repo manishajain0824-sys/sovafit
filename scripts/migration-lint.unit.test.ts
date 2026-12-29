@@ -100,6 +100,12 @@ describe('migration lint: review fixes', () => {
     expect(tablesCreated('create table if not exists public."Notes" (id int); create table b (id int);')).toEqual(new Set(['notes', 'b']));
   });
 
+  it('finds a created table however the words are written, and none in seed data', () => {
+    expect(tablesCreated('CREATE /* why */\n  Table\tpublic.Notes (id int);')).toEqual(new Set(['notes']));
+    expect(tablesCreated("insert into foods (name) values ('Table salt');")).toEqual(new Set());
+    expect(tablesCreated("insert into foods (name) values ('Create a table; create table x (id int)');")).toEqual(new Set());
+  });
+
   it('fails closed on dry-run output it does not understand', () => {
     expect(dryRunProblem('Remote database is up to date.')).toBeNull();
     expect(dryRunProblem('Would push these migrations:\n • 20261201000000_x.sql')).toBeNull();

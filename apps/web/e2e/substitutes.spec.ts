@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { pickExercise, seedLog, serviceClient, setRow, signInAsCoach, answerBlankExercises } from './helpers';
+import { pickExercise, seedLog, serviceClient, setRow, signInAsCoach, answerBlankExercises, openMoreRow } from './helpers';
 
 // Coach-added substitutes (spec: docs/superpowers/specs/2026-11-06-substitutes-design.md): the builder adds,
 // edits and removes them; the logged workout page says when the client did one.
@@ -77,7 +77,7 @@ test('add a substitute to an exercise and to a superset exercise, edit its sets,
   await expect(page.getByRole('group', { name: 'Substitute: Cable Crossover' })).toBeVisible();
 
   // A pick-one group's options get no substitutes.
-  await page.getByRole('button', { name: '+ Pick one' }).click();
+  await openMoreRow(page, 'Pick one');
   const choice = page.getByRole('dialog', { name: 'Add a pick-one group' });
   for (const ex of ['Bodyweight Squat', 'Butterfly']) {
     await choice.getByLabel('Search exercises').fill(ex);

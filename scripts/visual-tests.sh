@@ -36,9 +36,14 @@ for a in "$@"; do
 done
 
 if [[ -z "${VISUAL_LOCKED:-}" && -z "${CI:-}" && "$(uname)" == "Darwin" ]]; then
-  # Mac safety: one heavy job and one user of the local database at a time.
+  # Mac safety: one heavy job and one user of a local database at a time. The database lock is the one of the stack
+  # this checkout runs on (apps/mobile/scripts/e2e-own.sh): the usual /tmp/sovafit-localdb.lock for the default stack.
   export VISUAL_LOCKED=1
-  exec lockf -k /tmp/sovafit-heavy.lock lockf -k /tmp/sovafit-localdb.lock bash "$0" "$@"
+  # shellcheck source=apps/mobile/scripts/e2e-own.sh
+  source apps/mobile/scripts/e2e-own.sh
+  api_url=""
+  eval "$(apps/mobile/scripts/local-supabase-env.sh 2>/dev/null | grep '^API_URL=' | sed 's/^API_URL=/api_url=/' || true)"
+  exec lockf -k /tmp/sovafit-heavy.lock lockf -k "$(e2e_db_lock "${api_url##*:}")" bash "$0" "$@"
 fi
 
 if [[ -n "${VISUAL_RESET_DB:-}" ]]; then

@@ -25,7 +25,7 @@ already succeeded, App Store Connect refuses a second upload of the same build n
 
 1. Checks the inputs (from `main`, digits only, matches `app.json`) and that CI finished green on a push of this
    exact commit (it stops if CI is missing, still running or failed), then checks out the commit.
-2. Selects Xcode 27.2 (build 27B52, the same as the owner's Mac) on the `xcode-27` runner image and fails if it
+2. Selects Xcode 27.2 (build 27B52) on the `xcode-27` runner image and fails if it
    differs. Node from `.nvmrc`, `pnpm install --frozen-lockfile`.
 3. **Preflight (dry run, read only):** `scripts/testflight-release.mjs --dry-run` proves the App Store Connect key and
    the Supabase token work before the hour-long build.
@@ -36,14 +36,15 @@ already succeeded, App Store Connect refuses a second upload of the same build n
 5. Writes `apps/mobile/.env.local`: production Supabase URL, `PROD_SUPABASE_PUBLISHABLE_KEY`, `PROD_POSTHOG_KEY`,
    PostHog host (same four lines as the local script).
 6. `SOVAFIT_UPDATE_CHANNEL=production npx expo prebuild --platform ios --clean --no-install`, then `pod install`.
-7. Guards: `Expo.plist` channel is `production`; entitlements include HealthKit, push and `applinks:sovafit.app`;
+7. Guards: `Expo.plist` channel is `production`; entitlements include HealthKit, push, `applinks:sovafit.app` and
+   `webcredentials:sovafit.app` (saved passwords, from build 21);
    `Info.plist` build number equals the input. The Release build also runs `plugins/release-env.js` (production
    database, public key only).
 8. `xcodebuild archive` unsigned, then ad-hoc `codesign` of each widget and the app with the prebuilt `ios/*/*.entitlements`
    (an unsigned archive has no entitlements and export does not add them: builds 15-19 had no push token), then
    `xcodebuild -exportArchive` with `apps/mobile/ios-export/ExportOptions-local.plist` (destination export, team
    2FLKGUL793, `-allowProvisioningUpdates` + the API key). The exported IPA is unzipped and the job fails unless
-   `aps-environment=production`, HealthKit and `applinks:sovafit.app` are in it (output in the step summary). Then
+   `aps-environment=production`, HealthKit, `applinks:sovafit.app` and `webcredentials:sovafit.app` are in it (output in the step summary). Then
    `xcrun altool --upload-app` uploads that same IPA. Signing uses a cloud-managed distribution certificate (needs the
    key's **Admin** role).
 9. **Release** (`scripts/testflight-release.mjs`): waits for processing (up to 60 min), sets export compliance

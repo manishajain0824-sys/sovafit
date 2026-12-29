@@ -10,6 +10,7 @@ import { ProfileCardSheet, type CardPerson } from '@/components/community/profil
 import { usePostMedia } from '@/components/community/use-post-media';
 import { ErrorText, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
+import { opensInCard } from '@/lib/post-gallery';
 import { useRevealOnFocus } from '@/components/ui/screen';
 import { addComment, deleteComment, editComment, loadComments, loadPost, type FeedComment, type FeedPost } from '@/lib/community-api';
 import { useLive } from '@/lib/community-live';
@@ -285,7 +286,7 @@ export default function PostScreen() {
         <Text style={[text('sectionHeading'), styles.title, styles.flex]} accessibilityRole="header">
           Post
         </Text>
-        {showPost ? (
+        {showPost && !opensInCard(post) ? (
           <Pressable
             testID="post-menu"
             accessibilityRole="button"
@@ -301,7 +302,8 @@ export default function PostScreen() {
       {post === undefined ? <ActivityIndicator color={palette.ink} accessibilityLabel="Loading" /> : null}
       {post === null ? <Text style={text('sectionHeading')}>This post isn’t available any more.</Text> : null}
       {showPost ? (
-        <PostItem post={post} ctx={ctx} variant="detail" avatarUrl={media.avatarUrl(post)} photoUrls={media.photos} fullUrls={media.fullUrl} />
+        <PostItem post={post} ctx={ctx} variant="detail" avatarUrl={media.avatarUrl(post)} photoUrls={media.photos} fullUrls={media.fullUrl}
+          onOpenComments={() => inputRef.current?.focus()} onMenu={() => openPostMenu(postMenu, post)} />
       ) : null}
 
       {post ? (

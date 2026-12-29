@@ -87,6 +87,8 @@
   align-items: center;
   gap: var(--ct-space-3);
   padding: var(--ct-space-3) var(--ct-space-4);
+  /* Desktop: its last button stays clear of the shell's bell, fixed top right of the page (--coach-bell-room, coach.module.css). */
+  padding-right: max(var(--ct-space-4), var(--coach-bell-room, 0px));
   border-bottom: 1px solid var(--ct-border);
 }
 /* "‹ Messages": phones only (on iPad and desktop the inbox is right there). Never squeezed by a long name. */

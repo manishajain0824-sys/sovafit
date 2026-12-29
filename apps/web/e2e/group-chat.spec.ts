@@ -18,8 +18,18 @@ test.beforeAll(async () => {
 });
 
 test.afterEach(async () => {
-  for (const name of groupNames.splice(0)) await admin.from('group_chats').delete().eq('workspace_id', workspaceId).eq('name', name);
-  for (const id of userIds.splice(0)) await admin.auth.admin.deleteUser(id);
+  // Every delete is tried; then the test fails with what could not be removed. A group or client left behind
+  // would otherwise only show up later, as some other test's wrong list.
+  const left: string[] = [];
+  for (const name of groupNames.splice(0)) {
+    const { error } = await admin.from('group_chats').delete().eq('workspace_id', workspaceId).eq('name', name);
+    if (error) left.push(`group "${name}": ${error.message}`);
+  }
+  for (const id of userIds.splice(0)) {
+    const { error } = await admin.auth.admin.deleteUser(id);
+    if (error) left.push(`client ${id}: ${error.message}`);
+  }
+  expect(left, 'removing what the test made').toEqual([]);
 });
 
 async function makeClient(first: string) {
@@ -127,4 +137,29 @@ test('a broadcast reaches only the picked client, as a normal message in their c
   await dialog.getByRole('button', { name: 'Done' }).click();
   await page.goto(`/messages/${dee.id}`);
   await expect(page.getByRole('log').getByText(`Gym closed ${stamp}`)).toBeVisible();
+});
+
+test("an open chat's button at the top right is clear of the bell on desktop", async ({ page }) => {
+  const cleo = await makeClient(`Cleo${unique().slice(-6)}`);
+  const name = `Bell ${unique().slice(-6)}`;
+  groupNames.push(name);
+  const group = await admin.from('group_chats').insert({ workspace_id: workspaceId, name }).select('id').single();
+  if (group.error) throw group.error;
+  await signInAsCoach(page);
+  const bell = page.getByRole('button', { name: /^Notifications(, \d+ unread)?$/ });
+  for (const width of [1200, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [path, last] of [
+      [`/messages/${cleo.id}`, page.getByRole('link', { name: `${cleo.name}’s training calendar` })],
+      [`/messages/group/${group.data.id}`, page.getByRole('button', { name: 'Manage', exact: true })],
+    ] as const) {
+      await page.goto(path);
+      await expect(last).toBeVisible();
+      await expect(bell).toHaveCount(1);
+      const [l, b] = [(await last.boundingBox())!, (await bell.boundingBox())!];
+      expect(l.x + l.width, `${path} at ${width}`).toBeLessThanOrEqual(b.x);
+    }
+  }
+  await page.getByRole('button', { name: 'Manage', exact: true }).click({ timeout: 5_000 });
+  await expect(page.getByRole('dialog')).toBeVisible();
 });

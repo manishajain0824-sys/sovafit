@@ -59,39 +59,38 @@ appId: app.sovafit.client
             - pressKey: Enter
             - waitForAnimationToEnd:
                 timeout: 3000
-# iOS may offer to save the password; dismiss it if shown.
-- tapOn:
-    text: Not Now
-    optional: true
-# A slow save-password prompt can cover Today while it loads: keep putting it away until Today shows. A "Not Now"
-# that lands as the sheet slides away hits the tab bar under it (You), so go back to Today each time round too.
+# iOS may offer to save the password; put the sheet away if it is up, once for this sign-in (see the helper).
+- evalScript: ${output.savePasswordPutAway = 'no'}
+- runFlow: dismiss-save-password.yaml
+# A slow save-password sheet can cover Today while it loads: keep putting it away until Today shows.
 - repeat:
     times: 6
     while:
       notVisible:
         id: today-greeting
     commands:
-      - tapOn:
-          text: Not Now
-          optional: true
-      - waitForAnimationToEnd:
-          timeout: 3000
-      - tapOn:
-          id: tab-today
-          optional: true
+      - runFlow: dismiss-save-password.yaml
       - waitForAnimationToEnd:
           timeout: 3000
 - extendedWaitUntil:
     visible:
       id: today-greeting
     timeout: 20000
-# The save-password prompt can also arrive after Today shows.
+# The save-password sheet can also arrive after Today shows.
 - waitForAnimationToEnd
-- tapOn:
-    text: Not Now
-    optional: true
-# A late "Not Now" can land on the tab bar as the password sheet slides away (it sits over Progress): back to Today.
-- tapOn:
-    id: tab-today
-    optional: true
-- waitForAnimationToEnd
+- runFlow: dismiss-save-password.yaml
+# Every flow after this one starts on Today: prove it is still open. If something moved the app to another tab after
+# all, go back once, and stop here with a clear failure when Today doesn't show.
+- runFlow:
+    when:
+      notVisible:
+        id: today-greeting
+    commands:
+      - tapOn:
+          id: tab-today
+      - waitForAnimationToEnd:
+          timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: today-greeting
+    timeout: 10000

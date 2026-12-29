@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
 import { expect, type Page } from '@playwright/test';
 import * as OTPAuth from 'otpauth';
+import { standInTurnstile } from './turnstile';
 
 export type AdminRole = Database['public']['Enums']['admin_role'];
 
@@ -110,6 +111,7 @@ export function vouchAdminSession(accessToken: string, userId: string): void {
 
 /** Fills the sign-in form with the password only. */
 export async function signInWithPassword(page: Page, user: TestUser) {
+  await standInTurnstile(page);
   await page.goto('/sign-in');
   await page.getByLabel('Email').fill(user.email);
   await page.getByLabel('Password').fill(PASSWORD);

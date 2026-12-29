@@ -19,11 +19,12 @@ import {
   normalizeRecipeDescription,
   type RecipeCategory,
 } from './recipe-categories';
+import { marksToDb, trimMarked, type TextMark } from './recipe-marks';
 
 /** The private storage bucket of recipe photos (`{workspace}/{recipe}-{photo}.{webp|jpg}` plus `-thumb`). */
 export const RECIPE_PHOTO_BUCKET = 'recipe-photos';
 
-export const RECIPE_LIMITS = { nameMax: 40, howToMax: 4000, descriptionMax: RECIPE_DESCRIPTION_MAX, yieldMin: 1, yieldMax: 100, ingredientsMax: MAX_RECIPE_INGREDIENTS, cookedMaxG: 100000, quantityMax: 10000 } as const;
+export const RECIPE_LIMITS = { nameMax: 40, howToMax: 4000, notesMax: 1000, descriptionMax: RECIPE_DESCRIPTION_MAX, yieldMin: 1, yieldMax: 100, ingredientsMax: MAX_RECIPE_INGREDIENTS, cookedMaxG: 100000, quantityMax: 10000 } as const;
 
 export type RecipeFormIngredient = {
   /** The saved food version this line points at (the server takes the numbers from it, never from the browser). */
@@ -39,6 +40,10 @@ export type RecipeForm = {
   yieldServings: string;
   cookedWeightG: string;
   howTo: string;
+  /** Bold and italic in `howTo`. Left out = not known here: the server keeps them while the text is the same. */
+  howToMarks?: TextMark[];
+  /** Optional notes (up to 1,000 characters; blank = none). Left out = the server keeps the saved ones. */
+  notes?: string;
   /** Optional short intro under the name (up to 500 characters; blank = none). */
   description: string;
   categories: RecipeCategory[];
@@ -84,32 +89,47 @@ export function ingredientGrams(ing: RecipeFormIngredient): number {
 
 /** What the server gets for each ingredient line: no nutrients, the database reads those from the saved food version. */
 export type RecipeLine = Pick<RecipeFormIngredient, 'foodVersionId' | 'servingLabel' | 'quantity'>;
-export type RecipeFields = Pick<RecipeForm, 'name' | 'yieldServings' | 'cookedWeightG' | 'howTo'> & Partial<Pick<RecipeForm, 'description' | 'categories' | 'prepMinutes' | 'cookMinutes'>> & { ingredients: RecipeLine[] };
+export type RecipeFields = Pick<RecipeForm, 'name' | 'yieldServings' | 'cookedWeightG' | 'howTo'> & Partial<Pick<RecipeForm, 'description' | 'categories' | 'prepMinutes' | 'cookMinutes' | 'howToMarks' | 'notes'>> & { ingredients: RecipeLine[] };
 
-/** Problems checkable without the foods' numbers (the server runs this too). Empty = fine. */
-export function recipeFieldProblems(form: RecipeFields): string[] {
-  const out: string[] = [];
+/** The phone editor's three steps: 1 Details, 2 Ingredients, 3 Instructions. */
+export type RecipeStep = 1 | 2 | 3;
+export type RecipeProblem = { step: RecipeStep; message: string };
+
+function fieldProblems(form: RecipeFields): RecipeProblem[] {
+  const out: RecipeProblem[] = [];
+  const add = (step: RecipeStep, message: string) => out.push({ step, message });
   const name = form.name.trim();
-  if (name === '') out.push('Give the recipe a name.');
-  else if (name.length > RECIPE_LIMITS.nameMax) out.push(`The name can be up to ${RECIPE_LIMITS.nameMax} characters.`);
-  if (parseYield(form.yieldServings) === null) out.push(`Servings it makes: a number from ${RECIPE_LIMITS.yieldMin} to ${RECIPE_LIMITS.yieldMax}.`);
-  if (parseCookedWeight(form.cookedWeightG) === 'invalid') out.push('Cooked weight: a number of grams, or leave it empty.');
-  if (parseMinutes(form.prepMinutes ?? '') === 'invalid') out.push('Prep time: whole minutes, or leave it empty.');
-  if (parseMinutes(form.cookMinutes ?? '') === 'invalid') out.push('Cook time: whole minutes, or leave it empty.');
-  if (form.ingredients.length === 0) out.push('Add at least one ingredient.');
-  else if (form.ingredients.length > RECIPE_LIMITS.ingredientsMax) out.push(`A recipe can have up to ${RECIPE_LIMITS.ingredientsMax} ingredients.`);
-  else if (form.ingredients.some((i) => !(i.quantity > 0) || i.quantity > RECIPE_LIMITS.quantityMax || i.servingLabel.trim() === '')) out.push('Every ingredient needs an amount.');
-  if (!isRecipeDescriptionValid(form.description)) out.push(`The description can be up to ${RECIPE_LIMITS.descriptionMax} characters.`);
-  if (form.howTo.length > RECIPE_LIMITS.howToMax) out.push(`How to make it can be up to ${RECIPE_LIMITS.howToMax} characters.`);
+  if (name === '') add(1, 'Give the recipe a name.');
+  else if (name.length > RECIPE_LIMITS.nameMax) add(1, `The name can be up to ${RECIPE_LIMITS.nameMax} characters.`);
+  if (parseYield(form.yieldServings) === null) add(1, `Servings it makes: a number from ${RECIPE_LIMITS.yieldMin} to ${RECIPE_LIMITS.yieldMax}.`);
+  if (parseCookedWeight(form.cookedWeightG) === 'invalid') add(1, 'Cooked weight: a number of grams, or leave it empty.');
+  if (parseMinutes(form.prepMinutes ?? '') === 'invalid') add(1, 'Prep time: whole minutes, or leave it empty.');
+  if (parseMinutes(form.cookMinutes ?? '') === 'invalid') add(1, 'Cook time: whole minutes, or leave it empty.');
+  if (form.ingredients.length === 0) add(2, 'Add at least one ingredient.');
+  else if (form.ingredients.length > RECIPE_LIMITS.ingredientsMax) add(2, `A recipe can have up to ${RECIPE_LIMITS.ingredientsMax} ingredients.`);
+  else if (form.ingredients.some((i) => !(i.quantity > 0) || i.quantity > RECIPE_LIMITS.quantityMax || i.servingLabel.trim() === '')) add(2, 'Every ingredient needs an amount.');
+  if (!isRecipeDescriptionValid(form.description)) add(1, `The description can be up to ${RECIPE_LIMITS.descriptionMax} characters.`);
+  if (form.howTo.length > RECIPE_LIMITS.howToMax) add(3, `How to make it can be up to ${RECIPE_LIMITS.howToMax} characters.`);
+  if ((form.notes ?? '').trim().length > RECIPE_LIMITS.notesMax) add(3, `Notes can be up to ${RECIPE_LIMITS.notesMax} characters.`);
   return out;
 }
 
-/** Plain-words problems that stop a save in the browser, in the order the form shows them. Empty = good to save. */
-export function recipeFormProblems(form: RecipeForm): string[] {
-  const out = recipeFieldProblems(form);
+function formProblems(form: RecipeForm): RecipeProblem[] {
+  const out = fieldProblems(form);
   // A serving the food no longer lists has no grams: the amount would count as nothing.
-  if (out.length === 0 && form.ingredients.some((i) => ingredientGrams(i) <= 0)) out.push('Every ingredient needs an amount.');
+  if (out.length === 0 && form.ingredients.some((i) => ingredientGrams(i) <= 0)) out.push({ step: 2, message: 'Every ingredient needs an amount.' });
   return out;
+}
+
+/** Problems checkable without the foods' numbers (the server runs this too). Empty = fine. */
+export const recipeFieldProblems = (form: RecipeFields): string[] => fieldProblems(form).map((p) => p.message);
+
+/** Plain-words problems that stop a save in the browser, in the order the form shows them. Empty = good to save. */
+export const recipeFormProblems = (form: RecipeForm): string[] => formProblems(form).map((p) => p.message);
+
+/** What stops a save, on the earliest step that has something missing: the phone goes to that step and names it. Null = good to save. */
+export function firstRecipeProblem(form: RecipeForm): RecipeProblem | null {
+  return formProblems(form).reduce<RecipeProblem | null>((first, p) => (first === null || p.step < first.step ? p : first), null);
 }
 
 /** The live per-serving numbers while the coach builds; null until there is an ingredient and a valid servings number. */
@@ -134,6 +154,7 @@ export function saveRecipeArgs(workspaceId: string, id: string, form: RecipeFiel
   const cooked = parseCookedWeight(form.cookedWeightG);
   const prep = parseMinutes(form.prepMinutes ?? '');
   const cook = parseMinutes(form.cookMinutes ?? '');
+  const how = trimMarked(form.howTo, form.howToMarks ?? []);
   return {
     p_recipe: {
       workspace_id: workspaceId,
@@ -141,7 +162,9 @@ export function saveRecipeArgs(workspaceId: string, id: string, form: RecipeFiel
       name: form.name.trim(),
       yield_servings: parseYield(form.yieldServings),
       cooked_weight_g: cooked === 'invalid' ? null : cooked,
-      how_to: form.howTo.trim(),
+      how_to: how.text,
+      ...(form.howToMarks === undefined ? {} : { how_to_marks: marksToDb(how.text, how.marks) }),
+      ...(form.notes === undefined ? {} : { notes: form.notes.trim() || null }),
       ...(form.description === undefined ? {} : { description: normalizeRecipeDescription(form.description) }),
       categories: normalizeRecipeCategories(form.categories),
       prep_minutes: prep === 'invalid' ? null : prep,
@@ -208,9 +231,9 @@ export function minutesLine(minutes: number): string {
   return m === 0 ? `about ${h} h` : `about ${h} h ${m} min`;
 }
 
-/** "Prep about 15 min · Cook about 30 min"; null when neither time is set. */
+/** "Prep about 15 min · Cook about 30 min"; null when neither time is set. A time of 0 is left out like one not set ("Cook about 0 min" says nothing). */
 export function recipeTimesLine(prep: number | null, cook: number | null): string | null {
-  const parts = [prep === null ? null : `Prep ${minutesLine(prep)}`, cook === null ? null : `Cook ${minutesLine(cook)}`].filter(Boolean);
+  const parts = [prep ? `Prep ${minutesLine(prep)}` : null, cook ? `Cook ${minutesLine(cook)}` : null].filter(Boolean);
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 

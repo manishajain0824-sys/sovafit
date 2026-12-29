@@ -204,6 +204,34 @@ test('a message sent while Realtime was not delivering shows up when the window 
   await expect(page.getByRole('log').getByText('Sent while you were away')).toBeVisible();
 });
 
+test('a message that arrives while the tab is hidden waits, and shows on return with the right unread count', async ({ page }) => {
+  const client = await makeClient('Hidda');
+  await signInAsCoach(page);
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.goto('/messages');
+  const row = inboxRow(page, client.name);
+  await expect(row).toHaveAttribute('data-unread', '0');
+  // The refresh of joining the live channel is over.
+  await page.waitForTimeout(2500);
+  const show = (state: 'hidden' | 'visible') =>
+    page.evaluate((s) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s });
+      document.dispatchEvent(new Event('visibilitychange'));
+      if (s === 'visible') window.dispatchEvent(new Event('focus'));
+    }, state);
+  await show('hidden');
+  await clientSays(client.id, 'Sent while you looked elsewhere');
+  await page.waitForTimeout(2500);
+  await expect(row).toHaveAttribute('data-unread', '0');
+  await show('visible');
+  await expect(row).toContainText('Sent while you looked elsewhere');
+  await expect(row).toHaveAttribute('data-unread', '1');
+
+  await row.click();
+  await expect(page.getByRole('log').getByText('Sent while you looked elsewhere')).toBeVisible();
+  await expect(row).toHaveAttribute('data-unread', '0');
+});
+
 test('a long message and a burst of emoji wrap inside the bubble', async ({ page }) => {
   const client = await makeClient('Wrapa');
   await signInAsCoach(page);

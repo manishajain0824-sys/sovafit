@@ -262,7 +262,7 @@ export default function NewPostScreen() {
       ) : null}
       {card && preview && units ? (
         <View testID="community-card-preview">
-          <CardView card={preview} units={units} authorName="You" />
+          <CardView card={preview} units={units} authorName="You" enlarge={false} />
         </View>
       ) : card && sheet.showCardPlaceholder ? (
         <View style={nestedBoxStyle(scheme)} testID="community-card-request">

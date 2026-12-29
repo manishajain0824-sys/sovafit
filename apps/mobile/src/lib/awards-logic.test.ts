@@ -16,7 +16,13 @@ import {
   summaryHero,
   classifyAwardFailure,
   createRevealQueue,
+  askQueuedAward,
+  collectQueued,
+  createSharedCalls,
+  finishedLogSaved,
+  type AwardCall,
   expired,
+  storedOrAskedAward,
   pendingKey,
   prPills,
   summaryStickers,
@@ -309,6 +315,41 @@ describe('classifyAwardFailure', () => {
   });
 });
 
+describe('the summary asks for an award the server has not stored yet (owner, 26 Dec 2026: Share never got ready)', () => {
+  const award = { logId: 'L1', prs: [] } as unknown as AwardResult;
+
+  it('uses the stored award and asks nothing', async () => {
+    let asked = 0;
+    const r = await storedOrAskedAward(
+      () => Promise.resolve(award),
+      () => {
+        asked += 1;
+        return Promise.resolve({ kind: 'later' as const });
+      },
+    );
+    expect(r).toEqual({ award, gone: false });
+    expect(asked).toBe(0);
+  });
+
+  it('asks award-workout when none is stored (the reveal gave up: no signal, or the upload was slow)', async () => {
+    const r = await storedOrAskedAward(
+      () => Promise.resolve(null),
+      () => Promise.resolve({ kind: 'ok' as const, result: award }),
+    );
+    expect(r).toEqual({ award, gone: false });
+  });
+
+  it('keeps asking while the log is still uploading or the server cannot be reached', async () => {
+    for (const kind of ['retry', 'later'] as const) {
+      expect(await storedOrAskedAward(() => Promise.resolve(null), () => Promise.resolve({ kind }))).toEqual({ award: null, gone: false });
+    }
+  });
+
+  it('stops for a removed client: no award will ever come', async () => {
+    expect(await storedOrAskedAward(() => Promise.resolve(null), () => Promise.resolve({ kind: 'none' as const }))).toEqual({ award: null, gone: true });
+  });
+});
+
 describe('the summary row', () => {
   it('lists the ladder animal with its count, then the other stickers', () => {
     const award: AwardResult = {
@@ -379,5 +420,265 @@ describe('sticker set 2 on the reveal and the summary', () => {
     expect(buildRevealCards(weightedLog(1440), simurgh, 'lb', [])[0]).toMatchObject({ pill: LEGEND_PILL });
     expect(summaryStickers(fox)).toEqual([{ key: 'red-fox', label: 'Red fox', shiny: false }]);
     expect(summaryHero(fox, 1440, 'kg')).toMatchObject({ key: 'red-fox', heading: 'New sticker: Red fox' });
+  });
+});
+
+// Owner decision, 27 Dec 2026 (Manager chat): after an offline finish the queued ask went out again only when Today
+// came back into view; a client who stayed on Today saw "Updating…" until the server's 15-minute job. The queued ask
+// now goes out as soon as the server has the finished workout.
+describe('the queued award ask right after the finished workout uploads', () => {
+  const entry = (logId: string, result: AwardResult | null = null) => ({ logId, at: '2026-11-05T10:00:00.000Z', volumeKg: 100, result });
+  const award: AwardResult = { ...empty, drop: 'axolotl' };
+  const now = () => Date.parse('2026-11-05T10:05:00.000Z');
+  /** An ask whose answer the test gives when it chooses. */
+  function heldAsk() {
+    const calls: string[] = [];
+    const waiting = new Map<string, (r: AwardCall) => void>();
+    const ask = (logId: string) => {
+      calls.push(logId);
+      return new Promise<AwardCall>((resolve) => waiting.set(logId, resolve));
+    };
+    return { ask, calls, answer: (logId: string, r: AwardCall) => waiting.get(logId)!(r) };
+  }
+  const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  /** An ask that answers `r` at once and notes which workout it was for. */
+  const says =
+    (r: AwardCall, asked: string[] = []) =>
+    (id: string): Promise<AwardCall> => {
+      asked.push(id);
+      return Promise.resolve(r);
+    };
+
+  it('only counts a save the server applied and holds as finished', () => {
+    expect(finishedLogSaved({ applied: true, status: 'completed' })).toBe(true);
+    expect(finishedLogSaved({ applied: false, status: 'completed' })).toBe(false);
+    expect(finishedLogSaved({ applied: true, status: 'in_progress' })).toBe(false);
+    expect(finishedLogSaved({ applied: true, status: 'discarded' })).toBe(false);
+    // The coach logs it now: the phone's reveal is not the one that shows it.
+    expect(finishedLogSaved({ applied: true, status: 'completed', loggedByOther: true })).toBe(false);
+  });
+
+  it('online after offline: asks once for the uploaded workout and keeps the answer in the queue', async () => {
+    const queue = createRevealQueue(memoryStorage(), 'u1');
+    await queue.add(entry('a'));
+    const asked: string[] = [];
+    const out = await askQueuedAward({ logId: 'a', queue, signedIn: () => true, ask: says({ kind: 'ok', result: award }, asked) });
+    expect(out).toBe('answered');
+    expect(asked).toEqual(['a']);
+    expect(await queue.list()).toEqual([entry('a', award)]);
+    // A second upload answer for the same workout (a later edit's save) asks nothing more.
+    expect(await askQueuedAward({ logId: 'a', queue, signedIn: () => true, ask: says({ kind: 'ok', result: award }, asked) })).toBe('nothing-queued');
+    expect(asked).toEqual(['a']);
+  });
+
+  it('asks nothing for a workout whose award is not waiting (the reveal already showed it, or never asked)', async () => {
+    const queue = createRevealQueue(memoryStorage(), 'u1');
+    await queue.add(entry('other'));
+    const asked: string[] = [];
+    expect(await askQueuedAward({ logId: 'a', queue, signedIn: () => true, ask: says({ kind: 'ok', result: award }, asked) })).toBe('nothing-queued');
+    expect(asked).toEqual([]);
+    expect(await queue.list()).toEqual([entry('other')]);
+  });
+
+  it('two waiting workouts: each is asked once and neither answer loses the other', async () => {
+    const queue = createRevealQueue(memoryStorage(), 'u1');
+    await queue.add(entry('a'));
+    await queue.add(entry('b'));
+    const held = heldAsk();
+    const both = Promise.all([
+      askQueuedAward({ logId: 'a', queue, signedIn: () => true, ask: held.ask }),
+      askQueuedAward({ logId: 'b', queue, signedIn: () => true, ask: held.ask }),
+    ]);
+    await tick();
+    held.answer('b', { kind: 'ok', result: empty });
+    held.answer('a', { kind: 'ok', result: award });
+    expect(await both).toEqual(['answered', 'answered']);
+    expect(held.calls.sort()).toEqual(['a', 'b']);
+    expect(await queue.list()).toEqual([entry('a', award), entry('b', empty)]);
+  });
+
+  it('a failed ask stays queued, unanswered, and is asked again the next time Today looks', async () => {
+    const queue = createRevealQueue(memoryStorage(), 'u1');
+    await queue.add(entry('a'));
+    for (const kind of ['later', 'retry'] as const) {
+      expect(await askQueuedAward({ logId: 'a', queue, signedIn: () => true, ask: says({ kind }) })).toBe('kept');
+      expect(await queue.list()).toEqual([entry('a')]);
+    }
+    const ready = await collectQueued({ queue, ask: says({ kind: 'ok', result: award }), now });
+    expect(ready).toEqual([entry('a', award)]);
+  });
+
+  it('a removed client: nothing will ever be awarded, so the entry leaves the queue (as when Today asks)', async () => {
+    const queue = createRevealQueue(memoryStorage(), 'u1');
+    await queue.add(entry('a'));
+    expect(await askQueuedAward({ logId: 'a', queue, signedIn: () => true, ask: says({ kind: 'none' }) })).toBe('removed');
+    expect(await queue.list()).toEqual([]);
+  });
+
+  it('sign-out before the ask: nothing is asked and the entry waits for its owner', async () => {
+    const queue = createRevealQueue(memoryStorage(), 'u1');
+    await queue.add(entry('a'));
+    const asked: string[] = [];
+    expect(await askQueuedAward({ logId: 'a', queue, signedIn: () => false, ask: says({ kind: 'ok', result: award }, asked) })).toBe('signed-out');
+    expect(asked).toEqual([]);
+    expect(await queue.list()).toEqual([entry('a')]);
+  });
+
+  it('sign-out while the ask is on its way: the answer is not kept and the entry is not removed', async () => {
+    for (const answer of [{ kind: 'ok', result: award }, { kind: 'none' }] as AwardCall[]) {
+      const queue = createRevealQueue(memoryStorage(), 'u1');
+      await queue.add(entry('a'));
+      let signedIn = true;
+      const held = heldAsk();
+      const run = askQueuedAward({ logId: 'a', queue, signedIn: () => signedIn, ask: held.ask });
+      await tick();
+      signedIn = false;
+      held.answer('a', answer);
+      expect(await run).toBe('signed-out');
+      expect(await queue.list()).toEqual([entry('a')]);
+    }
+  });
+
+  it('Today coming back at the same moment: one request, shared, and the surprise is ready for Today as before', async () => {
+    const queue = createRevealQueue(memoryStorage(), 'u1');
+    await queue.add(entry('a'));
+    const held = heldAsk();
+    const shared = createSharedCalls<AwardCall>();
+    const ask = (logId: string) => shared(logId, () => held.ask(logId));
+    const upload = askQueuedAward({ logId: 'a', queue, signedIn: () => true, ask });
+    const today = collectQueued({ queue, ask, now });
+    await tick();
+    expect(held.calls).toEqual(['a']);
+    held.answer('a', { kind: 'ok', result: award });
+    expect(await upload).toBe('answered');
+    expect(await today).toEqual([entry('a', award)]);
+    expect(await queue.list()).toEqual([entry('a', award)]);
+    expect(held.calls).toEqual(['a']);
+  });
+
+  it('never puts back an entry that was shown and removed while the ask was on its way', async () => {
+    const queue = createRevealQueue(memoryStorage(), 'u1');
+    await queue.add(entry('a'));
+    const held = heldAsk();
+    const run = askQueuedAward({ logId: 'a', queue, signedIn: () => true, ask: held.ask });
+    await tick();
+    await queue.remove('a');
+    held.answer('a', { kind: 'ok', result: award });
+    expect(await run).toBe('nothing-queued');
+    expect(await queue.list()).toEqual([]);
+  });
+
+  describe('joining an older request (one sent before the workout was on the server)', () => {
+    /** The older request is on its way under the shared calls; the ask after the upload then joins it. */
+    async function joined(older: AwardCall, next: AwardCall | null, signedIn: () => boolean = () => true) {
+      const queue = createRevealQueue(memoryStorage(), 'u1');
+      await queue.add(entry('a'));
+      const held = heldAsk();
+      const shared = createSharedCalls<AwardCall>();
+      const ask = (logId: string) => shared(logId, () => held.ask(logId));
+      const reveal = ask('a'); // e.g. the reveal's own ask, sent while the workout was still uploading
+      const upload = askQueuedAward({ logId: 'a', queue, signedIn, ask, joins: shared.going });
+      await tick();
+      expect(held.calls).toEqual(['a']);
+      held.answer('a', older);
+      await reveal;
+      await tick();
+      if (next && held.calls.length === 2) held.answer('a', next);
+      return { out: await upload, calls: held.calls, queue };
+    }
+
+    for (const kind of ['retry', 'later'] as const) {
+      it(`asks once more when that request ends in "${kind}", and keeps the new answer`, async () => {
+        const { out, calls, queue } = await joined({ kind }, { kind: 'ok', result: award });
+        expect(out).toBe('answered');
+        expect(calls).toEqual(['a', 'a']);
+        expect(await queue.list()).toEqual([entry('a', award)]);
+      });
+    }
+
+    it('asks no third time: a second "not yet" leaves the entry for Today', async () => {
+      const { out, calls, queue } = await joined({ kind: 'retry' }, { kind: 'retry' });
+      expect(out).toBe('kept');
+      expect(calls).toEqual(['a', 'a']);
+      expect(await queue.list()).toEqual([entry('a')]);
+    });
+
+    it('the second answer "none" removes the entry, as a first one does', async () => {
+      const { out, queue } = await joined({ kind: 'later' }, { kind: 'none' });
+      expect(out).toBe('removed');
+      expect(await queue.list()).toEqual([]);
+    });
+
+    it('uses the older request\'s answer when it is a real one', async () => {
+      const { out, calls, queue } = await joined({ kind: 'ok', result: award }, null);
+      expect(out).toBe('answered');
+      expect(calls).toEqual(['a']);
+      expect(await queue.list()).toEqual([entry('a', award)]);
+    });
+
+    it('asks no second time after a sign-out', async () => {
+      let signed = true;
+      const queue = createRevealQueue(memoryStorage(), 'u1');
+      await queue.add(entry('a'));
+      const held = heldAsk();
+      const shared = createSharedCalls<AwardCall>();
+      const ask = (logId: string) => shared(logId, () => held.ask(logId));
+      void ask('a');
+      const upload = askQueuedAward({ logId: 'a', queue, signedIn: () => signed, ask, joins: shared.going });
+      await tick();
+      signed = false;
+      held.answer('a', { kind: 'retry' });
+      expect(await upload).toBe('signed-out');
+      expect(held.calls).toEqual(['a']);
+      expect(await queue.list()).toEqual([entry('a')]);
+    });
+
+    it('its own request that ends in "retry" or "later" is not asked again (Today retries, as before)', async () => {
+      for (const kind of ['retry', 'later'] as const) {
+        const queue = createRevealQueue(memoryStorage(), 'u1');
+        await queue.add(entry('a'));
+        const asked: string[] = [];
+        const shared = createSharedCalls<AwardCall>();
+        const ask = (logId: string) => shared(logId, () => says({ kind }, asked)(logId));
+        expect(await askQueuedAward({ logId: 'a', queue, signedIn: () => true, ask, joins: shared.going })).toBe('kept');
+        expect(asked).toEqual(['a']);
+      }
+    });
+  });
+
+  it('shared calls: know whether a request for a workout is on its way', async () => {
+    const shared = createSharedCalls<number>();
+    let done: (n: number) => void = () => undefined;
+    expect(shared.going('a')).toBe(false);
+    const run = shared('a', () => new Promise<number>((resolve) => (done = resolve)));
+    expect(shared.going('a')).toBe(true);
+    expect(shared.going('b')).toBe(false);
+    done(1);
+    await run;
+    expect(shared.going('a')).toBe(false);
+  });
+
+  it('shared calls: asks at the same moment for one workout are one request; a later ask is a new one', async () => {
+    const shared = createSharedCalls<number>();
+    let n = 0;
+    const fn = () => Promise.resolve(++n);
+    expect(await Promise.all([shared('a', fn), shared('a', fn), shared('b', fn)])).toEqual([1, 1, 2]);
+    expect(await shared('a', fn)).toBe(3);
+    // A request that fails is forgotten too.
+    await expect(shared('a', () => Promise.reject(new Error('down')))).rejects.toThrow('down');
+    expect(await shared('a', fn)).toBe(4);
+  });
+
+  it('what Today collects is unchanged: answered entries, newly answered ones, expired or removed-client ones dropped', async () => {
+    const queue = createRevealQueue(memoryStorage(), 'u1');
+    await queue.add(entry('have', award));
+    await queue.add(entry('ok'));
+    await queue.add(entry('gone'));
+    await queue.add(entry('wait'));
+    await queue.add({ ...entry('old'), at: '2026-10-01T10:00:00.000Z' });
+    const answers: Record<string, AwardCall> = { ok: { kind: 'ok', result: empty }, gone: { kind: 'none' }, wait: { kind: 'retry' }, old: { kind: 'later' } };
+    const ready = await collectQueued({ queue, ask: (id) => Promise.resolve(answers[id]), now });
+    expect(ready).toEqual([entry('have', award), entry('ok', empty)]);
+    expect((await queue.list()).map((e) => e.logId)).toEqual(['have', 'ok', 'wait']);
   });
 });

@@ -113,6 +113,23 @@ describe('useDiscardGuard', () => {
     expect(page.holds).toBe(true);
   });
 
+  it('a page whose save is running is not made to let go, and still asks about its typing if the save fails', async () => {
+    let busy = true;
+    const draw = () => hooks.draw(() => useDiscardGuard(true, busy));
+    draw();
+    const all = watch(discardGuards.letAllGo());
+    await tick();
+    draw();
+    expect(page.holds).toBe(true);
+    await vi.advanceTimersByTimeAsync(LET_GO_MS);
+    expect(all.done).toBe(true); // the trip is not held up for long
+    busy = false; // the save failed: the page stays, with the typing
+    draw();
+    expect(page.holds).toBe(true);
+    page.onLeave?.({ data: { action: 'back' } });
+    expect(page.alert).toHaveBeenCalledWith('Discard changes?', undefined, expect.any(Array));
+  });
+
   it('still asks on every other way out, and Discard then lets it go', () => {
     const draw = () => hooks.draw(() => useDiscardGuard(true));
     draw();

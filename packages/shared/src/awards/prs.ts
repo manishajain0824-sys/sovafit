@@ -1,6 +1,7 @@
 import { countsWeightTimesReps } from '../workouts/targets';
 import { liveExercises } from '../logs/flow';
 import type { WorkoutLogDoc } from '../logs/schema';
+import { doneBeforeSwapSetIds } from '../logs/swap-weight';
 import { E1RM_MAX_REPS, loadStyleOf } from './load-style';
 import type { LoadStyle } from './load-style';
 
@@ -58,15 +59,17 @@ export type Lift = { weightKg: number; reps: number; at: string };
 
 /**
  * Counted lifts per exercise: weight-and-reps sets that are finished, not warm-ups, with a weight and reps.
- * Only the exercises being done count: a pick-one group's unpicked options are left out.
+ * Only the exercises being done count: a pick-one group's unpicked options are left out, and so are sets done on another
+ * exercise before a free swap (they count for neither one's bests).
  */
 export function liftsByExercise(log: WorkoutLogDoc): Map<string, Lift[]> {
   const out = new Map<string, Lift[]>();
   for (const b of log.blocks) {
     for (const { exercise: e } of liveExercises(b)) {
       if (!countsWeightTimesReps(e.trackingType)) continue;
+      const other = doneBeforeSwapSetIds(e);
       for (const s of e.sets) {
-        if (s.setType === 'warmup' || s.completedAt === null) continue;
+        if (s.setType === 'warmup' || s.completedAt === null || other.has(s.id)) continue;
         const weightKg = s.actualWeightKg ?? 0;
         const reps = s.actualReps ?? 0;
         if (weightKg <= 0 || reps <= 0) continue;
@@ -74,6 +77,22 @@ export function liftsByExercise(log: WorkoutLogDoc): Map<string, Lift[]> {
         list.push({ weightKg, reps, at: s.completedAt });
         out.set(e.exerciseId, list);
       }
+    }
+  }
+  return out;
+}
+
+/**
+ * The assisted exercises done with 0 help in a log: a counted set (ticked, no warm-up, not from before a swap) with reps
+ * and a weight of 0 typed. An empty weight is not 0. liftsByExercise leaves these sets out, so "Least help yet" needs them.
+ */
+export function zeroHelpExercises(log: WorkoutLogDoc): Set<string> {
+  const out = new Set<string>();
+  for (const b of log.blocks) {
+    for (const { exercise: e } of liveExercises(b)) {
+      if (!countsWeightTimesReps(e.trackingType) || loadStyleOf(e.exerciseName) !== 'assisted') continue;
+      const other = doneBeforeSwapSetIds(e);
+      if (e.sets.some((s) => s.setType !== 'warmup' && s.completedAt !== null && !other.has(s.id) && s.actualWeightKg === 0 && (s.actualReps ?? 0) > 0)) out.add(e.exerciseId);
     }
   }
   return out;

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { strengthRowsByHeaviest, type StrengthExerciseRow } from '@caltracker/shared';
+import { bestWord, strengthRowsByHeaviest, type StrengthExerciseRow } from '@caltracker/shared';
 import { Button, ListRow, RowList } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { strengthExerciseHref } from '@/lib/metrics-paths';
@@ -46,7 +46,7 @@ export function StrengthSection({ clientId, rows, headingLevel = 2 }: { clientId
                   title={r.name}
                   meta={<span>Last: {r.lastSession}</span>}
                   itemProps={{ 'data-exercise-row': r.name }}
-                  linkProps={{ 'aria-label': `${r.name}: heaviest ${r.heaviest}${r.sinceStart ? `, ${r.sinceStart} since start` : ''}. Last session ${r.lastSession}.` }}
+                  linkProps={{ 'aria-label': `${r.name}: ${bestWord(r.style)} ${r.heaviest}${r.sinceStart ? `, ${r.sinceStart} since start` : ''}. Last session ${r.lastSession}.` }}
                   end={
                     <span className={cx(styles.end, styles.narrowOnly)}>
                       <Sparkline values={r.trend} invert={r.style === 'assisted'} className={styles.narrowSpark} />

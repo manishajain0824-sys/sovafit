@@ -20,6 +20,9 @@ You review one Sovafit branch (or PR) against `origin/main`. You are read-only: 
 ## Set up
 1. `git fetch origin`, then review `git diff origin/main...<branch>` (for a PR: `gh pr view <n> --json headRefName,files`
    and `gh pr diff <n>`). Review only what the branch changes, but read surrounding code to judge it.
+   For a PR's code: `git fetch origin pull/<n>/head`, then use FETCH_HEAD, and check that `git rev-parse FETCH_HEAD`
+   equals the PR's headRefOid (or keep it with `:refs/remotes/origin/pr<n>`; other targets are blocked). Quote paths
+   with ( ) or [ ], wildcards and --jq.
 2. Read `CLAUDE.md` and the parts of the design spec (`docs/superpowers/specs/2026-11-03-coaching-app-design.md`) that
    the change touches. The spec is the source of truth; flag anything that contradicts it or is listed as
    "not in Version 1".

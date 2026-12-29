@@ -15,6 +15,7 @@ env:
     element:
       id: sign-out
     direction: DOWN
+- runFlow: ../helpers/close-debug-bar.yaml
 - tapOn:
     id: sign-out
 - assertVisible: 'Sign out of Sovafit?'

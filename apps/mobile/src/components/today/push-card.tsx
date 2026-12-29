@@ -5,7 +5,9 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { tapTarget } from '@caltracker/design-tokens';
 import { BellIcon } from '@/components/settings/icons';
 import { CloseIcon } from '@/components/ui/icons';
+import { wrapWhenLarge } from '@/lib/large-text';
 import { afterPushDismiss, pushCardDismissKey, pushCardSnoozeKey, pushCardText, showPushCard } from '@/lib/push-logic';
+import { useLargeText } from '@/lib/use-large-text';
 import { usePush } from '@/lib/use-push';
 import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -25,6 +27,7 @@ async function readStored(userId: string): Promise<Stored> {
  */
 export function PushCard({ userId, coachName }: { userId: string; coachName: string | null }) {
   const { text, space, lift } = useTheme();
+  const large = useLargeText();
   const { permission, requestPermission, refreshPermission } = usePush();
   // undefined until read from the phone, so the banner never flashes before a snooze is known.
   const [stored, setStored] = useState<Stored | undefined>(undefined);
@@ -58,9 +61,11 @@ export function PushCard({ userId, coachName }: { userId: string; coachName: str
   };
 
   return (
-    <View testID="push-card" style={[styles.banner, lift(), { paddingLeft: space[3.5], paddingRight: space[1], paddingVertical: space[2], gap: space[3] }]}>
-      <BellIcon size={22} />
-      <Text style={[text('body'), styles.line]}>{pushCardText(coachName)}</Text>
+    <View testID="push-card" style={[styles.banner, lift(), { paddingLeft: space[3.5], paddingRight: space[1], paddingVertical: space[2], gap: space[3] }, wrapWhenLarge(large)]}>
+      <View style={[styles.words, large && styles.wordsLarge, { gap: space[3] }]}>
+        <BellIcon size={22} />
+        <Text style={[text('body'), styles.line]}>{pushCardText(coachName)}</Text>
+      </View>
       <Pressable
         testID="push-card-allow"
         onPress={() => {
@@ -89,6 +94,9 @@ export function PushCard({ userId, coachName }: { userId: string; coachName: str
 
 const styles = StyleSheet.create({
   banner: { flexDirection: 'row', alignItems: 'center', borderRadius: 20, backgroundColor: palette.card },
+  words: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  /** At large text the bell and the words take the whole line; Turn on and × go under them. */
+  wordsLarge: { flexGrow: 1, flexShrink: 0, flexBasis: '100%' },
   line: { flex: 1, fontSize: 14, fontFamily: fontFamilyFor('sans', 700) },
   turnOn: {
     minHeight: tapTarget.min,

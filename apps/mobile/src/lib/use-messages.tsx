@@ -106,8 +106,8 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     const box = createOutbox({
       storage: AsyncStorage,
       userId: me,
-      send: sendAsOutbox(me, async (entry) => {
-        const row = await sendEntry(entry, workspaceId);
+      send: sendAsOutbox(me, async (entry, writerHere) => {
+        const row = await sendEntry(entry, workspaceId, writerHere);
         addMessages([toMessage(row)]);
       }),
       onChange: setEntries,

@@ -269,8 +269,16 @@ describe('picks', () => {
     expect(s.p1[0].servings).toBe(1.5);
     expect(setServings(s, 'p1', 'r1', 99).p1[0].servings).toBe(20);
     expect(setServings(s, 'p1', 'r1', 0).p1[0].servings).toBe(0.25);
+    // The buttons: the shared half step, up to 20. A saved 0.25 or 1.75 stays until a tap, and - never raises it.
+    expect(stepServings(1, 1)).toBe(1.5);
+    expect(stepServings(1, -1)).toBe(0.5);
+    expect(stepServings(1.75, 1)).toBe(2);
+    expect(stepServings(1.75, -1)).toBe(1.5);
+    expect(stepServings(0.5, -1)).toBe(0.5);
     expect(stepServings(0.25, -1)).toBe(0.25);
-    expect(stepServings(1, 1)).toBe(1.25);
+    expect(stepServings(0.25, 1)).toBe(0.5);
+    expect(stepServings(20, 1)).toBe(20);
+    expect(stepServings(19.75, 1)).toBe(20);
     expect(togglePick(s, 'p1', 'r1')).toEqual({});
     let many = {};
     for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) many = togglePick(many, 'p1', id);
@@ -283,7 +291,7 @@ describe('picks', () => {
   });
   it('reads the recipe categories of a book row (unknown ones dropped, none = empty)', () => {
     const row = { recipe_id: 'r', version_id: 'v', name: 'X', kcal: 1, protein_g: 1, carbs_g: 1, fat_g: 1, shared: true };
-    expect(bookFromRow({ ...row, categories: ['fish', 'pork', 'dinner'] }).categories).toEqual(['fish', 'dinner']);
+    expect(bookFromRow({ ...row, categories: ['fish', 'venison', 'dinner'] }).categories).toEqual(['fish', 'dinner']);
     expect(bookFromRow({ ...row, categories: null }).categories).toEqual([]);
     expect(bookFromRow({ ...row, description: 'Slow lentils' }).description).toBe('Slow lentils');
     expect(bookFromRow(row).description).toBeNull();

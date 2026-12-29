@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Button, Card, ErrorText, OfflineTitle } from '@/components/ui';
 import { PROGRESS_LOAD_FAILED } from '@/lib/body-api';
+import { stackedFill, titleFit } from '@/lib/large-text';
+import { useLargeText } from '@/lib/use-large-text';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { palette, pressedOpacity, white, TITLE_MAX_SCALE, segmentOnFill, segmentOnText } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -27,6 +29,7 @@ export function SectionHeader({
 }) {
   const { text, space } = useTheme();
   const router = useRouter();
+  const large = useLargeText();
   return (
     <View style={[styles.header, { gap: space[2] }]}>
       <Pressable
@@ -40,7 +43,7 @@ export function SectionHeader({
       </Pressable>
       <View style={styles.flex}>
         <OfflineTitle offline={offline}>
-          <Text style={text('screenTitle')} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+          <Text style={text('screenTitle')} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE} {...titleFit(title, large)}>
             {title}
           </Text>
         </OfflineTitle>
@@ -110,12 +113,12 @@ export function Segmented<K extends string>({
 export type StatTone = 'card' | 'ink' | 'surface' | 'bg';
 
 /** A small number with a label under it ("3/4" / "workouts"). One element for VoiceOver. */
-export function StatBox({ value, label, sub, tone = 'surface', testID, kit = false }: { value: string; label: string; sub?: string | null; tone?: StatTone; testID?: string; /** Painter look: a small tile card (P9). */ kit?: boolean }) {
+export function StatBox({ value, label, sub, tone = 'surface', testID, kit = false, stacked = false }: { value: string; label: string; sub?: string | null; tone?: StatTone; testID?: string; /** In a row that stacks at large text: the box keeps its own height and takes the full width. */ stacked?: boolean; /** Painter look: a small tile card (P9). */ kit?: boolean }) {
   const { text, radius, space } = useTheme();
   const onInk = tone === 'ink';
   if (kit) {
     return (
-      <View testID={testID} accessible accessibilityLabel={`${label}: ${value}${sub ? `, ${sub}` : ''}`} style={styles.stat}>
+      <View testID={testID} accessible accessibilityLabel={`${label}: ${value}${sub ? `, ${sub}` : ''}`} style={[styles.stat, stackedFill(stacked)]}>
         <Card variant="tile" style={styles.kitTile}>
           <Text style={text('bigNumber')} numberOfLines={1} adjustsFontSizeToFit>
             {value}
@@ -135,6 +138,7 @@ export function StatBox({ value, label, sub, tone = 'surface', testID, kit = fal
         styles.stat,
         { borderRadius: radius.input + 2, padding: space[2.5], backgroundColor: palette[tone] },
         (tone === 'card' || tone === 'bg') && styles.inked,
+        stackedFill(stacked),
       ]}
     >
       <Text style={[text('bigNumber'), onInk && styles.onText]} numberOfLines={1} adjustsFontSizeToFit>

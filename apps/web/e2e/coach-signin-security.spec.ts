@@ -5,7 +5,8 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { TRUSTED_DEVICE_COOKIE } from '../src/lib/coach-security/tokens';
-import { WEB_URL, proveEmail, serviceClient, submitSignIn, expectHome } from './helpers';
+import { WEB_URL, popUpStill, proveEmail, serviceClient, signInReady, submitSignIn, expectHome } from './helpers';
+import { standInTurnstile } from './turnstile';
 
 // Coach sign-in security (mockups SEC1–SEC3), at iPhone (390), iPad (820) and desktop (1280) widths. Every coach here
 // is new, signs in through the real form (Turnstile test keys) and goes through the real two-step screens. The rule
@@ -66,7 +67,9 @@ async function removeCoach(c: Coach) {
 }
 
 async function passwordSignIn(page: Page, email: string) {
+  await standInTurnstile(page);
   await page.goto('/sign-in');
+  await signInReady(page);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await submitSignIn(page);
@@ -316,10 +319,16 @@ for (const [label, viewport] of [
   });
 }
 
-/** Is passkey sign-in switched on in this Supabase (Auth v2.188+ with passkeys enabled)? CI's older stack has none. */
+/**
+ * Is passkey sign-in switched on in this Supabase (Auth v2.188+ with passkeys enabled)? The pinned CLI's older Auth has
+ * none, so these tests skip in the normal run. CI's "Passkey tests" step (e2e.yml) swaps in a newer Auth and sets
+ * E2E_PASSKEYS=required: there a stack without passkeys is a failure, never a skip.
+ */
 async function passkeysEnabled(): Promise<boolean> {
   const res = await fetch(`${process.env.SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: process.env.SUPABASE_ANON_KEY! } });
-  return ((await res.json()) as { passkeys_enabled?: boolean }).passkeys_enabled === true;
+  const enabled = ((await res.json()) as { passkeys_enabled?: boolean }).passkeys_enabled === true;
+  if (process.env.E2E_PASSKEYS === 'required') expect(enabled, 'this run needs a Supabase with passkeys on').toBe(true);
+  return enabled;
 }
 
 /**
@@ -383,6 +392,7 @@ for (const [label, viewport] of [
         await card.getByRole('button', { name: 'Sign out everywhere' }).click();
         const confirm = page.getByRole('alertdialog', { name: 'Sign out everywhere?' });
         await shot(page, 'sec3-sign-out-everywhere');
+        await popUpStill(confirm);
         await confirm.getByRole('button', { name: 'Sign out everywhere' }).click();
         await expect(page).toHaveURL(/\/sign-in\?error=signed-out$/);
         await expect(page.getByText('You were signed out on every device.')).toBeVisible();
@@ -397,7 +407,7 @@ for (const [label, viewport] of [
     });
 
     test('passkeys: set up with Face ID, sign in with it, add one in Profile, authenticator off', async ({ page }) => {
-      test.skip(!(await passkeysEnabled()), 'This Supabase has no passkeys (CI runs an older Auth); run locally with passkeys on.');
+      test.skip(!(await passkeysEnabled()), 'This Supabase has no passkeys; CI runs these in its "Passkey tests" step.');
       await virtualAuthenticator(page);
       const coach = await newCoach('passkey');
       try {
@@ -546,7 +556,7 @@ test.describe('passkeys: someone with only the password', () => {
   test.setTimeout(120_000);
 
   test('a passkey added straight through the Supabase API (no Sovafit set-up) is removed and does not sign in', async ({ browser }) => {
-    test.skip(!(await passkeysEnabled()), 'This Supabase has no passkeys (CI runs an older Auth); run locally with passkeys on.');
+    test.skip(!(await passkeysEnabled()), 'This Supabase has no passkeys; CI runs these in its "Passkey tests" step.');
     const coach = await newCoach('intruder');
     // The coach sets up a passkey on their own device.
     const own = await browser.newContext({ baseURL: WEB_URL });
@@ -647,7 +657,9 @@ test.describe('password reset with two-step on', () => {
       // The new password signs in (then the code step, as always).
       await signOut(page);
       await page.context().clearCookies();
+      await standInTurnstile(page);
       await page.goto('/sign-in');
+      await signInReady(page);
       await page.getByLabel('Email').fill(coach.email);
       await page.getByLabel('Password', { exact: true }).fill(NEW);
       await submitSignIn(page);
@@ -782,3 +794,95 @@ test.describe('the iPhone app and invite flows are untouched', () => {
     expect(error?.code ?? error?.message).toMatch(/signup_disabled|Signups not allowed/i);
   });
 });
+
+// Closing the new recovery codes by accident (pull down, ×, Esc) asks first; "I saved them" does not. 390 by touch.
+const CODE_SHOTS = process.env.SHEET_PULL_SHOTS ? join(process.env.HOME ?? '', 'sovafit-ops/checks/sheet-pull-close') : '';
+for (const [label, viewport, touch] of [
+  ['390', { width: 390, height: 844 }, true],
+  ['1280', { width: 1280, height: 860 }, false],
+] as const) {
+  test.describe(`New recovery codes close question · ${label}`, () => {
+    test.use({ viewport, hasTouch: touch, isMobile: touch });
+    test.setTimeout(150_000);
+
+    test('a pull, the × and Esc ask first and keep the same codes; "I saved them" closes without asking', async ({ page }) => {
+      const coach = await newCoach('codes-ask');
+      const used = new Set<string>();
+      try {
+        await passwordSignIn(page, coach.email);
+        const first = await setUpAuthenticator(page, used, false, coach.email);
+        await expectHome(page);
+        await signOut(page);
+        await passwordSignIn(page, coach.email);
+        await page.getByLabel('6-digit code').fill(await freshCode(first.secret, used));
+        await page.getByRole('button', { name: 'Verify' }).click();
+        await expectHome(page);
+        await page.goto('/profile');
+        const card = page.getByRole('region', { name: 'Sign-in security' });
+        await card.getByRole('button', { name: 'New codes' }).click();
+        await page.getByRole('dialog', { name: 'Make new recovery codes?' }).getByRole('button', { name: 'Make new codes' }).click();
+        const codesDialog = page.getByRole('dialog', { name: 'Recovery codes' });
+        await expect(codesDialog.getByRole('listitem')).toHaveCount(10);
+        await new Promise((r) => setTimeout(r, 600));
+        const codes = await codesDialog.getByRole('listitem').allTextContents();
+        const question = page.getByText('Close without saving your codes?');
+        const sameCodes = async () => {
+          await expect(codesDialog).toBeVisible();
+          expect(await codesDialog.getByRole('listitem').allTextContents()).toEqual(codes);
+        };
+        const keep = async () => {
+          await page.getByRole('button', { name: 'Go back' }).click();
+          await expect(question).toBeHidden();
+          await sameCodes();
+        };
+        const shotQ = async (scheme: 'light' | 'dark') => {
+          if (!CODE_SHOTS) return;
+          mkdirSync(CODE_SHOTS, { recursive: true });
+          await page.screenshot({ path: join(CODE_SHOTS, `recovery-${label}-${scheme}.png`) });
+        };
+
+        await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+        // × asks.
+        await codesDialog.getByRole('button', { name: 'Close' }).click();
+        await expect(question).toBeVisible();
+        await expect(page.getByText("They're shown only once, and your old codes no longer work.")).toBeVisible();
+        await shotQ('light');
+        await keep();
+        // Dark picture of the same question.
+        await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+        await codesDialog.getByRole('button', { name: 'Close' }).click();
+        await expect(question).toBeVisible();
+        await shotQ('dark');
+        await keep();
+        await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+        // Esc asks.
+        await page.keyboard.press('Escape');
+        await expect(question).toBeVisible();
+        await keep();
+        // A pull down asks (phone only).
+        if (touch) {
+          const cdp = await page.context().newCDPSession(page);
+          const b = (await codesDialog.boundingBox())!;
+          const from = { x: b.x + b.width / 2, y: b.y + 24 };
+          const t0 = Date.now() / 1000;
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from], timestamp: t0 });
+          for (let i = 1; i <= 8; i++) {
+            await new Promise((r) => setTimeout(r, 30));
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x, y: from.y + i * 30 }], timestamp: t0 + i * 0.03 });
+          }
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: t0 + 0.25 });
+          await expect(question).toBeVisible();
+          await new Promise((r) => setTimeout(r, 500)); // a click right after a pull is swallowed on purpose
+          await keep();
+        }
+        // "I saved them" closes at once, no question.
+        await codesDialog.getByRole('button', { name: 'Download' }).click();
+        await codesDialog.getByRole('button', { name: 'I saved them' }).click();
+        await expect(codesDialog).toBeHidden();
+        await expect(question).toBeHidden();
+      } finally {
+        await removeCoach(coach);
+      }
+    });
+  });
+}

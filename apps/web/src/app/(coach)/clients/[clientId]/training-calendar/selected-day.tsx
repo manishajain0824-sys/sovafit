@@ -81,7 +81,7 @@ export function SelectedDay({
       {items.length > 0 ? (
         <ul className={styles.workouts}>
           {items.map((item) => (
-            <Workout key={item.id} clientId={clientId} item={item} date={date} today={today} readOnly={readOnly} menu={readOnly || item.addedByClient ? null : menuOf(item)} />
+            <Workout key={item.id} clientId={clientId} item={item} date={date} today={today} readOnly={readOnly} menu={readOnly || (item.addedByClient && !item.anyTime) ? null : menuOf(item)} />
           ))}
         </ul>
       ) : next ? (
@@ -215,6 +215,7 @@ function Workout({ clientId, item, date, today, readOnly, menu }: { clientId: st
           </span>
         </>
       ) : null}
+      {item.doneSummary ? <span className={styles.workoutPreview}>{item.doneSummary}</span> : null}
       {item.programName ? (
         <span className={styles.workoutLine}>
           {item.programName}
@@ -228,7 +229,7 @@ function Workout({ clientId, item, date, today, readOnly, menu }: { clientId: st
       ) : null}
       {item.logId && item.loggedByCoach ? <span className={styles.workoutLine}>Logged by coach</span> : null}
       {item.swapNote ? <span className={styles.workoutLine}>{item.swapNote}</span> : null}
-      {item.addedByClient ? <span className={styles.workoutLine}>{item.swapNote === undefined ? 'Added by client' : 'Done by client'}</span> : null}
+      {item.addedByClient ? <span className={styles.workoutLine}>{item.anyTime ? 'Any time' : item.swapNote === undefined ? 'Added by client' : 'Done by client'}</span> : null}
       {lockedTip ? (
         <span role="status" className={styles.lockedTip}>
           {DONE_STAYS}

@@ -64,18 +64,19 @@ export function ProgramButton({
           <button
             type="button"
             ref={buttonRef}
-            className={pageStyles.programButton}
+            className={cx('card-row', pageStyles.programButton)}
             aria-label={`Program: ${shown.programName}`}
             aria-expanded={open}
             aria-controls={listId}
             onClick={() => setOpen((o) => !o)}
             onKeyDown={closeOnEscape}
           >
-            <span className={pageStyles.programText}>
-              <span className={pageStyles.programLabel}>Program</span>
-              <span className={pageStyles.programName}>{shown.programName}</span>
+            <span className={cx('icon-tile', pageStyles.tileIcon)} aria-hidden="true"><BarbellIcon /></span>
+            <span className={pageStyles.tileText}>
+              <span className="lbl">Program</span>
+              <span className={pageStyles.tileValue}>{shown.programName}</span>
             </span>
-            <ChevronIcon direction="right" size={14} />
+            <ChevronIcon direction="right" size={18} />
           </button>
           <ul
             id={listId}
@@ -117,6 +118,61 @@ export function ProgramButton({
         />
       ) : null}
     </>
+  );
+}
+
+/**
+ * "On now" (MJ, 24 Dec 2026): the program (opens the list of programs) and the meal plan (text only). A tile with nothing
+ * to show is left out, and the row with it (:empty in client-page.module.css). Days with two meal plans get a tile for
+ * each. The row stays mounted while empty: a refresh that takes the last program away must not close an open "Remove from
+ * calendar?".
+ */
+export function OnNow({
+  mealPlans,
+  ...program
+}: Parameters<typeof ProgramButton>[0] & { mealPlans: { name: string; cycleLabel?: string | null | undefined }[] }) {
+  return (
+    <div className={pageStyles.onNow}>
+      <ProgramButton {...program} />
+      {mealPlans.map((plan) => (
+        <MealPlanTile key={plan.name} name={plan.name} cycleLabel={plan.cycleLabel ?? null} />
+      ))}
+    </div>
+  );
+}
+
+function BarbellIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+      <path d="M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10" />
+    </svg>
+  );
+}
+
+function BowlIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+      <path d="M3 12h18a9 9 0 0 1-18 0z" />
+      <circle cx="9" cy="8" r="1.4" />
+      <circle cx="14" cy="7" r="1.4" />
+    </svg>
+  );
+}
+
+/**
+ * The "On now" tile for the meal plan (MJ, 24 Dec 2026): the plan's name and, when it cycles, where in the cycle. Plain
+ * text: no chevron and not a link. Nothing shows while the client has no meal plan on these days.
+ */
+export function MealPlanTile({ name, cycleLabel }: { name: string; cycleLabel: string | null }) {
+  const value = cycleLabel ? `${name} · ${cycleLabel}` : name;
+  return (
+    <div className={cx('card-row', pageStyles.tile)} data-testid="calendar-plan-bar">
+      <span className={cx('icon-tile', pageStyles.tileIcon)} aria-hidden="true"><BowlIcon /></span>
+      <span className={pageStyles.tileText}>
+        <span className="lbl">Meal plan</span>
+        <span className={pageStyles.tileValue} title={value}>{value}</span>
+      </span>
+    </div>
   );
 }
 

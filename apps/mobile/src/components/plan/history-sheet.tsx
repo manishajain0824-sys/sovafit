@@ -3,6 +3,8 @@ import { ScrollView, Text, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card } from '@/components/ui';
+import { stackedFill, stackWhenLarge, TITLE_MAX_SCALE } from '@/lib/large-text';
+import { useLargeText } from '@/lib/use-large-text';
 import { SectionLabel } from '@/components/ui/kit-parts';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { linePoints, NO_LOAD_NOTE, type ExerciseLine, type PreviewHistory } from '@/lib/preview-history';
@@ -52,12 +54,13 @@ function TopSetLine({ line }: { line: ExerciseLine }) {
 export function HistorySheet({ visible, history, onClose }: { visible: boolean; history: PreviewHistory | null; onClose: () => void }) {
   const { text, space } = useTheme();
   const none = !history || history.empty;
+  const large = useLargeText();
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: sheetFill }} edges={['top', 'bottom']}>
         <ScrollView testID="history-sheet" contentContainerStyle={{ padding: space[4], gap: space[2.5] }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
-            <Text style={[text('screenTitle'), { flex: 1 }]} accessibilityRole="header">
+            <Text maxFontSizeMultiplier={TITLE_MAX_SCALE} style={[text('screenTitle'), { flex: 1 }]} accessibilityRole="header">
               History
             </Text>
             <CloseButton testID="history-sheet-close" onPress={onClose} />
@@ -79,8 +82,8 @@ export function HistorySheet({ visible, history, onClose }: { visible: boolean; 
               </Card>
               <SectionLabel>Top set by exercise</SectionLabel>
               {history.lines.map((line) => (
-                <Card variant="row" key={line.exerciseId} testID={`history-line-${line.exerciseId}`} style={{ gap: space[3] }}>
-                  <View style={{ flex: 1 }}>
+                <Card variant="row" key={line.exerciseId} testID={`history-line-${line.exerciseId}`} style={[{ gap: space[3] }, stackWhenLarge(large)]}>
+                  <View style={[{ flex: 1 }, stackedFill(large)]}>
                     <Text style={text('sectionHeading')}>{line.name}</Text>
                     <Text style={text('body')}>{line.topText ?? 'First time'}</Text>
                   </View>

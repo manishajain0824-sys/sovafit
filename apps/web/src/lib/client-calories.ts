@@ -90,3 +90,9 @@ export function targetsInput(kcal: number, grams: { protein: number | null; carb
     ...(grams.fat !== null ? { fat: String(grams.fat) } : {}),
   };
 }
+
+/** The drawer's read-only "Weekly plan" row. */
+export const weeklyRow = (plan: WeekPlan | null | undefined): { pattern: string; caption: string | null } => ({
+  pattern: plan?.pattern === 'training_rest' ? 'Training / rest' : plan?.pattern === 'zigzag' ? 'Zigzag' : 'Linear',
+  caption: plan?.pattern === 'zigzag' ? higherDaysCaption(plan.highDays) : null,
+});

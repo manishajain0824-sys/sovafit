@@ -4,6 +4,8 @@ import { type PillVariant } from '@caltracker/design-tokens';
 import { PlusIcon } from '@/components/today/icons';
 import { pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { useLargeText } from '../../lib/use-large-text';
+import { addPillLargeStyle } from '../../lib/large-text';
 import { addPillStyle, chipStyle, iconButtonStyle, iconTileStyle, ladderText, pillStyle, sectionLabelSpacing, sectionRuleStyle, segmentStyle, segmentTrackStyle } from './painter-style';
 
 /** The hairline after a section label (rule 29): decorative, reaches the card edge. */
@@ -18,15 +20,15 @@ function SectionRule() {
   );
 }
 
-/** Section label (rule 26): small caps text2, no rule line; the space around it does the separating. `link` is the optional right-side action (13/800, 44 hit). */
-export function SectionLabel({ children, link, onLink, testID }: { children: string; link?: string; onLink?: () => void; testID?: string }) {
+/** Section label (rule 26): small caps text2, no rule line; the space around it does the separating. `link` is the optional right-side action (13/800, 44 hit). `rule={false}`: the words alone, without the hairline after them. */
+export function SectionLabel({ children, link, onLink, testID, rule = true, maxScale }: { children: string; rule?: boolean; link?: string; onLink?: () => void; testID?: string; maxScale?: number }) {
   const { scheme } = useTheme();
   return (
     <View testID={testID} style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, sectionLabelSpacing]}>
-      <Text accessibilityRole="header" style={ladderText('sectionLabel', scheme)}>
+      <Text accessibilityRole="header" style={ladderText('sectionLabel', scheme)} {...(maxScale ? { maxFontSizeMultiplier: maxScale } : {})}>
         {children}
       </Text>
-      <SectionRule />
+      {rule ? <SectionRule /> : null}
       {link && onLink ? (
         <Pressable accessibilityRole="link" onPress={onLink} hitSlop={12} style={{ minHeight: 44, justifyContent: 'center' }}>
           <Text style={ladderText('link', scheme)}>{link}</Text>
@@ -37,13 +39,13 @@ export function SectionLabel({ children, link, onLink, testID }: { children: str
 }
 
 /** Pill (rule 21): 34 visual, 44 hit area. neutral / action / saved. Without `onPress` it is a plain label. */
-export function Pill({ label, variant = 'neutral', onPress, icon, accessibilityLabel, accessibilityHint, testID, style }: { label: string; variant?: PillVariant; onPress?: () => void; icon?: ReactNode; accessibilityLabel?: string; accessibilityHint?: string; testID?: string; style?: StyleProp<ViewStyle> }) {
+export function Pill({ label, variant = 'neutral', onPress, icon, accessibilityLabel, accessibilityHint, testID, style, maxScale }: { maxScale?: number; label: string; variant?: PillVariant; onPress?: () => void; icon?: ReactNode; accessibilityLabel?: string; accessibilityHint?: string; testID?: string; style?: StyleProp<ViewStyle> }) {
   const { scheme } = useTheme();
   const s = pillStyle(variant, scheme);
   const body = (
     <>
       {icon}
-      <Text style={s.text}>{label}</Text>
+      <Text style={s.text} {...(maxScale ? { maxFontSizeMultiplier: maxScale } : {})}>{label}</Text>
     </>
   );
   if (!onPress) return <View testID={testID} style={[s.box, style]}>{body}</View>;
@@ -84,13 +86,13 @@ export function IconButton({ children, onPress, accessibilityLabel, testID }: { 
 }
 
 /** Segmented control: equal options on a track, the selected one filled with primary. */
-export function Segment<T extends string>({ options, value, onChange, testID }: { options: ReadonlyArray<{ value: T; label: string }>; value: T; onChange: (v: T) => void; testID?: string }) {
+export function Segment<T extends string>({ options, value, onChange, testID, hug = false }: { options: ReadonlyArray<{ value: T; label: string }>; value: T; onChange: (v: T) => void; testID?: string; hug?: boolean }) {
   const { scheme } = useTheme();
   return (
     <View testID={testID} accessibilityRole="tablist" style={segmentTrackStyle(scheme)}>
       {options.map((o) => {
         const selected = o.value === value;
-        const s = segmentStyle(selected, scheme);
+        const s = segmentStyle(selected, scheme, hug);
         return (
           <Pressable key={o.value} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityLabel={o.label} onPress={() => onChange(o.value)} style={s.box}>
             <Text style={s.text}>{o.label}</Text>
@@ -105,6 +107,7 @@ export function Segment<T extends string>({ options, value, onChange, testID }: 
 export function AddPill({ label, onPress, accessibilityLabel, accessibilityHint, testID, disabled = false, style, 'ph-label': phLabel }: { label: string; onPress: () => void; accessibilityLabel?: string; accessibilityHint?: string; testID?: string; disabled?: boolean; style?: StyleProp<ViewStyle>; 'ph-label'?: string }) {
   const { scheme, colors } = useTheme();
   const s = addPillStyle(scheme);
+  const large = useLargeText();
   return (
     <Pressable
       {...(phLabel ? { 'ph-label': phLabel } : null)}
@@ -115,10 +118,10 @@ export function AddPill({ label, onPress, accessibilityLabel, accessibilityHint,
       accessibilityState={disabled ? { disabled } : undefined}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [s.box, style, pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [s.box, addPillLargeStyle(large), style, pressed && { opacity: pressedOpacity }]}
     >
       <PlusIcon color={colors.onPrimary} size={16} />
-      <Text style={s.text}>{label}</Text>
+      <Text style={[s.text, large && { flexShrink: 1, textAlign: 'center' }]}>{label}</Text>
     </Pressable>
   );
 }

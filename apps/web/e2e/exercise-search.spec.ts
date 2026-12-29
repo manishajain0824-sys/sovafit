@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { serviceClient, signInAsCoach } from './helpers';
+import { openMoreRow, serviceClient, signInAsCoach } from './helpers';
 
 // Exercise picker, layout A (phase: exercise search Task 3). Uses only exercises in the 20-exercise CI fixture,
 // plus a custom exercise seeded here.
@@ -13,7 +13,8 @@ test.describe.configure({ mode: 'default' });
 
 async function openPicker(page: Page, button = '+ Exercise') {
   await page.goto('/workouts/new');
-  await page.getByRole('button', { name: button, exact: true }).click();
+  if (button === 'Pick one') await openMoreRow(page, 'Pick one');
+  else await page.getByRole('button', { name: button, exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('option').first()).toBeVisible();
   return dialog;
@@ -75,8 +76,8 @@ test('keyboard: Down moves the highlight, Enter picks', async ({ page }) => {
 test('a starred exercise is the first row of an empty search', async ({ page }) => {
   let dialog = await openPicker(page);
   await dialog.getByLabel('Search exercises').fill('Plank');
-  await dialog.getByRole('button', { name: 'Favourite Plank' }).click();
-  await expect(dialog.getByRole('button', { name: 'Favourite Plank' })).toHaveAttribute('aria-pressed', 'true');
+  await dialog.getByRole('button', { name: 'Favourite Plank', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Favourite Plank', exact: true })).toHaveAttribute('aria-pressed', 'true');
   // The star shows at once, before the save reaches the server. Reloading the page now could cancel that save, so
   // wait until the favourite is really stored.
   const coachId = await demoCoachId();
@@ -141,7 +142,7 @@ test('a search with no match shows the empty state and clears filters', async ({
 });
 
 test('pick one: one pick keeps Add disabled, two add both', async ({ page }) => {
-  const dialog = await openPicker(page, '+ Pick one');
+  const dialog = await openPicker(page, 'Pick one');
   const search = dialog.getByLabel('Search exercises');
   await search.fill('Pushups');
   await dialog.getByRole('option', { name: 'Pushups', exact: true }).click();

@@ -4,7 +4,7 @@ import { REFRESH_EXTRA_DARK } from '../../theme/dark-refresh';
 import { MACRO_COLORS } from '../../theme/macro-colors';
 
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
-const { dayKindChipColors, foodChipStyle, foodHeroStyle, groupListStyle, kcalCardHeroStyle, kcalCardLight, undoBarStyle } = await import('./painter-food');
+const { dayKindChipColors, foodChipStyle, foodHeroStyle, groupListStyle, kcalCardHeroStyle, kcalCardLight, searchStepsStyle, undoBarStyle } = await import('./painter-food');
 
 const MACROS = ['protein', 'carbs', 'fat'] as const;
 
@@ -77,5 +77,19 @@ describe.each(['light', 'dark'] as const)('food kit styles in %s', (t) => {
   it('hero: hero border and the glow overlay', () => {
     expect(foodHeroStyle(t)).toMatchObject({ borderColor: cardLevels[t].heroBorder });
     expect(foodHeroStyle(t).backgroundImage).toContain(cardLevels[t].heroGlow);
+  });
+});
+
+describe('search steps (drawing 2026-12-24-search-steps): a nested card under the foods already found', () => {
+  it.each(['light', 'dark'] as const)('%s: nest fill inside the list card, no shadow, done = success tick, now = primary ring and the text colour', (t) => {
+    const c = colors[t];
+    const s = searchStepsStyle(t);
+    expect(s.box).toMatchObject({ backgroundColor: cardLevels[t].nest, borderColor: cardLevels[t].nestBd, boxShadow: undefined, gap: 6, paddingVertical: 12, paddingHorizontal: 14 });
+    expect(s.box.borderRadius).toBe((groupListStyle(t).card.borderRadius as number) - 6);
+    expect(s.box).toMatchObject({ marginHorizontal: 16, marginTop: 4, marginBottom: 12 });
+    expect(s.done).toBe(c.success);
+    expect(s.now).toBe(c.primary);
+    expect(s.doneText).toBe(c.text2);
+    expect(s.nowText).toBe(c.text);
   });
 });

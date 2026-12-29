@@ -6,18 +6,26 @@ import { discardGuards } from './discard-guards';
 /**
  * "Discard changes?" for a sheet or page with typing in it (Patterns board). While `dirty`, every way out asks first:
  * the × (which just goes back), iOS swipe-down on a sheet, swipe-back and Android Back. With nothing typed it closes at
- * once. After a save, leave through `leave(go)`, which skips the question. It also stops asking when the app itself has to
- * close the page (discard-guards.ts).
+ * once. After a save, leave through `leave(go)`, which skips the question. While `busy` (a save is running) nothing
+ * closes the page and nothing is asked: the save closes it, or says what went wrong. It also stops asking when the app
+ * itself has to close the page (discard-guards.ts), but never while busy.
  */
-export function useDiscardGuard(dirty: boolean): { leave: (go: () => void) => void } {
+export function useDiscardGuard(dirty: boolean, busy = false): { leave: (go: () => void) => void } {
   const navigation = useNavigation();
   const [released, setReleased] = useState(false);
   const after = useRef<(() => void) | null>(null);
-
   const [letGo, setLetGo] = useState(0);
   const gone = useRef<(() => void) | null>(null);
+  const saving = useRef(busy);
+  saving.current = busy;
+  // Read when `leave` runs, not when it was made: a save starts before `busy` is set and leaves after.
+  const held = useRef(false);
+  held.current = (dirty || busy) && !released && letGo === 0;
+  const typedNow = useRef(false);
+  typedNow.current = dirty && !busy;
 
-  usePreventRemove(dirty && !released && letGo === 0, ({ data }) => {
+  usePreventRemove(held.current, ({ data }) => {
+    if (busy) return;
     Alert.alert('Discard changes?', undefined, [
       { text: 'Keep editing', style: 'cancel' },
       {
@@ -42,6 +50,9 @@ export function useDiscardGuard(dirty: boolean): { leave: (go: () => void) => vo
   useEffect(
     () =>
       discardGuards.add((done) => {
+        // Never while a save runs: the page stays held, and asks as before if the save fails. The trip goes on anyway
+        // after LET_GO_MS.
+        if (done && saving.current) return;
         gone.current = done;
         setLetGo((n) => (done ? n + 1 : 0));
       }),
@@ -51,17 +62,15 @@ export function useDiscardGuard(dirty: boolean): { leave: (go: () => void) => vo
     if (letGo > 0) gone.current?.();
   }, [letGo]);
 
-  const leave = useCallback(
-    (go: () => void) => {
-      if (!dirty || released) {
-        go();
-        return;
-      }
-      after.current = go;
-      setReleased(true);
-    },
-    [dirty, released],
-  );
+  const leave = useCallback((go: () => void) => {
+    // Nothing was typed when this save started and something is now: going asks, so the new words aren't lost.
+    if (!held.current || (!dirty && typedNow.current)) {
+      go();
+      return;
+    }
+    after.current = go;
+    setReleased(true);
+  }, [dirty]);
   return { leave };
 }
 

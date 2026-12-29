@@ -1,10 +1,11 @@
-import { isEarlierPoint, type StrengthPoint } from '../awards/strength-series';
+import { isEarlierPoint, type StrengthPoint, type ZeroHelp } from '../awards/strength-series';
 import { localDay } from '../awards/streak';
 import { loadStyleOf, type LoadStyle } from '../awards/load-style';
-import { beatsWeight, epley1rm, heavierLift } from '../awards/prs';
+import { beatsWeight, epley1rm, heavierLift, zeroHelpExercises } from '../awards/prs';
 import { liveExercises } from '../logs/flow';
 import type { WorkoutLogDoc } from '../logs/schema';
 import { logVolumeKg } from '../logs/summary';
+import { doneBeforeSwapSetIds } from '../logs/swap-weight';
 import {
   displayWeight,
   distanceUnitFor,
@@ -56,7 +57,7 @@ export const SUMMARY_RULES: Readonly<RecapRules> = { asShown: true, bandByReps: 
 
 const BAND = /\bband(ed|s)?\b/i;
 
-/** What one exercise did in one log (completed sets, warm-ups left out). */
+/** What one exercise did in one log (completed sets; warm-ups and sets done on another exercise before a swap left out). */
 export type ExerciseTally = {
   exerciseId: string;
   name: string;
@@ -79,7 +80,8 @@ export function exerciseTallies(log: WorkoutLogDoc): Map<string, ExerciseTally> 
   const out = new Map<string, ExerciseTally>();
   for (const b of log.blocks) {
     for (const { exercise: e } of liveExercises(b)) {
-      const done = e.sets.filter((s) => s.setType !== 'warmup' && s.completedAt !== null);
+      const other = doneBeforeSwapSetIds(e);
+      const done = e.sets.filter((s) => s.setType !== 'warmup' && s.completedAt !== null && !other.has(s.id));
       if (done.length === 0) continue;
       const style = loadStyleOf(e.exerciseName);
       const t: ExerciseTally = out.get(e.exerciseId) ?? {
@@ -242,11 +244,15 @@ function earlierThan(log: WorkoutLogDoc, logs: readonly WorkoutLogDoc[]): Workou
   return logs.filter((l) => l.id !== log.id && l.status === 'completed' && finishedMs(l) < at).sort((a, b) => finishedMs(b) - finishedMs(a));
 }
 
-/** The last time this workout was done: the same planned workout first, else a finished log with the same name. */
+/**
+ * The last time this workout was done: the same planned workout first, then the same shared "Any time" workout (so a
+ * rename does not lose it), else a finished log with the same name.
+ */
 export function previousComparableLog(log: WorkoutLogDoc, logs: readonly WorkoutLogDoc[]): WorkoutLogDoc | null {
   const before = earlierThan(log, logs);
   return (
     (log.workoutId !== null ? before.find((l) => l.workoutId === log.workoutId) : undefined) ??
+    (log.anyTimeWorkoutId ? before.find((l) => l.anyTimeWorkoutId === log.anyTimeWorkoutId) : undefined) ??
     before.find((l) => sameName(l.name, log.name)) ??
     null
   );
@@ -333,19 +339,29 @@ export function overallChange(current: number, previous: number, decimals = 1): 
  * "Heaviest yet": the exercises whose heaviest weight in `log` is a true all-time max, strictly more than every
  * earlier workout's heaviest (assisted: strictly less help), with at least one earlier workout. More reps at the same
  * weight is not a weight record. `history` is each exercise's strength series (the Progress tab's, oldest first).
+ * Assisted: 0 help is the least there is, but the series has no point for it, so `zeroHelp` (zeroHelpAll) says when it was
+ * done: the first time is a record, nothing after it is. Without `zeroHelp` an assisted exercise claims nothing.
  */
 export function weightRecords(
   log: WorkoutLogDoc,
   history: ReadonlyMap<string, readonly StrengthPoint[]> | null,
   timeZone: string,
+  zeroHelp: ZeroHelp | null = null,
 ): Set<string> {
   const out = new Set<string>();
   if (!history) return out;
   const day = localDay(log.finishedAt ?? log.lastActivityAt, timeZone);
+  const noHelp = zeroHelpExercises(log);
   for (const t of exerciseTallies(log).values()) {
-    if (t.heaviestKg === null) continue;
+    const zeroNow = noHelp.has(t.exerciseId);
+    if (t.heaviestKg === null && !zeroNow) continue;
+    if (t.style === 'assisted' && (!zeroHelp || (zeroHelp[t.exerciseId] ?? []).some((z) => isEarlierPoint(z, log, day)))) continue;
     const earlier = (history.get(t.exerciseId) ?? []).filter((p) => isEarlierPoint(p, log, day));
     if (earlier.length === 0) continue;
+    if (zeroNow || t.heaviestKg === null) {
+      out.add(t.exerciseId);
+      continue;
+    }
     const kgs = earlier.map((p) => (p.heaviestSet ?? p.bestSet).weightKg);
     // The best that stands, oldest first, as the stored records build it: rounding-sized steps don't move it. Assisted:
     // less help is better, so compare with the signs flipped.

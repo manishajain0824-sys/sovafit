@@ -1,5 +1,6 @@
 import { createBrowserClient, parseCookieHeader, serializeCookieHeader } from '@supabase/ssr';
 import { supabasePublicKey } from './keys';
+import { RETRY_DELAY_MS, retryingFetch } from './retry-fetch';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { COACH_SESSION_COOKIE_SECONDS, sessionCookieOptions, type Database } from '@caltracker/shared';
 
@@ -16,6 +17,9 @@ export function createBrowserSupabase(): SupabaseClient<Database> {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     supabasePublicKey(),
     {
+      // A read that gets a 502 or 504 is sent once more, a write never is. The library repeats a 503 or a dropped connection.
+      // `fetch` is looked up at each call, so a page that replaces it later (usage statistics) is respected.
+      global: { fetch: retryingFetch((input, init) => fetch(input, init), RETRY_DELAY_MS, { leaveToLibrary: true }) },
       cookies: {
         getAll: () => (typeof document === 'undefined' ? [] : parseCookieHeader(document.cookie)).map((c) => ({ name: c.name, value: c.value ?? '' })),
         setAll(cookiesToSet) {

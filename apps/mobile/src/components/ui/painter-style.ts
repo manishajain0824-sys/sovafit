@@ -8,9 +8,12 @@ export type PainterCardVariant = 'l1' | 'hero' | 'row' | 'tile' | 'nested';
 
 const TILE_RADIUS = 18;
 
-/** The hero's corner glow (rule 27): a radial gradient from the top-left, drawn by an overlay with pointerEvents none. */
+/**
+ * The hero's corner glow (rule 27): a radial gradient from the top-left, drawn by an overlay with pointerEvents none.
+ * The corner is written "0px 0px": React Native reads a position only with px or %, and drops the whole glow for a bare 0.
+ */
 export function heroGlowImage(scheme: ThemeName): string {
-  return `radial-gradient(${heroGlowShape.width}px ${heroGlowShape.height}px at 0 0, ${cardLevels[scheme].heroGlow}, transparent ${Math.round(heroGlowShape.stop * 100)}%)`;
+  return `radial-gradient(${heroGlowShape.width}px ${heroGlowShape.height}px at 0px 0px, ${cardLevels[scheme].heroGlow}, transparent ${Math.round(heroGlowShape.stop * 100)}%)`;
 }
 
 /** The small card's upward wash (rule 26): primary 10%, gone by 55%. */
@@ -169,11 +172,16 @@ export function iconButtonStyle(scheme: ThemeName): { box: ViewStyle; hitSlop: n
   };
 }
 
-/** Segment (rule 27: the selected segment may use primary): a track with equal 44 px options; the selected one is a primary fill. */
-export function segmentStyle(selected: boolean, scheme: ThemeName): { box: ViewStyle; text: TextStyle } {
+/**
+ * Segment (rule 27: the selected segment may use primary): a track with equal 44 px options; the selected one is a primary fill.
+ * `hug`: each option is as wide as its words plus 11 px a side (the Recipe Editor drawing's Nutrition switch), for a track
+ * that sits beside a heading and is not stretched. Equal options have no width of their own, so there they collapsed.
+ * A hugged option is never narrower than the 44 px touch width ("g" alone would be about 34).
+ */
+export function segmentStyle(selected: boolean, scheme: ThemeName, hug: boolean = false): { box: ViewStyle; text: TextStyle } {
   const c = colors[scheme];
   return {
-    box: { flex: 1, minHeight: iconButtonSize.hit - 8, borderRadius: pill.radius, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? c.primary : 'transparent' },
+    box: { ...(hug ? { flexGrow: 0, flexShrink: 1, flexBasis: 'auto', paddingHorizontal: 11, minWidth: iconButtonSize.hit } : { flex: 1 }), minHeight: iconButtonSize.hit - 8, borderRadius: pill.radius, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? c.primary : 'transparent' },
     text: { color: selected ? c.onPrimary : c.text2, fontFamily: fontFamilyFor('sans', 800), fontSize: 13, lineHeight: 18 },
   };
 }
@@ -201,6 +209,12 @@ export function sectionRuleStyle(scheme: ThemeName): { box: ViewStyle; strong: V
     strong: { height: 1, backgroundColor: hexAlpha(t2, 0.3) },
     soft: { height: 1, backgroundColor: hexAlpha(t2, 0.06) },
   };
+}
+
+/** The soft accent wash of an `l1` card with the accent line: from the line's side, fading out over the card. */
+export function accentWashImage(scheme: ThemeName): string {
+  const a = accentSmall[scheme];
+  return `linear-gradient(90deg, ${a.gradientFrom} 0%, ${a.gradientTo} ${Math.round(a.gradientEnd * 100)}%)`;
 }
 
 /** The long accent card's right-to-left gradient (the Food week card): a stronger surface at the right edge fading out, over the accent wash on the left. */
@@ -264,6 +278,11 @@ export function calendarDayStyle(trained: boolean, isToday: boolean, scheme: The
     box: { backgroundColor: trained ? c.primary : 'transparent', ...(isToday ? { borderWidth: 2, borderColor: c.primary } : null) },
     textColor: trained ? c.onPrimary : c.text,
   };
+}
+
+/** An upcoming day's number (Consistency): the caption grey. In Light, Graphite (text2) read as the same ink as a past day. */
+export function upcomingDayColor(scheme: ThemeName): string {
+  return colors[scheme].text3;
 }
 
 /**

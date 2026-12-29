@@ -11,6 +11,12 @@ const NONE = { waiting: {}, recheck: [] };
 const row = (slug: string, picture: string, result = 'pass'): StatusRow => ({ slug, name: slug, picture, result });
 const both = (slug: string, result = 'pass') => [row(slug, 'start', result), row(slug, 'end', result)];
 
+// Encoding large pictures is slow on GitHub's runners (over vitest's 5 s limit beside the other picture suites), so test
+// pictures are small unless the size is what the test checks. Only that test needs a longer limit.
+const SMALL = { width: 160, height: 120 };
+const LARGE = { width: 2000, height: 1000 };
+const LARGE_PICTURES = { timeout: 20_000 };
+
 describe('parseCsv', () => {
   it('handles quotes, commas inside quotes and a missing final newline', () => {
     expect(parseCsv('a,b\n1,"x, ""y"""\n2,z')).toEqual([['a', 'b'], ['1', 'x, "y"'], ['2', 'z']]);
@@ -73,19 +79,20 @@ describe('manifest', () => {
 });
 
 describe('build', () => {
-  async function library() {
+  async function library(sizeOfA = SMALL) {
     const lib = await mkdtemp(path.join(os.tmpdir(), 'red-lib-'));
     await mkdir(path.join(lib, 'out'));
-    const png = await sharp({ create: { width: 2000, height: 1000, channels: 3, background: '#c33' } }).png().toBuffer();
-    for (const s of ['A', 'B']) for (const p of ['start', 'end']) await writeFile(path.join(lib, 'out', `${s}-${p}.png`), png);
+    const png = (size: typeof SMALL) => sharp({ create: { ...size, channels: 3, background: '#c33' } }).png().toBuffer();
+    const pictures = { A: await png(sizeOfA), B: await png(SMALL) };
+    for (const s of ['A', 'B'] as const) for (const p of ['start', 'end']) await writeFile(path.join(lib, 'out', `${s}-${p}.png`), pictures[s]);
     await writeFile(path.join(lib, 'fable-check.md'), '| slug | OK / REDRAW | reason |\n|---|---|---|\n| zz | OK | x |\n');
     await writeFile(path.join(lib, 'exercises.json'), JSON.stringify([{ slug: 'A' }, { slug: 'B' }]));
     return lib;
   }
   const status = (slugs: string[]) => 'batch,slug,name,picture,result,redos,reason\n' + slugs.flatMap((s) => [`1,${s},${s},start,pass,0,`, `1,${s},${s},end,pass,0,`]).join('\n') + '\n';
 
-  it('makes 1600/320 px WebP files and a manifest outside the library, and a rerun only adds', async () => {
-    const lib = await library();
+  it('makes 1600/320 px WebP files and a manifest outside the library, and a rerun only adds', LARGE_PICTURES, async () => {
+    const lib = await library(LARGE);
     const dest = await mkdtemp(path.join(os.tmpdir(), 'red-dest-'));
     await writeFile(path.join(lib, 'status.csv'), status(['A']));
     const first = await build({ waiting: NONE, library: lib, dest });
@@ -157,7 +164,7 @@ describe('holds, shared pictures and Fable check', () => {
   it('builds a hold as one picture and a shared exercise without copies, and stops on a bad fable-check.md', async () => {
     const lib = await mkdtemp(path.join(os.tmpdir(), 'red-lib-'));
     await mkdir(path.join(lib, 'out'));
-    const png = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#c33' } }).png().toBuffer();
+    const png = await sharp({ create: { ...SMALL, channels: 3, background: '#c33' } }).png().toBuffer();
     await writeFile(path.join(lib, 'out', 'H-hold.png'), png);
     await writeFile(path.join(lib, 'status.csv'), 'batch,slug,name,picture,result,redos,reason_for_redo\n1,H,H,hold,pass,0,\n');
     await writeFile(path.join(lib, 'fable-check.md'), '| slug | OK / REDRAW | reason |\n|---|---|---|\n| zz | OK | x |\n');
@@ -181,7 +188,7 @@ describe('batches', () => {
   it('only takes the listed batches', async () => {
     const lib = await mkdtemp(path.join(os.tmpdir(), 'red-lib-'));
     await mkdir(path.join(lib, 'out'));
-    const png = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#c33' } }).png().toBuffer();
+    const png = await sharp({ create: { ...SMALL, channels: 3, background: '#c33' } }).png().toBuffer();
     for (const s of ['A', 'B']) for (const p of ['start', 'end']) await writeFile(path.join(lib, 'out', `${s}-${p}.png`), png);
     const line = (b: number, s: string, p: string) => `${b},${s},${s},${p},pass,0,`;
     await writeFile(path.join(lib, 'status.csv'), ['batch,slug,name,picture,result,redos,reason_for_redo', line(1, 'A', 'start'), line(1, 'A', 'end'), line(3, 'B', 'start'), line(3, 'B', 'end')].join('\n') + '\n');
@@ -203,7 +210,7 @@ describe('the one waiting list', () => {
   it('a rerun removes the files of an exercise that now waits, and replaces a redrawn picture', async () => {
     const lib = await mkdtemp(path.join(os.tmpdir(), 'red-lib-'));
     await mkdir(path.join(lib, 'out'));
-    const png = (background: string) => sharp({ create: { width: 800, height: 600, channels: 3, background } }).png().toBuffer();
+    const png = (background: string) => sharp({ create: { ...SMALL, channels: 3, background } }).png().toBuffer();
     for (const s of ['A', 'B']) for (const p of ['start', 'end']) await writeFile(path.join(lib, 'out', `${s}-${p}.png`), await png('#c33'));
     await writeFile(path.join(lib, 'status.csv'), 'batch,slug,name,picture,result,redos,reason_for_redo\n1,A,A,start,pass,0,\n1,A,A,end,pass,0,\n1,B,B,start,pass,0,\n1,B,B,end,pass,0,\n');
     await writeFile(path.join(lib, 'fable-check.md'), '| slug | OK / REDRAW | reason |\n|---|---|---|\n| zz | OK | x |\n');

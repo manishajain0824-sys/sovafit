@@ -1,8 +1,14 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { addStraightBlocks, type WorkoutDoc } from '@caltracker/shared';
 import type { BlockActions } from './block-editor';
-import { PhoneExerciseEditor, type Card } from './phone-builder';
+
+vi.mock('@/app/(coach)/workouts/section-types-actions', () => ({
+  loadSectionTypes: () => Promise.resolve([]),
+  saveSectionTypes: () => Promise.resolve({ ok: true, types: [] }),
+}));
+
+import { MoreSheet, PhoneExerciseEditor, type Card } from './phone-builder';
 
 let n = 0;
 const id = () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
@@ -38,5 +44,25 @@ describe('the phone exercise editor', () => {
     expect(at).toBeLessThan(html.indexOf('>Done<'));
     expect(html.lastIndexOf('<dialog', at)).toBeGreaterThan(-1);
     expect(html.indexOf('</dialog>')).toBeGreaterThan(at);
+  });
+});
+
+describe('the phone More sheet', () => {
+  const sheet = (over: Partial<Parameters<typeof MoreSheet>[0]> = {}) =>
+    renderToStaticMarkup(<MoreSheet full={false} sectionsFull={false} canReorder onReorder={() => {}} onPickOne={() => {}} onAddSection={() => {}} onClose={() => {}} {...over} />);
+  it('is titled More and lists Pick one, Section, Reorder, with no hint of AMRAP', () => {
+    const html = sheet();
+    expect(html).toContain('aria-label="More"');
+    expect(html).toContain('>More</h2>');
+    const titles = [...html.matchAll(/<strong>([^<]+)<\/strong>/g)].map((m) => m[1]);
+    expect(titles).toEqual(['Pick one', 'Section', 'Reorder']);
+    expect(html).toContain('Client picks one of a few exercises');
+    expect(html).toContain('A heading, like Warm-up');
+    expect(html).toContain('Change the order');
+    expect(html).not.toMatch(/AMRAP/i);
+  });
+  it('turns rows off: Pick one when full, Reorder under 2 items, Section at its limit', () => {
+    const html = sheet({ full: true, canReorder: false, sectionsFull: true });
+    expect(html.match(/<button[^>]*disabled=""/g)).toHaveLength(3);
   });
 });
