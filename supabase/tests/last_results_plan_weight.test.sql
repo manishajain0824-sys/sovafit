@@ -1,7 +1,7 @@
 begin;
 select plan(14);
 
--- last_results and coach_last_results (20261228210000): each set also brings the plan weight it had in that session,
+-- last_results and coach_last_results (20261228240000): each set also brings the plan weight it had in that session,
 -- as the last column, with the same reach as before. Fictional people only.
 select tests.create_user('pw-coach@t.local', 'PW Coach') as coach \gset
 select tests.create_user('pw-client@t.local', 'PW Client') as client \gset
