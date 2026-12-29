@@ -155,7 +155,7 @@ export function planIssueWords(base: PlanBase, plan: WeekPlan, o: { clientName?:
     } else if (e.code === 'floor_week_total') {
       const keeps = o.clientName ? ` Until then ${o.clientName} keeps her own weekly plan.` : '';
       out.belowMinimum = {
-        headline: 'Meals will be saved. The day targets will not be saved until this is fixed.',
+        headline: 'Meals will be saved. The day goals will not be saved until this is fixed.',
         reason: `Lower days would be ${group(e.lowestKcal ?? 0)} kcal, below the ${MIN} kcal minimum.${keeps}`,
         fixes: e.options.map((f) => fixWords(f, { ...o, extraKcal })).filter((x): x is string => x !== null),
       };
