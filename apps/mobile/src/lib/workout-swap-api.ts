@@ -16,10 +16,11 @@ import {
   workoutRowToDoc,
   type CoachChoice,
   type ExerciseUsable,
-  type PastLogInput,
   type RepeatChoice,
   type WorkoutDoc,
   type WorkoutTreeRow,
+  copiedBlocks,
+  type LogBlockDoc,
 } from '@caltracker/shared';
 import { todayCacheKey } from './device-cache-keys';
 import { myUserId } from './me';
@@ -269,12 +270,12 @@ export type PickerData = {
   /** The coach's first name ("Coach Luis"), or null when it can't be read. */
   coachFirstName: string | null;
   coach: Array<CoachChoice<WorkoutDoc>>;
-  /** `exerciseNames`: what the client did (the log's exercises, in order), for the sheet's search. */
+  /** `exerciseNames`: what doing it again copies (copiedBlocks), in order: the sheet's count and search. */
   repeat: Array<RepeatChoice<WorkoutDoc> & { exerciseNames: string[] }>;
 };
 
 const LOG_SHAPE_SELECT =
-  'id, workout_id, any_time_workout_id, name, finished_at, log_blocks(position, log_exercises(position, exercise_id, planned_workout_exercise_id, ' +
+  'id, workout_id, any_time_workout_id, name, finished_at, log_blocks(position, kind, picked_exercise_id, log_exercises(id, position, exercise_id, planned_workout_exercise_id, ' +
   'exercises!log_exercises_exercise_id_fkey(name), log_sets(completed_at)))';
 
 type LogShapeRow = {
@@ -285,7 +286,10 @@ type LogShapeRow = {
   finished_at: string | null;
   log_blocks: Array<{
     position: number;
+    kind: LogBlockDoc['kind'];
+    picked_exercise_id: string | null;
     log_exercises: Array<{
+      id: string;
       position: number;
       exercise_id: string;
       planned_workout_exercise_id: string | null;
@@ -297,9 +301,12 @@ type LogShapeRow = {
 
 const byPosition = (a: { position: number }, b: { position: number }) => a.position - b.position;
 
-function toPastLog(r: LogShapeRow & { finished_at: string }): PastLogInput & { exerciseIds: string[] } {
+function toPastLog(r: LogShapeRow & { finished_at: string }) {
   const blocks = [...r.log_blocks].sort(byPosition).map((b) => ({
+    kind: b.kind,
+    pickedExerciseId: b.picked_exercise_id,
     exercises: [...b.log_exercises].sort(byPosition).map((e) => ({
+      id: e.id,
       exerciseId: e.exercise_id,
       exerciseName: e.exercises?.name ?? 'Exercise',
       plannedWorkoutExerciseId: e.planned_workout_exercise_id,
@@ -307,6 +314,7 @@ function toPastLog(r: LogShapeRow & { finished_at: string }): PastLogInput & { e
     })),
   }));
   return {
+    blocks,
     logId: r.id,
     finishedAt: r.finished_at,
     log: { workoutId: r.workout_id, anyTimeWorkoutId: r.any_time_workout_id, name: r.name, blocks },
@@ -402,7 +410,7 @@ export async function fetchPickerData(excludeId: string | null): Promise<PickerD
 
   const groups = workoutPickerGroups({ planned, past, plans, today, excludeId });
   // The exercise names are already read with the logs (LOG_SHAPE_SELECT): no extra request for the search.
-  const namesByLog = new Map(past.map((p) => [p.logId, p.log.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseName))]));
+  const namesByLog = new Map(past.map((p) => [p.logId, copiedBlocks(p.blocks, usable).flatMap((b) => b.exercises.map((e) => e.exerciseName))]));
   return {
     coachFirstName: coachName ? splitFullName(coachName).firstName || null : null,
     coach: groups.coach,
