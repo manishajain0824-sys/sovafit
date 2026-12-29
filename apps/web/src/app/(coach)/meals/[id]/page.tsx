@@ -22,7 +22,7 @@ export default async function MealPage({
   if (!meal) notFound();
   const query = queryFrom(sp);
   return (
-    <MealsShell meals={meals} selectedId={meal.id} query={query} open>
+    <MealsShell>
       <MealDetail
         meal={{
           id: meal.id,

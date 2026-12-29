@@ -20,7 +20,7 @@ import { cx } from '@/components/ui/cx';
 import type { RecipeDetail } from '@/lib/recipes';
 import { NutritionTabs } from '../nutrition-tabs';
 import styles from '../nutrition.module.css';
-import { deleteRecipe, unshareRecipe } from './actions';
+import { deleteRecipe, unshareEveryone, unshareRecipe } from './actions';
 import { RemoveDialog } from './recipe-editor';
 import { ShareDialog } from './share-dialog';
 
@@ -54,7 +54,8 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
   const steps = useMemo(() => recipeSteps(recipe.howTo), [recipe.howTo]);
   const per = totals.perServing;
   const sharedWith = recipe.clients.filter((c) => c.hasIt);
-  const shared = sharedWith.length > 0;
+  const forAll = recipe.audience === 'all';
+  const shared = forAll || sharedWith.length > 0;
   const editHref = `/nutrition/recipes/${recipe.id}/edit`;
 
   async function confirmRemove() {
@@ -130,7 +131,7 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
                 <div className={styles.viewMacro}><dt>Fat</dt><dd>{Math.round(per.fat)}<small>g</small></dd></div>
               </dl>
             </PainterCard>
-            <p className={styles.hint} data-testid="recipe-shared-label">{recipeSharedLabel(sharedWith.length)}</p>
+            <p className={styles.hint} data-testid="recipe-shared-label">{recipeSharedLabel(sharedWith.length, recipe.audience)}</p>
           </div>
         </div>
 
@@ -255,9 +256,8 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
 
         {sharing ? (
           <ShareDialog
-            recipeId={recipe.id}
-            recipeName={recipe.name}
-            kcalPerServing={recipe.ingredients.length > 0 ? per.kcal : null}
+            mode="one"
+            items={[{ kind: 'recipe', id: recipe.id, name: recipe.name, kcal: recipe.ingredients.length > 0 ? per.kcal : null, audience: recipe.audience, sharedWith: sharedWith.map((c) => c.id) }]}
             clients={recipe.clients}
             sharedAt={recipe.sharedAt}
             onClose={() => {
@@ -270,9 +270,10 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
         {unsharing ? (
           <UnshareDialog
             name={recipe.name}
-            count={sharedWith.length}
+            count={forAll ? recipe.clients.length : sharedWith.length}
             onConfirm={async () => {
-              const out = await unshareRecipe(recipe.id, sharedWith.map((c) => c.id));
+              const ids = sharedWith.map((c) => c.id);
+              const out = forAll ? await unshareEveryone('recipe', recipe.id, ids) : await unshareRecipe(recipe.id, ids);
               if (!out.ok) return out.code;
               router.refresh();
               return null;

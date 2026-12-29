@@ -1,27 +1,24 @@
 import type { Metadata } from 'next';
 import { requireCoach } from '@/lib/auth';
-import { listRecipes } from '@/lib/recipes';
-import { CreateLink, PageHeader } from '@/components/ui';
+import { listLibrary } from '@/lib/recipe-library';
+import { PageHeader } from '@/components/ui';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
-import { NutritionTabs } from '../nutrition-tabs';
-import styles from '../nutrition.module.css';
-import { RecipeList } from './recipe-list';
+import { NutritionTabs } from '../../nutrition-tabs';
+import styles from '../../nutrition.module.css';
+import { NewRecipeMenu } from '../new-recipe-menu';
+import { RecipeList } from '../recipe-list';
 
 export const metadata: Metadata = { title: 'Recipes · Nutrition' };
 
 export default async function RecipesPage() {
   const { workspaceId } = await requireCoach();
-  const recipes = await listRecipes(workspaceId);
+  const { items, clients } = await listLibrary(workspaceId);
   return (
     <div className={styles.page}>
       <div className={styles.inner}>
-        <PageHeader
-          title="Nutrition"
-          subtitle="Build a recipe once. Share it with the clients you pick."
-          action={<><NotificationBell placement="phone" /><CreateLink href="/nutrition/recipes/new" thing="recipe" /></>}
-        />
+        <PageHeader title="Nutrition" action={<><NotificationBell placement="phone" /><NewRecipeMenu /></>} />
         <NutritionTabs current="recipes" />
-        <RecipeList recipes={recipes} />
+        <RecipeList items={items} clients={clients} />
       </div>
     </div>
   );

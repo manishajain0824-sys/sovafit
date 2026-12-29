@@ -18,7 +18,7 @@ const PAGES = [
   { name: 'messages', path: '/messages', first: '[aria-label="Conversations"] li' },
   { name: 'community', path: '/community', first: '[data-testid="community-post"]' },
   { name: 'assessments', path: '/assessments', first: '[data-testid="assessment-clients"] li' },
-  { name: 'nutrition', path: '/meals', first: 'nav[aria-label="Nutrition"]' },
+  { name: 'nutrition', path: '/nutrition/recipes', first: 'nav[aria-label="Nutrition"]' },
   { name: 'workouts', path: '/workouts', first: '[aria-label="Workouts"] li' },
   { name: 'exercises', path: '/exercises', first: '[aria-label="Exercises"] li' },
 ] as const;

@@ -10,10 +10,10 @@ export function mealInitial(name: string): string {
   return first ? first.toLocaleUpperCase() : '?';
 }
 
-/** The meals list, with the search text (?q=) the coach had typed, so leaving a meal keeps their search. */
+/** The one recipe list, with the search text (?q=) the coach had typed, so leaving a meal keeps their search. */
 export function mealsListHref(query: string | null | undefined): string {
   const q = (query ?? '').trim();
-  return q ? `/meals?q=${encodeURIComponent(q)}` : '/meals';
+  return q ? `/nutrition/recipes?q=${encodeURIComponent(q)}` : '/nutrition/recipes';
 }
 
 /** The logged count for a list row or the meal's page, or nothing before any client logs it (UI rules §7.4). */

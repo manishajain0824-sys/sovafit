@@ -163,13 +163,6 @@ export function NutritionLoading() {
       <div className={styles.page} style={{ maxWidth: 1100 }}>
         <PageHeader
           title="Nutrition"
-          subtitle={both(
-            <span className={styles.stack} style={{ gap: 9, minHeight: 40 }}>
-              <Shape w={180} h={11} />
-              <Shape w={150} h={10} />
-            </span>,
-            <Shape w={380} h={10} />,
-          )}
           action={
             <>
               {bell}
@@ -179,7 +172,6 @@ export function NutritionLoading() {
         />
         <Lift by={[0, 9, 9]}>
           <div className={styles.wrap} style={{ flexWrap: 'nowrap' }} data-shape-row="first">
-            <Shape kind="pill" w={78} h={44} />
             <Shape kind="pill" w={90} h={44} />
             <Shape kind="pill" w={114} h={44} />
           </div>
