@@ -115,7 +115,7 @@ describe('a meal photo', () => {
   it('the thumbnail is not tried once someone else is signed in; the meal waits for its writer', async () => {
     const sent: string[] = [];
     let here = true;
-    expect(await kind(lib.sendFoodOpWith(db(sent, () => (here = false)), meal, () => here))).toBe(WAIT);
+    expect(await kind(lib.sendFoodOpWith(db(sent, () => (here = false)), meal, () => here, 'me'))).toBe(WAIT);
     expect(sent).toEqual(['upload ws/me/m.webp']);
   });
 
@@ -125,13 +125,13 @@ describe('a meal photo', () => {
     const onUpload = () => {
       if (sent.length === 2) here = false;
     };
-    expect(await kind(lib.sendFoodOpWith(db(sent, onUpload), meal, () => here))).toBe(WAIT);
+    expect(await kind(lib.sendFoodOpWith(db(sent, onUpload), meal, () => here, 'me'))).toBe(WAIT);
     expect(sent).toEqual(['upload ws/me/m.webp', 'upload ws/me/m-thumb.webp']);
   });
 
   it('both files and the meal go while the writer stays signed in', async () => {
     const sent: string[] = [];
-    expect(await kind(lib.sendFoodOpWith(db(sent), meal, () => true))).toBe('sent');
+    expect(await kind(lib.sendFoodOpWith(db(sent), meal, () => true, 'me'))).toBe('sent');
     expect(sent.slice(0, 3)).toEqual(['upload ws/me/m.webp', 'upload ws/me/m-thumb.webp', 'insert']);
   });
 });

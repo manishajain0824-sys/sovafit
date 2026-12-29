@@ -1,5 +1,5 @@
 // Pure rules of the client's Chats list (app/(app)/messages/index.tsx): rows, filters, counts, order, time labels. Unit tested.
-import { badgeLabel, diffDays, formatPlainDayMonthInYear, formatTimeOfDay, localDateOf } from '@caltracker/shared';
+import { badgeLabel, deletedLine, diffDays, formatPlainDayMonthInYear, formatTimeOfDay, localDateOf } from '@caltracker/shared';
 import type { GroupSummary } from './groups-api';
 
 export type ChatFilter = 'all' | 'unread' | 'groups';
@@ -95,18 +95,24 @@ export function emptyCopy(filter: ChatFilter): string {
   return 'No chats yet.';
 }
 
-/** The coach row's input from the thread already in memory (no extra request): the newest message, sent or still sending. */
+/**
+ * The coach row's input from the thread already in memory (no extra request): the newest message, sent or still
+ * sending. A deleted one says so from `me`'s side, like a group's line (a message with no sender yet is mine).
+ */
 export function coachChatInput(
-  items: readonly { body: string; imagePaths: string[]; createdAt: string }[],
+  items: readonly { body: string; imagePaths: string[]; createdAt: string; senderId?: string; removed?: boolean }[],
   profile: { name: string; avatarUrl: string | null } | null,
   unread: number,
+  me: string | null = null,
 ): CoachChatInput {
   let last: (typeof items)[number] | null = null;
   for (const m of items) if (last === null || Date.parse(m.createdAt) > Date.parse(last.createdAt)) last = m;
+  const words = (m: (typeof items)[number]) =>
+    m.removed ? deletedLine('sender', m.senderId === undefined || m.senderId === me) : m.body || (m.imagePaths.length > 0 ? 'Photo' : '');
   return {
     name: profile?.name ?? '',
     avatarUrl: profile?.avatarUrl ?? null,
-    lastBody: last ? last.body || (last.imagePaths.length > 0 ? 'Photo' : '') : '',
+    lastBody: last ? words(last) : '',
     lastAt: last?.createdAt ?? null,
     unread,
   };

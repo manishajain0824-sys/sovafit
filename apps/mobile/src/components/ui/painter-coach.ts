@@ -23,6 +23,28 @@ export function bubbleStyle(mine: boolean, scheme: ThemeName): ViewStyle {
   return mine ? { ...base, borderColor: colors[scheme].divider, borderBottomRightRadius: 6 } : { ...base, backgroundColor: colors[scheme].card, borderColor: lv.edge, borderBottomLeftRadius: 6 };
 }
 
+/** A bubble's own fill as a plain colour: the held message fades into it when it is too tall (picture hold-1). */
+export function bubbleFill(mine: boolean, scheme: ThemeName): string {
+  return mine ? colors[scheme].mine : colors[scheme].card;
+}
+
+/** The message being edited: outlined in the primary colour (picture edit-1). */
+export function litBubbleStyle(scheme: ThemeName): ViewStyle {
+  return { borderWidth: 1.5, borderColor: colors[scheme].primary };
+}
+
+/**
+ * The reactions pill under a chat bubble (chat actions, mockup `.rx`): on the card with the card edge; when one of the
+ * reactions is mine, the selected tint with a 2 px selected edge and a stronger number.
+ */
+export function reactionPillStyle(mine: boolean, scheme: ThemeName): { face: ViewStyle; count: TextStyle } {
+  const c = colors[scheme];
+  const base: ViewStyle = { boxShadow: shadow.sm[scheme] };
+  return mine
+    ? { face: { ...base, backgroundColor: c.selectedTint, borderWidth: 2, borderColor: c.selectedEdge }, count: { color: c.text } }
+    : { face: { ...base, backgroundColor: c.card, borderWidth: 1.5, borderColor: cardLevels[scheme].edge }, count: { color: c.text2 } };
+}
+
 /** Send (mockup `.sendb`): primary with shadow; with nothing to send, a flat fill with a muted label. */
 export function sendButtonStyle(ready: boolean, scheme: ThemeName): { box: ViewStyle; text: TextStyle } {
   const c = colors[scheme];

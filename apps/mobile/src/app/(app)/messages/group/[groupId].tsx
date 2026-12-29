@@ -1,24 +1,43 @@
+import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { REPORT_REASONS, REPORT_REASON_LABELS, GROUP_MAX_PHOTOS, mergeOutbox, thumbPathOf, type OutboxItem } from '@caltracker/shared';
+import {
+  REPORT_REASONS,
+  REPORT_REASON_LABELS,
+  GROUP_MAX_PHOTOS,
+  canEditMessage,
+  deleteAskLine,
+  mergeOutbox,
+  messageReactionSummary,
+  phoneMessageMenu,
+  reactionPillFace,
+  thumbPathOf,
+  whoReactedList,
+  type OutboxItem,
+  type PhoneMenuItem,
+} from '@caltracker/shared';
 import { ChoiceSheet, PhotoViewer, type Choice } from '@/components/community/sheets';
 import { Bubble } from '@/components/messages/bubble';
+import { DeleteAsk, WhoReactedSheet } from '@/components/messages/chat-action-sheets';
 import { Composer } from '@/components/messages/composer';
+import { useHoldList } from '@/components/messages/hold-list';
+import { ActionMenu, HeldMessage, HoldScrim, ReactionTray, type HoldAction } from '@/components/messages/hold-menu';
 import { GroupIcon } from '@/components/messages/group-icon';
 import { useSignedUrls } from '@/components/messages/use-signed-urls';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { KeyboardAvoid } from '@/components/ui/keyboard-avoid';
-import { buildChatRows } from '@/lib/coach-tab';
+import { buildChatRows, type ChatRow } from '@/lib/coach-tab';
 import { block } from '@/lib/community-api';
 import { compressProgressPhoto } from '@/lib/compress-photo';
-import { canActOn, senderName } from '@/lib/group-logic';
+import { canActOn, photoStillShown, senderName, type GroupMessage } from '@/lib/group-logic';
 import { reportGroupMessage, signGroupPhotos } from '@/lib/groups-api';
 import { photoUri } from '@/lib/outbox-files';
 import { useSession } from '@/lib/session';
 import { useGroupThread } from '@/lib/use-group-thread';
 import { useGroups } from '@/lib/use-groups';
+import { useMessageActions } from '@/lib/use-message-actions';
 import { withPressed } from '@/theme/pressed';
 import { palette, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -27,9 +46,16 @@ const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 /** Renew before the 10 minute links run out. */
 const RESIGN_AFTER_MS = 8 * 60 * 1000;
 
-type Sheet = { senderId: string; messageId: string; step: 'actions' | 'reasons' };
+/** The message being reported: the list of reasons is open. */
+type Sheet = { messageId: string };
 
-/** One group chat. Live messages while open; long press on someone else's message to report or block. */
+const ACTION_LABELS: Record<Exclude<PhoneMenuItem, 'block'>, string> = { copy: 'Copy', edit: 'Edit', delete: 'Delete message', report: 'Report' };
+const say = (message: string) => Alert.alert(message);
+
+/**
+ * One group chat. Live messages while open. Press and hold a message (or tap ··· by its time) for the reactions and
+ * its actions: Copy, Edit and Delete on my own, Copy, Report and Block on someone else's (chat actions PR 9).
+ */
 export default function GroupThread() {
   const { groupId } = useLocalSearchParams<{ groupId: string }>();
   const { text } = useTheme();
@@ -37,8 +63,8 @@ export default function GroupThread() {
   const { workspace } = useSession();
   const groups = useGroups();
   const thread = useGroupThread(groupId);
-  const { info, messages, lostPhotos } = thread;
-  const [openPhoto, setOpenPhoto] = useState<string | null>(null);
+  const { info, messages, reactions, lostPhotos } = thread;
+  const [openPhoto, setOpenPhoto] = useState<{ url: string; messageId: string } | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const timeZone = useMemo(zone, []);
   const me = groups?.me ?? '';
@@ -64,51 +90,107 @@ export default function GroupThread() {
   const sign = useCallback((p: string[]) => signGroupPhotos(p, lostPhotos), [lostPhotos]);
   const urls = useSignedUrls(paths, { sign, resignAfterMs: RESIGN_AFTER_MS });
 
+  // A photo open full screen closes when its message is deleted, removed, or gone with a blocked sender.
+  const photoShown = openPhoto !== null && photoStillShown(messages, openPhoto.messageId);
+  useEffect(() => {
+    if (openPhoto && !photoShown) setOpenPhoto(null);
+  }, [openPhoto, photoShown]);
+
   function failedAlert(e: unknown) {
     Alert.alert(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
   }
 
   function choices(s: Sheet): Choice[] {
-    if (s.step === 'reasons') {
-      return REPORT_REASONS.map((reason) => ({
-        label: REPORT_REASON_LABELS[reason],
-        testID: `report-reason-${reason}`,
-        onPress: () => {
-          setSheet(null);
-          reportGroupMessage(s.messageId, reason)
-            .then(() => Alert.alert('Report sent', 'Your coach will check it.'))
-            .catch(failedAlert);
-        },
-      }));
-    }
-    const can = canActOn(members, s.senderId, me);
-    const name = senderName(members, s.senderId);
-    const out: Choice[] = [];
-    if (can.report) out.push({ label: 'Report message', testID: 'group-report', icon: 'flag', onPress: () => setSheet({ ...s, step: 'reasons' }) });
-    if (can.block && workspace) {
-      out.push({
-        label: `Block ${name}`,
-        testID: 'group-block',
-        icon: 'block',
-        destructive: true,
-        onPress: () => {
-          setSheet(null);
-          Alert.alert(`Block ${name}?`, 'You won’t see their messages, posts or comments. You can unblock them in Community.', [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Block',
-              style: 'destructive',
-              onPress: () =>
-                void block(workspace.workspaceId, s.senderId)
-                  .then(() => thread.refresh())
-                  .catch(failedAlert),
-            },
-          ]);
-        },
-      });
-    }
-    return out;
+    return REPORT_REASONS.map((reason) => ({
+      label: REPORT_REASON_LABELS[reason],
+      testID: `report-reason-${reason}`,
+      onPress: () => {
+        setSheet(null);
+        reportGroupMessage(s.messageId, reason)
+          .then(() => Alert.alert('Report sent', 'Your coach will check it.'))
+          .catch(failedAlert);
+      },
+    }));
   }
+
+  function askBlock(senderId: string) {
+    if (!workspace) return;
+    const name = senderName(members, senderId);
+    Alert.alert(`Block ${name}?`, 'You won’t see their messages, posts or comments. You can unblock them in Community.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Block',
+        style: 'destructive',
+        onPress: () =>
+          void block(workspace.workspaceId, senderId)
+            .then(() => {
+              thread.dropReactionsOf(senderId);
+              thread.refresh();
+            })
+            .catch(failedAlert),
+      },
+    ]);
+  }
+
+  const archived = info?.archived ?? false;
+  const actions = useMessageActions({ me, messages, reactions, react: thread.reactTo, edit: thread.editOwn, remove: thread.deleteOwn, reread: thread.refresh, say });
+  // An archived group has no write box: an edit open when it was archived ends.
+  const { cancelEdit } = actions;
+  useEffect(() => {
+    if (archived) cancelEdit();
+  }, [archived, cancelEdit]);
+
+  /** What press and hold offers for a message, or null for nothing (then there is no ··· either). */
+  function menuOf(m: GroupMessage) {
+    const mine = m.senderId === me;
+    const can = canActOn(members, m.senderId, me);
+    return phoneMessageMenu({
+      mine,
+      deleted: m.removed === true,
+      pending: false,
+      archived,
+      editable: canEditMessage({ senderId: m.senderId, viewerId: me, createdAt: m.createdAt, deletedAt: m.deletedAt ?? null }, new Date().toISOString()),
+      hasWords: m.body.trim() !== '',
+      canReport: can.report,
+      canBlock: can.block && workspace !== null,
+    });
+  }
+
+  const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+  const held = actions.held ? (byId.get(actions.held.id) ?? null) : null;
+  const heldMenu = held ? menuOf(held) : null;
+  // A row's key is its message's client id (buildChatRows).
+  const heldKey = held && heldMenu ? held.clientMsgId : null;
+  const hold = useHoldList<ChatRow>(heldKey, actions.close, { actions: heldMenu?.items.length ?? 0, tray: heldMenu?.reactions ?? false });
+
+  function heldActions(m: GroupMessage, items: readonly PhoneMenuItem[]): HoldAction[] {
+    const run: Record<PhoneMenuItem, () => void> = {
+      copy: () => {
+        actions.close();
+        void Clipboard.setStringAsync(m.body).catch(() => undefined);
+      },
+      edit: () => actions.startEdit(m),
+      delete: () => actions.askDelete(m.id),
+      report: () => {
+        actions.close();
+        setSheet({ messageId: m.id });
+      },
+      block: () => {
+        actions.close();
+        askBlock(m.senderId);
+      },
+    };
+    return items.map((item) => ({ item, label: item === 'block' ? `Block ${senderName(members, m.senderId)}` : ACTION_LABELS[item], onPress: run[item] }));
+  }
+
+  const who = actions.who
+    ? whoReactedList(reactions[actions.who.id] ?? [], me, {
+        nameOf: (id) => senderName(members, id),
+        isCoach: (id) => members.find((m) => m.userId === id)?.role === 'coach',
+        canTakeOff: !archived,
+      })
+    : null;
+  const offline = thread.status === 'offline' || actions.offline;
 
   const count = members.filter((m) => m.role === 'client').length;
   const sub = `${count} ${count === 1 ? 'member' : 'members'}`;
@@ -116,6 +198,7 @@ export default function GroupThread() {
   return (
     <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
       <View style={styles.column}>
+        <View>
         <View style={styles.header}>
           <BackButton testID="group-back" accessibilityLabel="Back" fallback="/messages" />
           <Pressable
@@ -135,18 +218,35 @@ export default function GroupThread() {
           </Pressable>
         </View>
         <View style={styles.divider} />
+        {heldKey ? <HoldScrim edge="top" onClose={actions.close} /> : null}
+        </View>
         {thread.status === 'loading' ? (
           <View style={styles.center}><ActivityIndicator color={palette.ink} accessibilityLabel="Loading messages" /></View>
         ) : thread.status === 'gone' ? (
           <View style={styles.center}><Text style={text('body')} testID="group-gone">You’re no longer in this group.</Text></View>
         ) : (
           <KeyboardAvoid style={styles.fill} safeBottom>
-            {thread.status === 'offline' ? (
-              <Pressable accessibilityRole="button" onPress={thread.refresh} style={withPressed(styles.banner)}>
-                <Text style={text('caption')}>Couldn’t reach the server. Tap to try again.</Text>
-              </Pressable>
+            {offline ? (
+              <View>
+                {/* Also after an action of mine did not get through (rule J): the tap loads the chat again, it does not repeat the action. */}
+                <Pressable
+                  accessibilityRole="button"
+                  testID="group-offline"
+                  onPress={() => {
+                    actions.clearOffline();
+                    thread.refresh();
+                  }}
+                  style={withPressed(styles.banner)}
+                >
+                  <Text style={text('caption')}>Couldn’t reach the server. Tap to try again.</Text>
+                </Pressable>
+                {heldKey ? <HoldScrim edge="part" onClose={actions.close} /> : null}
+              </View>
             ) : null}
+            {hold.wrap(
+            <View {...hold.frame}>
             <FlatList
+              {...hold.list}
               testID="group-thread"
               style={styles.fill}
               contentContainerStyle={styles.list}
@@ -163,16 +263,19 @@ export default function GroupThread() {
               }
               ListFooterComponent={
                 thread.hasMore && rows.length > 0 ? (
-                  <Pressable accessibilityRole="button" onPress={() => void thread.loadEarlier().catch(() => undefined)} style={withPressed(styles.more)}>
+                  // Off while a message is held: the tap then closes the menu, like a tap on any other message.
+                  <Pressable accessibilityRole="button" disabled={heldKey !== null} accessibilityElementsHidden={heldKey !== null} onPress={() => void thread.loadEarlier().catch(() => undefined)} style={withPressed(styles.more)}>
                     <Text style={text('caption')}>Show earlier messages</Text>
                   </Pressable>
                 ) : undefined
               }
               renderItem={({ item: r }) => {
                 if (r.kind !== 'message') return r.kind === 'day' ? <Text style={[text('caption'), styles.day]}>{r.label}</Text> : null;
-                const stored = 'id' in r.item ? r.item : null;
+                // A row still being sent has no id and no menu (rule G).
+                const stored = 'id' in r.item ? (byId.get(r.item.id) ?? null) : null;
                 const mine = stored ? stored.senderId === me : true;
-                return (
+                const menu = stored ? menuOf(stored) : null;
+                const bubble = (
                   <Bubble
                     item={r.item}
                     mine={mine}
@@ -183,28 +286,57 @@ export default function GroupThread() {
                     error={entries.find((e) => e.clientMsgId === r.item.clientMsgId)?.error}
                     onRetry={(id) => groups?.retry(id)}
                     onDelete={(id) => groups?.remove(id)}
-                    onOpenPhoto={setOpenPhoto}
-                    onLongPress={stored && !mine ? () => setSheet({ senderId: stored.senderId, messageId: stored.id, step: 'actions' }) : undefined}
+                    onOpenPhoto={(url) => stored && setOpenPhoto({ url, messageId: stored.id })}
+                    pill={stored ? reactionPillFace(messageReactionSummary(reactions[stored.id] ?? [], me)) : null}
+                    onOpenReactions={stored ? () => actions.openWho(stored.id) : undefined}
+                    onLongPress={stored && menu ? () => actions.hold(stored.id) : undefined}
+                    lit={stored !== null && actions.editing?.id === stored.id}
+                    heldMaxHeight={r.key === heldKey ? hold.heldMaxHeight : undefined}
                   />
+                );
+                if (!stored || !menu || r.key !== heldKey) return bubble;
+                const myReaction = (reactions[stored.id] ?? []).find((x) => x.userId === me)?.reaction ?? null;
+                return (
+                  <HeldMessage
+                    ref={hold.heldRef}
+                    onLayout={hold.onHeldLayout}
+                    onClose={actions.close}
+                    mine={mine}
+                    tray={menu.reactions ? <ReactionTray mine={myReaction} onPick={(key) => actions.pickReaction(stored.id, key)} /> : null}
+                    menu={<ActionMenu actions={heldActions(stored, menu.items)} />}
+                  >
+                    {bubble}
+                  </HeldMessage>
                 );
               }}
             />
-            {info?.archived ? (
+            </View>,
+            )}
+            <View>
+            {archived ? (
               <Text style={[text('caption'), styles.readOnly]}>This group is archived, so no one can post.</Text>
             ) : (
               <Composer
-                onSend={(draft) => groups?.send(groupId, draft)}
+                onSend={(draft) => {
+                  actions.clearNotice();
+                  groups?.send(groupId, draft);
+                }}
                 placeholder="Message the group"
                 maxPhotos={GROUP_MAX_PHOTOS}
                 compress={compressProgressPhoto}
                 coachTask={false}
+                edit={actions.editing ? { ...actions.editing, onSave: actions.saveEdit, onCancel: actions.cancelEdit } : null}
+                notice={actions.notice}
               />
             )}
+            {heldKey ? <HoldScrim edge="bottom" onClose={actions.close} /> : null}
+            </View>
           </KeyboardAvoid>
         )}
-        <PhotoViewer url={openPhoto} onClose={() => setOpenPhoto(null)} />
-        {/* Always mounted: a chosen action (Report message → reasons) runs once the menu has gone. '' = no heading. */}
-        <ChoiceSheet title={sheet ? (sheet.step === 'reasons' ? 'Why are you reporting this?' : '') : null} choices={sheet ? choices(sheet) : []} onClose={() => setSheet(null)} />
+        <PhotoViewer url={photoShown ? openPhoto.url : null} onClose={() => setOpenPhoto(null)} />
+        <ChoiceSheet title={sheet ? 'Why are you reporting this?' : null} choices={sheet ? choices(sheet) : []} onClose={() => setSheet(null)} />
+        <WhoReactedSheet list={who} onTakeOff={actions.takeOff} onClose={actions.closeWho} />
+        <DeleteAsk line={actions.asking ? deleteAskLine('group') : null} busy={actions.deleting} onDelete={actions.confirmDelete} onClose={actions.cancelDelete} />
       </View>
     </SafeAreaView>
   );
