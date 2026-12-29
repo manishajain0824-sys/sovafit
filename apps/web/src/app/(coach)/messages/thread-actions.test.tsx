@@ -232,7 +232,7 @@ describe('group thread actions', () => {
 
   it('edit: the 15 minutes over means Save is off with the words from the picture', async () => {
     const a = actions({ edit: vi.fn(async () => ({ ok: false as const, code: 'message_edit_too_late' as const })) });
-    await mount([msg({ id: 'm1', senderId: ME, body: 'x', createdAt: ago(14.99) })], a);
+    await mount([msg({ id: 'm1', senderId: ME, body: 'x', createdAt: ago(14) })], a);
     click(tool('m1', 'more'));
     click([...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent?.includes('Edit'))!);
     const area = host.querySelector<HTMLTextAreaElement>('textarea')!;
