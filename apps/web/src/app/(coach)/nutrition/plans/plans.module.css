@@ -304,7 +304,7 @@
 
 .runsShort, .runsToPhone, .statusPhone { display: none; }
 @container (max-width: 599.98px) {
-  .runsFull, .runsToIpad, .statusIpad { display: none; }
+  .runsFull, .runsToRoom, .statusIpad { display: none; }
   .runsShort { display: block; }
   .runsToPhone, .statusPhone { display: block; }
   .statusPhone { order: -1; flex-basis: 100%; }
@@ -429,7 +429,10 @@
 .dateInput::-webkit-datetime-edit { color: transparent; }
 .dateText { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); pointer-events: none; font-weight: 600; color: var(--ct-text); white-space: nowrap; }
 .field { position: relative; }
-.runsToIpad { position: absolute; right: 40px; bottom: 15px; pointer-events: none; }
+/* "Runs for" end date: its own line under the box; inside the box only where the box is wide enough for both. The
+   margin takes back the field's gap, so the wide layout measures from the bottom of the box. */
+.runsToRoom { display: block; position: relative; margin-top: -7px; container-type: inline-size; }
+.runsToIpad { display: block; padding-top: 7px; pointer-events: none; }
 .goalDrawer input { background: var(--ct-card); border: 1px solid var(--ct-border-strong); border-radius: 12px; min-height: 48px; }
 @container (max-width: 599.98px) {
   .dateDow { display: none; }
@@ -454,7 +457,10 @@
 @container (min-width: 600px) {
   .fields4 { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); }
 }
-.runsToIpad { font-size: 12px; right: 36px; }
+.runsToIpad { font-size: 12px; }
+@container (min-width: 14.5rem) {
+  .runsToIpad { position: absolute; right: 36px; bottom: 15px; padding-top: 0; white-space: nowrap; }
+}
 
 /* Phone look fix: the short date and "4 wk" fit their boxes beside the native icon / chevron */
 @container (max-width: 599.98px) {
