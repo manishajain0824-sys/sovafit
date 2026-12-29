@@ -432,12 +432,12 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 /* ---------- Substitutes ---------- */
 /* Its own card inside the exercise (approved 29 Dec): accent left line, soft gradient, swap tile. */
 .substitute {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--ct-space-3);
   padding: var(--ct-space-3-5);
   border: 1px solid var(--ct-hero-border);
-  border-left: 4px solid var(--ct-primary);
   border-radius: var(--ct-radius-card);
   background: linear-gradient(120deg, color-mix(in srgb, var(--ct-primary) 14%, var(--ct-card)), var(--ct-card) 55%);
 }

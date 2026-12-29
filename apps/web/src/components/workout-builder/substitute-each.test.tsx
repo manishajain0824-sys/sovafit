@@ -46,6 +46,8 @@ describe('the substitute card', () => {
     expect(host.textContent).toContain('3 × 10 @ 20 kg each');
     expect(host.textContent).not.toMatch(/weight and reps|or: /);
     expect(host.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Substitute: Dumbbell Row');
+    // The kit's curved accent line (globals.css), not a flat left border.
+    expect(host.querySelector('[role="group"]')?.classList.contains('card-accent')).toBe(true);
     const edit = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Edit sets')!;
     expect(edit.getAttribute('aria-expanded')).toBe('false');
     act(() => edit.click());

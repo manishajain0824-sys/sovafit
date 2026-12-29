@@ -47,7 +47,7 @@ export function SubstituteEditor({ block, exerciseIndex, substitute: sub, units,
   const restShown = sub.sets.map((_, si) => !restOff && substituteSetShowsRest(block, exerciseIndex, sub, si));
 
   return (
-    <div className={styles.substitute} aria-label={`Substitute: ${sub.exerciseName}`} role="group">
+    <div className={`card-accent ${styles.substitute}`} aria-label={`Substitute: ${sub.exerciseName}`} role="group">
       <div className={styles.substituteHead}>
         <div className={styles.substituteAbout}>
           <span className={styles.substituteTile} aria-hidden="true">
