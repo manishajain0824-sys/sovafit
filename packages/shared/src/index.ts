@@ -217,6 +217,12 @@ export {
   MAX_SUBSTITUTES,
   parseWorkoutDocLenient,
   substituteSetProblems,
+  AMRAP_MAX_EXERCISES,
+  AMRAP_MAX_ROUND_REPS,
+  AMRAP_MAX_SECONDS,
+  AMRAP_MIN_SECONDS,
+  AmrapPlan,
+  amrapTargetReps,
 } from './workouts/schema';
 export { MAX_CHOICE_OPTIONS, MIN_CHOICE_OPTIONS, SECTION_PRESETS, countExercises, sectionPlace, sectionRuns } from './workouts/sections';
 export {
@@ -446,8 +452,46 @@ export {
   parseLogSubstituteOptionLenient,
   parseLogSwapSnapshotLenient,
   parseWorkoutLogDocLenient,
+  AMRAP_MAX_ROUNDS,
+  AmrapLap,
+  AmrapLog,
+  AmrapState,
+  amrapLogRepsOver,
+  amrapStateProblems,
+  amrapsLost,
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
+export {
+  AMRAP_GUARD_MS,
+  AMRAP_MAX_TOTAL,
+  amrapClock,
+  amrapDone,
+  amrapEndDraft,
+  amrapKey,
+  amrapLabel,
+  amrapRoundReps,
+  amrapRoundTimes,
+  amrapScoresOf,
+  amrapSetDone,
+  applyAmrapEnd,
+  canSaveAmrap,
+  compareAmrap,
+  draftRounds,
+  draftTotal,
+  endAmrap,
+  fixAmrapClock,
+  hasOwnReps,
+  isAmrap,
+  pauseAmrap,
+  resumeAmrap,
+  roundsText,
+  saveAmrap,
+  setRoundReps,
+  startAmrap,
+  stopAmrapClocks,
+  tapRound,
+} from './logs/amrap';
+export type { AmrapClock, AmrapCompare, AmrapEndDraft, AmrapPhase, AmrapScore } from './logs/amrap';
 export { doneBeforeSwapSetIds, isAssistedName, liftedBeforeSwapSetIds, weightReadsEach } from './logs/swap-weight';
 export { emptyLog, planWeightPerSide, startLogFromWorkout } from './logs/start';
 export { loggedWorkoutDoc } from './logs/to-library';

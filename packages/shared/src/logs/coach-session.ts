@@ -1,6 +1,7 @@
 // Coach session logging (docs/superpowers/specs/2026-11-06-coach-session-logging-design.md). Pure helpers shared by
 // the coach website and the phone, so both decide "who is logging this" and "Mark all" the same way.
 import type { ResultSet } from './format';
+import { isAmrap } from './amrap';
 import { liveExercises } from './flow';
 import { completeSetWith } from './ops';
 import { resolveSetValues } from './prefill';
@@ -87,7 +88,8 @@ export function completeAllSets(
   nowIso: string,
 ): WorkoutLogDoc {
   const block = log.blocks.find((b) => b.id === blockId);
-  if (!block) return log;
+  // An AMRAP is scored by its rounds (amrap.ts), never by Mark all.
+  if (!block || isAmrap(block)) return log;
   let out = log;
   for (const { exercise } of liveExercises(block)) {
     for (const set of exercise.sets) {

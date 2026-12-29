@@ -5,6 +5,7 @@ import { isCardio } from '../exercises/tracking';
 import type { TrackingType } from '../exercises/tracking';
 import { COVERAGE_GROUP_IDS, coverageGroupsOf } from '../anatomy/exercise-muscles';
 import type { CoverageGroupId } from '../anatomy/exercise-muscles';
+import { isAmrap } from '../logs/amrap';
 import type { WorkoutDoc } from './schema';
 
 /**
@@ -109,6 +110,8 @@ export function programAnalytics(input: {
     const times = scope === 'picked' ? 1 : Math.max(0, occurrences);
     workouts += times;
     for (const block of doc.blocks) {
+      // Muscle analytics skip an AMRAP (plan section 3): its one set per exercise is not a set of the usual kind.
+      if (isAmrap(block)) continue;
       const sectionName = doc.sections.find((s) => s.id === block.sectionId)?.name ?? null;
       const counted = block.kind === 'choice' ? block.exercises.slice(0, 1) : block.exercises;
       for (const ex of counted) {

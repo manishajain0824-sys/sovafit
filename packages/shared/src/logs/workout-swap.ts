@@ -3,6 +3,7 @@
 // day; the new log records which one it replaced (LogSwap). Pure functions, shared by the phone and the coach website.
 import { diffDays, localDateOf } from '../dates/dates';
 import { formatPlainDayMonthInYear, formatPlainWeekday } from '../dates/format';
+import { isAmrap } from './amrap';
 import type { LogBlockDoc, LogSwap, WorkoutLogDoc } from './schema';
 import { emptyLog } from './start';
 
@@ -16,8 +17,15 @@ export type PastWorkout = { logId: string; name: string; finishedAt: string };
 export type ExerciseUsable = (exerciseId: string) => boolean;
 const ANY_EXERCISE: ExerciseUsable = () => true;
 
-/** The past log's blocks the swap copies: only exercises the client did and can still use (see swapLogFromPast). */
+/**
+ * The past log's blocks the swap copies: only exercises the client did and can still use (see swapLogFromPast). An
+ * AMRAP done at all (any one tick: 0 rounds and some reps leave the other exercises unticked) comes whole when every
+ * exercise of it can still be used.
+ */
 function copiedExercises(b: LogBlockDoc, usable: ExerciseUsable) {
+  if (b.amrap && isAmrap(b) && b.exercises.every((e) => usable(e.exerciseId)) && b.exercises.some((e) => e.sets.some((s) => s.completedAt !== null))) {
+    return b.exercises;
+  }
   return b.exercises.filter(
     (e) =>
       usable(e.exerciseId) && e.sets.some((s) => s.completedAt !== null) && (b.kind !== 'choice' || e.id === b.pickedExerciseId),
@@ -98,11 +106,15 @@ export function swapLogFromPast(
       sectionId = sectionIds.get(b.sectionId) ?? makeId();
       sectionIds.set(b.sectionId, sectionId);
     }
+    // An AMRAP comes along whole as a plan (time and name; no rounds, clock or ticks), but only when every exercise
+    // of it can still be logged: a part of it would be a different AMRAP, so then its usable exercises come as plain sets.
+    const whole = b.amrap && isAmrap(b) && done.length === b.exercises.length ? b.amrap : null;
     blocks.push({
       id: makeId(),
       sectionId,
       pickedExerciseId: null,
       kind: b.kind === 'superset' && done.length >= 2 ? 'superset' : 'straight',
+      ...(whole ? { amrap: { seconds: whole.seconds, name: whole.name, rounds: null, state: null } } : {}),
       exercises: done.map((e) => ({
         id: makeId(),
         exerciseId: e.exerciseId,

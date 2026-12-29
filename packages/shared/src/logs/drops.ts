@@ -1,3 +1,4 @@
+import { isAmrap } from './amrap';
 import { dropSetWeightKg } from '../progression/progression';
 import type { Units } from '../units/units';
 import { groupDropSets } from '../workouts/drop-sets';
@@ -206,7 +207,8 @@ export function supersetDropState(
   forRound?: number,
 ): SupersetDropState {
   const live = liveExercises(block);
-  if (!live.some(({ exercise }) => isWeighted(exercise))) return { kind: 'blocked', reason: 'not_weighted' };
+  // An AMRAP has no weight and no drop sets (its sets are round totals).
+  if (isAmrap(block) || !live.some(({ exercise }) => isWeighted(exercise))) return { kind: 'blocked', reason: 'not_weighted' };
   // Rounds line up by working set: each exercise's n-th working set (with its drops) is round n; warm-ups aren't rounds.
   const rounds = live.map(({ exercise }) => workingGroups(exercise.sets));
   const lastRound = Math.max(0, ...rounds.map((groups) => groups.length));
