@@ -1,5 +1,5 @@
 begin;
-select plan(21);
+select plan(22);
 
 select table_privs_are('public', 'profiles', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
   'service_role has exactly select/insert/update/delete on profiles');
@@ -43,6 +43,9 @@ select table_privs_are('public', 'workout_log_comments', 'service_role', array['
 
 select table_privs_are('public', 'coach_meals', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
   'service_role has exactly select/insert/update/delete on coach_meals');
+
+select table_privs_are('public', 'community_recipes', 'service_role', array['SELECT'],
+  'service_role only reads community_recipes');
 
 -- M2: coaches (authenticated) cannot write client_invites at all.
 select ok(not has_any_column_privilege('authenticated', 'public.client_invites', 'insert')
