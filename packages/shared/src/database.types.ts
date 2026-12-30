@@ -8324,6 +8324,45 @@ export type Database = {
           },
         ]
       }
+      shopping_list_recipes: {
+        Row: {
+          created_at: string
+          list_id: string
+          recipe_id: string
+          servings: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          list_id: string
+          recipe_id: string
+          servings: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          list_id?: string
+          recipe_id?: string
+          servings?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shopping_list_recipes_list_id_fkey"
+            columns: ["list_id"]
+            isOneToOne: false
+            referencedRelation: "shopping_lists"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shopping_list_recipes_recipe_id_fkey"
+            columns: ["recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shopping_lists: {
         Row: {
           client_id: string
@@ -11254,6 +11293,15 @@ export type Database = {
         Returns: number
       }
       set_share_usage: { Args: { p_on: boolean }; Returns: undefined }
+      set_shopping_recipe: {
+        Args: {
+          p_list: string
+          p_recipe: string
+          p_servings: number
+          p_untick: string[]
+        }
+        Returns: undefined
+      }
       set_workout_swap_for_all: {
         Args: { p_new_clients?: boolean; p_on: boolean; p_workspace: string }
         Returns: number
