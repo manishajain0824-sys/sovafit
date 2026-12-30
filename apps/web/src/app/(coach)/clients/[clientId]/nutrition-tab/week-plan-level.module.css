@@ -150,8 +150,8 @@
   .goalLine, .valueLine { right: 33px; }
   .plot, .chips { gap: 3px; }
   .chips { margin-right: 72px; }
-  .barNumber { left: -4px; right: -4px; font-size: 11px; }
-  .barNumberOn { font-size: 11.5px; }
+  .barNumber { left: -4px; right: -4px; font-size: 10px; letter-spacing: -0.03em; }
+  .barNumberOn { font-size: 10px; }
   .chip { border-radius: 11px; font-size: 12px; }
   .track, .reach, .fill, .stripes { left: 29px; }
   .floorTick { left: 21px; }
