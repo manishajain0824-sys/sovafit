@@ -6,6 +6,7 @@ const PATHS = {
       <path d="M17 17H6l3 3" />
     </>
   ),
+  swap: <path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4" />,
   reorder: <path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4" />,
   pickOne: <path d="M4 7h10M4 12h10M4 17h6M16 16l2 2 4-5" />,
   section: <path d="M4 6h16M4 12h10M4 18h16" />,
