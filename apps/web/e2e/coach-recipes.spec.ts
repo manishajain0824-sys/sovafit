@@ -27,8 +27,11 @@ test.afterAll(async () => {
   }
 });
 
-/** A coach pantry food of 130 kcal per 100 g (like cooked rice), saved the way the app does: through save_custom_food as the coach. */
-async function seedFood(name: string): Promise<void> {
+/**
+ * A coach pantry food of 130 kcal per 100 g (like cooked rice), saved the way the app does: through save_custom_food as the
+ * coach. Returns that signed-in coach and the food's version.
+ */
+async function seedFood(name: string) {
   const coach = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
   const signedIn = await coach.auth.signInWithPassword({ email: COACH_EMAIL, password: 'demo-password-123' });
   if (signedIn.error) throw signedIn.error;
@@ -38,6 +41,18 @@ async function seedFood(name: string): Promise<void> {
   const food = await admin.from('food_versions').select('food_id').eq('id', saved.data).single();
   if (food.error) throw food.error;
   created.foods.push(food.data.food_id);
+  return { coach, versionId: saved.data };
+}
+
+/** A recipe of one such food, saved by the coach through save_recipe: the service role cannot write recipes. */
+async function seedRecipe(name: string, food: string): Promise<string> {
+  const { coach, versionId } = await seedFood(food);
+  const saved = await coach.rpc('save_recipe', {
+    p_recipe: { workspace_id: workspaceId, name, yield_servings: 1 },
+    p_ingredients: [{ food_version_id: versionId, serving_label: '100 g', quantity: 1 }],
+  });
+  if (saved.error) throw saved.error;
+  return (saved.data as { recipe_id: string }).recipe_id;
 }
 
 async function seedClient(lastName: string): Promise<string> {
@@ -241,8 +256,7 @@ test('the coach shares a recipe and a quick recipe together, then turns All clie
   const meal = `E2E Snack ${unique()}`;
   created.recipeNames.push(recipe);
   const cara = await seedClient(`Cara${unique()}`);
-  const r = await admin.from('recipes').insert({ workspace_id: workspaceId, name: recipe, owner_role: 'coach', yield_servings: 1 }).select('id').single();
-  if (r.error) throw r.error;
+  const recipeId = await seedRecipe(recipe, `E2E Grain ${unique()}`);
   const m = await admin.from('coach_meals').insert({ workspace_id: workspaceId, name: meal, calories: 200, protein_g: 10, audience: 'picked' }).select('id').single();
   if (m.error) throw m.error;
   try {
@@ -265,7 +279,7 @@ test('the coach shares a recipe and a quick recipe together, then turns All clie
     await expect(several).toBeHidden();
     await expect(recipeRow).toContainText('Shared with 1');
     await expect(mealRow).toContainText('Shared with 1');
-    expect((await admin.from('recipe_shares').select('client_id').eq('recipe_id', r.data.id)).data).toEqual([{ client_id: cara }]);
+    expect((await admin.from('recipe_shares').select('client_id').eq('recipe_id', recipeId)).data).toEqual([{ client_id: cara }]);
     expect((await admin.from('coach_meal_shares').select('client_id').eq('coach_meal_id', m.data.id)).data).toEqual([{ client_id: cara }]);
 
     // All clients on.
