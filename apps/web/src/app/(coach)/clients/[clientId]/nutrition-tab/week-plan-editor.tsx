@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { MANUAL_HIGH_DAYS_MAX_WEEKS_AHEAD, WEEK_PATTERN_LABELS, addDays, groupNumber, normalizeHighDays, startOfWeek, validateWeekPlan, type HighDaysFrom, type IsoDate, type NutritionGoal, type WeekPattern } from '@caltracker/shared';
+import { MANUAL_HIGH_DAYS_MAX_WEEKS_AHEAD, WEEK_PATTERN_LABELS, addDays, groupNumber, levelRatio, normalizeHighDays, startOfWeek, validateWeekPlan, type HighDaysFrom, type IsoDate, type LevelGroup, type MacroGrams, type NutritionGoal, type WeekPattern } from '@caltracker/shared';
 import { Button, ButtonLink, Card, ErrorText, TextAreaField, TextField, type FieldError } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import formStyles from '@/components/forms/forms.module.css';
@@ -10,24 +10,25 @@ import { useAfterAction } from '@/lib/page-refresh';
 import {
   MACROS,
   MACRO_LABEL,
-  applyFix,
   dayKcal,
   draftFromRow,
   draftToPlan,
-  fixChoices,
   floorFor,
   newDraft,
   planIssueLines,
   nextRadioIndex,
   previewOf,
+  shownHighDays,
+  toggleManualDate,
+  typedExtra,
   weekHasNoPreview,
   type Draft,
   type DraftErrors,
-  type FixChoice,
   type Macro,
   type WeekPlanRow,
 } from '@/lib/week-plan-editor';
 import { planInEffect } from '@/lib/nutrition';
+import { LevelCard, type ChipState } from './week-plan-level-card';
 import { DayTile, Icon, KindChip, type IconName } from './week-plan-parts';
 import { saveWeekPlan } from './week-plan-actions';
 import { saveAutomation } from '../../../automations/actions';
@@ -50,11 +51,9 @@ const dayLabel = (iso: IsoDate, i: number) => `${DAYS[i]} ${Number(iso.slice(8))
 const kcalText = (n: number) => `${groupNumber(Math.round(n))} kcal`;
 const bad = (text: string | undefined): FieldError | undefined => (text ? { code: 'week_plan_invalid', text } : undefined);
 
-type Fixed = { line: string; changes: string[]; prev: Draft };
-
 /**
  * Client profile > Nutrition > Weekly plan (N3, signed-off mockup v63 frames 4a-4d): Linear / Zigzag / Training-rest,
- * the week as seven day tiles, floor errors with fixes, Save. The daily goal is the client's (N1); this only sets how
+ * the week as seven day tiles, Save. A day under the recommended lowest is warned about, never blocked. The daily goal is the client's (N1); this only sets how
  * the week moves around it. Days already past keep the plan they had (the plan applies from today).
  */
 export function WeekPlanEditor({
@@ -80,7 +79,10 @@ export function WeekPlanEditor({
   const initial = useMemo<Draft>(() => (current ? draftFromRow(current, base) : { ...newDraft(base), pattern: 'linear' }), [current, base]);
   const [draft, setDraft] = useState<Draft>(initial);
   const [openInfo, setOpenInfo] = useState<WeekPattern | null>(null);
-  const [fixed, setFixed] = useState<Fixed | null>(null);
+  const [group, setGroup] = useState<LevelGroup>('high');
+  // The proportion of protein, carbs and fat the level keeps: what is typed, not what rounding left.
+  const [ratio, setRatio] = useState<MacroGrams>(() => levelRatio(typedExtra(initial.extra)));
+  const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<FieldError | null>(null);
@@ -88,9 +90,8 @@ export function WeekPlanEditor({
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const parsed = useMemo(() => draftToPlan(draft, base, week.today), [draft, base, week.today]);
   const fieldErrors: DraftErrors = parsed.ok ? {} : parsed.errors;
-  const validation = useMemo(() => (parsed.ok ? validateWeekPlan(base, parsed.plan, floor) : null), [parsed, base, floor]);
+  const validation = useMemo(() => (parsed.ok ? validateWeekPlan(base, parsed.plan, 0) : null), [parsed, base]);
   const issues = validation ? planIssueLines(validation.errors) : [];
-  const fixes = useMemo(() => (validation && parsed.ok ? fixChoices(draft, base, validation.errors) : []), [validation, parsed, draft, base]);
   const trainingDates = useMemo(() => new Set(week.workouts.map((w) => w.date)), [week.workouts]);
   const preview = useMemo(() => (parsed.ok ? previewOf(base, parsed.plan, week.monday, trainingDates, floor) : null), [parsed, base, week.monday, trainingDates, floor]);
   const nextMonday = addDays(week.monday, 7);
@@ -98,34 +99,24 @@ export function WeekPlanEditor({
   const [pickWeek, setPickWeek] = useState<IsoDate>(week.monday);
   const pickWeeks = useMemo(() => Array.from({ length: MANUAL_HIGH_DAYS_MAX_WEEKS_AHEAD + 1 }, (_, i) => addDays(startOfWeek(week.today), 7 * i)), [week.today]);
 
-  const reason = !parsed.ok ? 'Fix the highlighted numbers first.' : issues.length > 0 ? 'Fix the floor error first.' : !dirty ? 'No changes to save.' : undefined;
+  const reason = !parsed.ok ? 'Fix the highlighted numbers first.' : issues.length > 0 ? 'Fix the highlighted problem first.' : !dirty ? 'No changes to save.' : undefined;
 
   function edit(next: Draft) {
     setDraft(next);
     setSaved(false);
     setError(null);
-    setFixed(null);
   }
-  const setMacro = (group: 'extra' | 'training' | 'rest', m: Macro, v: string) => edit({ ...draft, [group]: { ...draft[group], [m]: v } });
-  const toggleDate = (date: IsoDate) => {
-    const has = draft.manualHighDates.includes(date);
-    edit({ ...draft, manualHighDates: has ? draft.manualHighDates.filter((x) => x !== date) : [...draft.manualHighDates, date].sort() });
+  const setMacro = (which: 'extra' | 'training' | 'rest', m: Macro, v: string) => {
+    const next = { ...draft, [which]: { ...draft[which], [m]: v } };
+    // Typed grams set the proportion the level keeps (all zero keeps the last one).
+    if (which === 'extra' && MACROS.some((k) => typedExtra(next.extra)[k] > 0)) setRatio(levelRatio(typedExtra(next.extra)));
+    edit(next);
   };
+  const setExtra = (g: MacroGrams) => edit({ ...draft, extra: { protein: String(g.protein), carbs: String(g.carbs), fat: String(g.fat) } });
   const toggleDay = (d: number) => {
     const has = draft.highDays.includes(d);
     edit({ ...draft, highDays: has ? draft.highDays.filter((x) => x !== d) : [...draft.highDays, d].sort((a, b) => a - b) });
   };
-
-  function apply(c: FixChoice) {
-    const out = applyFix(draft, c, base);
-    if (out.changes.length === 0) return;
-    const nextParsed = draftToPlan(out.draft, base);
-    const next = nextParsed.ok ? previewOf(base, nextParsed.plan, week.monday, trainingDates, floor) : null;
-    const lowest = next ? Math.min(...next.days.map((d) => d.calories)) : null;
-    setDraft(out.draft);
-    setSaved(false);
-    setFixed({ prev: draft, changes: out.changes, line: lowest === null ? 'Fixed' : `Fixed: lowest day now ${kcalText(lowest)} (floor ${groupNumber(floor)})` });
-  }
 
   async function save() {
     if (reason || !parsed.ok) return;
@@ -136,7 +127,6 @@ export function WeekPlanEditor({
       if (!r.ok) setError({ code: r.code });
       else {
         setSaved(true);
-        setFixed(null);
         await after();
       }
     } catch (e) {
@@ -167,6 +157,27 @@ export function WeekPlanEditor({
 
   const zig = draft.pattern === 'zigzag';
   const tr = draft.pattern === 'training_rest';
+  // The week the bars show: the picked one for "Pick days myself", else this week.
+  const shownMonday = draft.highDaysFrom === 'manual' ? pickWeek : week.monday;
+  const high = shownHighDays(draft, shownMonday, trainingDates);
+  const stored = normalizeHighDays(draft.highDays).length;
+  const higherCount = draft.highDaysFrom === 'weekdays' ? Math.min(3, Math.max(1, high.length)) : high.length || Math.min(3, Math.max(1, stored));
+  const limitDays = draft.highDaysFrom === 'weekdays' ? higherCount : 3;
+  const extraGrams = typedExtra(draft.extra);
+  const toggleShown = (i: number) => {
+    if (draft.highDaysFrom === 'weekdays') toggleDay(i + 1);
+    else edit({ ...draft, manualHighDates: toggleManualDate(draft.manualHighDates, addDays(shownMonday, i), shownMonday, week.today, high) });
+  };
+  const chip = (i: number): ChipState => {
+    const name = DAYS[i]!;
+    const on = high.includes(i + 1);
+    const date = addDays(shownMonday, i);
+    if (draft.highDaysFrom === 'manual') {
+      const past = date < week.today;
+      return { pressed: on, disabled: past, label: `${name} ${Number(date.slice(8))}, ${on ? 'higher' : 'not picked'}${past ? ', already past' : ''}` };
+    }
+    return { pressed: on, disabled: false, label: `${name}, ${on ? 'higher' : 'lower'} day` };
+  };
   const tiles = preview
     ? preview.days.map((d, i) => ({
         label: dayLabel(d.date, i),
@@ -230,7 +241,7 @@ export function WeekPlanEditor({
               {kcalText(base.calories)} · P {groupNumber(base.protein)} · C {groupNumber(base.carbs)} · F {groupNumber(base.fat)} g
             </p>
             <p className={styles.note}>
-              Lowest any day can be for {firstName || 'this client'}: {kcalText(floor)}.
+              Recommended lowest for {firstName || 'this client'}: {kcalText(floor)}.
             </p>
           </div>
 
@@ -241,12 +252,26 @@ export function WeekPlanEditor({
           ) : null}
 
           {zig ? (
-            <>
-              <div className={styles.panel}>
-                <div className={styles.panelHead}>
-                  <h3 className={styles.sub}>Higher days</h3>
-                  {draft.highDaysFrom === 'weekdays' ? <span className={styles.tag}>{normalizeHighDays(draft.highDays).length} of 1 to 3</span> : null}
-                </div>
+            <LevelCard
+              base={base}
+              firstName={firstName}
+              floor={floor}
+              extra={extraGrams}
+              ratio={ratio}
+              highDays={high}
+              higherCount={higherCount}
+              limitDays={limitDays}
+              group={group}
+              onGroup={setGroup}
+              onExtra={setExtra}
+              onDay={draft.highDaysFrom === 'scheduled' ? null : toggleShown}
+              chips={chip}
+              chipsLabel={draft.highDaysFrom === 'manual' ? 'Higher days in the chosen week' : 'Higher days'}
+              tag={draft.highDaysFrom === 'weekdays' ? `${normalizeHighDays(draft.highDays).length} of 1 to 3` : null}
+              editing={editing || Boolean(fieldErrors.protein || fieldErrors.carbs || fieldErrors.fat)}
+              onEditing={setEditing}
+              modes={
+                <>
                 <div className={styles.modes} role="radiogroup" aria-label="Which days are higher" data-high-days-from>
                   {FROM_MODES.map((m, mi) => (
                     <button
@@ -286,78 +311,20 @@ export function WeekPlanEditor({
                       </select>
                     </label>
                     {weekHasNoPreview(pickWeek, week.monday) ? <p className={styles.note}>No preview for this week yet. Your picks are still saved.</p> : null}
-                    <div className={styles.picker} role="group" aria-label="Higher days in the chosen week">
-                      {DAYS.map((name, i) => {
-                        const date = addDays(pickWeek, i);
-                        const on = draft.manualHighDates.includes(date);
-                        const past = date < week.today;
-                        return (
-                          <button
-                            key={date}
-                            type="button"
-                            role="checkbox"
-                            aria-checked={on}
-                            disabled={past}
-                            aria-label={`${name} ${Number(date.slice(8))}, ${on ? 'higher' : 'not picked'}${past ? ', already past' : ''}`}
-                            className={cx(styles.dayBtn, on && styles.dayOn)}
-                            onClick={() => toggleDate(date)}
-                          >
-                            {on ? (
-                              <em className={styles.dayCheck}>
-                                <Icon name="check" />
-                              </em>
-                            ) : null}
-                            <Icon name={on ? 'up' : 'down'} className={on ? styles.arrowUp : styles.arrowDown} />
-                            <b>{name}</b>
-                            <small>{Number(date.slice(8))}</small>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <p className={styles.note}>
-                      {draft.manualHighDates.length === 0 ? 'No days picked yet.' : `Picked: ${draft.manualHighDates.map((d) => `${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`).join(', ')}.`}
-                    </p>
-                    {fieldErrors.manualDates ? <ErrorText code="week_plan_invalid">{fieldErrors.manualDates}</ErrorText> : null}
                   </div>
                 ) : null}
-                {draft.highDaysFrom === 'weekdays' ? (
-                <div className={styles.picker} role="group" aria-label="Higher days">
-                  {DAYS.map((name, i) => {
-                    const n = i + 1;
-                    const on = draft.highDays.includes(n);
-                    const day = preview?.days[i];
-                    return (
-                      <button
-                        key={name}
-                        type="button"
-                        role="checkbox"
-                        aria-checked={on}
-                        aria-label={`${name}, ${on ? 'higher' : 'lower'} day${day ? `, ${kcalText(day.calories)}` : ''}`}
-                        className={cx(styles.dayBtn, on && styles.dayOn)}
-                        onClick={() => toggleDay(n)}
-                      >
-                        {on ? (
-                          <em className={styles.dayCheck}>
-                            <Icon name="check" />
-                          </em>
-                        ) : null}
-                        <Icon name={on ? 'up' : 'down'} className={on ? styles.arrowUp : styles.arrowDown} />
-                        <b>{name}</b>
-                        <small>{day ? groupNumber(day.calories) : ''}</small>
-                      </button>
-                    );
-                  })}
-                </div>
-                ) : null}
-                {fieldErrors.highDays ? <ErrorText code="week_plan_invalid">{fieldErrors.highDays}</ErrorText> : null}
-              </div>
-              <div className={styles.panel}>
-                <h3 className={styles.sub}>Extra on higher days</h3>
-                {grid('extra')}
-                <p className={styles.note}>Each macro 0 to 300 g. Lower days take back what is added, so the week stays the same.</p>
-                {fieldErrors.extra ? <ErrorText code="week_plan_invalid">{fieldErrors.extra}</ErrorText> : null}
-              </div>
-            </>
+                  {fieldErrors.highDays ? <ErrorText code="week_plan_invalid">{fieldErrors.highDays}</ErrorText> : null}
+                  {fieldErrors.manualDates ? <ErrorText code="week_plan_invalid">{fieldErrors.manualDates}</ErrorText> : null}
+                  {fieldErrors.extra ? <ErrorText code="week_plan_invalid">{fieldErrors.extra}</ErrorText> : null}
+                </>
+              }
+              grams={
+                <>
+                  {grid('extra')}
+                  <p className={styles.note}>Each macro 0 to 300 g. Lower days take back what is added, so the week stays the same.</p>
+                </>
+              }
+            />
           ) : null}
 
           {tr ? (
@@ -387,75 +354,22 @@ export function WeekPlanEditor({
           ) : null}
 
           {issues.length > 0 ? (
-            <div className={styles.errBox} data-floor-error>
+            <div className={styles.errBox} data-plan-error>
               {issues.map((t) => (
-                <ErrorText key={t} code="week_plan_below_floor">
+                <ErrorText key={t} code="week_plan_invalid">
                   {t}
                 </ErrorText>
               ))}
             </div>
           ) : null}
 
-          {fixes.length > 0 ? (
-            <div className={styles.panel} data-fix-this>
-              <div className={styles.panelHead}>
-                <h3 className={styles.sub}>Fix this</h3>
-                <span className={styles.tag}>
-                  {fixes.length} {fixes.length === 1 ? 'option' : 'options'}
-                </span>
-              </div>
-              <div className={styles.fixes}>
-                {fixes.map((c) => (
-                  <div key={c.id} className={styles.fix} role="group" aria-label={`${c.title}. ${c.effect}${c.result ? `. Result: ${c.result}` : ''}`}>
-                    <span className={styles.fixIcon}>
-                      <Icon name={c.id === 'to_training_rest' ? 'calendar' : c.id === 'raise_base' ? 'up' : 'down'} />
-                    </span>
-                    <div className={styles.fixText}>
-                      <b>
-                        {c.title}
-                        {c.recommended ? <span className={styles.rec}>Recommended</span> : null}
-                      </b>
-                      <span>{c.effect}</span>
-                    </div>
-                    {c.result ? <span className={styles.fixResult}>{c.result}</span> : null}
-                    {c.id === 'raise_base' ? (
-                      <ButtonLink href={`/calculators/macros?client=${clientId}`} variant="secondary" size="compact" phSafe>
-                        Open calculator
-                      </ButtonLink>
-                    ) : (
-                      <Button variant={c.recommended ? 'primary' : 'secondary'} size="compact" onClick={() => apply(c)} phSafe>
-                        Apply
-                      </Button>
-                    )}
-                  </div>
-                ))}
-              </div>
-              <p className={styles.gr}>
-                <Icon name="info" className={styles.inlineIcon} />
-                The {groupNumber(floor)} kcal floor is a safety limit. Workouts only change which target a day gets; they never let a day sit below the floor.
-              </p>
-            </div>
-          ) : null}
-
-          {fixed ? (
-            <div className={styles.fixedBox} role="status">
-              <b className={styles.fixedLine}>
-                <Icon name="check" className={styles.inlineIcon} />
-                {fixed.line}
-              </b>
-              <div className={styles.chips}>
-                <span className={styles.note}>What changed</span>
-                {fixed.changes.map((c) => (
-                  <span key={c} className={styles.chg}>
-                    {c}
-                  </span>
-                ))}
-                <span className={styles.spacer} />
-                <Button variant="quiet" size="compact" onClick={() => edit(fixed.prev)} phSafe>
-                  Undo
-                </Button>
-              </div>
-            </div>
+          {tr && preview && preview.belowFloor.length > 0 ? (
+            <p className={styles.underBox} role="status" data-under-minimum>
+              <Icon name="alert" />
+              <span>
+                A day is <b>{groupNumber(floor - Math.min(...preview.days.map((d) => d.calories)))} kcal under</b> {firstName ? `${firstName}’s` : 'the'} recommended lowest of {groupNumber(floor)}. You can still save it.
+              </span>
+            </p>
           ) : null}
 
           <div className={styles.panel}>
@@ -471,7 +385,7 @@ export function WeekPlanEditor({
             <Button variant="primary" pending={pending} disabled={Boolean(reason)} disabledReason={reason} onClick={() => void save()} phSafe>
               Save plan
             </Button>
-            <Button variant="secondary" disabled={!dirty || pending} onClick={() => { edit(initial); }} phSafe>
+            <Button variant="secondary" disabled={!dirty || pending} onClick={() => { edit(initial); setRatio(levelRatio(typedExtra(initial.extra))); }} phSafe>
               Cancel
             </Button>
             {saved ? (
@@ -649,7 +563,7 @@ function Summary({ tr, preview, floor }: { tr: boolean; preview: NonNullable<Ret
         </span>
       </div>
       <p className={styles.note} data-floor-note>
-        Floor {groupNumber(floor)} kcal a day: {under === 0 ? <span className={styles.ok}>met on all 7 days</span> : <span className={styles.below}>not met on {under} {under === 1 ? 'day' : 'days'}</span>}
+        Recommended lowest {groupNumber(floor)} kcal a day: {under === 0 ? <span className={styles.ok}>met on all 7 days</span> : <span className={styles.below}>{under} {under === 1 ? 'day' : 'days'} under it</span>}
       </p>
     </>
   );

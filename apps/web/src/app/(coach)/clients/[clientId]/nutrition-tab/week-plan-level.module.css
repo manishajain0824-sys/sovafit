@@ -1,0 +1,163 @@
+/* Weekly plan level card (drawing v4). Colours only via var(--ct-*): the under state uses the warning tokens in both themes. */
+.card {
+  container-type: inline-size;
+  border: 1px solid var(--ct-border);
+  border-left: 3.5px solid var(--ct-accent-small-line);
+  border-radius: 18px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--ct-primary) 9%, var(--ct-bg)), var(--ct-bg) 55%);
+}
+.inner { display: flex; flex-direction: column; padding: 18px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.title { margin: 0; font-size: 17px; font-weight: 800; }
+.tag { font-size: 12.5px; font-weight: 700; color: var(--ct-text2); border: 1px solid var(--ct-border); background: var(--ct-card); border-radius: 999px; padding: 4px 11px; white-space: nowrap; }
+.question { margin: 16px 0 0; font-size: 14px; font-weight: 700; color: var(--ct-text2); }
+
+.picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+.pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 44px;
+  padding: 10px 13px;
+  border: 1.5px solid var(--ct-control-edge);
+  border-radius: 15px;
+  background: var(--ct-card);
+  color: var(--ct-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pickOn { border-color: var(--ct-primary); box-shadow: inset 0 0 0 1px var(--ct-primary); background: color-mix(in srgb, var(--ct-primary) 14%, var(--ct-card)); }
+.pickHead { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; width: 100%; font-size: 15px; font-weight: 800; }
+.dot { display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; border: 1.5px solid var(--ct-control-edge); }
+.pickOn .dot { border-color: var(--ct-primary); background: var(--ct-primary); color: var(--ct-on-primary); }
+.dot svg { width: 12px; height: 12px; stroke-width: 3.4; }
+.pickKcal { margin-left: auto; font-size: 17px; font-variant-numeric: tabular-nums; }
+.pickKcal small { margin-left: 3px; font-size: 12.5px; color: var(--ct-text2); }
+.pickMacros { margin: 3px 0 0 27px; font-size: 13px; font-weight: 600; color: var(--ct-text2); font-variant-numeric: tabular-nums; }
+.pickOn .pickMacros, .pickOn .pickKcal small { color: var(--ct-text); }
+.underTag { display: inline-flex; align-items: center; gap: 4px; margin: 5px 0 0 27px; padding: 1px 8px; border: 1px solid var(--ct-warning); border-radius: 999px; background: var(--ct-warning-bg); font-size: 12px; font-weight: 800; }
+.underTag svg { width: 12px; height: 12px; color: var(--ct-warning); }
+
+/* Bars and the level share one grid: seven columns, then the ruler. */
+.chart { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 12px; margin-top: 18px; height: 260px; }
+.plot { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.column { position: relative; height: 100%; }
+.tappable { cursor: pointer; }
+.bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 12px 12px 8px 8px;
+  border: 1px solid color-mix(in srgb, var(--ct-primary) 34%, var(--ct-card));
+  background: color-mix(in srgb, var(--ct-primary) 20%, var(--ct-card));
+}
+.barOn { background: var(--ct-primary); border-color: var(--ct-primary); }
+.barUnder { background: var(--ct-warning-bg); border: 1.5px solid var(--ct-warning); }
+.barNumber { position: absolute; left: -6px; right: -6px; z-index: 2; text-align: center; font-size: 13.5px; font-weight: 700; color: var(--ct-text2); font-variant-numeric: tabular-nums; pointer-events: none; }
+.barNumberOn { font-size: 15.5px; font-weight: 800; color: var(--ct-on-primary); }
+.barNumberUnder { font-weight: 800; color: var(--ct-text); }
+.goalLine, .valueLine { position: absolute; left: 0; right: 42px; height: 0; pointer-events: none; }
+.goalLine { border-top: 2px dashed var(--ct-text2); opacity: 0.8; }
+.valueLine { margin-top: -1px; border-top: 2px solid var(--ct-primary); }
+.valueLineUnder { border-top-color: var(--ct-warning); }
+.goalPill { position: absolute; left: 0; z-index: 3; margin-top: -10px; padding: 2px 9px; border: 1px solid var(--ct-border); border-radius: 999px; background: var(--ct-bg); font-size: 12px; font-weight: 700; line-height: 16px; color: var(--ct-text2); white-space: nowrap; pointer-events: none; }
+
+.ruler { position: relative; height: 260px; }
+.track, .reach, .fill, .stripes { position: absolute; left: 38px; width: 8px; border-radius: 9px; }
+.track { background: color-mix(in srgb, var(--ct-text2) 20%, var(--ct-card)); }
+.reach { background: color-mix(in srgb, var(--ct-text2) 52%, var(--ct-card)); }
+.fill { background: var(--ct-primary); }
+.stripes { background: repeating-linear-gradient(135deg, var(--ct-warning) 0 3px, transparent 3px 6px); opacity: 0.75; }
+.floorTick { position: absolute; left: 30px; width: 24px; border-top: 2px solid var(--ct-warning); }
+.end { position: absolute; left: -10px; right: -10px; text-align: center; font-size: 12px; font-weight: 700; color: var(--ct-text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.knob {
+  position: absolute;
+  left: 10px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 64px;
+  height: 48px;
+  margin-top: -24px;
+  border: 3px solid var(--ct-bg);
+  border-radius: 17px;
+  background: var(--ct-primary);
+  color: var(--ct-on-primary);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+.knob:active { box-shadow: 0 0 0 7px color-mix(in srgb, var(--ct-primary) 32%, transparent); }
+.knob:focus-visible { outline: 2px solid var(--ct-text); outline-offset: 2px; }
+.knobUnder { background: var(--ct-warning-bg); color: var(--ct-text); box-shadow: inset 0 0 0 2px var(--ct-warning); }
+.knobChevron { width: 14px; height: 8px; stroke-width: 3; }
+
+.chips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 10px 96px 0 0; }
+.chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  height: 50px;
+  padding: 0;
+  border: 1.5px solid var(--ct-control-edge);
+  border-radius: 13px;
+  background: var(--ct-card);
+  color: var(--ct-text2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.chip:disabled { cursor: default; }
+.chip svg { width: 13px; height: 13px; stroke-width: 2.6; opacity: 0.55; }
+.chipHigh { color: var(--ct-text); font-weight: 800; }
+.chipHigh svg { color: var(--ct-accent-text); stroke-width: 3; opacity: 1; }
+
+.key { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.swatch { flex: none; width: 22px; height: 10px; border: 1px solid var(--ct-warning); border-radius: 4px; background: repeating-linear-gradient(135deg, var(--ct-warning) 0 3px, transparent 3px 6px); }
+.warning { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; padding: 11px 13px; border: 1px solid var(--ct-warning); border-radius: 14px; background: var(--ct-warning-bg); font-size: 14px; font-weight: 600; }
+.warning > svg { color: var(--ct-warning); }
+.warning p { margin: 0; }
+.backLink { min-height: 24px; padding: 0; border: 0; background: none; color: var(--ct-accent-text); font: inherit; font-weight: 800; text-decoration: underline; white-space: nowrap; cursor: pointer; }
+.large { margin: 10px 0 0; font-size: 13px; font-weight: 700; color: var(--ct-text2); }
+.grams { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--ct-border); }
+.editGrams { display: inline-flex; align-items: center; gap: 4px; height: 44px; padding: 0; border: 0; background: none; color: var(--ct-accent-text); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.steps { display: flex; gap: 8px; margin-left: auto; }
+.step { height: 44px; padding: 0 16px; border: 1.5px solid var(--ct-control-edge); border-radius: 999px; background: var(--ct-card); color: var(--ct-text); font: inherit; font-size: 14px; font-weight: 800; white-space: nowrap; cursor: pointer; }
+.step:disabled { opacity: 0.45; cursor: default; }
+
+/* Phone width. */
+@container (max-width: 420px) {
+  .inner { padding: 16px 13px; }
+  .picks { gap: 7px; }
+  .pick { padding: 10px; }
+  .pickKcal { flex-basis: 100%; margin-left: 27px; }
+  .pickMacros { font-size: 11.5px; }
+  .underTag { font-size: 11px; }
+  .chart { grid-template-columns: minmax(0, 1fr) 66px; gap: 6px; }
+  .goalLine, .valueLine { right: 33px; }
+  .plot, .chips { gap: 3px; }
+  .chips { margin-right: 72px; }
+  .barNumber { left: -4px; right: -4px; font-size: 11px; }
+  .barNumberOn { font-size: 11.5px; }
+  .chip { border-radius: 11px; font-size: 12px; }
+  .track, .reach, .fill, .stripes { left: 29px; }
+  .floorTick { left: 21px; }
+  .knob { left: 5px; width: 56px; font-size: 14px; }
+  .end { font-size: 11px; }
+  .goalPill { font-size: 11px; }
+  .warning { padding: 10px 11px; font-size: 13px; }
+  .step { padding: 0 11px; font-size: 13px; }
+  .key { align-items: flex-start; font-size: 12px; }
+}

@@ -4,7 +4,6 @@ import { levelDays, levelExtra, levelExtraForLowest, levelLimits, levelRatio, le
 
 const base = { calories: 1550, protein: 155, carbs: 138, fat: 42 };
 const ratio = levelRatio({ protein: 0, carbs: 52, fat: 18 });
-const two = [6, 7];
 
 describe('levelRatio', () => {
   it('keeps the grams as typed', () => expect(ratio).toEqual({ protein: 0, carbs: 52, fat: 18 }));

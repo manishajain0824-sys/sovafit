@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { MEAL_PHOTO_BUCKET, WEEK_PLAN_DB_COLUMNS, addDays, clientFloorKcal, dayTargetView, weekDays, weekPlanRecordOf, type Database, type IsoDate, type MacroTargets, type MealMacros, type TempGoal, type TempGoalDbRow, type WeekPlanDbRow } from '@caltracker/shared';
+import { MEAL_PHOTO_BUCKET, WEEK_PLAN_DB_COLUMNS, addDays, dayTargetView, weekDays, weekPlanRecordOf, type Database, type IsoDate, type MacroTargets, type MealMacros, type TempGoal, type TempGoalDbRow, type WeekPlanDbRow } from '@caltracker/shared';
 import { TEMP_ROW_COLUMNS, tableMissing, tempRowOf } from '@/lib/temp-goals';
 
 export type CoachMeal = {
@@ -66,7 +66,6 @@ export async function loadFoodWeek(supabase: SupabaseClient<Database>, workspace
   // The one rule for "the target on this date" (shared with the phone): a temporary calorie week, else the weekly plan in
   // effect that day, else the plain goal. A day the plain goal covers is left out, so the tab falls back to `targets`.
   const base = targets.data ? { calories: num(targets.data.calories), protein: num(targets.data.protein_g), carbs: num(targets.data.carbs_g), fat: num(targets.data.fat_g) } : null;
-  const floor = clientFloorKcal(num(targets.data?.min_calories ?? null));
   const dayTargets: Record<IsoDate, MacroTargets> = {};
   for (const day of weekDays(monday)) {
     const view = dayTargetView(base, records, day, training, stretches);
