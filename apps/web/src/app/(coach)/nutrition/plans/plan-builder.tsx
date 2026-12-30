@@ -171,7 +171,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const readOnly = picked_clients.length >= 2 || (single && (!shownHasGoal || hersTraining || followsHers));
   const viewInputs = readOnly && hersPlan && !hersTraining ? inputsFromPlan(hersPlan, DEFAULT_WEEK_INPUTS) : inputs;
   const plan: WeekPlan = readOnly && (hersTraining || followsHers) && hersPlan ? hersPlan : toWeekPlan(viewInputs);
-  const zigzagIsOff = base !== null && base.calories < DAY_FLOOR_KCAL;
+  // Only a template (no client) has Zigzag off under 1,200; a client keeps it, as her app shows it.
+  const zigzagIsOff = base !== null && !shown && base.calories < DAY_FLOOR_KCAL;
   const effectivePlan: WeekPlan = zigzagIsOff && plan.pattern === 'zigzag' ? { pattern: 'linear' } : plan;
   // Her scheduled or hand-picked higher days are known for her loaded week only: Starts in another week shows the dash, never a number we did not load.
   const shownFollows = hersPlan?.pattern === 'zigzag' && (hersPlan.highDaysFrom === 'scheduled' || hersPlan.highDaysFrom === 'manual');
@@ -215,7 +216,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
     return { errors: issues.errors.filter((_, i) => !inside.includes(i)), warnings: issues.belowMinimum ? [] : issues.warnings };
   })();
   // A paused client's weekly plan can't be changed either, so it is not offered.
-  const differs = single && assignable.length === 1 && shownHasGoal && !zigzagIsOff && !hersTraining && !followsHers && !planInvalid && hersPlan && first ? differsBox(effectivePlan, hersPlan, first.firstName, { belowMinimumOpen }) : null;
+  const differs = single && assignable.length === 1 && shownHasGoal && !hersTraining && !followsHers && !planInvalid && hersPlan && first ? differsBox(effectivePlan, hersPlan, first.firstName, { belowMinimumOpen }) : null;
   const matchesHers = hersTraining || followsHers || (single && hersPlan !== null && sameWeekPlan(effectivePlan, hersPlan));
   const willChangeHers = makeHers && differs !== null && !!first && !!hersPlan;
   const readOnlyNote = picked_clients.length >= 2 && shown ? PLAN_DAY_WORDS.readOnlyMany(shown.firstName) : single && hersTraining && first ? PLAN_DAY_WORDS.trainingRest(first.firstName) : single && followsHers && first && hersPlan?.pattern === 'zigzag' ? (hersPlan.highDaysFrom === 'manual' ? PLAN_DAY_WORDS.followsManual(first.firstName) : PLAN_DAY_WORDS.followsSchedule(first.firstName)) : null;
@@ -351,9 +352,6 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const targetsOk = dayTargetsValid(dayTargets);
   // The card already says what is wrong and no number is marked red: "Check the highlighted numbers." would point at nothing.
   const unmarkedError = (issues?.errors.length ?? 0) > 0 && extraErrorPlan(issues!.errors, viewInputs.extra).fields.size === 0;
-  // "Make this ... weekly plan" is refused by the database when a day is under max(1,200, her own minimum): say so before anything is saved.
-  const hersMinimum = Math.max(DAY_FLOOR_KCAL, first?.minCalories ?? 0);
-  const hersBelowMinimum = willChangeHers && days !== null && days.some((d) => d.kcal < hersMinimum);
 
   async function saveAndLeave() {
     // Nothing changed (All changes saved): Save just goes back to All meal plans, nothing is sent (Luis, 22 Dec).
@@ -434,7 +432,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   }
 
   const problems = [...checked.errors];
-  const canSave = name.trim() !== '' && items.length > 0 && problems.length === 0 && !(issues?.blocksSave ?? false) && targetsOk && !hersBelowMinimum;
+  const canSave = name.trim() !== '' && items.length > 0 && problems.length === 0 && !(issues?.blocksSave ?? false) && targetsOk;
   const saveReason = name.trim() === '' ? 'Give the plan a name' : items.length === 0 ? 'Add a meal first' : problems[0] ?? issues?.errors[0] ?? (targetsOk ? undefined : 'Check the highlighted numbers.');
   const isPicked = (c: Cell) => c.week === selected.week && c.day === selected.day && c.slot === selected.slot;
   const showPanel = () => setPanelOpen(true);
@@ -495,7 +493,6 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
               madeHers={willChangeHers}
               hersFailed={hersFailedShown}
               onRetryHers={shown ? () => retryHers(shown.id) : undefined}
-              onRaiseGoal={single && shownHasGoal ? () => setEditingGoal(true) : undefined}
               onGoBack={() => { setBlockedRaw(null); if (hersPlan) setInputs(inputsFromPlan(hersPlan, inputs)); setTouched(true); setMakeHers(false); }}
               onMakeHers={() => setMakeHers(true)}
               extraKcal={gramsKcal({ protein: Number(viewInputs.extra.protein) || 0, carbs: Number(viewInputs.extra.carbs) || 0, fat: Number(viewInputs.extra.fat) || 0 })}
@@ -703,7 +700,6 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
 
           {problems.length > 0 && items.length > 0 ? <ErrorText code="meal_plan_invalid" safe>{problems[0]}</ErrorText> : null}
           {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
-          {hersBelowMinimum ? <ErrorText code="week_plan_below_floor" /> : null}
           {!targetsOk && !unmarkedError ? <ErrorText code="week_plan_invalid" /> : null}
           {stepError ? <p className={cx(styles.msg, styles.msgError)} aria-live="polite" data-testid="save-step-error"><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}><path d="M12 3.5 22 20.5H2L12 3.5zM12 10v5M12 17.6v.1" /></svg><span>{stepError}</span></p> : null}
           {willChangeHers && first && !stepError ? <p className={styles.hint} data-testid="changes-hers">{PLAN_DAY_WORDS.savingChangesHers(first.firstName, first.hers.today)}</p> : null}

@@ -40,8 +40,8 @@ describe('Weekly plan card (Version 24)', () => {
     expect(h).not.toContain('About higher days');
   });
   it('Zigzag off keeps its reason and marks the segment aria-disabled', () => {
-    const h = renderToStaticMarkup(<WeeklyPlanCard {...props({ zigzagOff: 'Zigzag is off: the goal is below the 1,200 kcal minimum, so a lower day could not stay at 1,200 or more. Raise the goal' })} />);
-    expect(h).toContain('Zigzag is off: the goal is below the 1,200 kcal minimum');
+    const h = renderToStaticMarkup(<WeeklyPlanCard {...props({ zigzagOff: 'Zigzag is off: Daily calories is below the 1,200 kcal minimum, so a lower day could not stay at 1,200 or more. Raise Daily calories' })} />);
+    expect(h).toContain('Zigzag is off: Daily calories is below the 1,200 kcal minimum');
     expect(h).toContain('aria-disabled="true"');
   });
   it('the below-minimum box prints the exact words', () => {
