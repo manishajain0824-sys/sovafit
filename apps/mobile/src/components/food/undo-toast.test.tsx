@@ -18,6 +18,8 @@ vi.mock('./plan-parts', () => ({ CheckIcon: 'CheckIcon' }));
 vi.mock('@/theme/theme', () => ({ pressedOpacity: 0.75 }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ scheme: 'light' }) }));
 vi.mock('./food-type', () => ({ font: (w: number, size: number) => ({ w, size }) }));
+let large = false;
+vi.mock('@/lib/use-large-text', () => ({ useLargeText: () => large }));
 
 const { UndoToast } = await import('./undo-toast');
 
@@ -45,6 +47,20 @@ describe('UndoToast as a link toast (the recipe page, drawing-v10)', () => {
     expect(flat(word.props.style)).toMatchObject({ textDecorationLine: 'underline', color: 'bg' });
     // The words are never cut off.
     expect(els.find((e) => e.type === 'Text' && e.props.children === 'Saved')!.props.numberOfLines).toBeUndefined();
+  });
+
+  it('at large text the link sits under the words, which get the whole width', () => {
+    large = true;
+    try {
+      const els = draw(true);
+      const bar = els.find((e) => e.props.testID === 'food-undo-toast')!;
+      expect(flat(bar.props.style)).toMatchObject({ flexDirection: 'column', alignItems: 'stretch' });
+      expect(flat(els.find((e) => e.type === 'Text' && e.props.children === 'Saved')!.props.style)).toMatchObject({ flexBasis: 'auto' });
+    } finally {
+      large = false;
+    }
+    const plain = draw(true).find((e) => e.props.testID === 'food-undo-toast')!;
+    expect(flat(plain.props.style).flexDirection).toBe('row');
   });
 
   it('without it the bar is as before: no tick, a filled button', () => {

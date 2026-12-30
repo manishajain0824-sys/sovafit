@@ -3,6 +3,7 @@ import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View, findNod
 import { undoBarStyle } from '@/components/ui/painter-food';
 import { pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { useLargeText } from '@/lib/use-large-text';
 import { useSwipeDismiss } from '@/components/ui/use-swipe-dismiss';
 import { font } from './food-type';
 import { CheckIcon } from './plan-parts';
@@ -56,6 +57,7 @@ export function UndoToast({
   link?: boolean;
 }) {
   const { scheme } = useTheme();
+  const large = useLargeText();
   const inv = undoBarStyle(scheme);
   const undoRef = useRef<ComponentRef<typeof Pressable>>(null);
   const [held, setHeld] = useState(false);
@@ -98,7 +100,7 @@ export function UndoToast({
   return (
     <View accessibilityLiveRegion="polite">
     <Animated.View
-      style={[styles.bar, link && styles.linkBar, inv.bar, swipe.style]}
+      style={[styles.bar, link && styles.linkBar, link && large && styles.stackBar, inv.bar, swipe.style]}
       {...(stays ? {} : swipe.handlers)}
       testID={testID}
       onTouchStart={() => setHeld(true)}
@@ -106,7 +108,7 @@ export function UndoToast({
       onTouchCancel={() => setHeld(false)}
     >
       {link ? <CheckIcon size={16} color={inv.text.color} /> : null}
-      <Text style={[link ? font(700, 13.5) : font(500, 15), link ? styles.linkWords : styles.text, inv.text]} numberOfLines={stays || link ? undefined : 2}>
+      <Text style={[link ? font(700, 13.5) : font(500, 15), link ? styles.linkWords : styles.text, link && large && styles.stackWords, inv.text]} numberOfLines={stays || link ? undefined : 2}>
         {message}
       </Text>
       <Pressable
@@ -135,4 +137,7 @@ const styles = StyleSheet.create({
   linkWords: { flexGrow: 1, flexShrink: 1, flexBasis: 180 },
   linkAction: { minWidth: 44, paddingHorizontal: 0, marginLeft: 'auto' },
   underline: { textDecorationLine: 'underline' },
+  // Large text: words and link one under the other, so neither is squeezed into a narrow column.
+  stackBar: { flexDirection: 'column', alignItems: 'stretch', paddingVertical: 10 },
+  stackWords: { flexGrow: 0, flexBasis: 'auto' },
 });

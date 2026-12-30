@@ -67,6 +67,11 @@ env:
       id: shopping-row-e2e-rice-open
 - takeScreenshot: recipe-shopping-3-list
 # Back on the recipe: still on the list. One more serving offers to add the new amount.
+# At large text the header has scrolled away.
+- scrollUntilVisible:
+    element:
+      id: shopping-back
+    direction: UP
 - tapOn:
     id: shopping-back
 - extendedWaitUntil:
@@ -111,6 +116,11 @@ env:
     notVisible:
       id: shopping-row-e2e-rice-open
     timeout: 10000
+# At large text the header has scrolled away.
+- scrollUntilVisible:
+    element:
+      id: shopping-back
+    direction: UP
 - tapOn:
     id: shopping-back
 - scrollUntilVisible:

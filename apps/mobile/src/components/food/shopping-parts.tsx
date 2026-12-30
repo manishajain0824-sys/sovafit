@@ -74,22 +74,40 @@ function TickBox({ on }: { on: boolean }) {
 }
 
 /** One line: tick box, name and where it comes from, amount. Plan lines tick on a tap anywhere; own items and lines with an added recipe open their sheet from the text. */
-export function ShoppingRowView({ row, first, onToggle, onOpen }: { row: ShoppingRow; first: boolean; onToggle: () => void; onOpen?: () => void }) {
+export function ShoppingRowView({
+  row,
+  first,
+  onToggle,
+  onOpen,
+  wrap = false,
+  large = false,
+}: {
+  row: ShoppingRow;
+  first: boolean;
+  onToggle: () => void;
+  onOpen?: () => void;
+  /** At large text names are never cut, and the amount goes on its own line. */
+  wrap?: boolean;
+  large?: boolean;
+}) {
+  const amount = row.amount ? <Text style={row.checked ? [font(500, 13), styles.got] : font(700, 15)}>{row.amount}</Text> : null;
+  const stacked = wrap && large;
   const got = row.checked;
   const label = `${row.name}${row.amount ? `, ${row.amount}` : ''}`;
   const text = (
     <>
       <View style={styles.flex}>
-        <Text style={[font(700, 15), got && styles.got]} numberOfLines={2}>
+        <Text style={[font(700, 15), got && styles.got]} numberOfLines={wrap ? undefined : 2}>
           {row.name}
         </Text>
         {!got ? (
-          <Text style={[font(500, 13), foodText.muted, { marginTop: 5 }]} numberOfLines={1}>
+          <Text style={[font(500, 13), foodText.muted, { marginTop: 5 }]} numberOfLines={wrap ? undefined : 1}>
             {row.sub}
           </Text>
         ) : null}
+        {stacked ? amount : null}
       </View>
-      {row.amount ? <Text style={got ? [font(500, 13), styles.got] : font(700, 15)}>{row.amount}</Text> : null}
+      {stacked ? null : amount}
     </>
   );
   const testID = `shopping-row-${row.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;

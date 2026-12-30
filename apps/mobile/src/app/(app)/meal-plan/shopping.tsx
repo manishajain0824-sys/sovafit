@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { shoppingListText, shoppingSummary, shoppingWeekLabel } from '@caltracker/shared';
 import { font, foodText } from '@/components/food/food-type';
 import { ShareIcon } from '@/components/food/icons';
@@ -7,6 +7,7 @@ import { AddItemRow, AddItemsSheet, ItemSheet, ListChip, ListNameSheet, Shopping
 import { Button, ErrorText, Screen, Skeleton, Toast } from '@/components/ui';
 import { MenuSheet } from '@/components/ui/menu-sheet';
 import { BackButton } from '@/components/ui/nav-buttons';
+import { isLargeText } from '@/lib/large-text';
 import type { ShoppingRow } from '@/lib/shopping-logic';
 import { useShoppingList } from '@/lib/use-shopping-list';
 import { palette, radius } from '@/theme/theme';
@@ -23,6 +24,7 @@ export default function ShoppingListScreen() {
   // Mockup v17: the list cards keep their 1 px line in Dark too (Dark cards are otherwise tonal, without one).
   const card = [styles.card, lift(), scheme === 'dark' && styles.cardLine];
   const s = useShoppingList();
+  const large = isLargeText(useWindowDimensions().fontScale);
   const [adding, setAdding] = useState(false);
   const [naming, setNaming] = useState<'new' | 'rename' | null>(null);
   const [menu, setMenu] = useState(false);
@@ -159,7 +161,7 @@ export default function ShoppingListScreen() {
             ) : (
               <View style={card} testID="shopping-to-buy">
                 {s.rows.toBuy.map((r, i) => (
-                  <ShoppingRowView key={r.key} row={r} first={i === 0} onToggle={() => void s.toggle(r)} onOpen={opens(r)} />
+                  <ShoppingRowView key={r.key} row={r} first={i === 0} wrap={large} large={large} onToggle={() => void s.toggle(r)} onOpen={opens(r)} />
                 ))}
               </View>
             )}
@@ -170,7 +172,7 @@ export default function ShoppingListScreen() {
                 </Text>
                 <View style={card} testID="shopping-have">
                   {s.rows.have.map((r, i) => (
-                    <ShoppingRowView key={r.key} row={r} first={i === 0} onToggle={() => void s.toggle(r)} onOpen={opens(r)} />
+                    <ShoppingRowView key={r.key} row={r} first={i === 0} wrap={large} large={large} onToggle={() => void s.toggle(r)} onOpen={opens(r)} />
                   ))}
                 </View>
               </>
