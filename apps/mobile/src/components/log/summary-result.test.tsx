@@ -79,7 +79,7 @@ describe('the saved summary picture', () => {
 
 describe('a workout with AMRAPs, on the screen and in the saved picture', () => {
   const amrap = { cards: [{ blockId: 'b' }] as never, details: {}, only: false };
-  const view = firstView as unknown as SummaryView;
+  const view = firstView;
   const drawn = (only: boolean, still?: boolean) => walk(SummaryResult({ view, amrap: { ...amrap, only }, still })).filter((e) => typeof e.type === 'string');
 
   it('mixed: the usual cards, then the AMRAP cards', () => {
