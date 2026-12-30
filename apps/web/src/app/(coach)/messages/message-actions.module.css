@@ -2,8 +2,7 @@
    messages.module.css so the Messages pages stay easy to join with other branches. */
 
 /* ---------- Bubble row: the bubble with its smiley and ··· buttons beside it (mouse) ---------- */
-.row { display: flex; align-items: center; gap: var(--ct-space-1); max-width: 100%; }
-.rowMine { flex-direction: row-reverse; }
+.row { position: relative; display: flex; max-width: 100%; }
 .row > :first-child { min-width: 0; }
 
 .tool {
@@ -31,7 +30,10 @@
 .tool:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
 
 /* Mouse: the two buttons show while pointing at the message or when the keyboard is on them. */
-.tools { display: inline-flex; gap: var(--ct-space-1); }
+/* Outside the bubble's width: beside it in the chat's free space, or over its far end where there is none
+   (100cqw is the chat's width, messages.module.css; 64px is the two buttons). */
+.tools { position: absolute; top: calc(50% - 15px); left: min(calc(100% + var(--ct-space-1)), calc(100cqw - 64px)); display: inline-flex; justify-content: flex-start; gap: var(--ct-space-1); width: max-content; }
+.rowMine .tools { right: min(calc(100% + var(--ct-space-1)), calc(100cqw - 64px)); left: auto; }
 .toolMeta { display: none; width: 30px; margin-inline: var(--ct-space-1); }
 @media (hover: hover) and (pointer: fine) {
   .tools { opacity: 0; }
