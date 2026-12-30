@@ -581,4 +581,20 @@ describe('Code review of 371db06d3', () => {
     expect(q('cell-3-Dinner')!.textContent).not.toContain('Coffee');
     expect(q('cell-1-Lunch')!.textContent).toContain('Oats');
   });
+
+  it('a swap clears the earlier Undo, so it cannot delete the replacement', async () => {
+    await mount(base({ items: [] }), []);
+    const quick = async (name: string) => {
+      await click([...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === 'Quick line')!);
+      await type(q('line-name')!, name);
+      await type(q('line-kcal')!, '60');
+      await click(q('line-add')!);
+    };
+    await click(q('cell-2-Dinner')!);
+    await quick('Coffee');
+    await click(q('swap-item-in-panel') ?? [...q('add-panel')!.querySelectorAll('button')].find((b) => b.textContent === 'Swap')!);
+    await quick('Tea');
+    expect(q('cell-2-Dinner')!.textContent).toContain('Tea');
+    expect(document.querySelector('[data-testid="undo-toast"]')).toBeNull();
+  });
 });

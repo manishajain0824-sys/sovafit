@@ -331,6 +331,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
       setItems((cur) => swapItem(cur, swapping.key, item));
       setSwapKey(null);
       setPanelOpen(false);
+      // The replacement keeps the old key: an earlier add's Undo would now delete it.
+      setNotice(null);
       return null;
     }
     if (swapping) {

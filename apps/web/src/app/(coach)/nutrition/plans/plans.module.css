@@ -1520,3 +1520,5 @@
 .searchRow .searchField { flex: 1; min-width: 0; }
 .addDrawer .searchRow .servings { flex: none; gap: var(--ct-space-2); padding: 0 var(--ct-space-3); border: 1px solid var(--ct-border-strong); border-radius: var(--ct-radius-input); background: var(--ct-fill); }
 .addDrawer .searchRow .servings .input { width: 44px; padding: 0; border: 0; background: transparent; box-shadow: none; text-align: center; }
+/* The Undo stays in view at the foot of the panel, however long the list above it is. */
+.panelToast { position: sticky; bottom: 0; z-index: 2; }

@@ -452,7 +452,7 @@ export function AddPanel({
           <p className={styles.meta}>Recipes in this plan are shared with a client when you assign the plan to them.</p>
         </>
       ) : null}
-      {notice ? <UndoToast key={notice.id} text={notice.text} inline onDone={notice.done} onUndo={notice.undo} /> : null}
+      {notice ? <div className={styles.panelToast}><UndoToast key={notice.id} text={notice.text} inline onDone={notice.done} onUndo={notice.undo} /></div> : null}
     </section>
     </AdaptiveDialog>
   );
