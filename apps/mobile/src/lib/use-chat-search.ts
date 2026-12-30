@@ -1,0 +1,63 @@
+// Search in one chat while typing: waits a moment after the last letter, shows only the answer for the latest words,
+// and reads more a page at a time.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { searchTerm } from '@caltracker/shared';
+import { searchChat, type ChatRef, type SearchRow } from './chat-search-api';
+
+export const SEARCH_WAIT_MS = 250;
+
+export function useChatSearch(chat: ChatRef, waitMs = SEARCH_WAIT_MS) {
+  const [query, setQuery] = useState('');
+  const term = searchTerm(query);
+  const [rows, setRows] = useState<SearchRow[]>([]);
+  const [more, setMore] = useState(false);
+  const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
+  const run = useRef(0);
+  const { kind, id } = chat;
+
+  useEffect(() => {
+    const mine = ++run.current;
+    if (term === null) {
+      setRows([]);
+      setMore(false);
+      setStatus('idle');
+      return;
+    }
+    setStatus('loading');
+    const timer = setTimeout(() => {
+      searchChat({ kind, id }, term, 0).then(
+        (page) => {
+          if (mine !== run.current) return;
+          setRows(page.rows);
+          setMore(page.more);
+          setStatus('ready');
+        },
+        () => mine === run.current && setStatus('failed'),
+      );
+    }, waitMs);
+    return () => clearTimeout(timer);
+  }, [kind, id, term, waitMs]);
+
+  const held = useRef(rows);
+  useEffect(() => {
+    held.current = rows;
+  });
+  const loading = useRef(false);
+  const loadMore = useCallback(async () => {
+    if (term === null || !more || loading.current) return;
+    const mine = run.current;
+    loading.current = true;
+    try {
+      const page = await searchChat({ kind, id }, term, held.current.length);
+      if (mine !== run.current) return;
+      setRows((prev) => [...prev, ...page.rows.filter((r) => !prev.some((p) => p.id === r.id))]);
+      setMore(page.more);
+    } catch {
+      // The rows held stay; scrolling to the end asks again.
+    } finally {
+      loading.current = false;
+    }
+  }, [kind, id, term, more]);
+
+  return { query, setQuery, term, rows, more, status, loadMore };
+}

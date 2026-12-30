@@ -5,7 +5,9 @@ import type { CoachMessageRow } from './coach-chat-logic';
 // The real useCoachThread, rendered with the fake hook runtime, against a small pretend server (pages of 3).
 vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), ...(await import('./fake-hooks')).hooks }));
 const api = vi.hoisted(() => ({ loadMessages: vi.fn(), loadEarlier: vi.fn(), loadReads: vi.fn() }));
-vi.mock('./messages-api', async () => ({ PAGE_SIZE: 3, ...api, toMessage: (await import('./coach-chat-logic')).toCoachMessage }));
+vi.mock('./messages-api', async () => ({ PAGE_SIZE: 3, MESSAGE_COLUMNS: 'cols', ...api, toMessage: (await import('./coach-chat-logic')).toCoachMessage }));
+const search = vi.hoisted(() => ({ loadAround: vi.fn(), loadNewer: vi.fn() }));
+vi.mock('./chat-search-api', () => search);
 
 const { mount, unmount } = await import('./fake-hooks');
 const { useCoachThread, HELD_PAGES_MAX } = await import('./use-coach-thread');
@@ -315,5 +317,74 @@ describe('useCoachThread: the read marks arrive with the messages', () => {
     state().heardRead('me', stamp(9));
     state().heardRead('me', stamp(4));
     expect(state()).toMatchObject({ myReadAt: stamp(9), theirReadAt: stamp(7) });
+  });
+});
+
+describe('useCoachThread: opened at one message (search, Show in chat)', () => {
+  // The pretend server's "around": one message each side.
+  beforeEach(() => {
+    search.loadAround.mockReset().mockImplementation((_chat: unknown, id: string) => {
+      const list = newestFirst();
+      const at = list.findIndex((r) => r.id === id);
+      if (at < 0 || list[at]?.deleted_at) return Promise.resolve(null);
+      return Promise.resolve({ rows: list.slice(Math.max(0, at - 1), at + 2), olderMore: at + 2 < list.length, newerMore: at - 1 > 0 });
+    });
+    search.loadNewer.mockReset().mockImplementation((_chat: unknown, after: string) => {
+      const next = newestFirst().reverse().filter((r) => Date.parse(r.created_at) > Date.parse(after));
+      return Promise.resolve({ rows: next.slice(0, 2), more: next.length > 2 });
+    });
+  });
+
+  it('holds the messages around it, with older and newer still to come', async () => {
+    await state().readAgain('c');
+    expect((await state().jumpTo('c', row(4).id)).found).toBe(true);
+    expect(search.loadAround).toHaveBeenCalledWith({ kind: 'coach', id: 'c' }, 'm04', 'cols');
+    expect(ids()).toEqual([3, 4, 5]);
+    expect(state().hasMore).toBe(true);
+    expect(state().hasNewer).toBe(true);
+  });
+
+  it('a message heard live while away is not added below the gap; an edit of a held one is', async () => {
+    await state().jumpTo('c', row(4).id);
+    rows = [...rows, row(9)];
+    state().live(toCoachMessage(row(9)));
+    expect(ids()).toEqual([3, 4, 5]);
+    state().live(toCoachMessage({ ...row(5), body: 'edited', edited_at: stamp(40) }));
+    expect(held(5)?.body).toBe('edited');
+  });
+
+  it('reading again while away reads around the same message', async () => {
+    await state().jumpTo('c', row(4).id);
+    change(3, deleted);
+    await state().readAgain('c');
+    expect(ids()).toEqual([3, 4, 5]);
+    expect(held(3)?.removed).toBe(true);
+    expect(state().hasNewer).toBe(true);
+  });
+
+  it('Show newer reads on to the latest, then it is an ordinary chat again', async () => {
+    await state().jumpTo('c', row(4).id);
+    await state().loadNewer('c');
+    expect(ids()).toEqual([3, 4, 5, 6, 7]);
+    expect(state().hasNewer).toBe(true);
+    await state().loadNewer('c');
+    expect(ids()).toEqual([3, 4, 5, 6, 7, 8]);
+    expect(state().hasNewer).toBe(false);
+    state().live(toCoachMessage(row(9)));
+    expect(ids()).toEqual([3, 4, 5, 6, 7, 8, 9]);
+  });
+
+  it('a message gone since the search answers false and shows the latest', async () => {
+    change(4, deleted);
+    expect((await state().jumpTo('c', row(4).id)).found).toBe(false);
+    expect(ids()).toEqual([6, 7, 8]);
+    expect(state().hasNewer).toBe(false);
+  });
+
+  it('leaving the away state reads the latest again', async () => {
+    await state().jumpTo('c', row(4).id);
+    await state().leaveAway('c');
+    expect(ids()).toEqual([6, 7, 8]);
+    expect(state().hasNewer).toBe(false);
   });
 });
