@@ -1,4 +1,5 @@
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { useFocusEffect } from '@/lib/use-focus-effect';
 import { usePushOnce } from '@/lib/use-push-once';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';

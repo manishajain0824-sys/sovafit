@@ -1,3 +1,4 @@
+import type { CoachMeal } from '@caltracker/shared';
 import { describe, expect, it, vi } from 'vitest';
 import type { RecipeItem } from '../../lib/recipes-logic';
 
@@ -18,7 +19,7 @@ vi.mock('@/lib/recipes-logic', () => import('../../lib/recipes-logic'));
 vi.mock('@/theme/theme', () => ({ palette: { card: 'card', divider: 'divider', fill: 'fill', text: 'text', text2: 'text2' }, pressedOpacity: 0.75 }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ scheme: 'light' }) }));
 
-const { RecipeRow, RECIPE_CARD_TEXT_MAX } = await import('./recipe-row');
+const { MealRecipeRow, RecipeRow, RECIPE_CARD_TEXT_MAX } = await import('./recipe-row');
 
 type El = { type: unknown; props: { testID?: string; variant?: string; accent?: boolean; children?: unknown; numberOfLines?: number; maxFontSizeMultiplier?: number; onPress?: unknown } };
 const walk = (n: unknown, out: El[] = []): El[] => {
@@ -74,6 +75,32 @@ describe('recipe card in the list', () => {
     const texts = els.filter((e) => e.type === 'Text');
     expect(texts[0]?.props.numberOfLines).toBeUndefined();
     expect(els.filter((e) => e.type === 'ClockIcon')).toHaveLength(0);
+    expect(texts.map((e) => e.props.maxFontSizeMultiplier)).toEqual(texts.map(() => RECIPE_CARD_TEXT_MAX));
+  });
+});
+
+const meal = { id: 'm1', name: 'Protein oats', photo: null, macros: { calories: 450, protein: 35, carbs: null, fat: null } } as unknown as CoachMeal;
+const drawMeal = (over: Partial<CoachMeal> = {}, fresh = false) => walk(MealRecipeRow({ meal: { ...meal, ...over }, photoUrl: undefined, fresh, onOpen: () => undefined }));
+
+describe('quick recipe (coach Meal) in the same list', () => {
+  it('is on the same roomy card, with one press target and no star', () => {
+    fontScale = 1;
+    const els = drawMeal();
+    expect(els.find((e) => e.type === 'Card')?.props).toMatchObject({ variant: 'l1', accent: true, testID: 'recipe-card-m1' });
+    expect(els.filter((e) => e.type === 'Pressable').map((e) => e.props.testID)).toEqual(['coach-meal-Protein oats']);
+  });
+
+  it('shows only the numbers the coach typed, and "Just shared" when new', () => {
+    fontScale = 1;
+    const words = (els: El[]) => els.filter((e) => e.type === 'Text').map((e) => text(e));
+    expect(words(drawMeal({}, true))).toEqual(['Protein oats', expect.stringContaining('450'), 'Just shared']);
+    expect(words(drawMeal({ macros: { calories: null, protein: null, carbs: null, fat: null } }))).toEqual(['Protein oats']);
+  });
+
+  it('stops growing at the same text size as a recipe', () => {
+    fontScale = 3.1;
+    const texts = drawMeal({}, true).filter((e) => e.type === 'Text');
+    expect(texts[0]?.props.numberOfLines).toBeUndefined();
     expect(texts.map((e) => e.props.maxFontSizeMultiplier)).toEqual(texts.map(() => RECIPE_CARD_TEXT_MAX));
   });
 });
