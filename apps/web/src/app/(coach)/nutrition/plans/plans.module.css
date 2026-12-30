@@ -1519,4 +1519,4 @@
 .searchRow { display: flex; gap: 14px; align-items: stretch; }
 .searchRow .searchField { flex: 1; min-width: 0; }
 .addDrawer .searchRow .servings { flex: none; gap: var(--ct-space-2); padding: 0 var(--ct-space-3); border: 1px solid var(--ct-border-strong); border-radius: var(--ct-radius-input); background: var(--ct-fill); }
-.addDrawer .searchRow .servings .input { width: 36px; padding: 0; border: 0; background: transparent; box-shadow: none; text-align: center; }
+.addDrawer .searchRow .servings .input { width: 44px; padding: 0; border: 0; background: transparent; box-shadow: none; text-align: center; }
