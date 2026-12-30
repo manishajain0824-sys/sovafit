@@ -16,7 +16,9 @@ const api = vi.hoisted(() => ({
   loadGroupReactions: vi.fn(),
   markGroupRead: vi.fn(() => Promise.resolve()),
 }));
-vi.mock('./groups-api', () => api);
+vi.mock('./groups-api', () => ({ ...api, GROUP_COLUMNS: 'cols' }));
+const search = vi.hoisted(() => ({ loadAround: vi.fn(), loadNewer: vi.fn() }));
+vi.mock('./chat-search-api', () => search);
 const act = vi.hoisted(() => ({ setReaction: vi.fn(), editMessage: vi.fn(), deleteOwnMessage: vi.fn() }));
 vi.mock('./chat-actions', () => act);
 type Live = { onChange: (table: string, row: Record<string, unknown>, event: string) => void };
@@ -28,7 +30,9 @@ vi.mock('./realtime', () => ({
   },
 }));
 vi.mock('./read-rules', () => ({ shouldMarkRead: () => false }));
-const groups = vi.hoisted(() => ({ me: 'me', onSent: () => () => undefined, refresh: () => Promise.resolve() }));
+type Sent = (id: string, message: unknown) => void;
+const sent = vi.hoisted(() => ({ listener: null as Sent | null }));
+const groups = vi.hoisted(() => ({ me: 'me', onSent: (l: Sent) => ((sent.listener = l), () => undefined), refresh: () => Promise.resolve() }));
 vi.mock('./use-groups', () => ({ useGroups: () => groups }));
 
 const { mount, unmount } = await import('./fake-hooks');
@@ -242,5 +246,84 @@ describe('useGroupThread: my own actions (chat actions PR 9)', () => {
     expect(act.deleteOwnMessage).toHaveBeenCalledWith('group', '2');
     const m = state().messages.find((x) => x.id === '2');
     expect([m?.body, m?.imagePaths, m?.removed, m?.deleted]).toEqual(['', [], true, 'sender']);
+  });
+});
+
+describe('useGroupThread: opened at one message (search, Show in chat)', () => {
+  beforeEach(() => {
+    search.loadAround.mockReset();
+    search.loadNewer.mockReset();
+  });
+  const toGroup = (id: string) => ({ id, senderId: 'a', body: `words ${id}`, imagePaths: [], clientMsgId: `c${id}`, createdAt: `2026-12-26T10:0${id}:00Z` });
+
+  it('reads the messages around it in place of the latest, and says where it landed', async () => {
+    await open([row('9'), row('8')]);
+    search.loadAround.mockResolvedValueOnce({ rows: [row('4'), row('3'), row('2')], olderMore: true, newerMore: true });
+    await state().jumpTo('3');
+    await flush();
+    expect(search.loadAround).toHaveBeenCalledWith({ kind: 'group', id: 'g1' }, '3', 'cols');
+    expect(ids()).toEqual(['2', '3', '4']);
+    expect(state().hasMore).toBe(true);
+    expect(state().hasNewer).toBe(true);
+    expect(state().landed).toMatchObject({ id: '3', found: true });
+  });
+
+  it('a new message heard live while away from the latest is not added below the gap', async () => {
+    await open([row('9'), row('8')]);
+    search.loadAround.mockResolvedValueOnce({ rows: [row('3'), row('2')], olderMore: false, newerMore: true });
+    await state().jumpTo('3');
+    await flush();
+    live.handlers?.onChange('group_messages', row('7'), 'INSERT');
+    expect(ids()).toEqual(['2', '3']);
+  });
+
+  it('Show newer adds the next page, and the last one ends the away state', async () => {
+    await open([row('9'), row('8')]);
+    search.loadAround.mockResolvedValueOnce({ rows: [row('3'), row('2')], olderMore: false, newerMore: true });
+    await state().jumpTo('3');
+    await flush();
+    search.loadNewer.mockResolvedValueOnce({ rows: [row('4'), row('5')], more: false });
+    await state().loadNewer();
+    await flush();
+    expect(search.loadNewer).toHaveBeenCalledWith({ kind: 'group', id: 'g1' }, '2026-12-26T10:03:00Z', 'cols');
+    expect(ids()).toEqual(['2', '3', '4', '5']);
+    expect(state().hasNewer).toBe(false);
+    live.handlers?.onChange('group_messages', row('6'), 'INSERT');
+    expect(ids()).toEqual(['2', '3', '4', '5', '6']);
+  });
+
+  it('reading the thread again while away reads around the same message, not the latest', async () => {
+    await open([row('9'), row('8')]);
+    search.loadAround.mockResolvedValueOnce({ rows: [row('3'), row('2')], olderMore: false, newerMore: true });
+    await state().jumpTo('3');
+    await flush();
+    search.loadAround.mockResolvedValueOnce({ rows: [row('3')], olderMore: false, newerMore: true });
+    state().refresh();
+    await flush();
+    expect(ids()).toEqual(['3']);
+    expect(search.loadAround).toHaveBeenLastCalledWith({ kind: 'group', id: 'g1' }, '3', 'cols');
+  });
+
+  it('a message gone since the search: the latest messages instead, and it says so', async () => {
+    await open([row('9'), row('8')]);
+    search.loadAround.mockResolvedValueOnce(null);
+    api.loadGroupMessages.mockResolvedValueOnce([row('9'), row('8')]);
+    await state().jumpTo('3');
+    await flush();
+    expect(ids()).toEqual(['8', '9']);
+    expect(state().hasNewer).toBe(false);
+    expect(state().landed).toMatchObject({ id: '3', found: false });
+  });
+
+  it('my own message sent while away goes back to the latest', async () => {
+    await open([row('9'), row('8')]);
+    search.loadAround.mockResolvedValueOnce({ rows: [row('3'), row('2')], olderMore: false, newerMore: true });
+    await state().jumpTo('3');
+    await flush();
+    api.loadGroupMessages.mockResolvedValueOnce([row('9'), row('8')]);
+    sent.listener?.('g1', toGroup('9'));
+    await flush();
+    expect(ids()).toEqual(['8', '9']);
+    expect(state().hasNewer).toBe(false);
   });
 });
