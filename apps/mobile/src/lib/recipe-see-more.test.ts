@@ -23,7 +23,7 @@ describe('recipe description: See more', () => {
     const copy = page.slice(page.lastIndexOf('<Text', page.indexOf('testID="recipe-description-measure"')), page.indexOf('testID="recipe-description-measure"'));
     expect(copy).not.toContain('numberOfLines');
     expect(copy).toContain('onTextLayout={(e) => setDescLong(descriptionIsLong(e.nativeEvent.lines.length))}');
-    expect(copy).toContain('style={[font(500, 15), styles.measure]}');
+    expect(copy).toContain('style={[font(500, 13.5), styles.descriptionText, styles.measure]}');
     expect(copy).toContain('accessibilityElementsHidden');
     expect(copy).toContain('importantForAccessibility="no-hide-descendants"');
     expect(copy).toContain('pointerEvents="none"');

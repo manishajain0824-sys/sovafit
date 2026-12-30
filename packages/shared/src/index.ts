@@ -2068,3 +2068,4 @@ export {
 export {
   cursorMoved, redoText, startTextEditor, styleIsOn, tapNumbers, tapStyle, typeText, undoText, type TextEditor, type TextEditorStep,
 } from './nutrition/recipe-text-editor';
+export * from './nutrition/recipe-batch';

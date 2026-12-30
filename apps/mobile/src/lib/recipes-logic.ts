@@ -1,6 +1,6 @@
 // Client recipes (N2 PR7): the list tabs, search, servings and the lines the screens show. Pure, so it is unit tested.
 // Wording: sovafit-ops/plans/nutrition/recipes-n4-wording.md (sections 6 and 7).
-import { marksFromDb, normalizeRecipeCategories, stepAmount, type RecipeCategory, type RecipeForm, type RecipeFormIngredient, type RecipePhoto, type TextMark } from '@caltracker/shared';
+import { cookAmountText, groupThousands, marksFromDb, normalizeRecipeCategories, scaleGrams, stepAmount, type RecipeCategory, type RecipeForm, type RecipeFormIngredient, type RecipePhoto, type TextMark } from '@caltracker/shared';
 
 export type RecipeNumbers = { kcal: number; protein: number; carbs: number; fat: number; fiber: number };
 
@@ -157,8 +157,16 @@ export function scaledNumbers(r: RecipeItem, servings: number): { kcal: number; 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 const trim = (n: number) => String(Math.round(n * 100) / 100);
 
-export const servingLine = (gramsPerServing: number): string => `1 serving is ${Math.round(gramsPerServing)} g`;
-export const totalLine = (grams: number): string => `That is ${Math.round(grams)} g in total.`;
+/** A printed number with its thousands comma ("41,103"). Never for a box someone types in. */
+const printed = (n: number): string => groupThousands(String(n));
+
+/** Whole grams as printed on the page: "1,500 g". */
+export const gramsText = (grams: number): string => `${printed(Math.round(grams))} g`;
+/** The recipe page's big number: "1,197" (the unit is set smaller beside it), or a dash while nothing can be worked out. */
+export const kcalNumber = (kcal: number | undefined): string => (kcal === undefined ? '—' : printed(kcal));
+/** A macro tile's number: "42.6 g", "19,949.8 g", or a dash. */
+export const macroTileText = (grams: number | undefined): string => (grams === undefined ? '—' : `${printed(grams)} g`);
+export const servingLine = (gramsPerServing: number): string => `1 serving is ${gramsText(gramsPerServing)}`;
 export const makesLine = (yieldServings: number): string => `Makes ${trim(yieldServings)} ${plural(yieldServings, 'serving', 'servings')}`;
 export const logLabel = (servings: number): string => `Log ${trim(servings)} ${plural(servings, 'serving', 'servings')}`;
 
@@ -237,3 +245,13 @@ export function nameFit(widestWord: number | null, available: number | null): nu
 export const DESCRIPTION_LINES = 2;
 /** Whether the whole description (its line count when nothing is cut off) needs "See more". */
 export const descriptionIsLong = (lines: number): boolean => lines > DESCRIPTION_LINES;
+
+/** The heading over the ingredients: the amounts under it are for this many servings. */
+export const ingredientsTitle = (cook: number): string => `Ingredients for ${trim(cook)}`;
+
+/** One ingredient's amount while cooking `cook` servings. `changed` is true when it differs from the saved amount (shown in the accent colour). */
+export function cookAmountLine(grams: number, cook: number, makes: number): { text: string; changed: boolean } {
+  const scaled = cook === makes ? null : scaleGrams(grams, cook, makes);
+  if (scaled === null) return { text: gramsText(grams), changed: false };
+  return { text: scaled < 0.5 ? cookAmountText(scaled) : gramsText(scaled), changed: true };
+}
