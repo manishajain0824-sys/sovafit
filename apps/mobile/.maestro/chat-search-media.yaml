@@ -139,6 +139,11 @@ env:
 # Enter closes the keyboard (a swipe to hide it can open a result).
 - pressKey: Enter
 - takeScreenshot: 2-coach-search
+# The oldest result is last: at the largest text it is below the screen.
+- scrollUntilVisible:
+    element: '.*Leg day plan.*'
+    direction: DOWN
+    timeout: 20000
 - tapOn: '.*Leg day plan.*'
 - extendedWaitUntil:
     visible: 'Leg day plan: squat rack first, then lunges.'

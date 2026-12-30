@@ -11,7 +11,7 @@ import { Modal } from '@/components/ui/app-modal';
 import { ChevronIcon } from '@/components/ui/icons';
 import type { ChatRef } from '@/lib/chat-search-api';
 import { useChatMedia } from '@/lib/use-chat-media';
-import { palette, pressedOpacity, space } from '@/theme/theme';
+import { palette, pressedOpacity, space, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { EmptyCard, InfoHeader } from './chat-info';
 import { useSignedUrls } from './use-signed-urls';
@@ -76,7 +76,7 @@ export function ChatMediaView({ chat, nameOf, me, sign, fallback, emptyLine, thi
             onEndReachedThreshold={0.6}
             renderItem={({ item: l }) =>
               l.kind === 'label' ? (
-                <Text style={[font(800, 12), styles.label, { color: colors.text2 }]} accessibilityRole="header">{l.title.toUpperCase()}</Text>
+                <Text style={[font(800, 12), styles.label, { color: colors.text2 }]} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>{l.title.toUpperCase()}</Text>
               ) : (
                 <View style={styles.row}>
                   {l.photos.map((p) => (
@@ -105,8 +105,8 @@ export function ChatMediaView({ chat, nameOf, me, sign, fallback, emptyLine, thi
                 <ChevronIcon direction="left" color={colors.text} />
               </Pressable>
               <View style={styles.flex}>
-                <Text style={[font(800, 17), { color: colors.text }]} numberOfLines={1}>{who(open.senderId)}</Text>
-                <Text style={[font(500, 13), { color: colors.text2 }]}>{photoTimeLabel(open.createdAt, timeZone)}</Text>
+                <Text style={[font(800, 17), { color: colors.text }]} numberOfLines={1} maxFontSizeMultiplier={TITLE_MAX_SCALE}>{who(open.senderId)}</Text>
+                <Text style={[font(500, 13), { color: colors.text2 }]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>{photoTimeLabel(open.createdAt, timeZone)}</Text>
               </View>
             </View>
             <View style={styles.dark} testID="photo-page">
@@ -117,10 +117,10 @@ export function ChatMediaView({ chat, nameOf, me, sign, fallback, emptyLine, thi
                   <ActivityIndicator style={styles.flex} color={palette.onBrand} accessibilityLabel="Loading photo" />
                 )}
               </View>
-              {open.caption ? <Text style={[font(700, 16), styles.caption]}>{open.caption}</Text> : null}
+              {open.caption ? <Text style={[font(700, 16), styles.caption]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>{open.caption}</Text> : null}
             </View>
             <View style={styles.viewerBottom}>
-              <Button title="Show in chat" variant="secondary" testID="photo-show-in-chat" onPress={() => onShowInChat(open.messageId)} />
+              <Button title="Show in chat" variant="secondary" maxFontScale={TITLE_MAX_SCALE} testID="photo-show-in-chat" onPress={() => onShowInChat(open.messageId)} />
             </View>
           </SafeAreaView>
         ) : null}

@@ -12,7 +12,7 @@ import { Card } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import type { ChatRef, SearchRow } from '@/lib/chat-search-api';
 import { useChatSearch } from '@/lib/use-chat-search';
-import { palette, pressedOpacity, space } from '@/theme/theme';
+import { palette, pressedOpacity, space, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { EmptyCard } from './chat-info';
 
@@ -40,6 +40,7 @@ export function ChatSearchView({ chat, me, nameOf, fallback, onOpen }: { chat: C
           <View style={[styles.field, { borderColor: colors.line, backgroundColor: colors.card }]}>
             <SearchIcon size={16} />
             <TextInput
+              maxFontSizeMultiplier={TITLE_MAX_SCALE}
               ref={input}
               testID="search-input"
               value={search.query}
@@ -82,7 +83,7 @@ export function ChatSearchView({ chat, me, nameOf, fallback, onOpen }: { chat: C
               if (e.contentOffset.y + e.layoutMeasurement.height > e.contentSize.height - 400) void search.loadMore();
             }}
           >
-            <Text style={[font(800, 12), styles.count, { color: colors.text2 }]} accessibilityRole="header" testID="search-count">{resultCountLabel(search.rows.length, search.more).toUpperCase()}</Text>
+            <Text style={[font(800, 12), styles.count, { color: colors.text2 }]} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE} testID="search-count">{resultCountLabel(search.rows.length, search.more).toUpperCase()}</Text>
             <Card variant="l1" style={styles.card}>
               {search.rows.map((r, index) => (
                 <Pressable
@@ -97,10 +98,10 @@ export function ChatSearchView({ chat, me, nameOf, fallback, onOpen }: { chat: C
                   <CoachAvatar name={who(r)} url={null} size={32} />
                   <View style={styles.rowText}>
                     <View style={styles.rowTop}>
-                      <Text style={[font(800, 16), styles.flex, { color: colors.text }]} numberOfLines={1}>{who(r)}</Text>
-                      <Text style={text('caption')}>{resultDateLabel(r.created_at, now, timeZone)}</Text>
+                      <Text style={[font(800, 16), styles.flex, { color: colors.text }]} numberOfLines={1} maxFontSizeMultiplier={TITLE_MAX_SCALE}>{who(r)}</Text>
+                      <Text style={text('caption')} maxFontSizeMultiplier={TITLE_MAX_SCALE}>{resultDateLabel(r.created_at, now, timeZone)}</Text>
                     </View>
-                    <Text style={[font(500, 16), { color: colors.text }]} numberOfLines={3}>
+                    <Text style={[font(500, 16), { color: colors.text }]} numberOfLines={3} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
                       {highlightParts(searchSnippet(r.body, search.term ?? ''), search.term ?? '').map((p, i) =>
                         p.hit ? (
                           <Text key={i} style={[font(800, 16), styles.hit, { textDecorationColor: colors.brand }]}>{p.text}</Text>

@@ -96,8 +96,8 @@ export function InfoLinkRow({ label, hint, onPress, testID }: { label: string; h
   return (
     <Card variant="l1" style={styles.mediaCard}>
       <Pressable testID={testID} accessibilityRole="button" accessibilityHint={hint} onPress={onPress} style={({ pressed }) => [styles.linkRow, pressed && styles.pressed]}>
-        <Text style={[font(800, 16), styles.flex, { color: colors.text }]}>{label}</Text>
-        <Text style={[font(800, 16), { color: colors.copperText }]}>›</Text>
+        <Text style={[font(800, 16), styles.flex, { color: colors.text }]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>{label}</Text>
+        <Text style={[font(800, 16), { color: colors.copperText }]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>›</Text>
       </Pressable>
     </Card>
   );
