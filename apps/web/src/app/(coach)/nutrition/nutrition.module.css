@@ -23,6 +23,21 @@
   .tab { flex: 1; justify-content: center; }
 }
 
+/* The recipe page's tabs: one bar of equal segments, the current one a raised pill. As wide as its words on a wide page,
+   the whole width on a phone. */
+.segTabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-self: flex-start; padding: 4px; border-radius: 26px; background: var(--ct-fill); border: 1px solid var(--ct-border); }
+.segTab {
+  position: relative; display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 var(--ct-space-4);
+  border: 1px solid transparent; border-radius: 20px; color: var(--ct-text2); text-decoration: none; white-space: nowrap; font-size: 14px; font-weight: 800;
+}
+/* 40 px to look at, 46 px to press. */
+.segTab::before { content: ''; position: absolute; inset: -4px 0; }
+.segTab:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.segCurrent { background: var(--ct-card); color: var(--ct-text); border-color: var(--ct-card-edge); box-shadow: var(--ct-shadow-sm); }
+@container (max-width: 599.98px) {
+  .segTabs { align-self: stretch; }
+}
+
 /* ---------- List ---------- */
 .listColumn { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
 .countRow { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); }
@@ -109,7 +124,21 @@
 /* ---------- Recipe page (read-only view) ---------- */
 .view { container-type: inline-size; display: flex; flex-direction: column; gap: var(--ct-space-4-5); min-width: 0; }
 .viewBar { display: flex; align-items: center; gap: var(--ct-space-2); flex-wrap: wrap; }
-.viewBarGap { flex: 1; }
+/* The recipe page's action row: all 44 px. Back on the left, the rest on the right. */
+.roundButton, .viewMore > button {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; width: 44px; height: 44px; padding: 0;
+  border-radius: 50%; background: var(--ct-card); border: 1px solid var(--ct-card-edge); color: var(--ct-text); box-shadow: var(--ct-shadow-sm);
+}
+.viewMore > button:hover, .viewMore > button[aria-expanded='true'] { background: var(--ct-fill); }
+.roundButton:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.viewBack { margin-right: auto; }
+.topButton { box-sizing: border-box; gap: 7px; height: 44px; min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 14.5px; font-weight: 800; white-space: nowrap; text-decoration: none; }
+.topOutline { background: var(--ct-card); border: 1.5px solid var(--ct-control-edge); color: var(--ct-text); box-shadow: none; }
+/* The narrowest phones: keep the row on one line. */
+@container (max-width: 339.98px) {
+  .viewBar { gap: 6px; }
+  .topButton { padding: 0 11px; }
+}
 .viewHero { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-6); min-width: 0; }
 .viewPhoto { width: 100%; aspect-ratio: 4 / 3; border-radius: var(--ct-radius-card); object-fit: cover; box-sizing: border-box; background: var(--ct-surface); }
 .viewPhotoEmpty { display: flex; align-items: center; justify-content: center; color: var(--ct-ink-muted); }
@@ -177,3 +206,5 @@
 .who { display: inline-flex; align-self: flex-start; align-items: center; gap: 5px; height: 22px; margin-top: 5px; padding: 0 9px; border: 1px solid transparent; border-radius: 11px; background: var(--ct-fill); color: var(--ct-text2); font-size: 12px; font-weight: 800; }
 .who > i { width: 7px; height: 7px; border-radius: 4px; background: var(--ct-primary); }
 .whoNone { border: 1px dashed var(--ct-control-edge); background: none; }
+/* The same tag under the recipe's name: 8 px under it, 12 px above the chips. */
+.who.viewWho { height: 24px; padding: 0 10px; gap: 6px; border-radius: 12px; margin: calc(8px - var(--ct-space-4)) 0 calc(12px - var(--ct-space-4)); }

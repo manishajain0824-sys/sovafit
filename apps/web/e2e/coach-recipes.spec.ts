@@ -421,3 +421,87 @@ test('one Filters button: icon tiles in a sheet, removable pills, and a quick re
     await admin.from('coach_meals').delete().eq('id', m.data.id);
   }
 });
+
+test('the top of the recipe page: one segmented tab bar, a 44 px action row and the shared tag under the name', async ({ page }) => {
+  test.slow();
+  const tag = unique();
+  const name = `E2E Top Sandwich ${tag}`;
+  created.recipeNames.push(name);
+  const id = await seedRecipe(name, `E2E top rice ${tag}`, ['breakfast', 'chicken']);
+  await seedClient(`Top${tag}`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInAsCoach(page);
+  await page.goto(`/nutrition/recipes/${id}`);
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+
+  const box = async (l: Locator) => (await l.boundingBox())!;
+  const tabs = page.getByRole('navigation', { name: 'Nutrition' });
+  const recipes = tabs.getByRole('link', { name: 'Recipes' });
+  const plans = tabs.getByRole('link', { name: 'Meal plans' });
+  const back = page.getByRole('link', { name: 'Recipes', exact: true }).and(page.getByTestId('recipe-back'));
+  const edit = page.getByTestId('recipe-edit');
+  const share = page.getByTestId('recipe-share');
+  const more = page.getByRole('button', { name: 'More for this recipe' });
+  const label = page.getByTestId('recipe-shared-label');
+
+  // One row, left to right, every control 44 px, the buttons ending on the page's right edge.
+  const row = async (controls: Locator[]) => {
+    const boxes = await Promise.all(controls.map(box));
+    for (const b of boxes) expect(Math.round(b.height)).toBe(44);
+    for (let i = 1; i < boxes.length; i++) {
+      expect(Math.abs(boxes[i]!.y - boxes[0]!.y)).toBeLessThanOrEqual(1);
+      expect(boxes[i]!.x).toBeGreaterThan(boxes[i - 1]!.x + boxes[i - 1]!.width);
+    }
+    return boxes;
+  };
+  for (const width of [390, 320, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    const [b, , , m] = await row([back, edit, share, more]);
+    expect(Math.round(b!.width)).toBe(44);
+    expect(Math.round(m!.width)).toBe(44);
+    const bar = await box(tabs);
+    expect(Math.abs(bar.x - b!.x)).toBeLessThanOrEqual(1);
+    const [r, p] = [await box(recipes), await box(plans)];
+    expect(Math.abs(r.width - p.width)).toBeLessThanOrEqual(1);
+    // The whole width on a phone; only as wide as its words on a desktop.
+    if (width < 600) expect(Math.abs(bar.x + bar.width - (m!.x + m!.width))).toBeLessThanOrEqual(1);
+    else expect(bar.width).toBeLessThan(400);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(label).toHaveText('Not shared');
+  await expect(label).toHaveCSS('border-top-style', 'dashed');
+  const title = await box(page.getByTestId('recipe-title'));
+  const tagBox = await box(label);
+  expect(Math.round(tagBox.y - (title.y + title.height))).toBe(8);
+  expect((await box(page.getByText('Breakfast', { exact: true }))).y).toBeGreaterThan(tagBox.y + tagBox.height);
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    const card = await more.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await expect(recipes).toHaveCSS('background-color', card);
+    await expect(recipes).toHaveAttribute('aria-current', 'page');
+    await expect(plans).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(tabs).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(tabs).toHaveCSS('border-top-style', 'solid');
+    await expect(back).toHaveCSS('background-color', card);
+    await expect(share).toHaveCSS('background-color', card);
+    await expect(share).toHaveCSS('border-top-style', 'solid');
+    await expect(edit).not.toHaveCSS('background-color', card);
+    await expect(edit).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  }
+
+  // The same actions behind ⋯ as before, and the round back button goes to the list.
+  await more.click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Edit recipe', 'Share with clients', 'Remove recipe…']);
+  await page.keyboard.press('Escape');
+  await share.click();
+  const dialog = page.getByRole('dialog', { name: 'Share recipe' });
+  await dialog.getByRole('checkbox', { name: new RegExp(`Rita Top${tag}`) }).check();
+  await dialog.getByTestId('share-confirm').click();
+  await expect(dialog).toBeHidden();
+  await expect(label).toHaveText('Shared with 1');
+  await row([back, edit, page.getByTestId('recipe-unshare'), more]);
+  await back.click();
+  await expect(page).toHaveURL(/\/nutrition\/recipes$/);
+});

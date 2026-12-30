@@ -15,7 +15,7 @@ import {
   type RecipeNutritionView,
 } from '@caltracker/shared';
 import { MoreMenu } from '@/components/more-menu';
-import { AdaptiveDialog, Button, Chip, ErrorText, PageHeader, PainterCard, Segment, SectionLabel } from '@/components/ui';
+import { AdaptiveDialog, Button, ButtonLink, Chip, ErrorText, PageHeader, PainterCard, Segment, SectionLabel } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import type { RecipeDetail } from '@/lib/recipes';
 import { NutritionTabs } from '../nutrition-tabs';
@@ -31,12 +31,22 @@ const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
   { id: 'nutrition', label: 'Nutrition' },
 ];
 
+const icon = (d: string, size: number, stroke: number) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d={d} />
+  </svg>
+);
+const BACK_ICON = icon('M15 5l-7 7 7 7', 20, 2.2);
+const PENCIL_ICON = icon('M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4', 17, 2);
+const SHARE_ICON = icon('M12 15V4M8 8l4-4 4 4M5 13v6h14v-6', 17, 2.1);
+
 const group = (n: number) => n.toLocaleString('en-GB');
 const quantityText = (n: number) => String(Math.round(n * 100) / 100);
 
 /**
  * The coach's recipe page (Log meal and recipe page mockups, B): photo, name, times, per-serving numbers and the
- * Ingredients / Instructions / Nutrition tabs. Edit opens the editor; Share / Unshare and ⋯ sit in the top bar.
+ * Ingredients / Instructions / Nutrition tabs. The top is the one segmented tab bar, then back, Edit, Share / Unshare
+ * and ⋯ in one 44 px row (approved 29 Dec); whether it is shared is a tag under the name.
  * Everything on the Nutrition tab is worked out from the ingredients, never typed.
  */
 export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail; openShare?: boolean }) {
@@ -76,25 +86,26 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
     <div className={styles.page}>
       <div className={cx(styles.inner, styles.view)}>
         <PageHeader title="Nutrition" titleAs="p" />
-        <NutritionTabs current="recipes" />
+        <NutritionTabs current="recipes" segmented />
         <div className={styles.viewBar}>
-          <Link href="/nutrition/recipes" className={cx('pill-action')} data-testid="recipe-back">
-            ‹ Recipes
+          <Link href="/nutrition/recipes" className={cx(styles.roundButton, styles.viewBack)} aria-label="Recipes" data-testid="recipe-back">
+            {BACK_ICON}
           </Link>
-          <span className={styles.viewBarGap} />
-          <Link href={editHref} className={cx('pill-action')} data-testid="recipe-edit">
+          <ButtonLink href={editHref} size="compact" className={styles.topButton} data-testid="recipe-edit" phSafe>
+            {PENCIL_ICON}
             Edit
-          </Link>
+          </ButtonLink>
           {shared ? (
-            <Button variant="secondary" size="compact" onClick={() => setUnsharing(true)} data-testid="recipe-unshare" phSafe>
+            <Button variant="secondary" size="compact" className={cx(styles.topButton, styles.topOutline)} onClick={() => setUnsharing(true)} data-testid="recipe-unshare" phSafe>
               Unshare
             </Button>
           ) : (
-            <Button variant="secondary" size="compact" onClick={() => setSharing(true)} aria-label="Share with clients" data-testid="recipe-share" phSafe>
+            <Button variant="secondary" size="compact" className={cx(styles.topButton, styles.topOutline)} onClick={() => setSharing(true)} aria-label="Share with clients" data-testid="recipe-share" phSafe>
+              {SHARE_ICON}
               Share
             </Button>
           )}
-          <MoreMenu label="More for this recipe" items={menu} sheetOnPhone />
+          <MoreMenu label="More for this recipe" items={menu} sheetOnPhone className={styles.viewMore} />
         </div>
 
         <div className={styles.viewHero}>
@@ -111,6 +122,10 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
           )}
           <div className={styles.viewBody}>
             <h1 className={styles.viewTitle} data-testid="recipe-title">{recipe.name}</h1>
+            <span className={cx(styles.who, !shared && styles.whoNone, styles.viewWho)} data-testid="recipe-shared-label">
+              {shared ? <i aria-hidden="true" /> : null}
+              {recipeSharedLabel(sharedWith.length, recipe.audience)}
+            </span>
             {recipe.categories.length > 0 ? (
               <div className={styles.chips}>
                 {recipe.categories.map((c) => <Chip key={c}>{RECIPE_CATEGORY_LABELS[c]}</Chip>)}
@@ -131,7 +146,6 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
                 <div className={styles.viewMacro}><dt>Fat</dt><dd>{Math.round(per.fat)}<small>g</small></dd></div>
               </dl>
             </PainterCard>
-            <p className={styles.hint} data-testid="recipe-shared-label">{recipeSharedLabel(sharedWith.length, recipe.audience)}</p>
           </div>
         </div>
 
