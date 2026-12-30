@@ -28,7 +28,7 @@ describe('dayLeft', () => {
 
   it('treats exactly 10% and exactly 0 left as close, just above 10% as ok', () => {
     const g = { kcal: 1000, protein: null, carbs: null, fat: null };
-    const at = (kcal: number) => dayLeft(g, { ...none, kcal }, none)!.items[0].status;
+    const at = (kcal: number) => dayLeft(g, { ...none, kcal }, none)!.items[0]!.status;
     expect(at(899)).toBe('ok');
     expect(at(900)).toBe('close');
     expect(at(1000)).toBe('close');
