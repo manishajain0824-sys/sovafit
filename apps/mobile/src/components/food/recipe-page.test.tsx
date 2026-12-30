@@ -233,6 +233,25 @@ describe('the recipe page', () => {
       expect(find(els, 'recipe-log')!.props.title).toBe('Log 1 serving');
     });
 
+    it('at large text the link ends the page and the foot is the one-line button alone', () => {
+      fontScale = 2;
+      try {
+        expect(ids(footer())).toContain('recipe-log');
+        expect(ids(footer())).not.toContain('recipe-log-other');
+        expect((find(footer(), 'recipe-log')!.props as { oneLine?: boolean }).oneLine).toBe(true);
+        const scroll = ids(page()).filter((id) => id === 'recipe-log-other');
+        expect(scroll).toHaveLength(1);
+        (find(page(), 'recipe-log-other')!.props as unknown as Press).onPress();
+        expect(propsOf<Sheet>('RecipeAmountSheet').visible).toBe(true);
+      } finally {
+        fontScale = 1;
+      }
+    });
+
+    it('at ordinary text the link is not repeated in the page', () => {
+      expect(ids(page())).not.toContain('recipe-log-other');
+    });
+
     it('"Log 1 serving" logs exactly 1, whatever the servings to prepare', () => {
       (find(page(), 'recipe-cook-more')!.props as Press).onPress();
       expect(find(footer(), 'recipe-log')!.props.title).toBe('Log 1 serving');

@@ -106,13 +106,15 @@ type ButtonProps = {
   ariaHint?: string;
   /** The largest text size the label grows to (the Workout Summary passes 2.6). Unset: no limit, as before. */
   maxFontScale?: number;
+  /** At large text a label of several words shrinks to stay on one line (a pinned foot must not grow). */
+  oneLine?: boolean;
 };
 
 /**
  * Chunky button. Primary and finish sit on a coloured base (a hard-edged lip under the face) and sink 2 pt when pressed
  * (they fade instead when Reduce Motion is on).
  */
-export function Button({ title, onPress, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, iconFirst = false, iconBefore = false, onPhoto = false, copper = false, ariaDisabled = false, ariaHint, maxFontScale }: ButtonProps) {
+export function Button({ title, onPress, oneLine = false, variant = 'primary', testID, disabled = false, busy = false, size = 'regular', icon, iconFirst = false, iconBefore = false, onPhoto = false, copper = false, ariaDisabled = false, ariaHint, maxFontScale }: ButtonProps) {
   const { text, logText, device, radius, lift, bigLabel, colors } = useTheme();
   const reduceMotion = useReduceMotion();
   const face = copper && variant !== 'secondary' ? COPPER_FACE : FACE[variant];
@@ -125,7 +127,7 @@ export function Button({ title, onPress, variant = 'primary', testID, disabled =
   const { fontScale } = useWindowDimensions();
   const [faceWidth, setFaceWidth] = useState(0);
   const besideLabel = icon || busy ? ICON_ROOM : 0;
-  const oneWord = buttonLabelFit(title, large);
+  const oneWord = oneLine && large ? { numberOfLines: 1 as const, adjustsFontSizeToFit: true as const, minimumFontScale: 0.5 } : buttonLabelFit(title, large);
   const wordScale = oneWord.numberOfLines ? undefined : longWordMaxScale(title, fontSize ?? 0, faceWidth - 2 * FACE_SIDE - besideLabel, fontScale);
   const maxScale = maxFontScale && wordScale ? Math.min(maxFontScale, wordScale) : maxFontScale ?? wordScale;
   const fit = { ...oneWord, ...(maxScale ? { maxFontSizeMultiplier: maxScale } : {}) };

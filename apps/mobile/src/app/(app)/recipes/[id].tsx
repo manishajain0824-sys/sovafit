@@ -198,6 +198,20 @@ export default function RecipeDetailScreen() {
   const one = recipe ? scaledNumbers(recipe, 1) : null;
   const look = recipePageLook(scheme);
   const time = recipe ? recipeTotalTimeLine(recipe.prepMinutes, recipe.cookMinutes) : null;
+  // At large text the link ends the page instead: pinned, it and the button covered half the screen.
+  const logOther = (
+    <Pressable
+      testID="recipe-log-other"
+      accessibilityRole="button"
+      accessibilityState={{ disabled: busy }}
+      disabled={busy}
+      hitSlop={4}
+      onPress={() => setSheetOpen(true)}
+      style={({ pressed }) => [styles.other, pressed && { opacity: pressedOpacity }]}
+    >
+      <Text style={[font(800, 13), styles.otherText]}>Log a different amount</Text>
+    </Pressable>
+  );
   return (
     <Screen
       footerLine={false}
@@ -206,17 +220,7 @@ export default function RecipeDetailScreen() {
           <View style={styles.foot}>
             {/* The page fades out above the foot (drawn), instead of ending at a hairline. */}
             <View pointerEvents="none" style={[styles.fade, { backgroundImage: look.fade }]} />
-            <Pressable
-              testID="recipe-log-other"
-              accessibilityRole="button"
-              accessibilityState={{ disabled: busy }}
-              disabled={busy}
-              hitSlop={4}
-              onPress={() => setSheetOpen(true)}
-              style={({ pressed }) => [styles.other, pressed && { opacity: pressedOpacity }]}
-            >
-              <Text style={[font(800, 13), styles.otherText]}>Log a different amount</Text>
-            </Pressable>
+            {large ? null : logOther}
             <Button
               title={busy ? 'Logging…' : logLabel(1)}
               onPress={() => {
@@ -225,6 +229,7 @@ export default function RecipeDetailScreen() {
               }}
               disabled={busy}
               testID="recipe-log"
+              oneLine
             />
           </View>
         ) : undefined
@@ -445,6 +450,7 @@ export default function RecipeDetailScreen() {
               <Text style={[font(800, 15), styles.editText]}>Edit recipe</Text>
             </Pressable>
           ) : null}
+          {large ? logOther : null}
         </>
       )}
       </View>

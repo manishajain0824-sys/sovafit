@@ -102,6 +102,10 @@ describe('the recipe page amount picker', () => {
     expect(logged).toEqual([]);
   });
 
+  it('the Log button is asked to stay on one line', () => {
+    expect((find('recipe-log-amount').props as unknown as { oneLine?: boolean }).oneLine).toBe(true);
+  });
+
   it('at large text the words sit over the stepper, and the sheet scrolls', () => {
     fontScale = 2;
     const row = find('recipe-servings-card').props.style;

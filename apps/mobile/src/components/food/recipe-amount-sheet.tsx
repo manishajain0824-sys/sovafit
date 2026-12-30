@@ -68,7 +68,7 @@ export function RecipeAmountSheet({ visible, recipe, onClose, onDismiss, onLog }
             {keepGroupsTogether(`Protein ${macroTileText(shown?.protein)} · Carbs ${macroTileText(shown?.carbs)} · Fat ${macroTileText(shown?.fat)}`)}
           </Text>
         </View>
-        <Button title={servings === null ? 'Log servings' : logLabel(servings)} disabled={servings === null} onPress={() => servings !== null && onLog(servings)} testID="recipe-log-amount" />
+        <Button title={servings === null ? 'Log servings' : logLabel(servings)} disabled={servings === null} onPress={() => servings !== null && onLog(servings)} testID="recipe-log-amount" oneLine />
       </ScrollView>
     </BottomSheet>
   );
