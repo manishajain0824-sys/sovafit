@@ -21,6 +21,8 @@ import { CloseButton } from '@/components/ui/nav-buttons';
 import { withPressed } from '@/theme/pressed';
 import { chipOnEdge, chipOnFill, chipOnPageText, contentMaxWidth, palette, pressedOpacity, sheetFill, tileOnEdge, tileOnFill, tileOnIcon } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
+import { buttonLabelFit } from '@/lib/large-text';
+import { useLargeText } from '@/lib/use-large-text';
 import { filterSectionsFor, FILTER_TILES_PER_ROW, tileRows, type FilterTile } from '@/lib/recipe-filter-sections';
 import { FILTER_ICONS } from './recipe-filter-icons';
 import { RangeSlider } from './range-slider';
@@ -187,6 +189,7 @@ function GroupTitle({ title, hint }: { title: string; hint?: string }) {
 /** A filter tile (v54): line icon in a 56 pt circle, label under it; picked = accent fill, 2.5 pt outline, tick badge (Dark: tint, accent outline, glow). */
 function FilterTileButton({ tile, on, onPress, testID }: { tile: FilterTile; on: boolean; onPress: () => void; testID: string }) {
   const icon = FILTER_ICONS[tile.iconKey];
+  const large = useLargeText();
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={tile.label} testID={testID} style={({ pressed }) => [styles.tile, pressed && { opacity: pressedOpacity }]}>
       <View style={[styles.circle, on ? styles.circleOn : styles.circleOff]}>
@@ -201,7 +204,9 @@ function FilterTileButton({ tile, on, onPress, testID }: { tile: FilterTile; on:
           </View>
         ) : null}
       </View>
-      <Text style={[font(on ? 800 : 700, 11.5), styles.tileLabel, !on && { opacity: 0.8 }]}>{tile.label}</Text>
+      <Text {...buttonLabelFit(tile.label, large)} style={[font(on ? 800 : 700, 11.5), styles.tileLabel, !large && styles.tileLabelLine, !on && { opacity: 0.8 }]}>
+        {tile.label}
+      </Text>
     </Pressable>
   );
 }
@@ -236,6 +241,9 @@ export function RecipeFilterSheet({
     else setHolding(false);
   }, [visible, filters]);
   const n = matches(draft);
+  // Five tiles side by side, and two buttons on one line, have no room for their words at the largest text sizes.
+  const large = useLargeText();
+  const perRow = large ? 2 : FILTER_TILES_PER_ROW;
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={styles.sheet} edges={['top', 'bottom']}>
@@ -257,12 +265,12 @@ export function RecipeFilterSheet({
             {filterSectionsFor(!!meal).map((section) => (
               <View key={section.key} style={[styles.section, section.boxed && [styles.quickBox, quickBoxStyle(scheme)]]} testID={section.boxed ? `${testIDPrefix}-sheet-${section.key}-box` : undefined}>
                 <GroupTitle title={section.title} hint={section.hint} />
-                {tileRows(section.tiles).map((row, i) => (
+                {tileRows(section.tiles, perRow).map((row, i) => (
                   <View key={i} style={styles.tiles}>
                     {row.map((t) => (
                       <FilterTileButton key={t.id} tile={t} on={t.on(draft)} onPress={() => setDraft(t.toggle(draft))} testID={`${testIDPrefix}-sheet-${t.id}`} />
                     ))}
-                    {Array.from({ length: FILTER_TILES_PER_ROW - row.length }, (_, j) => (
+                    {Array.from({ length: perRow - row.length }, (_, j) => (
                       <View key={`pad${j}`} style={styles.tilePad} />
                     ))}
                   </View>
@@ -276,18 +284,18 @@ export function RecipeFilterSheet({
               ))}
             </View>
           </ScrollView>
-          <View style={[styles.footer, { padding: space[4] }]}>
+          <View style={[styles.footer, large && styles.footerStacked, { padding: space[4] }]}>
             <Divider edge="top" />
             <Pressable onPress={() => setDraft(NO_RECIPE_FILTERS)} accessibilityRole="button" testID={`${testIDPrefix}-sheet-clear`} style={({ pressed }) => [styles.clearAll, pressed && { opacity: pressedOpacity }]}>
-              <Text style={[font(800, 15), styles.copper]}>Clear all</Text>
+              <Text style={[font(800, 15), styles.copper, styles.center]}>Clear all</Text>
             </Pressable>
             <Pressable
               onPress={() => onApply(draft)}
               accessibilityRole="button"
               testID={`${testIDPrefix}-sheet-show`}
-              style={({ pressed }) => [styles.show, pressed && { opacity: pressedOpacity }]}
+              style={({ pressed }) => [styles.show, large && styles.showStacked, pressed && { opacity: pressedOpacity }]}
             >
-              <Text style={[font(800, 16), nums, styles.showText]}>{showLabel(n)}</Text>
+              <Text style={[font(800, 16), nums, styles.showText, styles.center]}>{showLabel(n)}</Text>
             </Pressable>
           </View>
         </View>
@@ -312,7 +320,9 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: 'row' },
   tile: { flex: 1, alignItems: 'center', gap: 7, minHeight: tapTarget.min },
   tilePad: { flex: 1 },
-  tileLabel: { textAlign: 'center', lineHeight: 13 },
+  tileLabel: { textAlign: 'center', alignSelf: 'stretch' },
+  tileLabelLine: { lineHeight: 13 },
+  center: { textAlign: 'center' },
   circle: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   circleOff: { backgroundColor: palette.card, borderWidth: borderWidth.secondaryButton, borderColor: palette.controlEdge },
   circleOn: { backgroundColor: tileOnFill, borderWidth: 2.5, borderColor: tileOnEdge, shadowColor: palette.primary, shadowOpacity: 0.4, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
@@ -334,4 +344,6 @@ const styles = StyleSheet.create({
   clearAll: { minHeight: 48, paddingHorizontal: 16, borderRadius: 999, justifyContent: 'center', borderWidth: borderWidth.secondaryButton, borderColor: palette.controlEdge, backgroundColor: palette.card },
   show: { flex: 1, minHeight: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.primary },
   showText: { color: palette.onPrimary },
+  footerStacked: { flexDirection: 'column-reverse', alignItems: 'stretch' },
+  showStacked: { flex: 0, paddingVertical: 8, paddingHorizontal: 16 },
 });

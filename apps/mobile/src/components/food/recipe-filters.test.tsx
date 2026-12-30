@@ -7,6 +7,9 @@ vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), u
 vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s }, Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View' }));
 vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }));
 vi.mock('react-native-svg', () => ({ default: 'Svg', Circle: 'Circle', G: 'G', Path: 'Path' }));
+let large = false;
+vi.mock('@/lib/use-large-text', () => ({ useLargeText: () => large }));
+vi.mock('@/lib/large-text', () => import('../../lib/large-text'));
 vi.mock('@/components/ui/app-modal', () => ({ Modal: 'Modal' }));
 vi.mock('@/components/ui/divider', () => ({ Divider: 'Divider' }));
 vi.mock('@/components/ui/nav-buttons', () => ({ CloseButton: 'CloseButton' }));
@@ -44,6 +47,7 @@ const find = (els: El[], id: string) => els.find((e) => e.props.testID === id);
 
 let on: RecipeFilters;
 beforeEach(() => {
+  large = false;
   on = toggleQuickPick(NO_RECIPE_FILTERS, 'high_protein');
 });
 
@@ -101,5 +105,25 @@ describe('RecipeFilterBar', () => {
     const header = els.find((e) => e.type === 'View' && walk(e.props.children).some((c) => c.props.testID === 'f-sheet-title') && !walk(e.props.children).some((c) => c.type === 'ScrollView'))!;
     expect(walk(header.props.children).filter((e) => e.type === 'Divider').map((e) => e.props.edge)).toEqual(['bottom']);
     expect(els.filter((e) => e.type === 'Divider' && e.props.edge === 'bottom')).toHaveLength(1);
+  });
+});
+
+describe('RecipeFilterSheet at the largest text sizes', () => {
+  // Five tiles side by side cut every label to three letters, and the two footer buttons broke words apart.
+  it('puts two tiles on a row, each label whole', () => {
+    large = true;
+    const box = find(bar(NO_RECIPE_FILTERS), 'f-sheet-quick-box')!;
+    const rows = walk(box.props.children).filter((e) => e.type === 'View' && JSON.stringify(look(e.props.style)) === '{"flexDirection":"row"}');
+    expect(rows.map((r) => ids(walk(r.props.children)))).toEqual([['f-sheet-high_protein', 'f-sheet-under_500'], ['f-sheet-low_carb', 'f-sheet-max_15_min'], ['f-sheet-max_30_min']]);
+    const label = walk(find(bar(NO_RECIPE_FILTERS), 'f-sheet-vegetarian')!.props.children).find((e) => e.type === 'Text')! as El & { props: { numberOfLines?: number; adjustsFontSizeToFit?: boolean } };
+    expect(label.props).toMatchObject({ numberOfLines: 1, adjustsFontSizeToFit: true });
+    expect(look(label.props.style)).not.toHaveProperty('lineHeight', 13);
+  });
+
+  it('stacks the footer buttons, Show first', () => {
+    large = true;
+    const els = bar(NO_RECIPE_FILTERS);
+    const footer = els.find((e) => e.type === 'View' && [e.props.children].flat().some((c) => (c as El)?.props?.testID === 'f-sheet-show'))!;
+    expect(look(footer.props.style)).toMatchObject({ flexDirection: 'column-reverse', alignItems: 'stretch' });
   });
 });
