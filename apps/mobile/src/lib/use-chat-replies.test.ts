@@ -32,7 +32,7 @@ beforeEach(() => {
   messages = [original, answer];
   rereadOn = 0;
   api.loadReplyQuotes.mockReset().mockResolvedValue(shown);
-  view = mount(() => useChatReplies({ kind: 'group_message', messages, rows: [], listRef: { current: null }, hasMore: false, loadEarlier: async () => undefined, rereadOn }));
+  view = mount(() => useChatReplies({ kind: 'group_message', messages, rows: [], listRef: { current: null }, hasMore: false, loadEarlier: () => Promise.resolve(), rereadOn }));
 });
 afterEach(() => unmount());
 
