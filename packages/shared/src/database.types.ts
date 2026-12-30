@@ -6271,6 +6271,7 @@ export type Database = {
           edited_at: string | null
           id: string
           image_paths: string[]
+          reply_to_id: string | null
           sender_id: string
           workspace_id: string
         }
@@ -6284,6 +6285,7 @@ export type Database = {
           edited_at?: string | null
           id?: string
           image_paths?: string[]
+          reply_to_id?: string | null
           sender_id?: string
           workspace_id: string
         }
@@ -6297,6 +6299,7 @@ export type Database = {
           edited_at?: string | null
           id?: string
           image_paths?: string[]
+          reply_to_id?: string | null
           sender_id?: string
           workspace_id?: string
         }
@@ -6306,6 +6309,13 @@ export type Database = {
             columns: ["conversation_id"]
             isOneToOne: false
             referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_reply_to_id_fkey"
+            columns: ["reply_to_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
             referencedColumns: ["id"]
           },
           {
@@ -9892,6 +9902,8 @@ export type Database = {
       can_upload_group_image: { Args: { p_name: string }; Returns: boolean }
       can_upload_progress_photo: { Args: { p_name: string }; Returns: boolean }
       can_view_community: { Args: { p_community_id: string }; Returns: boolean }
+      chat_quote_snippet: { Args: { p_body: string }; Returns: string }
+      chat_quote_thumb: { Args: { p_path: string }; Returns: string }
       chat_report_earlier_words: {
         Args: { p_report_id: string }
         Returns: {
@@ -10322,6 +10334,18 @@ export type Database = {
           user_id: string
         }[]
       }
+      group_message_reply_quotes: {
+        Args: { p_message_ids: string[] }
+        Returns: {
+          has_photo: boolean
+          message_id: string
+          reply_to_id: string
+          sender_id: string
+          snippet: string
+          state: string
+          thumb_path: string
+        }[]
+      }
       group_photo_files_to_prune: {
         Args: { p_limit?: number }
         Returns: string[]
@@ -10490,6 +10514,18 @@ export type Database = {
       message_photo_files_to_prune: {
         Args: { p_limit?: number }
         Returns: string[]
+      }
+      message_reply_quotes: {
+        Args: { p_message_ids: string[] }
+        Returns: {
+          has_photo: boolean
+          message_id: string
+          reply_to_id: string
+          sender_id: string
+          snippet: string
+          state: string
+          thumb_path: string
+        }[]
       }
       metric_layout_keys_valid: { Args: { p_keys: string[] }; Returns: boolean }
       move_added_workout: {
