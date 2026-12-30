@@ -13,7 +13,7 @@ vi.mock('@/theme/theme', () => ({ palette: {}, pressedOpacity: 0.6 }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'x' }));
 vi.mock('@/theme/typography', () => ({ logMaxFontScale: () => 1 }));
 
-const { SubstituteLine } = await import('./coach-lines');
+const { FailureLine, SubstituteLine } = await import('./coach-lines');
 
 type El = { type: unknown; props: Record<string, unknown> & { children?: unknown } };
 
@@ -54,5 +54,23 @@ describe('the coach substitute line', () => {
     expect(SubstituteLine({ sub: sub(null), idKey: '0-0', readOnly: true, onPress: vi.fn() })).toBeNull();
     const el = SubstituteLine({ sub: sub('Barbell Squat'), idKey: '0-0', readOnly: true, onPress: vi.fn() }) as ReactElement;
     expect(find(el, 'substitute-switch-0-0')).toBeNull();
+  });
+});
+
+describe('the sets-to-failure line', () => {
+  const set = (setType: string, toFailure: boolean) => ({ setType, target: { toFailure } }) as never;
+  const text = (node: unknown): string => (typeof node === 'string' ? node : Array.isArray(node) ? node.map(text).join('') : node && typeof node === 'object' ? text((node as El).props?.children) : '');
+
+  it('names the sets to failure, following the live list', () => {
+    const sets = [set('normal', false), set('normal', true), set('normal', true)];
+    const el = FailureLine({ sets, idKey: '0-0' }) as ReactElement;
+    expect(find(el, 'failure-sets-0-0')).not.toBeNull();
+    expect(text(el)).toBe('Sets 2 and 3: go to failure.');
+    expect(text(FailureLine({ sets: [...sets, set('normal', false)], idKey: '0-0' }))).toBe('Sets 2 and 3: go to failure.');
+    expect(text(FailureLine({ sets: [sets[0], sets[1]], idKey: '0-0' }))).toBe('Set 2: go to failure.');
+  });
+
+  it('shows nothing without a normal set to failure', () => {
+    expect(FailureLine({ sets: [set('normal', false), set('drop', true)], idKey: '0-0' })).toBeNull();
   });
 });

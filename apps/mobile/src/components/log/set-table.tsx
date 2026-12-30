@@ -857,7 +857,7 @@ function SetRowLineView({
               shape="pill"
               onPress={() => handlers.onTag(row)}
               onLongPress={hasMenu ? () => handlers.onRowMenu(row) : undefined}
-              accessibilityLabel={`${row.name}. What does ${row.tag} mean?`}
+              accessibilityLabel={`${row.name}. What does ${row.tagKind === 'failure' ? 'to failure' : row.tag} mean?`}
             />
           ) : superset ? (
             <ExerciseDot testID={`tag-${id}`} index={exerciseIndex} accessible={false} />

@@ -1,6 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useFocusEffect } from '@/lib/use-focus-effect';
+import { TAG_INFO, type TagInfo as SheetInfo } from '@/lib/tag-info';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
@@ -184,7 +185,7 @@ type Picker =
   | { mode: 'into'; intoBlockId: string }
   | { mode: 'pair'; blockId: string }
   | { mode: 'swap'; ex: LogExerciseDoc };
-type Info = { title: string; subtitle?: string; lines: string[]; testID: string };
+type Info = SheetInfo;
 
 /** Where each workout was left on this phone, so leaving and coming back (Resume) opens the same place. */
 const lastScreen = new Map<string, Screen>();
@@ -193,30 +194,6 @@ const lastScreen = new Map<string, Screen>();
 const SYNC_PILL_AFTER_MS = 4000;
 
 const nowIso = () => new Date().toISOString();
-
-const TAG_INFO: Record<'warmup' | 'drop' | 'failure', Info> = {
-  warmup: {
-    title: 'W · Warm-up set',
-    lines: ['A lighter set to get ready. It counts towards your total weight lifted.'],
-    testID: 'tag-info',
-  },
-  drop: {
-    title: '↓ Drop set',
-    lines: [
-      'Straight after the set above, lower the weight and keep going. No rest in between.',
-      'To failure: do as many reps as you can with good form, then type them in.',
-    ],
-    testID: 'tag-info',
-  },
-  failure: {
-    title: 'F · To failure',
-    lines: [
-      'Keep going until you can’t do another rep with good form.',
-      'Type the reps you got, then tick it.',
-    ],
-    testID: 'tag-info',
-  },
-};
 
 /** How long "Set 2 deleted · Undo" stays up (logger-changes board: ~8 s, longer while touched or with VoiceOver). */
 const DELETE_UNDO_MS = 8000;
