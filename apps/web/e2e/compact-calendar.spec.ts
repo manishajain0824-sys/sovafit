@@ -262,7 +262,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await plan(client.id, today, name);
       await page.goto(`/clients/${client.id}/training`);
       await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
-      for (const width of [600, 820, 1024, 1280]) {
+      for (const width of [600, 768, 820, 1024, 1280]) {
         await page.setViewportSize({ width, height: 1000 });
         for (const [view, days] of VIEWS) {
           await viewSwitch(page).getByRole('link', { name: view, exact: true }).click();
@@ -293,6 +293,13 @@ for (const scheme of ['light', 'dark'] as const) {
           expect(b.x, `${width} px`).toBeGreaterThanOrEqual(box.x);
           expect(b.x + b.width, `${width} px`).toBeLessThanOrEqual(box.x + box.width);
           expect(b.y + b.height, `${width} px`).toBeLessThanOrEqual(box.y + box.height);
+          expect(await button.evaluate((el) => el.scrollWidth - el.clientWidth), `words inside their button at ${width} px`).toBeLessThanOrEqual(0);
+        }
+        // On an upright iPad they still fit one row (Log session gives up a little padding, as before): no second row.
+        if (width === 768) {
+          const rows = await Promise.all([`Open: ${name}`, `Log session: ${name}`].map(async (label) => (await card.getByRole('link', { name: label, exact: true }).boundingBox())!.y));
+          rows.push((await card.getByRole('button', { name: `Options for ${name}`, exact: true }).boundingBox())!.y);
+          expect(new Set(rows.map(Math.round)).size).toBe(1);
         }
       }
     });

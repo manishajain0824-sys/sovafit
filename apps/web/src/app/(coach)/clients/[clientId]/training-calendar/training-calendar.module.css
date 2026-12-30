@@ -268,7 +268,9 @@
 .workoutPreview { overflow: hidden; color: var(--ct-text2); font-size: 14px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .workoutLine { color: var(--ct-text2); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; cursor: default; }
-.actions .button { min-width: 92px; }
+/* A button asks for 116px at most when the row is laid out, so "Log session" gives up some padding before the "⋯"
+   wraps; it grows back to its own width where there is room. "Open" stays at 92px. */
+.actions .button { flex: 1 1 116px; min-width: 92px; max-width: max-content; }
 /* Its menu opens under (or over) the "⋯", in line with its right edge. */
 .menu { position: relative; flex: none; margin-left: auto; }
 .menu button[aria-haspopup='menu'] { height: var(--ct-tap-min); border: 1.5px solid transparent; border-radius: var(--ct-radius-tile); font-size: 20px; line-height: 1; }
