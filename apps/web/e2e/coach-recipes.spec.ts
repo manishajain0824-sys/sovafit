@@ -511,3 +511,78 @@ test('the top of the recipe page: one segmented tab bar, a 44 px action row and 
   await back.click();
   await expect(page).toHaveURL(/\/nutrition\/recipes$/);
 });
+
+test('the same one-bar tabs on every Nutrition page: recipe list, Meal plans, recipe form and quick recipe', async ({ page }) => {
+  test.slow();
+  const name = `E2E Bar Bowl ${unique()}`;
+  created.recipeNames.push(name);
+  const id = await seedRecipe(name, `E2E bar rice ${unique()}`);
+  const meal = await admin.from('coach_meals').insert({ workspace_id: workspaceId, name: `E2E Bar Meal ${unique()}`, calories: 400, protein_g: 30, carbs_g: 40, fat_g: 10 }).select('id').single();
+  if (meal.error) throw meal.error;
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInAsCoach(page);
+    // A quick recipe's pages show the title and tabs only when there is room, as before: desktop only.
+    const everyWidth = [390, 820, 1440];
+    const pages = [
+      { path: '/nutrition/recipes', current: 'Recipes', widths: everyWidth },
+      { path: '/nutrition/plans', current: 'Meal plans', widths: everyWidth },
+      { path: '/nutrition/recipes/new', current: 'Recipes', widths: everyWidth },
+      { path: `/nutrition/recipes/${id}/edit`, current: 'Recipes', widths: everyWidth },
+      { path: '/meals/new', current: 'Recipes', widths: [1440] },
+      { path: `/meals/${meal.data.id}`, current: 'Recipes', widths: [1440] },
+      { path: `/meals/${meal.data.id}/edit`, current: 'Recipes', widths: [1440] },
+    ];
+    for (const theme of ['light', 'dark'] as const) {
+      await page.context().addCookies([{ name: 'ct-theme', value: theme, url: page.url() }]);
+      for (const p of pages) {
+        for (const width of p.widths) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.goto(p.path);
+          await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+          const bar = page.getByRole('navigation', { name: 'Nutrition' });
+          await expect(bar.getByRole('link')).toHaveText(['Recipes', 'Meal plans']);
+          const at = `${p.path} ${width} ${theme}`;
+          const drawn = await bar.evaluate((nav) => {
+            const probe = document.createElement('i');
+            probe.style.background = 'var(--ct-card)';
+            nav.append(probe);
+            const card = getComputedStyle(probe).backgroundColor;
+            probe.remove();
+            const s = getComputedStyle(nav);
+            const box = nav.getBoundingClientRect();
+            return {
+              card,
+              fill: s.backgroundColor,
+              edge: s.borderTopStyle,
+              width: box.width,
+              height: box.height,
+              room: nav.parentElement!.getBoundingClientRect().width,
+              links: [...nav.querySelectorAll('a')].map((a) => ({
+                text: a.textContent,
+                current: a.getAttribute('aria-current'),
+                fill: getComputedStyle(a).backgroundColor,
+                width: a.getBoundingClientRect().width,
+                height: a.getBoundingClientRect().height,
+              })),
+            };
+          });
+          expect(drawn.edge, at).toBe('solid');
+          expect(drawn.fill, at).not.toBe('rgba(0, 0, 0, 0)');
+          expect(Math.round(drawn.height), at).toBe(50);
+          expect(Math.abs(drawn.links[0]!.width - drawn.links[1]!.width), at).toBeLessThanOrEqual(1);
+          for (const link of drawn.links) {
+            expect(Math.round(link.height), at).toBe(40);
+            expect(link.current, at).toBe(link.text === p.current ? 'page' : null);
+            expect(link.fill, at).toBe(link.text === p.current ? drawn.card : 'rgba(0, 0, 0, 0)');
+          }
+          // The whole width on a phone; only as wide as its words on a wider page.
+          if (width < 600) expect(Math.abs(drawn.width - drawn.room), at).toBeLessThanOrEqual(1);
+          else expect(drawn.width, at).toBeLessThan(400);
+        }
+      }
+    }
+  } finally {
+    await admin.from('coach_meals').delete().eq('id', meal.data.id);
+  }
+});

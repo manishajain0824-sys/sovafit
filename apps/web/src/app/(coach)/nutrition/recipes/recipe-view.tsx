@@ -86,7 +86,7 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
     <div className={styles.page}>
       <div className={cx(styles.inner, styles.view)}>
         <PageHeader title="Nutrition" titleAs="p" />
-        <NutritionTabs current="recipes" segmented />
+        <NutritionTabs current="recipes" />
         <div className={styles.viewBar}>
           <Link href="/nutrition/recipes" className={cx(styles.roundButton, styles.viewBack)} aria-label="Recipes" data-testid="recipe-back">
             {BACK_ICON}

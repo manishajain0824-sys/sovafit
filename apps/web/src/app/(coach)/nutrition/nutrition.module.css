@@ -9,8 +9,7 @@
 .listPage header > div { padding-right: 0; }
 .num { font-variant-numeric: lining-nums tabular-nums; }
 
-/* ---------- Tabs ---------- */
-.tabs { display: flex; gap: var(--ct-space-2); overflow-x: auto; scrollbar-width: none; }
+/* ---------- The recipe page's Ingredients / Instructions / Nutrition pills ---------- */
 .tab {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--ct-space-4);
   border-radius: 999px; background: var(--ct-surface); color: var(--ct-ink-muted); text-decoration: none; white-space: nowrap;
@@ -23,8 +22,9 @@
   .tab { flex: 1; justify-content: center; }
 }
 
-/* The recipe page's tabs: one bar of equal segments, the current one a raised pill. As wide as its words on a wide page,
-   the whole width on a phone. */
+/* ---------- Tabs ---------- */
+/* Recipes / Meal plans, on every Nutrition page: one bar of equal segments, the current one a raised pill. As wide as its
+   words on a wide page, the whole width on a phone. */
 .segTabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-self: flex-start; padding: 4px; border-radius: 26px; background: var(--ct-fill); border: 1px solid var(--ct-border); }
 .segTab {
   position: relative; display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 var(--ct-space-4);
