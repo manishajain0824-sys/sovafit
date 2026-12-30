@@ -141,6 +141,19 @@ export function filterRecipes<T extends FilterableRecipe>(list: readonly T[], f:
   });
 }
 
+/**
+ * The coach's list: the sheet's category groups only, combined as above. Its items carry no per-serving numbers or
+ * times, so quick picks and ranges don't apply; an item with no categories (a quick recipe) drops out once one is picked.
+ */
+export function filterByCategories<T extends { categories: readonly RecipeCategory[] }>(list: readonly T[], f: RecipeFilters): T[] {
+  const none = { perServing: { kcal: 0, protein: 0, carbs: 0, fat: 0 }, prepMinutes: null, cookMinutes: null };
+  const picks: RecipeFilters = { ...NO_RECIPE_FILTERS, meals: f.meals, diets: f.diets, proteins: f.proteins, dishes: f.dishes };
+  return filterRecipes(list.map((item) => ({ ...none, categories: item.categories, item })), picks).map((r) => r.item);
+}
+
+/** The sheet's main button: "Show 1 recipe", "Show 5 recipes". */
+export const showRecipesLabel = (n: number): string => `Show ${n} ${n === 1 ? 'recipe' : 'recipes'}`;
+
 /** "Any", "Up to 650 kcal", "30 g or more", "10 to 20 g", "40 g" (the sheet's line under each slider). */
 export function rangeSummary(key: FilterMacro, r: FilterRange): string {
   const u = FILTER_BOUNDS[key].unit;
