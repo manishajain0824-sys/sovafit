@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { deletedLine, editedLabel, messageYoutubeIds, photoDisplaySize, thumbPathOf, type DeletedBy, type Message, type OutboxItem, type ReactionPillFace } from '@caltracker/shared';
-import { SharpPhoto, useNaturalSize } from '@/components/photo/sharp-photo';
-import { bubbleFill, bubbleStyle, litBubbleStyle, reactionPillStyle } from '@/components/ui/painter-coach';
+import { deletedLine, editedLabel, messageYoutubeIds, thumbPathOf, type DeletedBy, type Message, type OutboxItem, type ReactionPillFace } from '@caltracker/shared';
+import { SharpPhoto } from '@/components/photo/sharp-photo';
+import { bubbleFill, bubbleStyle, chatAvatarStyle, litBubbleStyle, reactionPillStyle } from '@/components/ui/painter-coach';
 import { clockTime } from '@/lib/chat-format';
+import { initials } from '@/lib/workouts';
+import { italicFont } from '@/theme/italic';
 import { fontFamilyFor } from '@/theme/fonts';
 import { withPressed } from '@/theme/pressed';
 import { palette, pressedOpacity, radius, space } from '@/theme/theme';
@@ -18,9 +20,14 @@ export type BubbleProps = {
   onOpenReactions?: (() => void) | undefined;
   /** Who sent it (others' messages in a group chat). */
   sender?: string | undefined;
-  /** Whose message the ··· button says it is, when there is no `sender` line (the coach in the private chat). */
+  /** Whose message a screen reader says the options are for, when there is no `sender` (the coach in the private chat). */
   from?: string | undefined;
-  /** Opens the press and hold menu (also the ··· by the time). Not given: nothing to offer for this message. */
+  /** A group chat: others' messages carry the name (first of a run) and keep room for initials (shown by the last). */
+  group?: boolean | undefined;
+  /** First and last bubble of one person's run (lib/chat-runs.ts). */
+  first?: boolean | undefined;
+  last?: boolean | undefined;
+  /** Opens the press and hold menu (also a screen reader's action). Not given: nothing to offer for this message. */
   onLongPress?: (() => void) | undefined;
   /** Lifted out of the chat by press and hold: the bubble alone, no taller than this (it fades out below it). */
   heldMaxHeight?: number | undefined;
@@ -38,16 +45,15 @@ export type BubbleProps = {
   onOpenPhoto: (uri: string) => void;
 };
 
-/** A chat photo whole (uncropped) at its own shape, up to 240 x 320 points; a square until its size is known. */
-function BubblePhoto({ pathKey, full, thumb }: { pathKey: string; full: string | undefined; thumb: string | undefined }) {
-  const natural = useNaturalSize(pathKey, thumb ?? full);
-  return <SharpPhoto full={full} thumb={thumb} size={photoDisplaySize(natural, PHOTO_BOX)} radius={radius.input} testID="message-photo" />;
+/** A chat photo, filling its box. */
+function BubblePhoto({ full, thumb }: { full: string | undefined; thumb: string | undefined }) {
+  return <SharpPhoto full={full} thumb={thumb} size={PHOTO_SIZE} fit="cover" radius={11} testID="message-photo" />;
 }
 
-const PHOTO_BOX = { maxWidth: 240, maxHeight: 320 };
+const PHOTO_SIZE = { width: 220, height: 170 };
 
 /** The reactions pill: the emojis and, from two people up, their number. Sits over the bubble's bottom edge. */
-function ReactionPill({ face, mine, onOpen }: { face: ReactionPillFace; mine: boolean; onOpen: (() => void) | undefined }) {
+function ReactionPill({ face, onOpen }: { face: ReactionPillFace; onOpen: (() => void) | undefined }) {
   const { text, scheme } = useTheme();
   const look = reactionPillStyle(face.mine, scheme);
   const inside = (
@@ -56,10 +62,10 @@ function ReactionPill({ face, mine, onOpen }: { face: ReactionPillFace; mine: bo
       {face.countLabel ? <Text style={[text('caption'), styles.pillCount, look.count]} maxFontSizeMultiplier={PILL_MAX_SCALE}>{face.countLabel}</Text> : null}
     </>
   );
-  const style = [styles.pill, mine ? styles.pillMine : styles.pillTheirs, look.face];
+  const style = [styles.pill, look.face];
   if (!onOpen) return <View accessible accessibilityRole="text" accessibilityLabel={face.label} testID="message-reactions" style={style}>{inside}</View>;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${face.label}. Show who reacted`} testID="message-reactions" onPress={onOpen} hitSlop={8} style={({ pressed }) => [style, pressed && { opacity: pressedOpacity }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${face.label}. Show who reacted`} testID="message-reactions" onPress={onOpen} hitSlop={PILL_SLOP} style={({ pressed }) => [style, pressed && { opacity: pressedOpacity }]}>
       {inside}
     </Pressable>
   );
@@ -82,12 +88,19 @@ function Fade({ color }: { color: string }) {
 
 /** The largest text draws the pill at about 1.5 times (picture big-1), so it still fits under a short bubble. */
 const PILL_MAX_SCALE = 1.5;
+/** Drawn 24 pt tall; the slop makes the target 44 pt. */
+const PILL_SLOP = { top: 10, bottom: 10, left: 4, right: 4 };
+
+/** A space the line may break at, then the time's words kept together: the room the time takes after the last line. */
+const roomFor = (words: string) => `\u2003${words.replace(/ /g, '\u00a0')}`;
 
 /**
- * One message: photos, text, YouTube cards, then "Seen" (my messages, not a deleted line), the time (or Sending… / Not sent · Tap to retry) and "Edited".
- * A deleted message is one grey line; reactions are a pill over the bubble's bottom edge, on the sender's side.
+ * One message in the cleaner chat (pictures 2, 5 and 6): name (group, first of a run), photos, text and YouTube cards,
+ * with the time ("Edited", "Seen", or Sending…) inside the bubble at the bottom right. A message not sent keeps
+ * Tap to retry and Delete under it. A deleted message is one grey line; reactions are a pill over the bubble's bottom
+ * edge, on the sender's side. The menu opens by press and hold, or a screen reader's action.
  */
-export function Bubble({ item, sender, from, onLongPress: hold, mine, seen, timeZone, urls, error, onRetry, onDelete, onOpenPhoto, pill, onOpenReactions, heldMaxHeight, lit }: BubbleProps) {
+export function Bubble({ item, sender, from, group, first = true, last = true, onLongPress: hold, mine, seen, timeZone, urls, error, onRetry, onDelete, onOpenPhoto, pill, onOpenReactions, heldMaxHeight, lit }: BubbleProps) {
   const { text, scheme } = useTheme();
   // How tall the held message would be unclipped, to know whether it fades out.
   const [fullHeight, setFullHeight] = useState(0);
@@ -110,135 +123,193 @@ export function Bubble({ item, sender, from, onLongPress: hold, mine, seen, time
   const shownPhotos = removed ? [] : photos;
   const youtube = removed ? [] : messageYoutubeIds(item.body);
   const failed = pending?.state === 'failed';
-  const reactions = face ? <ReactionPill face={face} mine={mine} onOpen={onOpenReactions} /> : null;
+  const held = heldMaxHeight !== undefined;
+  const time = pending ? (pending.state === 'sending' ? 'Sending…' : null) : clockTime(item.createdAt, timeZone);
+  const stamp = time && edited ? `${edited} · ${time}` : time;
+  const seenWords = showSeen ? ' · Seen' : '';
+  // The words, top to bottom; the time sits after the last of them, unless a YouTube card comes after.
+  const lines = [
+    ...(goneLine ? [{ words: goneLine, grey: true }] : []),
+    ...(!removed && item.body ? [{ words: item.body, grey: false }] : []),
+    ...(expired && !removed ? [{ words: 'Photo no longer kept', grey: true }] : []),
+  ];
+  const timeAfterWords = lines.length > 0 && youtube.length === 0;
+  // The screen reader's way to what a long press does, on each thing of the message it can land on.
   const options =
-    onLongPress && !removed ? (
-      // The visible (and VoiceOver) way to what a long press on the bubble does.
-      <Pressable accessibilityRole="button" accessibilityLabel={mine ? 'Message options, your message' : `Message options, from ${sender ?? from ?? 'a member'}`} testID="message-options" onPress={onLongPress} hitSlop={14} style={withPressed(null)}>
-        <Text style={text('caption')}>···</Text>
-      </Pressable>
-    ) : null;
-  if (heldMaxHeight !== undefined) {
-    const fill = bubbleFill(mine, scheme);
-    return (
-      <View style={[styles.heldBubble, bubbleStyle(mine, scheme), { backgroundColor: fill, maxHeight: heldMaxHeight }]} testID="message-held">
-        <View style={styles.heldInside} onLayout={(e) => setFullHeight(e.nativeEvent.layout.height)}>
-          {shownPhotos.length > 0 ? (
-            <View style={styles.photos}>
-              {shownPhotos.map((p, i) => <BubblePhoto key={i} pathKey={p.key} full={p.full} thumb={p.thumb} />)}
-            </View>
-          ) : null}
-          {item.body ? <Text style={[text('body'), mine && styles.mineText]}>{item.body}</Text> : null}
-        </View>
-        {fullHeight > heldMaxHeight ? <Fade color={fill} /> : null}
-      </View>
-    );
-  }
-  return (
-    <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs]} testID={pending ? 'message-pending' : 'message'}>
-      {sender ? <Text style={text('caption')}>{sender}</Text> : null}
-      <Pressable
-        accessible={false}
-        onLongPress={onLongPress}
-        style={[styles.bubble, bubbleStyle(mine, scheme), mine && styles.bubbleMine, failed && styles.bubbleFailed, lit && litBubbleStyle(scheme), face && styles.bubbleWithPill]}
-      >
-        {goneLine ? <Text style={[text('body'), styles.gone]}>{goneLine}</Text> : null}
-        {shownPhotos.length > 0 ? (
-          <View style={styles.photos}>
-            {shownPhotos.map((p, i) => (
+    onLongPress && !held
+      ? {
+          accessibilityActions: [{ name: 'options', label: mine ? 'Message options, your message' : `Message options, from ${sender ?? from ?? 'a member'}` }],
+          onAccessibilityAction: onLongPress,
+        }
+      : null;
+
+  const meta = stamp ? (
+    <View
+      testID="message-meta"
+      {...(!timeAfterWords && options ? { accessible: true, accessibilityLabel: `${stamp}${seenWords}`, ...options } : null)}
+      style={[styles.meta, timeAfterWords ? [styles.metaCorner, shownPhotos.length > 0 && styles.metaCornerPhoto] : [styles.metaRow, shownPhotos.length > 0 && styles.metaRowPhoto]]}
+    >
+      <Text style={[text('caption'), styles.time]} testID={pending ? 'message-sending' : undefined}>{stamp}</Text>
+      {showSeen ? <Text style={[text('caption'), styles.time]} testID="message-seen" accessibilityLabel="Seen">{seenWords}</Text> : null}
+    </View>
+  ) : null;
+
+  const inside = (
+    <>
+      {/* The name once, in the first bubble of a run. */}
+      {!mine && first && sender ? (
+        <Text style={[text('caption'), styles.name, shownPhotos.length > 0 && styles.namePhoto]}>{sender}</Text>
+      ) : null}
+      {shownPhotos.length > 0 ? (
+        <View style={styles.photos}>
+          {shownPhotos.map((p, i) =>
+            held ? (
+              <BubblePhoto key={i} full={p.full} thumb={p.thumb} />
+            ) : (
               <Pressable
                 key={i}
                 accessibilityRole="button"
                 accessibilityLabel={`Open photo ${i + 1}`}
+                {...options}
                 disabled={!p.full}
                 onPress={() => p.full && onOpenPhoto(p.full)}
                 onLongPress={onLongPress}
                 style={({ pressed }) => [pressed && { opacity: pressedOpacity }]}
               >
-                <BubblePhoto pathKey={p.key} full={p.full} thumb={p.thumb} />
+                <BubblePhoto full={p.full} thumb={p.thumb} />
               </Pressable>
-            ))}
+            ),
+          )}
+        </View>
+      ) : null}
+      <View>
+        {lines.map((line, i) => (
+          <View
+            key={i}
+            accessible
+            // Later bubbles of a run have no name on screen: a screen reader still says who it is from.
+            accessibilityLabel={!mine && !first && sender ? `${sender}: ${line.words}` : line.words}
+            {...options}
+          >
+            <Text style={[text('body'), styles.words, line.grey && [styles.gone, italicFont(500)], shownPhotos.length > 0 && styles.wordsPhoto]} selectable={!onLongPress && !held}>
+              {line.words}
+              {timeAfterWords && i === lines.length - 1 && stamp ? (
+                <Text style={[text('caption'), styles.time, styles.timeRoom]} testID="message-time-room">{roomFor(`${stamp}${seenWords}`)}</Text>
+              ) : null}
+            </Text>
+          </View>
+        ))}
+        {timeAfterWords ? meta : null}
+      </View>
+      {held
+        ? null
+        : youtube.map((id) => (
+            <Pressable
+              key={id}
+              accessibilityRole="link"
+              accessibilityLabel="Watch on YouTube"
+              onPress={() => void Linking.openURL(`https://www.youtube.com/watch?v=${id}`)}
+              style={({ pressed }) => [styles.youtube, pressed && { opacity: pressedOpacity }]}
+            >
+              <Image source={{ uri: `https://img.youtube.com/vi/${id}/hqdefault.jpg` }} style={styles.youtubeImage} accessibilityIgnoresInvertColors />
+              <Text style={text('caption')}>Watch on YouTube</Text>
+            </Pressable>
+          ))}
+      {timeAfterWords ? null : meta}
+    </>
+  );
+  const box = [styles.bubble, shownPhotos.length > 0 && styles.bubblePhoto];
+
+  if (held) {
+    return (
+      <View style={[styles.heldBubble, bubbleStyle(mine, scheme, false), { maxHeight: heldMaxHeight }]} testID="message-held">
+        <View style={box} onLayout={(e) => setFullHeight(e.nativeEvent.layout.height)}>{inside}</View>
+        {fullHeight > heldMaxHeight ? <Fade color={bubbleFill(mine, scheme)} /> : null}
+      </View>
+    );
+  }
+  return (
+    <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs, { marginTop: first ? 7 : 2 }]} testID={pending ? 'message-pending' : 'message'}>
+      {group && !mine ? (
+        <View
+          testID="message-initials"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[styles.initials, chatAvatarStyle(scheme), !last && styles.hidden, face && styles.initialsWithPill]}
+        >
+          {last ? <Text style={[text('caption'), styles.initialsText]} maxFontSizeMultiplier={1}>{initials(sender ?? '')}</Text> : null}
+        </View>
+      ) : null}
+      <View style={[styles.column, mine ? styles.columnMine : styles.columnTheirs]}>
+        <Pressable
+          testID="message-bubble"
+          accessible={false}
+          onLongPress={onLongPress}
+          style={[box, bubbleStyle(mine, scheme, last), failed && styles.bubbleFailed, lit && litBubbleStyle(scheme)]}
+        >
+          {inside}
+        </Pressable>
+        {face ? <ReactionPill face={face} onOpen={onOpenReactions} /> : null}
+        {failed && pending ? (
+          <View style={styles.failedRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Not sent. Tap to retry"
+              testID="message-retry"
+              onPress={() => onRetry(item.clientMsgId)}
+              style={withPressed(styles.failedTap)}
+            >
+              <Text style={[text('caption'), styles.failedText]} testID="message-failed">Not sent · Tap to retry</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Delete this message" testID="message-delete" onPress={() => onDelete(item.clientMsgId)} style={withPressed(styles.failedTap)}>
+              <Text style={[text('caption'), styles.retry]}>Delete</Text>
+            </Pressable>
           </View>
         ) : null}
-        {item.body && !removed ? <Text style={[text('body'), mine && styles.mineText]} selectable={!onLongPress}>{item.body}</Text> : null}
-        {expired && !removed ? <Text style={[text('body'), styles.gone]}>Photo no longer kept</Text> : null}
-        {youtube.map((id) => (
-          <Pressable
-            key={id}
-            accessibilityRole="link"
-            accessibilityLabel="Watch on YouTube"
-            onPress={() => void Linking.openURL(`https://www.youtube.com/watch?v=${id}`)}
-            style={({ pressed }) => [styles.youtube, pressed && { opacity: pressedOpacity }]}
-          >
-            <Image source={{ uri: `https://img.youtube.com/vi/${id}/hqdefault.jpg` }} style={styles.youtubeImage} accessibilityIgnoresInvertColors />
-            <Text style={text('caption')}>Watch on YouTube</Text>
-          </Pressable>
-        ))}
-      </Pressable>
-      <View style={[styles.meta, face && styles.metaWithPill]} testID="message-meta">
-        {mine ? null : reactions}
-        {/* Mine: ··· comes first, at the far end from the pill (pictures hold-1, private-1). */}
-        {mine ? options : null}
-        {/* My side is the mirror of the coach's (pictures private-1): "Seen", the time, then the pill at the edge. */}
-        {showSeen && mine ? <Text style={text('caption')} testID="message-seen">Seen</Text> : null}
-        {pending ? (
-          pending.state === 'sending' ? (
-            <Text style={text('caption')} testID="message-sending">Sending…</Text>
-          ) : (
-            <>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Not sent. Tap to retry"
-                testID="message-retry"
-                onPress={() => onRetry(item.clientMsgId)}
-                style={withPressed(styles.failedTap)}
-              >
-                <Text style={[text('caption'), styles.failedText]} testID="message-failed">Not sent · Tap to retry</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Delete this message" testID="message-delete" onPress={() => onDelete(item.clientMsgId)} style={withPressed(styles.failedTap)}>
-                <Text style={[text('caption'), styles.retry]}>Delete</Text>
-              </Pressable>
-            </>
-          )
-        ) : (
-          <Text style={text('caption')}>{edited ? `${clockTime(item.createdAt, timeZone)} · ${edited}` : clockTime(item.createdAt, timeZone)}</Text>
-        )}
-        {showSeen && !mine ? <Text style={text('caption')} testID="message-seen">Seen</Text> : null}
-        {mine ? null : options}
-        {mine ? reactions : null}
+        {failed && error ? <Text style={text('caption')}>{error}</Text> : null}
       </View>
-      {failed && error ? <Text style={text('caption')}>{error}</Text> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { maxWidth: '78%', gap: space[1] },
-  rowMine: { alignSelf: 'flex-end', alignItems: 'flex-end' },
-  rowTheirs: { alignSelf: 'flex-start', alignItems: 'flex-start' },
-  // The corner nearest the sender is tucked in (client right, coach left), as in the approved chat mockup.
-  bubble: { paddingHorizontal: space[3], paddingVertical: space[2.5], gap: space[2] },
-  // My messages on a soft tint; the rest of both bubbles is bubbleStyle (painter-coach).
-  bubbleMine: { backgroundColor: palette.mine },
+  row: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, maxWidth: '84%' },
+  rowMine: { alignSelf: 'flex-end', justifyContent: 'flex-end' },
+  rowTheirs: { alignSelf: 'flex-start' },
+  column: { flexShrink: 1 },
+  columnMine: { alignItems: 'flex-end' },
+  columnTheirs: { alignItems: 'flex-start' },
+  initials: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  initialsWithPill: { marginBottom: 13 },
+  initialsText: { fontSize: 11, fontFamily: fontFamilyFor('sans', 700), color: palette.text },
+  hidden: { opacity: 0 },
+  // The look of the bubble itself (colour, edge, corners) is bubbleStyle (painter-coach).
+  bubble: { paddingTop: 5, paddingHorizontal: 9, paddingBottom: 6 },
+  bubblePhoto: { width: 228, paddingTop: 3, paddingHorizontal: 3, paddingBottom: 3 },
   bubbleFailed: { borderWidth: 2, borderColor: palette.error },
-  // Room for the pill, which sits over the bottom edge (mockup `.hasr .bb` and `.rx`).
-  bubbleWithPill: { paddingBottom: 15 },
+  name: { fontSize: 13, lineHeight: 18, fontFamily: fontFamilyFor('sans', 700), color: palette.accentText },
+  namePhoto: { paddingTop: 2, paddingHorizontal: 6, paddingBottom: 3 },
+  words: { fontSize: 16, lineHeight: 21, color: palette.text },
+  wordsPhoto: { paddingTop: 4, paddingHorizontal: 6 },
+  gone: { color: palette.text2 },
+  time: { fontSize: 11, lineHeight: 13, color: palette.text2 },
+  timeRoom: { color: 'transparent' },
+  meta: { flexDirection: 'row' },
+  metaCorner: { position: 'absolute', right: -2, bottom: -2 },
+  metaCornerPhoto: { right: 4, bottom: 1 },
+  metaRow: { alignSelf: 'flex-end', marginTop: 4, marginRight: -2, marginBottom: -2 },
+  metaRowPhoto: { marginTop: 8, marginRight: 4, marginBottom: 1 },
   // Held: clipped at the height the screen leaves for it; the words and photos keep their own height inside.
   heldBubble: { maxWidth: '78%', overflow: 'hidden' },
-  heldInside: { paddingHorizontal: space[3], paddingVertical: space[2.5], gap: space[2] },
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 56, width: '100%' },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 28, paddingHorizontal: 9, borderRadius: 999, marginTop: -15 },
-  pillTheirs: { marginLeft: space[2], marginRight: 2 },
-  pillMine: { marginLeft: 2, marginRight: space[2] },
-  pillEmoji: { fontSize: 15, letterSpacing: 1 },
+  // Over the bubble's bottom edge, on the sender's side (the column's alignment).
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 24, paddingHorizontal: 9, borderRadius: 999, marginTop: -6, marginHorizontal: 6 },
+  pillEmoji: { fontSize: 13, letterSpacing: 1 },
   pillCount: { fontSize: 13, fontFamily: fontFamilyFor('sans', 700) },
-  metaWithPill: { flexWrap: 'wrap' },
-  mineText: { color: palette.text },
-  gone: { color: palette.text2, fontStyle: 'italic' },
   photos: { gap: space[1] },
   youtube: { gap: space[1] },
   youtubeImage: { width: 224, height: 126, borderRadius: radius.input, backgroundColor: palette.fill },
-  meta: { flexDirection: 'row', gap: space[1], alignItems: 'center' },
+  failedRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space[1], alignItems: 'center' },
   retry: { textDecorationLine: 'underline', color: palette.text },
   failedTap: { minHeight: 44, justifyContent: 'center', paddingHorizontal: space[1] },
   failedText: { color: palette.error },

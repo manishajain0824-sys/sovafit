@@ -1,8 +1,8 @@
-# A message push tapped while a recipe from <coach> is open from the FOOD tab (no chat underneath; reached by its tile,
-# as one seeded recipe means no See all) pushes the chat, and
+# A message push tapped while a recipe from <coach> is open from the FOOD tab (no chat underneath; reached by the
+# Recipes button and its list) pushes the chat, and
 # Back returns to the recipe (build 13 review). The push is delivered with `xcrun simctl push` through the helper bridge
-# (sim-push), so the simulator must already allow Sovafit's notifications (Settings › Notifications › Sovafit);
-# without that iOS refuses the push ("Source is not authorized"). Run via `pnpm --filter mobile e2e`.
+# (sim-push), so notifications must be allowed (the flow allows
+# them from Today's card); without that iOS refuses the push ("Source is not authorized"). Run via `pnpm --filter mobile e2e`.
 appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
@@ -13,25 +13,43 @@ env:
     env: { ACTION: assign, EMAIL: '${EMAIL}' }
 - runScript:
     file: helpers/call.js
-    env: { ACTION: seed-coach-meals, EMAIL: '${EMAIL}' }
+    env: { ACTION: seed-coach-recipe, EMAIL: '${EMAIL}' }
 - launchApp:
     clearState: true
-    permissions: { notifications: allow }
+    permissions: { notifications: unset }
 - runFlow:
     file: helpers/sign-in.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
-- tapOn:
-    id: tab-food
-# The seed shares one recipe, so the card has no See all (build 13 review): its tile opens the recipe page.
+# Each run installs the app afresh, so iOS has not been asked yet: allow notifications from Today's card (the push needs it).
 - scrollUntilVisible:
     element:
-      id: 'food-recipe-Protein oats'
+      id: push-card
     direction: DOWN
+    optional: true
+- runFlow:
+    when:
+      visible:
+        id: push-card
+    commands:
+      - tapOn:
+          id: push-card-allow
+      - tapOn: 'Allow'
 - tapOn:
-    id: 'food-recipe-Protein oats'
+    id: tab-food
+# The coach's shared recipes are behind the Recipes button on Food.
 - extendedWaitUntil:
     visible:
-      id: coach-meal-name
+      id: food-add-recipes
+    timeout: 10000
+- tapOn:
+    id: food-add-recipes
+- extendedWaitUntil:
+    visible: 'E2E Rice bowl.*'
+    timeout: 10000
+- tapOn: 'E2E Rice bowl.*'
+- extendedWaitUntil:
+    visible:
+      id: recipe-name
     timeout: 10000
 - runScript:
     file: helpers/call.js
@@ -50,11 +68,11 @@ env:
     id: coach-chat-back
 - extendedWaitUntil:
     visible:
-      id: coach-meal-name
+      id: recipe-name
     timeout: 10000
 - runScript:
     file: helpers/call.js
-    env: { ACTION: cleanup-coach-meals, EMAIL: '-' }
+    env: { ACTION: cleanup-coach-recipe, EMAIL: '-' }
 - runScript:
     file: helpers/call.js
     env: { ACTION: cleanup-workouts, EMAIL: '-' }
