@@ -22,8 +22,8 @@ export default async function EditMealPage({
   const query = queryFrom(sp);
   return (
     <MealsShell meals={meals} selectedId={meal.id} query={query} open>
-      {/* Keyed by the meal only: after a save the form's fields reset to the saved meal (version), but its "Saved"
-          message is kept, so it no longer flashes away when the page refreshes. */}
+      {/* Keyed by the meal only: a save refreshes the page without remounting the form, so its "Saved" message and
+          anything typed since the save are kept. */}
       <MealForm
         key={meal.id}
         version={meal.updatedAt}
