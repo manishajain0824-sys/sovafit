@@ -27,21 +27,25 @@ env:
       id: today-coach-bubble
     direction: UP
 - waitForAnimationToEnd
-# Chat bubble -> the chat (build 13); the coach's name in its header -> the Coach screen.
+# Chat bubble -> Chats list -> the coach's row -> the chat; the coach's name in its header -> the Coach screen.
 # Right after signing in the welcome cover can still be fading and swallow a tap: tap again until the chat opens.
 - repeat:
     times: 3
     while:
       notVisible:
-        id: coach-chat-name
+        id: chat-row-coach
     commands:
       - tapOn:
           id: today-coach-bubble
           optional: true
       - waitForAnimationToEnd:
           timeout: 3000
-- assertVisible:
-    id: coach-chat-name
+- tapOn:
+    id: chat-row-coach
+- extendedWaitUntil:
+    visible:
+      id: coach-chat-name
+    timeout: 20000
 - tapOn:
     id: coach-chat-profile
 - extendedWaitUntil:
@@ -67,6 +71,13 @@ env:
 - hideKeyboard
 - tapOn:
     id: coach-chat-back
+# Back from a chat opened from the list is the list; its Back is Today.
+- extendedWaitUntil:
+    visible:
+      id: chat-row-coach
+    timeout: 10000
+- tapOn:
+    id: groups-back
 # The bell: the in-app notifications list.
 - tapOn:
     id: today-bell
@@ -142,7 +153,7 @@ env:
 - tapOn: 'Start workout'
 - extendedWaitUntil:
     visible:
-      id: exercise-name-0
+      id: pages-title
     timeout: 15000
 - takeScreenshot: ${THEME}-15-logger
 - tapOn:
