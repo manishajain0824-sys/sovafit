@@ -65,7 +65,7 @@ describe('D4 pull to refresh', () => {
     expect(s).toMatch(/<RefreshControl refreshing=\{pull\.refreshing\} onRefresh=\{pull\.onRefresh\} tintColor=\{palette\.ink\} \/>/);
   });
   it('the group chat tints its spinner so it shows on Dark', () => {
-    expect(app('messages/group/[groupId].tsx')).toMatch(/<RefreshControl refreshing=\{thread\.refreshing\} onRefresh=\{thread\.refresh\} tintColor=\{palette\.ink\} \/>/);
+    expect(app('messages/group/[groupId].tsx')).toMatch(/<RefreshControl refreshing=\{thread\.refreshing\} onRefresh=\{thread\.refresh\} tintColor=\{palette\.ink\} progressViewOffset=\{footerHeight\} \/>/);
   });
 });
 
