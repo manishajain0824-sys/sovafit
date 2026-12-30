@@ -17,14 +17,14 @@ describe.each(['light', 'dark'] as const)('coach inbox styles in %s', (t) => {
     expect(contrastRatio(s.pillText.color as string, s.pill.backgroundColor as string)).toBeGreaterThanOrEqual(4.5);
   });
   it('bubbles: theirs on the card with the edge hairline; mine 24% primary in the card with the selected edge', () => {
-    expect(bubbleStyle(false, t, false)).toMatchObject({ backgroundColor: c.card, borderColor: cardLevels[t].edge, borderWidth: 1, borderRadius: 14, boxShadow: shadow.sm[t] });
-    expect(bubbleStyle(true, t, false)).toMatchObject({ backgroundColor: mixHex(c.card, c.primary, 0.24), borderColor: c.selectedEdge, borderWidth: 1, borderRadius: 14 });
+    expect(bubbleStyle(false, t, false)).toMatchObject({ backgroundColor: c.card, borderColor: cardLevels[t].edge, borderWidth: 1, borderRadius: 16, boxShadow: shadow.sm[t] });
+    expect(bubbleStyle(true, t, false)).toMatchObject({ backgroundColor: mixHex(c.card, c.primary, t === 'light' ? 0.38 : 0.34), borderColor: c.selectedEdge, borderWidth: 1, borderRadius: 16 });
     expect(bubbleFill(true, t)).toBe(bubbleStyle(true, t, false).backgroundColor);
     for (const fg of [c.text, c.text2]) expect(contrastRatio(fg, bubbleFill(true, t))).toBeGreaterThanOrEqual(4.5);
   });
   it('bubbles: a small corner on the sender\'s side of the last one only', () => {
-    expect(bubbleStyle(false, t, true)).toMatchObject({ borderBottomLeftRadius: 4 });
-    expect(bubbleStyle(true, t, true)).toMatchObject({ borderBottomRightRadius: 4 });
+    expect(bubbleStyle(false, t, true)).toMatchObject({ borderBottomLeftRadius: 0 });
+    expect(bubbleStyle(true, t, true)).toMatchObject({ borderBottomRightRadius: 0 });
     expect(bubbleStyle(false, t, false).borderBottomLeftRadius).toBeUndefined();
   });
   it('initials circle and page glows use the hero edge and glow', () => {

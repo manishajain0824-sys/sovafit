@@ -29,3 +29,26 @@ describe('write box', () => {
     expect(composer).not.toContain('>Send</Text>');
   });
 });
+
+describe.each(Object.entries(screens))('%s chat: polish wiring', (kind, screen) => {
+  it('a floating header and write box, with the list running under both', () => {
+    expect(screen).toMatch(/<ChatHeader\s/);
+    expect(screen).toMatch(/<ChatFooter\s/);
+    expect(screen).toContain('paddingTop: footerHeight + 10, paddingBottom: headerHeight + 8');
+    expect(screen).toContain('{ top: headerHeight, bottom: footerHeight }');
+    expect(screen).not.toContain('HeaderLine');
+  });
+  it('the header sub-line', () => {
+    expect(screen).toContain(kind === 'group' ? 'groupMemberLine(members, me)' : "'Your coach'");
+  });
+});
+
+describe('polish: comment card and write box', () => {
+  it('the coach comment card shows its time', () => {
+    expect(screens.coach).toContain('time={clockTime(r.comment.createdAt, timeZone)}');
+  });
+  it('largest text shortens the placeholder and keeps the full name for a screen reader', () => {
+    expect(composer).toContain('isLargeText(fontScale)');
+    expect(composer).toContain("'Message …'");
+  });
+});

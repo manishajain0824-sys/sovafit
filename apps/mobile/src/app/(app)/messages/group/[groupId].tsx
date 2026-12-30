@@ -1,12 +1,13 @@
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   REPORT_REASONS,
   REPORT_REASON_LABELS,
   GROUP_MAX_PHOTOS,
+  groupMemberLine,
   canEditMessage,
   deleteAskLine,
   mergeOutbox,
@@ -21,7 +22,7 @@ import {
 import { ChoiceSheet, PhotoViewer, type Choice } from '@/components/community/sheets';
 import { Bubble } from '@/components/messages/bubble';
 import { DeleteAsk, WhoReactedSheet } from '@/components/messages/chat-action-sheets';
-import { ChatBackdrop, DayPill, HeaderLine, chatHeader } from '@/components/messages/chat-look';
+import { ChatBackdrop, ChatFooter, ChatHeader, ChatTitle, DayPill, useChatRoundStyle, useTitlePill } from '@/components/messages/chat-look';
 import { Composer } from '@/components/messages/composer';
 import { useHoldList } from '@/components/messages/hold-list';
 import { ActionMenu, HeldMessage, HoldScrim, ReactionTray, type HoldAction } from '@/components/messages/hold-menu';
@@ -29,6 +30,7 @@ import { GroupIcon } from '@/components/messages/group-icon';
 import { useSignedUrls } from '@/components/messages/use-signed-urls';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { KeyboardAvoid } from '@/components/ui/keyboard-avoid';
+import { isLargeText } from '@/lib/chat-format';
 import { chatRuns } from '@/lib/chat-runs';
 import { buildChatRows, type ChatRow } from '@/lib/coach-tab';
 import { block } from '@/lib/community-api';
@@ -69,6 +71,11 @@ export default function GroupThread() {
   const [openPhoto, setOpenPhoto] = useState<{ url: string; messageId: string } | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const timeZone = useMemo(zone, []);
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const [footerHeight, setFooterHeight] = useState(0);
+  const large = isLargeText(useWindowDimensions().fontScale);
+  const titlePill = useTitlePill(large);
+  const round = useChatRoundStyle();
   const me = groups?.me ?? '';
   const members = info?.members ?? [];
 
@@ -165,7 +172,7 @@ export default function GroupThread() {
   const heldMenu = held ? menuOf(held) : null;
   // A row's key is its message's client id (buildChatRows).
   const heldKey = held && heldMenu ? held.clientMsgId : null;
-  const hold = useHoldList<ChatRow>(heldKey, actions.close, { actions: heldMenu?.items.length ?? 0, tray: heldMenu?.reactions ?? false });
+  const hold = useHoldList<ChatRow>(heldKey, actions.close, { actions: heldMenu?.items.length ?? 0, tray: heldMenu?.reactions ?? false }, { top: headerHeight, bottom: footerHeight });
 
   function heldActions(m: GroupMessage, items: readonly PhoneMenuItem[]): HoldAction[] {
     const run: Record<PhoneMenuItem, () => void> = {
@@ -199,12 +206,36 @@ export default function GroupThread() {
   const count = members.filter((m) => m.role === 'client').length;
   const sub = `${count} ${count === 1 ? 'member' : 'members'}`;
 
+  const banner = offline && thread.status !== 'loading' && thread.status !== 'gone' ? (
+    <View>
+      {/* Also after an action of mine did not get through (rule J): the tap loads the chat again, it does not repeat the action. */}
+      <Pressable
+        accessibilityRole="button"
+        testID="group-offline"
+        onPress={() => {
+          actions.clearOffline();
+          thread.refresh();
+        }}
+        style={withPressed(styles.banner)}
+      >
+        <Text style={text('caption')}>Couldn’t reach the server. Tap to try again.</Text>
+      </Pressable>
+      {heldKey ? <HoldScrim edge="part" onClose={actions.close} /> : null}
+    </View>
+  ) : null;
+  const names = groupMemberLine(members, me);
+  const subLine = !info ? null : info.archived ? `Archived · ${names}` : names;
+
   return (
     <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
       <View style={styles.column}>
-        <View>
-        <View style={chatHeader.row}>
-          <BackButton testID="group-back" accessibilityLabel="Back" fallback="/messages" style={chatHeader.back} />
+        <ChatHeader
+          held={heldKey !== null}
+          onHeight={setHeaderHeight}
+          back={<BackButton testID="group-back" accessibilityLabel="Back" fallback="/messages" style={round} />}
+          scrim={heldKey ? <HoldScrim edge="top" onClose={actions.close} /> : null}
+          below={banner}
+        >
           <Pressable
             testID="group-info"
             accessibilityRole="button"
@@ -212,41 +243,19 @@ export default function GroupThread() {
             accessibilityHint="Members and notifications"
             disabled={!info}
             onPress={() => router.push(`/messages/members/${groupId}`)}
-            style={styles.who}
+            style={titlePill}
           >
-            <GroupIcon name={info?.name ?? 'Group chat'} iconPath={info?.iconPath ?? null} size={36} />
-            <View style={styles.whoText}>
-              <Text style={[text('sectionHeading'), chatHeader.name]} numberOfLines={1}>{info?.name ?? 'Group chat'}</Text>
-              {info ? <Text style={[text('caption'), chatHeader.sub]}>{info.archived ? `${sub} · Archived` : sub}</Text> : null}
-            </View>
+            <GroupIcon name={info?.name ?? 'Group chat'} iconPath={info?.iconPath ?? null} size={38} tint />
+            <ChatTitle name={info?.name ?? 'Group chat'} sub={subLine} />
           </Pressable>
-        </View>
-        <HeaderLine />
-        {heldKey ? <HoldScrim edge="top" onClose={actions.close} /> : null}
-        </View>
+        </ChatHeader>
         {thread.status === 'loading' ? (
           <View style={styles.center}><ActivityIndicator color={palette.ink} accessibilityLabel="Loading messages" /></View>
         ) : thread.status === 'gone' ? (
           <View style={styles.center}><Text style={text('body')} testID="group-gone">You’re no longer in this group.</Text></View>
         ) : (
           <KeyboardAvoid style={archived ? styles.fill : styles.withBox} safeBottom>
-            {offline ? (
-              <View>
-                {/* Also after an action of mine did not get through (rule J): the tap loads the chat again, it does not repeat the action. */}
-                <Pressable
-                  accessibilityRole="button"
-                  testID="group-offline"
-                  onPress={() => {
-                    actions.clearOffline();
-                    thread.refresh();
-                  }}
-                  style={withPressed(styles.banner)}
-                >
-                  <Text style={text('caption')}>Couldn’t reach the server. Tap to try again.</Text>
-                </Pressable>
-                {heldKey ? <HoldScrim edge="part" onClose={actions.close} /> : null}
-              </View>
-            ) : null}
+            <View style={styles.body}>
             {hold.wrap(
             <View {...hold.frame}>
             <ChatBackdrop />
@@ -254,7 +263,7 @@ export default function GroupThread() {
               {...hold.list}
               testID="group-thread"
               style={styles.thread}
-              contentContainerStyle={styles.list}
+              contentContainerStyle={[styles.list, { paddingTop: footerHeight + 10, paddingBottom: headerHeight + 8 }, !large && styles.listGroup]}
               data={rows}
               inverted
               keyboardShouldPersistTaps="handled"
@@ -319,7 +328,7 @@ export default function GroupThread() {
             />
             </View>,
             )}
-            <View>
+            <ChatFooter held={heldKey !== null} onHeight={setFooterHeight}>
             {archived ? (
               <Text style={[text('caption'), styles.readOnly]}>This group is archived, so no one can post.</Text>
             ) : (
@@ -337,6 +346,7 @@ export default function GroupThread() {
               />
             )}
             {heldKey ? <HoldScrim edge="bottom" onClose={actions.close} /> : null}
+            </ChatFooter>
             </View>
           </KeyboardAvoid>
         )}
@@ -352,16 +362,17 @@ export default function GroupThread() {
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   column: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' },
-  who: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: space[2.5] },
-  whoText: { flex: 1, justifyContent: 'center' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space[6] },
   // React Native inverts a list with scaleY on iOS but scale on Android; the flip back matches it.
   flip: { transform: Platform.OS === 'android' ? [{ scale: -1 }] : [{ scaleY: -1 }] },
-  // The list is upside down: its top padding is at the bottom of the screen.
-  list: { paddingHorizontal: 8, paddingTop: 8, paddingBottom: 6 },
+  // The list is upside down: its top padding is at the bottom of the screen (both are set from the floating parts).
+  list: { paddingHorizontal: 14 },
+  // Room for the initials beside others' bubbles.
+  listGroup: { paddingLeft: 8 },
   thread: { flex: 1 },
-  withBox: { flex: 1, backgroundColor: palette.card },
+  withBox: { flex: 1, backgroundColor: palette.bg },
+  body: { flex: 1 },
   more: { alignSelf: 'center', justifyContent: 'center', minHeight: 44, padding: space[3] },
-  banner: { minHeight: 44, justifyContent: 'center', padding: space[3], backgroundColor: palette.warningBg },
+  banner: { marginTop: space[2], minHeight: 44, justifyContent: 'center', padding: space[3], backgroundColor: palette.warningBg },
   readOnly: { textAlign: 'center', padding: space[4] },
 });
