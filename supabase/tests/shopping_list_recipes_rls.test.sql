@@ -1,7 +1,7 @@
 begin;
 select plan(91);
 
--- Recipes on the shopping list (20261229500000_shopping_list_recipes.sql): client-only, like the lists themselves.
+-- Recipes on the shopping list (20261230200000_shopping_list_recipes.sql): client-only, like the lists themselves.
 -- Workspace A: coach A, clients A1, A2 and AC (who also coaches workspace C). Workspace B: coach B, client B1.
 select tests.create_user('slr-coach-a@t.local', 'Coach A') as coach_a \gset
 select tests.create_user('slr-a1@t.local', 'Client A1') as a1 \gset
