@@ -99,9 +99,27 @@ test('a coach builds a recipe and shares it; a client who already has it is lock
   await page.getByTestId('recipe-yield').fill('2');
   await page.getByTestId('recipe-description').fill('Quick and filling.');
   await expect(page.getByTestId('recipe-description-count')).toHaveText('18/500');
-  await page.getByTestId('ingredient-search').fill(food);
-  await page.getByTestId('ingredient-result').filter({ hasText: food }).first().click();
-  await page.getByLabel(`Amount of ${food}`).fill('2');
+  await page.getByRole('button', { name: 'Add ingredient' }).click();
+  const picker = page.getByRole('dialog', { name: 'Add ingredient' });
+  await expect(picker.getByTestId('ingredients-added')).toContainText('Nothing added yet');
+  await picker.getByTestId('ingredient-search').fill(food);
+  await expect(picker.getByRole('heading', { name: 'You used before' })).toBeVisible();
+  await picker.getByTestId('ingredient-result').filter({ hasText: food }).first().click();
+  const card = picker.getByTestId('ingredient-open');
+  await expect(card.getByLabel(`Amount of ${food}`)).toBeFocused();
+  await card.getByLabel(`Amount of ${food}`).fill('50');
+  await expect(card.getByTestId('ingredient-equals')).toContainText('65 kcal');
+  await card.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(card).toBeHidden();
+  await expect(picker.getByTestId('ingredient-search')).toHaveValue('');
+  await expect(picker.getByTestId('ingredient-search')).toBeFocused();
+  await expect(picker.getByTestId('ingredients-added')).toContainText('1 added so far');
+  await picker.getByRole('button', { name: 'Done' }).click();
+  await expect(picker).toBeHidden();
+  // The amount can still be changed in place: 200 g of the food is 260 kcal.
+  await page.getByLabel(`Amount of ${food}`).fill('200');
+  await expect(page.getByTestId('ingredient-numbers')).toHaveText('260 kcal');
+  await expect(page.getByText('260 kcal in all')).toBeVisible();
   await expect(page.getByTestId('recipe-kcal')).toHaveText('130');
   await page.getByRole('button', { name: 'Save recipe' }).click();
   await expect(page).toHaveURL(/\/nutrition\/recipes\/[0-9a-f-]{36}$/);
@@ -165,4 +183,33 @@ test('a coach builds a recipe and shares it; a client who already has it is lock
   expect(none.data).toHaveLength(0);
 
   // The server is idempotent too: sharing with the same client again adds nothing.
+});
+
+test('on a phone, Add ingredient is a full page with a back arrow; a tapped food can be closed, and a row removed', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const food = `E2E Oats ${unique()}`;
+  await seedFood(food);
+  await signInAsCoach(page);
+  await page.goto('/nutrition/recipes/new');
+  await page.getByRole('button', { name: 'Add ingredient' }).click();
+  const picker = page.getByRole('dialog', { name: 'Add ingredient' });
+  // It slides up into place, then fills the screen.
+  await expect.poll(() => picker.boundingBox()).toMatchObject({ x: 0, y: 0, width: 390, height: 800 });
+  await picker.getByTestId('ingredient-search').fill(food);
+  await picker.getByTestId('ingredient-result').filter({ hasText: food }).click();
+  await picker.getByRole('button', { name: `Close ${food}` }).click();
+  await expect(picker.getByTestId('ingredient-open')).toBeHidden();
+  await picker.getByTestId('ingredient-result').filter({ hasText: food }).click();
+  await picker.getByTestId('ingredient-open').getByRole('button', { name: 'Add', exact: true }).click();
+  // The arrow in the title bar goes back to the recipe.
+  await picker.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(picker).toBeHidden();
+  await expect(page.getByTestId('recipe-ingredient')).toHaveCount(1);
+  // Both saves sit side by side, Cancel on its own line above them.
+  const [cancel, share, save] = await Promise.all(['Cancel', 'Save and share', 'Save recipe'].map((name) => page.getByRole('button', { name, exact: true }).boundingBox()));
+  expect(share!.y).toBe(save!.y);
+  expect(cancel!.y + cancel!.height).toBeLessThanOrEqual(save!.y);
+  expect(save!.x + save!.width).toBeLessThanOrEqual(390);
+  await page.getByRole('button', { name: `Remove ${food}` }).click();
+  await expect(page.getByTestId('recipe-ingredient')).toHaveCount(0);
 });

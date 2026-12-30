@@ -11,18 +11,14 @@ import {
   RECIPE_PHOTO_MAX_BYTES,
   coachMealPhotoPaths,
   emptyRecipeForm,
+  foodNameParts,
   type ErrorCode,
-  ingredientGrams,
   isAlreadyUploaded,
   parseYield,
   recipeDraftTotals,
   recipeFormProblems,
   recipeSharedLabel,
   recipeWholeLine,
-  scaleNutrients,
-  servingChoices,
-  type FoodHit,
-  type LoggableFood,
   type RecipeForm,
   type RecipeFormIngredient,
   type RecipePhoto,
@@ -36,7 +32,10 @@ import { createBrowserSupabase } from '@/lib/supabase/client';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import { NutritionTabs } from '../nutrition-tabs';
 import styles from '../nutrition.module.css';
-import { deleteRecipe, openUsdaIngredient, saveRecipe, searchIngredients } from './actions';
+import { deleteRecipe, saveRecipe } from './actions';
+import { AddIngredient } from './add-ingredient';
+import { IngredientList, kcalText, type FoodName } from './ingredients';
+import ingredientStyles from './ingredients.module.css';
 import { ShareDialog } from './share-dialog';
 
 /** Only a local blob preview or an https link (the signed storage link) may reach the image tag. */
@@ -62,7 +61,6 @@ async function sizeOf(blob: Blob): Promise<{ width: number; height: number }> {
 }
 
 const num = (n: number) => String(Math.round(n * 10) / 10);
-const kcalText = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
 function formFrom(initial: RecipeDetail | null): RecipeForm {
   if (!initial) return emptyRecipeForm();
@@ -81,12 +79,6 @@ function formFrom(initial: RecipeDetail | null): RecipeForm {
 
 const signature = (f: RecipeForm, photoPath: string | null, newFile: boolean) =>
   JSON.stringify([f.name, f.yieldServings, f.cookedWeightG, f.howTo, f.description, f.categories, f.prepMinutes, f.cookMinutes, f.ingredients.map((i) => [i.foodVersionId, i.servingLabel, i.quantity]), photoPath, newFile]);
-
-/** A food as a new ingredient line: its first serving (else 100 g), amount 1. */
-function lineFor(food: LoggableFood): RecipeFormIngredient {
-  const first = servingChoices(food.snapshot.servings)[0];
-  return { foodVersionId: food.versionId, snapshot: food.snapshot, servingLabel: first?.label ?? '100 g', quantity: 1 };
-}
 
 /**
  * The recipe builder (mockup 1): photo, name, servings and cooked weight, ingredients with live grams and kcal, how to
@@ -121,6 +113,10 @@ export function RecipeEditor({
   const [sharing, setSharing] = useState(openShare && !isNew);
   const [removing, setRemoving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [adding, setAdding] = useState(false);
+  // Short names of the foods picked here; a saved recipe's foods only keep their full name, split for reading.
+  const [names, setNames] = useState<Record<string, FoodName>>({});
+  const nameOf = (line: RecipeFormIngredient): FoodName => names[line.foodVersionId] ?? foodNameParts(line.snapshot);
 
   const patch = (p: Partial<RecipeForm>) => setForm((f) => ({ ...f, ...p }));
   // Characters as the database counts them (code points), so an emoji counts once.
@@ -349,44 +345,13 @@ export function RecipeEditor({
             </div>
           </PainterCard>
 
-          <PainterCard variant="l1" className={styles.block}>
-            <SectionLabel>Ingredients</SectionLabel>
-            <IngredientSearch disabled={form.ingredients.length >= RECIPE_LIMITS.ingredientsMax} onPick={(food) => setForm((f) => ({ ...f, ingredients: [...f.ingredients, lineFor(food)] }))} />
-            {form.ingredients.length > 0 ? (
-              <ul className={styles.ingredients} aria-label="Ingredients in this recipe">
-                {form.ingredients.map((ing, i) => {
-                  const grams = ingredientGrams(ing);
-                  const choices = servingChoices(ing.snapshot.servings);
-                  return (
-                    <li key={`${ing.foodVersionId}-${i}`} className={styles.ingredient} data-testid="recipe-ingredient">
-                      <span className={styles.ingredientName}>{ing.snapshot.name}</span>
-                      <input
-                        className={cx(styles.input, styles.num)}
-                        inputMode="decimal"
-                        aria-label={`Amount of ${ing.snapshot.name}`}
-                        value={String(ing.quantity)}
-                        onChange={(e) => {
-                          const n = Number(e.target.value.replace(',', '.'));
-                          if (e.target.value === '' || Number.isFinite(n)) setLine(i, { quantity: e.target.value === '' ? 0 : n });
-                        }}
-                      />
-                      <select className={cx(styles.input, styles.serving)} aria-label={`Serving of ${ing.snapshot.name}`} value={ing.servingLabel} onChange={(e) => setLine(i, { servingLabel: e.target.value })}>
-                        {choices.map((c) => (
-                          <option key={c.label} value={c.label}>{c.label}</option>
-                        ))}
-                      </select>
-                      <span className={styles.ingredientNum}>{num(grams)} g · {kcalText(scaleNutrients(ing.snapshot.per100g, grams).kcal)} kcal</span>
-                      <Button variant="quiet" size="compact" aria-label={`Remove ${ing.snapshot.name}`} onClick={() => setForm((f) => ({ ...f, ingredients: f.ingredients.filter((_, k) => k !== i) }))}>
-                        ×
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : (
-              <p className={styles.hint}>Search foods to add. Your own foods come first.</p>
-            )}
-          </PainterCard>
+          <IngredientList
+            lines={form.ingredients}
+            nameOf={nameOf}
+            onChange={setLine}
+            onRemove={(i) => setForm((f) => ({ ...f, ingredients: f.ingredients.filter((_, k) => k !== i) }))}
+            onAdd={() => setAdding(true)}
+          />
 
           <PainterCard variant="l1" className={styles.block}>
             <label className={styles.field}>
@@ -425,8 +390,8 @@ export function RecipeEditor({
           ) : null}
 
           {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
-          <PhoneActionBar status={status} label="Recipe actions">
-            <Button variant="secondary" onClick={() => void cancel()} disabled={pending} phSafe>
+          <PhoneActionBar status={status} label="Recipe actions" className={ingredientStyles.footer}>
+            <Button variant="quiet" className={ingredientStyles.cancel} onClick={() => void cancel()} disabled={pending} phSafe>
               Cancel
             </Button>
             {isNew || dirty ? (
@@ -449,6 +414,17 @@ export function RecipeEditor({
           ) : null}
         </form>
         {guard.prompt}
+        {adding ? (
+          <AddIngredient
+            lines={form.ingredients}
+            nameOf={nameOf}
+            onAdd={(line, name) => {
+              setNames((n) => ({ ...n, [line.foodVersionId]: name }));
+              setForm((f) => ({ ...f, ingredients: [...f.ingredients, line] }));
+            }}
+            onClose={() => setAdding(false)}
+          />
+        ) : null}
         {sharing && initial ? (
           <ShareDialog
             recipeId={recipeId}
@@ -465,93 +441,6 @@ export function RecipeEditor({
         ) : null}
         {removing ? <RemoveDialog name={form.name} onConfirm={confirmRemove} onClose={() => setRemoving(false)} /> : null}
       </div>
-    </div>
-  );
-}
-
-// ---- Ingredient search -------------------------------------------------------------------------------------------
-
-function IngredientSearch({ onPick, disabled }: { onPick: (food: LoggableFood) => void; disabled: boolean }) {
-  const [q, setQ] = useState('');
-  const [foods, setFoods] = useState<LoggableFood[]>([]);
-  const [usda, setUsda] = useState<FoodHit[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<ErrorCode | null>(null);
-  const seq = useRef(0);
-
-  useEffect(() => {
-    const text = q.trim();
-    const mine = ++seq.current;
-    if (text.length < 2) return () => {};
-    const t = setTimeout(() => {
-      setBusy(true);
-      void searchIngredients(text).then((r) => {
-        if (mine !== seq.current) return;
-        setBusy(false);
-        if (r.ok) {
-          setFoods(r.foods);
-          setUsda(r.usda);
-          setError(null);
-        } else setError(r.code);
-      });
-    }, 250);
-    return () => clearTimeout(t);
-  }, [q]);
-
-  // Results of an older, longer search are hidden once the box is short again (nothing to reset in the effect).
-  const active = q.trim().length >= 2;
-  const shownFoods = active ? foods : [];
-  const shownUsda = active ? usda : [];
-
-  function chosen(food: LoggableFood) {
-    onPick(food);
-    setQ('');
-  }
-  async function chooseUsda(hit: FoodHit) {
-    setBusy(true);
-    const r = await openUsdaIngredient(hit.fdcId);
-    setBusy(false);
-    if (r.ok) chosen(r.food);
-    else setError('ingredient_search_failed');
-  }
-
-  return (
-    <div className={styles.field}>
-      <input
-        className={styles.input}
-        type="search"
-        role="searchbox"
-        aria-label="Search foods to add"
-        placeholder="Search foods to add"
-        value={q}
-        disabled={disabled}
-        onChange={(e) => setQ(e.target.value)}
-        data-testid="ingredient-search"
-        {...notAContact('ingredient-search')}
-        autoCorrect="off"
-        spellCheck={false}
-      />
-      {error ? <ErrorText code={error} /> : null}
-      {shownFoods.length + shownUsda.length > 0 ? (
-        <ul className={styles.results} aria-label="Foods found" aria-busy={busy}>
-          {shownFoods.map((f) => (
-            <li key={f.versionId}>
-              <button type="button" className={styles.result} onClick={() => chosen(f)} data-testid="ingredient-result">
-                <span>{f.snapshot.name}{f.snapshot.brand ? `, ${f.snapshot.brand}` : ''}</span>
-                <span className={cx(styles.hint, styles.num)}>{kcalText(f.snapshot.per100g.kcal)} kcal per 100 g</span>
-              </button>
-            </li>
-          ))}
-          {shownUsda.map((h) => (
-            <li key={h.fdcId}>
-              <button type="button" className={styles.result} onClick={() => void chooseUsda(h)} data-testid="ingredient-result">
-                <span>{h.name}{h.brand ? `, ${h.brand}` : ''}</span>
-                <span className={cx(styles.hint, styles.num)}>{kcalText(h.kcal)} kcal per 100 g</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
     </div>
   );
 }
