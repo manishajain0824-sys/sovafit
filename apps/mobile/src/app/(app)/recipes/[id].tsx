@@ -291,7 +291,7 @@ export default function RecipeDetailScreen() {
           <Card variant="l1" testID="recipe-hero" style={look.hero}>
             <View style={styles.from} testID="recipe-from">
               {mine ? null : <PersonIcon color={palette.accentText} />}
-              <Text style={[foodText.overline, styles.fromText]}>{mine ? 'Mine' : 'From your coach'}</Text>
+              <Text style={[foodText.overline, styles.fromText]}>{mine ? 'Your recipe' : 'From your coach'}</Text>
             </View>
             {/* Measures the name's words, one to a line on a line wide enough for any word. Never shown, read out or tapped. */}
             <View style={styles.nameMeasure} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">

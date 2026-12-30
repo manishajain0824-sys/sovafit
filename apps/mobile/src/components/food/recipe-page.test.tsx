@@ -112,7 +112,7 @@ describe('the recipe page', () => {
   it('a full recipe of mine: hero with tags and time, one nutrition card, the servings card, steps, notes and Edit recipe', () => {
     const els = page();
     expect(ids(els)).toEqual(expect.arrayContaining(['recipe-hero', 'recipe-name', 'recipe-category-breakfast', 'recipe-times', 'recipe-kcal-card', 'recipe-macro-protein', 'recipe-macro-carbs', 'recipe-macro-fat', 'recipe-cook-servings', 'recipe-serving-line', 'recipe-how-to', 'recipe-notes', 'recipe-edit']));
-    expect(words(els, 'recipe-from')).toBe('Mine');
+    expect(words(els, 'recipe-from')).toBe('Your recipe');
     // Top to bottom as drawn: hero, nutrition, servings.
     const order = ids(els);
     expect(order.indexOf('recipe-hero')).toBeLessThan(order.indexOf('recipe-kcal-card'));
@@ -212,7 +212,7 @@ describe('the recipe page', () => {
     recipe = { ...full, ownerRole: 'coach', ownerId: 'coach', sharedAt: '2026-12-20T00:00:00Z' };
     const els = page();
     expect(words(els, 'recipe-from')).toBe('From your coach');
-    expect(words(els, 'recipe-hero')).not.toContain('Mine');
+    expect(words(els, 'recipe-hero')).not.toContain('Your recipe');
     expect(ids(els)).not.toContain('recipe-edit');
   });
 
