@@ -19,7 +19,7 @@ import { Modal } from '@/components/ui/app-modal';
 import { Divider } from '@/components/ui/divider';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { withPressed } from '@/theme/pressed';
-import { chipOnEdge, chipOnFill, chipOnPageText, contentMaxWidth, palette, pressedOpacity, sheetFill, tileOnEdge, tileOnFill, tileOnIcon } from '@/theme/theme';
+import { chipOnEdge, chipOnFill, chipOnPageText, contentMaxWidth, palette, pressedOpacity, sheetFill, TITLE_MAX_SCALE, tileOnEdge, tileOnFill, tileOnIcon } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { buttonLabelFit } from '@/lib/large-text';
 import { useLargeText } from '@/lib/use-large-text';
@@ -287,7 +287,7 @@ export function RecipeFilterSheet({
           <View style={[styles.footer, large && styles.footerStacked, { padding: space[4] }]}>
             <Divider edge="top" />
             <Pressable onPress={() => setDraft(NO_RECIPE_FILTERS)} accessibilityRole="button" testID={`${testIDPrefix}-sheet-clear`} style={({ pressed }) => [styles.clearAll, pressed && { opacity: pressedOpacity }]}>
-              <Text style={[font(800, 15), styles.copper, styles.center]}>Clear all</Text>
+              <Text maxFontSizeMultiplier={TITLE_MAX_SCALE} style={[font(800, 15), styles.copper, styles.center]}>Clear all</Text>
             </Pressable>
             <Pressable
               onPress={() => onApply(draft)}
@@ -295,7 +295,7 @@ export function RecipeFilterSheet({
               testID={`${testIDPrefix}-sheet-show`}
               style={({ pressed }) => [styles.show, large && styles.showStacked, pressed && { opacity: pressedOpacity }]}
             >
-              <Text style={[font(800, 16), nums, styles.showText, styles.center]}>{showLabel(n)}</Text>
+              <Text maxFontSizeMultiplier={TITLE_MAX_SCALE} style={[font(800, 16), nums, styles.showText, styles.center]}>{showLabel(n)}</Text>
             </Pressable>
           </View>
         </View>

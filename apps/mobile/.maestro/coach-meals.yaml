@@ -68,6 +68,8 @@ env:
     element:
       id: recipes-filter-sheet-chicken
     direction: DOWN
+    # Slow swipes: a fast one carries the tile past the sheet's title at large text.
+    speed: 15
     # At large text a tile can sit partly under the sheet's pinned buttons: bring it to the middle first.
     centerElement: true
 - tapOn:

@@ -15,7 +15,7 @@ vi.mock('@/components/ui/divider', () => ({ Divider: 'Divider' }));
 vi.mock('@/components/ui/nav-buttons', () => ({ CloseButton: 'CloseButton' }));
 vi.mock('@/theme/pressed', () => ({ withPressed: (s: unknown) => s }));
 vi.mock('@/theme/theme', () => ({
-  palette: { card: 'card', controlEdge: 'control-edge', surface: 'surface', divider: 'divider' }, contentMaxWidth: 600, pressedOpacity: 0.75, chipOffEdge: 'e', chipOnEdge: 'e', chipOnFill: 'f', chipOnPageText: 't', sheetFill: 's', tileOnEdge: 'e', tileOnFill: 'f', tileOnIcon: 'i',
+  palette: { card: 'card', controlEdge: 'control-edge', surface: 'surface', divider: 'divider' }, contentMaxWidth: 600, pressedOpacity: 0.75, chipOffEdge: 'e', chipOnEdge: 'e', chipOnFill: 'f', chipOnPageText: 't', sheetFill: 's', tileOnEdge: 'e', tileOnFill: 'f', tileOnIcon: 'i', TITLE_MAX_SCALE: 1.8,
 }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ scheme: 'light', space: [0, 4, 8, 12, 16], text: () => ({}), sheetTitle: () => ({}) }) }));
 vi.mock('@/lib/recipe-filter-sections', () => import('../../lib/recipe-filter-sections'));
@@ -125,5 +125,7 @@ describe('RecipeFilterSheet at the largest text sizes', () => {
     const els = bar(NO_RECIPE_FILTERS);
     const footer = els.find((e) => e.type === 'View' && [e.props.children].flat().some((c) => (c as El)?.props?.testID === 'f-sheet-show'))!;
     expect(look(footer.props.style)).toMatchObject({ flexDirection: 'column-reverse', alignItems: 'stretch' });
+    // Pinned buttons stop growing, so the list between them and the title stays usable.
+    expect(walk(footer.props.children).filter((e) => e.type === 'Text').map((e) => (e.props as { maxFontSizeMultiplier?: number }).maxFontSizeMultiplier)).toEqual([1.8, 1.8]);
   });
 });
