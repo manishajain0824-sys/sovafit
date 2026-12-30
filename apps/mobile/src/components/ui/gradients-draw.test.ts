@@ -5,6 +5,7 @@ import { cardLevels } from '@caltracker/design-tokens';
 
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
 const { heroGlowImage, longCardImage, tileWashImage } = await import('./painter-style');
+const { recipePageLook } = await import('./painter-recipe');
 
 /**
  * React Native's OWN reader of `backgroundImage` (Libraries/StyleSheet/processBackgroundImage.js), compiled here the way
@@ -54,5 +55,14 @@ describe('the gradients the cards draw are ones React Native can read', () => {
     expect(read(tileWashImage(t))).toHaveLength(1);
     const long = longCardImage(t);
     expect(read(long)).toHaveLength(long.split('linear-gradient(').length - 1);
+  });
+});
+
+describe('the recipe page gradients', () => {
+  it('hero, nutrition, servings and the fade are all read, in both themes', () => {
+    for (const scheme of themes) {
+      const look = recipePageLook(scheme);
+      for (const css of [look.hero.backgroundImage, look.nutrition.backgroundImage, look.servings.backgroundImage, look.fade]) expect(read(css)).toHaveLength(1);
+    }
   });
 });
