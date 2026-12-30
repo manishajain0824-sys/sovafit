@@ -9,6 +9,8 @@ let respond: (call: Call) => Result = () => ({ data: null, error: null });
 let labelRows: Result = { data: [], error: null };
 const labelReads: string[][] = [];
 let labelHangs = false;
+const invokes: { name: string; body: Record<string, unknown> }[] = [];
+let usdaAnswer: Result = { data: null, error: { message: 'no USDA here' } };
 const supabase = {
   rpc: (fn: string, args: Record<string, unknown>) => {
     const call = { fn, args };
@@ -32,7 +34,7 @@ const supabase = {
       return table === 'foods' ? none : label;
     },
   }),
-  functions: { invoke: () => Promise.resolve({ data: null, error: { message: 'no USDA here' } }) },
+  functions: { invoke: (name: string, opts: { body: Record<string, unknown> }) => (invokes.push({ name, body: opts.body }), Promise.resolve(usdaAnswer)) },
   storage: { from: () => ({ remove: (paths: string[]) => (removed.push(paths), Promise.resolve({ data: [], error: null })) }) },
 };
 
@@ -40,7 +42,7 @@ vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId: WS }) }));
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve(supabase) }));
 
-import { deleteRecipe, saveRecipe, searchIngredients, searchRecipeFoods, shareRecipe, unshareRecipe } from './actions';
+import { deleteRecipe, saveRecipe, searchIngredients, searchRecipeFoods, searchUsdaFoods, shareRecipe, unshareRecipe } from './actions';
 
 const WS = '00000000-0000-4000-8000-000000000001';
 const REC = '00000000-0000-4000-8000-000000000002';
@@ -246,5 +248,26 @@ describe('searchRecipeFoods', () => {
     expect(await searchRecipeFoods('chick')).toMatchObject({ ok: false, code: 'ingredient_search_failed' });
     respond = () => ({ error: { code: 'PT429', message: 'rate_limited' } });
     expect(await searchRecipeFoods('chick')).toMatchObject({ ok: false, code: 'rate_limited' });
+  });
+});
+
+describe('searchUsdaFoods', () => {
+  beforeEach(() => {
+    invokes.length = 0;
+    usdaAnswer = { data: { hits: [{ fdc_id: 11, name: 'Yogurt, Greek', brand: 'Acme', kcal: 90, protein: 10, carbs: 4, fat: 3 }] }, error: null };
+  });
+
+  it('asks the live USDA search for the trimmed, capped text', async () => {
+    expect(await searchUsdaFoods('  yogurt ')).toMatchObject({ ok: true, hits: [{ fdcId: '11', name: 'Yogurt, Greek', brand: 'Acme', kcal: 90 }] });
+    await searchUsdaFoods('a'.repeat(200));
+    expect(invokes[0]).toEqual({ name: 'food-search', body: { action: 'search', q: 'yogurt' } });
+    expect(invokes[1]!.body.q).toHaveLength(60);
+  });
+
+  it('asks nothing for under two characters, and shows nothing when USDA fails', async () => {
+    expect(await searchUsdaFoods('y')).toEqual({ ok: true, hits: [] });
+    expect(invokes).toHaveLength(0);
+    usdaAnswer = { data: null, error: { message: 'down' } };
+    expect(await searchUsdaFoods('yogurt')).toEqual({ ok: true, hits: [] });
   });
 });

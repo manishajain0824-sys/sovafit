@@ -222,3 +222,13 @@ export async function searchRecipeFoods(q: string, offset = 0): Promise<RecipeSe
   if (error) return fail(isRateLimited(error) ? 'rate_limited' : 'ingredient_search_failed', where);
   return { ok: true, hits: parseRecipeFoodRows(data) };
 }
+
+/** Live USDA results for the same text, listed under "More foods" after our own rows. A failure just shows none. */
+export async function searchUsdaFoods(q: string): Promise<{ ok: true; hits: FoodHit[] }> {
+  await requireCoach();
+  const text = q.trim().slice(0, 60);
+  if (text.length < 2) return { ok: true, hits: [] };
+  const supabase = await createServerSupabase();
+  const res = await supabase.functions.invoke<unknown>('food-search', { body: { action: 'search', q: text } });
+  return { ok: true, hits: res.error ? [] : parseSearchHits(res.data) };
+}

@@ -1,10 +1,10 @@
 'use client';
 
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { RECIPE_LIMITS, RECIPE_SEARCH_MAX_OFFSET, RECIPE_SEARCH_PAGE, ingredientGrams, ingredientKcal, lineForHit, type ErrorCode, type RecipeFoodGroup, type RecipeFoodHit, type RecipeFormIngredient } from '@caltracker/shared';
+import { RECIPE_LIMITS, RECIPE_SEARCH_MAX_OFFSET, RECIPE_SEARCH_PAGE, ingredientGrams, ingredientKcal, foodNameParts, lineForHit, newUsdaHits, recipeHitFromUsda, type ErrorCode, type FoodHit, type RecipeFoodGroup, type RecipeFoodHit, type RecipeFormIngredient } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, SearchBox, SearchEmpty, notAContact, type AdaptiveDialogHandle } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
-import { searchRecipeFoods } from './actions';
+import { openUsdaIngredient, searchRecipeFoods, searchUsdaFoods } from './actions';
 import { AmountUnit, CrossIcon, PlusIcon, TOO_MANY_INGREDIENTS, gramsText, kcalText, type FoodName } from './ingredients';
 import styles from './ingredients.module.css';
 
@@ -13,6 +13,11 @@ const GROUPS: { key: RecipeFoodGroup; title: string }[] = [
   { key: 'everyday', title: 'Everyday foods' },
   { key: 'more', title: 'More foods' },
 ];
+
+/** One row of the list: a food we hold, or a live USDA result that is saved only when tapped. */
+type Row = { key: string; shortName: string; detail: string | null; kcal: number; hit: RecipeFoodHit | null; fdcId: string | null };
+
+const foodRow = (hit: RecipeFoodHit): Row => ({ key: hit.food.versionId, shortName: hit.shortName, detail: hit.detail, kcal: hit.food.snapshot.per100g.kcal, hit, fdcId: null });
 
 /** The "Add ingredient" page (a phone) or window (iPad, computer): search, tap a food, say how much, Add. */
 export function AddIngredient({
@@ -32,6 +37,10 @@ export function AddIngredient({
   const [open, setOpen] = useState<{ id: string; line: RecipeFormIngredient } | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  // Live USDA results for the search they answer, and the ones already saved by tapping them.
+  const [usda, setUsda] = useState<{ q: string; hits: FoodHit[] }>({ q: '', hits: [] });
+  const [saved, setSaved] = useState<Record<string, RecipeFoodHit>>({});
+  const [opening, setOpening] = useState<string | null>(null);
   const seq = useRef(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const openRef = useRef<HTMLDivElement>(null);
@@ -66,6 +75,49 @@ export function AddIngredient({
   const moreTotal = hits.find((h) => h.group === 'more')?.moreTotal ?? 0;
   const nextOffset = found.offset + RECIPE_SEARCH_PAGE;
 
+  // USDA joins "More foods" once our own rows are all on screen, or after the first "Show more".
+  const localDone = moreShown >= moreTotal || nextOffset > RECIPE_SEARCH_MAX_OFFSET;
+  const wantUsda = answered && (localDone || found.offset > 0);
+  useEffect(() => {
+    if (!wantUsda || usda.q === found.q) return;
+    const text = found.q;
+    let stale = false;
+    void searchUsdaFoods(text).then((r) => {
+      if (!stale) setUsda({ q: text, hits: r.hits });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [wantUsda, found.q, usda.q]);
+  const usdaRows: Row[] = (wantUsda && usda.q === found.q ? newUsdaHits(usda.hits, hits) : []).map((u) => {
+    const key = `usda:${u.fdcId}`;
+    const hit = saved[u.fdcId];
+    return hit ? { ...foodRow(hit), key } : { key, ...foodNameParts({ name: u.name, brand: u.brand, source: 'usda' }), kcal: u.kcal, hit: null, fdcId: u.fdcId };
+  });
+  // An empty answer is only "none found" once USDA has answered too.
+  const usdaPending = wantUsda && usda.q !== found.q;
+
+  async function tap(r: Row) {
+    if (r.hit) {
+      setOpen({ id: r.key, line: lineForHit(r.hit) });
+      return;
+    }
+    const fdcId = r.fdcId!;
+    const mine = seq.current;
+    setOpening(r.key);
+    setError(null);
+    const res = await openUsdaIngredient(fdcId);
+    if (mine !== seq.current) return;
+    setOpening(null);
+    if (!res.ok) {
+      setError(res.code);
+      return;
+    }
+    const hit = recipeHitFromUsda(res.food);
+    setSaved((s) => ({ ...s, [fdcId]: hit }));
+    setOpen({ id: r.key, line: lineForHit(hit) });
+  }
+
   async function showMore() {
     const mine = seq.current;
     setLoadingMore(true);
@@ -92,15 +144,15 @@ export function AddIngredient({
     searchRef.current?.focus();
   }
 
-  const row = (hit: RecipeFoodHit) => (
-    <li key={hit.food.versionId}>
-      <button type="button" className={styles.result} disabled={full} onClick={() => setOpen({ id: hit.food.versionId, line: lineForHit(hit) })} data-testid="ingredient-result">
+  const row = (r: Row) => (
+    <li key={r.key}>
+      <button type="button" className={styles.result} disabled={full || opening !== null} onClick={() => void tap(r)} data-testid="ingredient-result">
         <span className={styles.name}>
-          <b>{hit.shortName}</b>
-          {hit.detail ? <span>{hit.detail}</span> : null}
+          <b>{r.shortName}</b>
+          {r.detail ? <span>{r.detail}</span> : null}
         </span>
         <span className={styles.per}>
-          <b>{kcalText(hit.food.snapshot.per100g.kcal)} kcal</b>
+          <b>{kcalText(r.kcal)} kcal</b>
           <span>per 100 g</span>
         </span>
         <span className={styles.plus}>
@@ -109,7 +161,7 @@ export function AddIngredient({
       </button>
     </li>
   );
-  const card = (rows: RecipeFoodHit[], title: string, best: boolean) =>
+  const card = (rows: Row[], title: string, best: boolean) =>
     rows.length > 0 ? <ul className={cx(styles.results, best && styles.best)} aria-label={title}>{rows.map(row)}</ul> : null;
 
   return (
@@ -150,18 +202,18 @@ export function AddIngredient({
       {error ? <ErrorText code={error} /> : null}
       {full ? <p className={styles.note}>{TOO_MANY_INGREDIENTS}</p> : null}
       {!active ? <p className={styles.note}>Search foods to add. Your own foods come first.</p> : null}
-      {answered && hits.length === 0 && !error ? <SearchEmpty things="foods" query={q} onClear={() => setQ('')} /> : null}
+      {answered && hits.length === 0 && usdaRows.length === 0 && !usdaPending && !error ? <SearchEmpty things="foods" query={q} onClear={() => setQ('')} /> : null}
       {GROUPS.map(({ key, title }) => {
-        const rows = hits.filter((h) => h.group === key);
+        const rows = [...hits.filter((h) => h.group === key).map(foodRow), ...(key === 'more' ? usdaRows : [])];
         if (rows.length === 0) return null;
-        const at = rows.findIndex((h) => h.food.versionId === openId);
-        const hit = at < 0 ? null : rows[at]!;
+        const at = rows.findIndex((r) => r.key === openId);
+        const hit = at < 0 ? null : rows[at]!.hit;
         const best = key === 'used';
         return (
           <Fragment key={key}>
             <h3 className={styles.groupTitle}>
               {title}
-              {key === 'more' ? <span>{moreTotal} found</span> : null}
+              {key === 'more' ? <span>{moreTotal + usdaRows.length} found</span> : null}
             </h3>
             {hit && open ? (
               <>
