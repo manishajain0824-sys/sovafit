@@ -75,15 +75,18 @@ export function Segmented<K extends string>({
   fit?: boolean;
 }) {
   const { text, radius, space, refresh, lift, scheme } = useTheme();
+  const large = useLargeText();
   if (kit) {
     return (
       <View accessibilityRole="tablist" accessibilityLabel={label} style={segmentTrackStyle(scheme)}>
         {options.map((o) => {
           const on = o.key === value;
           const s = segmentStyle(on, scheme);
+          // At the largest text sizes the words need the whole segment: an icon beside them ends up on top of them.
+          const icon = large ? undefined : o.icon;
           return (
-            <Pressable key={o.key} testID={`${testIDPrefix}-${o.key}`} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o.key)} style={({ pressed }) => [s.box, o.icon && styles.iconed, pressed && { opacity: pressedOpacity }]}>
-              {o.icon?.(s.text.color!)}
+            <Pressable key={o.key} testID={`${testIDPrefix}-${o.key}`} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o.key)} style={({ pressed }) => [s.box, icon && styles.iconed, pressed && { opacity: pressedOpacity }]}>
+              {icon?.(s.text.color!)}
               <Text style={s.text} {...(fit ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.75, maxFontSizeMultiplier: 1.3 } : {})}>{o.label}</Text>
             </Pressable>
           );

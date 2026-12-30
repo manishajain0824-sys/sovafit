@@ -52,7 +52,8 @@ env:
 - tapOn:
     id: recipes-search
 - inputText: 'oat'
-- hideKeyboard
+# Return puts the keyboard away. (hideKeyboard swipes, which at large text can open a card.)
+- pressKey: Enter
 # At the largest text size the card starts under the fold.
 - scrollUntilVisible:
     element:
