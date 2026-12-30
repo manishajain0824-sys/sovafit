@@ -117,7 +117,7 @@ test('the coach adds a meal with a photo, edits it and removes it', async ({ pag
   await form.getByLabel('Fat (g)').fill('14');
   await form.getByLabel('Ingredients').fill('500 g turkey mince\n1 tin beans');
   await form.getByLabel('How to make it').fill('Brown the mince, add the rest, simmer 20 minutes.');
-  await form.getByRole('button', { name: 'Save meal' }).click();
+  await form.getByRole('button', { name: 'Save recipe' }).click();
 
   // Saved: the meal's own read-only page.
   await expect(page).toHaveURL(/\/meals\/[0-9a-f-]{36}$/);
@@ -327,7 +327,7 @@ test.describe('on an iPhone', () => {
     await expect(form.getByLabel('Name')).toHaveValue('');
     await expect(form.getByLabel('Name')).toBeInViewport();
     // Can't save yet, and says why; still reachable in the bottom bar.
-    const saveButton = form.getByRole('button', { name: 'Save meal' });
+    const saveButton = form.getByRole('button', { name: 'Save recipe' });
     await expect(saveButton).toBeInViewport({ ratio: 1 });
     await expect(saveButton).toHaveAttribute('aria-disabled', 'true');
     await expect(saveButton).toHaveAccessibleDescription('Give the meal a name first');
