@@ -256,6 +256,12 @@ describe('Bubble: runs of messages (pictures 2 and 5)', () => {
     expect(flat(byId(draw({}), 'bubble-tail')).left).toBe(-9);
   });
 
+  it('the tail is drawn under the words and the time, so it never cuts off the last letter of the time', () => {
+    const els = draw({ mine: true, seen: true });
+    const at = (id: string) => els.findIndex((e) => e.props.testID === id);
+    expect(at('bubble-tail')).toBeLessThan(at('message-meta'));
+  });
+
   it('the time takes a short row of its own only when it did not fit after the words', () => {
     measured.wrappedFor = 'I’ll bring the bands|5:32 pm|1';
     const els = draw({});

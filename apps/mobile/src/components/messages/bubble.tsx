@@ -282,8 +282,9 @@ export function Bubble({ item, sender, from, group, first = true, last = true, o
           onLongPress={onLongPress}
           style={[box, bubbleStyle(mine, scheme, last), failed && styles.bubbleFailed, lit && litBubbleStyle(scheme)]}
         >
-          {inside}
+          {/* First, so the words and the time paint over it: it reaches inside the bubble's corner. */}
           {last ? <Tail mine={mine} fill={bubbleFill(mine, scheme)} edge={tailEdge} /> : null}
+          {inside}
         </Pressable>
         {face ? <ReactionPill face={face} onOpen={onOpenReactions} /> : null}
         {failed && pending ? (
