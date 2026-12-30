@@ -2,7 +2,6 @@
 // saved copy first, then the server's; what each points at (for its card and Start); and Add, Undo and Remove. The rules
 // and words are added-workouts-logic.ts's.
 import { randomUUID } from 'expo-crypto';
-import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert } from 'react-native';
 import type { IsoDate } from '@caltracker/shared';
@@ -11,6 +10,7 @@ import { ADDED_UNREAD, addPicker, addRefusalText, addedChanged, addedReadFailed,
 import { dayUndoWindowMs } from './day-swap-logic';
 import { myUserId } from './me';
 import { useActiveLog } from './use-active-log';
+import { useFocusEffect } from './use-focus-effect';
 import { SWAP_READ_WAIT_MS, swapSourceKey, type SwapSource } from './workout-swap-logic';
 
 /** `message` null: nothing was sent, the first tap is still on its way. */

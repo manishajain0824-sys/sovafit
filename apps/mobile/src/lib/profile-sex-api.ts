@@ -1,7 +1,7 @@
 // My sex, optional (8 Dec 2026): read through public.profile_sexes() (the column itself is not selectable), saved on my
 // own profile row (profiles_update_own). Only shows the matching "Typical for your age" line on Metrics. Not kept on
 // the phone and never sent to analytics.
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useState } from 'react';
 import { isProfileSex, type ProfileSex } from '@caltracker/shared';
 import { supabase } from './supabase';

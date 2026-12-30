@@ -117,31 +117,45 @@ function SessionCard({ page, exerciseName, bodyweight, units, width }: { page: S
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={2} style={[text('body'), styles.cardTitle]}>
           {exerciseName}
         </Text>
-        <HistoryChart page={page} bodyweight={bodyweight} units={units} width={width - 2 * space[3]} />
-        <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.row, { marginTop: space[1] }]}>
-          <Text maxFontSizeMultiplier={assisted ? MAX_FONT_SCALE : undefined} numberOfLines={assisted ? 1 : undefined} style={[text('caption'), styles.heading, headingStyle, styles.setCol]}>SET</Text>
-          <Text maxFontSizeMultiplier={assisted ? MAX_FONT_SCALE : undefined} numberOfLines={assisted ? 1 : undefined} onLayout={assisted ? (e) => setHeadingBox(Math.round(e.nativeEvent.layout.width)) : undefined} style={[text('caption'), styles.heading, headingStyle, styles.flex]}>{loadHeading}</Text>
-          <Text maxFontSizeMultiplier={assisted ? MAX_FONT_SCALE : undefined} numberOfLines={assisted ? 1 : undefined} style={[text('caption'), styles.heading, headingStyle, styles.flex]}>REPS</Text>
-          <View style={styles.bestCol} />
-        </View>
-        {page.summary.rows.map((r, i) => (
-          <View
-            key={i}
-            accessible
-            accessibilityLabel={`${r.tag === '↓' ? 'Drop set' : r.tag === 'W' ? 'Warm-up' : `Set ${r.tag}`}: ${r.load === '–' ? '' : `${r.load} ${bodyweight ? '' : weightUnitOf(units)}${assisted ? ' assist' : ''}, `}${r.reps} reps${showBest && r.best ? ', top set' : ''}`}
-            style={[styles.row, styles.setRow, { borderRadius: radius.input }, showBest && r.best && styles.best]}
-          >
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.cell, styles.setCol]}>
-              {r.tag}
+        {page.amrap && page.sets.length === 0 ? null : (
+          <>
+            <HistoryChart page={page} bodyweight={bodyweight} units={units} width={width - 2 * space[3]} />
+            <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden style={[styles.row, { marginTop: space[1] }]}>
+              <Text maxFontSizeMultiplier={assisted ? MAX_FONT_SCALE : undefined} numberOfLines={assisted ? 1 : undefined} style={[text('caption'), styles.heading, headingStyle, styles.setCol]}>SET</Text>
+              <Text maxFontSizeMultiplier={assisted ? MAX_FONT_SCALE : undefined} numberOfLines={assisted ? 1 : undefined} onLayout={assisted ? (e) => setHeadingBox(Math.round(e.nativeEvent.layout.width)) : undefined} style={[text('caption'), styles.heading, headingStyle, styles.flex]}>{loadHeading}</Text>
+              <Text maxFontSizeMultiplier={assisted ? MAX_FONT_SCALE : undefined} numberOfLines={assisted ? 1 : undefined} style={[text('caption'), styles.heading, headingStyle, styles.flex]}>REPS</Text>
+              <View style={styles.bestCol} />
+            </View>
+            {page.summary.rows.map((r, i) => (
+              <View
+                key={i}
+                accessible
+                accessibilityLabel={`${r.tag === '↓' ? 'Drop set' : r.tag === 'W' ? 'Warm-up' : `Set ${r.tag}`}: ${r.load === '–' ? '' : `${r.load} ${bodyweight ? '' : weightUnitOf(units)}${assisted ? ' assist' : ''}, `}${r.reps} reps${showBest && r.best ? ', top set' : ''}`}
+                style={[styles.row, styles.setRow, { borderRadius: radius.input }, showBest && r.best && styles.best]}
+              >
+                <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.cell, styles.setCol]}>
+                  {r.tag}
+                </Text>
+                <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('sectionHeading'), styles.cell, styles.flex]}>
+                  {r.load}
+                </Text>
+                <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.cell, styles.flex]}>
+                  {r.reps}
+                </Text>
+                <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('caption'), styles.bestText, styles.bestCol]}>
+                  {showBest && r.best ? 'Top set' : ''}
+                </Text>
+              </View>
+            ))}
+          </>
+        )}
+        {page.amrap?.map((a, i) => (
+          <View key={i} accessible testID="history-amrap" style={[styles.summary, { paddingTop: space[2], paddingHorizontal: space[1] }]}>
+            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.soft]}>
+              {a.label}
             </Text>
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('sectionHeading'), styles.cell, styles.flex]}>
-              {r.load}
-            </Text>
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.cell, styles.flex]}>
-              {r.reps}
-            </Text>
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('caption'), styles.bestText, styles.bestCol]}>
-              {showBest && r.best ? 'Top set' : ''}
+            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('body'), styles.strong]}>
+              {a.text}
             </Text>
           </View>
         ))}
@@ -259,7 +273,7 @@ export function HistorySheet({
                 ))}
               </View>
             ) : null}
-            {canUse ? (
+            {canUse && page.sets.length > 0 ? (
               <Pressable
                 testID="history-use"
                 onPress={() => onUse(at)}

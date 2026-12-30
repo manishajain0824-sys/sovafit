@@ -10,6 +10,35 @@ const session = (day: number, kg: number) => {
   return { finishedAt: log.finishedAt!, doc: log };
 };
 
+describe('buildPreviewHistory with AMRAP sessions', () => {
+  const amrap = (day: number, rounds: number, reps: number) => {
+    const s = session(day, 0);
+    const block = s.doc.blocks[0];
+    block.amrap = { seconds: 1200, name: null, rounds, state: null };
+    block.exercises[0].sets[0].actualReps = reps;
+    block.exercises[0].sets[0].actualWeightKg = null;
+    return s;
+  };
+
+  it('shows the latest rounds and reps, never a "best set" of all the reps, and asks for no second session', () => {
+    const [line] = buildPreviewHistory([amrap(9, 14, 70), amrap(8, 13, 65)], ex, 'kg', 'UTC').lines;
+    expect(line.topText).toBe('14 rounds · 70 reps');
+    expect(line.sets).toEqual([null, null]);
+    expect(line).toMatchObject({ needsMore: false, amrap: true });
+  });
+
+  it('an exercise also done in normal sets keeps its top set', () => {
+    const [line] = buildPreviewHistory([amrap(9, 14, 70), session(8, 60)], ex, 'kg', 'UTC').lines;
+    expect(line.topText).toBe('Top set 60 kg');
+    expect(line.amrap).toBeUndefined();
+  });
+
+  it('without AMRAP a line is as before', () => {
+    const [line] = buildPreviewHistory([session(9, 60)], ex, 'kg', 'UTC').lines;
+    expect(Object.keys(line)).toEqual(['exerciseId', 'name', 'sets', 'topText', 'needsMore']);
+  });
+});
+
 describe('buildPreviewHistory', () => {
   it('is empty with no session of these exercises', () => {
     const h = buildPreviewHistory([], ex, 'kg', 'UTC');

@@ -1,11 +1,12 @@
 // Logger v2: the stopwatch tool between History and Notes (coach feedback 8 Dec). An icon only (a dot while it runs); a tap
 // opens the full-screen stopwatch (big-timer-view) with Start/Pause and Reset. The time lives in the pages screen (lib/stopwatch.ts), so it keeps
 // running while the client moves between steps; this pill only draws it, ticking while it runs.
+// Laps (MJ, 28 Dec 2026): while it runs, Lap sits left of Pause; paused, Reset left of Resume; not started, one Start.
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View, type ColorValue } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View, type ColorValue } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { tapTarget } from '@caltracker/design-tokens';
-import { stopwatchLabel, stopwatchMs, type Stopwatch } from '@/lib/stopwatch';
+import { lapButtonsStacked, stopwatchLabel, stopwatchLapRows, stopwatchMs, stopwatchSideButton, type Stopwatch } from '@/lib/stopwatch';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { toolPillStyle } from '@/components/ui/painter-logger';
@@ -23,7 +24,7 @@ function Glyph({ d, color }: { d: string; color: ColorValue }) {
 /** Stopwatch (a dial with a hand and a top button): the clock that counts up. Copper while it runs. */
 const STOPWATCH = 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2 2M9.5 2h5';
 
-export function StopwatchPill({ watch, onToggle, onReset }: { watch: Stopwatch; onToggle: () => void; onReset: () => void }) {
+export function StopwatchPill({ watch, onToggle, onLap, onReset }: { watch: Stopwatch; onToggle: () => void; onLap: () => void; onReset: () => void }) {
   const { radius, scheme } = useTheme();
   const [open, setOpen] = useState(false);
   const running = watch.since !== null;
@@ -36,7 +37,9 @@ export function StopwatchPill({ watch, onToggle, onReset }: { watch: Stopwatch; 
   }, [running]);
   const ms = stopwatchMs(watch, running ? now : 0);
   const label = stopwatchLabel(ms);
-  const canReset = !running && ms > 0;
+  const { fontScale, width } = useWindowDimensions();
+  const sideButton = stopwatchSideButton(running, ms);
+  const side = sideButton ? { ...sideButton, onPress: sideButton.id === 'lap' ? onLap : onReset, stacked: lapButtonsStacked(fontScale, width) } : null;
   const tint = running ? palette.primary : palette.text2;
   return (
     <>
@@ -60,8 +63,8 @@ export function StopwatchPill({ watch, onToggle, onReset }: { watch: Stopwatch; 
         running={running}
         primaryLabel={running ? 'Pause' : ms > 0 ? 'Resume' : 'Start'}
         onPrimary={onToggle}
-        resetLabel={canReset ? 'Reset' : null}
-        onReset={onReset}
+        side={side}
+        laps={stopwatchLapRows(watch, running ? now : 0)}
         onClose={() => setOpen(false)}
       />
     </>

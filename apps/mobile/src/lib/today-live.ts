@@ -5,7 +5,7 @@
 // (over again), starting one on his iPad, saving, handing back or finishing reaches Today at once.
 // The join goes through subscribeChanges (realtime.ts): a fresh topic each time Today comes into view, and the
 // client's token loaded first. What Today does with each change is decided by todayLogChange (coach-watch.ts).
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useRef } from 'react';
 import { AppState } from 'react-native';
 import type { LogRowChange } from './coach-watch';

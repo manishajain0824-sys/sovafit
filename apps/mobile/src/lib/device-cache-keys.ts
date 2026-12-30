@@ -44,6 +44,8 @@ export function keysToForget(allKeys: readonly string[]): string[] {
 const UNSENT_QUEUE = /^caltracker\.(messageOutbox|foodQueue|formQueue)\.|^caltracker\.activeLog\.[^.]+\.pending$/;
 /** The active workout slot: the workout in progress, or one just finished and not yet confirmed by the server. */
 const ACTIVE_SLOT = /^caltracker\.activeLog\.[^.]+$/;
+/** Workouts kept aside because this version could not read them (or an AMRAP in them): a list of raw strings, or one raw value. */
+const KEPT_ASIDE = /^caltracker\.activeLog\.[^.]+(\.pending)?\.corrupt$/;
 
 /**
  * How many items Sign out would delete that aren't safely on the server: queued messages, meals, form answers and
@@ -54,6 +56,15 @@ export function unsentCount(entries: readonly (readonly [string, string | null])
   let n = 0;
   for (const [key, value] of entries) {
     if (value === null) continue;
+    if (KEPT_ASIDE.test(key)) {
+      try {
+        const kept: unknown = JSON.parse(value);
+        n += Array.isArray(kept) ? kept.length : 1;
+      } catch {
+        n += 1; // an older raw value that is not JSON is still one kept workout
+      }
+      continue;
+    }
     const queue = UNSENT_QUEUE.test(key);
     if (!queue && !ACTIVE_SLOT.test(key)) continue;
     try {

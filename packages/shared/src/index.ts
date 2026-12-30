@@ -463,6 +463,7 @@ export {
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
 export {
+  AMRAP_CLOCK_SKEW_MS,
   AMRAP_GUARD_MS,
   AMRAP_MAX_TOTAL,
   amrapClock,
@@ -482,6 +483,7 @@ export {
   endAmrap,
   fixAmrapClock,
   hasOwnReps,
+  hasOwnRepsWith,
   isAmrap,
   pauseAmrap,
   resumeAmrap,
@@ -491,7 +493,13 @@ export {
   startAmrap,
   stopAmrapClocks,
   tapRound,
+  amrapAlarmAt,
+  amrapClockSkew,
+  checkAmrapClocks,
 } from './logs/amrap';
+export { amrapResultOf, amrapResultText, amrapSummaryCards, summaryShape } from './logs/amrap-view';
+export type { AmrapSummaryCard } from './logs/amrap-view';
+export type { ClockBaseline } from './logs/amrap';
 export type { AmrapClock, AmrapCompare, AmrapEndDraft, AmrapPhase, AmrapScore } from './logs/amrap';
 export { doneBeforeSwapSetIds, isAssistedName, liftedBeforeSwapSetIds, weightReadsEach } from './logs/swap-weight';
 export { emptyLog, planWeightPerSide, startLogFromWorkout } from './logs/start';
@@ -533,7 +541,7 @@ export { canStartSessionOn, coachSessionState, completeAllOpenSets, completeAllS
 export { logReviewByLog } from './logs/review';
 export type { LogReview } from './logs/review';
 export { rebaseEdits } from './logs/rebase';
-export { draftConflicts, draftEdits } from './logs/draft-edits';
+export { draftConflicts, draftEdits, keepServerAmraps } from './logs/draft-edits';
 export type { LogEdit } from './logs/rebase';
 export type { CoachSessionState, LoggerKind, SessionLog } from './logs/coach-session';
 export { LOG_TREE_SELECT, logRowToDoc } from './logs/tree';
@@ -599,6 +607,7 @@ export type { SetValues } from './logs/prefill';
 export {
   AUTO_FINISH_IDLE_MS,
   REMINDER_DELAY_MS,
+  amrapReminderDelayMs,
   REOPEN_WINDOW_MS,
   autoFinish,
   autoFinishTime,

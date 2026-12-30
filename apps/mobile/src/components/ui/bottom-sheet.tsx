@@ -30,6 +30,7 @@ export function BottomSheet({
   sheetStyle,
   sheetTestID,
   scrimLabel = 'Close',
+  scrimCloses = true,
   scrimTestID,
   dragToDismiss = false,
   bottomPad,
@@ -44,6 +45,8 @@ export function BottomSheet({
   sheetStyle?: StyleProp<ViewStyle>;
   sheetTestID?: string;
   scrimLabel?: string;
+  /** false: a tap on the dimmed screen does nothing (AMRAP's Edit reps sheet: only X or Done close it). */
+  scrimCloses?: boolean;
   scrimTestID?: string;
   /**
    * Swipe down to close (sheets with a grab bar): anywhere on the sheet, or 'handle' for only the strip at its top
@@ -130,7 +133,7 @@ export function BottomSheet({
       <View style={StyleSheet.absoluteFill} pointerEvents={visible ? 'box-none' : 'none'}>
         <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.scrim, { opacity: progress }]}>
           {/* Hidden from VoiceOver: the sheet is modal (escape gesture) and has its own close, so no second "Close". */}
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityElementsHidden importantForAccessibility="no" accessibilityLabel={scrimLabel} testID={scrimTestID} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={scrimCloses ? onClose : undefined} accessibilityElementsHidden importantForAccessibility="no" accessibilityLabel={scrimLabel} testID={scrimTestID} />
         </Animated.View>
         {floating ? (
           <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { opacity: progress }]} {...modal}>
