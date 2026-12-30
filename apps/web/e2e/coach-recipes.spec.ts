@@ -213,3 +213,23 @@ test('on a phone, Add ingredient is a full page with a back arrow; a tapped food
   await page.getByRole('button', { name: `Remove ${food}` }).click();
   await expect(page.getByTestId('recipe-ingredient')).toHaveCount(0);
 });
+
+test('a saved recipe reopens with the same short name and detail line', async ({ page }) => {
+  const recipe = `E2E Zucchini side ${unique()}`;
+  await signInAsCoach(page);
+  await page.goto('/nutrition/recipes/new');
+  await page.getByTestId('recipe-name').fill(recipe);
+  await page.getByRole('button', { name: 'Add ingredient' }).click();
+  const picker = page.getByRole('dialog', { name: 'Add ingredient' });
+  await picker.getByTestId('ingredient-search').fill('zucchini');
+  await picker.getByTestId('ingredient-result').filter({ hasText: /^Zucchiniraw/ }).first().click();
+  await picker.getByTestId('ingredient-open').getByRole('button', { name: 'Add', exact: true }).click();
+  await picker.getByRole('button', { name: 'Done' }).click();
+  const row = page.getByTestId('recipe-ingredient');
+  const added = await row.locator('b').first().locator('..').innerText();
+  await page.getByRole('button', { name: 'Save recipe' }).click();
+  await expect(page).toHaveURL(/\/nutrition\/recipes\/[0-9a-f-]{36}$/);
+  await page.goto(`${page.url()}/edit`);
+  await expect(row.locator('b').first()).toHaveText('Zucchini');
+  expect(await row.locator('b').first().locator('..').innerText()).toBe(added);
+});

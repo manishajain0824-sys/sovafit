@@ -1,6 +1,6 @@
 // The coach recipe form's "Add ingredient" search (`search_recipe_foods`) and how an ingredient line reads.
 import { refAttribution } from '../food/ref-food';
-import type { LoggableFood } from './food-client';
+import type { FoodHit, LoggableFood } from './food-client';
 import { emptyNutrients, scaleNutrients, servingChoices, type FoodSnapshot, type FoodSource } from './food-nutrients';
 import { ingredientGrams, type RecipeFormIngredient } from './recipe-form';
 
@@ -90,3 +90,33 @@ export function unitText(label: string, quantity: number): string {
 export const ingredientKcal = (ing: RecipeFormIngredient): number => scaleNutrients(ing.snapshot.per100g, ingredientGrams(ing)).kcal;
 
 export const ingredientsKcal = (list: readonly RecipeFormIngredient[]): number => list.reduce((sum, i) => sum + ingredientKcal(i), 0);
+
+export type RecipeFoodName = { shortName: string; detail: string | null };
+
+/** `recipe_food_names` rows: each saved ingredient's short name and detail line, by food version id. */
+export function parseRecipeFoodNames(rows: unknown): Record<string, RecipeFoodName> {
+  const out: Record<string, RecipeFoodName> = {};
+  for (const r of Array.isArray(rows) ? (rows as (Record<string, unknown> | null)[]) : []) {
+    const versionId = text(r?.version_id);
+    const shortName = text(r?.short_name);
+    if (versionId && shortName) out[versionId] = { shortName, detail: text(r?.detail) };
+  }
+  return out;
+}
+
+/** Live USDA results not already among the local rows (same name and brand), each once. */
+export function newUsdaHits(usda: readonly FoodHit[], local: readonly RecipeFoodHit[]): FoodHit[] {
+  const key = (name: string, brand: string | null) => `${name}|${brand ?? ''}`.toLowerCase();
+  const seen = new Set(local.map((h) => key(h.food.snapshot.name, h.food.snapshot.brand)));
+  return usda.filter((h) => {
+    const k = key(h.name, h.brand);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/** A USDA food once saved by opening it: a "more" row that starts at 1 of its first serving, else 100 grams. */
+export function recipeHitFromUsda(food: LoggableFood): RecipeFoodHit {
+  return { group: 'more', food, ...foodNameParts(food.snapshot), defaultServing: food.snapshot.servings[0]?.label ?? null, moreTotal: null };
+}

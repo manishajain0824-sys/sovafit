@@ -115,7 +115,7 @@ export function RecipeEditor({
   const fileRef = useRef<HTMLInputElement>(null);
   const [adding, setAdding] = useState(false);
   // Short names of the foods picked here; a saved recipe's foods only keep their full name, split for reading.
-  const [names, setNames] = useState<Record<string, FoodName>>({});
+  const [names, setNames] = useState<Record<string, FoodName>>(initial?.foodNames ?? {});
   const nameOf = (line: RecipeFormIngredient): FoodName => names[line.foodVersionId] ?? foodNameParts(line.snapshot);
 
   const patch = (p: Partial<RecipeForm>) => setForm((f) => ({ ...f, ...p }));

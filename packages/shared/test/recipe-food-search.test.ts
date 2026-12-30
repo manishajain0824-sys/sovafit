@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { RECIPE_SEARCH_PAGE, foodNameParts, ingredientKcal, ingredientsKcal, lineForHit, parseRecipeFoodRows, unitText } from '../src/nutrition/recipe-food-search';
+import { emptyNutrients } from '../src/nutrition/food-nutrients';
+import { RECIPE_SEARCH_PAGE, foodNameParts, ingredientKcal, ingredientsKcal, lineForHit, parseRecipeFoodRows, unitText, newUsdaHits, parseRecipeFoodNames, recipeHitFromUsda } from '../src/nutrition/recipe-food-search';
 
 const row = {
   grp: 'everyday', pos: 1, food_id: 'f1', version_id: 'v1', kind: 'ref', name: 'Squash, summer, zucchini, raw',
@@ -71,5 +72,30 @@ describe('ingredient numbers', () => {
     expect(Math.round(ingredientKcal(line))).toBe(33);
     expect(Math.round(ingredientsKcal([line, { ...line, quantity: 2 }]))).toBe(100);
     expect(ingredientsKcal([])).toBe(0);
+  });
+});
+
+describe('saved names and live USDA rows', () => {
+  it('reads recipe_food_names rows by version id', () => {
+    expect(parseRecipeFoodNames([{ version_id: 'v1', short_name: 'Zucchini', detail: 'raw' }, { version_id: 'v2', short_name: 'My rice', detail: null }, { short_name: 'no id' }, null])).toEqual({
+      v1: { shortName: 'Zucchini', detail: 'raw' },
+      v2: { shortName: 'My rice', detail: null },
+    });
+    expect(parseRecipeFoodNames(null)).toEqual({});
+  });
+
+  const usda = (fdcId: string, name: string, brand: string | null = null) => ({ fdcId, name, brand, kcal: 100, protein: 1, carbs: 2, fat: 3 });
+
+  it('drops USDA results the local rows already show, and repeats', () => {
+    const local = parseRecipeFoodRows([{ grp: 'everyday', version_id: 'v1', food_id: 'f1', kind: 'ref', name: 'Zucchini, raw', kcal: 17 }]);
+    expect(newUsdaHits([usda('1', 'ZUCCHINI, RAW'), usda('2', 'Zucchini chips', 'Acme'), usda('2', 'Zucchini chips', 'Acme')], local).map((h) => h.fdcId)).toEqual(['2']);
+  });
+
+  it('turns an opened USDA food into a "more" row: short name, detail, 1 of its first serving', () => {
+    const food = { versionId: 'v9', source: 'usda' as const, attribution: null, foodId: null, snapshot: { name: 'Yogurt, Greek, plain', brand: 'Acme', source: 'usda' as const, per100g: emptyNutrients(), servings: [{ label: '1 cup', grams: 170 }] } };
+    const hit = recipeHitFromUsda(food);
+    expect(hit).toMatchObject({ group: 'more', shortName: 'Yogurt', detail: 'Greek, plain' });
+    expect(lineForHit(hit)).toMatchObject({ servingLabel: '1 cup', quantity: 1 });
+    expect(lineForHit(recipeHitFromUsda({ ...food, snapshot: { ...food.snapshot, servings: [] } }))).toMatchObject({ servingLabel: 'g', quantity: 100 });
   });
 });
