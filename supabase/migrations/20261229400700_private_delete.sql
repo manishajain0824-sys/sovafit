@@ -1,5 +1,5 @@
 -- Private chat actions, part 2: delete your own message in a coach-client chat (plan §3; follows
--- 20261229200000_private_reactions.sql). Running this rewrites and deletes nothing.
+-- 20261229400300_private_reactions.sql). Running this rewrites and deletes nothing.
 --
 --   delete      delete_own_message(message): the sender only, at any time, while they can read the conversation. A coach
 --               can so delete their own words in a past or paused client's chat; a removed or paused client cannot.

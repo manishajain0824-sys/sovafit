@@ -90,7 +90,7 @@ export function editMessage(chat: ChatKind, messageId: string, body: string): Pr
 
 /**
  * The private chat's delete: public.delete_own_message(p_message_id uuid) returns void, from chat actions PR 6
- * (20261229204000_private_delete.sql). The sender only; a repeat succeeds; anything the caller cannot see or did not
+ * (20261229400700_private_delete.sql). The sender only; a repeat succeeds; anything the caller cannot see or did not
  * send, and a paused or removed client, is a plain 42501 (read as "denied" above). The row stays with deleted_at and
  * no photos, and its reactions go. The generated types hold it once PR 6 is in main (then the cast can go); PR 9
  * ships only after PR 6 is live.

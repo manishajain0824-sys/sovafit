@@ -1,7 +1,7 @@
 begin;
 select plan(28);
 
--- 20261229205000_coach_inbox.sql and 20261229206000_coach_inbox_deleted.sql: the Messages list in one read, the same as
+-- 20261229400800_coach_inbox.sql and 20261229400900_coach_inbox_deleted.sql: the Messages list in one read, the same as
 -- reading the tables one by one, and the badge's total.
 
 select ok((select not p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""']
