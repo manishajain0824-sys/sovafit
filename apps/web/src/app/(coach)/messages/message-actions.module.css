@@ -1,0 +1,202 @@
+/* Reactions, edit and delete in a group thread (pictures desk/coach-1..3, desk/rare-2). Kept apart from
+   messages.module.css so the Messages pages stay easy to join with other branches. */
+
+/* ---------- Bubble row: the bubble with its smiley and ··· buttons beside it (mouse) ---------- */
+.row { display: flex; align-items: center; gap: var(--ct-space-1); max-width: 100%; }
+.rowMine { flex-direction: row-reverse; }
+.row > :first-child { min-width: 0; }
+
+.tool {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-card);
+  box-shadow: inset 0 0 0 1px var(--ct-border), var(--ct-shadow-sm);
+  color: var(--ct-ink);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  line-height: 1;
+  cursor: pointer;
+}
+/* A 44 x 44 target around the small circle. */
+.tool::after { content: ''; position: absolute; inset: -7px; }
+.tool:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+
+/* Mouse: the two buttons show while pointing at the message or when the keyboard is on them. */
+.tools { display: inline-flex; gap: var(--ct-space-1); }
+.toolMeta { display: none; width: 30px; margin-inline: var(--ct-space-1); }
+@media (hover: hover) and (pointer: fine) {
+  .tools { opacity: 0; }
+  .acts:hover .tools, .acts:focus-within .tools, .acts[data-lifted] .tools { opacity: 1; }
+}
+/* Touch (phone, iPad): no buttons beside the bubble; ··· sits by the time, and press and hold opens everything. */
+@media (hover: none), (pointer: coarse) {
+  .tools { display: none; }
+  .toolMeta { display: inline-flex; }
+  /* By the time it is bare dots, as drawn. */
+  .toolMeta .tool { background: transparent; box-shadow: none; color: var(--ct-ink-muted); }
+}
+
+.acts[data-lifted] { position: relative; z-index: 61; }
+
+/* ---------- Pill under a bubble ---------- */
+.pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ct-space-1);
+  min-height: 28px;
+  padding: 0 9px;
+  margin: -15px 2px 0 8px;
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: var(--ct-card);
+  box-shadow: inset 0 0 0 1px var(--ct-border), var(--ct-shadow-sm);
+  color: var(--ct-ink);
+  font: inherit;
+  font-size: var(--ct-size-caption);
+  font-weight: var(--ct-weight-button);
+  cursor: pointer;
+}
+.pill::after { content: ''; position: absolute; inset: -8px -4px; }
+.acts[data-mine] .pill { margin: -15px 8px 0 2px; }
+/* The message being edited keeps an outline in the chat. */
+.acts[data-editing] [data-bubble] { box-shadow: inset 0 0 0 1.5px var(--ct-primary), var(--ct-shadow-sm); }
+.pillMine { background: var(--ct-selected-tint); box-shadow: inset 0 0 0 2px var(--ct-selected-edge), var(--ct-shadow-sm); }
+.pill:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.pillEmoji { letter-spacing: 1px; }
+.pillCount { font-variant-numeric: tabular-nums; }
+.pillLine { display: flex; align-items: center; gap: var(--ct-space-2); flex-wrap: wrap; }
+.acts[data-mine] .pillLine { justify-content: flex-end; }
+
+/* ---------- Floating reaction row and menu ---------- */
+.scrim, .scrimDim { position: fixed; inset: 0; z-index: 60; }
+.scrim { background: transparent; }
+.scrimDim { background: var(--ct-scrim); }
+.reactRow, .menu, .who { position: fixed; z-index: 62; box-sizing: border-box; background: var(--ct-card); border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-lg); }
+.reactRow { display: flex; gap: 2px; padding: 2px var(--ct-space-2); border-radius: var(--ct-radius-pill); max-width: calc(100vw - 16px); }
+.emoji {
+  width: var(--ct-tap-min);
+  height: var(--ct-tap-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+.emojiMine { background: var(--ct-selected-tint); box-shadow: inset 0 0 0 1.5px var(--ct-selected-edge); }
+.emoji:focus-visible, .menuItem:focus-visible, .whoRow:focus-visible, .editCancel:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: -2px; }
+/* Focus is on the first button from the start; the ring shows once the keyboard is used. */
+.layer[data-no-ring] button:focus-visible { outline: none; }
+@media (max-width: 359.98px) { .emoji { width: 40px; font-size: 22px; } }
+
+.menu { display: flex; flex-direction: column; min-width: 180px; max-width: calc(100vw - 16px); padding: var(--ct-space-1) 0; border-radius: var(--ct-radius-input); }
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: var(--ct-space-3);
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-4);
+  border: 0;
+  background: transparent;
+  color: var(--ct-ink);
+  font: inherit;
+  font-size: var(--ct-size-body);
+  font-weight: var(--ct-weight-button);
+  text-align: left;
+  cursor: pointer;
+}
+.menuItem + .menuItem { border-top: 1px solid var(--ct-border); }
+.menuItem:hover { background: var(--ct-surface); }
+.menuDanger { color: var(--ct-error); }
+.menuIcon { width: 1.25em; text-align: center; }
+
+/* ---------- Who reacted ---------- */
+.who { width: min(320px, calc(100vw - 16px)); padding: var(--ct-space-3) var(--ct-space-4); border-radius: var(--ct-radius-input); top: var(--who-top, 0); left: var(--who-left, 0); max-height: var(--who-max, min(70dvh, 420px)); overflow-y: auto; }
+.whoHandle { display: none; }
+.whoTitle { margin: 0 0 var(--ct-space-2); font-family: var(--ct-font-serif); font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); }
+.whoList { margin: 0; padding: 0; list-style: none; }
+.whoList li + li { border-top: 1px solid var(--ct-border); }
+.whoRow {
+  display: flex;
+  align-items: center;
+  gap: var(--ct-space-3);
+  width: 100%;
+  min-height: var(--ct-tap-min);
+  padding: var(--ct-space-1) 0;
+  border: 0;
+  background: transparent;
+  color: var(--ct-ink);
+  font: inherit;
+  text-align: left;
+}
+button.whoRow { cursor: pointer; }
+.avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--ct-radius-pill); box-shadow: inset 0 0 0 1px var(--ct-border); font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
+.whoName { display: flex; flex: 1; min-width: 0; flex-direction: column; overflow-wrap: anywhere; }
+.whoHint { color: var(--ct-ink-muted); font-size: var(--ct-size-caption); }
+.whoEmoji { font-size: 22px; }
+/* Phone width: a bottom sheet. */
+@media (max-width: 599.98px) {
+  .whoScrim { background: var(--ct-scrim); }
+  .who { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: min(70dvh, 420px); border-radius: 20px 20px 0 0; padding-bottom: calc(var(--ct-space-4) + env(safe-area-inset-bottom)); }
+  .whoHandle { display: block; width: 36px; height: 4px; margin: 0 auto var(--ct-space-2); border-radius: var(--ct-radius-pill); background: var(--ct-border-strong); }
+}
+
+/* ---------- Edit bar ---------- */
+.editBar { display: flex; flex-direction: column; gap: var(--ct-space-2); padding: var(--ct-space-3) var(--ct-space-4); border-top: 1px solid var(--ct-border); }
+.editHead { display: flex; align-items: center; gap: var(--ct-space-2); border-left: 3px solid var(--ct-ink); padding-left: var(--ct-space-2); }
+.editIcon { color: var(--ct-ink-muted); }
+.editTitle { flex: 1; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); }
+.editCancel { display: inline-flex; align-items: center; justify-content: center; width: var(--ct-tap-min); height: var(--ct-tap-min); margin: calc(-1 * var(--ct-space-2)) 0; padding: 0; border: 0; border-radius: var(--ct-radius-pill); background: transparent; color: var(--ct-ink); font-size: 20px; line-height: 1; cursor: pointer; }
+.editRow { display: flex; align-items: flex-end; gap: var(--ct-space-2); }
+.editInput {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--ct-tap-min);
+  max-height: 9.5em;
+  padding: var(--ct-space-3) var(--ct-space-3-5);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong);
+  border-radius: var(--ct-radius-input);
+  background: var(--ctx-input-field, var(--ct-surface));
+  color: var(--ct-ink);
+  font: inherit;
+  font-size: var(--ct-size-body);
+  line-height: 1.4;
+  resize: none;
+  field-sizing: content;
+}
+.editInput:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.editError { margin: 0; font-size: var(--ct-size-caption); }
+.actionError { margin: 0; padding: var(--ct-space-2) var(--ct-space-4) 0; font-size: var(--ct-size-caption); }
+@media (max-width: 599.98px) {
+  .editBar { padding: var(--ct-space-2) var(--ct-space-3) calc(var(--ct-space-2) + env(safe-area-inset-bottom)); }
+}
+.who:focus { outline: none; }
+
+/* ---------- Touch: the neighbours move apart (rules.png), measured after they moved ---------- */
+/* iPad: room above the message for the list of who reacted. */
+.acts[data-who-room] { margin-top: var(--who-room); }
+.acts[data-lifted='touch'] { margin-top: var(--room-above, 0); margin-bottom: var(--room-below, 0); }
+.composerWrap { display: contents; }
+.composerWrap[hidden] { display: none; }
+/* The smallest phones: "Message the group" stays on one line. */
+@media (max-width: 359.98px) {
+  .composerWrap textarea { padding-inline: var(--ct-space-2-5); }
+  .composerWrap button[type='submit'] { padding-inline: var(--ct-space-3); }
+}
+.metaActs { align-items: center; }
+@media (hover: none), (pointer: coarse) {
+  /* No iPhone callout or text selection on a bubble (the menu has Copy); a hold on a photo or link does not preview it. */
+  .acts [data-bubble] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .acts [data-bubble] a, .acts [data-bubble] img { -webkit-touch-callout: none; }
+}

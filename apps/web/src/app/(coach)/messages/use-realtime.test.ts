@@ -96,6 +96,24 @@ describe('subscribeChanges onReady', () => {
     status!('SUBSCRIBED');
     expect(onReady).toHaveBeenCalledTimes(2);
   });
+
+  it('listens to every change unless a spec names an event (reactions: INSERT and UPDATE only)', () => {
+    const seen: unknown[] = [];
+    const api: { on: (t: string, c: unknown) => typeof api; subscribe: () => typeof api } = {
+      on: (_t, config) => {
+        seen.push(config);
+        return api;
+      },
+      subscribe: () => api,
+    };
+    const client = { realtime: { setAuth: () => Promise.resolve() }, channel: () => api, removeChannel: () => Promise.resolve('ok') };
+    subscribeChanges(client as never, 'thread', [
+      { table: 'group_messages', filter: 'group_id=eq.g' },
+      { table: 'group_message_reactions', filter: 'group_id=eq.g', event: 'INSERT' },
+      { table: 'group_message_reactions', filter: 'group_id=eq.g', event: 'UPDATE' },
+    ], { onChange: vi.fn() });
+    expect(seen.map((c) => (c as { event: string }).event)).toEqual(['*', 'INSERT', 'UPDATE']);
+  });
 });
 
 describe('listenForWake', () => {

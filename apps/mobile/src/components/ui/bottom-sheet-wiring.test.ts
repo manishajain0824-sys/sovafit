@@ -92,10 +92,15 @@ describe('nothing opens a new screen while a sheet is still closing', () => {
     expect(s).toContain('onDismiss={runPending}');
     expect(s).toMatch(/pending\.current = \(\) => router\.push\(/);
   });
-  it('the group chat menu stays mounted, so Report message reaches its reasons step', () => {
+  it('the group chat reasons sheet stays mounted, and Report opens it from the press-and-hold menu, which is no sheet', () => {
     const s = read('app/(app)/messages/group/[groupId].tsx');
     expect(s).not.toContain('{sheet ? <ChoiceSheet');
-    expect(s).not.toContain("'Why are you reporting this?' : null");
+    // Since chat actions PR 9 the first step (Report, Block) is the menu inside the list, not a sheet: there is no
+    // sheet still closing when the reasons open, and no second step inside one sheet.
+    expect(s).toContain("<ChoiceSheet title={sheet ? 'Why are you reporting this?' : null} choices={sheet ? choices(sheet) : []} onClose={() => setSheet(null)} />");
+    expect(s).toMatch(/report: \(\) => \{\s+actions\.close\(\);\s+setSheet\(\{ messageId: m\.id \}\);\s+\}/);
+    expect(read('components/messages/hold-menu.tsx')).not.toMatch(/<Modal|<BottomSheet|app-modal|bottom-sheet/);
+    expect(read('components/messages/hold-list.tsx')).not.toMatch(/<Modal|<BottomSheet|app-modal|bottom-sheet/);
   });
   it('the group members Mute menu stays mounted, so the chosen mute runs (iOS runs it on dismiss)', () => {
     const s = read('app/(app)/messages/members/[groupId].tsx');

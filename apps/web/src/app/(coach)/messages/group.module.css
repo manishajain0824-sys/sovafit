@@ -34,3 +34,11 @@
 
 /* ---------- Painter G9 (P23): nested quote with an edge. Style only. ---------- */
 .quote { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+/* A reported message its sender deleted afterwards (desk/report-1). */
+.deletedNote { margin: 0; padding-left: var(--ct-space-3); border-left: 3px solid var(--ct-ink); font-size: var(--ct-size-caption); color: var(--ct-ink); }
+.nowrap { white-space: nowrap; }
+.form .reason { font-weight: var(--ct-weight-button); }
+/* Desktop: the cards keep clear of the shell's bell, also while they scroll (--coach-bell-room, coach.module.css). */
+@media (min-width: 1200px) { .reports { padding-right: max(var(--ct-space-4), var(--coach-bell-room, 0px)); } }
+/* The smallest phones: "Remove message" and "Keep" stay side by side. */
+@media (max-width: 359.98px) { .reportActions button { padding-inline: var(--ct-space-3); } }

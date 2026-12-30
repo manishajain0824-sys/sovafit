@@ -1,7 +1,7 @@
 import { execSync } from 'node:child_process';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 import { serviceClient, signInAsCoach, signInThroughForm, signOutFromProfile, vouchForSession } from './helpers';
 
 // Coach messages (docs/superpowers/specs/2026-11-05-messages-design.md). The coach's unread badge is shared by every
@@ -208,6 +208,21 @@ test('a message that arrives while the tab is hidden waits, and shows on return 
   const client = await makeClient('Hidda');
   await signInAsCoach(page);
   await page.setViewportSize({ width: 900, height: 900 });
+  // The list is read again with an RSC request (not a link's prefetch). Other tests write to the same workspace, so one
+  // can start at any moment while the tab is visible.
+  const reading = new Set<Request>();
+  let readAt = 0;
+  page.on('request', (r) => {
+    const h = r.headers();
+    if (new URL(r.url()).pathname !== '/messages' || !h['rsc'] || h['next-router-prefetch']) return;
+    reading.add(r);
+    readAt = Date.now();
+  });
+  const done = (r: Request) => {
+    if (reading.delete(r)) readAt = Date.now();
+  };
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
   await page.goto('/messages');
   const row = inboxRow(page, client.name);
   await expect(row).toHaveAttribute('data-unread', '0');
@@ -220,6 +235,8 @@ test('a message that arrives while the tab is hidden waits, and shows on return 
       if (s === 'visible') window.dispatchEvent(new Event('focus'));
     }, state);
   await show('hidden');
+  // A read started just before could still be answered with the message sent next: let it finish.
+  await expect.poll(() => reading.size === 0 && Date.now() - readAt > 500).toBe(true);
   await clientSays(client.id, 'Sent while you looked elsewhere');
   await page.waitForTimeout(2500);
   await expect(row).toHaveAttribute('data-unread', '0');
@@ -269,6 +286,7 @@ test('a past client\'s Training tab shows their history read-only', async ({ pag
   await expect(page.getByRole('log').getByText('Thanks for everything, coach')).toBeVisible();
   await expect(page.getByText("you can read the history but can't send new messages")).toBeVisible();
   await expect(page.getByLabel('Message', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'React', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Message', exact: true })).toHaveCount(0);
   // Every tab's header links to that history instead.
   await page.goto(`/clients/${client.id}`);
@@ -351,4 +369,95 @@ test('an unsent message is kept per conversation and across a reload, sending cl
   await page.goto(`/messages/${b.id}`);
   await expect(page.getByRole('heading', { name: b.name })).toBeVisible();
   await expect(box).toHaveValue('');
+});
+
+// ---------- Reactions, edit and delete in a private chat (chat actions PR 7; pictures desk/private-1, private-2, rare-2) ----------
+
+const messageOf = (page: Page, text: string) => page.getByRole('log').locator('[data-message="sent"]').filter({ hasText: text });
+
+async function coachSaid(conversationId: string, body: string, ageMinutes = 1) {
+  const created = new Date(Date.now() - ageMinutes * 60_000).toISOString();
+  const { error } = await admin.from('messages').insert({ conversation_id: conversationId, workspace_id: workspaceId, sender_id: coachId, body, created_at: created });
+  if (error) throw error;
+}
+
+test('react to a client\'s message; its menu is Copy only, and their reaction shows live', async ({ page }) => {
+  const client = await makeClient('Reacta');
+  const conversationId = await clientSays(client.id, 'Leg day done');
+  await signInAsCoach(page);
+  await page.goto(`/messages/${client.id}`);
+  const message = messageOf(page, 'Leg day done');
+  await message.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText([/Copy/]);
+  await expect(page.getByRole('menuitem', { name: 'Copy' })).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  await message.getByRole('button', { name: 'React', exact: true }).click();
+  await page.getByRole('button', { name: 'React with fire' }).click();
+  const pill = message.locator('[data-reaction-pill]');
+  await expect(pill).toHaveText('🔥');
+  await expect.poll(async () => (await admin.from('message_reactions').select('reaction, user_id').eq('conversation_id', conversationId)).data).toEqual([{ reaction: 'fire', user_id: coachId }]);
+
+  // The client reacts from their phone.
+  const { data: row } = await admin.from('messages').select('id').eq('conversation_id', conversationId).single();
+  const as = await signedInAs(client.email, 'client-password-123');
+  expect((await as.rpc('set_message_reaction', { p_message_id: row!.id, p_reaction: 'muscle' })).error).toBeNull();
+  await expect(pill).toContainText('2');
+  await pill.click();
+  const who = page.getByRole('dialog', { name: '2 reactions' });
+  await expect(who).toContainText(client.name);
+  await who.getByRole('button', { name: /^You reacted/ }).click();
+  await expect(pill).toHaveText('💪');
+});
+
+test('edit and delete your own message in a private chat; the inbox row says it was deleted', async ({ page }) => {
+  const client = await makeClient('Edita');
+  const conversationId = await conversationOf(client.id);
+  await coachSaid(conversationId, 'An old one', 30);
+  await coachSaid(conversationId, 'See you Friday', 2);
+  await signInAsCoach(page);
+  await page.goto(`/messages/${client.id}`);
+
+  await messageOf(page, 'An old one').getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText([/Copy/, /Delete message/]);
+  await expect(page.getByRole('menuitem', { name: 'Copy' })).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  await messageOf(page, 'See you Friday').getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await page.getByRole('textbox', { name: 'Message' }).fill('See you Friday, 6 sharp');
+  await page.keyboard.press('Enter');
+  const edited = messageOf(page, 'See you Friday, 6 sharp');
+  await expect(edited).toContainText('Edited');
+
+  await edited.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Delete message' }).click();
+  const ask = page.getByRole('alertdialog', { name: 'Delete this message?' });
+  await expect(ask).toContainText('It will be deleted for you and Edita.');
+  await ask.getByRole('button', { name: 'Delete message' }).click();
+  await expect(page.getByRole('log').getByText('You deleted this message')).toBeVisible();
+  await expect(page.getByRole('log').getByText('6 sharp')).toHaveCount(0);
+  await expect(inboxRow(page, client.name)).toContainText('You deleted this message');
+  await expect(inboxRow(page, client.name)).not.toContainText('You: ');
+});
+
+test('a message the client deleted is not counted as unread and shows as deleted, with no buttons', async ({ page }) => {
+  const client = await makeClient('Dela');
+  const conversationId = await clientSays(client.id, 'Oops, wrong chat');
+  await clientSays(client.id, 'Still here');
+  await signInAsCoach(page);
+  // The inbox, not the chat: opening the chat would read it.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/messages');
+  await expect(inboxRow(page, client.name)).toHaveAttribute('data-unread', '2');
+  const { data: row } = await admin.from('messages').select('id').eq('conversation_id', conversationId).eq('body', 'Oops, wrong chat').single();
+  const as = await signedInAs(client.email, 'client-password-123');
+  expect((await as.rpc('delete_own_message', { p_message_id: row!.id })).error).toBeNull();
+  await expect(inboxRow(page, client.name)).toHaveAttribute('data-unread', '1');
+
+  await inboxRow(page, client.name).click();
+  const gone = messageOf(page, 'This message was deleted');
+  await expect(gone).toBeVisible();
+  await expect(gone.getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('log').getByText('Oops, wrong chat')).toHaveCount(0);
 });

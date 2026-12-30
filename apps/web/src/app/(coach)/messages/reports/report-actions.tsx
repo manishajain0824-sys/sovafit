@@ -4,11 +4,13 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ErrorCode } from '@caltracker/shared';
 import { Button, ErrorText } from '@/components/ui';
+import { cx } from '@/components/ui/cx';
 import { useConfirm } from '../../community/use-confirm';
 import { resolveChatReport } from '../group-actions';
 import styles from '../group.module.css';
 
-export function ChatReportActions({ reportId }: { reportId: string }) {
+/** `handledOnly`: the message is already gone (its sender deleted it, or a coach removed it), so there is nothing to remove or keep: one button. */
+export function ChatReportActions({ reportId, handledOnly = false }: { reportId: string; handledOnly?: boolean }) {
   const router = useRouter();
   const confirm = useConfirm();
   const [error, setError] = useState<ErrorCode | null>(null);
@@ -18,8 +20,31 @@ export function ChatReportActions({ reportId }: { reportId: string }) {
     if (r.ok) router.refresh();
     return r;
   };
+  if (handledOnly) {
+    return (
+      <div className={cx(styles.inline, styles.reportActions)}>
+        <Button
+          variant="secondary"
+          size="compact"
+          pending={pending}
+          onClick={() =>
+            startTransition(async () => {
+              setError(null);
+              // The message is already gone, so this only closes the report.
+              const r = await resolve('removed');
+              if (!r.ok) setError(r.code);
+            })
+          }
+          phSafe
+        >
+          Mark as handled
+        </Button>
+        {error ? <ErrorText code={error} /> : null}
+      </div>
+    );
+  }
   return (
-    <div className={styles.inline}>
+    <div className={cx(styles.inline, styles.reportActions)}>
       <Button
         variant="secondary"
         size="compact"

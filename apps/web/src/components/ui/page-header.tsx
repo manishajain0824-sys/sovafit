@@ -60,17 +60,20 @@ export function ParentLink({
   label,
   onClick,
   className,
+  iconOnly = false,
 }: {
   href: string;
   label: string;
   onClick?: ((e: MouseEvent<HTMLAnchorElement>) => void) | undefined;
   className?: string | undefined;
+  /** Only the arrow shows; screen readers still hear "Back to Messages". */
+  iconOnly?: boolean | undefined;
 }) {
   return (
     <Link href={href} {...(onClick ? { onClick } : {})} className={cx(styles.backLink, className)} data-back-link="">
       <ChevronIcon direction="left" size={20} />
       <span className={styles.srOnly}>Back to </span>
-      {label}
+      {iconOnly ? <span className={styles.srOnly}>{label}</span> : label}
     </Link>
   );
 }

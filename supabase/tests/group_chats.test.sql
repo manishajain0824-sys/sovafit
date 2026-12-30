@@ -337,7 +337,7 @@ select public.report_group_message(:'kim_photo_msg', 'spam', 'Not nice') as rep 
 select is(public.report_group_message(:'kim_photo_msg', 'spam'), :'rep'::uuid, 'reporting twice returns the open report');
 select is(tests.gc_err(format('select public.report_group_message(%L, %L)', :'kim_photo_msg', 'bad')), '22023:',
   'a reason from the list is needed');
-select is((select count(*)::int from public.chat_reports), 1, 'the reporter sees his report');
+select is((select count(*)::int from public.chat_reports), 0, 'the reporter cannot read his report back');
 select is(tests.gc_err(format('select public.resolve_chat_report(%L, %L)', :'rep', 'removed')), '42501:',
   'a client cannot resolve reports');
 reset role;
@@ -467,7 +467,7 @@ select tests.act_as(:'lee');
 select is(tests.gc_post(:'lee_grp', '', array[:'exp_file']), '23514:', 'an expired photo cannot be posted again');
 reset role;
 select is((select array_agg(jobname::text order by jobname) from cron.job where jobname like 'group-photo-%'),
-  array['group-photo-expire', 'group-photo-prune'], 'both nightly photo jobs are scheduled (pg_cron)');
+  array['group-photo-expire', 'group-photo-prune', 'group-photo-prune-hourly'], 'the photo jobs are scheduled (pg_cron)');
 
 select * from finish();
 rollback;

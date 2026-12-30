@@ -861,6 +861,41 @@ export type { Message, OutboxItem } from './messages/types';
 export { seenMessageId, unreadCount } from './messages/state';
 export { dayLabel, messageYoutubeIds } from './messages/format';
 export { mergeOutbox } from './messages/outbox';
+export {
+  EDIT_WINDOW_MS,
+  MESSAGE_BODY_MAX,
+  MESSAGE_REACTION_KEYS,
+  applyMessageReaction,
+  reconcileMessageReactions,
+  canEditMessage,
+  editWindowLeftMs,
+  editedLabel,
+  messageReactionSummary,
+  nextReactionOnTap,
+} from './messages/actions';
+export type { EditableMessage, MessageReactionRow } from './messages/actions';
+export {
+  DELETE_ASK_BUTTON,
+  DELETE_ASK_TITLE,
+  PHOTO_PREVIEW_LINE,
+  canReactToMessage,
+  deleteAskLine,
+  deletedLine,
+  editGoneLine,
+  editSaveState,
+  keptAsNewMessage,
+  bodyTooLong,
+  listPreviewLine,
+  mergeFresh,
+  messageMenuItems,
+  phoneMessageMenu,
+  reactionPill,
+  reactionPillFace,
+  reactorInitials,
+  reportCardParts,
+  whoReactedList,
+} from './messages/chat-view';
+export type { DeletedBy, EditSaveState, MenuItem, PhoneMenuItem, ReactedPerson, ReactionPillFace, ReactionPillModel, ReportCardParts } from './messages/chat-view';
 export { FULL_MAX_EDGE, THUMB_MAX_EDGE, MAX_PHOTOS, fitWithin, photoPaths, thumbPathOf, isAlreadyUploaded, mergeById } from './messages/photos';
 export type { PhotoExt } from './messages/photos';
 export { photoDisplaySize, photoSourceFor } from './media/display';
@@ -2067,3 +2102,14 @@ export {
 export {
   cursorMoved, redoText, startTextEditor, styleIsOn, tapNumbers, tapStyle, typeText, undoText, type TextEditor, type TextEditorStep,
 } from './nutrition/recipe-text-editor';
+export {
+  clockLabel,
+  photoCountLabel,
+  reportDeletedSentence,
+  reportEditedLabel,
+  reportVersionFacts,
+  reportVersionRows,
+  shownUntilLabel,
+  wordsCameLater,
+} from './messages/report-versions';
+export type { ReportVersionFacts, ReportVersionKind, ReportVersionLine, ReportVersionRow } from './messages/report-versions';

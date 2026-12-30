@@ -220,6 +220,15 @@
   .content { --coach-content-top: var(--ct-space-2); --coach-content-x: var(--ct-space-4); padding-bottom: 40px; }
 }
 
+/* A banner above a page that fills the window (Messages): the page takes what is left, so its foot (the reply box, or
+   the paused note) stays on screen. The phone's chat list is an ordinary page and scrolls. */
+.content:has(> [role='status']):has(> [data-fills-window]) { display: flex; flex-direction: column; height: 100dvh; }
+.content:has(> [role='status']) > [data-fills-window] { flex: 1 1 auto; height: auto; }
+.content:has(> [role='status']) > [role='status'] { flex: none; }
+@media (max-width: 599.98px) {
+  .content:has(> [role='status']):has(> [data-fills-window][data-screen='list']) { display: block; height: auto; }
+}
+
 /* iPhone (below the 600 px tablet breakpoint): no rail. A tab bar is fixed to the bottom (Home, Clients, Messages,
    Programs, More), and More opens the rest of the menu as a bottom sheet of big tiles just above it (round 2 mockup
    "Option B"). The sheet is the sidebar itself, restyled; CoachSidebar opens it. The bar stays put while scrolling. */

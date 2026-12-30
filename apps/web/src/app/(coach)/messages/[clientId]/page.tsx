@@ -14,7 +14,7 @@ export default async function ConversationPage({
   params: Promise<{ clientId: string }>;
   searchParams: Promise<{ about?: string | string[] }>;
 }) {
-  const { userId, workspaceId } = await requireCoach();
+  const { userId, workspaceId, firstName, lastName } = await requireCoach();
   const [{ clientId }, query] = await Promise.all([params, searchParams]);
   const about = typeof query.about === 'string' ? query.about.slice(0, 200) : undefined;
   const supabase = await createServerSupabase();
@@ -31,6 +31,7 @@ export default async function ConversationPage({
       conversationId={thread.conversationId}
       workspaceId={workspaceId}
       me={userId}
+      myName={`${firstName} ${lastName}`.trim()}
       clientId={client.id}
       clientName={client.name}
       rows={thread.rows}

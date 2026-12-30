@@ -1,5 +1,6 @@
 'use server';
 
+import { MESSAGE_BODY_MAX, MESSAGE_REACTION_KEYS, groupRefusal, type ReactionKey } from '@caltracker/shared';
 import { fail, failFor, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
@@ -61,4 +62,71 @@ export async function markRead(conversationId: string): Promise<Outcome> {
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc('mark_conversation_read', { p_conversation_id: conversationId });
   return error ? fail('message_read_failed', 'action:messages.markRead') : { ok: true };
+}
+
+// Reactions, edit and delete of a private message. Each is one database function that decides for itself (sender,
+// 15 minutes, deleted, paused); a refusal comes back as a hint. Nothing here is queued: with no connection the call
+// fails and the screen goes back. (The group chat's twins are in group-actions.ts.)
+
+type DbError = { code?: string | null; message?: string | null; hint?: string | null };
+
+function refused(error: DbError, fallback: Parameters<typeof fail>[0], where: string): ActionFailure {
+  // The private functions use the same hints as the group ones.
+  const named = groupRefusal(error);
+  if (named) return fail(named, where);
+  if (error.code === '42501') return fail('message_not_client', where);
+  return failFor(error, fallback, where);
+}
+
+/** The stored row; `undefined` when it could not be read (the save itself worked), `null` when there is no such row. */
+async function messageAfter(messageId: string): Promise<MessageRow | null | undefined> {
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.from('messages').select(MESSAGE_COLUMNS).eq('id', messageId).maybeSingle();
+  return error ? undefined : data;
+}
+
+/** `reaction` null takes your reaction off. */
+export async function setMessageReaction(messageId: string, reaction: ReactionKey | null): Promise<Outcome<{ row?: { reaction: ReactionKey | null; updatedAt: string } | null }>> {
+  const where = 'action:messages.setMessageReaction';
+  const { userId } = await requireCoach();
+  if (typeof messageId !== 'string' || !UUID.test(messageId) || (reaction !== null && !MESSAGE_REACTION_KEYS.includes(reaction))) return fail('request_invalid', where);
+  const supabase = await createServerSupabase();
+  // The generated type has no null; null takes the reaction off.
+  const { error } = await supabase.rpc('set_message_reaction', { p_message_id: messageId, p_reaction: reaction as string });
+  if (error) return refused(error, 'message_react_failed', where);
+  // The stored row wins over what the screen guessed. A failed read-back leaves `row` out (the screen keeps its guess),
+  // which is not the same as `row: null` (no row stored).
+  const { data, error: readError } = await supabase.from('message_reactions').select('reaction, updated_at').eq('message_id', messageId).eq('user_id', userId).maybeSingle();
+  if (readError) return { ok: true };
+  return { ok: true, row: data ? { reaction: data.reaction as ReactionKey | null, updatedAt: data.updated_at } : null };
+}
+
+/** Changes the words of your own message (15 minutes, words only). Returns the stored row. */
+export async function editMessage(messageId: string, body: string): Promise<Outcome<{ message?: MessageRow }>> {
+  const where = 'action:messages.editMessage';
+  await requireCoach();
+  if (typeof messageId !== 'string' || !UUID.test(messageId) || typeof body !== 'string') return fail('request_invalid', where);
+  const words = body.trim();
+  if (words === '') return fail('message_empty', where);
+  if (words.length > MESSAGE_BODY_MAX) return fail('message_too_long', where);
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('edit_message', { p_message_id: messageId, p_body: words });
+  if (error) return refused(error, 'message_edit_failed', where);
+  const message = await messageAfter(messageId);
+  // Saved: a read-back that failed shows the new words on screen anyway, and the screen reads the row again.
+  if (message === undefined) return { ok: true };
+  return message ? { ok: true, message } : fail('message_edit_failed', where);
+}
+
+/** Deletes your own message (any time, and in a paused or past client's chat too). Returns the stored row. */
+export async function deleteOwnMessage(messageId: string): Promise<Outcome<{ message?: MessageRow }>> {
+  const where = 'action:messages.deleteOwnMessage';
+  await requireCoach();
+  if (typeof messageId !== 'string' || !UUID.test(messageId)) return fail('request_invalid', where);
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('delete_own_message', { p_message_id: messageId });
+  if (error) return failFor(error, 'message_delete_failed', where);
+  const message = await messageAfter(messageId);
+  if (message === undefined) return { ok: true };
+  return message ? { ok: true, message } : fail('message_delete_failed', where);
 }
