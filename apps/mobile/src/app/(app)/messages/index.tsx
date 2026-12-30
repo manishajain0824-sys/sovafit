@@ -1,8 +1,11 @@
 import { useFocusEffect } from '@/lib/use-focus-effect';
 import { useCallback, useMemo, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CoachAvatar } from '@/components/coach-avatar';
+import { FoodInput } from '@/components/food/food-input';
+import { font } from '@/components/food/food-type';
+import { SearchIcon } from '@/components/food/icons';
 import { GroupIcon } from '@/components/messages/group-icon';
 import { Button } from '@/components/ui';
 import { ChatListShapes } from '@/components/ui/loading-shapes';
@@ -14,9 +17,11 @@ import {
   emptyCopy,
   filterCounts,
   filterRows,
+  searchRows,
   type ChatFilter,
   type ChatRow,
 } from '@/lib/chats-list-logic';
+import { isLargeText } from '@/lib/chat-format';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useGroups } from '@/lib/use-groups';
 import { useMessages } from '@/lib/use-messages';
@@ -54,6 +59,8 @@ export default function ChatsList() {
   // Pull to refresh spins until the reload ends (audit D4).
   const pull = useRefreshing(refresh);
   const [filter, setFilter] = useState<ChatFilter>('all');
+  const [query, setQuery] = useState('');
+  const { fontScale } = useWindowDimensions();
   useFocusEffect(
     useCallback(() => {
       void refresh?.();
@@ -78,7 +85,7 @@ export default function ChatsList() {
     [chat, items, profileName, profileAvatar, unreadCoach, chatMe, groups, timeZone],
   );
   const counts = filterCounts(rows);
-  const shown = filterRows(rows, filter);
+  const shown = searchRows(filterRows(rows, filter), query);
   const loading = groups === null && !state?.failed;
 
   return (
@@ -88,6 +95,23 @@ export default function ChatsList() {
           <BackButton testID="groups-back" accessibilityLabel="Back" fallback="/today" />
         </View>
         <Text accessibilityRole="header" style={[ladderText('pageTitle', scheme), styles.title]}>Chats</Text>
+        {/* The house search field (as on Recipes): narrows by name what the phone already holds. */}
+        <View style={styles.search}>
+          <SearchIcon />
+          <FoodInput
+            value={query}
+            onChangeText={setQuery}
+            // The longer words are cut off at the largest text; a screen reader still gets them.
+            placeholder={isLargeText(fontScale) ? 'Search' : 'Search chats'}
+            accessibilityLabel="Search chats"
+            testID="chats-search"
+            autoCorrect={false}
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            wrapStyle={styles.searchWrap}
+            style={[font(500, 16), styles.input]}
+          />
+        </View>
         <View style={styles.filters} accessibilityRole="tablist">
           {FILTERS.map((f) => {
             const on = filter === f.key;
@@ -121,6 +145,8 @@ export default function ChatsList() {
             data={shown}
             keyExtractor={(r) => `${r.kind}:${r.id}`}
             contentContainerStyle={styles.list}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={palette.ink} />}
             ListHeaderComponent={
               <>
@@ -132,7 +158,7 @@ export default function ChatsList() {
                 ) : null}
               </>
             }
-            ListEmptyComponent={<Text testID="chat-list-empty" style={[text('body'), styles.empty]}>{emptyCopy(filter)}</Text>}
+            ListEmptyComponent={<Text testID="chat-list-empty" style={[text('body'), styles.empty]}>{emptyCopy(filter, query)}</Text>}
             renderItem={({ item }) => <Row row={item} onOpen={() => push(item.href)} />}
           />
         )}
@@ -181,6 +207,9 @@ const styles = StyleSheet.create({
   column: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space[4], paddingVertical: space[2] },
   title: { paddingHorizontal: space[4], paddingBottom: space[3] },
+  search: { flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 48, marginHorizontal: space[4], marginBottom: space[3], paddingHorizontal: space[3], borderRadius: 14, borderWidth: 1.5, borderColor: palette.line },
+  searchWrap: { flex: 1 },
+  input: { minHeight: 44, color: palette.text },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space[2], paddingHorizontal: space[4], paddingBottom: space[3] },
   pill: { flexDirection: 'row', alignItems: 'center', gap: space[1], minHeight: 36, paddingHorizontal: space[3.5], borderRadius: radius.pill },
   pillText: { fontSize: 14, fontFamily: fontFamilyFor('sans', 800) },
