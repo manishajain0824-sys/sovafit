@@ -1,6 +1,8 @@
+import { isAmrap } from '../logs/amrap';
 import { MAX_BLOCKS, removeExercise } from './doc-ops';
 import { MAX_CHOICE_OPTIONS } from './sections';
 import { MAX_SUPERSET_EXERCISES } from './superset-marks';
+import { AMRAP_MAX_EXERCISES } from './schema';
 import type { WorkoutBlockDoc, WorkoutDoc, WorkoutExerciseDoc, WorkoutSetDoc } from './schema';
 
 /** "Removed Back Squat" / "Removed superset" / "Removed pick-one group": the Undo toast's text. */
@@ -23,7 +25,8 @@ export type RestoreProblem = 'blocks' | 'sections' | 'group';
 function passedLimit(d: WorkoutDoc): RestoreProblem | null {
   if (d.blocks.length > MAX_BLOCKS) return 'blocks';
   if (d.sections.length > MAX_SECTIONS) return 'sections';
-  const most = (b: WorkoutBlockDoc) => (b.kind === 'choice' ? MAX_CHOICE_OPTIONS : b.kind === 'superset' ? MAX_SUPERSET_EXERCISES : MAX_EXERCISES_PER_BLOCK);
+  const most = (b: WorkoutBlockDoc) =>
+    isAmrap(b) ? AMRAP_MAX_EXERCISES : b.kind === 'choice' ? MAX_CHOICE_OPTIONS : b.kind === 'superset' ? MAX_SUPERSET_EXERCISES : MAX_EXERCISES_PER_BLOCK;
   return d.blocks.some((b) => b.exercises.length > most(b)) ? 'group' : null;
 }
 
