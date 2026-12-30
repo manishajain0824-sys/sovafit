@@ -207,7 +207,7 @@ export default function RecipeDetailScreen() {
       disabled={busy}
       hitSlop={4}
       onPress={() => setSheetOpen(true)}
-      style={({ pressed }) => [styles.other, pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.other, large && styles.endRow, pressed && { opacity: pressedOpacity }]}
     >
       <Text style={[font(800, 13), styles.otherText]}>Log a different amount</Text>
     </Pressable>
@@ -445,7 +445,7 @@ export default function RecipeDetailScreen() {
                   params: { id: recipe.id },
                 })
               }
-              style={({ pressed }) => [styles.edit, pressed && { opacity: pressedOpacity }]}
+              style={({ pressed }) => [styles.edit, large && styles.endRow, pressed && { opacity: pressedOpacity }]}
             >
               <Text style={[font(800, 15), styles.editText]}>Edit recipe</Text>
             </Pressable>
@@ -546,4 +546,6 @@ const styles = StyleSheet.create({
   // The drawn link: underlined accent words 10 over the button, in a 44 pt box.
   other: { alignSelf: 'center', minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', marginTop: -10, marginBottom: -4 },
   otherText: { color: palette.accentText, textDecorationLine: 'underline' },
+  // At large text both end the page, one under the other: no pulling together, the column's own gap between them.
+  endRow: { marginTop: 0, marginBottom: 0 },
 });

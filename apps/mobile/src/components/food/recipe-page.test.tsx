@@ -248,6 +248,18 @@ describe('the recipe page', () => {
       }
     });
 
+    it('at large text "Edit recipe" and the link below it keep the normal gap', () => {
+      fontScale = 2;
+      try {
+        for (const id of ['recipe-edit', 'recipe-log-other']) {
+          const style = find(page(), id)!.props.style as (s: { pressed: boolean }) => unknown;
+          expect(flat(style({ pressed: false }))).toMatchObject({ marginTop: 0, marginBottom: 0 });
+        }
+      } finally {
+        fontScale = 1;
+      }
+    });
+
     it('at ordinary text the link is not repeated in the page', () => {
       expect(ids(page())).not.toContain('recipe-log-other');
     });
