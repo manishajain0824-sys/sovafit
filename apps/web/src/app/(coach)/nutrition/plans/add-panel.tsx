@@ -317,16 +317,18 @@ export function AddPanel({
 
       {tab !== 'quick' ? (
         <>
-          <label className={styles.searchField}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
-            <input type="search" role="searchbox" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={q} onChange={(e) => setQ(e.target.value)} data-testid="plan-search" ref={(el) => el?.setAttribute('autofocus', '')} {...notAContact('plan-search')} autoCorrect="off" autoCapitalize="off" spellCheck={false} />
-          </label>
-          {tab === 'recipes' ? (
-            <label className={styles.servings}>
-              <span className={styles.meta}>Servings</span>
-              <input className={cx(styles.input, styles.num)} inputMode="decimal" value={servings} onChange={(e) => setServings(e.target.value)} aria-label="Servings" />
+          <div className={styles.searchRow}>
+            <label className={styles.searchField}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+              <input type="search" role="searchbox" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={q} onChange={(e) => setQ(e.target.value)} data-testid="plan-search" ref={(el) => el?.setAttribute('autofocus', '')} {...notAContact('plan-search')} autoCorrect="off" autoCapitalize="off" spellCheck={false} />
             </label>
-          ) : null}
+            {tab === 'recipes' ? (
+              <label className={styles.servings}>
+                <span className={styles.meta}>Servings</span>
+                <input className={cx(styles.input, styles.num)} inputMode="decimal" value={servings} onChange={(e) => setServings(e.target.value)} aria-label="Servings" />
+              </label>
+            ) : null}
+          </div>
           {error ? <ErrorText code={error} /> : null}
           {showSuggestions ? <span className={styles.meta} data-testid="swap-suggestions-title">Suggestions for {swapping}</span> : null}
           {showSuggestions ? (
