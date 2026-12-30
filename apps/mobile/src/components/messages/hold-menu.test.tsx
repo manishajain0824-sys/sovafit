@@ -15,7 +15,7 @@ vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'serif' }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ text: () => ({}), scheme: 'light' }) }));
 vi.mock('@/components/ui/menu-sheet', () => ({ MenuIcon: 'MenuIcon' }));
 vi.mock('@/components/ui/app-modal', () => ({ Modal: 'Modal' }));
-vi.mock('@/components/ui/bottom-sheet', () => ({ BottomSheet: 'BottomSheet' }));
+vi.mock('@/components/ui/bottom-sheet', () => ({ BottomSheet: 'BottomSheet', SheetScrollView: 'SheetScrollView' }));
 vi.mock('@/components/ui/painter-community', () => ({ floatingTrayStyle: () => ({}) }));
 vi.mock('@/components/ui/painter-coach', () => ({ reactionPillStyle: (mine: boolean) => ({ face: { ring: mine } }), bigButtonStyle: () => ({ face: {}, label: {} }) }));
 vi.mock('@/components/ui/painter-sheet', () => ({

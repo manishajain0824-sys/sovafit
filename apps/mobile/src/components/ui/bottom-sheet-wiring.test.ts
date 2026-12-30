@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -16,6 +16,17 @@ const SHEETS = [
   'components/log-v2/history-sheet.tsx',
   'components/log/log-sheets.tsx',
   'components/log/swap-sheet.tsx',
+];
+
+// Every sheet that pulls closed from anywhere on it: its rows have to scroll by the shared rule.
+const WHOLE_SHEET_PULLS = [
+  'components/ui/menu-sheet.tsx',
+  'components/community/profile-card-sheet.tsx',
+  'components/food/when-picker.tsx',
+  'components/food/plan-list.tsx',
+  'components/food/my-plan-parts.tsx',
+  'components/messages/chat-action-sheets.tsx',
+  'components/log-v2/amrap-parts.tsx',
 ];
 
 describe('the BottomSheet shell', () => {
@@ -112,13 +123,21 @@ describe('every transparent bottom sheet uses the shell', () => {
     expect(read('components/log-v2/history-sheet.tsx')).toContain('dragToDismiss="handle"');
   });
   it('every whole-sheet pull scrolls its rows by the shared rule (scroll while there is more, close at the top)', () => {
-    for (const f of ['components/ui/menu-sheet.tsx', 'components/community/profile-card-sheet.tsx', 'components/food/when-picker.tsx', 'components/food/plan-list.tsx', 'components/food/my-plan-parts.tsx']) {
+    for (const f of WHOLE_SHEET_PULLS) {
       const s = read(f);
       expect(s, f).toMatch(/<BottomSheet[^>]*\bdragToDismiss\b(?!=)/);
       expect(s, f).toContain('<SheetScrollView');
       // A plain vertical ScrollView there would not scroll under the whole-sheet pull (Fabric iOS).
       expect(s.match(/<ScrollView(?![^>]*horizontal)/g), f).toBeNull();
     }
+  });
+  // A new whole-sheet pull with a plain ScrollView would freeze its rows: it has to be named above.
+  it('knows every whole-sheet pull in the app', () => {
+    const found = (readdirSync(SRC, { recursive: true }) as string[])
+      .filter((f) => f.endsWith('.tsx') && !f.includes('.test.') && /<BottomSheet\b[^\n]*\bdragToDismiss\b(?!=)|^\s+dragToDismiss$/m.test(read(f)))
+      .filter((f) => f !== 'components/ui/bottom-sheet.tsx')
+      .sort();
+    expect(found).toEqual([...WHOLE_SHEET_PULLS].sort());
   });
   it('the page-sheet Finish sheet stays a page sheet', () => {
     expect(read('components/log/log-sheets.tsx')).toContain('presentationStyle="pageSheet"');
