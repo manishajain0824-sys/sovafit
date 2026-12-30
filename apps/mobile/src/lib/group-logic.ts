@@ -26,6 +26,7 @@ export type GroupMessageRow = {
   images_expired_at: string | null;
   /** Absent in a live event from a database that has no chat actions yet. */
   edited_at?: string | null;
+  reply_to_id?: string | null;
   deleted_by?: string | null;
 };
 
@@ -39,6 +40,7 @@ export const toGroupMessage = (r: GroupMessageRow): GroupMessage => ({
   imagePaths: r.image_paths,
   clientMsgId: r.client_msg_id,
   createdAt: r.created_at,
+  ...(r.reply_to_id ? { replyToId: r.reply_to_id } : null),
   removed: r.deleted_at !== null,
   expired: r.images_expired_at !== null,
   editedAt: r.edited_at ?? null,

@@ -14,6 +14,7 @@ import { ChatBackdrop, ChatFooter, ChatHeader, ChatTitle, DayPill, useChatRoundS
 import { CommentCard } from '@/components/messages/comment-card';
 import { Composer } from '@/components/messages/composer';
 import { useHoldList } from '@/components/messages/hold-list';
+import { SwipeToReply } from '@/components/messages/swipe-to-reply';
 import { ActionMenu, HeldMessage, HoldScrim, ReactionTray, type HoldAction } from '@/components/messages/hold-menu';
 import { useSignedUrls } from '@/components/messages/use-signed-urls';
 import { Button } from '@/components/ui';
@@ -28,6 +29,7 @@ import { photoStillShown } from '@/lib/group-logic';
 import { fetchMyWorkoutComments } from '@/lib/log-api';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useGroups } from '@/lib/use-groups';
+import { useChatReplies } from '@/lib/use-chat-replies';
 import { useMessageActions } from '@/lib/use-message-actions';
 import { useMessages, type CoachMessage } from '@/lib/use-messages';
 import { withPressed } from '@/theme/pressed';
@@ -35,7 +37,7 @@ import { palette, pressedOpacity, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-const ACTION_LABELS: Record<PhoneMenuItem, string> = { copy: 'Copy', edit: 'Edit', delete: 'Delete message', report: 'Report', block: 'Block' };
+const ACTION_LABELS: Record<PhoneMenuItem, string> = { copy: 'Copy', edit: 'Edit', delete: 'Delete message', report: 'Report', block: 'Block', reply: 'Reply' };
 const say = (message: string) => Alert.alert(message);
 const NO_REACTIONS: Readonly<Record<string, readonly MessageReactionRow[]>> = {};
 const never = () => Promise.resolve();
@@ -90,7 +92,6 @@ export default function CoachChat() {
     for (const i of items ?? []) if (!('state' in i) && !i.removed) for (const p of i.imagePaths) out.add(p).add(thumbPathOf(p));
     return [...out];
   }, [items]);
-  const urls = useSignedUrls(paths);
 
   // A photo open full screen closes when its message is deleted.
   const sent = useMemo(() => (items ?? []).flatMap((i) => ('state' in i ? [] : [i])), [items]);
@@ -140,8 +141,21 @@ export default function CoachChat() {
   const heldKey = held && heldMenu ? held.clientMsgId : null;
   const hold = useHoldList<ChatRow>(heldKey, actions.close, { actions: heldMenu?.items.length ?? 0, tray: heldMenu?.reactions ?? false }, { top: headerHeight, bottom: footerHeight });
 
+  const loadEarlier = chat?.loadEarlier ?? never;
+  const replies = useChatReplies<ChatRow>({ kind: 'message', messages: sent, rows, listRef: hold.list.ref, hasMore, loadEarlier, rereadOn: chat?.offPage ?? 0 });
+  const signed = useMemo(() => [...new Set([...paths, ...replies.paths])], [paths, replies.paths]);
+  const urls = useSignedUrls(signed);
+  const quoteName = () => first ?? 'Your coach';
+
+  function answer(m: CoachMessage) {
+    actions.close();
+    actions.cancelEdit();
+    replies.reply(m);
+  }
+
   function heldActions(m: CoachMessage, items: readonly PhoneMenuItem[]): HoldAction[] {
     const run: Record<PhoneMenuItem, () => void> = {
+      reply: () => answer(m),
       copy: () => {
         actions.close();
         void Clipboard.setStringAsync(m.body).catch(() => undefined);
@@ -241,6 +255,7 @@ export default function CoachChat() {
           <ChatBackdrop />
           <FlatList
             {...hold.list}
+            onScrollToIndexFailed={replies.onScrollToIndexFailed}
             testID="coach-thread"
             style={styles.thread}
             contentContainerStyle={[styles.list, { paddingTop: footerHeight + 10, paddingBottom: headerHeight + 8 }]}
@@ -274,7 +289,7 @@ export default function CoachChat() {
               const stored = 'id' in r.item ? (byId.get(r.item.id) ?? null) : null;
               const mine = stored ? stored.senderId === me : true;
               const menu = stored ? menuOf(stored) : null;
-              const bubble = (
+              const message = (
                 <Bubble
                   item={r.item}
                   mine={mine}
@@ -291,9 +306,14 @@ export default function CoachChat() {
                   onOpenReactions={stored ? () => actions.openWho(stored.id) : undefined}
                   onLongPress={stored && menu ? () => actions.hold(stored.id) : undefined}
                   lit={stored !== null && actions.editing?.id === stored.id}
+                  flash={stored !== null && replies.flashId === stored.id}
+                  {...replies.bubble(r.item, me, quoteName, urls)}
                   heldMaxHeight={r.key === heldKey ? hold.heldMaxHeight : undefined}
                 />
               );
+              // Swipe right answers, where the menu would offer Reply.
+              const swipe = stored && menu?.items.includes('reply') && heldKey === null ? () => answer(stored) : undefined;
+              const bubble = r.key === heldKey ? message : <SwipeToReply onReply={swipe}>{message}</SwipeToReply>;
               if (!stored || !menu || r.key !== heldKey) return bubble;
               const myReaction = (reactions[stored.id] ?? []).find((x) => x.userId === me)?.reaction ?? null;
               return (
@@ -316,11 +336,13 @@ export default function CoachChat() {
             <Composer
               onSend={(draft) => {
                 actions.clearNotice();
-                return chat.send(draft);
+                chat.send({ ...draft, replyToId: replies.replyToId });
+                replies.clear();
               }}
               placeholder={first ? `Message ${first}` : 'Message your coach'}
               edit={actions.editing ? { ...actions.editing, onSave: actions.saveEdit, onCancel: actions.cancelEdit } : null}
               notice={actions.notice}
+              reply={replies.strip(me, quoteName, urls)}
             />
             {heldKey ? <HoldScrim edge="bottom" onClose={actions.close} /> : null}
           </ChatFooter>

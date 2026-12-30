@@ -10,13 +10,14 @@ import { MENU_POPOVER_WIDTH, menuPopoverPlace, type MenuAnchor } from '@/lib/men
 export type { MenuAnchor } from '@/lib/menu-popover-logic';
 
 /** The small icon before a row's label (the mock-up's icon table). Report reasons and Cancel have none. */
-export type MenuIconName = 'copy' | 'pencil' | 'bin' | 'minus' | 'flag' | 'block' | 'swap' | 'plus' | 'link' | 'unlink' | 'drop' | 'skip' | 'note' | 'share' | 'camera' | 'image' | 'sides';
+export type MenuIconName = 'reply' | 'copy' | 'pencil' | 'bin' | 'minus' | 'flag' | 'block' | 'swap' | 'plus' | 'link' | 'unlink' | 'drop' | 'skip' | 'note' | 'share' | 'camera' | 'image' | 'sides';
 
 const ICON_SIZE = 22;
 const ICON_COLUMN = 24;
 /** Drawn on a 24 x 24 grid, 2.2 stroke, round caps: the same line icons as the menu mock-up. */
 export function MenuIcon({ name, color }: { name: MenuIconName; color: ColorValue }) {
   const paths: Record<MenuIconName, ReactNode> = {
+    reply: <><Path d="M10 5L4 11l6 6" /><Path d="M4 11h9a7 7 0 0 1 7 7v1" /></>,
     copy: <><Rect x={9} y={9} width={11} height={11} rx={2.5} /><Path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15" /></>,
     pencil: <><Path d="M4 20h4L19 9l-4-4L4 16v4z" /><Path d="M14 6l4 4" /></>,
     bin: <><Path d="M4 7h16" /><Path d="M10 11v6M14 11v6" /><Path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><Path d="M9 7V4h6v3" /></>,

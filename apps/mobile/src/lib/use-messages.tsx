@@ -34,7 +34,7 @@ import { useCoachReactions } from './use-coach-reactions';
 import { useCoachThread } from './use-coach-thread';
 
 export type ThreadItem = CoachMessage | OutboxItem;
-export type Draft = { body: string; photos: OutboxPhoto[] };
+export type Draft = { body: string; photos: OutboxPhoto[]; replyToId?: string | undefined };
 
 type MessagesState = {
   /** 'offline' when the thread could not be read; messages written meanwhile still wait in the outbox. */
@@ -56,6 +56,8 @@ type MessagesState = {
   unread: number;
   seenId: string | null;
   hasMore: boolean;
+  /** Goes up when a message that isn't held changed (use-coach-thread). */
+  offPage: number;
   send: (draft: Draft) => void;
   retry: (clientMsgId: string) => void;
   /** Deletes a failed message (it will never be sent). */
@@ -108,7 +110,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
 
   // The messages held, with both read marks (use-coach-thread): a fresh read replaces them, so a missed edit or delete
   // still arrives, and of two copies of one message the newer edit or delete stays.
-  const { messages, hasMore, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier: readEarlier } = useCoachThread(me);
+  const { messages, offPage, hasMore, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier: readEarlier } = useCoachThread(me);
 
   // Reactions: read and heard only while the chat is on screen (use-coach-reactions).
   const { reactions, reactMine, syncReactions } = useCoachReactions(conversationId, viewing, messages);
@@ -307,6 +309,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
           createdAt,
           photos: queued,
           state: 'sending',
+          ...(draft.replyToId ? { replyToId: draft.replyToId } : null),
         });
         await box.flush();
       })();
@@ -331,6 +334,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       imagePaths: e.photos.map((p) => photoUri(p.thumbUri)),
       createdAt: e.createdAt,
       state: e.state,
+      ...(e.replyToId ? { replyToId: e.replyToId } : null),
     }));
     return {
       status,
@@ -348,6 +352,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       // Never on a message I deleted: it moves to my last seen message that is still there.
       seenId: seenCoachMessageId(messages, me, theirReadAt),
       hasMore,
+      offPage,
       send,
       retry,
       remove,
@@ -355,7 +360,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       loadEarlier,
       setViewing,
     };
-  }, [status, busy, conversationId, me, messages, reactions, reactTo, editOwn, deleteOwn, entries, myReadAt, theirReadAt, hasMore, send, retry, remove, reload, loadEarlier]);
+  }, [status, busy, conversationId, me, messages, reactions, reactTo, editOwn, deleteOwn, entries, myReadAt, theirReadAt, hasMore, offPage, send, retry, remove, reload, loadEarlier]);
 
   return <MessagesContext.Provider value={value}>{children}</MessagesContext.Provider>;
 }

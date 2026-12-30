@@ -37,11 +37,11 @@ export function messageMenuItems(m: { mine: boolean; deleted: boolean; archived:
   return out;
 }
 
-export type PhoneMenuItem = 'copy' | 'edit' | 'delete' | 'report' | 'block';
+export type PhoneMenuItem = 'reply' | 'copy' | 'edit' | 'delete' | 'report' | 'block';
 
 /**
  * What press and hold offers on the phone (pictures hold-1, private-1, rare-1): the six reactions, unless the chat is
- * archived, and the actions. Own words get Copy, Edit (while `editable`) and Delete; someone else's get Copy, then
+ * archived, and the actions. Reply comes first (not in an archived group). Own words get Copy, Edit (while `editable`) and Delete; someone else's get Copy, then
  * Report and Block where the chat has them (a group; never the private chat, never blocking a coach). Copy and Edit
  * need words. Null: nothing to hold (a deleted line, or a message still on its way or not sent).
  */
@@ -56,7 +56,8 @@ export function phoneMessageMenu(m: {
   canBlock: boolean;
 }): { reactions: boolean; items: PhoneMenuItem[] } | null {
   if (m.deleted || m.pending) return null;
-  const items: PhoneMenuItem[] = [];
+  // An archived group takes no new messages, so nothing there can be answered.
+  const items: PhoneMenuItem[] = m.archived ? [] : ['reply'];
   if (m.hasWords) items.push('copy');
   if (m.mine) {
     if (m.editable && m.hasWords && !m.archived) items.push('edit');

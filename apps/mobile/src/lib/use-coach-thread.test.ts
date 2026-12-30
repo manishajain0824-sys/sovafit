@@ -317,3 +317,13 @@ describe('useCoachThread: the read marks arrive with the messages', () => {
     expect(state()).toMatchObject({ myReadAt: stamp(9), theirReadAt: stamp(7) });
   });
 });
+
+describe('useCoachThread: a change to a message that is not held', () => {
+  it('is signalled, so a quote of it is read again', async () => {
+    await state().readAgain('c');
+    state().live(toCoachMessage(row(8, { body: 'edited' })));
+    expect(state().offPage).toBe(0);
+    state().live(toCoachMessage(deleted(row(2))));
+    expect(state().offPage).toBe(1);
+  });
+});
