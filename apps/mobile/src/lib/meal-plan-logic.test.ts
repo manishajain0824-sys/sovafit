@@ -16,6 +16,8 @@ import {
   pickCalls,
   planErrorText,
   reviewPicks,
+  pickLeft,
+  dayGoal,
   searchBook,
   setServings,
   slotChipLabel,
@@ -135,7 +137,7 @@ describe('dayView', () => {
     const v = dayView(d, '2026-12-24', '2026-12-24', [], undefined);
     expect(v.next).toBe('Next: Dinner, pick from your recipe book');
     expect(v.slots[2].pick).toBe(true);
-    expect(itemLine(d.items[d.items.length - 1])).toBe('650 kcal budget');
+    expect(itemLine(d.items[d.items.length - 1])).toBe('Any recipe, any servings');
   });
   it('a planned meal and a free meal at the same minute: the planned one leads, in either order of arrival', () => {
     const planned = eaten('p', '2026-12-23T19:00:00', 'd1', 640);
@@ -313,25 +315,36 @@ describe('picks', () => {
     expect(names(toggleQuickPick(NO_RECIPE_FILTERS, 'high_protein'))).toEqual(['Salmon, potatoes', 'Turkey chilli']);
     expect(names(toggleFilterDiet(NO_RECIPE_FILTERS, 'vegetarian'))).toEqual(['Chickpea curry']);
   });
-  it('reviews the day against the plan, with chips and a closer-recipe hint', () => {
-    const r = reviewPicks(day, book, togglePick({}, 'p1', 'r1'));
+  const goal = { kcal: 1500, protein: 100, carbs: 150, fat: 50 };
+
+  it('says what is left today: day goal minus planned meals minus picks, whatever budget an old plan had', () => {
+    const none = pickLeft(day, book, {}, goal, 'Today')!;
+    expect(none.line).toBe('Today · goal 1,500 · breakfast 400');
+    expect(none.left.items.map((i) => i.left)).toEqual([1100, 80, 100, 40]);
+    const two = pickLeft(day, book, setServings(togglePick({}, 'p1', 'r2'), 'p1', 'r2', 2), goal, 'Today')!;
+    expect(two.line).toBe('Today · goal 1,500 · with your picks');
+    expect(two.left.over.map((i) => i.key)).toEqual(['kcal', 'protein', 'carbs', 'fat']);
+  });
+  it('shows nothing left or over without a day goal', () => {
+    expect(pickLeft(day, book, {}, null, 'Today')).toBeNull();
+    expect(dayGoal(null)).toBeNull();
+    expect(dayGoal({ calories: 1500, protein: 100, carbs: null, fat: 50 })).toEqual({ kcal: 1500, protein: 100, carbs: null, fat: 50 });
+  });
+  it('reviews the day against the day goal, not the meal budget', () => {
+    const r = reviewPicks(day, book, togglePick({}, 'p1', 'r1'), goal);
     expect(r.any).toBe(true);
     expect(r.meals).toHaveLength(1);
-    expect(r.meals[0].fits).toBe(false);
-    expect(r.meals[0].hint?.text).toMatch(/^Low on protein\. /);
-    expect(r.meals[0].hint?.recipeId).toBe('r2');
+    expect(r.meals[0].total?.kcal).toBe(580);
+    expect(r.meals[0]).not.toHaveProperty('hint');
     const protein = r.rows.find((x) => x.key === 'protein')!;
-    expect(protein.plan).toBe(65);
+    expect(protein.goal).toBe(100);
     expect(protein.mine).toBe(42);
-    expect(protein.fit.kind).toBe('under');
-    expect(r.dayFits).toBe(false);
+    expect(protein.fit?.kind).toBe('under');
+    expect(reviewPicks(day, book, {}, goal).any).toBe(false);
   });
-  it('a pick that fits is collapsed and has no hint; nothing picked is not "any"', () => {
-    const fit = reviewPicks(day, [{ recipeId: 'r9', versionId: 'v', name: 'Plan twin', kcal: 650, protein: 45, carbs: 65, fat: 22, shared: true, categories: [], prepMinutes: null, cookMinutes: null }], togglePick({}, 'p1', 'r9'));
-    expect(fit.meals[0].fits).toBe(true);
-    expect(fit.meals[0].hint).toBeNull();
-    expect(fit.dayFits).toBe(true);
-    expect(reviewPicks(day, book, {}).any).toBe(false);
+  it('reviews without a goal: your numbers only', () => {
+    const r = reviewPicks(day, book, togglePick({}, 'p1', 'r1'), null);
+    expect(r.rows.every((x) => x.goal === null && x.fit === null && x.goalPct === 0 && x.minePct === 100)).toBe(true);
   });
   it('makes one call per pick slot with picks', () => {
     expect(pickCalls(day, {})).toEqual([]);

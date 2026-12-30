@@ -3,15 +3,16 @@
 // logged", never 0 kcal; no red for differences. Swap and Pick only STORE the client's choice for a day and slot (any day
 // of the plan) and log nothing; "Log this" logs the choice or the planned meal, today or past only.
 import {
-  closerRecipe,
   countedItems,
-  dayPickFit,
+  dayLeft,
+  fitCheck,
+  type DayLeft,
+  type DayLeftGoal,
+  type MacroTargets,
   filterRecipes,
   mealTypeOf,
   normalizeRecipeCategories,
-  pickFit,
   planDay,
-  planDayTotals,
   plannedVsEaten,
   stepAmount,
   sumMacros,
@@ -19,7 +20,6 @@ import {
   type DayComparison,
   type Fit,
   type IsoDate,
-  type MacroFit,
   type MealPlanSlot,
   type RecipeCategory,
   type RecipeFilters,
@@ -290,9 +290,9 @@ export function slotChipLabel(state: PlanSlotState): string | null {
   }
 }
 
-/** One planned item's line: "457 kcal · 1 serving", or the budget of a recipe-book slot. */
+/** One planned item's line: "457 kcal · 1 serving"; a recipe-book slot has no budget, even on a plan sent with one. */
 export function itemLine(i: MobilePlanItem): string {
-  if (i.kind === 'pick') return `${Math.round(i.kcal)} kcal budget`;
+  if (i.kind === 'pick') return 'Any recipe, any servings';
   const serving = i.servingLabel && i.quantity ? `${trimNum(i.quantity)} ${i.servingLabel.replace(/^1\s+/, '')}` : null;
   return [`${Math.round(i.kcal)} kcal`, serving].filter(Boolean).join(' · ');
 }
@@ -440,7 +440,7 @@ export const MACRO_KEYS: readonly MacroKey[] = ['kcal', 'protein', 'carbs', 'fat
 export const MACRO_LABEL: Record<MacroKey, string> = { kcal: 'kcal', protein: 'Protein', carbs: 'Carbs', fat: 'Fat' };
 export const macroText = (key: MacroKey, v: number): string => (key === 'kcal' ? `${Math.round(v).toLocaleString('en-US')}` : `${Math.round(v)} g`);
 
-/** The pick slots of a day: the "pick" item of each slot (the budget). */
+/** The pick slots of a day: the "pick" item of each slot. */
 export function pickItems(day: PlanDay): MobilePlanItem[] {
   return day.slots.flatMap((s) => (s.items as MobilePlanItem[]).filter((i) => i.kind === 'pick').slice(0, 1));
 }
@@ -450,53 +450,57 @@ export type MealReview = {
   slot: MealPlanSlot;
   picks: { recipe: BookRecipe; servings: number; macros: PlanMacros }[];
   total: PlanMacros | null;
-  fit: MacroFit | null;
-  /** Fits on all four numbers: shown collapsed. */
-  fits: boolean;
-  /** "Low on protein. Salmon, potatoes is closer: 42 g." for a single pick that a better recipe would beat. */
-  hint: { text: string; recipeId: string } | null;
 };
-export type DayRow = { key: MacroKey; plan: number; mine: number; fit: Fit; planPct: number; minePct: number };
-export type Review = { meals: MealReview[]; rows: DayRow[]; dayFits: boolean; any: boolean };
+/** goal and fit are null without a day goal: only the client's own numbers are shown. */
+export type DayRow = { key: MacroKey; goal: number | null; mine: number; fit: Fit | null; goalPct: number; minePct: number };
+export type Review = { meals: MealReview[]; rows: DayRow[]; any: boolean };
 
-const worstMiss = (v: PlanMacros, b: PlanMacros) => Math.max(...MACRO_KEYS.map((k) => (b[k] > 0 ? Math.abs(v[k] - b[k]) / b[k] : 0)));
-const biggestMiss = (v: PlanMacros, b: PlanMacros): MacroKey => MACRO_KEYS.reduce((a, k) => ((b[k] > 0 ? Math.abs(v[k] - b[k]) / b[k] : 0) > (b[a] > 0 ? Math.abs(v[a] - b[a]) / b[a] : 0) ? k : a), 'kcal' as MacroKey);
+/** The client's day targets in the shape the limit maths reads. */
+export function dayGoal(t: MacroTargets | null): DayLeftGoal | null {
+  return t ? { kcal: t.calories, protein: t.protein, carbs: t.carbs, fat: t.fat } : null;
+}
 
-/**
- * "Review your picks": the day first (your plan against fixed meals + your picks, per macro), then each recipe-book meal
- * with its own fit. The plan total counts each pick slot's budget; fixed planned meals count on both sides.
- */
-export function reviewPicks(day: PlanDay, book: readonly BookRecipe[], state: PickState): Review {
-  const picksOf = pickItems(day);
-  const fixed = day.slots.flatMap((s) => countedItems(s.items.filter((i) => (i as MobilePlanItem).kind !== 'pick')));
-  const planTotal = planDayTotals(day) ?? { kcal: 0, protein: 0, carbs: 0, fat: 0 };
-  const meals = picksOf.map((item): MealReview => {
+function pickedMeals(day: PlanDay, book: readonly BookRecipe[], state: PickState): MealReview[] {
+  return pickItems(day).map((item): MealReview => {
     const picks = (state[item.id] ?? []).flatMap((p) => {
       const recipe = book.find((r) => r.recipeId === p.recipeId);
       return recipe ? [{ recipe, servings: p.servings, macros: scaled(recipe, p.servings) }] : [];
     });
-    const macros = picks.map((p) => p.macros);
-    const total = macros.length > 0 ? sumMacros(macros) : null;
-    const fit = picks.length > 0 ? pickFit(item, macros) : null;
-    let hint: MealReview['hint'] = null;
-    if (fit && !fit.allFit && picks.length === 1 && total) {
-      const best = closerRecipe(item, [], book.filter((r) => r.recipeId !== picks[0].recipe.recipeId));
-      if (best && worstMiss(best, item) < worstMiss(total, item)) {
-        const key = biggestMiss(total, item);
-        const word = total[key] < item[key] ? 'Low on' : 'High on';
-        hint = { text: `${word} ${key === 'kcal' ? 'kcal' : key}. ${best.name} is closer: ${macroText(key, best[key])}${key === 'kcal' ? ' kcal' : ''}.`, recipeId: best.recipeId };
-      }
-    }
-    return { item, slot: item.slot, picks, total, fit, fits: fit?.allFit === true, hint };
+    return { item, slot: item.slot, picks, total: picks.length > 0 ? sumMacros(picks.map((p) => p.macros)) : null };
   });
+}
+
+/** The planned meals of a day, recipe-book slots left out (a budget on an older plan counts for nothing). */
+const fixedItems = (day: PlanDay) => day.slots.map((s) => ({ slot: s.slot, items: countedItems(s.items.filter((i) => (i as MobilePlanItem).kind !== 'pick')) }));
+
+const andList = (parts: string[]): string => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : (parts[0] ?? ''));
+
+/**
+ * The "left today" card of Pick your meals: day goal minus planned meals minus picks, with the line above the number
+ * ("Today · goal 1,718 · breakfast and lunch 826", or "· with your picks"). Null without a day goal.
+ */
+export function pickLeft(day: PlanDay, book: readonly BookRecipe[], state: PickState, goal: DayLeftGoal | null, dayLabel: string): { line: string; left: DayLeft } | null {
+  const fixed = fixedItems(day).filter((s) => s.items.length > 0);
+  const planned = sumMacros(fixed.flatMap((s) => s.items));
+  const picks = pickedMeals(day, book, state).flatMap((m) => m.picks.map((p) => p.macros));
+  const left = dayLeft(goal, planned, sumMacros(picks));
+  if (!left || goal?.kcal == null) return null;
+  const rest = picks.length > 0 ? 'with your picks' : fixed.length > 0 ? `${andList(fixed.map((s) => s.slot.toLowerCase()))} ${macroText('kcal', planned.kcal)}` : null;
+  return { line: [dayLabel, `goal ${macroText('kcal', goal.kcal)}`, rest].filter(Boolean).join(' · '), left };
+}
+
+/** "Review your picks": the day (planned meals + your picks) against the day goal, then what was picked for each meal. */
+export function reviewPicks(day: PlanDay, book: readonly BookRecipe[], state: PickState, goal: DayLeftGoal | null): Review {
+  const meals = pickedMeals(day, book, state);
   const allPicks = meals.flatMap((m) => m.picks.map((p) => p.macros));
-  const dayFit = dayPickFit(planTotal, fixed, allPicks);
-  const mine = sumMacros([...fixed, ...allPicks]);
+  const mine = sumMacros([...fixedItems(day).flatMap((s) => s.items), ...allPicks]);
   const rows = MACRO_KEYS.map((key): DayRow => {
-    const top = Math.max(planTotal[key], mine[key], 1);
-    return { key, plan: planTotal[key], mine: mine[key], fit: dayFit[key], planPct: Math.round((planTotal[key] / top) * 100), minePct: Math.round((mine[key] / top) * 100) };
+    const g = goal?.[key] ?? null;
+    const target = g !== null && g > 0 ? g : null;
+    const top = Math.max(target ?? 0, mine[key], 1);
+    return { key, goal: target, mine: mine[key], fit: target === null ? null : fitCheck(mine[key], target), goalPct: Math.round(((target ?? 0) / top) * 100), minePct: Math.round((mine[key] / top) * 100) };
   });
-  return { meals, rows, dayFits: dayFit.allFit, any: allPicks.length > 0 };
+  return { meals, rows, any: allPicks.length > 0 };
 }
 
 export type PickCall = { itemId: string; slot: MealPlanSlot; picks: { recipe_id: string; servings: number }[] };
