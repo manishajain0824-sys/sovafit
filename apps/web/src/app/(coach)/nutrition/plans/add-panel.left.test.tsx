@@ -38,6 +38,8 @@ async function type(el: HTMLElement, value: string) {
   });
 }
 const click = (el: HTMLElement) => act(async () => { el.click(); });
+/** Opens "Let the client choose" if it is closed. */
+const openChoose = async () => { if (q('let-choose')!.getAttribute('aria-expanded') !== 'true') await click(q('let-choose')!); };
 const empty = (slot: 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack') => ({ slot, total: null });
 const monday = (slot: 'Breakfast' | 'Lunch', meals: AddPanelLeft['meals'], grams = true): AddPanelLeft => ({
   day: 'Monday',
@@ -63,6 +65,7 @@ describe('Add-a-meal drawer: what is left, on top (drawing v7 screens 1-2)', () 
     expect(text('left-kcal')).toBe('1,297 kcal left');
     expect(text('left-empty')).toBe('4 meals empty · about 325 each');
     expect(text('left-grams')).toBe('100 g protein left 130 g carbs left 40 g fat left');
+    await openChoose();
     await click(q('book-toggle')!);
     expect(text('book-use')).toBe('Use 325');
     await click(q('book-use')!);
@@ -74,6 +77,7 @@ describe('Add-a-meal drawer: what is left, on top (drawing v7 screens 1-2)', () 
     await mount(monday('Lunch', [{ slot: 'Breakfast', total: { kcal: 350, protein: 25, carbs: 35, fat: 12 } }, empty('Lunch'), empty('Dinner'), empty('Snack')]), 'Lunch');
     expect(text('left-line')).toBe('Monday · goal 1,297 · breakfast 350');
     expect(text('left-kcal')).toBe('947 kcal left');
+    await openChoose();
     await click(q('book-toggle')!);
     await type(q('book-kcal')!, '350');
     await type(q('book-protein')!, '30');
@@ -103,15 +107,18 @@ describe('Add-a-meal drawer: what is left, on top (drawing v7 screens 1-2)', () 
 
   it('offering a choice: the option is not eaten as well, so it is not counted', async () => {
     await mount(monday('Breakfast', [{ slot: 'Breakfast', total: { kcal: 350, protein: 25, carbs: 35, fat: 12 } }, empty('Lunch')]), 'Breakfast', { canChoose: true });
-    await quickLine();
+    await openChoose();
     await click(q('offer-choice')!);
+    await quickLine();
     await type(q('line-kcal')!, '297');
     expect(text('left-kcal')).toBe('947 kcal left');
   });
 
   it('a recipe-book slot adds on top even with "Offer a choice" ticked, so its budget still counts down', async () => {
     await mount(monday('Breakfast', [{ slot: 'Breakfast', total: { kcal: 350, protein: 25, carbs: 35, fat: 12 } }, empty('Lunch')]), 'Breakfast', { canChoose: true });
+    await openChoose();
     await click(q('offer-choice')!);
+    await openChoose();
     await click(q('book-toggle')!);
     await type(q('book-kcal')!, '297');
     expect(text('left-kcal')).toBe('650 kcal left');

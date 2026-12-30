@@ -1490,3 +1490,27 @@
 .leftGrams b { display: block; font-size: 19px; font-weight: 800; color: var(--ct-text); }
 .leftGrams span { font-size: 12px; font-weight: 600; color: var(--ct-text2); }
 .useChip { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--ct-primary); background: none; color: var(--ct-accent-text); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+
+/* Days row, filled-meal card and "Let the client choose" (drawing-v4, 2026-12-30). */
+.days { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--ct-space-2); }
+.days > b { font-size: 15px; font-weight: 700; }
+.addDrawer .days .everyDay { text-decoration: none; color: var(--ct-copper-text); padding-inline-end: 0; }
+.dayChips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; width: 100%; }
+.dayChipBtn { position: relative; min-width: 0; min-height: 44px; padding: 0; border: 1px solid var(--ct-border-strong); border-radius: 10px; background: transparent; color: var(--ct-text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.dayChipBtn[aria-pressed='true'] { background: var(--ct-primary); border-color: var(--ct-primary); color: var(--ct-on-primary); }
+.dayOwn { border-color: var(--ct-primary); background: color-mix(in srgb, var(--ct-primary) 12%, transparent); color: var(--ct-primary); cursor: default; }
+.dayDot { position: absolute; left: calc(50% - 2.5px); bottom: 5px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.dayChipBtn:focus-visible, .mealBtn:focus-visible, .chooseRow:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.mealCard { display: flex; flex-direction: column; gap: var(--ct-space-3); padding: 14px; border-radius: 14px; background: var(--ct-fill); border: 1px solid var(--ct-card-nest-bd); border-left: 3.5px solid var(--ct-primary); }
+.mealItems { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-3); }
+.mealHead { display: flex; align-items: center; gap: var(--ct-space-3); margin-bottom: var(--ct-space-3); }
+.mealHead .rowText { display: flex; flex-direction: column; min-width: 0; }
+.mealActions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ct-space-2); }
+.mealBtn { min-height: 44px; border: 1.5px solid var(--ct-border-strong); border-radius: var(--ct-radius-pill); background: transparent; color: var(--ct-text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.choosingTag { align-self: flex-start; border-radius: var(--ct-radius-pill); padding: 3px var(--ct-space-2-5); font-size: 12px; font-weight: 800; background: var(--ct-card-nest); border: 1px solid var(--ct-card-nest-bd); }
+.choose { display: flex; flex-direction: column; border-top: 1px solid var(--ct-divider); }
+.chooseRow { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0; border: 0; background: transparent; color: var(--ct-text); font: inherit; font-size: 14px; cursor: pointer; }
+.chooseRow b { font-weight: 700; }
+.chooseRow svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chooseItem { display: flex; flex-direction: column; gap: var(--ct-space-1); padding-block: var(--ct-space-2); }
+.chooseItem + .chooseItem { border-top: 1px solid var(--ct-divider); }
