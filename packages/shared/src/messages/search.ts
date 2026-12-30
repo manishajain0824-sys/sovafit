@@ -53,7 +53,7 @@ export function searchSnippet(body: string, term: string): string {
 }
 
 /** Never a deleted message (its photos and words are gone too). */
-export const shownInSearch = (row: { deleted_at: string | null }): boolean => row.deleted_at === null;
+export const shownInSearch = (row: { deleted_at: string | null; images_expired_at?: string | null }): boolean => row.deleted_at === null;
 
 export type MediaRow = { id: string; sender_id: string; body: string; created_at: string; image_paths: readonly string[]; deleted_at: string | null; images_expired_at?: string | null };
 export type MediaPhoto = { key: string; messageId: string; path: string; thumbPath: string; senderId: string; caption: string; createdAt: string };

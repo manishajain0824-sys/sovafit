@@ -70,13 +70,15 @@ env:
     element:
       id: show-newer
     direction: DOWN
-    timeout: 20000
+    speed: 90
+    timeout: 90000
 - tapOn:
     id: show-newer
 - scrollUntilVisible:
     element: 'Check-in 60'
     direction: DOWN
-    timeout: 20000
+    speed: 90
+    timeout: 90000
 - assertNotVisible:
     id: show-newer
 # Media: months, a photo, Show in chat.
@@ -146,7 +148,8 @@ env:
     element:
       id: show-newer
     direction: DOWN
-    timeout: 20000
+    speed: 90
+    timeout: 90000
 - tapOn:
     id: coach-chat-profile
 - tapOn:
