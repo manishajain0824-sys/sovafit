@@ -898,6 +898,21 @@ export {
 } from './messages/chat-view';
 export { isBadReply, quoteFromRow, quoteLine, quoteOfMessage, quoteToShow, quoteWho } from './messages/reply';
 export type { QuotedMessage, ReplyQuote, ReplyQuoteRow } from './messages/reply';
+export {
+  SEARCH_MIN_LETTERS,
+  highlightParts,
+  likePattern,
+  mediaCountLabel,
+  mediaPhotos,
+  mediaSections,
+  photoTimeLabel,
+  resultCountLabel,
+  resultDateLabel,
+  searchSnippet,
+  searchTerm,
+  shownInSearch,
+} from './messages/search';
+export type { HighlightPart, MediaPhoto, MediaRow, MediaSection } from './messages/search';
 export type { DeletedBy, EditSaveState, MenuItem, PhoneMenuItem, ReactedPerson, ReactionPillFace, ReactionPillModel, ReportCardParts } from './messages/chat-view';
 export { FULL_MAX_EDGE, THUMB_MAX_EDGE, MAX_PHOTOS, fitWithin, photoPaths, thumbPathOf, isAlreadyUploaded, mergeById } from './messages/photos';
 export type { PhotoExt } from './messages/photos';

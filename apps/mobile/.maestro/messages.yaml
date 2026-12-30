@@ -64,12 +64,17 @@ env:
 # The coach's name in the header opens the Coach screen; Back returns to the chat, and Back from the chat to Chats and then Today.
 - tapOn:
     id: coach-chat-profile
+# The coach's name opens Chat info (2026-12-30); its Coach profile row opens the Coach screen.
+- tapOn:
+    id: info-coach-profile
 - extendedWaitUntil:
     visible:
       id: coach-open-chat
     timeout: 10000
 - tapOn:
     id: coach-back
+- tapOn:
+    id: info-back
 - extendedWaitUntil:
     visible: 'Great, bring water'
     timeout: 10000

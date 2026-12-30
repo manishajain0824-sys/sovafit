@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { mergeFresh } from '@caltracker/shared';
 import { applyIfHeld, applyLive, replaceCoachThread, type CoachMessage, type CoachMessageRow } from './coach-chat-logic';
-import { PAGE_SIZE, loadEarlier as fetchEarlier, loadMessages, loadReads, toMessage } from './messages-api';
+import { loadAround, loadNewer as fetchNewer } from './chat-search-api';
+import { MESSAGE_COLUMNS, PAGE_SIZE, loadEarlier as fetchEarlier, loadMessages, loadReads, toMessage } from './messages-api';
 
 /** A fresh read goes back at most this many pages; anything older is dropped and "Show earlier" reads it again. */
 export const HELD_PAGES_MAX = 10;
@@ -35,6 +36,19 @@ async function readThread(conversationId: string, oldestHeld: string | null): Pr
   return { rows, more };
 }
 
+/**
+ * A fresh read: around `at` when the chat was opened at one message (search, "Show in chat") and it can still be read,
+ * else the newest page and earlier pages back to `oldestHeld`.
+ */
+async function readFresh(conversationId: string, oldestHeld: string | null, at: string | null): Promise<{ rows: CoachMessageRow[]; more: boolean; newer: boolean; found: boolean }> {
+  if (at !== null) {
+    const around = await loadAround<CoachMessageRow>({ kind: 'coach', id: conversationId }, at, MESSAGE_COLUMNS);
+    if (around) return { rows: around.rows, more: around.olderMore, newer: around.newerMore, found: true };
+  }
+  const latest = await readThread(conversationId, at !== null ? null : oldestHeld);
+  return { ...latest, newer: false, found: false };
+}
+
 type Arrival = { n: number; message: CoachMessage };
 const since = (list: readonly Arrival[], n: number) => list.filter((x) => x.n > n).map((x) => x.message);
 
@@ -52,6 +66,16 @@ export function useCoachThread(me: string) {
     held.current = messages;
   });
   const more = useRef(false);
+  // Opened at one message: `anchor` is it while newer messages are still to come ("Show newer messages"); every fresh
+  // read then reads around it again, and a new message heard live is left for "Show newer" (it would sit below a gap).
+  const anchor = useRef<string | null>(null);
+  const [hasNewer, setHasNewerState] = useState(false);
+  const newer = useRef(false);
+  const setNewer = useCallback((value: boolean) => {
+    newer.current = value;
+    setHasNewerState(value);
+    if (!value) anchor.current = null;
+  }, []);
   const setMore = useCallback((value: boolean) => {
     more.current = value;
     setHasMore(value);
@@ -69,7 +93,7 @@ export function useCoachThread(me: string) {
     // Not held: new, or an edit or delete off the page, which a quote may be showing.
     if (!held.current.some((m) => m.id === message.id)) setOffPage((n) => n + 1);
     arrived.current = [...arrived.current.slice(-199), { n: ++arrivedCount.current, message }];
-    setMessages((prev) => applyLive(prev, message, more.current));
+    setMessages((prev) => (newer.current ? applyIfHeld(prev, message) : applyLive(prev, message, more.current)));
   }, []);
 
   /** A read mark heard live, or my own after marking the chat read. */
@@ -88,21 +112,63 @@ export function useCoachThread(me: string) {
    * read (nothing changes then). An older read that ends after a newer one was shown is dropped; one that ends after
    * a newer one failed is still shown.
    */
-  const readAgain = useCallback(
-    async (conversationId: string): Promise<string[]> => {
+  const read = useCallback(
+    async (conversationId: string, fromLatest = false): Promise<{ ids: string[]; found: boolean }> => {
       const mine = ++run.current;
       const from = arrivedCount.current;
-      const [result, reads] = await Promise.all([readThread(conversationId, held.current[0]?.createdAt ?? null), loadReads(conversationId, me)]);
-      if (mine < applied.current) return [];
+      const oldestHeld = fromLatest ? null : (held.current[0]?.createdAt ?? null);
+      const [result, reads] = await Promise.all([readFresh(conversationId, oldestHeld, anchor.current), loadReads(conversationId, me)]);
+      // Shown over by a later read (which read around the same message): what this read found still holds.
+      if (mine < applied.current) return { ids: [], found: result.found };
       applied.current = mine;
       // The read marks go first, so no render has the new messages without them.
       setMyReadAt((prev) => later(prev, reads.mine));
       setTheirReadAt((prev) => later(prev, reads.theirs));
-      setMessages(replaceCoachThread(result.rows.map(toMessage), since(arrived.current, from), result.more));
+      const fetched = new Set(result.rows.map((r) => r.id));
+      // Away from the latest, only changes to the messages read are put back (no new ones below the gap).
+      const back = since(arrived.current, from).filter((m) => !result.newer || fetched.has(m.id));
+      setMessages(replaceCoachThread(result.rows.map(toMessage), back, result.more));
       setMore(result.more);
-      return result.rows.map((r) => r.id);
+      setNewer(result.newer);
+      return { ids: result.rows.map((r) => r.id), found: result.found };
     },
-    [me, setMore],
+    [me, setMore, setNewer],
+  );
+  const readAgain = useCallback(async (conversationId: string): Promise<string[]> => (await read(conversationId)).ids, [read]);
+
+  /** Opens the chat at one message. `found` is false when it is deleted or out of reach (the latest are shown then). */
+  const jumpTo = useCallback(
+    (conversationId: string, messageId: string) => {
+      anchor.current = messageId;
+      return read(conversationId);
+    },
+    [read],
+  );
+
+  /** Back to the newest messages (the chat was left, or I send while away). Nothing happens when not away. */
+  const leaveAway = useCallback(
+    async (conversationId: string): Promise<string[]> => {
+      if (anchor.current === null && !newer.current) return [];
+      setNewer(false);
+      return (await read(conversationId, true)).ids;
+    },
+    [read, setNewer],
+  );
+
+  /** "Show newer messages": the next page after the newest held. Answers the ids read. Throws when it fails. */
+  const loadNewer = useCallback(
+    async (conversationId: string): Promise<string[]> => {
+      const newest = held.current[held.current.length - 1];
+      if (!newest || !newer.current) return [];
+      const shown = applied.current;
+      const from = arrivedCount.current;
+      const page = await fetchNewer<CoachMessageRow>({ kind: 'coach', id: conversationId }, newest.createdAt, MESSAGE_COLUMNS);
+      if (shown !== applied.current) return [];
+      setMessages((prev) => since(arrived.current, from).reduce(applyIfHeld, mergeFresh(prev, page.rows.map(toMessage))));
+      if (!page.more) setNewer(false);
+      return page.rows.map((r) => r.id);
+    },
+    [setNewer],
   );
 
   /** "Show earlier messages": one page older than the oldest held. Answers the ids read. Throws when it fails. */
@@ -124,5 +190,5 @@ export function useCoachThread(me: string) {
     [setMore],
   );
 
-  return { messages, offPage, hasMore, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier };
+  return { messages, offPage, hasMore, hasNewer, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier, jumpTo, leaveAway, loadNewer };
 }
