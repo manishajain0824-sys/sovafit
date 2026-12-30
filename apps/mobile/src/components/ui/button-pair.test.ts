@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { buttonPair } from './button-pair';
 
 const workouts = readFileSync(path.join(__dirname, '../../app/(app)/(tabs)/workouts.tsx'), 'utf8');
+const added = readFileSync(path.join(__dirname, '../added-workout-card.tsx'), 'utf8');
 
 describe('buttonPair: a main button and a smaller one', () => {
   it('goes to a second line when the words do not fit, by their real width', () => {
@@ -26,5 +27,11 @@ describe('buttonPair: a main button and a smaller one', () => {
     expect(workouts.match(/buttonPair\.row/g)).toHaveLength(2);
     expect(workouts.match(/buttonPair\.main/g)).toHaveLength(2);
     expect(workouts.match(/buttonPair\.second/g)).toHaveLength(2);
+  });
+
+  it("the client's own added workout uses it for Start workout and Preview too", () => {
+    expect(added.match(/buttonPair\.row/g)).toHaveLength(1);
+    expect(added.match(/buttonPair\.main/g)).toHaveLength(1);
+    expect(added.match(/buttonPair\.second/g)).toHaveLength(1);
   });
 });

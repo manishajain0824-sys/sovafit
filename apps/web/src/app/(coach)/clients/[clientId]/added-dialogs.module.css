@@ -1,0 +1,22 @@
+/* A workout the client added to a coming day, opened to read (drawn 24 Dec 2026, part 3). */
+.title { display: block; font-family: var(--ct-family-screen-title); font-size: 26px; line-height: 32px; font-weight: 700; }
+.subtitle { color: var(--ct-text2); font-size: 15px; line-height: 20px; font-weight: 500; }
+.list {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  margin: 0 0 8px;
+  padding: 4px 16px 4px 18px;
+  border: 1px solid var(--ct-card-edge);
+  border-radius: 18px;
+  background: linear-gradient(90deg, var(--ct-selected-tint), transparent 45%), var(--ct-card);
+  box-shadow: var(--ct-shadow-md);
+  list-style: none;
+}
+/* The accent line follows the card's corners. */
+.list::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 16px; border-left: 3.5px solid var(--ct-accent-small-line); border-radius: 18px 0 0 18px; }
+.list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 6px 0; border-top: 1px solid var(--ct-divider); }
+.list li:first-child { border-top: 0; }
+.list b { min-width: 0; font-size: 16px; line-height: 22px; font-weight: 700; overflow-wrap: anywhere; }
+.list span { flex: 0 1 auto; max-width: 60%; color: var(--ct-text2); font-size: 15px; line-height: 20px; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+@media (max-width: 599.98px), (max-height: 499.98px) { .list { margin-bottom: 0; } }

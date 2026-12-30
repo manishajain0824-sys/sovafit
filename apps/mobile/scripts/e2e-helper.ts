@@ -11,6 +11,7 @@
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts assign-today-mixed <email>   "E2E Mixed" (warm-up, superset, drops) today
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts assign-today-trio <email>   "E2E Trio" (a superset of three exercises) today
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts assign-today-sections <email> "E2E Sections" (sections, uneven superset, pick-one) today
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts assign-today-partner <email>  "E2E Partner" (superset: one warm-up, uneven) today
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-logs client@demo.local   delete the demo client's logs
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts assign-today-progression client@demo.local   "E2E Progress" (squat 3 × 8–10, no weight) today, after a finished 3 × 10 @ 60 kg yesterday
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts coach-profile "<business>" "<bio>"   set the demo coach's business name and bio
@@ -726,6 +727,25 @@ export async function assignTodaySupersets(email: string): Promise<void> {
   await finishedLogYesterday(email, [
     { name: 'Dumbbell Bench Press', sets: [[10, lb(55)], [10, lb(55)]] },
     { name: 'Side Lateral Raise', sets: [[12, lb(15)], [12, lb(15)]] },
+  ]);
+}
+
+/**
+ * "E2E Partner" today, for superset-partner.yaml: a superset of Seated Dumbbell Press (warm-up + 2 sets) and Hammer
+ * Curls (3 sets, no warm-up, so its rounds 2 and 3 are one screen), then Barbell Squat. No rests, no earlier log.
+ */
+export async function assignTodayPartner(email: string): Promise<void> {
+  await cleanupLogs(email);
+  const w = (reps: number, pounds: number) => plan('normal', reps, lb(pounds), 0);
+  await assignWorkout(email, 'E2E Partner', [
+    {
+      kind: 'superset',
+      exercises: [
+        { name: 'Seated Dumbbell Press', sets: [plan('warmup', 10, lb(15), 0), w(10, 30), w(10, 30)] },
+        { name: 'Hammer Curls', sets: [w(12, 25), w(12, 25), w(12, 25)] },
+      ],
+    },
+    { kind: 'straight', exercises: [{ name: 'Barbell Squat', sets: [w(8, 95)] }] },
   ]);
 }
 
@@ -1724,6 +1744,7 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'seed-day-swap') await seedDaySwap(email, name === 'off' ? 'off' : 'on');
   else if (action === 'assign-today-mixed') await assignTodayMixed(email);
   else if (action === 'assign-today-sections') await assignTodaySections(email);
+  else if (action === 'assign-today-partner') await assignTodayPartner(email);
   else if (action === 'assign-today-mockup') await assignTodayMockup(email);
   else if (action === 'assign-today-supersets') await assignTodaySupersets(email);
   else if (action === 'assign-today-compact') await assignTodayCompact(email);

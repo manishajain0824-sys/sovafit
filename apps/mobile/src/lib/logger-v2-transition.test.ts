@@ -12,6 +12,7 @@ import {
   layerXRange,
   positionAt,
   moveMs,
+  drawnLayers,
   settled,
   shiftAt,
   startMove,
@@ -141,5 +142,18 @@ describe('logger v2 step transition: timing and Reduce Motion', () => {
     expect(a2.fadeFrom).toBeCloseTo(p);
     expect(a2.fadeTo).toBe(0);
     expect(two.layers.find((l) => l.key === 'B1')).toMatchObject({ fadeFrom: 0, fadeTo: 1 });
+  });
+});
+
+describe('drawnLayers: never two layers of one step (the step is the React key)', () => {
+  const same = (a: string, b: string) => a === b;
+  const moving = startMove(settled('r1'), { t: 0, p: 1 }, 0, 'r2', 1, 390, false);
+
+  it('the shown step is last and draws the step on screen', () => {
+    expect(drawnLayers(moving, 'r2', same).map((d) => [d.stop, d.live])).toEqual([['r1', false], ['r2', true]]);
+  });
+
+  it('the log changed mid-move and the step on screen is now the one going out: drawn once', () => {
+    expect(drawnLayers(moving, 'r1', same).map((d) => [d.stop, d.live])).toEqual([['r1', true]]);
   });
 });

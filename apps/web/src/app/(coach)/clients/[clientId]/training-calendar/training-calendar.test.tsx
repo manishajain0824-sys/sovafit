@@ -25,7 +25,7 @@ const days: Record<IsoDate, CalendarItem[]> = {
 
 let root: Root;
 let host: HTMLDivElement;
-const calls = { showDay: vi.fn(), add: vi.fn(), pick: vi.fn(), step: vi.fn(), navigate: vi.fn(), drop: vi.fn() };
+const calls = { showDay: vi.fn(), add: vi.fn(), pick: vi.fn(), step: vi.fn(), navigate: vi.fn(), drop: vi.fn(), openAdded: vi.fn() };
 type Over = { view?: CalendarView; selected?: IsoDate; readOnly?: boolean; days?: Record<IsoDate, CalendarItem[]>; next?: { date: IsoDate; name: string } | null };
 
 function show({ view = '1w', selected = TODAY, readOnly = false, days: shown = days, next = null }: Over = {}) {
@@ -49,6 +49,7 @@ function show({ view = '1w', selected = TODAY, readOnly = false, days: shown = d
         onShowDay: calls.showDay,
         onDropItem: calls.drop,
         onAddToDay: calls.add,
+        onOpenAdded: calls.openAdded,
         menuOf: (i: CalendarItem) => createElement('button', { type: 'button', 'aria-label': `Options for ${i.name}` }),
       }),
     ),
@@ -261,5 +262,54 @@ describe('keyboard dragging', () => {
     expect(step('ArrowLeft', TODAY)).toBeUndefined();
     expect(step('ArrowDown', TODAY)).toBeUndefined();
     expect(step('KeyA', TODAY)).toBeUndefined();
+  });
+});
+
+describe('a workout the client added to a coming day', () => {
+  const SUN = '2026-12-27';
+  const preview = { lines: [{ text: '3× Plank · 45 s', spoken: 'Plank, 3 sets' }, { text: '3× Dead Bug · 10 reps', spoken: 'Dead Bug, 3 sets' }], more: 0 };
+  const added = (state: 'ready' | 'blank' | 'deleted', date: IsoDate = SUN) => ({
+    ...days,
+    [date]: [item({ id: 'a1', name: 'Core', addedByClient: true, added: { state, lines: [] }, ...(state === 'ready' ? { preview } : {}) })],
+  });
+  const workout = () => card().querySelector<HTMLElement>('[data-calendar-card]')!;
+
+  it('has Open and its menu, and never Edit, Log session or a link to the builder', () => {
+    show({ days: added('ready'), selected: SUN });
+    expect(names(workout())).toEqual(['Core', 'Open: Core', 'Options for Core']);
+    expect(workout().querySelector('a')).toBeNull();
+    expect(workout().textContent).toContain('2 exercises · Plank, Dead Bug');
+    expect(workout().textContent).toContain('Added by client');
+    click(workout().querySelector('[aria-label="Open: Core"]')!);
+    expect(calls.openAdded).toHaveBeenCalledTimes(1);
+    click(workout());
+    expect(calls.openAdded).toHaveBeenCalledTimes(2);
+    expect(calls.openAdded.mock.calls[0]![1]).toBe(SUN);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('is the same on its own day: not tinted, and no Log session', () => {
+    show({ days: added('ready', TODAY) });
+    expect(names(workout())).toEqual(['Core', 'Open: Core', 'Options for Core']);
+    expect(workout().className).not.toMatch(/now/);
+  });
+
+  it.each([
+    ['blank', 'Exercises come when the client starts it.', true],
+    ['deleted', 'The original workout was deleted.', false],
+  ] as const)('%s: says so, with no Open; draggable %s', (state, note, draggable) => {
+    show({ days: added(state), selected: SUN });
+    expect(workout().textContent).toBe(`Core${note}Added by client`);
+    expect(names(workout())).toEqual(draggable ? ['Core', 'Options for Core'] : ['Options for Core']);
+    click(workout());
+    expect(calls.openAdded).not.toHaveBeenCalled();
+  });
+
+  it('leaves the week summary as it was', () => {
+    show({ days: { ...days, [SUN]: [] }, selected: SUN });
+    const before = summary().textContent;
+    show({ days: added('ready'), selected: SUN });
+    expect(summary().textContent).toBe(before);
+    expect(dayLabel(day(SUN))).toBe('Sun 27 Dec, Core, Planned');
   });
 });

@@ -58,6 +58,8 @@ import {
   type FinishedNote,
   type LogSource,
 } from './active-log-logic';
+import { addedStart, withAddedLink, type AddedStartFrom } from './added-workouts-logic';
+import { readStartedAdded, rememberAddedStart } from './added-workouts-api';
 import { anyTimeStart } from './any-time-logic';
 import { blankStart, coachPlanStart, pastStart } from './workout-swap-logic';
 import { fetchInProgressLog, fetchInProgressLogHeld, fetchLog, saveLog } from './log-api';
@@ -185,6 +187,11 @@ export type ActiveLog = {
    * the item is never stored as its planned workout.
    */
   startAnyTime: (plan: WorkoutDoc | Promise<WorkoutDoc>, itemId: string, copyId: string | null) => Promise<WorkoutLogDoc>;
+  /**
+   * Same, for the workout `addedId` the client added to a rest day (client_added_workouts): an ordinary log of theirs that
+   * names it, so the save links the two. What it starts from may still be on its way (a promise), as for `start`.
+   */
+  startAdded: (addedId: string, from: AddedStartFrom | Promise<AddedStartFrom>) => Promise<WorkoutLogDoc>;
   /** The workout in progress, read from the phone, or null. */
   resume: () => Promise<WorkoutLogDoc | null>;
   /**
@@ -757,8 +764,10 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       const other = await within(fetchInProgressLog(), REMOTE_CHECK_MS);
       if (other && other.id !== logId) throw new Error(finishOtherFirst(other.name));
       const waiting = await me.store.loadPending();
+      // The server's copy doesn't say which added workout it came from; the phone's own (kind 'local') still does.
+      const again = withAddedLink(server, await readStartedAdded());
       const placed = await me.store.update((s) =>
-        reopenFrom(s, logId, waiting).kind === 'fetch' ? { log: server, lastSyncedRevision: server.revision } : s,
+        reopenFrom(s, logId, waiting).kind === 'fetch' ? { log: again, lastSyncedRevision: server.revision } : s,
       );
       if (placed?.log.id !== logId) throw blocked(placed);
     }
@@ -859,6 +868,21 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
         }),
       ),
     );
+  }, [begin]);
+  const startAdded = useCallback(async (addedId: string, from: AddedStartFrom | Promise<AddedStartFrom>) => {
+    // Timed from when what it starts from is in hand, as for `start`.
+    const log = await trackStart(
+      begin(
+        Promise.resolve(from).then((f) => {
+          const { source, variant } = addedStart(addedId, f);
+          workoutTask.started(variant);
+          return source;
+        }),
+      ),
+    );
+    // Remembered after the log has uploaded and left the phone: the link on the server can fail without failing the save.
+    if (log.addedWorkoutId === addedId) void rememberAddedStart(addedId, log.id);
+    return log;
   }, [begin]);
   const takeOver = useCallback(async () => {
     const before = endedRef.current;
@@ -976,6 +1000,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       startPast,
       startCoachPlan,
       startAnyTime,
+      startAdded,
       resume,
       takeOver,
       op,
@@ -1009,6 +1034,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       startPast,
       startCoachPlan,
       startAnyTime,
+      startAdded,
       resume,
       takeOver,
       op,

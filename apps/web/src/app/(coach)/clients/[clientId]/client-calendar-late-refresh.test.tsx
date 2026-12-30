@@ -26,7 +26,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/client-shell-nav', () => ({ navigate: vi.fn() }));
 vi.mock('@/lib/history-back', () => ({ useRememberUrl: () => undefined }));
 vi.mock('@/lib/use-sheet-on-load', () => ({ useSheetOnLoad: () => undefined }));
-vi.mock('@/lib/local-today', () => ({ useLocalToday: () => '2026-12-28' }));
+vi.mock('@/lib/local-today', () => ({ useLocalToday: () => '2026-12-28', useClientToday: () => '2026-12-28' }));
 vi.mock('../../assign/prepare-actions', () => ({ prepareAssignSource: vi.fn() }));
 vi.mock('../../workouts/actions', () => ({ exercisePrefs: vi.fn() }));
 vi.mock('./actions', () => ({
