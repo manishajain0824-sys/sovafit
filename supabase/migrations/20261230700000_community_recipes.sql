@@ -48,8 +48,11 @@ create table public.community_recipes (
   ingredients jsonb,
   -- {total_grams, grams_per_serving, unknown_nutrients, per_serving: {...}, per_100g: {...}} from the current version.
   numbers jsonb,
-  -- recipes.updated_at when copied. After a coach removal the recipe must be newer than this to be shared again.
+  -- recipes.updated_at when copied: "the group sees the earlier version" once the recipe is newer.
   source_updated_at timestamptz not null,
+  -- Hash of the shared fields (never the notes), kept on stop: a recipe the coach removed can't be shared again
+  -- while it still has this fingerprint.
+  fingerprint text not null,
   shared_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   stopped_at timestamptz,
@@ -152,6 +155,11 @@ begin
       'fat_g', v.fat_100g, 'fiber_g', v.fiber_100g, 'sugar_g', v.sugar_100g, 'sat_fat_g', v.sat_fat_100g,
       'sodium_mg', v.sodium_100g, 'micros', v.micros_100g));
   s.source_updated_at := p_recipe.updated_at;
+  -- Only what someone typed or picked: not the notes, not updated_at, not the worked-out numbers. Category order
+  -- doesn't count; ingredient order does.
+  s.fingerprint := encode(sha256(convert_to(jsonb_build_array(s.name, s.description, s.how_to, s.how_to_marks,
+    (select jsonb_agg(c order by c) from unnest(s.categories) c), s.yield_servings, s.cooked_weight_g, s.prep_minutes,
+    s.cook_minutes, s.photo_path, s.photo_thumb_path, s.photo_width, s.photo_height, s.ingredients)::text, 'UTF8')), 'hex');
   return s;
 end;
 $$;
@@ -245,8 +253,9 @@ begin
   if exists (select 1 from public.community_recipes s where s.recipe_id = p_recipe and s.stopped_at is null) then
     raise exception 'already_shared' using errcode = '23505';
   end if;
+  v_share := private.community_recipe_snapshot(v_recipe);
   if exists (select 1 from public.community_recipes s where s.recipe_id = p_recipe and s.stop_reason = 'coach'
-      and s.source_updated_at >= v_recipe.updated_at) then
+      and s.fingerprint = v_share.fingerprint) then
     raise exception 'removed_by_coach' using errcode = '42501';
   end if;
   if (select count(*) from public.community_recipes s
@@ -254,7 +263,6 @@ begin
     raise exception 'share_limit' using errcode = 'PT429', hint = 'You can share 10 recipes a day.';
   end if;
 
-  v_share := private.community_recipe_snapshot(v_recipe);
   v_share.id := gen_random_uuid();
   v_share.community_id := v_community;
   v_share.workspace_id := v_recipe.workspace_id;
@@ -295,10 +303,10 @@ begin
   n := private.community_recipe_snapshot(v_recipe);
   update public.community_recipes set
     (name, description, how_to, how_to_marks, categories, yield_servings, cooked_weight_g, prep_minutes, cook_minutes,
-     photo_path, photo_thumb_path, photo_width, photo_height, ingredients, numbers, source_updated_at, updated_at)
+     photo_path, photo_thumb_path, photo_width, photo_height, ingredients, numbers, source_updated_at, fingerprint, updated_at)
     = (n.name, n.description, n.how_to, n.how_to_marks, n.categories, n.yield_servings, n.cooked_weight_g,
        n.prep_minutes, n.cook_minutes, n.photo_path, n.photo_thumb_path, n.photo_width, n.photo_height, n.ingredients,
-       n.numbers, n.source_updated_at, now())
+       n.numbers, n.source_updated_at, n.fingerprint, now())
   where id = p_id
   returning * into v_share;
   return v_share;
@@ -342,11 +350,24 @@ begin
 end;
 $$;
 
+-- For the owner's recipe page: true while the recipe is still what the coach removed, so sharing it would be refused.
+-- False for anyone else's recipe.
+create function public.community_recipe_reshare_blocked(p_recipe uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.recipes r
+    join public.community_recipes s on s.recipe_id = r.id and s.stop_reason = 'coach'
+    where r.id = p_recipe and r.owner_id = (select auth.uid()) and r.owner_role = 'client'
+      and public.is_client_in(r.workspace_id, r.owner_id)
+      and s.fingerprint = (private.community_recipe_snapshot(r)).fingerprint);
+$$;
+
 revoke execute on function public.share_community_recipe(uuid, uuid, text), public.update_community_recipe(uuid),
-  public.stop_community_recipe(uuid), public.remove_community_recipe(uuid)
+  public.stop_community_recipe(uuid), public.remove_community_recipe(uuid),
+  public.community_recipe_reshare_blocked(uuid)
   from public, anon, authenticated, service_role;
 grant execute on function public.share_community_recipe(uuid, uuid, text), public.update_community_recipe(uuid),
-  public.stop_community_recipe(uuid), public.remove_community_recipe(uuid) to authenticated;
+  public.stop_community_recipe(uuid), public.remove_community_recipe(uuid),
+  public.community_recipe_reshare_blocked(uuid) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Photos
