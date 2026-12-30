@@ -1,6 +1,7 @@
 -- Coach recipe form search: the order inside "More foods". Among equal word matches, names that start with the typed
 -- word come first, then plain raw/cooked foods before dishes, then A to Z. Also the detail line falls back to the brand, as
 -- on a reopened recipe (20261230100200). The rest of search_recipe_foods, its settings and grants are unchanged.
+-- pg_trgm.similarity_threshold (0.29) is set inside the body for the query, not by a SET clause (hosted Supabase refuses it).
 -- Deploy order: after 20261230100200, before the web change.
 
 set local lock_timeout = '5s';
@@ -11,7 +12,6 @@ returns table (grp text, pos integer, food_id uuid, version_id uuid, kind text, 
   brand text, source_id text, kcal numeric, protein_g numeric, carbs_g numeric, fat_g numeric, fiber_g numeric,
   servings jsonb, default_serving text, more_total integer)
 language plpgsql security definer set search_path = ''
-set pg_trgm.similarity_threshold = '0.29'
 set plan_cache_mode = 'force_custom_plan'
 set enable_seqscan = 'off'
 as $$
@@ -25,6 +25,7 @@ declare
   v_like text;
   v_pats text[];
   v_forms text[];
+  v_trgm text;
 begin
   if v_uid is null then
     raise exception 'Sign in first.' using errcode = '42501';
@@ -56,6 +57,10 @@ begin
     from unnest(v_tokens) tok;
   select array_agg(tok || s) into v_forms from unnest(v_tokens) tok cross join unnest(array['', 's', 'es']) s;
 
+  -- pg_trgm's % below matches at similarity 0.29. Set here and put back after the query (what a function SET clause
+  -- did): hosted Supabase refuses a SET clause for an extension's setting when the function is created.
+  v_trgm := current_setting('pg_trgm.similarity_threshold', true);
+  perform set_config('pg_trgm.similarity_threshold', '0.29', true);
   return query
   with
   -- Ref foods: scored as search_ref_foods (exact 3, prefix 2, every word 1.5, else part), plus the short names.
@@ -184,6 +189,7 @@ begin
   join public.food_versions v on v.id = f.current_version_id
   left join public.ref_food_labels l on l.food_id = f.id
   order by case pk.g when 'used' then 0 when 'everyday' then 1 else 2 end, pk.p;
+  perform set_config('pg_trgm.similarity_threshold', coalesce(nullif(v_trgm, ''), '0.3'), true);
 end;
 $$;
 revoke execute on function public.search_recipe_foods(uuid, text, integer, integer) from public, anon, authenticated, service_role;
