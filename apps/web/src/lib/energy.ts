@@ -294,7 +294,7 @@ export function buildWeekView(d: EnergyData, weekStart: IsoDate): WeekView {
     const burn = dayBurn(sessions.map((s) => s.kcal));
     const e = dayExpenditure(bmrOf(date).kcal, d.baseFactor, burn.kcal);
     // A day of a temporary calorie week has its own goal and pattern (the one shared rule for the goal of a day).
-    const temp = tempGoalOn(d.temps, date) ? dayTargetView(null, [], date, scheduledDates, 0, d.temps) : null;
+    const temp = tempGoalOn(d.temps, date) ? dayTargetView(null, [], date, scheduledDates, d.temps) : null;
     const t = temp ? { kind: temp.kind, calories: temp.targets?.calories ?? null } : targets?.days[i];
     return {
       date,

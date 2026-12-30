@@ -69,7 +69,7 @@ export async function loadFoodWeek(supabase: SupabaseClient<Database>, workspace
   const floor = clientFloorKcal(num(targets.data?.min_calories ?? null));
   const dayTargets: Record<IsoDate, MacroTargets> = {};
   for (const day of weekDays(monday)) {
-    const view = dayTargetView(base, records, day, training, floor, stretches);
+    const view = dayTargetView(base, records, day, training, stretches);
     if ((view.stretch || view.kind !== null) && view.targets) dayTargets[day] = view.targets;
   }
 

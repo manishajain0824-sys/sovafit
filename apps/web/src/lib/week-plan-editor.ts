@@ -186,7 +186,7 @@ export type Preview = {
 
 /** The week from `monday` for a plan. The shared fn is called with no floor so a day under it keeps its real number. */
 export function previewOf(base: NutritionGoal, plan: WeekPlan, monday: IsoDate, trainingDays: ReadonlySet<IsoDate>, floor: number): Preview {
-  const w = weekTargets(base, plan, monday, trainingDays, 0);
+  const w = weekTargets(base, plan, monday, trainingDays);
   return {
     days: w.days,
     total: w.totalCalories,
@@ -250,7 +250,7 @@ export type FixChoice = {
 function lowestKcal(base: NutritionGoal, draft: Draft): number | null {
   const p = draftToPlan(draft, base);
   if (!p.ok) return null;
-  const w = weekTargets(base, p.plan, '2026-01-05', new Set(), 0);
+  const w = weekTargets(base, p.plan, '2026-01-05', new Set());
   return Math.min(...w.days.map((d) => d.calories));
 }
 

@@ -125,7 +125,7 @@ function targetsOf(input: ClientInputs) {
     records,
     onStretch: (date: IsoDate): boolean => tempGoalOn(temps, date) !== null,
     on(date: IsoDate): { kcal: number; protein: number } | null {
-      const t = dayTargetView(base, records, date, trainingDays, floor, temps).targets;
+      const t = dayTargetView(base, records, date, trainingDays, temps).targets;
       return t && t.calories !== null && t.protein !== null ? { kcal: t.calories, protein: t.protein } : null;
     },
   };

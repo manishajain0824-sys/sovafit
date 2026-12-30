@@ -164,7 +164,7 @@ type Meal = { id: string; eatenOn: IsoDate; macros: MealMacros };
 
 /** A day's targets for the Food tab and Today: the base targets unchanged while no plan applies (or none is known). */
 export function foodDayTarget(targets: MacroTargets | null, plan: PlanState, day: IsoDate): DayTargetView {
-  return dayTargetView(targets, plan.records, day, trainingSetFor(plan, day), clientFloorKcal(plan.minCalories), plan.temps);
+  return dayTargetView(targets, plan.records, day, trainingSetFor(plan, day), plan.temps);
 }
 
 /**
