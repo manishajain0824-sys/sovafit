@@ -106,6 +106,8 @@ export function useHoldList<T extends Row>(heldKey: string | null, onClose: () =
     },
     heldRef,
     onHeldLayout: settle,
+    /** After my own send, never for incoming ones: offset 0 is the newest message (the list is upside down). */
+    toNewest: () => listRef.current?.scrollToOffset({ offset: 0, animated: true }),
     heldMaxHeight: heldBubbleMaxHeight({ listHeight: listHeight - cover.top - cover.bottom, actions: shape.actions, tray: shape.tray, fontScale }),
   };
 }
