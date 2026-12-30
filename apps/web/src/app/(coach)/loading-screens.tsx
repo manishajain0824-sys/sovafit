@@ -170,7 +170,7 @@ export function NutritionLoading() {
             </>
           }
         />
-        <Lift by={[0, 9, 9]}>
+        <Lift by={[6, 6, 6]}>
           <div className={styles.wrap} style={{ flexWrap: 'nowrap' }} data-shape-row="first">
             <Shape kind="pill" w={90} h={44} />
             <Shape kind="pill" w={114} h={44} />
