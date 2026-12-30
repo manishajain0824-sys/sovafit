@@ -10,6 +10,12 @@ select tests.create_workspace('Workspace A', :'coach_a') as ws_a \gset
 select tests.create_workspace('Workspace B', :'coach_b') as ws_b \gset
 select tests.add_client(:'ws_a', :'a1');
 
+-- The two free-exercise-db rows come from the import, not from a migration; production has them.
+insert into public.exercises (source, external_id, name, tracking_type, primary_muscles)
+select 'builtin', v.id, v.name, 'reps', array['quadriceps']
+from (values ('Bench_Sprint', 'Bench Sprint'), ('Linear_Acceleration_Wall_Drill', 'Linear Acceleration Wall Drill')) as v (id, name)
+where not exists (select 1 from public.exercises x where x.external_id = v.id);
+
 select is((select count(*)::int from public.exercises where external_id in ('caltracker:dumbbell-thruster', 'caltracker:kettlebell-deadlift', 'caltracker:cable-single-leg-romanian-deadlift', 'caltracker:belt-squat-march', 'caltracker:hip-internal-rotation-with-band', 'caltracker:shoulder-external-rotation-strength-test') and source = 'builtin' and workspace_id is null), 6, 'all 6 are shared built-ins');
 select is((select string_agg(tracking_type::text || '/' || equipment || '/' || coalesce(per_side, '-'), ' ' order by external_id) from public.exercises where external_id in ('caltracker:dumbbell-thruster', 'caltracker:kettlebell-deadlift', 'caltracker:cable-single-leg-romanian-deadlift', 'caltracker:belt-squat-march', 'caltracker:hip-internal-rotation-with-band', 'caltracker:shoulder-external-rotation-strength-test')),
   'weight_reps/machine/- weight_reps/cable/leg weight_reps/dumbbell/- reps/bands/leg weight_reps/kettlebells/- time/other/side', 'how each one is logged');
