@@ -34,9 +34,10 @@ function bash(line: string): { code: number; out: string } {
   }
 }
 
-/** A run that has claimed a simulator and is still going. Resolves once the claim is made. */
+/** A run that has claimed a simulator and is still going. Resolves once the claim is made. The holder `exec`s its
+ * sleep (same process id, so the claim stays live): killing it then leaves no child holding the pipes open. */
 function runHolding(udid: string): Promise<ChildProcess> {
-  const child = spawn('bash', ['-c', `source "${OWN}"; e2e_claim_sim ${udid} && echo claimed && sleep 60`], {
+  const child = spawn('bash', ['-c', `source "${OWN}"; e2e_claim_sim ${udid} && echo claimed && exec sleep 60`], {
     env: { ...process.env, E2E_CLAIM_DIR: dir },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
@@ -75,7 +76,7 @@ describe('one run per simulator', () => {
 
   it('of runs that start at the same moment exactly one gets the simulator', async () => {
     const tries = Array.from({ length: 8 }, () => {
-      const child = spawn('bash', ['-c', `source "${OWN}"; e2e_claim_sim SIM-A && echo claimed && sleep 20`], {
+      const child = spawn('bash', ['-c', `source "${OWN}"; e2e_claim_sim SIM-A && echo claimed && exec sleep 20`], {
         env: { ...process.env, E2E_CLAIM_DIR: dir },
         stdio: ['ignore', 'pipe', 'inherit'],
       });
@@ -244,7 +245,9 @@ describe('the app a run installs', () => {
 
 // mobile-e2e.sh from start to end, in a copy of the scripts, with stand-ins for the simulator, Maestro, Metro, the
 // helper, the Supabase CLI and the locks: each one writes down how it was called.
-describe('a whole run, with stand-in tools', () => {
+// Each of these runs the real runner, one to three times, with every tool a bash stand-in: hundreds of processes, up to
+// 1.5 s a test on an idle Mac and past the 5 s default on a busy CI runner.
+describe('a whole run, with stand-in tools', { timeout: 30_000 }, () => {
   const UDID = '11111111-2222-3333-4444-555555555555';
   const OTHER = 'Other Phone (AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE) (Booted)';
   const FAKE = String.raw`#!/usr/bin/env bash
