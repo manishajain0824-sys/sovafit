@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { COACH_EMAIL, expectHome, fillSignIn, serviceClient, signInAsCoach, vouchForSession } from './helpers';
 
 // The coach website's Nutrition page: the Recipes | Meal plans tabs, the one recipe list, the recipe builder and the share
@@ -300,6 +300,58 @@ test('the coach shares a recipe and a quick recipe together, then turns All clie
     await expect(page.getByRole('dialog')).toBeHidden();
     await expect(mealRow).toContainText('Shared with 1');
     expect((await admin.from('coach_meals').select('audience').eq('id', m.data.id).single()).data?.audience).toBe('picked');
+  } finally {
+    await admin.from('coach_meals').delete().eq('id', m.data.id);
+  }
+});
+
+test('the list is as drawn: an outlined Share, "+ New" in line with the search box, a full-width Share and a short question on a phone', async ({ page }) => {
+  test.slow();
+  const meal = `E2E Look ${unique()}`;
+  await seedClient(`Lena${unique()}`);
+  const m = await admin.from('coach_meals').insert({ workspace_id: workspaceId, name: meal, calories: 200, protein_g: 10, audience: 'all' }).select('id').single();
+  if (m.error) throw m.error;
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await signInAsCoach(page);
+    await page.goto('/nutrition/recipes');
+    const add = page.getByRole('button', { name: 'New recipe' });
+    const search = page.getByRole('searchbox', { name: 'Search recipes' }).locator('..');
+    const box = async (l: Locator) => (await l.boundingBox())!;
+    const right = async (l: Locator) => Math.round((await box(l)).x + (await box(l)).width);
+    // 1200 is where the desktop bell sits closest to the page.
+    for (const width of [1440, 1200]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect.poll(async () => (await right(add)) - (await right(search))).toBe(0);
+      const bell = await box(page.locator('[data-notification-bell]:visible'));
+      expect((await right(add)) <= bell.x).toBe(true);
+    }
+
+    const share = page.getByRole('button', { name: `Share ${meal}` });
+    const card = page.locator('li').filter({ has: share });
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      const pill = share.locator('span');
+      await expect(pill).toHaveCSS('background-color', await card.evaluate((el) => getComputedStyle(el).backgroundColor));
+      await expect(pill).toHaveCSS('border-top-style', 'solid');
+      await expect(pill).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect((await box(share)).height).toBeGreaterThanOrEqual(44);
+    await page.getByRole('button', { name: 'Choose several' }).click();
+    await expect.poll(async () => (await box(page.getByTestId('share-chosen'))).width).toBeGreaterThanOrEqual(356);
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+    await share.click();
+    const one = page.getByRole('dialog', { name: 'Share recipe' });
+    await one.getByTestId('share-all').uncheck();
+    await one.getByTestId('share-confirm').click();
+    const stop = page.getByRole('dialog', { name: /will stop seeing/ });
+    // A sheet at the bottom, only as high as its words and buttons.
+    await expect.poll(async () => (await box(stop)).height).toBeLessThan(420);
+    await expect.poll(async () => Math.round((await box(stop)).y + (await box(stop)).height)).toBe(844);
+    await stop.getByRole('button', { name: 'Cancel', exact: true }).click();
   } finally {
     await admin.from('coach_meals').delete().eq('id', m.data.id);
   }
