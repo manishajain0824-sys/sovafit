@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -16,6 +16,17 @@ const SHEETS = [
   'components/log-v2/history-sheet.tsx',
   'components/log/log-sheets.tsx',
   'components/log/swap-sheet.tsx',
+];
+
+// Every sheet that pulls closed from anywhere on it: its rows have to scroll by the shared rule.
+const WHOLE_SHEET_PULLS = [
+  'components/ui/menu-sheet.tsx',
+  'components/community/profile-card-sheet.tsx',
+  'components/food/when-picker.tsx',
+  'components/food/plan-list.tsx',
+  'components/food/my-plan-parts.tsx',
+  'components/messages/chat-action-sheets.tsx',
+  'components/log-v2/amrap-parts.tsx',
 ];
 
 describe('the BottomSheet shell', () => {
@@ -55,8 +66,38 @@ describe('the BottomSheet shell', () => {
   });
   it('offers drag to dismiss, on the whole sheet or only its grab-bar strip', () => {
     expect(shell).toContain('PanResponder');
-    expect(shell).toContain('sheetDragRelease(');
+    // The release rule (distance or flick) runs inside the shared pull the shell hands to its PanResponder.
+    expect(shell).toContain('sheetPulls(');
+    expect(read('lib/bottom-sheet-motion.ts')).toMatch(/export function sheetPull\([\s\S]*sheetDragRelease\(g\.dy, g\.vy\) === 'close'/);
     expect(shell).toContain("dragToDismiss === 'handle'");
+  });
+  it('runs the pull by the one shared rule, which claims the touch at its start (inside a Modal a later claim is never asked)', () => {
+    expect(shell).toMatch(/const pulls = useMemo\(\s*\(\) =>[\s\S]{0,400}?sheetPulls\(\{/);
+    expect(shell).toContain('PanResponder.create(pulls.sheet)');
+    expect(shell).not.toContain('onMoveShouldSetPanResponder');
+  });
+  // Phone, 28 Dec 2026: with the sheet holding the touch, its rows did not scroll (Fabric iOS stops a scroll view
+  // while a view around it is the JS responder). The rows' own pull sits INSIDE the scroll view.
+  it('gives scrolling rows their own pull, on a view inside the scroll view, only in a whole-sheet pull', () => {
+    expect(shell).toMatch(/export function SheetScrollView\(/);
+    expect(shell).toMatch(/<RowsPull\.Provider value=\{dragToDismiss === true \? pulls\.rows : null\}>/);
+    expect(shell).toContain('rowsPull(() => top.current)');
+    expect(shell).toContain('PanResponder.create(rows)');
+    // The touch is the rows' from its start, also when the scroll view takes it to stop a glide.
+    expect(shell).toMatch(/onTouchStart=\{\(e\) => \{\s*rows\.onRowsTouchStart\(\);/);
+    // The pull's view is the scroll view's only child: around the rows, inside the scroll view.
+    expect(shell).toMatch(/<ScrollView\s+\{\.\.\.rest\}\s+bounces=\{false\}[\s\S]*?\}\}\s*>\s*<View style=\{contentContainerStyle\} \{\.\.\.pan\.panHandlers\}>/);
+    expect(shell).toContain('top.current = sheetRowsAtTop(e.nativeEvent.contentOffset.y)');
+    // No rubber band at the top: a pull down there moves the sheet, not the rows.
+    expect(shell).toMatch(/<ScrollView\s+\{\.\.\.rest\}\s+bounces=\{false\}/);
+  });
+  it('keeps a whole-sheet pull sheet inside the screen, so its rows scroll instead of running off the top', () => {
+    expect(shell).toContain("dragToDismiss === true ? styles.fit : null");
+    expect(shell).toMatch(/fit: \{ flexShrink: 1 \}/);
+  });
+  it('gives the strip nothing to cover but the grab bar: every strip-only sheet starts its content under it', () => {
+    // The strip is the top 24 pt of the sheet and takes every touch there.
+    expect(shell).toMatch(/handleZone: \{ position: 'absolute', top: 0, left: 0, right: 0, height: 24 \}/);
   });
   it('is exported from the kit', () => {
     expect(read('components/ui/index.ts')).toContain("from './bottom-sheet'");
@@ -80,6 +121,23 @@ describe('every transparent bottom sheet uses the shell', () => {
     for (const f of ['components/ui/menu-sheet.tsx', 'components/community/profile-card-sheet.tsx', 'components/food/when-picker.tsx']) expect(read(f)).toMatch(/\bdragToDismiss\b(?!=)/);
     // The History sheet scrolls up and down, so only its grab-bar strip drags.
     expect(read('components/log-v2/history-sheet.tsx')).toContain('dragToDismiss="handle"');
+  });
+  it('every whole-sheet pull scrolls its rows by the shared rule (scroll while there is more, close at the top)', () => {
+    for (const f of WHOLE_SHEET_PULLS) {
+      const s = read(f);
+      expect(s, f).toMatch(/<BottomSheet[^>]*\bdragToDismiss\b(?!=)/);
+      expect(s, f).toContain('<SheetScrollView');
+      // A plain vertical ScrollView there would not scroll under the whole-sheet pull (Fabric iOS).
+      expect(s.match(/<ScrollView(?![^>]*horizontal)/g), f).toBeNull();
+    }
+  });
+  // A new whole-sheet pull with a plain ScrollView would freeze its rows: it has to be named above.
+  it('knows every whole-sheet pull in the app', () => {
+    const found = (readdirSync(SRC, { recursive: true }) as string[])
+      .filter((f) => f.endsWith('.tsx') && !f.includes('.test.') && /<BottomSheet\b[^\n]*\bdragToDismiss\b(?!=)|^\s+dragToDismiss$/m.test(read(f)))
+      .filter((f) => f !== 'components/ui/bottom-sheet.tsx')
+      .sort();
+    expect(found).toEqual([...WHOLE_SHEET_PULLS].sort());
   });
   it('the page-sheet Finish sheet stays a page sheet', () => {
     expect(read('components/log/log-sheets.tsx')).toContain('presentationStyle="pageSheet"');
