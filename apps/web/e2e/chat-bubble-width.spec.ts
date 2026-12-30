@@ -44,9 +44,20 @@ const sizes = (log: Locator) =>
     return { shown, bare, sideways: el.scrollWidth - el.clientWidth };
   });
 
-async function open(page: Page) {
+/** The menu takes focus a frame after it opens; Escape is heard only from inside it. */
+async function closeWithEscape(page: Page, popup: Locator) {
+  await expect(popup).toBeVisible();
+  await expect.poll(() => popup.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(popup).toBeHidden();
+}
+
+async function open(page: Page, scheme: 'light' | 'dark') {
   await signInAsCoach(page);
+  // The coach site's Appearance is a cookie, not the device's setting.
+  await page.context().addCookies([{ name: 'ct-theme', value: scheme, url: page.url() }]);
   await page.goto(`/messages/${clientId}`);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
   const log = page.getByRole('log');
   await expect(log.getByText(LINES[2]!)).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
@@ -56,8 +67,7 @@ async function open(page: Page) {
 for (const scheme of ['light', 'dark'] as const) {
   test(`${scheme}, mouse: the buttons beside a bubble do not narrow it, and are reachable by mouse and keyboard`, async ({ page }) => {
     test.slow();
-    await page.emulateMedia({ colorScheme: scheme });
-    const log = await open(page);
+    const log = await open(page, scheme);
     for (const width of [820, 768, 390, 1280]) {
       await page.setViewportSize({ width, height: 1000 });
       await expect.poll(async () => (await sizes(log)).sideways, { message: `sideways scroll at ${width}` }).toBeLessThanOrEqual(0);
@@ -78,8 +88,7 @@ for (const scheme of ['light', 'dark'] as const) {
           // A real click reaches it from the bubble (nothing covers it, and hover holds on the way).
           await button.hover();
           await button.click();
-          await expect(page.getByRole(name === 'React' ? 'group' : 'menu', { name: name === 'React' ? 'React to this message' : 'Message actions' })).toBeVisible();
-          await page.keyboard.press('Escape');
+          await closeWithEscape(page, page.getByRole(name === 'React' ? 'group' : 'menu', { name: name === 'React' ? 'React to this message' : 'Message actions' }));
           await message.getByText(text).hover();
         }
       }
@@ -87,8 +96,7 @@ for (const scheme of ['light', 'dark'] as const) {
       const more = log.locator('[data-message]').filter({ hasText: LINES[0]! }).getByRole('button', { name: 'More actions' });
       await more.focus();
       await page.keyboard.press('Enter');
-      await expect(page.getByRole('menu', { name: 'Message actions' })).toBeVisible();
-      await page.keyboard.press('Escape');
+      await closeWithEscape(page, page.getByRole('menu', { name: 'Message actions' }));
       await more.focus();
       await expect(more.locator('..')).toHaveCSS('opacity', '1');
       await page.screenshot({ path: test.info().outputPath(`chat-mouse-${width}-${scheme}.png`) });
@@ -102,8 +110,7 @@ test.describe('touch', () => {
   for (const scheme of ['light', 'dark'] as const) {
     test(`${scheme}: the "···" by the time does not narrow the bubble`, async ({ page }) => {
       test.slow();
-      await page.emulateMedia({ colorScheme: scheme });
-      const log = await open(page);
+      const log = await open(page, scheme);
       for (const width of [390, 768, 820]) {
         await page.setViewportSize({ width, height: 1000 });
         const got = await sizes(log);

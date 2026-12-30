@@ -215,7 +215,8 @@ const brokenWords = (label: Locator) =>
         range.setStart(text, word.index);
         range.setEnd(text, word.index + word[0].length);
         const lines = [...range.getClientRects()];
-        return lines.length !== 1 || (!floor && (lines[0]!.left < box.left - 1 || lines[0]!.right > box.right + 1));
+        // A word cut with "…" reports two boxes on its one line, so lines are counted by their tops.
+        return new Set(lines.map((line) => Math.round(line.top))).size !== 1 || (!floor && (lines[0]!.left < box.left - 1 || lines[0]!.right > box.right + 1));
       })
       .map((word) => word[0]);
   });
@@ -253,12 +254,14 @@ for (const scheme of ['light', 'dark'] as const) {
   for (const [kind, name] of [['a long word', 'Cardiorespiratory'], ['a real name', 'Corrective - Priya'], ['a long name', 'Lower body strength and conditioning with mobility and breathing work']] as const) {
     test(`${scheme}, ${kind}: names stay 11 px or more and the card's buttons stay inside it`, async ({ page }) => {
       test.slow();
-      await page.emulateMedia({ colorScheme: scheme });
       await signInAsCoach(page);
+      // The coach site's Appearance is a cookie, not the device's setting.
+      await page.context().addCookies([{ name: 'ct-theme', value: scheme, url: page.url() }]);
       const today = await browserToday(page);
       const client = await newClient('Ines');
       await plan(client.id, today, name);
       await page.goto(`/clients/${client.id}/training`);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
       for (const width of [600, 820, 1024, 1280]) {
         await page.setViewportSize({ width, height: 1000 });
         for (const [view, days] of VIEWS) {
