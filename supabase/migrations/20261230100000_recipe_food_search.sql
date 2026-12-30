@@ -131,6 +131,7 @@ returns table (grp text, pos integer, food_id uuid, version_id uuid, kind text, 
 language plpgsql security definer set search_path = ''
 set pg_trgm.similarity_threshold = '0.29'
 set plan_cache_mode = 'force_custom_plan'
+set enable_seqscan = 'off'
 as $$
 #variable_conflict use_column
 declare

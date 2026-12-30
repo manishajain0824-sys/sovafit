@@ -1,5 +1,5 @@
 begin;
-select plan(40);
+select plan(41);
 
 -- 20261230100000_recipe_food_search.sql + 20261230100100_everyday_foods.sql: the coach recipe form's Add ingredient
 -- search. Three groups (used before in this workspace's coach recipes + its pantry; everyday foods; more, paged with a
@@ -67,16 +67,17 @@ insert into rfs_recipe values
   ('a1', gen_random_uuid(), :'ws_a', :'a1', 'client', false);
 insert into public.recipes (id, workspace_id, owner_id, owner_role, name, yield_servings, deleted_at)
   select id, ws, owner, role, 'RFS ' || key, 1, case when deleted then now() end from rfs_recipe;
--- A: rolled oats + own granola; A deleted: lentils; B: brown rice + B's granola; A1 (client): quinoa.
+-- A: rolled oats + own granola, and (planted) coach B's and client A1's own foods; A deleted: lentils;
+-- B: brown rice + B's granola; A1 (client): quinoa.
 insert into public.recipe_ingredients (recipe_id, position, food_version_id, name, serving_label, quantity, grams)
 select r.id, x.pos, f.current_version_id, f.name, 'g', 50, 50
 from (values
-  ('a', 0, 'usda:2346396'), ('a', 1, null), ('a_gone', 0, 'usda:172420'),
-  ('b', 0, 'usda:169704'), ('b', 1, null), ('a1', 0, 'usda:168917')
-) x(rkey, pos, sid)
+  ('a', 0, 'usda:2346396', null), ('a', 1, null, 'a'), ('a', 2, null, 'b'), ('a', 3, null, 'c'),
+  ('a_gone', 0, 'usda:172420', null), ('b', 0, 'usda:169704', null), ('b', 1, null, 'b'), ('a1', 0, 'usda:168917', null)
+) x(rkey, pos, sid, fkey)
 join rfs_recipe r on r.key = x.rkey
 join public.foods f on (x.sid is not null and f.kind = 'ref' and f.source_id = x.sid)
-  or (x.sid is null and f.id = (select id from rfs_food where key = x.rkey));
+  or (x.sid is null and f.id = (select id from rfs_food where key = x.fkey));
 
 create function pg_temp.grp(p_ws uuid, p_q text, p_grp text) returns text language sql as $$
   select coalesce(string_agg(r.short_name, ' / ' order by r.pos), '')
@@ -112,6 +113,9 @@ select is((select count(*)::int from public.search_recipe_foods(:'ws_a', '  ')),
 -- ---------------------------------------------------------------------------------------------------------------
 select is(pg_temp.grp(:'ws_a', 'zephyr granola', 'used'), 'Zephyr granola',
   'coach A: own pantry food used before; not coach B''s, not the client''s, not a deleted one');
+select is((select count(*)::int from public.search_recipe_foods(:'ws_a', 'zephyr granola secret client') r
+  where r.food_id in (select id from rfs_food where key in ('b', 'c'))), 0,
+  'a coach A recipe pointing at coach B''s and client A1''s own foods: neither shows, in any group');
 select is((select r.detail from public.search_recipe_foods(:'ws_a', 'zephyr granola') r where r.grp = 'used'), 'Home',
   'an own food''s detail line is its brand');
 select is((select count(*)::int from public.search_recipe_foods(:'ws_a', 'zephyr') r where r.grp <> 'used'), 0,
