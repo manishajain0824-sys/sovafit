@@ -24,6 +24,8 @@ import {
   type WorkoutLogDoc,
   weightUnitOf,
   type UnitsLike,
+  amrapLabel,
+  amrapRoundReps,
 } from '@caltracker/shared';
 import { OptionPage, type PageHandlers } from '@/components/log/log-pages';
 import { FieldNavContext, RowSwipeContext, type FieldNav, type RowSwipeHost, type TableHandlers } from '@/components/log/set-table';
@@ -40,6 +42,8 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { palette } from '@/theme/theme';
 import { logMaxFontScale } from '@/theme/typography';
 import { useTheme } from '@/theme/use-theme';
+import { amrapSkippedView, stepRowsReadOnly } from './amrap-logic';
+import { AmrapSkipped } from './amrap-skipped';
 import { ClassicHeader } from './classic-header';
 import { ProgressionLine, SubstituteLine } from './coach-lines';
 import { ExerciseStrip, type StripNeighbour } from './exercise-strip';
@@ -113,16 +117,18 @@ export type StepBodyProps = {
   tickedHere: (stepKey: string) => string | null;
   /** The screen's stopwatch (one for the whole workout screen, so it runs on while moving between steps). */
   stopwatch: Stopwatch;
-  onStopwatch: (action: 'toggle' | 'reset') => void;
+  onStopwatch: (action: 'toggle' | 'lap' | 'reset') => void;
   /** The screen's set timer (Luis #72), with its start and stop. */
   setTimer: SetTimer;
   onTimerStart: (seconds: number) => void;
   onTimerStop: () => void;
+  /** The AMRAP blocks skipped on this screen (their page is read only, drawing 29 Dec). */
+  skippedAmraps: readonly string[];
 };
 
 function StepBodyView(props: StepBodyProps): ReactNode {
   const { stop, live, log, sections, blockOrder, units, last, history, details, handlers, tableFor, readOnly, recentSetId } = props;
-  const { coachName, coachNote, exerciseNotes, lastLoaded, layout, compact, toastRoom, onMarkAll, onAddExercise, addExerciseReason, showInfo, onMove, onMore, Scroll, tickedHere, stopwatch, onStopwatch, setTimer, onTimerStart, onTimerStop } = props;
+  const { coachName, coachNote, exerciseNotes, lastLoaded, layout, compact, toastRoom, onMarkAll, onAddExercise, addExerciseReason, showInfo, onMove, onMore, Scroll, tickedHere, stopwatch, onStopwatch, setTimer, onTimerStart, onTimerStop, skippedAmraps } = props;
   const { logText, text, space } = useTheme();
   const nav = useContext(FieldNavContext);
   const host = useContext(RowSwipeContext);
@@ -132,7 +138,25 @@ function StepBodyView(props: StepBodyProps): ReactNode {
   if (!place || !page || !model) return null;
   const pageIndex = place.page;
   const block = log.blocks[stop.blockIndex];
+  const rowsReadOnly = stepRowsReadOnly(log, stop.blockIndex, readOnly);
   if (!block) return null;
+  // A skipped AMRAP has a page of its own, read only (drawing 29 Dec): no strip, tools, sets, Swap or menu.
+  if (amrapSkippedView(log, stop.blockIndex, skippedAmraps)) {
+    const reps = amrapRoundReps(block);
+    const rows = block.exercises.map((e, i) => ({ id: e.id, name: e.exerciseName, reps: reps[i] ?? 0, detail: details[e.exerciseId] }));
+    return layerProviders(
+      live,
+      nav,
+      host,
+      <View style={styles.fill} pointerEvents={live ? 'auto' : 'none'} accessibilityElementsHidden={!live} importantForAccessibility={live ? 'auto' : 'no-hide-descendants'}>
+        <Scroll page={place.page} testID={`page-${place.page}`} style={styles.fill} contentContainerStyle={[styles.pageContent, { paddingHorizontal: layout.gutter, paddingTop: space[4], paddingBottom: space[6] + toastRoom }]}>
+          <View style={[styles.column, { maxWidth: layout.maxWidth }]}>
+            <AmrapSkipped label={amrapLabel(block)} rows={rows} />
+          </View>
+        </Scroll>
+      </View>,
+    );
+  }
   const ex: ExerciseModel | undefined = model.kind === 'superset' ? (model.exercises.find((e) => e.exerciseIndex === stop.exerciseIndex) ?? model.exercises[0]) : model.exercise;
   const doc = block.exercises[stop.exerciseIndex] ?? block.exercises[0];
   const superset = model.kind === 'superset';
@@ -271,7 +295,7 @@ function StepBodyView(props: StepBodyProps): ReactNode {
               <SegmentBar name={ex.name} hasNote={doc.note !== null && doc.note.trim() !== ''} onHistory={() => handlers.onLastTime(ex)} onNotes={readOnly ? null : () => handlers.onMessage(ex)}
                 middle={readOnly ? null : (
                   <>
-                    <StopwatchPill watch={stopwatch} onToggle={() => onStopwatch('toggle')} onReset={() => onStopwatch('reset')} />
+                    <StopwatchPill watch={stopwatch} onToggle={() => onStopwatch('toggle')} onLap={() => onStopwatch('lap')} onReset={() => onStopwatch('reset')} />
                     <TimerPill timer={setTimer} onStart={onTimerStart} onStop={onTimerStop} lastSeconds={setTimer.total > 0 ? setTimer.total : null} />
                   </>
                 )}
@@ -284,17 +308,17 @@ function StepBodyView(props: StepBodyProps): ReactNode {
                   idKey={idKey}
                   units={units}
                   page={pageIndex}
-                  readOnly={readOnly}
+                  readOnly={rowsReadOnly}
                   recentSetId={recentSetId}
                   handlers={table}
-                  onMarkAll={readOnly || card.rows.every((r) => r.done) ? null : () => onMarkAll([ex.logExerciseId], null)}
+                  onMarkAll={rowsReadOnly || card.rows.every((r) => r.done) ? null : () => onMarkAll([ex.logExerciseId], null)}
                   onPill={(pill) =>
                     pill === 'Weight per hand'
                       ? showInfo({ title: 'Weight per hand', lines: ['Type the weight you hold in one hand, not both together.'], testID: 'weight-per-hand-info' })
                       : showInfo({ title: 'Each side', lines: [ex.badgeHelp ?? 'Do the reps on one side, then the same on the other side.'], testID: 'each-side-info' })
                   }
-                  drop={!readOnly && drop.show ? () => handlers.onDrop(ex, drop.afterSetId) : null}
-                  onAddSet={readOnly ? null : () => handlers.onAddSet(ex)}
+                  drop={!rowsReadOnly && drop.show ? () => handlers.onDrop(ex, drop.afterSetId) : null}
+                  onAddSet={rowsReadOnly ? null : () => handlers.onAddSet(ex)}
                   subline={<ProgressionLine line={ex.progression} idKey={idKey} />}
                 />
               </View>

@@ -1,22 +1,26 @@
+import { isAmrap } from '../logs/amrap';
 import { liveExercises, needsPick } from '../logs/flow';
 import type { LogBlockDoc, WorkoutLogDoc } from '../logs/schema';
 import { withoutUntouchedAdded } from '../logs/summary';
-import type { BlockKind } from './schema';
+import type { AmrapPlan, BlockKind } from './schema';
 
 /**
  * How many sets a workout has (product owner, 2026-11-19): EVERY tickable row counts, warm-ups and drops too, so Today,
  * the Workouts tab, the preview, the logger, its finish sheet, the summary and History all say the same number. A
  * pick-one group is a range (its smallest to its largest option) until an option is chosen, then that option's sets.
+ * An AMRAP is not a set (screen review, 29 Dec 2026: the drawing shows its rounds, never a set), so an AMRAP-only
+ * workout has no set count and screens leave the words out. Whether anything was done or is still open is another
+ * question: completedSetCount and openSetCount (logs/summary.ts) still count it, for finishing and discarding.
  */
 export type SetRange = { min: number; max: number };
 
-type CountBlock = { kind: BlockKind; exercises: ReadonlyArray<{ sets: ReadonlyArray<unknown> }> };
-
+type CountBlock = { kind: BlockKind; amrap?: AmrapPlan | null | undefined; exercises: ReadonlyArray<{ sets: ReadonlyArray<unknown> }> };
 const ZERO: SetRange = { min: 0, max: 0 };
 const add = (a: SetRange, b: SetRange): SetRange => ({ min: a.min + b.min, max: a.max + b.max });
 
-/** One planned block's sets: all of them, or a pick-one group's smallest to largest option. */
+/** One planned block's sets: all of them, or a pick-one group's smallest to largest option; none for an AMRAP. */
 export function blockSetRange(block: CountBlock): SetRange {
+  if (isAmrap(block)) return ZERO;
   if (block.kind === 'choice') {
     if (block.exercises.length === 0) return ZERO;
     const counts = block.exercises.map((e) => e.sets.length);
@@ -33,7 +37,7 @@ export function planSetRange(blocks: readonly CountBlock[]): SetRange {
 
 /** A logged block's sets: a pick-one group counts its pick once chosen, else the range of its options. */
 export function logBlockSetRange(block: LogBlockDoc): SetRange {
-  if (needsPick(block)) return blockSetRange(block);
+  if (needsPick(block) || isAmrap(block)) return blockSetRange(block);
   const n = liveExercises(block).reduce((s, { exercise }) => s + exercise.sets.length, 0);
   return { min: n, max: n };
 }
@@ -44,6 +48,7 @@ export function logSetCount(log: Pick<WorkoutLogDoc, 'blocks'>): { done: number;
   let total = ZERO;
   for (const b of log.blocks) {
     total = add(total, logBlockSetRange(b));
+    if (isAmrap(b)) continue;
     for (const { exercise } of liveExercises(b)) done += exercise.sets.filter((s) => s.completedAt !== null).length;
   }
   return { done, total };

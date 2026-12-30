@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { completionFor, completionToUndo, localToday, type ClientTask, type IsoDate } from '@caltracker/shared';

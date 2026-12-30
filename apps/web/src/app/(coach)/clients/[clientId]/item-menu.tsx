@@ -41,6 +41,7 @@ export function ItemMenu({
   inLibrary = false,
   onSaveDoneToLibrary,
   onDelete,
+  onRemove,
   copyLabel = 'Copy to…',
   watchHref,
   onGiveDay,
@@ -77,6 +78,8 @@ export function ItemMenu({
   onSaveDoneToLibrary?: (() => void) | undefined;
   /** Not for a workout shared without a day: it has "Take back" instead (onTakeBack). */
   onDelete?: (() => void) | undefined;
+  /** "Remove" (red) for a workout the client added to a coming day, in place of Delete. */
+  onRemove?: (() => void) | undefined;
   /** "Copy" for a workout shared without a day (it has no day to copy from). */
   copyLabel?: string;
   /** "Watch live": the client's session is going now (first in the menu). */
@@ -394,6 +397,26 @@ export function ItemMenu({
                 }}
               >
                 Delete
+              </button>
+            </li>
+          ) : null}
+          {/* Alone in the menu it has nothing to be set apart from. */}
+          {onRemove && onMove ? <li role="separator" className={styles.menuSeparator} /> : null}
+          {onRemove ? (
+            <li role="none">
+              <button
+                type="button"
+                role="menuitem"
+                ref={(el) => {
+                  itemsRef.current[13] = el;
+                }}
+                className={cx(styles.menuItem, styles.menuItemDanger)}
+                onClick={() => {
+                  setOpen(false);
+                  onRemove();
+                }}
+              >
+                Remove
               </button>
             </li>
           ) : null}

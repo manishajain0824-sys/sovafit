@@ -16,8 +16,8 @@ describe('large text follow-ups', () => {
 
   it('View summary on the preview stops growing before "summary" breaks', () => {
     const plan = read('app/(app)/plan/[id].tsx');
-    expect(plan.match(/title="View summary"/g)).toHaveLength(2);
-    expect(plan.match(/title="View summary" maxFontScale=\{SUMMARY_MAX_SCALE\}/g)).toHaveLength(2);
+    expect(plan.match(/title="View summary"/g)).toHaveLength(3);
+    expect(plan.match(/title="View summary" maxFontScale=\{SUMMARY_MAX_SCALE\}/g)).toHaveLength(3);
   });
 
   it('the Last session legend grows no further than the sheet’s headings', () => {

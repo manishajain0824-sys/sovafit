@@ -120,7 +120,12 @@ export function heaviestChange(inRange: readonly HeaviestSession[], units: Units
   const first = inRange[0];
   const best = bestOf(inRange, style);
   if (!first || !best || inRange.length < 2) return null;
-  const raw = shownChange(first.heaviest.weightKg, best.heaviest.weightKg, units);
+  return changeBetween(first, best, units, style, today);
+}
+
+/** How `to`'s heaviest set compares with `first`'s. */
+function changeBetween(first: HeaviestSession, to: HeaviestSession, units: Units, style: LoadStyle, today: IsoDate): HeaviestChange {
+  const raw = shownChange(first.heaviest.weightKg, to.heaviest.weightKg, units);
   const progress = style === 'assisted' ? -raw : raw;
   const since = formatPlainDayMonthInYear(first.date, today);
   if (raw === 0) return { amount: 0, short: 'No change', text: `No change since ${since}`, direction: 'same' };
@@ -250,12 +255,29 @@ export function heaviestSessionRows(sessions: readonly HeaviestSession[], units:
 }
 
 /** One chart point: the session's heaviest weight (solid line) and its estimated 1-rep max (dashed, may be missing). */
-export type HeaviestChartPoint = { date: IsoDate; heaviestKg: number; e1rmKg: number | null; label: string };
+export type HeaviestChartPoint = {
+  date: IsoDate;
+  heaviestKg: number;
+  e1rmKg: number | null;
+  label: string;
+  /** "28 Dec" (with the year when it is not this one). */
+  day: string;
+  /** "80 lb × 5". */
+  set: string;
+  /** The numbers written by the dots, without their unit: "80" and "98". */
+  heaviest: string;
+  e1rm: string | null;
+};
 
 /** The chart's points and a sentence that says what it shows (its text alternative). */
 export function heaviestChart(name: string, inRange: readonly HeaviestSession[], units: Units, style: LoadStyle, today: IsoDate): { points: HeaviestChartPoint[]; summary: string } {
+  const number = (kg: number) => formatWeight(kg, units).replace(/ (kg|lb)$/, '');
   const points = inRange.map((s) => ({
     date: s.date,
+    day: formatPlainDayMonthInYear(s.date, today),
+    set: setText(s.heaviest, units, style),
+    heaviest: number(s.heaviest.weightKg),
+    e1rm: s.e1rm ? number(s.e1rm.kg) : null,
     heaviestKg: s.heaviest.weightKg,
     e1rmKg: s.e1rm?.kg ?? null,
     label: `${formatPlainDayMonthInYear(s.date, today)}: ${bestWord(style)} ${setText(s.heaviest, units, style)}${s.e1rm ? `, estimated 1-rep max ${formatWeight(s.e1rm.kg, units)}` : ''}`,
@@ -273,6 +295,20 @@ export function heaviestChart(name: string, inRange: readonly HeaviestSession[],
   return {
     points,
     summary: `${name}, ${per}: ${count}, from ${loadText(first.heaviest.weightKg, units, style)} on ${formatPlainDayMonthInYear(first.date, today)} to ${loadText(last.heaviest.weightKg, units, style)} on ${formatPlainDayMonthInYear(last.date, today)}. ${best_} ${loadText(best.heaviest.weightKg, units, style)} on ${formatPlainDayMonthInYear(best.date, today)}.${dashed}`,
+  };
+}
+
+/**
+ * The grey notes beside the chart's numbers, about the picked session (`sessions[picked]`, of the range shown): its
+ * heaviest set against the range's first session ("+10 kg since 7 Dec"; null on the first), and the set behind its own
+ * estimate ("from 70 kg × 12"; null with none).
+ */
+export function strengthNotes(sessions: readonly HeaviestSession[], picked: number, units: Units, style: LoadStyle, today: IsoDate): { change: string | null; source: string | null } {
+  const first = sessions[0];
+  const here = sessions[picked];
+  return {
+    change: first && here && picked > 0 ? changeBetween(first, here, units, style, today).text : null,
+    source: here?.e1rm ? `from ${setText(here.e1rm.from, units, style)}` : null,
   };
 }
 

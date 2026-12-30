@@ -113,9 +113,9 @@ describe('after a tick in a superset: the next exercise with sets left', () => {
     expect(tickOn(superset(2, 0), S(1, 0, 1), 0, 0)[1]).toEqual(S(1, 0, 2));
   });
 
-  it('warm-ups belong to round 1: no move until the set is ticked too, and one left counts as sets left', () => {
+  it('warm-ups belong to round 1: one only one side has goes to the partner first, and one left counts as sets left', () => {
     const [l, to] = tickOn(superset('w2', 2), S(1, 0, 1), 0, 0);
-    expect(to).toBeNull();
+    expect(to).toEqual(S(1, 1, 1));
     expect(tickOn(l, S(1, 0, 1), 0, 1)[1]).toEqual(S(1, 1, 1));
     const skipped = tick(superset('w2', 2), [0, 1], [0, 2]);
     expect(tickOn(skipped, S(1, 1, 1), 1, 0)[1]).toEqual(S(1, 0, 1));

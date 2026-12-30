@@ -1,6 +1,7 @@
 import { addDays, zonedParts } from '../dates/dates';
 import type { IsoDate } from '../dates/dates';
 import type { WorkoutLogDoc } from '../logs/schema';
+import { isAmrap } from '../logs/amrap';
 import { liveExercises } from '../logs/flow';
 import { STICKERS } from './catalogue';
 import type { StickerDef } from './catalogue';
@@ -93,10 +94,10 @@ export function usedDropSet(log: WorkoutLogDoc): boolean {
   );
 }
 
-/** A superset in which at least two exercises have a completed set (the superset was really done). */
+/** A superset in which at least two exercises have a completed set (the superset was really done). An AMRAP is not one. */
 export function usedSuperset(log: WorkoutLogDoc): boolean {
   return log.blocks.some(
-    (b) => b.kind === 'superset' && b.exercises.filter((e) => e.sets.some((s) => s.completedAt !== null)).length >= 2,
+    (b) => b.kind === 'superset' && !isAmrap(b) && b.exercises.filter((e) => e.sets.some((s) => s.completedAt !== null)).length >= 2,
   );
 }
 

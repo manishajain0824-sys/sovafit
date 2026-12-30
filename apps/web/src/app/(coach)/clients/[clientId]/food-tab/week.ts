@@ -49,6 +49,12 @@ export function validTimeZone(raw: string | null | undefined): string | null {
   }
 }
 
+/**
+ * A client's saved zone, or null when it isn't known. 'UTC' is what a profile starts with, so it means "not known", as it
+ * does to the database (public.client_today, added_day_over).
+ */
+export const knownTimeZone = (raw: string | null | undefined): string | null => (raw === 'UTC' ? null : validTimeZone(raw));
+
 export type WeekRow = {
   day: IsoDate;
   isToday: boolean;

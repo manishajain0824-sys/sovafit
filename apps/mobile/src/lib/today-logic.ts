@@ -325,7 +325,7 @@ export function restNextText(name: string, date: IsoDate, today: IsoDate): strin
 
 /** The workout card's facts: "5 exercises" and, once the plan is read, "18 sets" (no time estimate, build 13). */
 export function workoutFacts(exercises: number, sets: SetRange | null): string[] {
-  return [plural(exercises, 'exercise'), sets ? setRangeText(sets) : null].filter((x): x is string => x !== null);
+  return [plural(exercises, 'exercise'), sets && sets.max > 0 ? setRangeText(sets) : null].filter((x): x is string => x !== null);
 }
 
 export type StreakTile = {

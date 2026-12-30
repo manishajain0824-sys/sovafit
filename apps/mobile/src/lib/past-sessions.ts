@@ -1,7 +1,7 @@
 // Logger v2's Last time sheet (who sees it: lib/logger-v2-flag.ts): an exercise's last few sessions, read from the client's own
 // finished logs (RLS: their own only), each shown in the Sets card style with its best set, total, trend and notes.
 // Pure: the query is in past-sessions-api.ts, the sheet only draws this.
-import { doneBeforeSwapSetIds, parseLogSwapSnapshotLenient, pastSummary, readFinishNotes, topSetTrend, type LogExerciseDoc, type PastSummary, type SetType, weightUnitOf, type UnitsLike } from '@caltracker/shared';
+import { amrapLabel, amrapResultText, doneBeforeSwapSetIds, parseLogSwapSnapshotLenient, pastSummary, readFinishNotes, topSetTrend, type LogExerciseDoc, type PastSummary, type SetType, weightUnitOf, type UnitsLike } from '@caltracker/shared';
 import type { LastResultSet, LastResults } from './log-api';
 
 /** How many sessions the sheet swipes through. */
@@ -18,7 +18,11 @@ export type PastSession = {
   myNote: string | null;
   /** The coach's comments on that workout, oldest first. */
   coachNotes: string[];
+  /** The AMRAPs it was in that day ("AMRAP · 20 min", "14 rounds · 70 reps"); their sets are not in `sets`. */
+  amrap?: AmrapLine[];
 };
+
+export type AmrapLine = { label: string; text: string };
 
 const num = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
@@ -27,6 +31,18 @@ const SET_TYPES: readonly SetType[] = ['warmup', 'normal', 'drop'];
 type Row = Record<string, unknown>;
 const rows = (v: unknown): Row[] => (Array.isArray(v) ? v.filter((x): x is Row => typeof x === 'object' && x !== null) : []);
 const byPosition = (a: Row, b: Row) => (num(a.position) ?? 0) - (num(b.position) ?? 0);
+
+/** One AMRAP block's line for this exercise: its rounds and reps; none when nothing was counted. */
+function amrapLines(block: Row): AmrapLine[] {
+  const seconds = num(block.amrap_seconds);
+  if (seconds === null) return [];
+  const done = rows(block.log_exercises)
+    .flatMap((e) => rows(e.log_sets))
+    .filter((s) => s.completed_at !== null && s.completed_at !== undefined);
+  if (done.length === 0) return [];
+  const reps = done.reduce((n, s) => n + (num(s.actual_reps) ?? 0), 0);
+  return [{ label: amrapLabel({ amrap: { seconds } }), text: amrapResultText(num(block.amrap_rounds) ?? 0, reps) }];
+}
 
 /** The sets of one row done on another exercise before a swap to this one (shared doneBeforeSwapSetIds). */
 function beforeSwap(e: Row): ReadonlySet<unknown> {
@@ -46,10 +62,12 @@ export function parsePastSessions(data: unknown, comments: ReadonlyArray<{ logId
     const id = str(log.id);
     const finishedAt = str(log.finished_at);
     if (!id || !finishedAt) return [];
-    const exercises = rows(log.log_blocks)
-      .sort(byPosition)
-      .flatMap((b) => rows(b.log_exercises).sort(byPosition));
-    const sets: PastSession['sets'] = exercises.flatMap((e) => {
+    const blocks = rows(log.log_blocks).sort(byPosition);
+    const exercises = blocks.flatMap((b) => rows(b.log_exercises).sort(byPosition));
+    const amrap = blocks.flatMap(amrapLines);
+    // An AMRAP's one set holds all its reps: it is a line of its own, never a row of the table.
+    const plain = blocks.filter((b) => num(b.amrap_seconds) === null).flatMap((b) => rows(b.log_exercises).sort(byPosition));
+    const sets: PastSession['sets'] = plain.flatMap((e) => {
       const other = beforeSwap(e);
       return rows(e.log_sets)
         .sort(byPosition)
@@ -65,7 +83,7 @@ export function parsePastSessions(data: unknown, comments: ReadonlyArray<{ logId
           ...(other.has(s.id) ? { beforeSwap: true as const } : {}),
         }));
     });
-    if (sets.length === 0) return [];
+    if (sets.length === 0 && amrap.length === 0) return [];
     const exerciseNote = exercises.map((e) => str(e.note)).find((n) => n !== null) ?? null;
     const workoutNote = str(readFinishNotes(str(log.notes)).note);
     return [
@@ -76,6 +94,7 @@ export function parsePastSessions(data: unknown, comments: ReadonlyArray<{ logId
         sets,
         myNote: exerciseNote ?? workoutNote,
         coachNotes: comments.filter((c) => c.logId === id).map((c) => c.body.trim()).filter((b) => b !== ''),
+        ...(amrap.length > 0 ? { amrap } : {}),
       },
     ];
   });
@@ -122,6 +141,8 @@ export type SheetPage = {
   notes: Array<{ who: string; text: string }>;
   /** As in the session, `beforeSwap` included: "Use these numbers" leaves those out. */
   sets: PastSession['sets'];
+  /** As in the session. */
+  amrap?: AmrapLine[];
 };
 
 /** The phone's calendar day of a time ("2026-11-30"). */
@@ -152,14 +173,16 @@ export function sheetPages(
 ): SheetPage[] {
   const summaries = sessions.map((s) => pastSummary(ex, s.sets, weightUnitOf(units)));
   return sessions.map((s, i) => {
-    const j = sessions.findIndex((o, k) => k > i && dayOf(o.finishedAt) !== dayOf(s.finishedAt));
+    const earlier = (o: PastSession, k: number) => k > i && dayOf(o.finishedAt) !== dayOf(s.finishedAt);
+    // Only sessions with sets have a best set to compare; one with AMRAPs alone has none.
+    const j = s.sets.length === 0 ? -1 : sessions.findIndex((o, k) => earlier(o, k) && o.sets.length > 0);
     let trend: SheetPage['trend'] = null;
     if (j >= 0) {
       const t = topSetTrend(summaries[i], summaries[j], weightUnitOf(units));
       // An assisted exercise's weight trend is a sentence ("Top set: 10 lb less help than Thu 17 Dec"); "same", a trend in reps and every other exercise keep "vs".
       const word = t?.text.endsWith(' help') ? 'than' : 'vs';
       trend = t ? { ...t, text: `${t.text} ${word} ${compareLabel(sessions[j].finishedAt, now)}` } : null;
-    } else if (complete) {
+    } else if (complete && s.sets.length > 0 && !sessions.some(earlier)) {
       trend = { text: 'First time logged', dir: 'same' };
     }
     return {
@@ -172,6 +195,7 @@ export function sheetPages(
         ...s.coachNotes.map((text) => ({ who: coachName ? `${coachName} (coach)` : 'Your coach', text })),
       ],
       sets: s.sets,
+      ...(s.amrap ? { amrap: s.amrap } : {}),
     };
   });
 }

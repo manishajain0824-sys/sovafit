@@ -1,11 +1,14 @@
 // Starting a workout from the Workouts tab and its Preview: one workout at a time (the one going is offered
 // instead), a planned workout from the server's newest copy when it answers quickly, else the copy already on
 // screen, so Start works with poor signal.
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { canSwapFromPast, type WorkoutDoc } from '@caltracker/shared';
 import { startFailure, within } from './active-log-logic';
+import { fetchAddedSource, readAddedSources } from './added-workouts-api';
+import { addedSourceRef, type AddedStartFrom, type AddedWorkout } from './added-workouts-logic';
 import { reportError } from './error-reporting';
 import { fetchLog } from './log-api';
 import { fetchSwapSource, fetchUsableExercises, readCachedSwapSource } from './workout-swap-api';
@@ -30,7 +33,7 @@ export function startFailed(e: unknown, generic: string = START_FAILED): void {
 
 export function useStartWorkout() {
   const router = useRouter();
-  const { log: active, start, startEmpty, startPast: beginPast, startCoachPlan: beginCoachPlan, startAnyTime: beginAnyTime, takeOver } = useActiveLog();
+  const { log: active, start, startEmpty, startPast: beginPast, startCoachPlan: beginCoachPlan, startAnyTime: beginAnyTime, startAdded: beginAdded, takeOver } = useActiveLog();
   // 'unplanned' or the planned workout's id while it starts.
   const [starting, setStarting] = useState<string | null>(null);
   // The guard itself is a ref: state only updates on the next render, so two quick taps could both get past it.
@@ -267,6 +270,61 @@ export function useStartWorkout() {
   );
 
   /**
+   * Start on a workout the client added to a rest day, on its day. `source` as for startSwapped: what the card read, null
+   * when it is gone, undefined while not read (then the phone's saved copy, else the server's within DETAIL_WAIT_MS). The
+   * server's newest copy is used when it answers in time. "Build my own" starts blank. True when it started.
+   */
+  const startAdded = useCallback(
+    async (added: AddedWorkout, source: SwapSource | null | undefined): Promise<boolean> => {
+      if (startingRef.current) return false;
+      if (inProgress?.addedWorkoutId === added.id) {
+        openLog(inProgress.id);
+        return true;
+      }
+      const ref = addedSourceRef(added);
+      if (ref && swappedStartStep(source) === 'gone') {
+        Alert.alert(PAST_FAILED);
+        return false;
+      }
+      if (!isFree()) return false;
+      startingRef.current = true;
+      setStarting(`added:${added.id}`);
+      try {
+        let from: AddedStartFrom | Promise<AddedStartFrom>;
+        if (!ref) from = { kind: 'blank', name: added.name };
+        else {
+          const newest = within(fetchAddedSource(ref), DETAIL_WAIT_MS);
+          const known = source ?? (await readAddedSources())[swapSourceKey(ref)] ?? (await newest);
+          if (!known) {
+            Alert.alert(PAST_FAILED);
+            return false;
+          }
+          if (known.kind === 'coach') from = newest.then((s) => (s?.kind === 'coach' ? s : known));
+          else {
+            const fresh = await newest;
+            const past = fresh?.kind === 'past' ? fresh : known;
+            if (!canSwapFromPast(past.log, past.usable)) {
+              Alert.alert(PAST_NOTHING_LEFT);
+              return false;
+            }
+            from = past;
+          }
+        }
+        const log = await beginAdded(added.id, from);
+        openLog(log.id);
+        return true;
+      } catch (e) {
+        startFailed(e);
+        return false;
+      } finally {
+        startingRef.current = false;
+        setStarting(null);
+      }
+    },
+    [beginAdded, inProgress, isFree, openLog],
+  );
+
+  /**
    * Resume a log in progress that may not be this phone's own (an extra workout or a swap started on another phone, or
    * before a reinstall): the phone's own opens at once; any other is taken over from the server first, as Start does
    * for a planned workout, so the logging screen never says it isn't open on this phone.
@@ -296,5 +354,5 @@ export function useStartWorkout() {
     [inProgress, isFree, openLog, openSummary, takeOver],
   );
 
-  return { starting, inProgress, isFree, openLog, openSummary, startPlanned, startAnyTime, startUnplanned, startPast, startCoachPlan, startSwapped, resumeLog };
+  return { starting, inProgress, isFree, openLog, openSummary, startPlanned, startAnyTime, startUnplanned, startPast, startCoachPlan, startSwapped, startAdded, resumeLog };
 }

@@ -2,6 +2,7 @@ import { isEarlierPoint, type StrengthPoint, type ZeroHelp } from '../awards/str
 import { localDay } from '../awards/streak';
 import { loadStyleOf, type LoadStyle } from '../awards/load-style';
 import { beatsWeight, epley1rm, heavierLift, zeroHelpExercises } from '../awards/prs';
+import { isAmrap } from '../logs/amrap';
 import { liveExercises } from '../logs/flow';
 import type { WorkoutLogDoc } from '../logs/schema';
 import { logVolumeKg } from '../logs/summary';
@@ -79,6 +80,8 @@ const e1rm = (s: Set_) => epley1rm(s.weightKg, s.reps);
 export function exerciseTallies(log: WorkoutLogDoc): Map<string, ExerciseTally> {
   const out = new Map<string, ExerciseTally>();
   for (const b of log.blocks) {
+    // An AMRAP total (70 pull-ups) is not a set: it would read as a "best" (plan section 3). Its reps stay in totalOf.
+    if (isAmrap(b)) continue;
     for (const { exercise: e } of liveExercises(b)) {
       const other = doneBeforeSwapSetIds(e);
       const done = e.sets.filter((s) => s.setType !== 'warmup' && s.completedAt !== null && !other.has(s.id));

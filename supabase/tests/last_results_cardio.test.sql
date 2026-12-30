@@ -13,8 +13,8 @@ select tests.add_client(:'ws', :'other');
 select is(pg_get_function_result('public.last_results(uuid[])'::regprocedure),
   'TABLE(exercise_id uuid, finished_at timestamp with time zone, set_type set_type, actual_reps smallint, '
   || 'actual_weight_kg numeric, actual_duration_s integer, actual_distance_m numeric, "position" smallint, '
-  || 'actual_incline_pct numeric, actual_level smallint)',
-  'the old columns keep their order; incline and level come last');
+  || 'actual_incline_pct numeric, actual_level smallint, target_weight_kg numeric)',
+  'the old columns keep their order; incline, level and the plan weight come last');
 select ok(not has_function_privilege('anon', 'public.last_results(uuid[])', 'execute'), 'anon cannot call it');
 select ok(has_function_privilege('authenticated', 'public.last_results(uuid[])', 'execute'), 'signed-in users can');
 

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { localToday } from '@caltracker/shared';
+import { addDays, localToday } from '@caltracker/shared';
 import type { IsoDate } from '@caltracker/shared';
 
 /** Milliseconds from `now` to the next midnight in the browser's own time zone. */
@@ -43,6 +43,20 @@ export function subscribeToDayChange(onChange: () => void): () => void {
  */
 export function useLocalToday(): IsoDate {
   return useSyncExternalStore(subscribeToDayChange, () => localToday(), () => localToday('UTC'));
+}
+
+/**
+ * Today for a client, by their own clock (profiles.time_zone). With no known zone the last day it may still be anywhere
+ * near them, as the database counts it (added_day_over), so nothing of theirs goes away early.
+ */
+export function clientToday(zone: string | null): IsoDate {
+  return zone ? localToday(zone) : addDays(localToday('UTC'), -1);
+}
+
+/** clientToday, looked at again whenever the coach comes back to the page (and at the coach's own midnight). */
+export function useClientToday(zone: string | null): IsoDate {
+  const read = () => clientToday(zone);
+  return useSyncExternalStore(subscribeToDayChange, read, read);
 }
 
 /** Today in the browser, or null on the server and during hydration, so a page can show a skeleton until it knows. */
