@@ -476,8 +476,12 @@ test('the top of the recipe page: one segmented tab bar, a 44 px action row and 
   expect(Math.round(tagBox.y - (title.y + title.height))).toBe(8);
   expect((await box(page.getByText('Breakfast', { exact: true }))).y).toBeGreaterThan(tagBox.y + tagBox.height);
 
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
+  // The coach site keeps its own Light / Dark choice (the ct-theme cookie); it does not just follow the computer.
+  const cards: string[] = [];
+  for (const theme of ['light', 'dark'] as const) {
+    await page.context().addCookies([{ name: 'ct-theme', value: theme, url: page.url() }]);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     const card = await more.evaluate((el) => getComputedStyle(el).backgroundColor);
     await expect(recipes).toHaveCSS('background-color', card);
     await expect(recipes).toHaveAttribute('aria-current', 'page');
@@ -489,7 +493,9 @@ test('the top of the recipe page: one segmented tab bar, a 44 px action row and 
     await expect(share).toHaveCSS('border-top-style', 'solid');
     await expect(edit).not.toHaveCSS('background-color', card);
     await expect(edit).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    cards.push(card);
   }
+  expect(cards[0]).not.toBe(cards[1]);
 
   // The same actions behind ⋯ as before, and the round back button goes to the list.
   await more.click();
