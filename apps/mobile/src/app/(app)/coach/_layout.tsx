@@ -13,6 +13,9 @@ export default function CoachLayout() {
   return (
     <Stack
       screenOptions={{ headerShown: false, fullScreenGestureEnabled: true, contentStyle: { backgroundColor: palette.bg }, statusBarStyle: statusBarStyleFor(scheme) }}
-    />
+    >
+      {/* Swipe right on a message replies, so only the screen edge goes back from the chat. */}
+      <Stack.Screen name="chat" options={{ fullScreenGestureEnabled: false }} />
+    </Stack>
   );
 }

@@ -262,7 +262,7 @@ export function Bubble({ item, sender, initialsOf, from, group, first = true, la
       {timeAfterWords ? null : meta}
     </>
   );
-  const box = [styles.bubble, large && styles.bubbleLarge, shownPhotos.length > 0 && styles.bubblePhoto];
+  const box = [styles.bubble, large && styles.bubbleLarge, shownPhotos.length > 0 && styles.bubblePhoto, quote && !removed && styles.bubbleQuoted];
   // The tail takes the edge the bubble is drawn with: the failed and edited outlines go round it too.
   const tailEdge = failed ? palette.error : lit ? String(litBubbleStyle(scheme).borderColor) : bubbleEdge(mine, scheme);
 
@@ -340,6 +340,8 @@ const styles = StyleSheet.create({
   tailMine: { right: -9 },
   tailTheirs: { left: -9, transform: [{ scaleX: -1 }] },
   bubblePhoto: { width: 228, paddingTop: 3, paddingHorizontal: 3, paddingBottom: 3 },
+  // A long quote is one line of text, far wider than the screen: hold the bubble to its column.
+  bubbleQuoted: { maxWidth: '100%' },
   bubbleFailed: { borderWidth: 2, borderColor: palette.error },
   name: { marginBottom: 1, fontSize: 13, lineHeight: 18, fontFamily: fontFamilyFor('sans', 700), color: palette.accentText },
   namePhoto: { paddingTop: 2, paddingHorizontal: 7, paddingBottom: 3 },

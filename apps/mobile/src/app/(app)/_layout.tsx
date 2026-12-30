@@ -69,7 +69,8 @@ export default function AppLayout() {
         {/* Shopping list (mockup screen 6 draws no tab bar): over the tabs, Back returns to My meal plan. */}
         <Stack.Screen name="meal-plan/shopping" />
         <Stack.Screen name="messages/index" />
-        <Stack.Screen name="messages/group/[groupId]" />
+        {/* Swipe right on a message replies, so only the screen edge goes back here (and in the coach chat). */}
+        <Stack.Screen name="messages/group/[groupId]" options={{ fullScreenGestureEnabled: false }} />
         <Stack.Screen name="messages/members/[groupId]" />
         <Stack.Screen name="workout/[id]" />
         <Stack.Screen name="plan/[id]" />

@@ -326,6 +326,12 @@ describe('Bubble: an answer to another message', () => {
     expect(els.indexOf(box as El)).toBeLessThan(els.findIndex((e) => e.type === 'Text' && e.props.testID !== 'message-time-room' && JSON.stringify(e.props.children).includes('bands')));
   });
 
+  it('keeps a bubble with a quote inside its column, however long the quote is (it ran off screen at the largest text)', () => {
+    const flat = (els: El[]) => Object.assign({}, ...[byId(els, 'message-bubble')?.props.style].flat(3).filter(Boolean)) as Record<string, unknown>;
+    expect(flat(draw({ quote, onOpenQuote })).maxWidth).toBe('100%');
+    expect(flat(draw({})).maxWidth).toBeUndefined();
+  });
+
   it('a held bubble keeps the quote but cannot jump', () => {
     expect(draw({ quote, onOpenQuote, heldMaxHeight: 400 }).find((e) => e.type === 'QuoteBox')?.props.onPress).toBeUndefined();
   });

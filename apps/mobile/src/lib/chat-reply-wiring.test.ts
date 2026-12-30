@@ -32,3 +32,10 @@ describe('reply wiring: the outbox', () => {
     }
   });
 });
+
+describe('reply wiring: swipe right belongs to the message, not to going back', () => {
+  it('turns the full-width back swipe off on both chat threads (the edge swipe still goes back)', () => {
+    expect(read('../app/(app)/_layout.tsx')).toContain('<Stack.Screen name="messages/group/[groupId]" options={{ fullScreenGestureEnabled: false }} />');
+    expect(read('../app/(app)/coach/_layout.tsx')).toContain('<Stack.Screen name="chat" options={{ fullScreenGestureEnabled: false }} />');
+  });
+});
