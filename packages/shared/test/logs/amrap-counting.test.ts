@@ -5,6 +5,7 @@ import { liftsByExercise } from '../../src/awards/prs';
 import { firstsEarned, usedSuperset } from '../../src/awards/set2';
 import { endAmrap, saveAmrap, setRoundReps, startAmrap, tapRound } from '../../src/logs/amrap';
 import { liveStats } from '../../src/logs/live';
+import { workoutSetProgress } from '../../src/logs/logger-v2';
 import { completeSetWith, finishLog } from '../../src/logs/ops';
 import type { WorkoutLogDoc } from '../../src/logs/schema';
 import { completedSetCount, logVolumeKg, openSetCount } from '../../src/logs/summary';
@@ -15,7 +16,8 @@ import { logSetCount, planSetRange, skippedSetCount } from '../../src/workouts/s
 import { LIB, T0, amrapBlockOf, amrapLog, amrapWorkout, iso } from './amrap-fixture';
 import { stats } from '../awards/helpers';
 
-// Plan group 10 (counting): an AMRAP adds its real reps, never a record, a tally or the superset sticker, and is 1 set.
+// Plan group 10 (counting): an AMRAP adds its real reps, never a record, a tally or the superset sticker, and is
+// no set in the counts shown.
 
 const MIN = 60_000;
 
@@ -87,30 +89,40 @@ describe('AMRAP counting (plan group 10)', () => {
     expect(award(log)).toBeLessThanOrEqual(1);
   });
 
-  it('counts an AMRAP as 1 set everywhere', () => {
+  it('does not count an AMRAP as a set in any count shown (screen review 29 Dec: not drawn)', () => {
     const doc = amrapWorkout({ withStraight: true });
-    expect(planSetRange(doc.blocks)).toEqual({ min: 2, max: 2 });
-    expect(plannerColumn(doc, 'kg').sets).toBe('2');
+    expect(planSetRange(doc.blocks)).toEqual({ min: 1, max: 1 });
+    expect(plannerColumn(doc, 'kg').sets).toBe('1');
     const only = amrapWorkout();
-    expect(planSetRange(only.blocks)).toEqual({ min: 1, max: 1 });
+    expect(planSetRange(only.blocks)).toEqual({ min: 0, max: 0 });
 
     const { log: fresh, blockId } = amrapLog({ withStraight: true });
-    expect(logSetCount(fresh)).toEqual({ done: 0, total: { min: 2, max: 2 } });
-    expect(openSetCount(fresh)).toBe(2);
-    expect(completedSetCount(fresh)).toBe(0);
-
-    // One round in: the AMRAP is the one done set, however many exercises it has.
     const one = tapRound(startAmrap(fresh, blockId, T0), blockId, T0 + MIN);
-    expect(logSetCount(one)).toEqual({ done: 1, total: { min: 2, max: 2 } });
-    expect(openSetCount(one)).toBe(1);
-    expect(completedSetCount(one)).toBe(1);
+    expect(logSetCount(fresh)).toEqual({ done: 0, total: { min: 1, max: 1 } });
+    expect(logSetCount(one)).toEqual({ done: 0, total: { min: 1, max: 1 } });
+    expect(workoutSetProgress(one)).toMatchObject({ done: 0, total: 1, label: '0 of 1 set' });
 
     const { log } = finishedCindy();
-    expect(logSetCount(log)).toEqual({ done: 2, total: { min: 2, max: 2 } });
-    expect(completedSetCount(log)).toBe(2);
+    expect(logSetCount(log)).toEqual({ done: 1, total: { min: 1, max: 1 } });
     expect(skippedSetCount(log)).toBe(0);
-    expect(liveStats(log, null)).toMatchObject({ done: 2, total: 2 });
+    expect(liveStats(log, null)).toMatchObject({ done: 1, total: 1 });
     expect(workoutPreview(doc, 'kg').lines).toHaveLength(2);
+  });
+
+  it('has no set count to show in an AMRAP-only workout', () => {
+    const { log, blockId } = amrapLog();
+    const one = tapRound(startAmrap(log, blockId, T0), blockId, T0 + MIN);
+    expect(logSetCount(one)).toEqual({ done: 0, total: { min: 0, max: 0 } });
+    expect(workoutSetProgress(one)).toEqual({ done: 0, total: 0, fraction: 0, label: '' });
+  });
+
+  it('still counts as done or still open, so finishing and discarding stay right', () => {
+    const { log: fresh, blockId } = amrapLog();
+    expect(completedSetCount(fresh)).toBe(0);
+    expect(openSetCount(fresh)).toBe(1);
+    const one = tapRound(startAmrap(fresh, blockId, T0), blockId, T0 + MIN);
+    expect(completedSetCount(one)).toBe(1);
+    expect(openSetCount(one)).toBe(0);
   });
 
   it('adds no volume and keeps the weight null, not 0', () => {

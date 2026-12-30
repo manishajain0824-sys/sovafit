@@ -1,0 +1,36 @@
+# drawing-v17 frame 3: Time is up with 0 rounds. Needs a client with an AMRAP block assigned (short, e.g. 1 min) and nobody taps
+# a round. NOT run by the builder.
+appId: app.sovafit.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- launchApp:
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- tapOn: { id: 'amrap-start' }
+- extendedWaitUntil: { visible: { id: 'amrap-score' }, timeout: 90000 }
+- waitForAnimationToEnd: { timeout: 2500 }
+- assertVisible: { id: 'amrap-skip' }
+- takeScreenshot: amrap-v17-3-zero-rounds
+# Skip at time up with 0 rounds, as the LAST step of the workout (assign only this AMRAP): the question, then Skip it.
+# The Finish sheet must really be on top (finish-sheet visible, the AMRAP window gone), and Keep going must not leave
+# the AMRAP window or a dead screen.
+- tapOn: { id: 'amrap-skip' }
+- assertVisible: { id: 'amrap-skip-sheet' }
+- takeScreenshot: amrap-v17-3b-skip-asks-at-time-up
+- tapOn: { id: 'amrap-skip-it' }
+- assertVisible: { id: 'finish-sheet' }
+- assertNotVisible: { id: 'amrap-screen' }
+- takeScreenshot: amrap-v17-4-finish-after-skip
+- tapOn: { id: 'finish-keep-going' }
+- assertNotVisible: { id: 'amrap-screen' }
+# drawing 29 Dec (amrap-skipped-view), A: the skipped AMRAP, read only. One button, no tools, sets or Skip superset.
+- assertVisible: 'Skipped'
+- assertVisible: 'No score. Nothing here can be changed.'
+- assertVisible: 'One round'
+- assertVisible: { id: 'page-done' }
+- assertNotVisible: { id: 'progress-count' }
+- takeScreenshot: amrap-skipped-read-only

@@ -1,7 +1,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { syncTimeZone } from './awards';
+import { sendWorkoutLevel, syncTimeZone } from './awards';
 import { claimWorkspace, currentWorkspace, pendingInvite, removedFrom, type ClaimedWorkspace } from './claim';
 import { coachAccountOf, type CoachAccount } from './coach-account';
 import { claimedAfterFailure, claimedFromSaved, forgetsSavedClaim, sessionAfterLoad, type Claimed } from './claim-state';
@@ -120,6 +120,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       void runCheck(userId, 'read');
       // The server counts weeks in the client's own time zone: keep the profile's equal to the phone's.
       void syncTimeZone(userId);
+      void sendWorkoutLevel(userId);
     } else setClaimed(null);
   }, [userId, runCheck]);
 
@@ -138,6 +139,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         void runCheck(userId, 'read');
         // The phone may have travelled to another time zone while it was in the background.
         void syncTimeZone(userId);
+        void sendWorkoutLevel(userId);
       }
     });
     return () => sub.remove();

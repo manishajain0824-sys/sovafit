@@ -41,7 +41,9 @@ export function plannedFromLog(log: WorkoutLogDoc, timeZone: string, usable?: Ex
           note: null,
         })),
       }));
-      return { id: b.id, sectionId: b.sectionId, kind: b.kind, exercises };
+      // The AMRAP's plan (time and name), never its score; copiedBlocks has already dropped it from one not copied whole.
+      const amrap = b.amrap ? { amrap: { seconds: b.amrap.seconds, name: b.amrap.name } } : {};
+      return { id: b.id, sectionId: b.sectionId, kind: b.kind, ...amrap, exercises };
     }),
   };
   const finished = log.finishedAt ?? log.startedAt;

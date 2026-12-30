@@ -15,6 +15,7 @@ import {
   endAmrap,
   fixAmrapClock,
   hasOwnReps,
+  hasOwnRepsWith,
   isAmrap,
   pauseAmrap,
   resumeAmrap,
@@ -561,6 +562,18 @@ describe('amrap 6: the end draft', () => {
 
 describe('amrap 7: own reps', () => {
   const own = (log: WorkoutLogDocT) => hasOwnReps(amrapBlockOf(log));
+
+  it('in the Edit sheet, a draft counts as own reps only once a number differs from the coach', () => {
+    const { log, blockId } = amrapLog();
+    const block = amrapBlockOf(log);
+    const coach = amrapRoundReps(block);
+    expect(hasOwnRepsWith(block, coach)).toBe(false);
+    expect(hasOwnRepsWith(block, [coach[0]! - 1, ...coach.slice(1)])).toBe(true);
+    // A finished round with other reps already stays own reps, also when the draft is back at the coach's numbers.
+    const started = startAmrap(setRoundReps(log, blockId, [coach[0]! - 1, ...coach.slice(1)], T0), blockId, T0);
+    const done = tapRound(started, blockId, T0 + 5 * S);
+    expect(hasOwnRepsWith(amrapBlockOf(done), coach)).toBe(true);
+  });
 
   it('before the start', () => {
     const { log, blockId } = amrapLog();

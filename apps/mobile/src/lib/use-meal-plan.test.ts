@@ -6,7 +6,7 @@ const made = vi.hoisted(() => ({ n: 0 }));
 const { tapHaptic } = vi.hoisted(() => ({ tapHaptic: vi.fn() }));
 vi.mock('./log-notifications', () => ({ tapHaptic }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => `meal-${++made.n}` }));
-vi.mock('expo-router', async () => {
+vi.mock('./use-focus-effect', async () => {
   const { hooks } = await import('./fake-hooks');
   // Focused the whole test: re-runs when the callback changes, as React Navigation does.
   return { useFocusEffect: (cb: () => void) => hooks.useEffect(cb, [cb]) };

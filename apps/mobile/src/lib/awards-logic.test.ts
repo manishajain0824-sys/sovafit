@@ -681,4 +681,59 @@ describe('the queued award ask right after the finished workout uploads', () => 
     expect(ready).toEqual([entry('have', award), entry('ok', empty)]);
     expect((await queue.list()).map((e) => e.logId)).toEqual(['have', 'ok', 'wait']);
   });
+
+  // Today's ask can take seconds. Its answer only fills in an entry that is still waiting: it never puts one back.
+  describe("Today's answer comes after a slow ask", () => {
+    it('removed during the ask: it stays removed and is not shown', async () => {
+      const queue = createRevealQueue(memoryStorage(), 'u1');
+      await queue.add(entry('a'));
+      await queue.add(entry('b', award));
+      const held = heldAsk();
+      const today = collectQueued({ queue, ask: held.ask, now });
+      await tick();
+      // Shown and put away through another look, or the server said "no client" to another ask.
+      await queue.remove('a');
+      held.answer('a', { kind: 'ok', result: award });
+      expect(await today).toEqual([entry('b', award)]);
+      expect(await queue.list()).toEqual([entry('b', award)]);
+    });
+
+    it('still waiting: the answer is filled in and shown', async () => {
+      const queue = createRevealQueue(memoryStorage(), 'u1');
+      await queue.add(entry('a'));
+      const held = heldAsk();
+      const today = collectQueued({ queue, ask: held.ask, now });
+      await tick();
+      held.answer('a', { kind: 'ok', result: award });
+      expect(await today).toEqual([entry('a', award)]);
+      expect(await queue.list()).toEqual([entry('a', award)]);
+    });
+
+    it('answered by another ask meanwhile: shown once, with the answer that is stored', async () => {
+      const queue = createRevealQueue(memoryStorage(), 'u1');
+      await queue.add(entry('a'));
+      const held = heldAsk();
+      const today = collectQueued({ queue, ask: held.ask, now });
+      await tick();
+      const first: AwardResult = { ...empty, drop: 'quokka' };
+      expect(await queue.answer('a', first)).toBe(true);
+      held.answer('a', { kind: 'ok', result: award });
+      expect(await today).toEqual([entry('a', first)]);
+      expect(await queue.list()).toEqual([entry('a', first)]);
+    });
+
+    it('the app restarted during the ask: nothing is lost, the next look asks again', async () => {
+      const storage = memoryStorage();
+      const before = createRevealQueue(storage, 'u1');
+      await before.add(entry('a'));
+      const never = heldAsk();
+      void collectQueued({ queue: before, ask: never.ask, now });
+      await tick();
+      // The app is closed here: that ask's answer never arrives. A new start reads the same stored queue.
+      const after = createRevealQueue(storage, 'u1');
+      expect(await after.list()).toEqual([entry('a')]);
+      expect(await collectQueued({ queue: after, ask: () => Promise.resolve({ kind: 'ok', result: award }), now })).toEqual([entry('a', award)]);
+      expect(await after.list()).toEqual([entry('a', award)]);
+    });
+  });
 });

@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useState } from 'react';
 import { loadCoachProfile, type CoachProfile } from './coach-profile';
 import { fetchCoachRecord, signAvatar } from './coach-profile-api';

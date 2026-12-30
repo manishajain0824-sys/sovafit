@@ -74,9 +74,11 @@ export function StepFooter({
               </Text>
             </Pressable>
           ) : null}
-          <Text testID="progress-count" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.count, styles.centre]}>
-            {done} of {total} sets
-          </Text>
+          {total > 0 ? (
+            <Text testID="progress-count" maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('caption'), styles.count, styles.centre]}>
+              {done} of {total} sets
+            </Text>
+          ) : null}
         </View>
       </View>
     );
@@ -119,7 +121,7 @@ export function StepFooter({
         </Pressable>
         {onSkip && !ownRow ? (
           skipPill
-        ) : onSkip ? (
+        ) : onSkip || total === 0 ? (
           <View style={styles.mid} />
         ) : (
           <Text testID="progress-count" maxFontSizeMultiplier={MAX_FONT_SCALE} numberOfLines={1} style={[text('caption'), styles.count, styles.mid]}>

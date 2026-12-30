@@ -15,7 +15,7 @@ import { validTempo } from './tempo';
  */
 export const WORKOUT_TREE_SELECT =
   'id, name, notes, client_id, scheduled_on, ' +
-  'workout_blocks(id, position, kind, section_id, section_name, ' +
+  'workout_blocks(id, position, kind, section_id, section_name, amrap_seconds, amrap_name, ' +
   'workout_exercises(id, position, exercise_id, note, tracking_type, each_side, weight_per_side, tempo, exercises(name, tracking_type, tracking_type_v2, per_side, equipment), ' +
   'workout_substitutes(id, position, exercise_id, note, sets, exercises(name, tracking_type, tracking_type_v2, per_side, equipment)), ' +
   'workout_sets(id, position, set_type, target_reps_min, target_reps_max, target_weight_kg, target_duration_s, ' +
@@ -71,6 +71,9 @@ export type WorkoutTreeRow = {
     kind: BlockKind;
     section_id: string | null;
     section_name: string | null;
+    /** The AMRAP's time (null: a normal block). Missing on rows selected before AMRAP. */
+    amrap_seconds?: number | null;
+    amrap_name?: string | null;
     workout_exercises: Array<{
       id: string;
       position: number;
@@ -179,6 +182,8 @@ export function workoutRowToDoc(row: WorkoutTreeRow): WorkoutDoc {
       id: b.id,
       sectionId: b.section_id,
       kind: b.kind,
+      // A normal block leaves `amrap` out (not null), so the coach's "did my save land" check sees no difference.
+      ...(typeof b.amrap_seconds === 'number' ? { amrap: { seconds: b.amrap_seconds, name: b.amrap_name ?? null } } : {}),
       exercises: byPosition(b.workout_exercises).map((e) => {
         const trackingType = effectiveTrackingType(
           e.tracking_type,

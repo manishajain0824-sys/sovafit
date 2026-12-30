@@ -7,6 +7,7 @@ import * as Application from 'expo-application';
 import * as Updates from 'expo-updates';
 import { buildId } from './request-breaker';
 import { createGuardedFetch } from './request-limiter';
+import { holdSignedOutCalls } from './signed-out-guard';
 import { largeSecureStore } from './secure-storage';
 
 const MAX_IN_FLIGHT = 5;
@@ -57,7 +58,8 @@ export const supabase = createClient<Database>(url, publicKey, {
     // a sign-up that started in this app (no injected tokens).
     flowType: 'pkce',
   },
-  global: { fetch: guarded.fetch },
+  // No session: database calls stay on the phone (signed-out-guard.ts).
+  global: { fetch: holdSignedOutCalls(publicKey, guarded.fetch) },
 });
 
 // Signing out: nothing queued or held for the previous user carries over to the next one.
