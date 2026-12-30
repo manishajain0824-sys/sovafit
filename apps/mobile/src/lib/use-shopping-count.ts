@@ -40,7 +40,7 @@ export function useRecipeOnList(recipeId: string): {
         if (!userId || !workspaceId) throw new FoodCallError(null, false);
         return await addRecipeToList(userId, workspaceId, recipeId, servings);
       } catch (e) {
-        return { error: e instanceof FoodCallError && e.code === '54000' ? 'A list can hold up to 50 recipes.' : shoppingErrorText(e) };
+        return { error: e instanceof FoodCallError && e.code === '54000' ? 'A list can hold up to 50 recipes. Remove one to add another.' : shoppingErrorText(e) };
       }
     },
     [userId, workspaceId, recipeId],

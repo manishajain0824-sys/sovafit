@@ -33,7 +33,7 @@ describe('recipeEntryMeals', () => {
     const spinach = line([plan, plan, recipeEntryMeals([{ recipeId: 'r1', servings: 6 }], book)], 'Spinach');
     expect(spinach.qty).toBe(400);
     expect(spinach.mealCount).toBe(2);
-    expect(shoppingFromText(spinach)).toBe('Breakfast Sandwich · 2 meals + 6 servings');
+    expect(shoppingFromText(spinach)).toBe('Breakfast Sandwich · 2 meals in your plan + 6 servings added');
   });
 
   it('sums two added recipes that share an ingredient, and keeps each removable', () => {
