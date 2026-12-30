@@ -5,6 +5,7 @@ import type { IsoDate } from '../dates/dates';
 import { MONTHS_SHORT, formatPlainDayInYear, formatPlainDayMonthInYear } from '../dates/format';
 import { formatWeight } from '../units/units';
 import type { Units } from '../units/units';
+import { placeOf } from './time-slots';
 import { bestE1rmOf, loadText, setText } from './heaviest';
 import type { HeaviestSession, LoadStyle } from './heaviest';
 
@@ -112,24 +113,6 @@ const DAY_LABEL_MAX_DAYS = 120;
 /** From this many days on there is a date in the middle too. */
 const MIDDLE_TICK_MIN_DAYS = 60;
 
-/** Which slot a day falls in, counted in weeks (Monday first), months or 3-month periods. */
-function slotNumber(date: IsoDate, grouping: Exclude<StrengthGrouping, 'session'>): number {
-  if (grouping === 'week') return diffDays('2000-01-03', startOfWeek(date)) / 7; // 3 Jan 2000 was a Monday
-  const months = Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
-  return grouping === 'month' ? months : Math.floor(months / 3);
-}
-
-/** The place (0 to 1) of a day along a chart from `from` to `to`: its real day, or the middle of its slot when grouped. */
-function placeOf(grouping: StrengthGrouping, from: IsoDate, to: IsoDate): (date: IsoDate) => number {
-  if (grouping === 'session') {
-    const span = diffDays(from, to);
-    return (date) => (span <= 0 ? 0.5 : Math.min(1, Math.max(0, diffDays(from, date) / span)));
-  }
-  const first = slotNumber(from, grouping);
-  const slots = slotNumber(to, grouping) - first + 1;
-  return (date) => (Math.min(slots - 1, Math.max(0, slotNumber(date, grouping) - first)) + 0.5) / slots;
-}
-
 function axisTicks(from: IsoDate, to: IsoDate, today: IsoDate, at: (date: IsoDate) => number): StrengthChartView['ticks'] {
   const span = diffDays(from, to);
   const label = (d: IsoDate) => {
@@ -175,7 +158,7 @@ export function strengthChartView(input: {
   const last = shown.at(-1);
   const start = from > today ? today : from;
   const end = last && last.date > today ? last.date : today;
-  const place = placeOf(grouping, start, end);
+  const place = placeOf(grouping === 'session' ? null : grouping, start, end);
   const dots = shown.map<StrengthChartDot>((s, i) => {
     const value = bubbleValue(s, units, style);
     const when = formatPlainDayInYear(s.date, today);
