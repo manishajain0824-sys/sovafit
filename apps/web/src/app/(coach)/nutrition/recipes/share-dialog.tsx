@@ -122,7 +122,7 @@ export function ShareDialog({
       dirty={picked.size > 0 || all !== wasAll}
       discardText="Your picks are not shared yet."
       size="medium"
-      fullScreenOnPhone={mode === 'one'}
+      fullScreenOnPhone={mode === 'one' && !asking}
       stackFooterOnPhone={mode === 'several' || Boolean(asking)}
       footer={
         asking ? (
