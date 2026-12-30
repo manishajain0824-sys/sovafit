@@ -1,5 +1,5 @@
 // Server reads for the coach's recipes (N2 PR 6). Writes go through the save_recipe / share_recipe functions (nutrition/recipes/actions.ts).
-import { RECIPE_PHOTO_BUCKET, foodFromVersionRow, normalizeRecipeCategories, type RecipeCategory, type FoodVersionRow, type RecipeFormIngredient, type RecipePhoto, type ShareClient } from '@caltracker/shared';
+import { RECIPE_PHOTO_BUCKET, foodFromVersionRow, normalizeRecipeCategories, parseRecipeFoodNames, type RecipeCategory, type FoodVersionRow, type RecipeFoodName, type RecipeFormIngredient, type RecipePhoto, type ShareClient } from '@caltracker/shared';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 const SIGNED_FOR_S = 3600;
@@ -73,6 +73,8 @@ export type RecipeDetail = {
   photo: (RecipePhoto & { url: string | null }) | null;
   updatedAt: string;
   ingredients: RecipeFormIngredient[];
+  /** Each ingredient's short name and detail line as the search shows them, by food version id. */
+  foodNames: Record<string, RecipeFoodName>;
   clients: ShareClient[];
   sharedAt: Record<string, string>;
 };
@@ -110,6 +112,10 @@ export async function getRecipe(workspaceId: string, id: string): Promise<Recipe
     ingredients.push({ foodVersionId: l.food_version_id, snapshot: food.snapshot, servingLabel: l.serving_label, quantity: Number(l.quantity) });
   }
 
+  // The short names are only for reading: without them the recipe still opens, with names split from the full name.
+  const versionIds = [...new Set(ingredients.map((i) => i.foodVersionId))];
+  const names = versionIds.length > 0 ? await supabase.rpc('recipe_food_names', { p_workspace_id: workspaceId, p_version_ids: versionIds }) : null;
+
   const sharedAt: Record<string, string> = {};
   for (const s of shares.data ?? []) sharedAt[s.client_id] = s.created_at;
   const ids = (members.data ?? []).map((m) => m.user_id);
@@ -132,6 +138,7 @@ export async function getRecipe(workspaceId: string, id: string): Promise<Recipe
     photo: r.photo_path && r.photo_thumb_path ? { path: r.photo_path, thumbPath: r.photo_thumb_path, width: r.photo_width ?? 0, height: r.photo_height ?? 0, url: urls[r.photo_path] ?? null } : null,
     updatedAt: r.updated_at,
     ingredients,
+    foodNames: names && !names.error ? parseRecipeFoodNames(names.data) : {},
     clients,
     sharedAt,
   };

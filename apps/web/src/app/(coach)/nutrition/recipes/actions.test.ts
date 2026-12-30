@@ -9,6 +9,8 @@ let respond: (call: Call) => Result = () => ({ data: null, error: null });
 let labelRows: Result = { data: [], error: null };
 const labelReads: string[][] = [];
 let labelHangs = false;
+const invokes: { name: string; body: Record<string, unknown> }[] = [];
+let usdaAnswer: Result = { data: null, error: { message: 'no USDA here' } };
 const supabase = {
   rpc: (fn: string, args: Record<string, unknown>) => {
     const call = { fn, args };
@@ -32,7 +34,7 @@ const supabase = {
       return table === 'foods' ? none : label;
     },
   }),
-  functions: { invoke: () => Promise.resolve({ data: null, error: { message: 'no USDA here' } }) },
+  functions: { invoke: (name: string, opts: { body: Record<string, unknown> }) => (invokes.push({ name, body: opts.body }), Promise.resolve(usdaAnswer)) },
   storage: { from: () => ({ remove: (paths: string[]) => (removed.push(paths), Promise.resolve({ data: [], error: null })) }) },
 };
 
@@ -40,7 +42,7 @@ vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId: WS }) }));
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve(supabase) }));
 
-import { deleteRecipe, saveRecipe, searchIngredients, shareRecipe, unshareRecipe } from './actions';
+import { deleteRecipe, saveRecipe, searchIngredients, searchRecipeFoods, searchUsdaFoods, shareRecipe, unshareRecipe } from './actions';
 
 const WS = '00000000-0000-4000-8000-000000000001';
 const REC = '00000000-0000-4000-8000-000000000002';
@@ -215,5 +217,57 @@ describe('searchIngredients', () => {
     respond = () => ({ data: [], error: null });
     expect(await numbers()).toEqual([]);
     expect(labelReads).toEqual([]);
+  });
+});
+
+describe('searchRecipeFoods', () => {
+  const row = { grp: 'used', pos: 1, food_id: 'f1', version_id: 'v1', kind: 'ref', name: 'Chicken, breast, raw', short_name: 'Chicken breast', detail: 'raw', kcal: 120, protein_g: 22, carbs_g: 0, fat_g: 3, fiber_g: 0, servings: [], default_serving: null, more_total: null };
+
+  it("searches the coach's own workspace, the first page", async () => {
+    respond = () => ({ data: [row], error: null });
+    const out = await searchRecipeFoods('  chick ');
+    expect(calls).toEqual([{ fn: 'search_recipe_foods', args: { p_workspace_id: WS, p_q: 'chick', p_offset: 0, p_limit: 20 } }]);
+    expect(out).toMatchObject({ ok: true, hits: [{ group: 'used', shortName: 'Chicken breast', food: { versionId: 'v1' } }] });
+  });
+  it('asks for a later page for "Show more"', async () => {
+    await searchRecipeFoods('chick', 20);
+    expect(calls[0]!.args).toMatchObject({ p_offset: 20, p_limit: 20 });
+  });
+  it('asks nothing for under two characters, and caps a long search at 60', async () => {
+    expect(await searchRecipeFoods('c')).toEqual({ ok: true, hits: [] });
+    expect(calls).toHaveLength(0);
+    await searchRecipeFoods('a'.repeat(200));
+    expect(calls[0]!.args.p_q).toHaveLength(60);
+  });
+  it('refuses a bad page before calling the database', async () => {
+    for (const offset of [-20, 1.5, 620]) expect(await searchRecipeFoods('chick', offset)).toMatchObject({ ok: false, code: 'request_invalid' });
+    expect(calls).toHaveLength(0);
+  });
+  it('maps a failure and the rate limit to plain codes', async () => {
+    respond = () => ({ error: { code: 'XX000', message: 'boom' } });
+    expect(await searchRecipeFoods('chick')).toMatchObject({ ok: false, code: 'ingredient_search_failed' });
+    respond = () => ({ error: { code: 'PT429', message: 'rate_limited' } });
+    expect(await searchRecipeFoods('chick')).toMatchObject({ ok: false, code: 'rate_limited' });
+  });
+});
+
+describe('searchUsdaFoods', () => {
+  beforeEach(() => {
+    invokes.length = 0;
+    usdaAnswer = { data: { hits: [{ fdc_id: 11, name: 'Yogurt, Greek', brand: 'Acme', kcal: 90, protein: 10, carbs: 4, fat: 3 }] }, error: null };
+  });
+
+  it('asks the live USDA search for the trimmed, capped text', async () => {
+    expect(await searchUsdaFoods('  yogurt ')).toMatchObject({ ok: true, hits: [{ fdcId: '11', name: 'Yogurt, Greek', brand: 'Acme', kcal: 90 }] });
+    await searchUsdaFoods('a'.repeat(200));
+    expect(invokes[0]).toEqual({ name: 'food-search', body: { action: 'search', q: 'yogurt' } });
+    expect(invokes[1]!.body.q).toHaveLength(60);
+  });
+
+  it('asks nothing for under two characters, and shows nothing when USDA fails', async () => {
+    expect(await searchUsdaFoods('y')).toEqual({ ok: true, hits: [] });
+    expect(invokes).toHaveLength(0);
+    usdaAnswer = { data: null, error: { message: 'down' } };
+    expect(await searchUsdaFoods('yogurt')).toEqual({ ok: true, hits: [] });
   });
 });
