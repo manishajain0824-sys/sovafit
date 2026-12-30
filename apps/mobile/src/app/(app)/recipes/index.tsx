@@ -8,6 +8,7 @@ import { MealRecipeRow, RecipeRow } from '@/components/food/recipe-row';
 import { RecipeTabIcon } from '@/components/food/recipe-tab-icons';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
+import { ShoppingListButton } from '@/components/food/shopping-list-button';
 import { SearchIcon } from '@/components/food/icons';
 import { Segmented } from '@/components/progress/parts';
 import { Button, ErrorText, Screen } from '@/components/ui';
@@ -19,6 +20,7 @@ import { RECIPE_TABS, newSharesLine, recipesEmptyText, recipesForTab, searchReci
 import { useFood } from '@/lib/use-food';
 import { useRecipes } from '@/lib/use-recipes';
 import { useSession } from '@/lib/session';
+import { useShoppingCount } from '@/lib/use-shopping-count';
 import { palette, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -45,6 +47,7 @@ export default function RecipesScreen() {
     }, [loadMeals]),
   );
   const meals = useMemo(() => food?.coachMeals ?? [], [food?.coachMeals]);
+  const shoppingCount = useShoppingCount();
   const [tab, setTab] = useState<RecipeTab>('coach');
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<RecipeFilters>(NO_RECIPE_FILTERS);
@@ -103,6 +106,7 @@ export default function RecipesScreen() {
             Recipes
           </Text>
         </View>
+        <ShoppingListButton testID="recipes-shopping-list" accent count={shoppingCount} />
       </View>
 
       <Segmented options={TABS} value={tab} onChange={setTab} label="Recipes" testIDPrefix="recipes-tab" kit />
