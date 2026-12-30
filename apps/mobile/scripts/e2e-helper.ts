@@ -32,6 +32,7 @@
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-coach-recipe -   remove that recipe, its shares and its food (run cleanup-food first; the recipe stays when the service role cannot delete it)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-meal-plan client@demo.local   the seed coach assigns "E2E Meal plan" (2 weeks from today: Lunch "E2E Chicken bowl" today, "E2E Tuna wrap" other days, Dinner picks from the recipe book) and shares "E2E Rice bowl"
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-shopping-plan client@demo.local   seed-meal-plan, then the client picks "E2E Rice bowl" for Dinner on Mon and Tue of the shopping week
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-shopping-recipe client@demo.local   (after seed-shopping-plan) the client puts "E2E Rice bowl" on the shopping week's Plan list for 6 servings; seed-shopping-plan takes added recipes off again
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-meal-plan client@demo.local   end that plan's assignments (the plan and E2E recipe stay; seeding again reuses them; run cleanup-food first)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts community-coach-post "<text>"   the demo coach posts in the community
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts community-buddy-post "<text>"   a second demo client (buddy) posts
@@ -70,6 +71,7 @@ import {
   finishLog,
   localToday,
   logRowToDoc,
+  shoppingWeek,
   startOfWeek,
   splitFullName,
   startLogFromWorkout,
@@ -1516,6 +1518,9 @@ export async function seedShoppingPlan(email: string): Promise<void> {
   const client = createClient<Database>(localUrl(), key, { auth: { persistSession: false } });
   const signedIn = await client.auth.signInWithPassword({ email, password: 'demo-password-123' });
   if (signedIn.error) throw new Error(`Client sign-in failed: ${signedIn.error.message}`);
+  // A recipe left on a list by an earlier run would change the rows the flow taps (RLS: only the client's own).
+  const cleared = await client.from('shopping_list_recipes').delete().gte('servings', 0);
+  if (cleared.error) throw cleared.error;
   for (const n of [0, 1]) {
     const day = new Date(monday + n * 86_400_000).toISOString().slice(0, 10);
     const item = await admin.from('meal_plan_items').select('id').eq('version_id', live.data.version_id).eq('kind', 'pick').eq('day', n + 1).single();
@@ -1523,6 +1528,36 @@ export async function seedShoppingPlan(email: string): Promise<void> {
     const picked = await client.rpc('pick_from_recipe_book', { p_assignment_id: live.data.id, p_day: day, p_plan_item_id: item.data.id, p_picks: [{ recipe_id: recipe.data.id, servings: 1 }] as never });
     if (picked.error) throw picked.error;
   }
+}
+
+/**
+ * After seed-shopping-plan: the client puts "E2E Rice bowl" on the shopping week's Plan list for 6 servings (signed in,
+ * so RLS applies), as the recipe page will. The app has no button for it yet.
+ */
+export async function seedShoppingRecipe(email: string): Promise<void> {
+  const client = await signedInClient(email);
+  const clientId = await findUserId(email);
+  if (!clientId) throw new Error(`User ${email} not found`);
+  const recipe = await admin.from('recipes').select('id, workspace_id').eq('name', E2E_RECIPE).is('deleted_at', null).limit(1).single();
+  if (recipe.error) throw recipe.error;
+  const week = { client_id: clientId, workspace_id: recipe.data.workspace_id, kind: 'plan', week_start: shoppingWeek(localToday()) };
+  const made = await client.from('shopping_lists').insert(week);
+  // 23505: the week's list is already there.
+  if (made.error && made.error.code !== '23505') throw made.error;
+  const list = await client.from('shopping_lists').select('id').eq('workspace_id', week.workspace_id).eq('kind', 'plan').eq('week_start', week.week_start).single();
+  if (list.error) throw list.error;
+  const added = await client.rpc('set_shopping_recipe', { p_list: list.data.id, p_recipe: recipe.data.id, p_servings: 6, p_untick: [] });
+  if (added.error) throw added.error;
+}
+
+/** The seed client, signed in (RLS applies). */
+async function signedInClient(email: string) {
+  const key = (process.env.SUPABASE_ANON_KEY as string | undefined) ?? localPublicKey(localStatus);
+  if (!key) throw new Error('Run local Supabase (pnpm db:start) or set SUPABASE_ANON_KEY.');
+  const client = createClient<Database>(localUrl(), key, { auth: { persistSession: false } });
+  const signedIn = await client.auth.signInWithPassword({ email, password: 'demo-password-123' });
+  if (signedIn.error) throw new Error(`Client sign-in failed: ${signedIn.error.message}`);
+  return client;
 }
 
 /** Deletes every meal (and meal photo) and the targets of the seed demo client. Nobody else's. */
@@ -1771,6 +1806,7 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'cleanup-coach-recipe') await cleanupCoachRecipe();
   else if (action === 'seed-meal-plan') await seedMealPlan(email);
   else if (action === 'seed-shopping-plan') await seedShoppingPlan(email);
+  else if (action === 'seed-shopping-recipe') await seedShoppingRecipe(email);
   else if (action === 'cleanup-meal-plan') await cleanupMealPlan();
   else if (action === 'community-coach-post') await communityPost((await demoCommunity()).coachId, email);
   else if (action === 'community-buddy-post') await communityPost(await buddyId(), email);

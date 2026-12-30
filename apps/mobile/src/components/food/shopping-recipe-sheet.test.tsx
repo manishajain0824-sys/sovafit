@@ -63,7 +63,7 @@ describe('a line with added recipes', () => {
   it('removes that recipe and closes', async () => {
     const p = props();
     const { tree } = open(p);
-    await (buttons(tree())[1]!.props.onPress as () => unknown)();
+    await (buttons(tree())[1].props.onPress as () => unknown)();
     expect(p.onRemoveRecipe).toHaveBeenCalledWith('r2');
     expect(p.onClose).toHaveBeenCalled();
   });
@@ -71,7 +71,7 @@ describe('a line with added recipes', () => {
     const p = props();
     p.onRemoveRecipe.mockResolvedValue('No signal. Try again when you are back online.');
     const { tree } = open(p);
-    await (buttons(tree())[0]!.props.onPress as () => unknown)();
+    await (buttons(tree())[0].props.onPress as () => unknown)();
     expect(p.onClose).not.toHaveBeenCalled();
     expect(all(tree()).find((e) => e.props.testID === 'shopping-item-error')?.props.children).toBe('No signal. Try again when you are back online.');
   });

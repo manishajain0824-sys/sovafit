@@ -64,7 +64,7 @@ describe('Shopping list page and added recipes', () => {
   it('the sheet takes the recipe off, and shows the failure text', async () => {
     const removeRecipe = vi.fn(() => Promise.resolve(true));
     state.current = { ...base(), removeRecipe };
-    const sheet = () => ofType(page(), 'ItemSheet')[0]!.props.onRemoveRecipe as (id: string) => Promise<string | null>;
+    const sheet = () => ofType(page(), 'ItemSheet')[0].props.onRemoveRecipe as (id: string) => Promise<string | null>;
     expect(await sheet()('r1')).toBeNull();
     expect(removeRecipe).toHaveBeenCalledWith('r1');
     state.current = { ...base(), removeRecipe: () => Promise.resolve(false), lastError: () => 'No signal. Try again when you are back online.' };
