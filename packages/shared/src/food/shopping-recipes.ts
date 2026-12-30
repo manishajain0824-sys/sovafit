@@ -1,4 +1,4 @@
-// Recipes the client put on a shopping list (shopping_list_recipes, migration 20261229500000): only "recipe X at N
+// Recipes the client put on a shopping list (shopping_list_recipes, migration 20261230200000): only "recipe X at N
 // servings" is saved; the lines are worked out with the plan list's own sums, so they add on top of the plan's.
 // Everything here is pure.
 import { formatMeasureQty } from './household-units';

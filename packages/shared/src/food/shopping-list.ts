@@ -7,7 +7,7 @@ import { smartFilter } from '../search/smart-search';
 import { foodNorm } from './food-norm';
 import { formatMeasureQty } from './household-units';
 
-/** The database limits (migrations 20261221000000_shopping_lists.sql and 20261229500000_shopping_list_recipes.sql). */
+/** The database limits (migrations 20261221000000_shopping_lists.sql and 20261230200000_shopping_list_recipes.sql). */
 export const SHOPPING_LIMITS = { listName: 40, itemName: 80, amount: 20, planKey: 140, items: 200, lists: 20, recipes: 50, minServings: 0.5, maxServings: 100 } as const;
 
 /** The fixed "Common items" chips of the Add items sheet (no purchase history). */
