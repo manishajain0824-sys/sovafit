@@ -14,6 +14,7 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('@/theme/theme', () => ({ palette: { text2: 'text2', primary: 'primary' }, pressedOpacity: 0.75, radius: {}, space: {} }));
 vi.mock('@/theme/pressed', () => ({ withPressed: (s: unknown) => s }));
+vi.mock('@/theme/italic', () => ({ italicFont: () => ({ fontStyle: 'italic' }) }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'sans' }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ text: () => ({}), scheme: 'light' }) }));
 vi.mock('@/components/photo/sharp-photo', () => ({ SharpPhoto: 'SharpPhoto', }));
@@ -102,6 +103,12 @@ describe('Bubble: my message in the private chat (picture private-1 "Edited, see
   it('a message the coach deleted says "This message was deleted", not the stored words twice', () => {
     const item = { ...message, body: 'This message was deleted', removed: true, deleted: 'sender' as const, deletedAt: 't', editedAt: null };
     expect(words(draw({ item }))).toEqual(['This message was deleted', '5:32 pm']);
+  });
+
+  it('a deleted line is italic through italicFont, which iPhone needs', () => {
+    const item = { ...message, removed: true, deleted: 'sender' as const, deletedAt: 't', editedAt: null };
+    const line = draw({ item }).find((e) => e.type === 'Text' && [e.props.children].flat().includes('This message was deleted'));
+    expect([line?.props.style].flat(3)).toContainEqual({ fontStyle: 'italic' });
   });
 });
 
