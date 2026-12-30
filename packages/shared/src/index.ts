@@ -1711,6 +1711,7 @@ export {
   parseMinutes,
   parseYield,
   recipeTimesLine,
+  recipeTotalTimeLine,
   pickableClients,
   pickedLabel,
   recipeDraftTotals,

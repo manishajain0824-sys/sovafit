@@ -18,6 +18,7 @@ import {
   saveRecipeArgs,
   parseMinutes,
   recipeTimesLine,
+  recipeTotalTimeLine,
   minutesLine,
   selectAllShown,
   shareButtonLabel,
@@ -280,5 +281,22 @@ describe('firstRecipeProblem: Save goes to the first step with something missing
   it('too long instructions or notes: Instructions', () => {
     expect(firstRecipeProblem(form({ howTo: 'x'.repeat(4001) }))?.step).toBe(3);
     expect(firstRecipeProblem(form({ notes: 'x'.repeat(1001) }))?.step).toBe(3);
+  });
+});
+
+describe('the recipe page total time', () => {
+  it('adds prep and cook into one short time', () => {
+    expect(recipeTotalTimeLine(10, 20)).toBe('30 min');
+    expect(recipeTotalTimeLine(null, 25)).toBe('25 min');
+    expect(recipeTotalTimeLine(15, null)).toBe('15 min');
+  });
+  it('counts hours from 60 minutes', () => {
+    expect(recipeTotalTimeLine(30, 30)).toBe('1 h');
+    expect(recipeTotalTimeLine(30, 60)).toBe('1 h 30 min');
+  });
+  it('is nothing when no time (or 0) is set', () => {
+    expect(recipeTotalTimeLine(null, null)).toBeNull();
+    expect(recipeTotalTimeLine(0, 0)).toBeNull();
+    expect(recipeTotalTimeLine(0, null)).toBeNull();
   });
 });
