@@ -6,7 +6,7 @@ import { searchChat, type ChatRef, type SearchRow } from './chat-search-api';
 
 export const SEARCH_WAIT_MS = 250;
 
-export function useChatSearch(chat: ChatRef, waitMs = SEARCH_WAIT_MS) {
+export function useChatSearch(chat: ChatRef | null, waitMs = SEARCH_WAIT_MS) {
   const [query, setQuery] = useState('');
   const term = searchTerm(query);
   const [rows, setRows] = useState<SearchRow[]>([]);
@@ -16,7 +16,9 @@ export function useChatSearch(chat: ChatRef, waitMs = SEARCH_WAIT_MS) {
   // Goes up to read the same words again (back on the screen): what was deleted or hidden since then leaves.
   const [round, setRound] = useState(0);
   const again = useCallback(() => setRound((n) => n + 1), []);
-  const { kind, id } = chat;
+  const kind = chat?.kind ?? null;
+  // No id yet (the coach chat is still being found): typed words wait for it.
+  const id = chat?.id || null;
 
   useEffect(() => {
     const mine = ++run.current;
@@ -27,6 +29,7 @@ export function useChatSearch(chat: ChatRef, waitMs = SEARCH_WAIT_MS) {
       return;
     }
     setStatus('loading');
+    if (kind === null || id === null) return;
     const timer = setTimeout(() => {
       searchChat({ kind, id }, term, 0).then(
         (page) => {
@@ -47,7 +50,7 @@ export function useChatSearch(chat: ChatRef, waitMs = SEARCH_WAIT_MS) {
   });
   const loading = useRef(false);
   const loadMore = useCallback(async () => {
-    if (term === null || !more || loading.current) return;
+    if (term === null || kind === null || id === null || !more || loading.current) return;
     const mine = run.current;
     loading.current = true;
     try {

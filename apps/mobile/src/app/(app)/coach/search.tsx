@@ -12,7 +12,7 @@ export default function CoachChatSearch() {
   const coachName = useCoachProfile()?.name.trim() || 'Your coach';
   return (
     <ChatSearchView
-      chat={{ kind: 'coach', id: chat?.conversationId ?? '' }}
+      chat={chat?.conversationId ? { kind: 'coach', id: chat.conversationId } : null}
       me={chat?.me ?? ''}
       nameOf={() => coachName}
       fallback={COACH_INFO_HREF}

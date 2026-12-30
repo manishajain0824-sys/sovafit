@@ -85,3 +85,14 @@ describe('useChatSearch: back on the screen', () => {
     expect(api.searchChat).not.toHaveBeenCalled();
   });
 });
+
+describe('useChatSearch: before the chat is known', () => {
+  it('asks nothing until the chat id is there', async () => {
+    unmount();
+    view = mount(() => useChatSearch({ kind: 'coach', id: '' }, 0));
+    state().setQuery('rack');
+    await flush();
+    expect(api.searchChat).not.toHaveBeenCalled();
+    expect(state().status).toBe('loading');
+  });
+});

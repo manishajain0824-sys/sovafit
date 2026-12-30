@@ -19,7 +19,7 @@ import { EmptyCard } from './chat-info';
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
-export function ChatSearchView({ chat, me, nameOf, fallback, onOpen }: { chat: ChatRef; me: string; nameOf: (senderId: string) => string; fallback: string; onOpen: (messageId: string) => void }) {
+export function ChatSearchView({ chat, me, nameOf, fallback, onOpen }: { chat: ChatRef | null; me: string; nameOf: (senderId: string) => string; fallback: string; onOpen: (messageId: string) => void }) {
   const { colors, text } = useTheme();
   const search = useChatSearch(chat);
   useOnReturn(search.again);

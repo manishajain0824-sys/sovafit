@@ -24,7 +24,7 @@ const GAP = 3;
 type Line = { kind: 'label'; key: string; title: string } | { kind: 'row'; key: string; photos: MediaPhoto[] };
 
 export function ChatMediaView({ chat, nameOf, me, sign, fallback, emptyLine, thisMonth, onShowInChat }: {
-  chat: ChatRef;
+  chat: ChatRef | null;
   nameOf: (senderId: string) => string;
   me: string;
   sign?: (paths: string[]) => Promise<Record<string, string>>;

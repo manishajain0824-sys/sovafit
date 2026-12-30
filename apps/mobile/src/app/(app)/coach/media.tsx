@@ -12,7 +12,7 @@ export default function CoachChatMedia() {
   const coachName = useCoachProfile()?.name.trim() || 'Your coach';
   return (
     <ChatMediaView
-      chat={{ kind: 'coach', id: chat?.conversationId ?? '' }}
+      chat={chat?.conversationId ? { kind: 'coach', id: chat.conversationId } : null}
       me={chat?.me ?? ''}
       nameOf={() => coachName}
       fallback={COACH_INFO_HREF}

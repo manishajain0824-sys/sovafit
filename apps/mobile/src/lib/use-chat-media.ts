@@ -12,7 +12,8 @@ export function useChatMedia(chat: ChatRef | null, { count: withCount = false }:
   const run = useRef(0);
   const oldest = useRef<string | null>(null);
   const kind = chat?.kind ?? null;
-  const id = chat?.id ?? null;
+  // No id yet (the coach chat is still being found): nothing is asked, and the screen keeps waiting.
+  const id = chat?.id || null;
 
   const reload = useCallback(() => {
     if (kind === null || id === null) return;
