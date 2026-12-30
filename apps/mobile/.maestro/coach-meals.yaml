@@ -52,9 +52,14 @@ env:
 - tapOn:
     id: recipes-search
 - inputText: 'oat'
-- assertVisible:
-    id: 'coach-meal-Protein oats'
 - hideKeyboard
+# At the largest text size the card starts under the fold.
+- scrollUntilVisible:
+    element:
+      id: 'coach-meal-Protein oats'
+    direction: DOWN
+    visibilityPercentage: 20
+    timeout: 20000
 # A meal has no categories: with a filter on it drops out, and comes back when the filter is cleared.
 - tapOn:
     id: recipes-filter-open
