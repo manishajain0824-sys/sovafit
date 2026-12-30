@@ -300,6 +300,8 @@ function useDayButton({ date, items, today, selected, droppable, dragActive, onP
       'data-drop': drop,
       'aria-pressed': selected,
       'aria-current': date === today ? ('date' as const) : undefined,
+      // The names in full, for a hover and a screen reader: the day itself may cut them short.
+      title: items.length > 0 ? items.map((item) => item.name).join(', ') : undefined,
       onClick: onPick,
     },
     label: (

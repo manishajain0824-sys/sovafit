@@ -202,25 +202,28 @@ test.describe('iPad', () => {
   });
 });
 
-// The words of a day's name that are split over two lines or stick out of the name's box.
+// The words of a day's name that are split over two lines, or stick out of the name's box while there was still room to
+// shrink (at the 11 px floor a too-long word is cut with "…").
 const brokenWords = (label: Locator) =>
   label.evaluate((el) => {
     const text = el.firstChild as Text;
     const box = el.getBoundingClientRect();
+    const floor = parseFloat(getComputedStyle(el).fontSize) <= 11;
     return [...text.data.matchAll(/\S+/g)]
       .filter((word) => {
         const range = document.createRange();
         range.setStart(text, word.index);
         range.setEnd(text, word.index + word[0].length);
         const lines = [...range.getClientRects()];
-        return lines.length !== 1 || lines[0]!.left < box.left - 1 || lines[0]!.right > box.right + 1;
+        // A word cut with "…" reports two boxes on its one line, so lines are counted by their tops.
+        return new Set(lines.map((line) => Math.round(line.top))).size !== 1 || (!floor && (lines[0]!.left < box.left - 1 || lines[0]!.right > box.right + 1));
       })
       .map((word) => word[0]);
   });
 
 const VIEWS = [['1 week', 7], ['2 weeks', 14], ['4 weeks', 28], ['Month', 0]] as const;
 
-test('day names break between words only in every view; a word wider than its day shrinks to fit', async ({ page }) => {
+test('day names break between words only in every view; a word wider than its day shrinks, then is cut at 11 px', async ({ page }) => {
   test.slow();
   await signInAsCoach(page);
   const today = await browserToday(page);
@@ -241,8 +244,64 @@ test('day names break between words only in every view; a word wider than its da
         expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
       } else {
         await expect(label).toBeVisible();
-        await expect.poll(() => brokenWords(label), { message: `broken or cut words at ${width} px, ${view}` }).toEqual([]);
+        await expect.poll(() => brokenWords(label), { message: `split words, or cut above 11 px, at ${width} px, ${view}` }).toEqual([]);
       }
     }
   }
 });
+
+for (const scheme of ['light', 'dark'] as const) {
+  for (const [kind, name] of [['a long word', 'Cardiorespiratory'], ['a real name', 'Corrective - Priya'], ['a long name', 'Lower body strength and conditioning with mobility and breathing work']] as const) {
+    test(`${scheme}, ${kind}: names stay 11 px or more and the card's buttons stay inside it`, async ({ page }) => {
+      test.slow();
+      await signInAsCoach(page);
+      // The coach site's Appearance is a cookie, not the device's setting.
+      await page.context().addCookies([{ name: 'ct-theme', value: scheme, url: page.url() }]);
+      const today = await browserToday(page);
+      const client = await newClient('Ines');
+      await plan(client.id, today, name);
+      await page.goto(`/clients/${client.id}/training`);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+      for (const width of [600, 768, 820, 1024, 1280]) {
+        await page.setViewportSize({ width, height: 1000 });
+        for (const [view, days] of VIEWS) {
+          await viewSwitch(page).getByRole('link', { name: view, exact: true }).click();
+          await expect(viewSwitch(page).getByRole('link', { name: view, exact: true })).toHaveAttribute('aria-current', 'page');
+          if (days) await expect(page.locator('[data-date]')).toHaveCount(days);
+          const at = `${width} px, ${view}`;
+          const tile = dayTile(page, today);
+          const label = tile.getByText(name, { exact: true });
+          await expect(label).toBeVisible();
+          await expect(tile).toHaveAttribute('title', name);
+          await expect(tile).toHaveAccessibleName(new RegExp(`, ${name}, Planned$`));
+          await expect.poll(() => brokenWords(label), { message: `split words, or cut above 11 px, at ${at}` }).toEqual([]);
+          const shape = await label.evaluate((el) => {
+            const css = getComputedStyle(el);
+            return { size: parseFloat(css.fontSize), lines: el.clientHeight / parseFloat(css.lineHeight), cut: css.textOverflow };
+          });
+          expect(shape.size, at).toBeGreaterThanOrEqual(11);
+          expect(shape.lines, at).toBeLessThan(3.5);
+          expect(shape.cut, at).toBe('ellipsis');
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `sideways scroll at ${at}`).toBeLessThanOrEqual(0);
+          await page.screenshot({ path: test.info().outputPath(`cal-${width}-${view.replace(' ', '')}-${scheme}.png`) });
+        }
+        const card = selectedDay(page, today);
+        await expect(card.getByText(name, { exact: true })).toBeVisible();
+        const box = (await card.locator('[data-calendar-card]').boundingBox())!;
+        for (const button of [card.getByRole('link', { name: `Open: ${name}`, exact: true }), card.getByRole('link', { name: `Log session: ${name}`, exact: true }), card.getByRole('button', { name: `Options for ${name}`, exact: true })]) {
+          const b = (await button.boundingBox())!;
+          expect(b.x, `${width} px`).toBeGreaterThanOrEqual(box.x);
+          expect(b.x + b.width, `${width} px`).toBeLessThanOrEqual(box.x + box.width);
+          expect(b.y + b.height, `${width} px`).toBeLessThanOrEqual(box.y + box.height);
+          expect(await button.evaluate((el) => el.scrollWidth - el.clientWidth), `words inside their button at ${width} px`).toBeLessThanOrEqual(0);
+        }
+        // On an upright iPad they still fit one row (Log session gives up a little padding, as before): no second row.
+        if (width === 768) {
+          const rows = await Promise.all([`Open: ${name}`, `Log session: ${name}`].map(async (label) => (await card.getByRole('link', { name: label, exact: true }).boundingBox())!.y));
+          rows.push((await card.getByRole('button', { name: `Options for ${name}`, exact: true }).boundingBox())!.y);
+          expect(new Set(rows.map(Math.round)).size).toBe(1);
+        }
+      }
+    });
+  }
+}
