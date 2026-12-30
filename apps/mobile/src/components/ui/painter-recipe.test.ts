@@ -47,4 +47,11 @@ describe('the recipe page look', () => {
   it('the fade over the foot of the page goes from clear to the page colour', () => {
     expect(light.fade).toBe(`linear-gradient(180deg, ${withAlpha(c.bg, 0)} 0%, ${c.bg} 100%)`);
   });
+
+  it('the shopping list button: tinted with an accent outline; "On your list" is a plain card with the field edge', () => {
+    expect(light.listAction).toEqual({ minHeight: 50, borderRadius: 16, borderWidth: 1.5, borderColor: accentLarge.light.border, backgroundColor: mixHex(c.card, c.primary, 0.13), boxShadow: `0px 4px 12px ${withAlpha(c.primary, 0.14)}` });
+    expect(light.listActionDone).toEqual({ ...light.listAction, backgroundColor: c.card, borderColor: c.controlEdge });
+    expect(dark.listAction.backgroundColor).toBe(mixHex(d.card, d.primary, 0.13));
+    expect(dark.listActionDone.backgroundColor).toBe(d.card);
+  });
 });

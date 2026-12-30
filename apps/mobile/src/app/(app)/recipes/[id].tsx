@@ -16,6 +16,8 @@ import {
   localToday,
   startCook,
   stepCook,
+  addedToast,
+  entryButtonState,
   suggestedMealForDate,
   type DefaultMeal,
 } from '@caltracker/shared';
@@ -24,6 +26,9 @@ import { CategoryChips } from '@/components/food/category-chips';
 import { PrepareServings } from '@/components/food/cook-servings';
 import { RecipeAmountSheet } from '@/components/food/recipe-amount-sheet';
 import { RecipeNutritionCard } from '@/components/food/recipe-nutrition-card';
+import { RecipeShoppingButton } from '@/components/food/recipe-shopping-button';
+import { SHOPPING_LIST_ROUTE, ShoppingListButton } from '@/components/food/shopping-list-button';
+import { UndoToast } from '@/components/food/undo-toast';
 import { recipeStepRuns, recipeTotalTimeLine } from '@caltracker/shared';
 import { font, foodText, runFont } from '@/components/food/food-type';
 import { ClockIcon, PersonIcon, StarIcon } from '@/components/food/icons';
@@ -57,6 +62,7 @@ import {
 } from '@/lib/recipes-logic';
 import { STEP_NUMBER_MAX_SCALE, breakLongWords, isLargeText, stackWhenLarge, stackedFill, stepDotSize, stepLayout } from '@/lib/large-text';
 import { useRecipes } from '@/lib/use-recipes';
+import { useRecipeOnList, useShoppingCount } from '@/lib/use-shopping-count';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
 import { contentMaxWidth, palette, pressedOpacity, radius } from '@/theme/theme';
@@ -67,7 +73,8 @@ import { useTheme } from '@/theme/use-theme';
  * ONE nutrition card for 1 serving, ONE "Servings to prepare" card that sets the ingredient amounts, the ingredients
  * (clients see them on coach recipes), "How to make it" and notes. "Log 1 serving" asks which meal; "Log a different
  * amount" picks the amount first. Both log the recipe's current version (the server works out the numbers, so a later
- * edit never changes what was logged).
+ * edit never changes what was logged). The header's list button and "Add to shopping list" put the recipe on the
+ * shopping list at the servings to prepare.
  */
 export default function RecipeDetailScreen() {
   const router = useRouter();
@@ -146,6 +153,33 @@ export default function RecipeDetailScreen() {
   const addKey = useRef<{ for: string; key: string } | null>(null);
   const lastAdd = useRef<{ type: DefaultMeal; servings: number } | null>(null);
 
+  // The shopping list: the badge's count, the servings this recipe is on the list with, and adding it.
+  const shoppingCount = useShoppingCount();
+  const { savedServings, add: addToList } = useRecipeOnList(recipeId ?? '');
+  const onList = entryButtonState(savedServings, cook) === 'on_list';
+  const listing = useRef(false);
+  const [listBusy, setListBusy] = useState(false);
+  const [listError, setListError] = useState<string | null>(null);
+  const toastId = useRef(0);
+  const [added, setAdded] = useState<{ id: number; message: string } | null>(null);
+
+  async function shop() {
+    if (onList) {
+      router.push(SHOPPING_LIST_ROUTE);
+      return;
+    }
+    if (listing.current) return;
+    listing.current = true;
+    setListBusy(true);
+    setListError(null);
+    setAdded(null);
+    const result = await addToList(cook);
+    if ('error' in result) setListError(result.error);
+    else setAdded({ id: ++toastId.current, message: addedToast(result.ingredients, cook) });
+    listing.current = false;
+    setListBusy(false);
+  }
+
   async function add(type: DefaultMeal, servings: number) {
     if (!recipe || !me || !workspaceId || adding.current)
       return;
@@ -220,7 +254,23 @@ export default function RecipeDetailScreen() {
           <View style={styles.foot}>
             {/* The page fades out above the foot (drawn), instead of ending at a hairline. */}
             <View pointerEvents="none" style={[styles.fade, { backgroundImage: look.fade }]} />
-            {large ? null : logOther}
+            {/* Just after adding to the list, its toast stands where the link is (drawn). */}
+            <View style={added ? styles.toast : undefined}>
+              <UndoToast
+                link
+                id={added?.id ?? 0}
+                message={added?.message ?? null}
+                action="See list"
+                testID="recipe-added-toast"
+                undoTestID="recipe-added-see"
+                onUndo={() => {
+                  setAdded(null);
+                  router.push(SHOPPING_LIST_ROUTE);
+                }}
+                onHide={() => setAdded(null)}
+              />
+            </View>
+            {large || added ? null : logOther}
             <Button
               title={busy ? 'Logging…' : logLabel(1)}
               onPress={() => {
@@ -245,6 +295,7 @@ export default function RecipeDetailScreen() {
           fallback="/recipes"
         />
         <Text style={[font(800, 15), styles.flex]}>Recipes</Text>
+        {recipe ? <ShoppingListButton testID="recipe-shopping-list" accent count={shoppingCount} /> : null}
         {recipe ? (
           <RoundButton
             onPress={() => toggleStar(recipe.id)}
@@ -378,6 +429,15 @@ export default function RecipeDetailScreen() {
           {one ? <RecipeNutritionCard kcal={one.kcal} protein={one.protein} carbs={one.carbs} fat={one.fat} /> : null}
 
           <PrepareServings gramsPerServing={recipe.gramsPerServing} cook={cook} onStep={(d) => setCookPicked(stepCook(cook, d))} />
+
+          <View style={styles.gap4}>
+            <RecipeShoppingButton onList={onList} disabled={listBusy} onPress={() => void shop()} />
+            {listError ? (
+              <ErrorText testID="recipe-shopping-error" code="shopping_list_save_failed">
+                {listError}
+              </ErrorText>
+            ) : null}
+          </View>
 
           {ingredients && ingredients.length > 0 ? (
             <View style={styles.group} testID="recipe-ingredients">
@@ -543,6 +603,7 @@ const styles = StyleSheet.create({
   stepText: { flex: 1, lineHeight: 22, paddingTop: 2 },
   foot: { width: '100%', maxWidth: contentMaxWidth },
   fade: { position: 'absolute', left: -16, right: -16, bottom: '100%', marginBottom: 12, height: 26 },
+  toast: { marginBottom: 10 },
   // The drawn link: underlined accent words 10 over the button, in a 44 pt box.
   other: { alignSelf: 'center', minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', marginTop: -10, marginBottom: -4 },
   otherText: { color: palette.accentText, textDecorationLine: 'underline' },

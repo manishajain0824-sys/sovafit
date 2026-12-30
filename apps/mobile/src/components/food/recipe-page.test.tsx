@@ -23,19 +23,29 @@ let recipe: RecipeItem;
 let fontScale = 1;
 let params: { id: string } = { id: 'r1' };
 const logged: unknown[] = [];
+const pushed: unknown[] = [];
+let count: number | null = null;
+let savedServings: number | null = null;
+const addToList = vi.fn<(servings: number) => Promise<{ ingredients: number } | { error: string }>>();
 vi.mock('react-native', () => ({
   StyleSheet: { create: (s: unknown) => s, absoluteFill: {} }, Platform: { OS: 'ios', isPad: false },
   useWindowDimensions: () => ({ fontScale, width: 390 }), ActivityIndicator: 'ActivityIndicator', Image: 'Image', Pressable: 'Pressable', Text: 'Text', View: 'View',
 }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'k' }));
-vi.mock('expo-router', () => ({ useRouter: () => ({ push: () => undefined, dismissAll: () => undefined }), useLocalSearchParams: () => params }));
+vi.mock('expo-router', () => ({ useRouter: () => ({ push: (to: unknown) => void pushed.push(to), dismissAll: () => undefined }), useLocalSearchParams: () => params }));
+// The shopping list: what is saved, the badge's count and the add are the shared hooks (tested with the list).
+vi.mock('@/lib/use-shopping-count', () => ({ useShoppingCount: () => count, useRecipeOnList: () => ({ savedServings, add: addToList }) }));
+vi.mock('@/components/food/shopping-list-button', () => import('./shopping-list-button'));
+vi.mock('@/components/food/recipe-shopping-button', () => import('./recipe-shopping-button'));
+vi.mock('@/components/food/undo-toast', () => ({ UndoToast: 'UndoToast' }));
+vi.mock('./plan-parts', () => ({ CheckIcon: 'CheckIcon' }));
 vi.mock('@/components/food/add-to-card', () => ({ AddToCard: 'AddToCard' }));
 vi.mock('@/components/food/category-chips', () => import('./category-chips'));
 vi.mock('@/components/food/food-input', () => ({ FoodInput: 'FoodInput' }));
 vi.mock('./food-type', () => ({ font: (w: number, size: number) => ({ w, size }), foodText: { title: {}, muted: {}, overline: {} }, runFont: (_r: unknown, size: number) => ({ size }) }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
 vi.mock('@/components/food/food-type', () => import('./food-type'));
-vi.mock('./icons', () => ({ StarIcon: 'StarIcon', ClockIcon: 'ClockIcon', PersonIcon: 'PersonIcon' }));
+vi.mock('./icons', () => ({ StarIcon: 'StarIcon', ClockIcon: 'ClockIcon', PersonIcon: 'PersonIcon', CartIcon: 'CartIcon', ListTicksIcon: 'ListTicksIcon' }));
 vi.mock('@/components/food/icons', () => import('./icons'));
 vi.mock('@/components/food/cook-servings', () => import('./cook-servings'));
 vi.mock('@/components/food/recipe-nutrition-card', () => import('./recipe-nutrition-card'));
@@ -54,8 +64,8 @@ vi.mock('@/lib/recipes-logic', () => import('../../lib/recipes-logic'));
 vi.mock('@/lib/use-recipes', () => ({ useRecipes: () => ({ recipes: [recipe], favourites: new Set<string>(), status: 'ready', reload: () => undefined, toggleStar: () => undefined }) }));
 vi.mock('@/lib/session', () => ({ useSession: () => ({ session: { user: { id: 'me' } }, workspace: { workspaceId: 'w' } }) }));
 vi.mock('@/lib/use-food', () => ({ useFood: () => null }));
-vi.mock('@/theme/theme', () => ({ palette: { divider: 'divider', copperText: 'accentWords', accentText: 'accentWords', controlEdge: 'controlEdge', text: 'text', text2: 'text2', card: 'card', line: 'line', fill: 'fill' }, pressedOpacity: 0.75, radius: { card: 20 }, contentMaxWidth: 600 }));
-vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ scheme: 'light' }) }));
+vi.mock('@/theme/theme', () => ({ palette: { divider: 'divider', copperText: 'accentWords', accentText: 'accentWords', controlEdge: 'controlEdge', text: 'text', text2: 'text2', card: 'card', line: 'line', fill: 'fill' }, pressedOpacity: 0.75, radius: { card: 20 }, contentMaxWidth: 600, elevatedFill: 'w', mealCardShadow: 'x', mealTileEdge: 'e' }));
+vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ scheme: 'light', restyled: true, lift: () => ({}) }) }));
 
 const { default: RecipeDetailScreen } = await import('../../app/(app)/recipes/[id]');
 
@@ -107,6 +117,10 @@ describe('the recipe page', () => {
     fontScale = 1;
     params = { id: 'r1' };
     logged.length = 0;
+    pushed.length = 0;
+    count = null;
+    savedServings = null;
+    addToList.mockReset().mockResolvedValue({ ingredients: 8 });
   });
 
   it('a full recipe of mine: hero with tags and time, one nutrition card, the servings card, steps, notes and Edit recipe', () => {
@@ -357,6 +371,109 @@ describe('the recipe page', () => {
       slots = []; // a new visit is a new page: nothing carried over
       page(); slots[INGREDIENTS] = rows;
       expect(words(page(), 'recipe-cook-number')).toBe('2');
+    });
+  });
+
+  // Shopping PR 5 (drawing-v10, phones 1 and 2). "Add to meal prep" stays hidden until it works (Luis, 29 Dec).
+  describe('the shopping list', () => {
+    type Toasted = { message: string | null; action: string; link: boolean; onUndo: () => void; onHide: () => void };
+    const toast = () => footer().find((e) => e.type === 'UndoToast')!.props as unknown as Toasted;
+    const tap = async () => {
+      (find(page(), 'recipe-shopping-add')!.props as Press).onPress();
+      await new Promise((r) => setTimeout(r, 0));
+    };
+    const label = () => words(page(), 'recipe-shopping-add');
+    const six = { ...full, yieldServings: 6 };
+
+    it('the header has the list button with its count, before the star, and it opens the list', () => {
+      count = 8;
+      const els = page();
+      const order = ids(els);
+      expect(order.indexOf('recipe-shopping-list')).toBeGreaterThan(order.indexOf('recipe-back'));
+      expect(order.indexOf('recipe-shopping-list')).toBeLessThan(order.indexOf('recipe-star'));
+      expect(words(els, 'recipe-shopping-list-badge')).toBe('8');
+      (find(els, 'recipe-shopping-list')!.props as Press).onPress();
+      expect(pushed).toEqual(['/meal-plan/shopping']);
+    });
+
+    it('one full-width "Add to shopping list" between the servings card and the ingredients; no meal prep button', () => {
+      slots = [];
+      page();
+      slots[INGREDIENTS] = [{ id: 'i1', name: 'Bread', brand: null, grams: 60 }];
+      const els = page();
+      const order = ids(els);
+      expect(order.indexOf('recipe-shopping-add')).toBeGreaterThan(order.indexOf('recipe-cook-servings'));
+      expect(order.indexOf('recipe-shopping-add')).toBeLessThan(order.indexOf('recipe-ingredients'));
+      expect(label()).toBe('Add to shopping list');
+      expect(walk(find(els, 'recipe-shopping-add')).some((e) => e.type === 'CartIcon')).toBe(true);
+      expect(text(els)).not.toContain('meal prep');
+      expect(toast().message).toBeNull();
+    });
+
+    it('adds at the servings to prepare, says how many ingredients, and "See list" opens the list', async () => {
+      recipe = six;
+      await tap();
+      expect(addToList).toHaveBeenCalledWith(6);
+      expect(toast()).toMatchObject({ message: '8 ingredients added for 6 servings', action: 'See list', link: true });
+      // The toast takes the place of "Log a different amount" (drawn); "Log 1 serving" stays.
+      expect(ids(footer())).not.toContain('recipe-log-other');
+      expect(ids(footer())).toContain('recipe-log');
+      toast().onUndo();
+      expect(pushed).toEqual(['/meal-plan/shopping']);
+      expect(toast().message).toBeNull();
+      expect(ids(footer())).toContain('recipe-log-other');
+    });
+
+    it('the toast goes by itself and the link comes back', async () => {
+      await tap();
+      toast().onHide();
+      expect(toast().message).toBeNull();
+      expect(ids(footer())).toContain('recipe-log-other');
+    });
+
+    it('on the list at these servings: "On your list" with a tick, and a tap opens the list without adding', async () => {
+      recipe = six;
+      savedServings = 6;
+      expect(label()).toBe('On your list');
+      expect(walk(find(page(), 'recipe-shopping-add')).some((e) => e.type === 'CheckIcon')).toBe(true);
+      await tap();
+      expect(addToList).not.toHaveBeenCalled();
+      expect(pushed).toEqual(['/meal-plan/shopping']);
+    });
+
+    it('the stepper changed: "Add to shopping list" again, which adds the new amount', async () => {
+      recipe = six;
+      savedServings = 6;
+      (find(page(), 'recipe-cook-more')!.props as Press).onPress();
+      expect(label()).toBe('Add to shopping list');
+      await tap();
+      expect(addToList).toHaveBeenCalledWith(7);
+    });
+
+    it('a failure is shown under the button, which stays "Add to shopping list"; the next try clears it', async () => {
+      addToList.mockResolvedValueOnce({ error: 'No signal. Try again when you are back online.' });
+      await tap();
+      expect(words(page(), 'recipe-shopping-error')).toBe('No signal. Try again when you are back online.');
+      expect(label()).toBe('Add to shopping list');
+      expect(toast().message).toBeNull();
+      await tap();
+      expect(ids(page())).not.toContain('recipe-shopping-error');
+    });
+
+    it('two quick taps add once; the button is off while it saves', () => {
+      addToList.mockReturnValue(new Promise(() => {}));
+      const press = (find(page(), 'recipe-shopping-add')!.props as Press).onPress;
+      press();
+      press();
+      expect(addToList).toHaveBeenCalledTimes(1);
+      expect((find(page(), 'recipe-shopping-add')!.props as { disabled?: boolean }).disabled).toBe(true);
+    });
+
+    it('the words wrap and the button grows at large text (no fixed height, one line)', () => {
+      const button = find(page(), 'recipe-shopping-add')!;
+      const box = flat((button.props.style as (s: { pressed: boolean }) => unknown)({ pressed: false }));
+      expect(box).toMatchObject({ minHeight: 50, justifyContent: 'flex-start', paddingLeft: 14 });
+      expect(box.height).toBeUndefined();
     });
   });
 });

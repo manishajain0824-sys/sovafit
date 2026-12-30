@@ -13,7 +13,11 @@ export function recipePageLook(scheme: ThemeName) {
   const dark = scheme === 'dark';
   const tint = (alpha: number) => mixHex(c.card, c.primary, alpha);
   const big: ViewStyle = { backgroundColor: c.card, borderRadius: BIG_RADIUS, borderWidth: OUTLINE, borderColor: accentLarge[scheme].border, gap: 0 };
+  // "Add to shopping list" and, once added, "On your list": the same shape and shadow, tinted or plain.
+  const listAction: ViewStyle = { minHeight: 50, borderRadius: 16, borderWidth: OUTLINE, borderColor: accentLarge[scheme].border, backgroundColor: tint(0.13), boxShadow: `0px 4px 12px ${withAlpha(c.primary, 0.14)}` };
   return {
+    listAction,
+    listActionDone: { ...listAction, backgroundColor: c.card, borderColor: c.controlEdge },
     hero: { ...big, paddingVertical: 16, paddingLeft: 20, paddingRight: 18, backgroundImage: `linear-gradient(135deg, ${tint(0.15)} 0%, ${c.card} 42%)`, boxShadow: `0px 8px 22px ${withAlpha(c.primary, 0.15)}` },
     nutrition: {
       ...big,

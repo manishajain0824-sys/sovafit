@@ -5,6 +5,7 @@ import { pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useSwipeDismiss } from '@/components/ui/use-swipe-dismiss';
 import { font } from './food-type';
+import { CheckIcon } from './plan-parts';
 
 /** How long "Logged … · Undo" stays up. */
 export const UNDO_MS = 5000;
@@ -27,6 +28,7 @@ export function UndoToast({
   action = 'Undo',
   stays = false,
   busyText = null,
+  link = false,
 }: {
   id: number;
   message: string | null;
@@ -50,6 +52,8 @@ export function UndoToast({
   stays?: boolean;
   /** While the button's work runs: its word then ("Adding…"); dimmed, and taps do nothing. */
   busyText?: string | null;
+  /** The recipe page's look (drawing-v10): a tick before the words, and the action as an underlined link. */
+  link?: boolean;
 }) {
   const { scheme } = useTheme();
   const inv = undoBarStyle(scheme);
@@ -84,23 +88,25 @@ export function UndoToast({
     return () => clearTimeout(t);
   }, [message, id, focusUndo, screenReader, action]);
   useEffect(() => {
-    if (!message || screenReader || held || paused || stays) return;
+    // The link toast goes even with VoiceOver on: it covers a link, and its action is also on the page.
+    if (!message || (screenReader && !link) || held || paused || stays) return;
     const t = setTimeout(() => hide.current(), durationMs);
     return () => clearTimeout(t);
-  }, [message, id, screenReader, held, paused, durationMs, stays]);
+  }, [message, id, screenReader, link, held, paused, durationMs, stays]);
   // The live region stays mounted (empty between messages), so screen readers keep watching it.
   if (!message) return <View accessibilityLiveRegion="polite" />;
   return (
     <View accessibilityLiveRegion="polite">
     <Animated.View
-      style={[styles.bar, inv.bar, swipe.style]}
+      style={[styles.bar, link && styles.linkBar, inv.bar, swipe.style]}
       {...(stays ? {} : swipe.handlers)}
       testID={testID}
       onTouchStart={() => setHeld(true)}
       onTouchEnd={() => setHeld(false)}
       onTouchCancel={() => setHeld(false)}
     >
-      <Text style={[font(500, 15), styles.text, inv.text]} numberOfLines={stays ? undefined : 2}>
+      {link ? <CheckIcon size={16} color={inv.text.color} /> : null}
+      <Text style={[link ? font(700, 13.5) : font(500, 15), link ? styles.linkWords : styles.text, inv.text]} numberOfLines={stays || link ? undefined : 2}>
         {message}
       </Text>
       <Pressable
@@ -111,9 +117,9 @@ export function UndoToast({
         accessibilityRole="button"
         accessibilityLabel={busyText ?? (focusUndo ? `${action}: ${message}` : action)}
         testID={undoTestID}
-        style={({ pressed }) => [styles.undo, inv.button, (pressed || busyText !== null) && { opacity: pressedOpacity }]}
+        style={({ pressed }) => [styles.undo, link ? styles.linkAction : inv.button, (pressed || busyText !== null) && { opacity: pressedOpacity }]}
       >
-        <Text style={[font(800, 15), inv.buttonText]}>{busyText ?? action}</Text>
+        <Text style={link ? [font(800, 13.5), styles.underline, inv.text] : [font(800, 15), inv.buttonText]}>{busyText ?? action}</Text>
       </Pressable>
     </Animated.View>
     </View>
@@ -124,4 +130,9 @@ const styles = StyleSheet.create({
   bar: { minHeight: 52, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 16, paddingRight: 8, paddingVertical: 4 },
   text: { flex: 1 },
   undo: { minHeight: 44, minWidth: 64, paddingHorizontal: 14, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  // The link bar: at large text the link goes under the words instead of squeezing them.
+  linkBar: { minHeight: 50, flexWrap: 'wrap', paddingLeft: 14, paddingRight: 14, paddingVertical: 3 },
+  linkWords: { flexGrow: 1, flexShrink: 1, flexBasis: 180 },
+  linkAction: { minWidth: 44, paddingHorizontal: 0, marginLeft: 'auto' },
+  underline: { textDecorationLine: 'underline' },
 });

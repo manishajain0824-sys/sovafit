@@ -248,3 +248,14 @@ export function RedoIcon({ size = 18, color = palette.text2 }: { size?: number; 
     </Svg>
   );
 }
+
+/** The cart on the recipe page's "Add to shopping list" button. */
+export function CartIcon({ size = 20, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2} {...hidden}>
+      <Path d="M3 4h2l2.2 11h10.3L20 7H6" />
+      <Circle cx={9} cy={19} r={1.3} />
+      <Circle cx={16} cy={19} r={1.3} />
+    </Svg>
+  );
+}
