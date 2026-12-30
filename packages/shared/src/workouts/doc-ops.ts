@@ -1,3 +1,4 @@
+import { isAmrap } from '../logs/amrap';
 import { withoutCopiedKg } from './substitute-weight';
 import type { PerSide, TrackingType } from '../exercises/tracking';
 import { MAX_SUPERSET_EXERCISES } from './superset-marks';
@@ -139,6 +140,9 @@ function restOf(sets: readonly WorkoutSetDoc[], rest: (s: WorkoutSetDoc, roundIn
   });
 }
 
+/** An AMRAP block of the doc: its exercises, sets and grouping are changed only by the AMRAP card (plan section 3). */
+const amrapBlock = (doc: WorkoutDoc, blockId: string): boolean => doc.blocks.some((b) => b.id === blockId && isAmrap(b));
+
 /** Sets the rest of each round; a substitute stands in for its exercise, so its sets follow the same rule. */
 const withRest = (e: WorkoutExerciseDoc, rest: (s: WorkoutSetDoc, roundIndex: number) => number): WorkoutExerciseDoc => ({
   ...e,
@@ -201,6 +205,7 @@ export function addSuperset(doc: WorkoutDoc, exs: ExercisePick[], makeId: () => 
 
 /** The new exercise goes last, so it takes over the per-round rest and the previous last exercise drops to 0. */
 export function addExerciseToSuperset(doc: WorkoutDoc, blockId: string, ex: ExercisePick, makeId: () => string): WorkoutDoc {
+  if (amrapBlock(doc, blockId)) return doc;
   return mapBlock(doc, blockId, (b) => {
     if (b.kind !== 'superset' || b.exercises.length >= MAX_SUPERSET_EXERCISES) return b;
     const prev = b.exercises[b.exercises.length - 1]!;
@@ -372,6 +377,7 @@ export function setShowsRest(block: WorkoutBlockDoc, exerciseIndex: number, setI
  * in its round, and otherwise takes the block's round rest (the last exercise's last rest), so the client still rests.
  */
 export function addSet(doc: WorkoutDoc, blockId: string, workoutExerciseId: string, makeId: () => string): WorkoutDoc {
+  if (amrapBlock(doc, blockId)) return doc;
   return mapBlock(doc, blockId, (b) => {
     const i = b.exercises.findIndex((e) => e.id === workoutExerciseId);
     const e = b.exercises[i];
@@ -458,6 +464,7 @@ function padRounds(b: WorkoutBlockDoc, targets: number[], makeId: () => string, 
 
 /** Whether the superset's "+ Set" can add anything: at least one exercise that is due a set has room (MAX_SETS). */
 export function canAddRound(b: WorkoutBlockDoc): boolean {
+  if (isAmrap(b)) return false;
   if (b.kind !== 'superset') return false;
   const targets = roundTargets(b);
   return b.exercises.some((e, i) => targets[i]! > workingCount(e.sets) && exerciseFits(e, targets[i]!));
@@ -470,6 +477,7 @@ export function canAddRound(b: WorkoutBlockDoc): boolean {
  * last working set; substitutes follow their exercise; nothing passes MAX_SETS. Choice groups have no rounds.
  */
 export function addRound(doc: WorkoutDoc, blockId: string, makeId: () => string): WorkoutDoc {
+  if (amrapBlock(doc, blockId)) return doc;
   return mapBlock(doc, blockId, (b) => (canAddRound(b) ? (padRounds(b, roundTargets(b), makeId, true) ?? b) : b));
 }
 
@@ -491,6 +499,7 @@ function dropLastRound(e: WorkoutExerciseDoc): WorkoutExerciseDoc {
 }
 
 export function removeRound(doc: WorkoutDoc, blockId: string): WorkoutDoc {
+  if (amrapBlock(doc, blockId)) return doc;
   return mapBlock(doc, blockId, (b) => {
     if (b.kind !== 'superset') return b;
     if (b.exercises.some((e) => e.sets.filter((s) => s.setType !== 'drop').length <= 1)) return b;
@@ -505,6 +514,7 @@ export function addDrop(
   parentSetId: string,
   makeId: () => string,
 ): WorkoutDoc {
+  if (amrapBlock(doc, blockId)) return doc;
   return mapExercise(doc, blockId, workoutExerciseId, (e) => {
     const p = e.sets.findIndex((s) => s.id === parentSetId);
     if (p < 0 || e.sets[p]!.setType === 'drop' || e.sets.length >= MAX_SETS) return e;
@@ -517,6 +527,7 @@ export function addDrop(
 
 /** Removes one set row from one exercise (see withoutRow); never touches the other exercises of a superset. */
 export function removeSet(doc: WorkoutDoc, blockId: string, workoutExerciseId: string, setId: string): WorkoutDoc {
+  if (amrapBlock(doc, blockId)) return doc;
   const ex = doc.blocks.find((b) => b.id === blockId)?.exercises.find((e) => e.id === workoutExerciseId);
   const sets = ex ? withoutRow(ex.sets, setId) : null;
   return sets ? mapExercise(doc, blockId, workoutExerciseId, (e) => ({ ...e, sets })) : doc;
@@ -829,7 +840,7 @@ export function canJoinWithNext(doc: WorkoutDoc, blockId: string): boolean {
   const i = doc.blocks.findIndex((b) => b.id === blockId);
   const a = doc.blocks[i];
   const b = doc.blocks[i + 1];
-  if (!a || !b || a.sectionId !== b.sectionId || a.kind === 'choice' || b.kind === 'choice') return false;
+  if (!a || !b || a.sectionId !== b.sectionId || a.kind === 'choice' || b.kind === 'choice' || isAmrap(a) || isAmrap(b)) return false;
   return a.exercises.length + b.exercises.length <= MAX_SUPERSET_EXERCISES;
 }
 
@@ -862,6 +873,7 @@ export function joinWithNext(doc: WorkoutDoc, blockId: string, makeId: () => str
  * at the 30-block cap or for a bad `at`.
  */
 export function splitSuperset(doc: WorkoutDoc, blockId: string, at: number, makeId: () => string): WorkoutDoc {
+  if (amrapBlock(doc, blockId)) return doc;
   const i = doc.blocks.findIndex((b) => b.id === blockId);
   const b = doc.blocks[i];
   if (!b || b.kind !== 'superset' || at < 1 || at >= b.exercises.length || doc.blocks.length >= MAX_BLOCKS) return doc;

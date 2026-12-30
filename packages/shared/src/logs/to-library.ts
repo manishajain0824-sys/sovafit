@@ -1,3 +1,4 @@
+import { isAmrap } from './amrap';
 import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
 import { fitSetTargets } from '../workouts/targets';
 import type { WorkoutBlockDoc, WorkoutDoc, WorkoutExerciseDoc, WorkoutSetDoc } from '../workouts/schema';
@@ -52,8 +53,48 @@ function plannedExercise(ex: LogExerciseDoc, makeId: () => string): WorkoutExerc
   };
 }
 
+/**
+ * A done AMRAP as the coach planned it (AMRAP plan section 3: carry the plan, drop the score): the same time, name,
+ * exercises and reps per round, one set each; the rounds and totals stay in the log.
+ */
+function plannedAmrap(block: LogBlockDoc, makeId: () => string): WorkoutBlockDoc[] {
+  if (!block.amrap || !block.exercises.some((e) => e.sets.some((s) => s.completedAt !== null))) return [];
+  const exercises = block.exercises.map((ex): WorkoutExerciseDoc => {
+    const t = ex.sets[0]?.target;
+    const set: WorkoutSetDoc = {
+      id: makeId(),
+      setType: 'normal',
+      targetRepsMin: t?.repsMin ?? null,
+      targetRepsMax: t?.repsMax ?? null,
+      targetWeightKg: null,
+      targetDurationS: null,
+      targetDistanceM: null,
+      targetInclinePct: null,
+      targetLevel: null,
+      toFailure: false,
+      restSeconds: t?.restSeconds ?? 0,
+      note: null,
+    };
+    return {
+      id: makeId(),
+      exerciseId: ex.exerciseId,
+      exerciseName: ex.exerciseName,
+      trackingType: ex.trackingType,
+      note: ex.note,
+      eachSide: ex.eachSide === true,
+      weightPerSide: ex.weightPerSide === true,
+      tempo: ex.tempo ?? null,
+      sets: [set],
+      substitutes: [],
+    };
+  });
+  const kind = exercises.length >= 2 ? 'superset' : 'straight';
+  return [{ id: makeId(), sectionId: block.sectionId, kind, amrap: { seconds: block.amrap.seconds, name: block.amrap.name }, exercises }];
+}
+
 /** A log block's done exercises as Library blocks: a pick-one group is the option chosen, a superset of one is straight. */
 function plannedBlocks(block: LogBlockDoc, makeId: () => string): WorkoutBlockDoc[] {
+  if (isAmrap(block)) return plannedAmrap(block, makeId);
   const source = block.kind === 'choice' ? block.exercises.filter((e) => e.id === block.pickedExerciseId) : block.exercises;
   const exercises = source.flatMap((e) => {
     const p = plannedExercise(e, makeId);

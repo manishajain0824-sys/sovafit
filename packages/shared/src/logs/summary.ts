@@ -1,3 +1,4 @@
+import { amrapLabel, amrapSetDone, isAmrap } from './amrap';
 import { blockRoundCount, liveExercises, needsPick } from './flow';
 import { MAX_LOG_BLOCKS, type LogExerciseDoc, type LogSetDoc, type WorkoutLogDoc } from './schema';
 import { setLiftedKg } from './volume';
@@ -18,8 +19,14 @@ export function logVolumeKg(log: WorkoutLogDoc): number {
   return Math.round(total * 10) / 10;
 }
 
+/** Ticked sets; an AMRAP is 1 set (workouts/set-count.ts). */
 export function completedSetCount(log: WorkoutLogDoc): number {
-  return allSets(log).filter(({ set }) => set.completedAt !== null).length;
+  let n = 0;
+  for (const b of log.blocks) {
+    if (isAmrap(b)) n += amrapSetDone(b) ? 1 : 0;
+    else for (const { exercise } of liveExercises(b)) n += exercise.sets.filter((s) => s.completedAt !== null).length;
+  }
+  return n;
 }
 
 /**
@@ -29,7 +36,9 @@ export function completedSetCount(log: WorkoutLogDoc): number {
 export function openSetCount(log: WorkoutLogDoc): number {
   let n = 0;
   for (const b of log.blocks) {
-    if (needsPick(b)) {
+    if (isAmrap(b)) {
+      n += amrapSetDone(b) ? 0 : 1;
+    } else if (needsPick(b)) {
       n += b.exercises.length > 0 ? Math.min(...b.exercises.map((e) => e.sets.length)) : 0;
     } else {
       for (const { exercise } of liveExercises(b)) n += exercise.sets.filter((s) => s.completedAt === null).length;
@@ -178,7 +187,7 @@ export function addExerciseLine(log: Pick<WorkoutLogDoc, 'blocks'>, afterBlockId
  */
 export function addToSupersetLine(log: Pick<WorkoutLogDoc, 'blocks'>, blockId: string): string | null {
   const block = log.blocks.find((b) => b.id === blockId);
-  if (block?.kind !== 'superset') return null;
+  if (block?.kind !== 'superset' || isAmrap(block)) return null;
   const rounds = Math.max(1, blockRoundCount(block));
   const joins = `joins ${block.exercises.map((e) => e.exerciseName).join(' + ')} for ${rounds} ${rounds === 1 ? 'round' : 'rounds'}`;
   return isPlannedLog(log) ? `For this session only: ${joins}. The plan doesn't change.` : `${joins.charAt(0).toUpperCase()}${joins.slice(1)}.`;
@@ -210,6 +219,11 @@ export type UntickedRow = {
 export function untickedSets(log: WorkoutLogDoc): { open: number; done: number; rows: UntickedRow[] } {
   const rows: UntickedRow[] = [];
   for (const b of log.blocks) {
+    if (isAmrap(b)) {
+      // One row for the whole AMRAP (1 set); Mark all never ticks it: its rounds come from the clock or Edit reps.
+      if (!amrapSetDone(b)) rows.push({ key: b.id, name: amrapLabel(b), done: 0, total: 1, needsPick: false });
+      continue;
+    }
     if (needsPick(b)) {
       const total = b.exercises.length > 0 ? Math.min(...b.exercises.map((e) => e.sets.length)) : 0;
       rows.push({ key: b.id, name: b.exercises.map((e) => e.exerciseName).join(' or '), done: 0, total, needsPick: true });

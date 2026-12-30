@@ -1,6 +1,7 @@
+import { amrapLabel, isAmrap } from '../logs/amrap';
 import type { UnitsLike } from '../units/units';
 import { formatWeight, kgToInput, toKg, weightUnitOf } from '../units/units';
-import type { WorkoutDoc, WorkoutExerciseDoc, WorkoutSetDoc } from './schema';
+import { amrapTargetReps, type WorkoutDoc, type WorkoutExerciseDoc, type WorkoutSetDoc } from './schema';
 import { sectionRuns } from './sections';
 import { planSetRange, setRangeNumber } from './set-count';
 import { targetFieldsFor } from './targets';
@@ -80,6 +81,13 @@ export function plannerColumn(doc: Pick<WorkoutDoc, 'blocks' | 'sections'>, unit
     rows: run.blockIndexes.flatMap((bi) => {
       const b = doc.blocks[bi]!;
       const group = b.kind === 'straight' ? null : b.kind;
+      if (isAmrap(b)) {
+        // An AMRAP's sets × reps aren't edited here (1 set each, the reps per round): "AMRAP · 20 min · 5".
+        return b.exercises.map((e) => {
+          const reps = e.sets[0] ? amrapTargetReps(e.sets[0]) : null;
+          return { ...plannerRow(e, b.id, group, units), prescription: `${amrapLabel(b)}${reps === null ? '' : ` · ${reps}`}`, load: null, repsEditable: false };
+        });
+      }
       return b.exercises.map((e) => plannerRow(e, b.id, group, units));
     }),
   }));
@@ -183,7 +191,7 @@ export function setSetsAndReps(
   const loadCheck = input.load === undefined ? undefined : { text: input.load, units };
   if (setsAndRepsError(input.sets, input.reps, loadCheck) !== null || reps === null) return doc;
   const { block, exercise } = findExercise(doc, blockId, workoutExerciseId);
-  if (!block || !exercise || !targetFieldsFor(exercise.trackingType).includes('reps')) return doc;
+  if (!block || isAmrap(block) || !exercise || !targetFieldsFor(exercise.trackingType).includes('reps')) return doc;
   const kg = input.load !== undefined && targetFieldsFor(exercise.trackingType).includes('weight') ? parseLoadKg(input.load, units) : undefined;
 
   let next = doc;

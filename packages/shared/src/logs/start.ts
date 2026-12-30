@@ -52,6 +52,8 @@ export function startLogFromWorkout(workout: WorkoutDoc, makeId: () => string, n
       sectionId: b.sectionId,
       pickedExerciseId: null,
       kind: b.kind,
+      // An AMRAP's time and name are snapshotted like every planned value; no score and no clock yet. A normal block gets no key.
+      ...(b.amrap ? { amrap: { seconds: b.amrap.seconds, name: b.amrap.name, rounds: null, state: null } } : {}),
       exercises: b.exercises.map((e) => ({
         id: makeId(),
         exerciseId: e.exerciseId,

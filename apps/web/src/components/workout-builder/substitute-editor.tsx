@@ -1,10 +1,11 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { trackingTypeLabel, formatSetsSummary, substituteSetShowsRest, weightIsEach, type UnitsLike } from '@caltracker/shared';
+import { substituteSetsLine, substituteSetShowsRest, weightIsEach, type UnitsLike } from '@caltracker/shared';
 import type { WorkoutBlockDoc, WorkoutSubstituteDoc } from '@caltracker/shared';
 import { ErrorText } from '@/components/ui';
 import { AddSetButton, rowNames } from './block-editor';
+import { Icon } from './icons';
 import { type SetPatch } from './set-row';
 import { SetTable } from './set-table';
 import styles from './builder.module.css';
@@ -31,7 +32,7 @@ type Props = {
 };
 
 /**
- * One coach-added substitute under its exercise: "or: Machine Assisted Pull Up" with its own sets. The sets start
+ * One coach-added substitute under its exercise: its own card, "Or do this instead", with its own sets. The sets start
  * collapsed (a copy of the exercise's sets is usually right) and open by themselves when one has an error.
  */
 export function SubstituteEditor({ block, exerciseIndex, substitute: sub, units, errors, actions, restOff = false, stacked = false }: Props) {
@@ -46,18 +47,22 @@ export function SubstituteEditor({ block, exerciseIndex, substitute: sub, units,
   const restShown = sub.sets.map((_, si) => !restOff && substituteSetShowsRest(block, exerciseIndex, sub, si));
 
   return (
-    <div className={styles.substitute} aria-label={`Substitute: ${sub.exerciseName}`} role="group">
-      <div className={styles.exerciseHeader}>
-        <span className={styles.substituteName}>
-          <span aria-hidden="true">⇄ </span>or: {sub.exerciseName}
-        </span>
-        <span className={styles.caption}>
-          {trackingTypeLabel(sub.trackingType)} · {formatSetsSummary(sub.sets, sub.trackingType, units, { weightPerSide: weightEach, weightEach }).text}
-        </span>
-        <div className={styles.blockTools}>
+    <div className={`card-accent ${styles.substitute}`} aria-label={`Substitute: ${sub.exerciseName}`} role="group">
+      <div className={styles.substituteHead}>
+        <div className={styles.substituteAbout}>
+          <span className={styles.substituteTile} aria-hidden="true">
+            <Icon name="swap" size={24} />
+          </span>
+          <div className={styles.substituteText}>
+            <span className={styles.substituteKicker}>Or do this instead</span>
+            <span className={styles.substituteName}>{sub.exerciseName}</span>
+            <span className={styles.substituteSets}>{substituteSetsLine(sub, units)}</span>
+          </div>
+        </div>
+        <div className={styles.substituteTools}>
           <button
             type="button"
-            className={styles.smallButton}
+            className={`${styles.substituteButton} ${styles.substituteButtonFilled}`}
             aria-expanded={expanded}
             aria-controls={setsId}
             disabled={hasErrors}
@@ -67,7 +72,7 @@ export function SubstituteEditor({ block, exerciseIndex, substitute: sub, units,
           </button>
           <button
             type="button"
-            className={styles.smallButton}
+            className={styles.substituteButton}
             aria-label={`Remove substitute ${sub.exerciseName}`}
             onClick={actions.onRemove}
           >

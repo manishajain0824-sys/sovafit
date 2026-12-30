@@ -3,6 +3,7 @@
 // day; the new log records which one it replaced (LogSwap). Pure functions, shared by the phone and the coach website.
 import { diffDays, localDateOf } from '../dates/dates';
 import { formatPlainDayMonthInYear, formatPlainWeekday } from '../dates/format';
+import { isAmrap } from './amrap';
 import type { LogBlockDoc, LogSwap, WorkoutLogDoc } from './schema';
 import { emptyLog } from './start';
 
@@ -20,23 +21,27 @@ const ANY_EXERCISE: ExerciseUsable = () => true;
 type CopySource = {
   kind: LogBlockDoc['kind'];
   pickedExerciseId: string | null;
+  amrap?: LogBlockDoc['amrap'];
   exercises: ReadonlyArray<{ id: string; exerciseId: string; sets: ReadonlyArray<{ completedAt: string | null }> }>;
 };
 
 /**
  * The past log's blocks as doing it again takes them (see swapLogFromPast), in the source's own shape and ids: only
  * the exercises the client did and can still use, a block with none left out, a pick-one group or a superset left
- * with one exercise as a straight block.
+ * with one exercise as a straight block. An AMRAP done at all (any one tick: 0 rounds and some reps leave the other
+ * exercises unticked) comes whole when every exercise of it can still be used; else it is no AMRAP (a part of it would
+ * be a different one) and its done exercises come as plain sets.
  */
 export function copiedBlocks<B extends CopySource>(blocks: readonly B[], usable: ExerciseUsable = ANY_EXERCISE): B[] {
   return blocks.flatMap((b) => {
-    const done = b.exercises.filter(
-      (e) =>
-        usable(e.exerciseId) && e.sets.some((s) => s.completedAt !== null) && (b.kind !== 'choice' || e.id === b.pickedExerciseId),
-    );
+    const ticked = (e: B['exercises'][number]) => e.sets.some((s) => s.completedAt !== null);
+    const whole = isAmrap(b) && b.exercises.every((e) => usable(e.exerciseId)) && b.exercises.some(ticked);
+    const done = whole
+      ? b.exercises
+      : b.exercises.filter((e) => usable(e.exerciseId) && ticked(e) && (b.kind !== 'choice' || e.id === b.pickedExerciseId));
     if (done.length === 0) return [];
     const kind = b.kind === 'superset' && done.length >= 2 ? 'superset' : 'straight';
-    return [{ ...b, kind, pickedExerciseId: null, exercises: done }];
+    return [{ ...b, kind, pickedExerciseId: null, exercises: done, ...(b.amrap && !whole ? { amrap: null } : {}) }];
   });
 }
 
@@ -117,6 +122,8 @@ export function swapLogFromPast(
       sectionId,
       pickedExerciseId: null,
       kind: b.kind,
+      // An AMRAP comes along as a plan: its time and name; no rounds, clock or ticks.
+      ...(b.amrap && isAmrap(b) ? { amrap: { seconds: b.amrap.seconds, name: b.amrap.name, rounds: null, state: null } } : {}),
       exercises: b.exercises.map((e) => ({
         id: makeId(),
         exerciseId: e.exerciseId,
