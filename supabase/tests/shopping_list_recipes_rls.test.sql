@@ -1,37 +1,37 @@
 begin;
-select plan(94);
+select plan(95);
 
 -- Recipes on the shopping list (20261229500000_shopping_list_recipes.sql): client-only, like the lists themselves.
--- Workspace A: coach A, clients A1, A2 and AB. Workspace B: coach B, clients B1 and AB.
+-- Workspace A: coach A, clients A1, A2 and AC (who also coaches workspace C). Workspace B: coach B, client B1.
 select tests.create_user('slr-coach-a@t.local', 'Coach A') as coach_a \gset
 select tests.create_user('slr-a1@t.local', 'Client A1') as a1 \gset
 select tests.create_user('slr-a2@t.local', 'Client A2') as a2 \gset
-select tests.create_user('slr-ab@t.local', 'Client AB') as ab \gset
+select tests.create_user('slr-ac@t.local', 'Client AC') as ac \gset
 select tests.create_user('slr-coach-b@t.local', 'Coach B') as coach_b \gset
 select tests.create_user('slr-b1@t.local', 'Client B1') as b1 \gset
 select tests.create_workspace('SLR A', :'coach_a') as ws_a \gset
 select tests.create_workspace('SLR B', :'coach_b') as ws_b \gset
+select tests.create_workspace('SLR C', :'ac') as ws_c \gset
 select tests.add_client(:'ws_a', :'a1');
 select tests.add_client(:'ws_a', :'a2');
-select tests.add_client(:'ws_a', :'ab');
-select tests.add_client(:'ws_b', :'ab');
+select tests.add_client(:'ws_a', :'ac');
 select tests.add_client(:'ws_b', :'b1');
 select date_trunc('week', current_date)::date as mon,
   gen_random_uuid() as pl, gen_random_uuid() as ol, gen_random_uuid() as tl, gen_random_uuid() as a2l,
-  gen_random_uuid() as bl, gen_random_uuid() as abl, gen_random_uuid() as cl, gen_random_uuid() as prl,
+  gen_random_uuid() as bl, gen_random_uuid() as acl, gen_random_uuid() as cl, gen_random_uuid() as prl,
   gen_random_uuid() as r1, gen_random_uuid() as r2, gen_random_uuid() as own1, gen_random_uuid() as own2,
-  gen_random_uuid() as rno, gen_random_uuid() as rdel, gen_random_uuid() as rb \gset
--- r1: coach A's, shared with A1, A2 and AB. r2: shared with A1. own1/own2: A1's and A2's own. rno: not shared.
--- rdel: shared with A1 but deleted. rb: workspace B's, shared with B1 and AB.
+  gen_random_uuid() as rno, gen_random_uuid() as rdel, gen_random_uuid() as rb, gen_random_uuid() as rc \gset
+-- r1: coach A's, shared with A1, A2 and AC. r2: shared with A1. own1/own2: A1's and A2's own. rno: not shared.
+-- rdel: shared with A1 but deleted. rb: workspace B's, shared with B1. rc: workspace C's, AC's as its coach.
 insert into public.recipes (id, workspace_id, owner_id, owner_role, name, yield_servings) values
   (:'r1', :'ws_a', :'coach_a', 'coach', 'SLR one', 6), (:'r2', :'ws_a', :'coach_a', 'coach', 'SLR two', 2),
   (:'own1', :'ws_a', :'a1', 'client', 'SLR A1 own', 1), (:'own2', :'ws_a', :'a2', 'client', 'SLR A2 own', 1),
   (:'rno', :'ws_a', :'coach_a', 'coach', 'SLR not shared', 4), (:'rdel', :'ws_a', :'coach_a', 'coach', 'SLR deleted', 4),
-  (:'rb', :'ws_b', :'coach_b', 'coach', 'SLR B', 4);
+  (:'rb', :'ws_b', :'coach_b', 'coach', 'SLR B', 4), (:'rc', :'ws_c', :'ac', 'coach', 'SLR C', 4);
 insert into public.recipe_shares (recipe_id, workspace_id, client_id, shared_by) values
-  (:'r1', :'ws_a', :'a1', :'coach_a'), (:'r1', :'ws_a', :'a2', :'coach_a'), (:'r1', :'ws_a', :'ab', :'coach_a'),
+  (:'r1', :'ws_a', :'a1', :'coach_a'), (:'r1', :'ws_a', :'a2', :'coach_a'), (:'r1', :'ws_a', :'ac', :'coach_a'),
   (:'r2', :'ws_a', :'a1', :'coach_a'), (:'rdel', :'ws_a', :'a1', :'coach_a'),
-  (:'rb', :'ws_b', :'b1', :'coach_b'), (:'rb', :'ws_b', :'ab', :'coach_b');
+  (:'rb', :'ws_b', :'b1', :'coach_b');
 update public.recipes set deleted_at = now() where id = :'rdel';
 
 -- ---------- Structure ----------
@@ -134,10 +134,11 @@ select throws_ok(format($$update public.shopping_list_recipes set list_id = %L w
   :'a2l', :'pl', :'r2'), '42501', null, 'nor move a row to A2''s list');
 select throws_ok(format($$update public.shopping_list_recipes set list_id = %L where list_id = %L and recipe_id = %L$$,
   :'bl', :'pl', :'r2'), '42501', null, 'nor move a row to B1''s list');
--- AB is a client of both workspaces and reads both recipes: a list still takes only its own workspace's.
-select tests.act_as(:'ab');
-insert into public.shopping_lists (id, workspace_id, client_id, kind, name) values (:'abl', :'ws_a', :'ab', 'own', 'AB list');
-select throws_ok(format($$insert into public.shopping_list_recipes (list_id, recipe_id, servings) values (%L, %L, 1)$$, :'abl', :'rb'),
+-- AC is a client of A and reads workspace C's recipe as its coach: a list still takes only its own workspace's.
+select tests.act_as(:'ac');
+insert into public.shopping_lists (id, workspace_id, client_id, kind, name) values (:'acl', :'ws_a', :'ac', 'own', 'AC list');
+select is((select count(*)::int from public.recipes where id = :'rc'), 1, 'AC reads the workspace C recipe');
+select throws_ok(format($$insert into public.shopping_list_recipes (list_id, recipe_id, servings) values (%L, %L, 1)$$, :'acl', :'rc'),
   '42501', null, 'a readable recipe of another workspace is refused on this workspace''s list');
 
 -- ---------- A2, B1, both coaches: nothing of A1's ----------
