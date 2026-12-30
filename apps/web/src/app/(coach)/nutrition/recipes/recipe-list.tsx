@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import {
-  RECIPE_CATEGORY_GROUPS,
-  RECIPE_CATEGORY_LABELS,
+  NO_RECIPE_FILTERS,
+  activeFilterCount,
   chosenLabel,
+  filterByCategories,
   libraryCountLabel,
   libraryKey,
   libraryNumbersLine,
@@ -13,13 +14,13 @@ import {
   shareRecipesLabel,
   smartFilter,
   toggleChosen,
-  type RecipeCategory,
 } from '@caltracker/shared';
-import { Button, FilterChip, PhoneActionBar, PillAction, SearchBox, SearchEmpty, useSearchQuery } from '@/components/ui';
+import { Button, PhoneActionBar, PillAction, SearchBox, SearchEmpty, useSearchQuery } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import type { LibraryClient, LibraryRow } from '@/lib/recipe-library';
 import { mealHref } from '../../meals/meal-labels';
 import styles from '../nutrition.module.css';
+import { ActiveRecipeFilters, RecipeFilterButton, RecipeFilterSheet } from './recipe-filters';
 import { ShareDialog } from './share-dialog';
 
 function RecipeTile({ name, src }: { name: string; src: string | null }) {
@@ -39,14 +40,13 @@ function RecipeTile({ name, src }: { name: string; src: string | null }) {
  */
 export function RecipeList({ items, clients }: { items: LibraryRow[]; clients: LibraryClient[] }) {
   const { query, setQuery, debounced } = useSearchQuery({ initial: '', urlParam: 'q' });
-  const [category, setCategory] = useState<RecipeCategory | null>(null);
+  const [filters, setFilters] = useState(NO_RECIPE_FILTERS);
+  const [filtering, setFiltering] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [sharing, setSharing] = useState<{ mode: 'one' | 'several'; keys: string[] } | null>(null);
-  const shown = useMemo(
-    () => smartFilter(items, debounced, (r) => r.name).filter((r) => category === null || r.categories.includes(category)),
-    [items, debounced, category],
-  );
+  const searched = useMemo(() => smartFilter(items, debounced, (r) => r.name), [items, debounced]);
+  const shown = useMemo(() => filterByCategories(searched, filters), [searched, filters]);
   // Ticks survive a search or filter; an item that has since gone is dropped.
   const chosenItems = items.filter((i) => chosen.has(libraryKey(i)));
 
@@ -64,21 +64,11 @@ export function RecipeList({ items, clients }: { items: LibraryRow[]; clients: L
   }
   return (
     <div className={styles.listColumn}>
-      <SearchBox label="Search recipes" value={query} onChange={setQuery} />
-      <div className={styles.field} role="group" aria-label="Filter by category">
-        {RECIPE_CATEGORY_GROUPS.map((g) => (
-          <div key={g.key} className={styles.field} role="group" aria-label={g.label}>
-            <span className={styles.hint}>{g.label}</span>
-            <div className={cx(styles.chips, styles.tapChips)}>
-              {g.categories.map((c) => (
-                <FilterChip tap key={c} selected={category === c} onClick={() => setCategory(category === c ? null : c)} data-testid={`recipe-filter-${c}`}>
-                  {RECIPE_CATEGORY_LABELS[c]}
-                </FilterChip>
-              ))}
-            </div>
-          </div>
-        ))}
+      <div className={styles.searchRow}>
+        <SearchBox label="Search recipes" value={query} onChange={setQuery} className={styles.searchGrow} />
+        <RecipeFilterButton count={activeFilterCount(filters)} onClick={() => setFiltering(true)} />
       </div>
+      <ActiveRecipeFilters filters={filters} onChange={setFilters} />
       <div className={styles.countRow}>
         <span className={cx(styles.hint, styles.num)} aria-live="polite" data-testid="recipe-count">
           {choosing ? chosenLabel(chosenItems.length) : libraryCountLabel(shown.length)}
@@ -88,7 +78,7 @@ export function RecipeList({ items, clients }: { items: LibraryRow[]; clients: L
         </button>
       </div>
       {shown.length === 0 ? (
-        <SearchEmpty things="recipes" query={debounced.trim()} onClear={() => { setQuery(''); setCategory(null); }} className={styles.empty} />
+        <SearchEmpty things="recipes" query={debounced.trim()} onClear={() => { setQuery(''); setFilters(NO_RECIPE_FILTERS); }} className={styles.empty} />
       ) : (
         <ul className={styles.cards} aria-label="Recipes">
           {shown.map((item) => {
@@ -101,7 +91,14 @@ export function RecipeList({ items, clients }: { items: LibraryRow[]; clients: L
                 <span className={styles.cardText}>
                   <span className={styles.cardName}>{item.name}</span>
                   {numbers ? <span className={styles.cardLine}>{numbers}</span> : null}
-                  <span className={styles.cardLine}>{recipeSharedLabel(item.sharedWith.length, item.audience)}</span>
+                  {item.audience === 'all' || item.sharedWith.length > 0 ? (
+                    <span className={styles.who}>
+                      <i aria-hidden="true" />
+                      {recipeSharedLabel(item.sharedWith.length, item.audience)}
+                    </span>
+                  ) : (
+                    <span className={cx(styles.who, styles.whoNone)}>{recipeSharedLabel(item.sharedWith.length, item.audience)}</span>
+                  )}
                 </span>
               </>
             );
@@ -140,6 +137,9 @@ export function RecipeList({ items, clients }: { items: LibraryRow[]; clients: L
             {shareRecipesLabel(chosenItems.length)}
           </Button>
         </PhoneActionBar>
+      ) : null}
+      {filtering ? (
+        <RecipeFilterSheet filters={filters} matches={(f) => filterByCategories(searched, f).length} onShow={setFilters} onClose={() => setFiltering(false)} />
       ) : null}
       {sharing ? (
         <ShareDialog

@@ -56,8 +56,6 @@
 .counter { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); font-variant-numeric: tabular-nums; }
 .counterOver { color: var(--ct-error); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
-/* Filter chips in 44 px boxes: the boxes' own slack is the space between the rows. */
-@media (max-width: 899.98px), (hover: none) and (pointer: coarse) { .tapChips { row-gap: 0; } }
 .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-3); }
 .input, .textarea {
   box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--ct-button-min-height);
@@ -169,3 +167,13 @@
   .viewTitle { font-size: var(--ct-size-screen-title); }
   .viewMacros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* The search with the Filters button beside it, both on the card colour. */
+.searchRow { display: flex; gap: 8px; }
+.searchRow > .searchGrow { flex: 1; --search-border: var(--ct-control-edge); --ctx-input: var(--ct-card); }
+.searchGrow input { border-radius: 14px; }
+
+/* Who has it: a small tag on the card. Not shared: dashed, no dot. */
+.who { display: inline-flex; align-self: flex-start; align-items: center; gap: 5px; height: 22px; margin-top: 5px; padding: 0 9px; border: 1px solid transparent; border-radius: 11px; background: var(--ct-fill); color: var(--ct-text2); font-size: 11.5px; font-weight: 800; }
+.who > i { width: 7px; height: 7px; border-radius: 4px; background: var(--ct-primary); }
+.whoNone { border: 1px dashed var(--ct-control-edge); background: none; }

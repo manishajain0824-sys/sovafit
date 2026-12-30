@@ -45,10 +45,10 @@ async function seedFood(name: string) {
 }
 
 /** A recipe of one such food, saved by the coach through save_recipe: the service role cannot write recipes. */
-async function seedRecipe(name: string, food: string): Promise<string> {
+async function seedRecipe(name: string, food: string, categories: string[] = []): Promise<string> {
   const { coach, versionId } = await seedFood(food);
   const saved = await coach.rpc('save_recipe', {
-    p_recipe: { workspace_id: workspaceId, name, yield_servings: 1 },
+    p_recipe: { workspace_id: workspaceId, name, yield_servings: 1, categories },
     p_ingredients: [{ food_version_id: versionId, serving_label: '100 g', quantity: 1 }],
   });
   if (saved.error) throw saved.error;
@@ -305,7 +305,7 @@ test('the coach shares a recipe and a quick recipe together, then turns All clie
   }
 });
 
-test('the list is as drawn: an outlined Share, "+ New" in line with the search box, a full-width Share and a short question on a phone', async ({ page }) => {
+test('the list is as drawn: an outlined Share, "+ New" in line with the end of the search row, a full-width Share and a short question on a phone', async ({ page }) => {
   test.slow();
   const meal = `E2E Look ${unique()}`;
   await seedClient(`Lena${unique()}`);
@@ -316,13 +316,13 @@ test('the list is as drawn: an outlined Share, "+ New" in line with the search b
     await signInAsCoach(page);
     await page.goto('/nutrition/recipes');
     const add = page.getByRole('button', { name: 'New recipe' });
-    const search = page.getByRole('searchbox', { name: 'Search recipes' }).locator('..');
+    const filters = page.getByTestId('recipes-filter-open');
     const box = async (l: Locator) => (await l.boundingBox())!;
     const right = async (l: Locator) => Math.round((await box(l)).x + (await box(l)).width);
     // 1200 is where the desktop bell sits closest to the page.
     for (const width of [1440, 1200]) {
       await page.setViewportSize({ width, height: 900 });
-      await expect.poll(async () => (await right(add)) - (await right(search))).toBe(0);
+      await expect.poll(async () => (await right(add)) - (await right(filters))).toBe(0);
       const bell = await box(page.locator('[data-notification-bell]:visible'));
       expect((await right(add)) <= bell.x).toBe(true);
     }
@@ -352,6 +352,71 @@ test('the list is as drawn: an outlined Share, "+ New" in line with the search b
     await expect.poll(async () => (await box(stop)).height).toBeLessThan(420);
     await expect.poll(async () => Math.round((await box(stop)).y + (await box(stop)).height)).toBe(844);
     await stop.getByRole('button', { name: 'Cancel', exact: true }).click();
+  } finally {
+    await admin.from('coach_meals').delete().eq('id', m.data.id);
+  }
+});
+
+test('one Filters button: icon tiles in a sheet, removable pills, and a quick recipe drops out while filtering', async ({ page }) => {
+  test.slow();
+  const tag = unique();
+  const soup = `E2E Filter Soup ${tag}`;
+  const quick = `E2E Filter Quick ${tag}`;
+  created.recipeNames.push(soup);
+  await seedRecipe(soup, `E2E filter rice ${tag}`, ['dinner', 'chicken', 'soup']);
+  const m = await admin.from('coach_meals').insert({ workspace_id: workspaceId, name: quick, calories: 200, protein_g: 10 }).select('id').single();
+  if (m.error) throw m.error;
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signInAsCoach(page);
+    await page.goto(`/nutrition/recipes?q=${tag}`);
+    const count = page.getByTestId('recipe-count');
+    const open = page.getByTestId('recipes-filter-open');
+    await expect(count).toHaveText('2 recipes');
+    await expect(page.getByTestId('recipe-filter-dinner')).toHaveCount(0);
+    await expect(page.locator('li', { hasText: soup }).getByText('Not shared')).toHaveCSS('border-top-style', 'dashed');
+
+    const sheet = page.getByRole('dialog', { name: 'Filter recipes' });
+    const show = sheet.getByTestId('recipes-filter-sheet-show');
+    const dinner = sheet.getByRole('button', { name: 'Dinner', exact: true });
+    await open.click();
+    await dinner.click();
+    await expect(dinner).toHaveAttribute('aria-pressed', 'true');
+    await expect(sheet.getByRole('group', { name: 'Meal' })).toContainText('1 picked');
+    await expect(show).toHaveText('Show 1 recipe');
+    expect((await dinner.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    // Closing drops the picks.
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(count).toHaveText('2 recipes');
+    await expect(open).toHaveAccessibleName('Filters');
+
+    await open.click();
+    await expect(dinner).toHaveAttribute('aria-pressed', 'false');
+    await dinner.click();
+    await sheet.getByRole('button', { name: 'Chicken', exact: true }).click();
+    await show.click();
+    await expect(sheet).toHaveCount(0);
+    await expect(open).toHaveAccessibleName('Filters, 2 on');
+    await expect(count).toHaveText('1 recipe');
+    await expect(page.getByTestId('coach-meal-row')).toHaveCount(0);
+    const pill = page.getByRole('button', { name: 'Dinner, remove' });
+    expect((await pill.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await pill.click();
+    await expect(open).toHaveAccessibleName('Filters, 1 on');
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(open).toHaveAccessibleName('Filters');
+    await expect(count).toHaveText('2 recipes');
+
+    // iPad and desktop: the same content in a centred window.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open.click();
+    const box = (await sheet.boundingBox())!;
+    expect(Math.abs(box.x + box.width / 2 - 720)).toBeLessThanOrEqual(1);
+    await sheet.getByTestId('recipe-filter-vegan').click();
+    await expect(show).toHaveText('Show 0 recipes');
+    await sheet.getByTestId('recipes-filter-sheet-clear').click();
+    await expect(show).toHaveText('Show 2 recipes');
   } finally {
     await admin.from('coach_meals').delete().eq('id', m.data.id);
   }

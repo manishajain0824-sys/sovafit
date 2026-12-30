@@ -1,0 +1,38 @@
+/* The coach recipe list's Filters button, sheet and removable pills. Colours only via var(--ct-*). */
+
+.button { display: inline-flex; flex: none; align-items: center; gap: 7px; height: 48px; margin: 0; padding: 0 14px; border: 1.5px solid var(--ct-control-edge); border-radius: 14px; background: var(--ct-card); color: var(--ct-text); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.buttonOn { border: 2px solid var(--ct-primary); background: linear-gradient(160deg, var(--ct-accent-small-from), var(--ct-card) 75%); }
+.badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--ct-primary); color: var(--ct-on-primary); font-size: 11.5px; font-weight: 800; }
+
+/* Pills are drawn 36 high; each one's tap box stays 44 and spills into the row's gap. */
+.active { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 8px; margin: -4px 0; }
+.pill { display: inline-flex; align-items: center; min-width: var(--ct-tap-min); min-height: var(--ct-tap-min); margin: 0; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.pill > span { display: inline-flex; align-items: center; height: 36px; padding: 0 13px; border-radius: 999px; background: var(--ct-selected); color: var(--ct-on-primary); font-size: 13px; font-weight: 700; }
+.clear { min-height: var(--ct-tap-min); margin: 0 0 0 auto; padding: 0; border: 0; background: none; color: var(--ct-copper-text); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+
+.sheet h2 { font-family: var(--ct-font-serif), Georgia, serif; font-size: 26px; }
+.sheet .clearAll { flex: none; min-height: 48px; border: 1.5px solid var(--ct-control-edge); color: var(--ct-copper-text); }
+.sheet .show { flex: 1; min-height: 48px; }
+
+.group + .group .head { margin-top: 20px; }
+.head { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; }
+.bar { width: 4px; height: 16px; border-radius: 2px; background: var(--ct-primary); }
+.groupTitle { margin: 0; font-size: 16px; font-weight: 800; }
+.picked { margin-left: auto; color: var(--ct-text2); font-size: 12.5px; font-weight: 700; }
+
+.tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 12px; }
+.tile { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 7px; min-width: 0; min-height: var(--ct-tap-min); margin: 0; padding: 0; border: 0; background: none; color: var(--ct-text2); font: inherit; font-size: 11.5px; font-weight: 700; line-height: 13px; text-align: center; cursor: pointer; }
+.circle { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 56px; height: 56px; border: 1.5px solid var(--ct-control-edge); border-radius: 50%; background: var(--ct-card); color: var(--ct-text); }
+.tileOn { color: var(--ct-text); font-weight: 800; }
+.tileOn .circle { border: 2.5px solid var(--ct-text); background: var(--ct-primary); color: var(--ct-on-primary); box-shadow: 0 3px 8px color-mix(in srgb, var(--ct-primary) 40%, transparent); }
+.tick { position: absolute; top: -4px; right: -4px; display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 10px; background: var(--ct-text); color: var(--ct-card); }
+
+:global(:root[data-theme='dark']) .tileOn .circle { border-color: var(--ct-selected-edge); background: var(--ct-selected-tint); color: var(--ct-text); }
+:global(:root[data-theme='dark']) .tick { background: var(--ct-selected-edge); }
+@media (prefers-color-scheme: dark) {
+  :global(:root[data-theme='system']) .tileOn .circle { border-color: var(--ct-selected-edge); background: var(--ct-selected-tint); color: var(--ct-text); }
+  :global(:root[data-theme='system']) .tick { background: var(--ct-selected-edge); }
+}
+
+/* Says there is more below: sits on the bottom edge of the scrolling body, and lies under the last tiles at the end. */
+.fade { position: sticky; bottom: calc(-1 * var(--ct-space-4)); flex: none; height: 46px; margin-top: calc(-1 * var(--ct-space-3)); background: linear-gradient(transparent, var(--ctx-elevated, var(--ct-card))); pointer-events: none; }
