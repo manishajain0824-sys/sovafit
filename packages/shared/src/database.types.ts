@@ -8018,6 +8018,44 @@ export type Database = {
           },
         ]
       }
+      ref_food_labels: {
+        Row: {
+          created_at: string
+          detail: string | null
+          everyday: number | null
+          food_id: string
+          short_name: string
+          short_norm: string | null
+          unit_word: string | null
+        }
+        Insert: {
+          created_at?: string
+          detail?: string | null
+          everyday?: number | null
+          food_id: string
+          short_name: string
+          short_norm?: string | null
+          unit_word?: string | null
+        }
+        Update: {
+          created_at?: string
+          detail?: string | null
+          everyday?: number | null
+          food_id?: string
+          short_name?: string
+          short_norm?: string | null
+          unit_word?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ref_food_labels_food_id_fkey"
+            columns: ["food_id"]
+            isOneToOne: true
+            referencedRelation: "foods"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       referral_credits: {
         Row: {
           applied_at: string | null
@@ -10987,6 +11025,34 @@ export type Database = {
           p_workout_id: string
         }
         Returns: string
+      }
+      search_recipe_foods: {
+        Args: {
+          p_limit?: number
+          p_offset?: number
+          p_q: string
+          p_workspace_id: string
+        }
+        Returns: {
+          brand: string
+          carbs_g: number
+          default_serving: string
+          detail: string
+          fat_g: number
+          fiber_g: number
+          food_id: string
+          grp: string
+          kcal: number
+          kind: string
+          more_total: number
+          name: string
+          pos: number
+          protein_g: number
+          servings: Json
+          short_name: string
+          source_id: string
+          version_id: string
+        }[]
       }
       search_ref_foods: {
         Args: { p_limit?: number; p_q: string; p_regions?: string[] }
