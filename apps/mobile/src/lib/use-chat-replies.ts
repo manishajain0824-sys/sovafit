@@ -7,20 +7,23 @@ import type { QuoteKind } from './reply-api';
 import { useJumpToMessage } from './use-jump-to-message';
 import { useReplyQuotes } from './use-reply-quotes';
 
-export function useChatReplies<T extends JumpRow>({ kind, messages, rows, listRef, hasMore, loadEarlier }: {
+export function useChatReplies<T extends JumpRow>({ kind, messages, rows, listRef, hasMore, loadEarlier, rereadOn = 0 }: {
   kind: QuoteKind;
   messages: readonly (QuotedMessage & { replyToId?: string | undefined })[];
   rows: readonly T[];
   listRef: RefObject<FlatList<T> | null>;
   hasMore: boolean;
   loadEarlier: () => Promise<unknown>;
+  /** Goes up when a message that isn't on screen changed: a quote of it must be read again. */
+  rereadOn?: number;
 }) {
-  const quotes = useReplyQuotes(kind, messages);
+  const quotes = useReplyQuotes(kind, messages, rereadOn);
   const jumping = useJumpToMessage({ listRef, rows, hasMore, loadEarlier });
-  // Kept as it was chosen, so the strip stays if the message leaves the list.
   const [chosen, setChosen] = useState<QuotedMessage | null>(null);
-  const target = chosen ? (messages.find((m) => m.id === chosen.id) ?? chosen) : null;
-  const targetThumb = target && !target.removed && target.imagePaths[0] ? thumbPathOf(target.imagePaths[0]) : null;
+  const target = chosen ? (messages.find((m) => m.id === chosen.id && !m.removed) ?? null) : null;
+  // Gone from the list (blocked sender, removed): nothing of it stays over the write box.
+  if (chosen && !target) setChosen(null);
+  const targetThumb = target && target.imagePaths[0] ? thumbPathOf(target.imagePaths[0]) : null;
   const paths = useMemo(() => (targetThumb ? [...quotes.paths, targetThumb] : quotes.paths), [quotes.paths, targetThumb]);
   const clear = useCallback(() => setChosen(null), []);
 

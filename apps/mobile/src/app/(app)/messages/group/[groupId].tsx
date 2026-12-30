@@ -175,7 +175,7 @@ export default function GroupThread() {
   const heldKey = held && heldMenu ? held.clientMsgId : null;
   const hold = useHoldList<ChatRow>(heldKey, actions.close, { actions: heldMenu?.items.length ?? 0, tray: heldMenu?.reactions ?? false }, { top: headerHeight, bottom: footerHeight });
 
-  const replies = useChatReplies<ChatRow>({ kind: 'group_message', messages, rows, listRef: hold.list.ref, hasMore: thread.hasMore, loadEarlier: thread.loadEarlier });
+  const replies = useChatReplies<ChatRow>({ kind: 'group_message', messages, rows, listRef: hold.list.ref, hasMore: thread.hasMore, loadEarlier: thread.loadEarlier, rereadOn: thread.offPage });
   const sign = useCallback((p: string[]) => signGroupPhotos(p, lostPhotos), [lostPhotos]);
   const signed = useMemo(() => [...new Set([...paths, ...replies.paths])], [paths, replies.paths]);
   const urls = useSignedUrls(signed, { sign, resignAfterMs: RESIGN_AFTER_MS });
