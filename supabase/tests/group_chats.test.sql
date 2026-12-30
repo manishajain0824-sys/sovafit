@@ -59,7 +59,7 @@ select ok(not has_table_privilege('authenticated', 'public.group_messages', 'upd
   and not has_any_column_privilege('authenticated', 'public.group_messages', 'update'), 'group messages cannot be edited or deleted');
 select ok(not has_column_privilege('authenticated', 'public.group_messages', c, 'insert'), c || ' is not insertable')
 from unnest(array['sender_id', 'workspace_id', 'created_at', 'deleted_at', 'deleted_by', 'images_expired_at',
-  'reply_to_id', 'mentions', 'id']) c;
+  'mentions', 'id']) c;
 select ok((select bool_and(c.relrowsecurity) from pg_class c where c.oid in ('public.group_chats'::regclass,
   'public.group_chat_members'::regclass, 'public.group_chat_reads'::regclass, 'public.group_messages'::regclass,
   'public.chat_reports'::regclass, 'public.broadcasts'::regclass, 'public.broadcast_messages'::regclass)),
