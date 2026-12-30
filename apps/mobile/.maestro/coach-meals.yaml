@@ -68,8 +68,11 @@ env:
     element:
       id: recipes-filter-sheet-chicken
     direction: DOWN
+    # At large text a tile can sit partly under the sheet's pinned buttons: bring it to the middle first.
+    centerElement: true
 - tapOn:
     id: recipes-filter-sheet-chicken
+- takeScreenshot: n2-filter-sheet
 - tapOn:
     id: recipes-filter-sheet-show
 - assertNotVisible:
