@@ -430,17 +430,55 @@ div.titleField input:not(#none) { font-size: var(--ct-size-section-heading) !imp
 .blockHelp { margin: 0; }
 
 /* ---------- Substitutes ---------- */
+/* Its own card inside the exercise (approved 29 Dec): accent left line, soft gradient, swap tile. */
 .substitute {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--ct-space-2);
-  margin-left: var(--ct-space-4);
-  padding: var(--ct-space-2) var(--ct-space-3);
-  border-left: 1px solid var(--ct-divider);
+  gap: var(--ct-space-3);
+  padding: var(--ct-space-3-5);
+  border: 1px solid var(--ct-hero-border);
+  border-radius: var(--ct-radius-card);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--ct-primary) 14%, var(--ct-card)), var(--ct-card) 55%);
 }
-.substituteName { font-weight: var(--ct-weight-section-heading); }
+/* The buttons sit beside the text, and go under it when there is no room. */
+.substituteHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-3) var(--ct-space-3-5); }
+.substituteAbout { display: flex; flex: 1 1 240px; min-width: 0; align-items: center; gap: var(--ct-space-3-5); }
+.substituteTile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: var(--ct-border-width-secondary-button) solid var(--ct-primary);
+  border-radius: var(--ct-radius-tile);
+  color: var(--ct-accent-text);
+  background: var(--ct-card);
+}
+.substituteText { display: flex; min-width: 0; flex-direction: column; overflow-wrap: anywhere; }
+.substituteKicker { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-accent-text); }
+.substituteName { font-size: 18px; font-weight: 800; }
+.substituteSets { font-variant-numeric: tabular-nums; }
+.substituteTools { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+.substituteButton {
+  min-height: var(--ct-tap-min);
+  padding: 0 var(--ct-space-4-5);
+  border: var(--ct-border-width-secondary-button) solid var(--ct-control-edge);
+  border-radius: var(--ct-radius-pill);
+  background: transparent;
+  color: var(--ct-text);
+  font: inherit;
+  font-weight: var(--ct-weight-button);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.substituteButton:hover:not(:disabled) { background: var(--ct-fill); }
+.substituteButtonFilled, .substituteButtonFilled:hover:not(:disabled) { border-color: var(--ct-primary); background: var(--ct-primary); color: var(--ct-on-primary); }
+.substituteButton:disabled { cursor: not-allowed; opacity: 0.6; }
 .substituteBody { display: flex; flex-direction: column; gap: var(--ct-space-2); }
 .substituteBody[hidden] { display: none; }
+/* Phone editor: the stuck column names have no fill, so they match the card; the blur keeps them readable over scrolling rows. */
+.phoneEditorBody .substitute .setColumns { background: transparent; -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
 
 .checkbox { width: 24px; height: 24px; margin: 0; accent-color: var(--ct-ink); cursor: pointer; }
 .checkbox:disabled { cursor: not-allowed; }

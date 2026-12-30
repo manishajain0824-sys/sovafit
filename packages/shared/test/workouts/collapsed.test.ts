@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockCollapsedSummary, exerciseCollapsedLine, stepReps, stepWeight, weightStep } from '../../src/workouts/collapsed';
+import { blockCollapsedSummary, exerciseCollapsedLine, stepReps, stepWeight, substituteSetsLine, weightStep } from '../../src/workouts/collapsed';
 import type { WorkoutBlockDoc, WorkoutExerciseDoc, WorkoutSetDoc } from '../../src/workouts/schema';
 
 let n = 0;
@@ -228,5 +228,21 @@ describe('steppers', () => {
     expect(Math.round(next / LB)).toBe(140);
     expect(Math.round(stepWeight(next, -1, 'lb')! / LB)).toBe(135);
     expect(Math.round(stepWeight(132 * LB, 1, 'lb')! / LB)).toBe(135);
+  });
+});
+
+describe('substituteSetsLine', () => {
+  const lb12 = { targetRepsMin: 12, targetRepsMax: 12, targetWeightKg: 12 * LB };
+  const sub = (sets: WorkoutSetDoc[]) => ({ sets, trackingType: 'weight_reps' as const, equipment: 'Dumbbell', exerciseName: 'Dumbbell Press' });
+
+  it('shortens equal sets as the exercise header words them, rest aside', () => {
+    expect(substituteSetsLine(sub([set(lb12), set({ ...lb12, restSeconds: 120 }), set(lb12)]), 'lb')).toBe('3 × 12 @ 12 lb each');
+  });
+  it('lists each set when targets differ', () => {
+    expect(substituteSetsLine(sub([set(lb12), set({ ...lb12, targetRepsMin: 10, targetRepsMax: 10 })]), 'lb')).toBe('12 lb each × 12, 12 lb each × 10');
+  });
+  it('lists each set when the types differ or are not normal', () => {
+    expect(substituteSetsLine(sub([set({ ...lb12, setType: 'warmup' }), set(lb12)]), 'lb')).toBe('W 12 lb each × 12, 12 lb each × 12');
+    expect(substituteSetsLine(sub([set(lb12), set({ ...lb12, setType: 'drop' })]), 'lb')).toBe('12 lb each × 12, ↓ 12 lb each × 12');
   });
 });

@@ -1,8 +1,8 @@
 import { EACH_SUFFIX, formatClock, formatDistance, formatWeight, kgToInput, perSideSuffix, toKg, weightUnitOf } from '../units/units';
 import type { Units, UnitsLike } from '../units/units';
 import { setShowsRest } from './doc-ops';
-import type { WorkoutBlockDoc, WorkoutExerciseDoc, WorkoutSetDoc } from './schema';
-import { targetFieldsFor } from './targets';
+import type { WorkoutBlockDoc, WorkoutExerciseDoc, WorkoutSetDoc, WorkoutSubstituteDoc } from './schema';
+import { formatSetsSummary, targetFieldsFor } from './targets';
 import { weightIsEach } from './weight-basis';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -128,6 +128,22 @@ export function exerciseCollapsedLine(
   const subs = exercise.substitutes?.length ?? 0;
   if (subs > 0) parts.push(plural(subs, 'substitute'));
   return parts.join(' · ');
+}
+
+/**
+ * The sets line on a substitute's card in the builder. Equal sets (all normal, same targets; rest aside) are
+ * shortened in the exercise header's words ("3 × 12 @ 12 lb each"); different sets are each listed.
+ */
+export function substituteSetsLine(
+  sub: Pick<WorkoutSubstituteDoc, 'sets' | 'trackingType' | 'equipment' | 'exerciseName'>,
+  units: UnitsLike,
+): string {
+  const target = (s: WorkoutSetDoc) =>
+    JSON.stringify([s.toFailure, s.targetRepsMin, s.targetRepsMax, s.targetWeightKg, s.targetDurationS, s.targetDistanceM, s.targetInclinePct ?? null, s.targetLevel ?? null]);
+  const equal = sub.sets.every((s) => s.setType === 'normal') && new Set(sub.sets.map(target)).size === 1;
+  if (equal) return exerciseCollapsedLine({ ...sub, tempo: null }, units, { rest: false });
+  const each = weightIsEach(sub.equipment, sub.exerciseName);
+  return formatSetsSummary(sub.sets, sub.trackingType, units, { weightPerSide: each, weightEach: each }).text;
 }
 
 /** A folded block: its title, one line, and for a superset or pick-one group one line per exercise. */
