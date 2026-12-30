@@ -1,5 +1,5 @@
 begin;
-select plan(38);
+select plan(40);
 
 -- 20261230100000_recipe_food_search.sql + 20261230100100_everyday_foods.sql: the coach recipe form's Add ingredient
 -- search. Three groups (used before in this workspace's coach recipes + its pantry; everyday foods; more, paged with a

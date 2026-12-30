@@ -147,7 +147,7 @@ begin
     raise exception 'Sign in first.' using errcode = '42501';
   end if;
   -- Coaches of this workspace only (two-step session included): "used before" is this workspace's data.
-  if p_workspace_id is null or not (p_workspace_id = any ((select public.my_coach_workspaces())::uuid[])) then
+  if p_workspace_id is null or not public.is_coach_of(p_workspace_id) then
     raise exception 'Only this workspace''s coaches can search its ingredients.' using errcode = '42501';
   end if;
   if p_q is null or char_length(p_q) > 100 then
