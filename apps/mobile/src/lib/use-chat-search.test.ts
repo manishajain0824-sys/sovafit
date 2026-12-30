@@ -66,3 +66,22 @@ describe('useChatSearch', () => {
     expect(state().status).toBe('failed');
   });
 });
+
+describe('useChatSearch: back on the screen', () => {
+  it('reads the same words again, so a message deleted or hidden since then leaves the results', async () => {
+    api.searchChat.mockResolvedValueOnce({ rows: [row('1'), row('2')], more: false }).mockResolvedValueOnce({ rows: [row('2')], more: false });
+    state().setQuery('rack');
+    await flush();
+    expect(state().rows.map((r) => r.id)).toEqual(['1', '2']);
+    state().again();
+    await flush();
+    expect(api.searchChat).toHaveBeenLastCalledWith(CHAT, 'rack', 0);
+    expect(state().rows.map((r) => r.id)).toEqual(['2']);
+  });
+
+  it('asks nothing when no words are typed', async () => {
+    state().again();
+    await flush();
+    expect(api.searchChat).not.toHaveBeenCalled();
+  });
+});

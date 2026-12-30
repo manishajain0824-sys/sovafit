@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
+import { useOnReturn } from '@/lib/use-on-return';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CoachAvatar } from '@/components/coach-avatar';
@@ -19,6 +20,7 @@ export default function CoachChatInfo() {
   const coachName = coach?.name.trim() || null;
   const conversationId = useMessages()?.conversationId ?? null;
   const media = useChatMedia(conversationId ? { kind: 'coach', id: conversationId } : null, { count: true });
+  useOnReturn(media.reload);
   const thumbPaths = useMemo(() => media.photos.slice(0, 4).map((p) => p.thumbPath), [media.photos]);
   const urls = useSignedUrls(thumbPaths);
 

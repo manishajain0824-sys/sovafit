@@ -1,6 +1,7 @@
 // Media of one chat (drawing 2026-12-30, 3-media): its photos by month, three to a row; a tap opens the photo with who
 // sent it, when, its caption and "Show in chat".
 import { useMemo, useState } from 'react';
+import { useOnReturn } from '@/lib/use-on-return';
 import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors as tokenColors } from '@caltracker/design-tokens';
@@ -36,6 +37,9 @@ export function ChatMediaView({ chat, nameOf, me, sign, fallback, emptyLine, thi
   const { colors } = useTheme();
   const media = useChatMedia(chat);
   const [open, setOpen] = useState<MediaPhoto | null>(null);
+  useOnReturn(media.reload);
+  // Read again and its message is gone (deleted, hidden, photo expired): the photo closes.
+  if (open && media.status === 'ready' && !media.photos.some((p) => p.key === open.key)) setOpen(null);
   const timeZone = useMemo(zone, []);
   const width = Math.min(useWindowDimensions().width, 760);
   const side = Math.floor((width - space[4] * 2 - GAP * (PER_ROW - 1)) / PER_ROW);

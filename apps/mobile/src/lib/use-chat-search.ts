@@ -13,6 +13,9 @@ export function useChatSearch(chat: ChatRef, waitMs = SEARCH_WAIT_MS) {
   const [more, setMore] = useState(false);
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
   const run = useRef(0);
+  // Goes up to read the same words again (back on the screen): what was deleted or hidden since then leaves.
+  const [round, setRound] = useState(0);
+  const again = useCallback(() => setRound((n) => n + 1), []);
   const { kind, id } = chat;
 
   useEffect(() => {
@@ -36,7 +39,7 @@ export function useChatSearch(chat: ChatRef, waitMs = SEARCH_WAIT_MS) {
       );
     }, waitMs);
     return () => clearTimeout(timer);
-  }, [kind, id, term, waitMs]);
+  }, [kind, id, term, waitMs, round]);
 
   const held = useRef(rows);
   useEffect(() => {
@@ -59,5 +62,5 @@ export function useChatSearch(chat: ChatRef, waitMs = SEARCH_WAIT_MS) {
     }
   }, [kind, id, term, more]);
 
-  return { query, setQuery, term, rows, more, status, loadMore };
+  return { query, setQuery, term, rows, more, status, loadMore, again };
 }
