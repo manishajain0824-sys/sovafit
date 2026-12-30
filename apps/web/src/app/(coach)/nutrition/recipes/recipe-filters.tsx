@@ -5,7 +5,7 @@ import {
   NO_RECIPE_FILTERS,
   RECIPE_CATEGORY_GROUPS,
   RECIPE_CATEGORY_LABELS,
-  activeFilterPills,
+  categoryFilterPills,
   clearFilterPill,
   pickedLabel,
   showRecipesLabel,
@@ -48,7 +48,7 @@ export function RecipeFilterButton({ count, onClick }: { count: number; onClick:
 
 /** The filters that are on, each removable, and Clear filters. Nothing when none is on. */
 export function ActiveRecipeFilters({ filters, onChange }: { filters: RecipeFilters; onChange: (f: RecipeFilters) => void }) {
-  const pills = activeFilterPills(filters);
+  const pills = categoryFilterPills(filters);
   if (pills.length === 0) return null;
   return (
     <div className={styles.active}>

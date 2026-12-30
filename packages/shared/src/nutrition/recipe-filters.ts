@@ -151,6 +151,13 @@ export function filterByCategories<T extends { categories: readonly RecipeCatego
   return filterRecipes(list.map((item) => ({ ...none, categories: item.categories, item })), picks).map((r) => r.item);
 }
 
+/** The coach's removable pills, in the order of the coach's sheet: meal, diet, protein source, dish type. */
+export function categoryFilterPills(f: RecipeFilters): { key: string; label: string }[] {
+  const order = ['meal', 'diet', 'protein', 'dish'];
+  const rank = (key: string) => order.indexOf(key.split(':')[0]!);
+  return activeFilterPills(f).filter((p) => rank(p.key) >= 0).sort((a, b) => rank(a.key) - rank(b.key));
+}
+
 /** The sheet's main button: "Show 1 recipe", "Show 5 recipes". */
 export const showRecipesLabel = (n: number): string => `Show ${n} ${n === 1 ? 'recipe' : 'recipes'}`;
 
