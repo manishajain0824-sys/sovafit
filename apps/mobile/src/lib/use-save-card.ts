@@ -1,12 +1,13 @@
 import { useCallback, useRef, useState, type RefObject } from 'react';
 import { Alert, Linking, type HostInstance } from 'react-native';
 import { SAVE_DENIED_TITLE, SAVE_MESSAGES, saveCardToPhotos } from './save-image';
+import type { SavedSize } from './save-image-logic';
 
 /**
  * "Save image" for a share card: saving shows a "Saved to Photos" toast ("Saved to Gallery" on Android); a refused permission explains itself and
  * offers Settings (iOS won't ask twice); any other failure says so and offers to try again. Never silent.
  */
-export function useSaveCard(card: RefObject<HostInstance | null>) {
+export function useSaveCard(card: RefObject<HostInstance | null>, size: SavedSize = 'card') {
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const busy = useRef(false);
@@ -16,7 +17,7 @@ export function useSaveCard(card: RefObject<HostInstance | null>) {
     busy.current = true;
     setSaving(true);
     setToast(null);
-    const result = await saveCardToPhotos(card);
+    const result = await saveCardToPhotos(card, size);
     busy.current = false;
     setSaving(false);
     if (result === 'saved') {
@@ -32,7 +33,7 @@ export function useSaveCard(card: RefObject<HostInstance | null>) {
         { text: 'Try again', onPress: () => void save() },
       ]);
     }
-  }, [card]);
+  }, [card, size]);
 
   return { saving, save, toast, clearToast: useCallback(() => setToast(null), []) };
 }
@@ -41,9 +42,9 @@ export function useSaveCard(card: RefObject<HostInstance | null>) {
  * "Save image" for a card that is only drawn when asked: the off-screen copy mounts on the first tap (not during the
  * reveal's pop), and the capture waits for its art to load (`onReady`, at most 1.5 s) and two frames to draw it.
  */
-export function useSaveOnDemand() {
+export function useSaveOnDemand(size: SavedSize = 'card') {
   const shot = useRef<HostInstance>(null);
-  const { saving, save, toast, clearToast } = useSaveCard(shot);
+  const { saving, save, toast, clearToast } = useSaveCard(shot, size);
   const [mounted, setMounted] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const loaded = useRef<(() => void) | null>(null);

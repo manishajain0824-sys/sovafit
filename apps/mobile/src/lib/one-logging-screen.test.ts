@@ -177,7 +177,7 @@ describe('the screens are wired to it', () => {
     const summary = read('../app/(app)/log/[id]/summary.tsx');
     expect(summary).toContain('awardNow(id)');
     expect(summary).toContain('shareTapStep(');
-    expect(summary).toMatch(/testID="summary-share"[^>]*busy=\{shareWaiting\}/);
+    expect(summary).toMatch(/testID="summary-share"[^>]*busy=\{shareWaiting \|\| picture\.saving\}/);
     // A waiting Share is given up when another screen opens over the summary, and on "Add missed sets".
     expect(summary).toContain("setShareWaiting(shareStillWaiting('blur'))");
     expect(summary).toContain("setShareWaiting(shareStillWaiting('reopen'))");

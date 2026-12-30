@@ -15,6 +15,23 @@ export function captureSize(os: string, pixelRatio: number): { width: number; he
   return { width: SAVED_CARD_PX.width / pixelRatio, height: SAVED_CARD_PX.height / pixelRatio };
 }
 
+/** 'card': a sticker card, pinned to SAVED_CARD_PX. 'own': a picture as tall as what is on it (the summary). */
+export type SavedSize = 'card' | 'own';
+
+/**
+ * The options for react-native-view-shot. 'own' gives no width or height, so the file is the view's size at the screen's
+ * scale, with either renderer.
+ */
+export function captureOptions(size: SavedSize, fallback: boolean, os: string, pixelRatio: number) {
+  return {
+    format: 'png' as const,
+    quality: 1,
+    result: 'tmpfile' as const,
+    useRenderInContext: fallback,
+    ...(size === 'card' ? captureSize(os, pixelRatio) : {}),
+  };
+}
+
 /** What the button says back: a toast when it worked, an alert (with a way to Settings when needed) when not. iOS. */
 export const SAVE_MESSAGES: Record<SaveImageResult, string> = {
   saved: 'Saved to Photos',

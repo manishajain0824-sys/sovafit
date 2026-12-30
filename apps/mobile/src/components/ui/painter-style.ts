@@ -22,6 +22,11 @@ export function tileWashImage(scheme: ThemeName): string {
   return `linear-gradient(0deg, ${w.from}, ${w.to} ${Math.round(w.end * 100)}%)`;
 }
 
+/** A first-time workout summary's big total card: the accent at 18% from the top-left corner, gone by 70%. */
+export function bigTotalImage(scheme: ThemeName): string {
+  return `linear-gradient(160deg, ${hexAlpha(colors[scheme].primary, 0.18)}, transparent 70%)`;
+}
+
 /** Which cards draw an overlay: hero = glow, tile = wash. */
 export function cardOverlay(variant: PainterCardVariant, scheme: ThemeName): { backgroundImage: string } | null {
   if (variant === 'hero') return { backgroundImage: heroGlowImage(scheme) };

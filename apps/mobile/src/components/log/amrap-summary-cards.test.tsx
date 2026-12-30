@@ -118,10 +118,13 @@ describe('frame 10 styling (screen review 29 Dec)', () => {
 describe('the summary screen', () => {
   const screen = readFileSync(new URL('../../app/(app)/log/[id]/summary.tsx', import.meta.url), 'utf8');
   it('draws the AMRAP cards, counts their exercises, and keeps today\'s cards unless only AMRAPs counted', () => {
-    expect(screen).toContain('<AmrapSummary log={log} hero={amrapOnly} />');
     expect(screen).toContain('exerciseCountLabel(shape.exercises)');
-    expect(screen).toContain('view?.hero && !amrapOnly');
-    expect(screen).toContain('view?.stats && !amrapOnly');
-    expect(screen).toContain('view?.compare && !amrapOnly');
+    // Which cards stay is SummaryResult's job (summary-result.test.tsx); the screen and its picture get the same data.
+    expect(screen).toContain('const amrapData = useAmrapSummary(log);');
+    expect(screen).toContain('const amrap = { ...amrapData, only: shape.amrapOnly };');
+    expect(screen).toContain('<SummaryResult view={view} amrap={amrap} />');
+    expect(screen).toContain('view={view} amrap={amrap} onReady');
+    // Without a view yet, the AMRAP cards still show.
+    expect(screen).toContain('<AmrapSummaryView cards={amrap.cards} details={amrap.details} hero={amrap.only} />');
   });
 });

@@ -16,9 +16,13 @@ import { useTheme } from '@/theme/use-theme';
 
 // As the rest of the summary: words stop growing here.
 const cap = { maxFontSizeMultiplier: SUMMARY_MAX_SCALE } as const;
+const fixed = { maxFontSizeMultiplier: 1 } as const;
 
-/** The AMRAP cards of a finished workout, compared with the phone's offline score list. */
-export function AmrapSummary({ log, hero }: { log: WorkoutLogDoc; hero: boolean }) {
+/**
+ * What the AMRAP cards show for a workout, compared with the phone's offline score list. The screen loads it once and
+ * hands the same data to its cards and to the saved picture.
+ */
+export function useAmrapSummary(log: WorkoutLogDoc | null) {
   const { session } = useSession();
   const userId = session?.user.id ?? null;
   const [scores, setScores] = useState<AmrapScore[]>([]);
@@ -30,15 +34,20 @@ export function AmrapSummary({ log, hero }: { log: WorkoutLogDoc; hero: boolean 
       alive = false;
     };
   }, [userId]);
-  const cards = useMemo(() => amrapSummaryCards(log, scores), [log, scores]);
+  const cards = useMemo(() => (log ? amrapSummaryCards(log, scores) : []), [log, scores]);
   const details = useExerciseDetails(cards.flatMap((c) => c.totals.map((t) => t.exerciseId)));
-  return <AmrapSummaryView cards={cards} details={details} hero={hero} />;
+  return { cards, details };
 }
 
-/** Drawing frame 10: the score, reps in total, and every round time in two columns. `hero`: the first score card is the screen's hero. */
-export function AmrapSummaryView({ cards, details, hero }: { cards: readonly AmrapSummaryCard[]; details: Record<string, ExerciseDetail>; hero: boolean }) {
+/**
+ * Drawing frame 10: the score, reps in total, and every round time in two columns. `hero`: the first score card is the
+ * screen's hero. `still` (the saved picture): normal text size and layout, whatever the phone.
+ */
+export function AmrapSummaryView({ cards, details, hero, still }: { cards: readonly AmrapSummaryCard[]; details: Record<string, ExerciseDetail>; hero: boolean; still?: boolean }) {
   const { space, logText, text } = useTheme();
-  const large = useLargeText();
+  const largeText = useLargeText();
+  const large = largeText && !still;
+  const scale = still ? fixed : cap;
   return cards.map((c, n) => {
     const half = Math.ceil(c.times.length / 2);
     const columns = large || c.times.length < 2 ? [c.times] : [c.times.slice(0, half), c.times.slice(half)];
@@ -46,18 +55,18 @@ export function AmrapSummaryView({ cards, details, hero }: { cards: readonly Amr
     return (
       <View key={c.blockId} style={{ gap: space[3] }}>
         <Card testID="summary-amrap-score" variant={top ? 'hero' : 'l1'} style={{ padding: space[4.5], gap: space[2.5] }}>
-          <Text {...cap} style={[logText('caption'), styles.caps]}>{c.label}</Text>
+          <Text {...scale} style={[logText('caption'), styles.caps]}>{c.label}</Text>
           {/* One line that shrinks: at the largest text the score never breaks inside a word. */}
-          <Text {...cap} testID="summary-amrap-rounds" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={styles.serifBig}>{c.rounds}</Text>
-          {c.compare ? <Text {...cap} testID="summary-amrap-compare" style={[logText('caption'), styles.soft]}>{c.compare}</Text> : null}
+          <Text {...scale} testID="summary-amrap-rounds" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.4} style={styles.serifBig}>{c.rounds}</Text>
+          {c.compare ? <Text {...scale} testID="summary-amrap-compare" style={[logText('caption'), styles.soft]}>{c.compare}</Text> : null}
         </Card>
         <Card testID="summary-amrap-totals" variant="l1" accent style={{ paddingHorizontal: space[3], paddingTop: space[2], paddingBottom: 6, gap: 0 }}>
-          <Text {...cap} style={[logText('body'), styles.strong, styles.title]}>Reps in total</Text>
+          <Text {...scale} style={[logText('body'), styles.strong, styles.title]}>Reps in total</Text>
           {c.totals.map((t) => {
             const words = (
               <>
-                <Text {...cap} style={[logText('body'), styles.strong, !large && styles.flex]}>{t.name}</Text>
-                <Text {...cap} style={styles.total}>{t.total}</Text>
+                <Text {...scale} style={[logText('body'), styles.strong, !large && styles.flex]}>{t.name}</Text>
+                <Text {...scale} style={styles.total}>{t.total}</Text>
               </>
             );
             return (
@@ -72,7 +81,7 @@ export function AmrapSummaryView({ cards, details, hero }: { cards: readonly Amr
         </Card>
         {c.times.length > 0 ? (
           <Card testID="summary-amrap-times" variant="l1" accent style={{ paddingHorizontal: space[3], paddingVertical: space[2], gap: 0 }}>
-            <Text {...cap} style={[logText('body'), styles.strong, styles.title]}>Time per round</Text>
+            <Text {...scale} style={[logText('body'), styles.strong, styles.title]}>Time per round</Text>
             <View style={styles.columns}>
               {columns.map((column, i) => (
                 <View key={i} testID={`summary-amrap-column-${i}`} style={styles.flex}>
@@ -80,8 +89,8 @@ export function AmrapSummaryView({ cards, details, hero }: { cards: readonly Amr
                     <View key={t.label} accessible accessibilityLabel={t.spoken} style={styles.timeRow}>
                       {/* The picture has no line above a column's first rows: two of them side by side, one alone. */}
                       {row >= (columns.length > 1 ? 2 : 1) ? <Divider edge="top" /> : null}
-                      <Text {...cap} style={[text('body'), styles.strong]}>{t.label}</Text>
-                      <Text {...cap} style={[logText('body'), styles.time]}>{t.time}</Text>
+                      <Text {...scale} style={[text('body'), styles.strong]}>{t.label}</Text>
+                      <Text {...scale} style={[logText('body'), styles.time]}>{t.time}</Text>
                     </View>
                   ))}
                 </View>
