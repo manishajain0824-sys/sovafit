@@ -111,9 +111,12 @@ export function BuilderMoreMenu({ full, sectionsFull, canReorder, onPickOne, onR
     <div
       ref={wrapRef}
       className={styles.moreMenuWrap}
-      // Tabbing out of the menu closes it.
+      // Tabbing out of the menu closes it. Not focus going nowhere, or to something around the menu: Safari (iPad and
+      // Mac) never focuses a tapped button, it focuses the nearest focusable element around it (the page's
+      // <main tabindex="-1">) before the click, and closing then took the row away before its click landed.
       onBlur={(e) => {
-        if (open && e.relatedTarget && !wrapRef.current?.contains(e.relatedTarget)) setOpen(false);
+        const to = e.relatedTarget;
+        if (open && to && !wrapRef.current?.contains(to) && !to.contains(wrapRef.current)) setOpen(false);
       }}
     >
       <button

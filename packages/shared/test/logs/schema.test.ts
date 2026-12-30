@@ -50,6 +50,23 @@ describe('WorkoutLogDoc', () => {
   });
 });
 
+describe('WorkoutLogDoc addedWorkoutId (a workout the client added to a coming day)', () => {
+  const ADDED = '00000000-0000-4000-8000-0000000000ad';
+
+  it('keeps the id beside a null workoutId', () => {
+    const parsed = WorkoutLogDoc.parse({ ...base(), workoutId: null, addedWorkoutId: ADDED });
+    expect(parsed).toMatchObject({ workoutId: null, addedWorkoutId: ADDED });
+  });
+
+  it('still reads a log saved before the key existed, without adding it', () => {
+    expect('addedWorkoutId' in WorkoutLogDoc.parse(base())).toBe(false);
+  });
+
+  it('rejects anything but an id', () => {
+    expect(WorkoutLogDoc.safeParse({ ...base(), addedWorkoutId: 'core' }).success).toBe(false);
+  });
+});
+
 describe('WorkoutLogDoc sections and picks', () => {
   const sectioned = () => startLogFromWorkout(fixtureSectionedWorkout(), uuid, NOW);
 

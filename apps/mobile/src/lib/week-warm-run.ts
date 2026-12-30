@@ -2,6 +2,7 @@
 // with every part required, so a week with a part missing is never saved over a whole one.
 import { addDays, localToday, type IsoDate } from '@caltracker/shared';
 import { fetchAnyTimeSessions, fetchExtraLogs, fetchLogsForDays } from './log-api';
+import { amrapScores } from './amrap-scores-run';
 import type { SaveLogResult } from './log-sync';
 import { myUserIdNow } from './me';
 import type { CachedPlan } from './plan-cache';
@@ -29,7 +30,11 @@ export const warmSavedWeek = createWeekWarmer({
   userId: myUserIdNow,
   readSaved: readCachedPlan,
   fetchWeek,
-  save: (userId, plan) => cachePlanFor(userId, plan),
+  save: (userId, plan) => {
+    // The offline AMRAP score list is read again with the week (AMRAP plan, section 6); it never throws.
+    void amrapScores.refresh(userId);
+    return cachePlanFor(userId, plan);
+  },
   now: () => Date.now(),
 });
 

@@ -6,7 +6,7 @@ import { CLIENT_PAUSED_MESSAGE, EMPTY_FOOD_NOTES } from '@caltracker/shared';
 type Err = { code?: string; message: string; hint?: string } | null;
 const h = vi.hoisted(() => ({ calls: [] as Array<[string, unknown]>, error: null as Err, paused: 0, row: null as Record<string, unknown> | null }));
 
-vi.mock('expo-router', () => ({ useFocusEffect: () => undefined }));
+vi.mock('./use-focus-effect', () => ({ useFocusEffect: () => undefined }));
 vi.mock('./access', async (orig) => ({ ...(await orig<typeof import('./access')>()), reportPausedRefusal: () => void h.paused++ }));
 vi.mock('./supabase', () => ({
   supabase: {

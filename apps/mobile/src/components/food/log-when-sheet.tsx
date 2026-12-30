@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Modal } from '@/components/ui/app-modal';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { MEAL_TYPES, foodDayLabel, mealTypeForMinutes, type IsoDate } from '@caltracker/shared';
 import { pickWhen, pickerDays, whenLabel, type When } from '@/lib/food-logic';
 import { sheetDays } from '@/lib/log-meal-logic';
@@ -44,59 +43,57 @@ export function LogWhenTitle({ when, today, onChange, testID = 'add-meal-when' }
 
 /**
  * The sheet: a Day row (today, yesterday, two earlier days, and a calendar button for the rest of the week) and a
- * Meal row. Changes apply as they are made; Done or a tap outside closes. The scrim is a fading sibling behind the
- * sheet, never its parent or a slide-in Modal's inner layer (the dark-backdrop bug, see add-to-card.tsx).
+ * Meal row. Changes apply as they are made; Done, a tap outside or a pull down by the
+ * handle closes (MJ, 24 Dec 2026). It slides up like the other sheets; with Reduce Motion it only fades.
+ * At the largest text on a small phone the rows are taller than the screen: they scroll (as in recipe-pickers.tsx)
+ * and Done stays in view below them. When everything fits the scroll takes just its rows' height: nothing moves.
  */
 export function LogWhenSheet({ visible, when, today, onChange, onClose }: { visible: boolean; when: When; today: IsoDate; onChange: (w: When) => void; onClose: () => void }) {
   const { bigLabel } = useTheme();
-  const insets = useSafeAreaInsets();
   const [calendar, setCalendar] = useState(false);
   const days = sheetDays(today, when.day);
   const shown = new Set(days.map((d) => d.day));
   const rest = pickerDays(today).filter((d) => !shown.has(d));
   const type = mealTypeForMinutes(when.minutes);
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" testID="when-backdrop" />
-        <View style={[styles.sheet, { paddingBottom: 16 + insets.bottom }]} accessibilityViewIsModal onAccessibilityEscape={onClose} testID="when-sheet">
-          <View style={styles.grab} accessibilityElementsHidden importantForAccessibility="no" />
-          <View style={styles.column}>
-            <Text style={foodText.overline} accessibilityRole="header">
-              Day
-            </Text>
-            <View style={styles.days} accessibilityRole="radiogroup" accessibilityLabel="Day">
-              {days.map((d) => (
-                <DayButton key={d.day} top={d.top} sub={d.sub} selected={d.day === when.day} testID={`when-day-${d.day}`} onPress={() => onChange(pickWhen(when, { day: d.day }))} />
-              ))}
-              {rest.length > 0 ? (
-                <DayButton top={<CalendarIcon size={20} />} sub="Pick" label="Pick another day" expanded={calendar} narrow testID="when-calendar" onPress={() => setCalendar((c) => !c)} />
-              ) : null}
-            </View>
-            {calendar ? (
-              <View style={styles.wrap} testID="when-calendar-days">
-                {rest.map((d) => (
-                  <FoodChip key={d} label={foodDayLabel(d, today)} selected={d === when.day} testID={`when-day-${d}`} onPress={() => onChange(pickWhen(when, { day: d }))} />
-                ))}
-              </View>
+    <BottomSheet visible={visible} onClose={onClose} dragToDismiss="handle" sheetTestID="when-sheet" scrimTestID="when-backdrop" bottomPad={{ extra: 16 }} sheetStyle={styles.sheet}>
+      <View style={styles.grab} accessibilityElementsHidden importantForAccessibility="no" />
+      <View style={styles.column}>
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.rows} alwaysBounceVertical={false} testID="when-scroll">
+          <Text style={foodText.overline} accessibilityRole="header">
+            Day
+          </Text>
+          <View style={styles.days} accessibilityRole="radiogroup" accessibilityLabel="Day">
+            {days.map((d) => (
+              <DayButton key={d.day} top={d.top} sub={d.sub} selected={d.day === when.day} testID={`when-day-${d.day}`} onPress={() => onChange(pickWhen(when, { day: d.day }))} />
+            ))}
+            {rest.length > 0 ? (
+              <DayButton top={<CalendarIcon size={20} />} sub="Pick" label="Pick another day" expanded={calendar} narrow testID="when-calendar" onPress={() => setCalendar((c) => !c)} />
             ) : null}
-
-            <Text style={foodText.overline} accessibilityRole="header">
-              Meal
-            </Text>
-            <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel="Meal">
-              {MEAL_TYPES.map((t) => (
-                <FoodChip key={t} label={t} selected={t === type} testID={`when-type-${t}`} onPress={() => onChange(pickWhen(when, { type: t }))} />
+          </View>
+          {calendar ? (
+            <View style={styles.wrap} testID="when-calendar-days">
+              {rest.map((d) => (
+                <FoodChip key={d} label={foodDayLabel(d, today)} selected={d === when.day} testID={`when-day-${d}`} onPress={() => onChange(pickWhen(when, { day: d }))} />
               ))}
             </View>
+          ) : null}
 
-            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Done" testID="when-done" style={({ pressed }) => [styles.done, pressed && { opacity: pressedOpacity }]}>
-              <Text style={[font(800, 17), styles.onPrimary, bigLabel()]}>Done</Text>
-            </Pressable>
+          <Text style={foodText.overline} accessibilityRole="header">
+            Meal
+          </Text>
+          <View style={styles.wrap} accessibilityRole="radiogroup" accessibilityLabel="Meal">
+            {MEAL_TYPES.map((t) => (
+              <FoodChip key={t} label={t} selected={t === type} testID={`when-type-${t}`} onPress={() => onChange(pickWhen(when, { type: t }))} />
+            ))}
           </View>
-        </View>
+        </ScrollView>
+
+        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Done" testID="when-done" style={({ pressed }) => [styles.done, pressed && { opacity: pressedOpacity }]}>
+          <Text style={[font(800, 17), styles.onPrimary, bigLabel()]}>Done</Text>
+        </Pressable>
       </View>
-    </Modal>
+    </BottomSheet>
   );
 }
 
@@ -129,9 +126,11 @@ const styles = StyleSheet.create({
   title: { flex: 1 },
   titleButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', maxWidth: '100%' },
   titleText: { flexShrink: 1, fontSize: 24, lineHeight: 28 },
-  backdrop: { flex: 1, backgroundColor: palette.scrim, justifyContent: 'flex-end' },
-  sheet: { backgroundColor: sheetFill, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 12, paddingHorizontal: 16 },
-  column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', gap: 10 },
+  sheet: { backgroundColor: sheetFill, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 12, paddingHorizontal: 16, maxHeight: '90%' },
+  column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', gap: 10, flexShrink: 1 },
+  // The negative margin with the same padding keeps the buttons' edges clear of the scroll's clip, at the same width.
+  scroll: { flexGrow: 0, flexShrink: 1, marginHorizontal: -4, paddingHorizontal: 4 },
+  rows: { gap: 10 },
   grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: palette.line, marginBottom: 8 },
   days: { flexDirection: 'row', gap: 6 },
   day: { flex: 1, minHeight: 56, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },

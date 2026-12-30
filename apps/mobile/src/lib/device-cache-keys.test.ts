@@ -33,6 +33,9 @@ const USER_KEYS = [
   todayCacheKey('posts.c1', 'u1'),
   todayCacheKey('history.w1', 'u1'),
   todayCacheKey('workoutsPlan', 'u1'),
+  todayCacheKey('addedWorkouts', 'u1'),
+  todayCacheKey('addedSources', 'u1'),
+  todayCacheKey('addedStarted', 'u1'),
   albumCacheKey('u1', 'w1'),
   'caltracker.album.u1',
   ladderCacheKey('u1', 'w1'),
@@ -112,6 +115,13 @@ describe('unsentCount', () => {
     ];
     // 2 + 1 + 1 + 3 queued, plus the workout in the active slot (in progress or finished, not yet confirmed).
     expect(unsentCount(entries)).toBe(8);
+  });
+
+  it('counts the workouts kept aside as unreadable (.corrupt and .pending.corrupt), so Sign out warns', () => {
+    expect(unsentCount([[`${logStoreKey('u1')}.corrupt`, JSON.stringify(['{a', '{b'])]])).toBe(2);
+    expect(unsentCount([[`${logStoreKey('u1')}.pending.corrupt`, JSON.stringify(['{c'])]])).toBe(1);
+    // An older single raw value (not a list) is one workout.
+    expect(unsentCount([[`${logStoreKey('u1')}.corrupt`, '{old']])).toBe(1);
   });
 
   it('ignores empty, missing and unreadable values', () => {

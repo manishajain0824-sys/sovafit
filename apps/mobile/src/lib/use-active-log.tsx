@@ -35,6 +35,8 @@ import {
   type WorkoutLogDoc,
 } from '@caltracker/shared';
 import {
+  createAmrapAlarm,
+  reminderDelaySeconds,
   foregroundCheck,
   goneNote,
   stuckNote,
@@ -53,16 +55,20 @@ import {
   rejectedNote,
   reopenFrom,
   reminderAfterUndo,
+  staleCheck,
   startOrResume,
   within,
   type FinishedNote,
   type LogSource,
 } from './active-log-logic';
+import { addedStart, withAddedLink, type AddedStartFrom } from './added-workouts-logic';
+import { readStartedAdded, rememberAddedStart } from './added-workouts-api';
 import { anyTimeStart } from './any-time-logic';
 import { blankStart, coachPlanStart, pastStart } from './workout-swap-logic';
 import { fetchInProgressLog, fetchInProgressLogHeld, fetchLog, saveLog } from './log-api';
 import { refreshSavedWeekAfterSave, savedWeekReopened } from './week-warm-run';
-import { cancelReminder, hasPermission, initNotifications, onReminderTapped, scheduleReminder } from './log-notifications';
+import { cancelAmrapEnd, cancelReminder, hasPermission, initNotifications, onReminderTapped, scheduleAmrapEnd, scheduleReminder } from './log-notifications';
+import { amrapScores } from './amrap-scores-run';
 import { registerDevice } from './push';
 import { reportError } from './error-reporting';
 import { adoptAfterReclaim, adoptCoachCopy } from './coach-watch';
@@ -117,6 +123,8 @@ export class NothingToResume extends Error {
 
 /** Wait for the server this long at most before starting without its answer. */
 const REMOTE_CHECK_MS = 4000;
+// The AMRAP end notification: one per app (a fixed id), following the stored log (createAmrapAlarm).
+const amrapAlarm = createAmrapAlarm(scheduleAmrapEnd, cancelAmrapEnd);
 const UPLOAD_BEFORE_START_MS = 8000;
 
 export type ActiveLog = {
@@ -185,6 +193,11 @@ export type ActiveLog = {
    * the item is never stored as its planned workout.
    */
   startAnyTime: (plan: WorkoutDoc | Promise<WorkoutDoc>, itemId: string, copyId: string | null) => Promise<WorkoutLogDoc>;
+  /**
+   * Same, for the workout `addedId` the client added to a rest day (client_added_workouts): an ordinary log of theirs that
+   * names it, so the save links the two. What it starts from may still be on its way (a promise), as for `start`.
+   */
+  startAdded: (addedId: string, from: AddedStartFrom | Promise<AddedStartFrom>) => Promise<WorkoutLogDoc>;
   /** The workout in progress, read from the phone, or null. */
   resume: () => Promise<WorkoutLogDoc | null>;
   /**
@@ -197,6 +210,12 @@ export type ActiveLog = {
   takeOver: () => Promise<WorkoutLogDoc>;
   /** One edit with an op from @caltracker/shared. Refused once the stored log is no longer in progress. */
   op: (fn: (log: WorkoutLogDoc) => WorkoutLogDoc) => Promise<void>;
+  /**
+   * One AMRAP change (start, round, pause, resume, reps, end; @caltracker/shared's AMRAP ops), saved like `op`. An
+   * `activity` change (anything the client did) moves the "Still training?" reminder to after the AMRAP's end; the
+   * once-a-second clock check is not activity. The end notification follows the log by itself.
+   */
+  amrap: (fn: (log: WorkoutLogDoc) => WorkoutLogDoc, activity?: boolean) => Promise<WorkoutLogDoc | null>;
   /**
    * Ticks or unticks a set, decided from the stored doc. Returns the new state (true = ticked) or null when the
    * set is gone. A tick also re-schedules the "Still training?" reminder.
@@ -319,6 +338,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
 
   const clearNotifications = useCallback(() => {
     cancelReminder();
+    amrapAlarm.cancel();
   }, []);
 
   /**
@@ -369,9 +389,9 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       const applied: string[] = [];
       const s = await applyEdit(store, (stored) => {
         applied.length = 0;
-        const l = withLockTicks(stored, applied);
-        const checked = foregroundCheck(l, Date.now());
-        if (!checked) return l;
+        // An AMRAP whose time ran out while the app was closed or locked ends at its real end (no clock fix from the gap).
+        const checked = staleCheck(withLockTicks(stored, applied), Date.now());
+        if (!checked.finished) return checked.log;
         note.banner = checked.banner;
         note.changed = true;
         return checked.log;
@@ -532,15 +552,19 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     };
     void wake();
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void wake();
+      if (state !== 'active') return;
+      // Back in the foreground: the AMRAP end is set again from the stored clock (wake reads it).
+      amrapAlarm.forget();
+      void wake();
     });
 
     return () => {
       sub.remove();
       sync.stop();
       desk.close(store);
-      // Signed out or another user: this user's reminder must not fire.
+      // Signed out or another user: this user's reminder and AMRAP end must not fire.
       cancelReminder();
+      amrapAlarm.cancel();
       if (current.current === me) current.current = null;
       starting.current = null;
     };
@@ -666,6 +690,21 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     [setLog],
   );
 
+  const amrap = useCallback(
+    async (fn: (log: WorkoutLogDoc) => WorkoutLogDoc, activity = true): Promise<WorkoutLogDoc | null> => {
+      const changed = { yes: false };
+      await op((l) => {
+        const next = fn(l);
+        changed.yes = next !== l;
+        return next;
+      });
+      const l = current.current ? (await current.current.store.load())?.log ?? null : null;
+      if (changed.yes && activity && l?.status === 'in_progress' && l.id !== heldRef.current) scheduleReminder(l.name, l.id, reminderDelaySeconds(l, Date.now()));
+      return l;
+    },
+    [op],
+  );
+
   const tick = useCallback(
     async (setId: string): Promise<boolean | null> => {
       const result: { completed: boolean | null } = { completed: null };
@@ -675,7 +714,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
         return r.log;
       });
       const l = current.current ? (await current.current.store.load())?.log : null;
-      if (result.completed && l?.status === 'in_progress') scheduleReminder(l.name, l.id);
+      if (result.completed && l?.status === 'in_progress') scheduleReminder(l.name, l.id, reminderDelaySeconds(l, Date.now()));
       return result.completed;
     },
     [op],
@@ -690,7 +729,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
         return next;
       });
       const l = current.current ? (await current.current.store.load())?.log : null;
-      if (result.more && l?.status === 'in_progress') scheduleReminder(l.name, l.id);
+      if (result.more && l?.status === 'in_progress') scheduleReminder(l.name, l.id, reminderDelaySeconds(l, Date.now()));
       return result.more;
     },
     [op],
@@ -719,7 +758,7 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       });
       const l = current.current ? (await current.current.store.load())?.log : null;
       if (!result.completed || !l) return null;
-      if (l.status === 'in_progress') scheduleReminder(l.name, l.id);
+      if (l.status === 'in_progress') scheduleReminder(l.name, l.id, reminderDelaySeconds(l, Date.now()));
       return l;
     },
     [op],
@@ -757,8 +796,10 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       const other = await within(fetchInProgressLog(), REMOTE_CHECK_MS);
       if (other && other.id !== logId) throw new Error(finishOtherFirst(other.name));
       const waiting = await me.store.loadPending();
+      // The server's copy doesn't say which added workout it came from; the phone's own (kind 'local') still does.
+      const again = withAddedLink(server, await readStartedAdded());
       const placed = await me.store.update((s) =>
-        reopenFrom(s, logId, waiting).kind === 'fetch' ? { log: server, lastSyncedRevision: server.revision } : s,
+        reopenFrom(s, logId, waiting).kind === 'fetch' ? { log: again, lastSyncedRevision: server.revision } : s,
       );
       if (placed?.log.id !== logId) throw blocked(placed);
     }
@@ -786,22 +827,28 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       setFinishedLog((e) => keepEnded(e, s.log));
     }
     me.sync.push();
-    scheduleReminder(s.log.name, s.log.id);
+    scheduleReminder(s.log.name, s.log.id, reminderDelaySeconds(s.log, Date.now()));
     return s.log;
   }, [setLog, setFinished]);
 
   const finish = useCallback(async () => {
     let sets = 0;
     let id: string | null = null;
+    let doc: WorkoutLogDoc | null = null;
     workoutTask.finishing(shown.current?.id ?? null);
     try {
       const ok = await end((l) => {
         const done = finishLog(l, nowIso());
         sets = countDoneSets(done);
         id = l.id;
+        doc = done;
         return done;
       }, 'completed');
       if (ok && id) workoutTask.ended(id, 'finished', sets);
+      // Its AMRAP scores are in the offline list at once, before the upload (AMRAP plan, section 6).
+      const uid = who.current;
+      const finishedDoc = doc as WorkoutLogDoc | null;
+      if (ok && uid && finishedDoc) void amrapScores.add(uid, finishedDoc).catch((e: unknown) => reportError('sync', e));
       return ok;
     } finally {
       workoutTask.finishing(null);
@@ -859,6 +906,21 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
         }),
       ),
     );
+  }, [begin]);
+  const startAdded = useCallback(async (addedId: string, from: AddedStartFrom | Promise<AddedStartFrom>) => {
+    // Timed from when what it starts from is in hand, as for `start`.
+    const log = await trackStart(
+      begin(
+        Promise.resolve(from).then((f) => {
+          const { source, variant } = addedStart(addedId, f);
+          workoutTask.started(variant);
+          return source;
+        }),
+      ),
+    );
+    // Remembered after the log has uploaded and left the phone: the link on the server can fail without failing the save.
+    if (log.addedWorkoutId === addedId) void rememberAddedStart(addedId, log.id);
+    return log;
   }, [begin]);
   const takeOver = useCallback(async () => {
     const before = endedRef.current;
@@ -942,6 +1004,10 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
     return true;
   }, [setLog]);
   const heldByOther = log !== null && heldId === log.id;
+  // The AMRAP end notification follows the log as stored: set while a clock runs; cancelled by a pause (Edit pauses
+  // first), the end, a finish or discard, and while someone else logs it (the other phone, at its next sync); set again
+  // when it moves (the clock really started again, a clock fix, back in the foreground). See createAmrapAlarm.
+  useEffect(() => amrapAlarm.follow(log, heldByOther, Date.now()), [log, heldByOther]);
   // "Find today's workout" never starts while a workout is in progress; null until the saved workout is read.
   const inProgress = gateWorkoutState(ready, log);
   useEffect(() => getFindTodayGate().workout(inProgress), [inProgress]);
@@ -976,9 +1042,11 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       startPast,
       startCoachPlan,
       startAnyTime,
+      startAdded,
       resume,
       takeOver,
       op,
+      amrap,
       tick,
       done,
       markDone,
@@ -1009,9 +1077,11 @@ export function ActiveLogProvider({ children }: { children: ReactNode }) {
       startPast,
       startCoachPlan,
       startAnyTime,
+      startAdded,
       resume,
       takeOver,
       op,
+      amrap,
       tick,
       done,
       markDone,

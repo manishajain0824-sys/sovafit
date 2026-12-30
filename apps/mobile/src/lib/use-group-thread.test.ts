@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // The real useGroupThread, rendered with the fake hook runtime (review of chat actions PR 4): a page of earlier
 // messages that arrives late must never undo a delete or bring a blocked person back.
 vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), ...(await import('./fake-hooks')).hooks }));
-vi.mock('expo-router', async () => {
+vi.mock('./use-focus-effect', async () => {
   const { hooks } = await import('./fake-hooks');
   return { useFocusEffect: (cb: () => void) => hooks.useEffect(cb, [cb]) };
 });

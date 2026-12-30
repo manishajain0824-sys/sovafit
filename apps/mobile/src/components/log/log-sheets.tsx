@@ -187,9 +187,11 @@ export function FinishSheet({
         <ScrollView testID="finish-sheet" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.column, { padding: space[4], gap: space[4] }]}>
           {/* × keeps going (the feeling and note are kept as a draft), like swipe-down. */}
           <SheetHeader title="Finish workout?" closeTestID="finish-close" onClose={() => onKeepGoing(feel, note)} />
-          <Text testID="finish-count" style={text('body')}>
-            {[model.headline, model.unticked].filter(Boolean).join(' · ')}
-          </Text>
+          {model.headline || model.unticked ? (
+            <Text testID="finish-count" style={text('body')}>
+              {[model.headline, model.unticked].filter(Boolean).join(' · ')}
+            </Text>
+          ) : null}
           {model.noneDone ? (
             <>
               <Text testID="finish-none" style={text('sectionHeading')}>

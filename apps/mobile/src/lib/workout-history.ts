@@ -131,7 +131,7 @@ export function historyRow(log: HistoryLog, units: Units, coach: CurrentCoach | 
   const meta = [
     log.loggedByCoach ? `Logged by ${by}` : null,
     // The same "17 of 19 sets" as the summary and Today.
-    log.sets ? `${log.sets.done} of ${log.sets.total} ${log.sets.total === 1 ? 'set' : 'sets'}` : null,
+    log.sets && log.sets.total > 0 ? `${log.sets.done} of ${log.sets.total} ${log.sets.total === 1 ? 'set' : 'sets'}` : null,
     // One piece: at large text "1 h 16 min" broke after the 1.
     keepTogether(formatLogDuration(log.durationS)),
     log.volumeKg > 0 ? formatLogVolume(log.volumeKg, units) : null,

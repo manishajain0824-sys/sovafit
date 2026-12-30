@@ -1,7 +1,7 @@
 // One open group thread. A coach removing a message sends members no Realtime event (the row just turns invisible),
 // so the latest page is read again, and replaces what is shown, on focus, on return to the app and on pull-to-refresh.
 // An edit, a sender's own delete and every reaction do arrive live (chat actions, display only: plan chat-actions §6).
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { mergeFresh, type ReactionKey } from '@caltracker/shared';

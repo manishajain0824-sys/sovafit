@@ -895,3 +895,7 @@ Wall Ball|medicine ball|quadriceps|plyometrics
 Rope Flow Figure Eight|other|shoulders|strength
 Lizard Lunge with Rotation|body only|quadriceps|stretching
 Standing Hip Shift at Wall|body only|abductors|stretching
+Torso Rotation Machine|machine|abdominals|strength
+Lateral Raise Machine|machine|shoulders|strength
+Dragon Flag|body only|abdominals|strength
+Barbell Single-Leg Romanian Deadlift|barbell|hamstrings|strength

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { addLogExercise, emptyLog, fillFromPast, toKg } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
 import { nothingToFillNote, parsePastSessions, pastNotes, sessionTitle, sessionWhen, sessionsToShow, sheetPages, shortDate, type PastSession } from './past-sessions';
@@ -213,5 +214,63 @@ describe('nothingToFillNote', () => {
     expect(nothingToFillNote([set(true), set()])).toBe('Nothing left to fill in.');
     expect(nothingToFillNote([set()])).toBe('Nothing to fill: every set is ticked already, or already has these numbers.');
     expect(nothingToFillNote([])).toBe('Nothing to fill: every set is ticked already, or already has these numbers.');
+  });
+});
+
+describe('AMRAP sessions on the History sheet', () => {
+  const amrapBlock = (position: number, reps: number, extra: Record<string, unknown> = {}) => ({
+    position,
+    amrap_seconds: 1200,
+    amrap_rounds: 14,
+    log_exercises: [{ position: 0, exercise_id: 'x', note: null, log_sets: [set(0, 'normal', null, reps)] }],
+    ...extra,
+  });
+  const amrapRow = (id: number, finished: string, blocks: unknown[] = [amrapBlock(0, 70)]) => row(id, finished, [], { log_blocks: blocks });
+  const normalRow = (id: number, finished: string) => row(id, finished, [set(0, 'normal', 60, 8)]);
+  const ex = { trackingType: 'weight_reps' as const, exerciseName: 'Bench press' };
+  const pages = (rows: unknown[]) => sheetPages(ex, parsePastSessions(rows), 'kg', null, new Date('2026-12-28T12:00:00Z'), true);
+
+  it('reads rounds and reps, never "1 set of 70"', () => {
+    const [s] = parsePastSessions([amrapRow(1, '2026-11-29T11:00:00Z')]);
+    expect(s.sets).toEqual([]);
+    expect(s.amrap).toEqual([{ label: 'AMRAP · 20 min', text: '14 rounds · 70 reps' }]);
+    const [p] = pages([amrapRow(1, '2026-11-29T11:00:00Z')]);
+    expect(p.summary.rows).toEqual([]);
+    expect(p.summary.total).toBeNull();
+    expect(p.trend).toBeNull();
+    expect(p.amrap).toEqual(s.amrap);
+  });
+
+  it('a skipped AMRAP is no session', () => {
+    const skipped = amrapBlock(0, 0, { amrap_rounds: null, log_exercises: [{ position: 0, log_sets: [set(0, 'normal', null, null, false)] }] });
+    expect(parsePastSessions([amrapRow(1, '2026-11-29T11:00:00Z', [skipped])])).toEqual([]);
+  });
+
+  it('normal sets and an AMRAP in one workout: the table keeps the normal sets only', () => {
+    const [s] = parsePastSessions([amrapRow(1, '2026-11-29T11:00:00Z', [amrapBlock(1, 70), { position: 0, log_exercises: [{ position: 0, log_sets: [set(0, 'normal', 60, 8)] }] }])]);
+    expect(s.sets.map((x) => x.actualReps)).toEqual([8]);
+    expect(s.amrap).toHaveLength(1);
+  });
+
+  it('the trend skips AMRAP-only sessions, and an older one is not called a first time', () => {
+    const [newest] = pages([normalRow(3, '2026-11-29T11:00:00Z'), amrapRow(2, '2026-11-22T11:00:00Z'), normalRow(1, '2026-11-15T11:00:00Z')]);
+    expect(newest.trend?.text).toContain('15 Nov');
+    expect(pages([normalRow(2, '2026-11-29T11:00:00Z'), amrapRow(1, '2026-11-22T11:00:00Z')])[0].trend).toBeNull();
+  });
+
+  it('without AMRAP a session and its page are as before', () => {
+    expect(Object.keys(parsePastSessions([normalRow(1, '2026-11-29T11:00:00Z')])[0])).not.toContain('amrap');
+    expect(Object.keys(pages([normalRow(1, '2026-11-29T11:00:00Z')])[0])).not.toContain('amrap');
+  });
+});
+
+describe('the History sheet read and card', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  it('asks for the AMRAP columns, draws rounds and reps, and offers no numbers from a session without sets', () => {
+    expect(read('./past-sessions-api.ts')).toContain('log_blocks!inner(position, amrap_seconds, amrap_rounds, ');
+    const sheet = read('../components/log-v2/history-sheet.tsx');
+    expect(sheet).toContain('page.amrap?.map');
+    expect(sheet).toContain('canUse && page.sets.length > 0');
+    expect(read('../app/(app)/log/[id]/index.tsx')).toContain('canUse={!readOnly && !inAmrapBlock(log, lastSheet.ex.id)');
   });
 });

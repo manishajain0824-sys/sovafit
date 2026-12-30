@@ -107,13 +107,14 @@ export function todayLogChange(
 
 /** Today's card line: "12 of 23 sets · now: Leg Press" (or "next: …" before the coach's first tick). */
 export function coachProgressLine(progress: string, now: string | null, started: boolean): string {
-  return now ? `${progress} · ${started ? 'now' : 'next'}: ${now}` : progress;
+  // No progress words for an AMRAP-only workout (no sets): what is next stands alone.
+  return now ? [progress, `${started ? 'now' : 'next'}: ${now}`].filter(Boolean).join(' · ') : progress;
 }
 
 /** The card's numbers from the coach's copy: "12 of 23 sets · now: Leg Press" and how far along. Pure. */
 export function coachCardModel(log: WorkoutLogDoc): { line: string; spoken: string; done: number; total: number } {
   const c = logSetCount(log);
-  const progress = setProgressText(c.done, c.total);
+  const progress = c.total.max > 0 ? setProgressText(c.done, c.total) : '';
   const latest = latestTickedSetId(log);
   const now = latest ? exerciseLabelOfSet(log, latest) : nextUpLabel(log);
   return { line: coachProgressLine(progress, now, latest !== null), spoken: progress, done: c.done, total: Math.max(1, c.total.max) };

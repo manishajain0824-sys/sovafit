@@ -51,6 +51,8 @@ export type ResultSet = {
   actualInclinePct?: number | null | undefined;
   /** Cardio with a machine level only; missing on sets from before cardio. */
   actualLevel?: number | null | undefined;
+  /** The plan's weight for this set in that session; missing from an older server's or an offline copy's rows. */
+  targetWeightKg?: number | null | undefined;
 };
 
 const reps = (n: number) => `${n} ${n === 1 ? 'rep' : 'reps'}`;

@@ -317,7 +317,7 @@ export function WorkoutOverview({
           <Text testID="overview-name" style={[text('screenTitle'), styles.sans, styles.title]} accessibilityRole="header">
             {name}
           </Text>
-          {progress ? (
+          {progress && progress.total > 0 ? (
             <View
               testID="overview-progress"
               accessible
