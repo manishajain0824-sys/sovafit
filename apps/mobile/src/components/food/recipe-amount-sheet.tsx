@@ -42,7 +42,7 @@ export function RecipeAmountSheet({ visible, recipe, onClose, onDismiss, onLog }
           </View>
           <View style={styles.stepper}>
             <Pressable onPress={() => step(-1)} accessibilityRole="button" accessibilityLabel="Fewer servings" testID="recipe-less" style={({ pressed }) => [styles.step, pressed && { opacity: pressedOpacity }]}>
-              <Text style={font(800, 24)}>−</Text>
+              <Text style={font(800, 24)} maxFontSizeMultiplier={1.4}>−</Text>
             </Pressable>
             <FoodInput
               testID="recipe-servings"
@@ -56,7 +56,7 @@ export function RecipeAmountSheet({ visible, recipe, onClose, onDismiss, onLog }
               style={[font(800, 22), styles.amount]}
             />
             <Pressable onPress={() => step(1)} accessibilityRole="button" accessibilityLabel="More servings" testID="recipe-more" style={({ pressed }) => [styles.step, pressed && { opacity: pressedOpacity }]}>
-              <Text style={font(800, 24)}>+</Text>
+              <Text style={font(800, 24)} maxFontSizeMultiplier={1.4}>+</Text>
             </Pressable>
           </View>
         </Card>

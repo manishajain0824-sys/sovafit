@@ -36,7 +36,7 @@ export function PrepareServings({ gramsPerServing, cook, onStep }: { gramsPerSer
           testID="recipe-cook-less"
           style={({ pressed }) => [look.stepButton, pressed && { opacity: pressedOpacity }]}
         >
-          <Text style={font(800, 22)}>−</Text>
+          <Text style={font(800, 22)} maxFontSizeMultiplier={1.4}>−</Text>
         </Pressable>
         <Text
           style={[font(800, 19), styles.number, { width: servingsBoxWidth(number, fontScale) }]}
@@ -54,7 +54,7 @@ export function PrepareServings({ gramsPerServing, cook, onStep }: { gramsPerSer
           testID="recipe-cook-more"
           style={({ pressed }) => [look.stepButton, pressed && { opacity: pressedOpacity }]}
         >
-          <Text style={font(800, 22)}>+</Text>
+          <Text style={font(800, 22)} maxFontSizeMultiplier={1.4}>+</Text>
         </Pressable>
       </View>
     </Card>
