@@ -74,6 +74,8 @@ export default function AppLayout() {
         <Stack.Screen name="messages/index" />
         <Stack.Screen name="messages/group/[groupId]" options={EDGE_BACK_ONLY} />
         <Stack.Screen name="messages/members/[groupId]" />
+        <Stack.Screen name="messages/search/[groupId]" />
+        <Stack.Screen name="messages/media/[groupId]" />
         <Stack.Screen name="workout/[id]" />
         <Stack.Screen name="plan/[id]" />
         <Stack.Screen name="history" />

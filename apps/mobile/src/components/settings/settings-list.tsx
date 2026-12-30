@@ -10,11 +10,11 @@ import { ChevronIcon } from './icons';
  * Profile's lists (TH7): a small uppercase group title, then a card of rows with dividers between them, the whole row
  * tappable, a secondary-text value and a chevron on the right.
  */
-export function SettingsGroup({ title, children, testID }: { title: string; children: ReactNode; testID?: string }) {
+export function SettingsGroup({ title, children, testID, maxScale }: { title: string; children: ReactNode; testID?: string; maxScale?: number }) {
   const { scheme } = useTheme();
   return (
     <View testID={testID}>
-      <Text style={accountGroupTitle(scheme)} accessibilityRole="header">
+      <Text style={accountGroupTitle(scheme)} accessibilityRole="header" maxFontSizeMultiplier={maxScale}>
         {title}
       </Text>
       <View style={accountListCard(scheme)}>

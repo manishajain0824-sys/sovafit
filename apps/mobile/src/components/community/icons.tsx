@@ -1,3 +1,4 @@
+import type { ColorValue } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { palette } from '@/theme/theme';
 
@@ -21,9 +22,9 @@ export function BellIcon({ size = 20 }: { size?: number }) {
   );
 }
 
-export function PhotoIcon({ size = 20 }: { size?: number }) {
+export function PhotoIcon({ size = 20, color }: { size?: number; color?: ColorValue }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" {...stroke} strokeWidth={2.2} accessibilityElementsHidden importantForAccessibility="no">
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...stroke} {...(color ? { stroke: color } : null)} strokeWidth={2.2} accessibilityElementsHidden importantForAccessibility="no">
       <Rect x={3} y={5} width={18} height={14} rx={3} />
       <Circle cx={9} cy={10} r={1.6} />
       <Path d="M21 16l-5-5-8 8" />
