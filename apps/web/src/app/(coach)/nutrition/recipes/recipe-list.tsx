@@ -15,7 +15,7 @@ import {
   toggleChosen,
   type RecipeCategory,
 } from '@caltracker/shared';
-import { Button, FilterChip, PhoneActionBar, SearchBox, SearchEmpty, useSearchQuery } from '@/components/ui';
+import { Button, FilterChip, PhoneActionBar, PillAction, SearchBox, SearchEmpty, useSearchQuery } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import type { LibraryClient, LibraryRow } from '@/lib/recipe-library';
 import { mealHref } from '../../meals/meal-labels';
@@ -69,9 +69,9 @@ export function RecipeList({ items, clients }: { items: LibraryRow[]; clients: L
         {RECIPE_CATEGORY_GROUPS.map((g) => (
           <div key={g.key} className={styles.field} role="group" aria-label={g.label}>
             <span className={styles.hint}>{g.label}</span>
-            <div className={styles.chips}>
+            <div className={cx(styles.chips, styles.tapChips)}>
               {g.categories.map((c) => (
-                <FilterChip key={c} selected={category === c} onClick={() => setCategory(category === c ? null : c)} data-testid={`recipe-filter-${c}`}>
+                <FilterChip tap key={c} selected={category === c} onClick={() => setCategory(category === c ? null : c)} data-testid={`recipe-filter-${c}`}>
                   {RECIPE_CATEGORY_LABELS[c]}
                 </FilterChip>
               ))}
@@ -117,9 +117,9 @@ export function RecipeList({ items, clients }: { items: LibraryRow[]; clients: L
                     <Link href={item.kind === 'recipe' ? `/nutrition/recipes/${item.id}` : mealHref(item.id, debounced)} className={styles.cardMain} data-testid={testId}>
                       {body}
                     </Link>
-                    <button type="button" className="pill-action" aria-label={`Share ${item.name}`} onClick={() => setSharing({ mode: 'one', keys: [key] })}>
+                    <PillAction tap aria-label={`Share ${item.name}`} onClick={() => setSharing({ mode: 'one', keys: [key] })}>
                       Share
-                    </button>
+                    </PillAction>
                   </>
                 )}
               </li>

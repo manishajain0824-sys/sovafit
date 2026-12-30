@@ -47,6 +47,8 @@
 .counter { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); font-variant-numeric: tabular-nums; }
 .counterOver { color: var(--ct-error); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); }
+/* Filter chips in 44 px boxes: the boxes' own slack is the space between the rows. */
+@media (max-width: 899.98px), (hover: none) and (pointer: coarse) { .tapChips { row-gap: 0; } }
 .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-3); }
 .input, .textarea {
   box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--ct-button-min-height);
