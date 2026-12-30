@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import Svg, { Rect } from 'react-native-svg';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SHOPPING_LIMITS, addItemsSuggestions, listNameProblem, type AddItemChip } from '@caltracker/shared';
+import { SHOPPING_LIMITS, addItemsSuggestions, listNameProblem, removeRecipeText, type AddItemChip, type AddedRecipe } from '@caltracker/shared';
 import { tapTarget } from '@caltracker/design-tokens';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button, ErrorText, TextField } from '@/components/ui';
@@ -11,7 +11,7 @@ import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 import { AddMark, CloseIcon, SearchIcon, TickMark } from './icons';
 
-// Shopping list (screen 6, mockup v19): the list chips, the ticked rows and the sheets (Add items, list name, item amount).
+// Shopping list (screen 6, mockup v19): the list chips, the ticked rows and the sheets (Add items, list name, item amount, recipes in a line).
 
 const HIT = { top: 4, bottom: 4, left: 2, right: 2 };
 
@@ -73,7 +73,7 @@ function TickBox({ on }: { on: boolean }) {
   return <View style={[styles.box, on && styles.boxOn]}>{on ? <TickMark size={16} color={palette.onSuccess} /> : null}</View>;
 }
 
-/** One line: tick box, name and where it comes from, amount. Plan lines tick on a tap anywhere; own items open their sheet from the text. */
+/** One line: tick box, name and where it comes from, amount. Plan lines tick on a tap anywhere; own items and lines with an added recipe open their sheet from the text. */
 export function ShoppingRowView({ row, first, onToggle, onOpen }: { row: ShoppingRow; first: boolean; onToggle: () => void; onOpen?: () => void }) {
   const got = row.checked;
   const label = `${row.name}${row.amount ? `, ${row.amount}` : ''}`;
@@ -111,7 +111,7 @@ export function ShoppingRowView({ row, first, onToggle, onOpen }: { row: Shoppin
       <Pressable onPress={onToggle} hitSlop={{ top: 9, bottom: 9, left: 14, right: 0 }} accessibilityRole="checkbox" accessibilityState={{ checked: got }} accessibilityLabel={label} testID={`${testID}-tick`} style={({ pressed }) => [styles.tickHit, pressed && { opacity: pressedOpacity }]}>
         <TickBox on={got} />
       </Pressable>
-      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${label}. Added by you`} accessibilityHint="Set the amount or remove it" testID={`${testID}-open`} style={({ pressed }) => [styles.rowBody, pressed && { opacity: pressedOpacity }]}>
+      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${label}. ${row.own ? 'Added by you' : row.sub}`} accessibilityHint={row.own ? 'Set the amount or remove it' : undefined} testID={`${testID}-open`} style={({ pressed }) => [styles.rowBody, pressed && { opacity: pressedOpacity }]}>
         {text}
       </Pressable>
     </View>
@@ -338,11 +338,55 @@ function NameForm({ mode, start, onSave, onClose }: { mode: 'new' | 'rename'; st
 }
 
 /** An own item: set its amount ("6", "1 kg") or remove it. */
-export function ItemSheet({ row, onSave, onRemove, onClose }: { row: ShoppingRow | null; onSave: (amount: string) => Promise<string | null>; onRemove: () => Promise<string | null>; onClose: () => void }) {
+export function ItemSheet({
+  row,
+  onSave,
+  onRemove,
+  onRemoveRecipe,
+  onClose,
+}: {
+  row: ShoppingRow | null;
+  onSave: (amount: string) => Promise<string | null>;
+  onRemove: () => Promise<string | null>;
+  onRemoveRecipe: (recipeId: string) => Promise<string | null>;
+  onClose: () => void;
+}) {
   return (
-    <SheetFrame visible={row !== null} onClose={onClose} title={row?.name ?? ''} sub="Added by you" testID="shopping-item">
-      {row ? <ItemForm key={row.key} start={row.amount} onSave={onSave} onRemove={onRemove} onClose={onClose} /> : null}
+    <SheetFrame visible={row !== null} onClose={onClose} title={row?.name ?? ''} sub={row && !row.own ? row.sub : 'Added by you'} testID="shopping-item">
+      {!row ? null : row.own ? (
+        <ItemForm key={row.key} start={row.amount} onSave={onSave} onRemove={onRemove} onClose={onClose} />
+      ) : (
+        <RecipesForm key={row.key} added={row.added ?? []} onRemove={onRemoveRecipe} onClose={onClose} />
+      )}
     </SheetFrame>
+  );
+}
+
+/** A line of added recipes has no amount of its own: each recipe can be taken off the list, food and all. */
+function RecipesForm({ added, onRemove, onClose }: { added: readonly AddedRecipe[]; onRemove: (recipeId: string) => Promise<string | null>; onClose: () => void }) {
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const remove = async (recipeId: string) => {
+    if (removing) return;
+    setRemoving(recipeId);
+    const failed = await onRemove(recipeId);
+    setRemoving(null);
+    if (failed) setError(failed);
+    else onClose();
+  };
+  return (
+    <>
+      {error ? (
+        <ErrorText code="shopping_list_save_failed" testID="shopping-item-error">
+          {error}
+        </ErrorText>
+      ) : null}
+      {added.map((a) => (
+        <Pressable key={a.recipeId} onPress={() => remove(a.recipeId)} accessibilityRole="button" testID="shopping-recipe-remove" style={({ pressed }) => [styles.remove, pressed && { opacity: pressedOpacity }]}>
+          <Text style={[font(800, 16), styles.danger, styles.centre]}>{removing === a.recipeId ? 'Removing…' : removeRecipeText(a.name)}</Text>
+        </Pressable>
+      ))}
+    </>
   );
 }
 

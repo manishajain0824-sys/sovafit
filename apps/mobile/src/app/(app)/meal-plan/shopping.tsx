@@ -16,7 +16,7 @@ const FOOTNOTE = 'Plan items come from your recipes, for one person. Your own it
 
 /**
  * Shopping list (nutrition screen 6, mockup v17): the week's plan list (worked out from the meal plan, ticks saved to the
- * client's account), the client's own lists, Add items, and Share list as plain text. Client-only: a coach never sees it.
+ * client's account), the recipes the client added, the client's own lists, Add items, and Share list as plain text. Client-only: a coach never sees it.
  */
 export default function ShoppingListScreen() {
   const { lift, scheme } = useTheme();
@@ -35,6 +35,8 @@ export default function ShoppingListScreen() {
   const toBuy = s.rows.toBuy.length;
   const summary = shoppingSummary(s.rows.total, toBuy);
   const ready = s.status === 'ready';
+  /** Own items (amount, remove) and lines with an added recipe (take the recipe off) have a sheet. */
+  const opens = (r: ShoppingRow) => (r.own || r.added ? () => setOpen(r) : undefined);
   const failText = (ok: boolean) => (ok ? null : (s.lastError() ?? "Couldn't save that change. Please try again."));
 
   const share = () => {
@@ -157,7 +159,7 @@ export default function ShoppingListScreen() {
             ) : (
               <View style={card} testID="shopping-to-buy">
                 {s.rows.toBuy.map((r, i) => (
-                  <ShoppingRowView key={r.key} row={r} first={i === 0} onToggle={() => void s.toggle(r)} onOpen={r.own ? () => setOpen(r) : undefined} />
+                  <ShoppingRowView key={r.key} row={r} first={i === 0} onToggle={() => void s.toggle(r)} onOpen={opens(r)} />
                 ))}
               </View>
             )}
@@ -168,7 +170,7 @@ export default function ShoppingListScreen() {
                 </Text>
                 <View style={card} testID="shopping-have">
                   {s.rows.have.map((r, i) => (
-                    <ShoppingRowView key={r.key} row={r} first={i === 0} onToggle={() => void s.toggle(r)} onOpen={r.own ? () => setOpen(r) : undefined} />
+                    <ShoppingRowView key={r.key} row={r} first={i === 0} onToggle={() => void s.toggle(r)} onOpen={opens(r)} />
                   ))}
                 </View>
               </>
@@ -200,6 +202,7 @@ export default function ShoppingListScreen() {
         onClose={() => setOpen(null)}
         onSave={async (amount) => (open?.itemId ? failText(await s.setAmount(open.itemId, amount)) : null)}
         onRemove={async () => (open?.itemId ? failText(await s.removeItem(open.itemId)) : null)}
+        onRemoveRecipe={async (recipeId) => failText(await s.removeRecipe(recipeId))}
       />
       <MenuSheet
         title={menu && ownList ? (ownList.name ?? '') : null}
