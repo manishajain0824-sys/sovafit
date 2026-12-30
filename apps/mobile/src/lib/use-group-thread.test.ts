@@ -268,6 +268,17 @@ describe('useGroupThread: opened at one message (search, Show in chat)', () => {
     expect(state().landed).toMatchObject({ id: '3', found: true });
   });
 
+  it('still says where it landed when the focus read starts just after the jump and replaces it', async () => {
+    await open([row('9'), row('8')]);
+    search.loadAround.mockResolvedValue({ rows: [row('4'), row('3'), row('2')], olderMore: true, newerMore: true });
+    const jumping = state().jumpTo('3');
+    state().refresh();
+    await jumping;
+    await flush();
+    expect(ids()).toEqual(['2', '3', '4']);
+    expect(state().landed).toMatchObject({ id: '3', found: true });
+  });
+
   it('a new message heard live while away from the latest is not added below the gap', async () => {
     await open([row('9'), row('8')]);
     search.loadAround.mockResolvedValueOnce({ rows: [row('3'), row('2')], olderMore: false, newerMore: true });

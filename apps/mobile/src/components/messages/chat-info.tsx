@@ -36,12 +36,12 @@ export function InfoHero({ avatar, title, sub, onSearch, titleTestID }: { avatar
   return (
     <Card variant="hero" style={styles.hero} testID="info-hero">
       {avatar}
-      <Text style={[text('screenTitle'), styles.center]} maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={2} testID={titleTestID}>
+      <Text style={[text('screenTitle'), styles.heroTitle]} maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={2} testID={titleTestID}>
         {title}
       </Text>
       <Text style={[text('caption'), styles.center]}>{sub}</Text>
       <View style={styles.accent} />
-      <Pill label="Search" variant="action" icon={<SearchIcon size={16} />} onPress={onSearch} accessibilityLabel="Search" accessibilityHint="Find a message in this chat" testID="info-search" />
+      <Pill label="Search" maxScale={TITLE_MAX_SCALE} icon={<SearchIcon size={16} />} onPress={onSearch} accessibilityLabel="Search" accessibilityHint="Find a message in this chat" testID="info-search" />
     </Card>
   );
 }
@@ -64,8 +64,8 @@ export function MediaCard({ count, more, thumbs, ready, onOpen }: { count: numbe
         style={({ pressed }) => [styles.mediaInner, pressed && styles.pressed]}
       >
         <View style={styles.mediaTop}>
-          <Text style={[font(800, 16), { color: colors.text }]}>Media</Text>
-          <Text style={[font(800, 16), { color: colors.copperText }]} testID="info-media-count">{`${label} ›`.trim()}</Text>
+          <Text style={[font(800, 16), { color: colors.text }]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>Media</Text>
+          <Text style={[font(800, 16), { color: colors.copperText }]} maxFontSizeMultiplier={TITLE_MAX_SCALE} testID="info-media-count">{`${label} ›`.trim()}</Text>
         </View>
         {ready && thumbs.length === 0 ? (
           <View style={[styles.noPhotos, { borderTopColor: colors.divider }]}>
@@ -120,6 +120,8 @@ const styles = StyleSheet.create({
   headerText: { flex: 1 },
   hero: { alignItems: 'center', gap: space[2], paddingVertical: space[6] },
   center: { textAlign: 'center' },
+  // The drawing's name is a size under the screen title: the card holds the chat's name, not the screen's.
+  heroTitle: { textAlign: 'center', fontSize: 24, lineHeight: 30 },
   accent: { width: 32, height: 3, borderRadius: 2, backgroundColor: palette.brand, marginVertical: space[2.5] },
   mediaCard: { padding: 0, overflow: 'hidden' },
   mediaInner: { padding: space[4], gap: space[3] },

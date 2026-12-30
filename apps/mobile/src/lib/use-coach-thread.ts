@@ -115,7 +115,8 @@ export function useCoachThread(me: string) {
       const from = arrivedCount.current;
       const oldestHeld = fromLatest ? null : (held.current[0]?.createdAt ?? null);
       const [result, reads] = await Promise.all([readFresh(conversationId, oldestHeld, anchor.current), loadReads(conversationId, me)]);
-      if (mine < applied.current) return { ids: [], found: false };
+      // Shown over by a later read (which read around the same message): what this read found still holds.
+      if (mine < applied.current) return { ids: [], found: result.found };
       applied.current = mine;
       // The read marks go first, so no render has the new messages without them.
       setMyReadAt((prev) => later(prev, reads.mine));

@@ -344,6 +344,18 @@ describe('useCoachThread: opened at one message (search, Show in chat)', () => {
     expect(state().hasNewer).toBe(true);
   });
 
+  it('still says the message was found when a read that started after the jump is shown first', async () => {
+    await state().readAgain('c');
+    const answer = { rows: [row(5), row(4), row(3)], olderMore: true, newerMore: true };
+    let finish!: (v: typeof answer) => void;
+    search.loadAround.mockImplementationOnce(() => new Promise((r) => (finish = r)));
+    const jumping = state().jumpTo('c', row(4).id);
+    await state().readAgain('c');
+    finish(answer);
+    expect((await jumping).found).toBe(true);
+    expect(ids()).toEqual([3, 4, 5]);
+  });
+
   it('a message heard live while away is not added below the gap; an edit of a held one is', async () => {
     await state().jumpTo('c', row(4).id);
     rows = [...rows, row(9)];

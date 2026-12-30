@@ -1,5 +1,6 @@
 // The names of a group's members, for Search and Media (who sent each message).
 import { useCallback, useEffect, useState } from 'react';
+import { groupSenderLabel } from '@caltracker/shared';
 import { senderName } from './group-logic';
 import { loadGroup, type GroupInfo } from './groups-api';
 import { useGroups } from './use-groups';
@@ -18,6 +19,14 @@ export function useGroupNames(groupId: string) {
       live = false;
     };
   }, [groupId, me]);
-  const nameOf = useCallback((id: string) => senderName(info?.members ?? [], id), [info]);
+  // As over the chat's bubbles ("Coach Maya"), else the name the chat falls back to.
+  const nameOf = useCallback(
+    (id: string) => {
+      const members = info?.members ?? [];
+      const member = members.find((m) => m.userId === id);
+      return groupSenderLabel({ name: member?.name ?? '', role: member?.role ?? 'client' }) || senderName(members, id);
+    },
+    [info],
+  );
   return { me, nameOf };
 }

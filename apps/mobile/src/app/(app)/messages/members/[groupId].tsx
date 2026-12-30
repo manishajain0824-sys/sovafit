@@ -105,7 +105,7 @@ export default function GroupMembers() {
         ) : (
           <ScrollView contentContainerStyle={styles.content}>
             <InfoHero
-              avatar={<GroupIcon name={info.name} iconPath={info.iconPath} size={72} />}
+              avatar={info.iconPath ? <GroupIcon name={info.name} iconPath={info.iconPath} size={72} /> : <CoachAvatar name={info.name} url={null} size={72} ring={2} />}
               title={info.name}
               titleTestID="group-name"
               sub={memberCountLabel(rows.length)}

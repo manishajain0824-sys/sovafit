@@ -133,7 +133,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   column: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' },
   loading: { marginTop: space[8] },
-  middle: { flex: 1, justifyContent: 'center', padding: space[4], paddingBottom: space[12] },
+  // High on the screen, as drawn: the keyboard covers the lower half while typing.
+  middle: { flex: 1, padding: space[4], paddingTop: 96 },
   list: { paddingHorizontal: space[4], paddingBottom: space[8] },
   label: { letterSpacing: 1, marginTop: space[4], marginBottom: space[2] },
   row: { flexDirection: 'row', gap: GAP, marginBottom: GAP },

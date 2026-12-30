@@ -56,7 +56,8 @@ env:
       id: search-count
       text: '2 MESSAGES'
     timeout: 10000
-- hideKeyboard
+# Enter closes the keyboard (a swipe to hide it can open a result).
+- pressKey: Enter
 - takeScreenshot: 2-search-results
 # The older result: 60 messages came after it, so the chat reads around it.
 - tapOn: '.*Squat rack is booked.*'
@@ -129,7 +130,8 @@ env:
       id: search-count
       text: '3 MESSAGES'
     timeout: 10000
-- hideKeyboard
+# Enter closes the keyboard (a swipe to hide it can open a result).
+- pressKey: Enter
 - takeScreenshot: 2-coach-search
 - tapOn: '.*Leg day plan.*'
 - extendedWaitUntil:

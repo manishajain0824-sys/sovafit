@@ -127,7 +127,8 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: space[2.5], paddingHorizontal: space[4], paddingVertical: space[2] },
   field: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[2], minHeight: 44, borderWidth: 1.5, borderRadius: 999, paddingHorizontal: space[3.5] },
   input: { flex: 1, paddingVertical: space[2] },
-  middle: { flex: 1, justifyContent: 'center', padding: space[4], paddingBottom: space[12] },
+  // High on the screen, as drawn: the keyboard covers the lower half while typing.
+  middle: { flex: 1, padding: space[4], paddingTop: 96 },
   list: { padding: space[4], paddingTop: space[2] },
   count: { letterSpacing: 1, marginBottom: space[2], marginLeft: space[1] },
   card: { padding: 0, overflow: 'hidden' },

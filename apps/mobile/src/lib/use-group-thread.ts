@@ -30,6 +30,7 @@ export function useGroupThread(groupId: string) {
   const anchor = useRef<string | null>(null);
   /** Where the last jump landed: the screen scrolls there, or says the message is gone. */
   const [landed, setLanded] = useState<{ id: string; found: boolean; n: number } | null>(null);
+  const landing = useRef<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [viewing, setViewing] = useState(false);
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
@@ -58,7 +59,7 @@ export function useGroupThread(groupId: string) {
     setMessages((prev) => applyChanged(prev, message));
   }, []);
 
-  const refetch = useCallback(async (jump = false) => {
+  const refetch = useCallback(async () => {
     if (!me) return;
     const mine = ++run.current;
     arrived.current = [];
@@ -72,7 +73,11 @@ export function useGroupThread(groupId: string) {
       // Deleted, or out of reach since: back to the latest.
       if (!around || !around.newerMore) anchor.current = null;
       setHasNewer(around?.newerMore ?? false);
-      if (jump && at !== null) setLanded((prev) => ({ id: at, found: around !== null, n: (prev?.n ?? 0) + 1 }));
+      // Said by whichever read finishes for the jump: a focus read started just after it replaces it.
+      if (landing.current !== null && landing.current === at) {
+        landing.current = null;
+        setLanded((prev) => ({ id: at, found: around !== null, n: (prev?.n ?? 0) + 1 }));
+      }
       if (!group) {
         setMessages([]);
         setStatus('gone');
@@ -93,7 +98,8 @@ export function useGroupThread(groupId: string) {
   const jumpTo = useCallback(
     (messageId: string) => {
       anchor.current = messageId;
-      return refetch(true);
+      landing.current = messageId;
+      return refetch();
     },
     [refetch],
   );
