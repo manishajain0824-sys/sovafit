@@ -82,7 +82,7 @@ insert into storage.objects (bucket_id, name) values
   ('group-chat-images', :'stem2' || '.webp'), ('group-chat-images', :'stem2' || '-thumb.webp'),
   ('group-chat-images', :'stem3' || '.webp'), ('group-chat-images', :'stem3' || '-thumb.webp');
 select tests.cs_msg(:'grp', :'sam', 'Rack day, old', interval '2 days') as m_old \gset
-select tests.cs_msg(:'grp', :'sam', 'Rack photo, old', interval '2 days', array[:'stem1' || '.webp']) as m_old_photo \gset
+select tests.cs_msg(:'grp', :'sam', 'Rack photo, old', interval '2 days' - interval '1 minute', array[:'stem1' || '.webp']) as m_old_photo \gset
 select tests.cs_msg(:'grp', :'sam', 'Rack photo, expired', interval '12 hours', array[:'stem2' || '.webp']) as m_expired \gset
 select tests.cs_msg(:'grp', :'kim', 'Rack from Kim', interval '6 hours', array[:'stem3' || '.webp']) as m_kim \gset
 select tests.cs_msg(:'grp', :'sam', 'Rack I deleted', interval '5 hours') as m_deleted \gset
