@@ -31,7 +31,7 @@ env:
 - extendedWaitUntil:
     visible:
       id: info-media-count
-      text: '2 ›'
+      text: '4 ›'
     timeout: 20000
 - takeScreenshot: 1-group-info
 # Search: before typing, nothing found, then results.
@@ -116,7 +116,7 @@ env:
 - extendedWaitUntil:
     visible:
       id: info-media-count
-      text: '2 ›'
+      text: '4 ›'
     timeout: 20000
 - assertVisible:
     id: info-coach-profile

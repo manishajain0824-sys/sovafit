@@ -7,14 +7,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors as tokenColors } from '@caltracker/design-tokens';
 import { mediaSections, photoTimeLabel, type MediaPhoto } from '@caltracker/shared';
 import { font } from '@/components/food/food-type';
-import { Button } from '@/components/ui';
 import { Modal } from '@/components/ui/app-modal';
 import { ChevronIcon } from '@/components/ui/icons';
 import type { ChatRef } from '@/lib/chat-search-api';
 import { useChatMedia } from '@/lib/use-chat-media';
 import { palette, pressedOpacity, space, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
-import { EmptyCard, InfoHeader } from './chat-info';
+import { AccentButton, EmptyCard, InfoHeader } from './chat-info';
+import { ChatBackdrop } from './chat-look';
 import { useSignedUrls } from './use-signed-urls';
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -62,6 +62,7 @@ export function ChatMediaView({ chat, nameOf, me, sign, fallback, emptyLine, thi
 
   return (
     <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
+      <ChatBackdrop />
       <View style={styles.column}>
         <InfoHeader title="Media" backTestID="media-back" fallback={fallback} />
         {media.status === 'loading' ? (
@@ -90,7 +91,7 @@ export function ChatMediaView({ chat, nameOf, me, sign, fallback, emptyLine, thi
                       accessibilityRole="imagebutton"
                       accessibilityLabel={`Photo from ${who(p.senderId)}, ${photoTimeLabel(p.createdAt, timeZone)}`}
                       onPress={() => setOpen(p)}
-                      style={({ pressed }) => [{ width: side, height: side, backgroundColor: colors.fill }, pressed && styles.pressed]}
+                      style={({ pressed }) => [styles.photo, { width: side, height: side, backgroundColor: colors.fill }, pressed && styles.pressed]}
                     >
                       {urls[p.thumbPath] ? <Image source={{ uri: urls[p.thumbPath] }} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors /> : null}
                     </Pressable>
@@ -124,7 +125,7 @@ export function ChatMediaView({ chat, nameOf, me, sign, fallback, emptyLine, thi
               {open.caption ? <Text style={[font(700, 16), styles.caption]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>{open.caption}</Text> : null}
             </View>
             <View style={styles.viewerBottom}>
-              <Button title="Show in chat" variant="secondary" maxFontScale={TITLE_MAX_SCALE} testID="photo-show-in-chat" onPress={() => onShowInChat(open.messageId)} />
+              <AccentButton label="Show in chat" wide testID="photo-show-in-chat" accessibilityHint="Opens the chat at this photo" onPress={() => onShowInChat(open.messageId)} />
             </View>
           </SafeAreaView>
         ) : null}
@@ -143,6 +144,8 @@ const styles = StyleSheet.create({
   label: { letterSpacing: 1, marginTop: space[4], marginBottom: space[2] },
   row: { flexDirection: 'row', gap: GAP, marginBottom: GAP },
   pressed: { opacity: pressedOpacity },
+  // The drawing's small rounded corners.
+  photo: { borderRadius: 6, overflow: 'hidden' },
   viewerTop: { flexDirection: 'row', alignItems: 'center', gap: space[2.5], paddingHorizontal: space[4], paddingVertical: space[2] },
   back: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   flex: { flex: 1 },

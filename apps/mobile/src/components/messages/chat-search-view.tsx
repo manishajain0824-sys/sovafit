@@ -15,7 +15,8 @@ import type { ChatRef, SearchRow } from '@/lib/chat-search-api';
 import { useChatSearch } from '@/lib/use-chat-search';
 import { palette, pressedOpacity, space, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
-import { EmptyCard } from './chat-info';
+import { AccentRing, EmptyCard } from './chat-info';
+import { ChatBackdrop } from './chat-look';
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
@@ -36,10 +37,11 @@ export function ChatSearchView({ chat, me, nameOf, fallback, onOpen }: { chat: C
 
   return (
     <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
+      <ChatBackdrop />
       <View style={styles.column}>
         <View style={styles.header}>
           <BackButton testID="search-back" accessibilityLabel="Back" fallback={fallback} />
-          <View style={[styles.field, { borderColor: colors.line, backgroundColor: colors.card }]}>
+          <View style={[styles.field, { borderColor: colors.selectedEdge, backgroundColor: colors.card }]}>
             <SearchIcon size={16} />
             <TextInput
               maxFontSizeMultiplier={TITLE_MAX_SCALE}
@@ -49,6 +51,8 @@ export function ChatSearchView({ chat, me, nameOf, fallback, onOpen }: { chat: C
               onChangeText={search.setQuery}
               placeholder="Search messages"
               placeholderTextColor={colors.text2}
+              cursorColor={colors.selectedEdge}
+              selectionColor={colors.selectedEdge}
               accessibilityLabel="Search messages"
               autoFocus
               autoCorrect={false}
@@ -97,7 +101,9 @@ export function ChatSearchView({ chat, me, nameOf, fallback, onOpen }: { chat: C
                   onPress={() => onOpen(r.id)}
                   style={({ pressed }) => [styles.row, index > 0 && { borderTopColor: colors.divider, borderTopWidth: StyleSheet.hairlineWidth }, pressed && styles.pressed]}
                 >
-                  <CoachAvatar name={who(r)} url={null} size={32} />
+                  <AccentRing width={1} darkOnly>
+                    <CoachAvatar name={who(r)} url={null} size={32} />
+                  </AccentRing>
                   <View style={styles.rowText}>
                     <View style={styles.rowTop}>
                       <Text style={[font(800, 16), styles.flex, { color: colors.text }]} numberOfLines={1} maxFontSizeMultiplier={TITLE_MAX_SCALE}>{who(r)}</Text>
@@ -106,7 +112,7 @@ export function ChatSearchView({ chat, me, nameOf, fallback, onOpen }: { chat: C
                     <Text style={[font(500, 16), { color: colors.text }]} numberOfLines={3} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
                       {highlightParts(searchSnippet(r.body, search.term ?? ''), search.term ?? '').map((p, i) =>
                         p.hit ? (
-                          <Text key={i} style={[font(800, 16), styles.hit, { textDecorationColor: colors.brand }]}>{p.text}</Text>
+                          <Text key={i} style={[font(800, 16), styles.hit, { textDecorationColor: colors.brand, backgroundColor: colors.selectedTint }]}>{p.text}</Text>
                         ) : (
                           p.text
                         ),

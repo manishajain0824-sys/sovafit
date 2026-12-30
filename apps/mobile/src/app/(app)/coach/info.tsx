@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { InfoHeader, InfoHero, InfoLinkRow, MediaCard } from '@/components/messages/chat-info';
+import { ChatBackdrop } from '@/components/messages/chat-look';
 import { useSignedUrls } from '@/components/messages/use-signed-urls';
 import { COACH_CHAT_HREF, COACH_MEDIA_HREF, COACH_PROFILE_HREF, COACH_SEARCH_HREF, coachProfileHint } from '@/lib/coach-nav';
 import { coachFirstName } from '@/lib/coach-tab';
@@ -26,11 +27,12 @@ export default function CoachChatInfo() {
 
   return (
     <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
+      <ChatBackdrop />
       <View style={styles.column}>
         <InfoHeader title="Chat info" backTestID="info-back" fallback={COACH_CHAT_HREF} />
         <ScrollView contentContainerStyle={styles.content}>
           <InfoHero
-            avatar={<CoachAvatar name={coachName ?? 'Coach'} url={coach?.avatarUrl ?? null} size={72} ring={2} />}
+            avatar={<CoachAvatar name={coachName ?? 'Coach'} url={coach?.avatarUrl ?? null} size={72} />}
             title={coachName ?? 'Your coach'}
             titleTestID="info-name"
             sub="Your coach"

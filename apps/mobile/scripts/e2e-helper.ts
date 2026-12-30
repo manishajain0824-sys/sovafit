@@ -984,12 +984,17 @@ export async function seedChatSearch(email: string): Promise<void> {
     { from: clientId, body: 'This message was deleted', days: 20, deleted: true },
     { from: clientId, body: 'Is the squat rack free on Monday?', days: 12 },
     { from: coachId, body: 'Yes, the rack is free from 6.', photo: 'progress-now.jpg', days: 12 },
+    // Older photos, so Media shows a full row (drawing: 4+ photos); their words are never searched.
+    { from: clientId, body: 'Lunch', photo: 'meal.jpg', days: 39 },
+    { from: coachId, body: 'Bar path from the side', photo: 'progress-before.jpg', days: 41 },
   ];
   const groupLines: Line[] = [
     { from: coachId, body: 'Squat rack is booked for us on Saturday.', photo: 'progress-before.jpg', days: 35 },
     { from: clientId, body: 'See you at the rack!', days: 9 },
     { from: clientId, body: '', days: 8, deleted: true },
     { from: coachId, body: 'Great session today', photo: 'meal.jpg', days: 2 },
+    { from: clientId, body: 'Lunch', photo: 'meal.jpg', days: 36 },
+    { from: coachId, body: 'Bar path from the side', photo: 'progress-now.jpg', days: 37 },
   ];
   const write = async (table: 'messages' | 'group_messages', chat: string, folder: (from: string) => string, bucket: string, lines: Line[]) => {
     for (const l of lines) {

@@ -9,7 +9,8 @@ import { useSignedUrls } from '@/components/community/parts';
 import { CoachBadge } from '@/components/community/post-item';
 import { ProfileCardSheet, type CardPerson } from '@/components/community/profile-card-sheet';
 import { ChoiceSheet } from '@/components/community/sheets';
-import { InfoHeader, InfoHero, MediaCard } from '@/components/messages/chat-info';
+import { AccentRing, InfoHeader, InfoHero, MediaCard } from '@/components/messages/chat-info';
+import { ChatBackdrop } from '@/components/messages/chat-look';
 import { GroupIcon } from '@/components/messages/group-icon';
 import { useSignedUrls as useMessageUrls } from '@/components/messages/use-signed-urls';
 import { SwitchRow } from '@/components/metrics/parts';
@@ -22,7 +23,7 @@ import { leaveGroup, loadGroup, setGroupMute, signGroupPhotos, type GroupInfo } 
 import { useChatMedia } from '@/lib/use-chat-media';
 import { useCommunity } from '@/lib/use-community';
 import { useGroups } from '@/lib/use-groups';
-import { palette, pressedOpacity, space } from '@/theme/theme';
+import { palette, pressedOpacity, space, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const MUTES: { choice: MuteChoice; label: string }[] = [
@@ -93,6 +94,7 @@ export default function GroupMembers() {
 
   return (
     <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
+      <ChatBackdrop />
       <View style={styles.column}>
         <InfoHeader title="Group info" backTestID="members-back" fallback="/messages" />
         {state === 'loading' ? (
@@ -105,7 +107,7 @@ export default function GroupMembers() {
         ) : (
           <ScrollView contentContainerStyle={styles.content}>
             <InfoHero
-              avatar={info.iconPath ? <GroupIcon name={info.name} iconPath={info.iconPath} size={72} /> : <CoachAvatar name={info.name} url={null} size={72} ring={2} />}
+              avatar={info.iconPath ? <GroupIcon name={info.name} iconPath={info.iconPath} size={72} /> : <CoachAvatar name={info.name} url={null} size={72} />}
               title={info.name}
               titleTestID="group-name"
               sub={memberCountLabel(rows.length)}
@@ -118,7 +120,7 @@ export default function GroupMembers() {
               thumbs={media.photos.slice(0, 4).map((p) => ({ key: p.key, url: thumbUrls[p.thumbPath] }))}
               onOpen={() => router.push(`/messages/media/${groupId}`)}
             />
-            <SettingsGroup title="Members">
+            <SettingsGroup title="Members" maxScale={TITLE_MAX_SCALE}>
               {rows.map((r, i) => (
                 <Pressable
                   key={r.userId}
@@ -130,17 +132,19 @@ export default function GroupMembers() {
                   onPress={() => setCardFor({ id: r.userId, name: r.name, avatarUrl: avatarOf(r) })}
                   style={({ pressed }) => [styles.member, pressed && styles.pressed]}
                 >
-                  <CoachAvatar name={r.name} url={avatarOf(r)} size={36} self={r.self} />
+                  <AccentRing width={1} darkOnly>
+                    <CoachAvatar name={r.name} url={avatarOf(r)} size={36} self={r.self} />
+                  </AccentRing>
                   <View style={styles.memberText}>
-                    <Text style={[text('body'), styles.memberName]}>{r.label}</Text>
-                    {r.isCoach ? <CoachBadge /> : null}
+                    <Text style={[text('body'), styles.memberName]} numberOfLines={1} maxFontSizeMultiplier={TITLE_MAX_SCALE}>{r.label}</Text>
+                    {r.isCoach ? <CoachBadge maxScale={TITLE_MAX_SCALE} /> : null}
                   </View>
                   {i < rows.length - 1 ? <Divider inset={space[3]} /> : null}
                 </Pressable>
               ))}
             </SettingsGroup>
             {info.archived ? null : (
-              <SettingsGroup title="Notifications">
+              <SettingsGroup title="Notifications" maxScale={TITLE_MAX_SCALE}>
                 <View style={styles.switchRow}>
                   <SwitchRow
                     testID={muted ? 'group-unmute' : 'group-mute'}
@@ -181,7 +185,7 @@ const styles = StyleSheet.create({
   column: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' },
   content: { padding: space[4], gap: space[3] },
   member: { flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: 56, paddingHorizontal: space[3], paddingVertical: space[2] },
-  memberText: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: space[2] },
+  memberText: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] },
   memberName: { flexShrink: 1 },
   switchRow: { paddingHorizontal: space[3] },
   leave: { alignItems: 'center', justifyContent: 'center', minHeight: 48, padding: space[3], borderRadius: 16, backgroundColor: palette.card },
