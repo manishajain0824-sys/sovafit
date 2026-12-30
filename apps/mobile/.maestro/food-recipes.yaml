@@ -57,9 +57,8 @@ env:
 - assertVisible:
     id: recipes-new-banner
 - assertVisible: 'Your coach shared 1 new recipe.'
-- assertVisible: 'E2E Rice bowl.*'
-- assertVisible: 'Vegetarian'
-- assertVisible: 'Prep about 10 min.*'
+# The card is one element for VoiceOver: name, numbers, times, category and "just shared" in its label.
+- assertVisible: 'E2E Rice bowl, .*Prep about 10 min.*, Vegetarian, just shared'
 - takeScreenshot: n2-recipes-list
 
 # The Vegetarian filter keeps it.

@@ -37,6 +37,7 @@ env:
 # At the largest text the card starts below the fold.
 - scrollUntilVisible:
     element: 'E2E Rice bowl.*'
+    visibilityPercentage: 20
 - tapOn: 'E2E Rice bowl.*'
 - extendedWaitUntil:
     visible:
