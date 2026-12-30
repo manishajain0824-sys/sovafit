@@ -170,7 +170,7 @@ select throws_ok(format($$update public.community_recipes set name = 'x' where i
   'the owner cannot write the row directly');
 reset role;
 select is((select count(*)::int from public.community_recipes), 1, 'the retry added no row');
-select is((select count(*)::int from public.community_posts where community_id = :'comm_a'), 0, 'no post is made yet');
+select is((select array_agg(body) from public.community_posts where id = :'post1'), array['Try this'], 'sharing makes the post');
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- Who sees it
@@ -320,8 +320,7 @@ update public.recipes set updated_at = now() - interval '1 day' where id = :'r1'
 select tests.act_as(:'a1');
 select (public.share_community_recipe(:'r1', :'post3')).id as s3 \gset
 reset role;
--- The recipe post card arrives in a later migration; allow the kind here to prove Remove takes such posts with it.
-alter table public.community_posts drop constraint community_posts_card_check;
+-- Posts added by hand, one naming this share and one naming another, to prove Remove takes only its own.
 insert into public.community_posts (community_id, workspace_id, author_id, body, card)
 values (:'comm_a', :'ws_a', :'a1', 'recipe post', jsonb_build_object('kind', 'recipe', 'shareId', :'s3')),
   (:'comm_a', :'ws_a', :'a1', 'other recipe post', jsonb_build_object('kind', 'recipe', 'shareId', :'s1')),
@@ -355,15 +354,23 @@ select is((select name from public.community_recipes where id = :'s5' and stoppe
 select tests.act_as(:'a3');
 select count(public.save_recipe(json_build_object('workspace_id', :'ws_a', 'name', 'A3 dish ' || n, 'yield_servings', 1)::jsonb,
   current_setting('app.plain')::jsonb)) from generate_series(1, 11) n;
-select is((select count(public.share_community_recipe(r.id, gen_random_uuid()))::int from
-  (select id from public.recipes where owner_id = :'a3' and name <> 'A3 dish 11') r), 10, '10 shares in a day are fine');
-select count(public.stop_community_recipe(id)) from public.community_recipes where author_id = :'a3';
+select id as r10 from public.recipes where owner_id = :'a3' and name = 'A3 dish 10' \gset
 select id as r11 from public.recipes where owner_id = :'a3' and name = 'A3 dish 11' \gset
+-- One share from earlier today, already stopped, so this test makes only 10 posts (the posts-per-minute limit).
+reset role;
+insert into public.community_recipes (community_id, workspace_id, author_id, recipe_id, post_id, source_updated_at,
+  shared_at, stopped_at, stop_reason)
+values (:'comm_a', :'ws_a', :'a3', :'r10', gen_random_uuid(), now(), now() - interval '1 hour', now(), 'owner');
+select tests.act_as(:'a3');
+select is((select count(public.share_community_recipe(r.id, gen_random_uuid()))::int from
+  (select id from public.recipes where owner_id = :'a3' and id not in (:'r10', :'r11')) r), 9,
+  '10 shares in a day are fine');
+select count(public.stop_community_recipe(id)) from public.community_recipes where author_id = :'a3';
 select throws_ok(format('select public.share_community_recipe(%L, gen_random_uuid())', :'r11'), 'PT429', 'share_limit',
   'the 11th is refused, stopped ones included');
 reset role;
 update public.community_recipes set shared_at = now() - interval '25 hours'
-where id = (select id from public.community_recipes where author_id = :'a3' limit 1);
+where author_id = :'a3' and recipe_id = :'r10';
 select tests.act_as(:'a3');
 select lives_ok(format('select public.share_community_recipe(%L, gen_random_uuid())', :'r11'), 'older shares stop counting');
 
