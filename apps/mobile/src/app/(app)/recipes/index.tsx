@@ -6,6 +6,7 @@ import { RecipeFilterBar } from '@/components/food/recipe-filters';
 import { RecipeRow } from '@/components/food/recipe-row';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
+import { ShoppingListButton } from '@/components/food/shopping-list-button';
 import { SearchIcon } from '@/components/food/icons';
 import { Segmented } from '@/components/progress/parts';
 import { Button, ErrorText, Screen } from '@/components/ui';
@@ -15,6 +16,7 @@ import { recipePhotoUrls } from '@/lib/recipes-api';
 import { RECIPE_TABS, newSharesLine, recipesEmptyText, recipesForTab, searchRecipes, type RecipeTab } from '@/lib/recipes-logic';
 import { useRecipes } from '@/lib/use-recipes';
 import { useSession } from '@/lib/session';
+import { useShoppingCount } from '@/lib/use-shopping-count';
 import { palette, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -30,6 +32,7 @@ export default function RecipesScreen() {
   const { session } = useSession();
   const me = session?.user.id ?? null;
   const { recipes, favourites, seenAt, status, reload, toggleStar } = useRecipes();
+  const shoppingCount = useShoppingCount();
   const [tab, setTab] = useState<RecipeTab>('coach');
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<RecipeFilters>(NO_RECIPE_FILTERS);
@@ -68,6 +71,7 @@ export default function RecipesScreen() {
             Recipes
           </Text>
         </View>
+        <ShoppingListButton testID="recipes-shopping-list" accent count={shoppingCount} />
       </View>
 
       <Segmented options={RECIPE_TABS} value={tab} onChange={setTab} label="Recipes" testIDPrefix="recipes-tab" kit />
