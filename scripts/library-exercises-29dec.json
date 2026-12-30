@@ -1,0 +1,147 @@
+[
+  {
+    "externalId": "caltracker:dumbbell-thruster",
+    "name": "Dumbbell Thruster",
+    "equipment": "dumbbell",
+    "category": "strength",
+    "trackingType": "weight_reps",
+    "trackingTypeV2": null,
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "quadriceps",
+      "glutes",
+      "triceps"
+    ],
+    "perSide": null,
+    "defaultRows": null,
+    "instructions": [
+      "Stand with your feet a little wider than your hips and hold a dumbbell in each hand at shoulder height, elbows bent and forward.",
+      "Squat down with your chest up and your heels flat until your thighs are about level with the floor.",
+      "Drive up through your feet and use that momentum to press both dumbbells straight overhead as you stand tall.",
+      "Finish with your hips, knees and arms straight. Keep your ribs down and do not lean back.",
+      "Lower the dumbbells to your shoulders and go straight into the next squat."
+    ]
+  },
+  {
+    "externalId": "caltracker:kettlebell-deadlift",
+    "name": "Kettlebell Deadlift",
+    "equipment": "kettlebells",
+    "category": "strength",
+    "trackingType": "weight_reps",
+    "trackingTypeV2": null,
+    "primaryMuscles": [
+      "glutes"
+    ],
+    "secondaryMuscles": [
+      "hamstrings",
+      "lower back",
+      "quadriceps"
+    ],
+    "perSide": null,
+    "defaultRows": null,
+    "instructions": [
+      "Stand with your feet about hip-width apart and a kettlebell on the floor between your feet.",
+      "Push your hips back and bend your knees to take the handle in both hands, with straight arms and a flat back.",
+      "Brace your core, then push the floor away and stand up, keeping the kettlebell close to your body.",
+      "Stand tall with your hips straight and squeeze your glutes. Do not lean back.",
+      "Send your hips back and lower the kettlebell to the floor with control."
+    ]
+  },
+  {
+    "externalId": "caltracker:cable-single-leg-romanian-deadlift",
+    "name": "Cable Single-Leg Romanian Deadlift",
+    "equipment": "cable",
+    "category": "strength",
+    "trackingType": "weight_reps",
+    "trackingTypeV2": null,
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "lower back"
+    ],
+    "perSide": "leg",
+    "defaultRows": null,
+    "instructions": [
+      "Set the cable to the lowest point with a single handle. Face the machine and stand a step back from it.",
+      "Stand on one leg with a soft bend in that knee and hold the handle in the hand on the same side as your standing leg.",
+      "Hinge at the hip, sending your hips back as your free leg lifts straight behind you and the handle travels toward the floor.",
+      "Keep your back flat and your hips square. Stop when you feel a strong stretch in your standing hamstring.",
+      "Squeeze your glute to stand back up. Finish your reps on one leg, then switch."
+    ]
+  },
+  {
+    "externalId": "caltracker:belt-squat-march",
+    "name": "Belt Squat March",
+    "equipment": "machine",
+    "category": "strength",
+    "trackingType": "weight_reps",
+    "trackingTypeV2": null,
+    "primaryMuscles": [
+      "quadriceps"
+    ],
+    "secondaryMuscles": [
+      "glutes",
+      "hamstrings",
+      "calves"
+    ],
+    "perSide": null,
+    "defaultRows": null,
+    "instructions": [
+      "Stand on the belt squat platform with the belt around your hips and the strap attached to the weight. Hold the handle lightly.",
+      "Stand tall to take the weight, then release the safety as your machine is built. Start light.",
+      "Lift one knee to about hip height while the other leg holds you, nearly straight.",
+      "Put that foot down with control and lift the other knee. Keep your hips level and your chest up.",
+      "Keep marching at a steady pace. Count each knee lift as one rep, then lock the safety before you step off."
+    ]
+  },
+  {
+    "externalId": "caltracker:hip-internal-rotation-with-band",
+    "name": "Hip Internal Rotation with Band",
+    "equipment": "bands",
+    "category": "strength",
+    "trackingType": "reps",
+    "trackingTypeV2": null,
+    "primaryMuscles": [
+      "abductors"
+    ],
+    "secondaryMuscles": [
+      "adductors"
+    ],
+    "perSide": "leg",
+    "defaultRows": null,
+    "instructions": [
+      "Sit tall on a bench with your knees bent at about 90 degrees. Anchor a light band low, on the inner side of the working leg, and loop it around that ankle.",
+      "Hold the edge of the bench and keep your thigh still, with your knee pointing forward.",
+      "Move your foot outward, away from the other leg, so your thigh rotates inward at the hip.",
+      "Pause briefly at the end of your range without letting your hips lift or shift.",
+      "Return slowly to the start. Finish your reps, then switch legs."
+    ]
+  },
+  {
+    "externalId": "caltracker:shoulder-external-rotation-strength-test",
+    "name": "Shoulder External Rotation Strength Test",
+    "equipment": "other",
+    "category": "strength",
+    "trackingType": "time",
+    "trackingTypeV2": null,
+    "primaryMuscles": [
+      "shoulders"
+    ],
+    "secondaryMuscles": [
+      "middle back"
+    ],
+    "perSide": "side",
+    "defaultRows": 1,
+    "instructions": [
+      "Sit tall on a bench beside a fixed force gauge or strap. Bend the working elbow to 90 degrees and keep it at your side, with a rolled towel between your elbow and your ribs.",
+      "Hold the strap with your forearm pointing forward and your wrist straight.",
+      "Rotate your forearm outward against the strap and build up to your hardest effort over a second or two. Your arm does not move.",
+      "Hold for a few seconds while breathing, keeping your elbow on the towel and your body still.",
+      "Relax, rest, and repeat on the other side. Stop if you feel pain."
+    ]
+  }
+]

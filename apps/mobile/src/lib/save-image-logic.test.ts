@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SAVED_CARD_PX, SAVE_MESSAGES, captureSize, saveCard, saveDeniedTitle, saveMessages, type SaveImageDeps } from './save-image-logic';
+import { SAVED_CARD_PX, SAVE_MESSAGES, captureOptions, captureSize, saveCard, saveDeniedTitle, saveMessages, type SaveImageDeps } from './save-image-logic';
 
 function deps(over: Partial<SaveImageDeps> = {}): SaveImageDeps & { calls: string[] } {
   const calls: string[] = [];
@@ -90,6 +90,17 @@ describe('save-image wiring', () => {
     const code = src.replace(/^\s*\/\/.*$/gm, '');
     expect(code).not.toMatch(/saveToLibraryAsync|createAssetAsync|import \* as MediaLibrary/);
     expect(code).toMatch(/Asset\.create\(/);
+  });
+});
+
+describe('captureOptions: the summary picture keeps its own size', () => {
+  it('a sticker card is pinned to 1080 × 1350', () => {
+    expect(captureOptions('card', false, 'ios', 3)).toEqual({ format: 'png', quality: 1, result: 'tmpfile', useRenderInContext: false, width: 360, height: 450 });
+  });
+  it('the summary picture is as tall as its rows: no width or height given', () => {
+    for (const os of ['ios', 'android']) {
+      expect(captureOptions('own', true, os, 3)).toEqual({ format: 'png', quality: 1, result: 'tmpfile', useRenderInContext: true });
+    }
   });
 });
 

@@ -3,7 +3,7 @@ import type { WorkoutLogDoc } from '../logs/schema';
 import { exerciseTallies, previousComparableLog, totalOf, type ExerciseTally } from '../progress/recap';
 import type { UnitsLike } from '../units/units';
 import { compareTallies, totalCompareFrom, type CompareStatus } from '../workouts/session-compare';
-import { compareCard, exerciseRowsFromTallies, summaryHero, summaryStats, type SummaryView } from '../workouts/summary-view';
+import { compareCard, exerciseRowsFromTallies, firstTotal, summaryHero, summaryStats, type SummaryView } from '../workouts/summary-view';
 
 // What a shared workout card carries of the Workout Summary, so the post looks like the summary the client saw.
 // award-workout works it out (shareSummary) and stores it in the award; build_community_card copies it onto the card;
@@ -115,5 +115,7 @@ export function shareSummaryView(summary: ShareSummary, exercises: readonly Shar
     stats: summaryStats(compare, true),
     compare: compareCard(compare, true),
     rows: exercises ? exerciseRowsFromTallies(compare, now, before, units, true) : [],
+    // Matches the author's view; the community card itself still draws the comparison cards.
+    firstTotal: firstTotal(counted, true),
   };
 }
