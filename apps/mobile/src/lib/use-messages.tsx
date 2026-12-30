@@ -34,7 +34,7 @@ import { useCoachReactions } from './use-coach-reactions';
 import { useCoachThread } from './use-coach-thread';
 
 export type ThreadItem = CoachMessage | OutboxItem;
-export type Draft = { body: string; photos: OutboxPhoto[] };
+export type Draft = { body: string; photos: OutboxPhoto[]; replyToId?: string | undefined };
 
 type MessagesState = {
   /** 'offline' when the thread could not be read; messages written meanwhile still wait in the outbox. */
@@ -307,6 +307,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
           createdAt,
           photos: queued,
           state: 'sending',
+          ...(draft.replyToId ? { replyToId: draft.replyToId } : null),
         });
         await box.flush();
       })();
@@ -331,6 +332,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       imagePaths: e.photos.map((p) => photoUri(p.thumbUri)),
       createdAt: e.createdAt,
       state: e.state,
+      ...(e.replyToId ? { replyToId: e.replyToId } : null),
     }));
     return {
       status,

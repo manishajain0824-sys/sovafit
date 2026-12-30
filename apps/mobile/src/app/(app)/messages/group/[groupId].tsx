@@ -25,6 +25,7 @@ import { DeleteAsk, WhoReactedSheet } from '@/components/messages/chat-action-sh
 import { ChatBackdrop, ChatFooter, ChatHeader, ChatTitle, DayPill, useChatRoundStyle, useTitlePill } from '@/components/messages/chat-look';
 import { Composer } from '@/components/messages/composer';
 import { useHoldList } from '@/components/messages/hold-list';
+import { SwipeToReply } from '@/components/messages/swipe-to-reply';
 import { ActionMenu, HeldMessage, HoldScrim, ReactionTray, type HoldAction } from '@/components/messages/hold-menu';
 import { GroupIcon } from '@/components/messages/group-icon';
 import { useSignedUrls } from '@/components/messages/use-signed-urls';
@@ -41,6 +42,7 @@ import { photoUri } from '@/lib/outbox-files';
 import { useSession } from '@/lib/session';
 import { useGroupThread } from '@/lib/use-group-thread';
 import { useGroups } from '@/lib/use-groups';
+import { useChatReplies } from '@/lib/use-chat-replies';
 import { useMessageActions } from '@/lib/use-message-actions';
 import { withPressed } from '@/theme/pressed';
 import { palette, space } from '@/theme/theme';
@@ -53,7 +55,7 @@ const RESIGN_AFTER_MS = 8 * 60 * 1000;
 /** The message being reported: the list of reasons is open. */
 type Sheet = { messageId: string };
 
-const ACTION_LABELS: Record<Exclude<PhoneMenuItem, 'block'>, string> = { copy: 'Copy', edit: 'Edit', delete: 'Delete message', report: 'Report' };
+const ACTION_LABELS: Record<Exclude<PhoneMenuItem, 'block'>, string> = { copy: 'Copy', edit: 'Edit', delete: 'Delete message', report: 'Report', reply: 'Reply' };
 const say = (message: string) => Alert.alert(message);
 
 /**
@@ -87,6 +89,7 @@ export default function GroupThread() {
       imagePaths: e.photos.map((p) => photoUri(p.thumbUri)),
       createdAt: e.createdAt,
       state: e.state,
+      ...(e.replyToId ? { replyToId: e.replyToId } : null),
     }));
     return buildChatRows({ items: mergeOutbox(messages, outbox), comments: [], hasMore: thread.hasMore, now: new Date().toISOString(), timeZone });
   }, [entries, messages, thread.hasMore, timeZone]);
@@ -98,8 +101,6 @@ export default function GroupThread() {
     for (const m of messages) if (!m.removed) for (const p of m.imagePaths) out.add(p).add(thumbPathOf(p));
     return [...out];
   }, [messages]);
-  const sign = useCallback((p: string[]) => signGroupPhotos(p, lostPhotos), [lostPhotos]);
-  const urls = useSignedUrls(paths, { sign, resignAfterMs: RESIGN_AFTER_MS });
 
   // A photo open full screen closes when its message is deleted, removed, or gone with a blocked sender.
   const photoShown = openPhoto !== null && photoStillShown(messages, openPhoto.messageId);
@@ -174,8 +175,21 @@ export default function GroupThread() {
   const heldKey = held && heldMenu ? held.clientMsgId : null;
   const hold = useHoldList<ChatRow>(heldKey, actions.close, { actions: heldMenu?.items.length ?? 0, tray: heldMenu?.reactions ?? false }, { top: headerHeight, bottom: footerHeight });
 
+  const replies = useChatReplies<ChatRow>({ kind: 'group_message', messages, rows, listRef: hold.list.ref, hasMore: thread.hasMore, loadEarlier: thread.loadEarlier });
+  const sign = useCallback((p: string[]) => signGroupPhotos(p, lostPhotos), [lostPhotos]);
+  const signed = useMemo(() => [...new Set([...paths, ...replies.paths])], [paths, replies.paths]);
+  const urls = useSignedUrls(signed, { sign, resignAfterMs: RESIGN_AFTER_MS });
+  const quoteName = (id: string) => bubbleName(id);
+
+  function answer(m: GroupMessage) {
+    actions.close();
+    actions.cancelEdit();
+    replies.reply(m);
+  }
+
   function heldActions(m: GroupMessage, items: readonly PhoneMenuItem[]): HoldAction[] {
     const run: Record<PhoneMenuItem, () => void> = {
+      reply: () => answer(m),
       copy: () => {
         actions.close();
         void Clipboard.setStringAsync(m.body).catch(() => undefined);
@@ -265,6 +279,7 @@ export default function GroupThread() {
             <ChatBackdrop />
             <FlatList
               {...hold.list}
+            onScrollToIndexFailed={replies.onScrollToIndexFailed}
               testID="group-thread"
               style={styles.thread}
               contentContainerStyle={[styles.list, { paddingTop: footerHeight + 10, paddingBottom: headerHeight + 8 }, !large && styles.listGroup]}
@@ -293,7 +308,7 @@ export default function GroupThread() {
                 const stored = 'id' in r.item ? (byId.get(r.item.id) ?? null) : null;
                 const mine = stored ? stored.senderId === me : true;
                 const menu = stored ? menuOf(stored) : null;
-                const bubble = (
+                const message = (
                   <Bubble
                     item={r.item}
                     mine={mine}
@@ -312,9 +327,14 @@ export default function GroupThread() {
                     onOpenReactions={stored ? () => actions.openWho(stored.id) : undefined}
                     onLongPress={stored && menu ? () => actions.hold(stored.id) : undefined}
                     lit={stored !== null && actions.editing?.id === stored.id}
+                    flash={stored !== null && replies.flashId === stored.id}
+                    {...replies.bubble(r.item, me, quoteName, urls)}
                     heldMaxHeight={r.key === heldKey ? hold.heldMaxHeight : undefined}
                   />
                 );
+                // Swipe right answers, where the menu would offer Reply.
+                const swipe = stored && menu?.items.includes('reply') && heldKey === null ? () => answer(stored) : undefined;
+                const bubble = r.key === heldKey ? message : <SwipeToReply onReply={swipe}>{message}</SwipeToReply>;
                 if (!stored || !menu || r.key !== heldKey) return bubble;
                 const myReaction = (reactions[stored.id] ?? []).find((x) => x.userId === me)?.reaction ?? null;
                 return (
@@ -340,7 +360,8 @@ export default function GroupThread() {
               <Composer
                 onSend={(draft) => {
                   actions.clearNotice();
-                  groups?.send(groupId, draft);
+                  groups?.send(groupId, { ...draft, replyToId: replies.replyToId });
+                  replies.clear();
                 }}
                 placeholder="Message the group"
                 maxPhotos={GROUP_MAX_PHOTOS}
@@ -348,6 +369,7 @@ export default function GroupThread() {
                 coachTask={false}
                 edit={actions.editing ? { ...actions.editing, onSave: actions.saveEdit, onCancel: actions.cancelEdit } : null}
                 notice={actions.notice}
+                reply={replies.strip(me, quoteName, urls)}
               />
             )}
             {heldKey ? <HoldScrim edge="bottom" onClose={actions.close} /> : null}

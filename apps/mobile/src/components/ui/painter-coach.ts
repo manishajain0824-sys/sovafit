@@ -39,6 +39,14 @@ export function bubbleFill(mine: boolean, scheme: ThemeName): string {
   return mine ? mixHex(c.card, c.primary, scheme === 'light' ? 0.38 : 0.34) : c.card;
 }
 
+/** The quoted message inside a bubble (chat reply drawing): a nested card; in my own bubble, a lighter card. */
+export function quoteStyle(mine: boolean, scheme: ThemeName): ViewStyle {
+  const c = colors[scheme];
+  const lv = cardLevels[scheme];
+  // 55% card and 40% edge over my own fill (8-digit hex: the alpha is the last pair).
+  return { borderRadius: 10, borderWidth: 1, backgroundColor: mine ? `${c.card}8C` : lv.nest, borderColor: mine ? `${c.selectedEdge}66` : lv.nestBd };
+}
+
 /** The initials circle beside the last bubble of a run in a group chat. */
 export function chatAvatarStyle(scheme: ThemeName): ViewStyle {
   return { backgroundColor: colors[scheme].card, borderColor: cardLevels[scheme].heroBorder, borderWidth: 1.5 };

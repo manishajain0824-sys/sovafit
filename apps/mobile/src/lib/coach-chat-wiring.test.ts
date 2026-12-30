@@ -12,7 +12,7 @@ const list = read('app/(app)/messages/index.tsx');
 
 describe('private chat display: wiring', () => {
   it('every read of a message names edited_at and deleted_at', () => {
-    expect(api).toContain("export const MESSAGE_COLUMNS = 'id, sender_id, body, image_paths, client_msg_id, created_at, edited_at, deleted_at';");
+    expect(api).toContain("export const MESSAGE_COLUMNS = 'id, sender_id, body, image_paths, client_msg_id, created_at, edited_at, deleted_at, reply_to_id';");
     // Four reads of the chat, and the one message read back after my own edit or delete (chat actions PR 9).
     expect(api.match(/\.select\(MESSAGE_COLUMNS\)/g)?.length).toBe(5);
     expect(api).toContain("loadReactionRows('message_reactions', messageIds)");
