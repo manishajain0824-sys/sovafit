@@ -34,6 +34,15 @@ describe('the one-bar Nutrition tabs', () => {
     }
   });
 
+  it('gives each tab a 44 px box to press around its 40 px pill (the UI audit measures the link itself)', () => {
+    const css = read('./nutrition.module.css');
+    const tab = css.match(/^\.segTab \{[^}]*\}/m)?.[0] ?? '';
+    expect(tab).toContain('min-height: 44px');
+    expect(tab).toContain('margin: -2px 0');
+    expect(tab).toContain('border-block-width: 2px');
+    expect(tab).toContain('background-clip: padding-box');
+  });
+
   it('keeps no separate-pill style behind', () => {
     expect(read('./nutrition.module.css')).not.toMatch(/^\.tabs \{/m);
   });

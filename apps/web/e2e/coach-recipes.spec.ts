@@ -534,7 +534,7 @@ test('the same one-bar tabs on every Nutrition page: recipe list, Meal plans, re
       { path: `/meals/${meal.data.id}/edit`, current: 'Recipes', widths: [1440] },
     ];
     for (const theme of ['light', 'dark'] as const) {
-      await page.context().addCookies([{ name: 'ct-theme', value: theme, url: page.url() }]);
+      await page.context().addCookies([{ name: 'ct-theme', value: theme, url: new URL(page.url()).origin }]);
       for (const p of pages) {
         for (const width of p.widths) {
           await page.setViewportSize({ width, height: 900 });
@@ -564,6 +564,7 @@ test('the same one-bar tabs on every Nutrition page: recipe list, Meal plans, re
                 fill: getComputedStyle(a).backgroundColor,
                 width: a.getBoundingClientRect().width,
                 height: a.getBoundingClientRect().height,
+                pill: a.clientHeight,
               })),
             };
           });
@@ -572,7 +573,9 @@ test('the same one-bar tabs on every Nutrition page: recipe list, Meal plans, re
           expect(Math.round(drawn.height), at).toBe(50);
           expect(Math.abs(drawn.links[0]!.width - drawn.links[1]!.width), at).toBeLessThanOrEqual(1);
           for (const link of drawn.links) {
-            expect(Math.round(link.height), at).toBe(40);
+            // A 40 px pill to look at, 44 px or more to press.
+            expect(link.pill, at).toBe(40);
+            expect(Math.round(link.height), at).toBeGreaterThanOrEqual(44);
             expect(link.current, at).toBe(link.text === p.current ? 'page' : null);
             expect(link.fill, at).toBe(link.text === p.current ? drawn.card : 'rgba(0, 0, 0, 0)');
           }

@@ -27,13 +27,16 @@
    words on a wide page, the whole width on a phone. */
 .segTabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-self: flex-start; padding: 4px; border-radius: 26px; background: var(--ct-fill); border: 1px solid var(--ct-border); }
 .segTab {
-  position: relative; display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 var(--ct-space-4);
-  border: 1px solid transparent; border-radius: 20px; color: var(--ct-text2); text-decoration: none; white-space: nowrap; font-size: 14px; font-weight: 800;
+  position: relative; display: flex; align-items: center; justify-content: center; min-height: 44px; margin: -2px 0; padding: 0 calc(var(--ct-space-4) + 1px);
+  border: 0 solid transparent; border-block-width: 2px; background-clip: padding-box; border-radius: 20px / 22px;
+  color: var(--ct-text2); text-decoration: none; white-space: nowrap; font-size: 14px; font-weight: 800;
 }
-/* 40 px to look at, 46 px to press. */
-.segTab::before { content: ''; position: absolute; inset: -4px 0; }
+/* 40 px to look at (the link's colour stops inside its clear top and bottom edges), 46 px to press. */
+.segTab::after { content: ''; position: absolute; inset: -3px 0; }
 .segTab:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
-.segCurrent { background: var(--ct-card); color: var(--ct-text); border-color: var(--ct-card-edge); box-shadow: var(--ct-shadow-sm); }
+.segCurrent { background-color: var(--ct-card); color: var(--ct-text); }
+/* The raised pill's edge and shadow, on the 40 px it is drawn on. */
+.segCurrent::before { content: ''; position: absolute; inset: 0; border: 1px solid var(--ct-card-edge); border-radius: 20px; box-shadow: var(--ct-shadow-sm); }
 @container (max-width: 599.98px) {
   .segTabs { align-self: stretch; }
 }
