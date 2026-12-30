@@ -1,6 +1,8 @@
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect } from '@/lib/use-focus-effect';
+import { groupJumpKey, takeJump } from '@/lib/pending-jump';
 import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -176,6 +178,24 @@ export default function GroupThread() {
   const hold = useHoldList<ChatRow>(heldKey, actions.close, { actions: heldMenu?.items.length ?? 0, tray: heldMenu?.reactions ?? false }, { top: headerHeight, bottom: footerHeight });
 
   const replies = useChatReplies<ChatRow>({ kind: 'group_message', messages, rows, listRef: hold.list.ref, hasMore: thread.hasMore, loadEarlier: thread.loadEarlier });
+
+  // Back from Search or Media with a message to show: read around it, then scroll to it and outline it.
+  const { jumpTo, landed } = thread;
+  useFocusEffect(
+    useCallback(() => {
+      const id = takeJump(groupJumpKey(groupId));
+      if (id) void jumpTo(id);
+    }, [groupId, jumpTo]),
+  );
+  const replyJump = replies.jump;
+  const handled = useRef(landed);
+  useEffect(() => {
+    // Once per landing, whatever else changes.
+    if (!landed || handled.current === landed) return;
+    handled.current = landed;
+    if (landed.found) replyJump(landed.id);
+    else Alert.alert('This message is no longer in the chat.');
+  }, [landed, replyJump]);
   const sign = useCallback((p: string[]) => signGroupPhotos(p, lostPhotos), [lostPhotos]);
   const signed = useMemo(() => [...new Set([...paths, ...replies.paths])], [paths, replies.paths]);
   const urls = useSignedUrls(signed, { sign, resignAfterMs: RESIGN_AFTER_MS });
@@ -258,7 +278,7 @@ export default function GroupThread() {
             testID="group-info"
             accessibilityRole="button"
             accessibilityLabel={info ? `${info.name}, ${sub}` : 'Group chat'}
-            accessibilityHint="Members and notifications"
+            accessibilityHint="Search, photos, members and notifications"
             disabled={!info}
             onPress={() => router.push(`/messages/members/${groupId}`)}
             style={titlePill}
@@ -293,6 +313,14 @@ export default function GroupThread() {
                 thread.status === 'offline' ? undefined : <View style={[styles.center, styles.flip]}>
                   <Text style={text('body')}>No messages yet. Say hello to the group.</Text>
                 </View>
+              }
+              ListHeaderComponent={
+                // Opened at an older message (Search, Media): the newer ones come a page at a time.
+                thread.hasNewer && rows.length > 0 ? (
+                  <Pressable testID="show-newer" accessibilityRole="button" disabled={heldKey !== null} accessibilityElementsHidden={heldKey !== null} onPress={() => void thread.loadNewer().catch(() => undefined)} style={withPressed(styles.more)}>
+                    <Text style={text('caption')}>Show newer messages</Text>
+                  </Pressable>
+                ) : undefined
               }
               ListFooterComponent={
                 thread.hasMore && rows.length > 0 ? (

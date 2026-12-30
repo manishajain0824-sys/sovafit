@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@/lib/use-focus-effect';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { KeyboardAvoid } from '@/components/ui/keyboard-avoid';
@@ -21,7 +21,8 @@ import { Button } from '@/components/ui';
 import { ChatThreadShapes } from '@/components/ui/loading-shapes';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { SERVER_BUSY } from '@/lib/backoff';
-import { COACH_PROFILE_HREF, coachProfileHint } from '@/lib/coach-nav';
+import { chatInfoHint, COACH_INFO_HREF } from '@/lib/coach-nav';
+import { coachJumpKey, takeJump } from '@/lib/pending-jump';
 import { clockTime, isLargeText } from '@/lib/chat-format';
 import { chatRuns } from '@/lib/chat-runs';
 import { buildChatRows, coachFirstName, type ChatRow, type WorkoutComment } from '@/lib/coach-tab';
@@ -101,9 +102,16 @@ export default function CoachChat() {
   }, [openPhoto, photoShown]);
 
   const hasMore = chat?.hasMore ?? false;
+  const hasNewer = chat?.hasNewer ?? false;
+  // Opened at an older message: workout comments newer than the newest message held wait for "Show newer".
+  const shownComments = useMemo(() => {
+    if (!hasNewer) return comments;
+    const newest = sent.reduce<string | null>((max, m) => (max === null || m.createdAt > max ? m.createdAt : max), null);
+    return newest === null ? comments : comments.filter((c) => c.createdAt <= newest);
+  }, [comments, hasNewer, sent]);
   const rows = useMemo(
-    () => buildChatRows({ items: items ?? [], comments, hasMore, now: new Date().toISOString(), timeZone }),
-    [items, comments, hasMore, timeZone],
+    () => buildChatRows({ items: items ?? [], comments: shownComments, hasMore, now: new Date().toISOString(), timeZone }),
+    [items, shownComments, hasMore, timeZone],
   );
 
   const me = chat?.me ?? '';
@@ -146,6 +154,32 @@ export default function CoachChat() {
   const signed = useMemo(() => [...new Set([...paths, ...replies.paths])], [paths, replies.paths]);
   const urls = useSignedUrls(signed);
   const quoteName = () => first ?? 'Your coach';
+
+  // Back from Search or Media with a message to show: read around it, then scroll to it and outline it.
+  const jumpTo = chat?.jumpTo;
+  // Kept in a ref: the jump keeps its place while the rows it reads change.
+  const replyJump = useRef(replies.jump);
+  useEffect(() => {
+    replyJump.current = replies.jump;
+  });
+  useFocusEffect(
+    useCallback(() => {
+      const id = jumpTo ? takeJump(coachJumpKey) : null;
+      if (!jumpTo || !id) return;
+      let alive = true;
+      jumpTo(id).then(
+        (found) => {
+          if (!alive) return;
+          if (found) replyJump.current(id);
+          else Alert.alert('This message is no longer in the chat.');
+        },
+        () => alive && Alert.alert('Couldn’t open the message. Check your connection and try again.'),
+      );
+      return () => {
+        alive = false;
+      };
+    }, [jumpTo]),
+  );
 
   function answer(m: CoachMessage) {
     actions.close();
@@ -208,13 +242,13 @@ export default function CoachChat() {
       scrim={heldKey ? <HoldScrim edge="top" onClose={actions.close} /> : null}
       below={banner}
     >
-      {/* The coach's photo and name: one button (at least 44 pt tall) that opens the Coach screen. */}
+      {/* The coach's photo and name: one button (at least 44 pt tall) that opens Chat info (Search, Media, the Coach screen). */}
       <Pressable
         testID="coach-chat-profile"
-        onPress={() => router.push(COACH_PROFILE_HREF)}
+        onPress={() => router.push(COACH_INFO_HREF)}
         accessibilityRole="button"
         accessibilityLabel={coachName ? `${coachName}, your coach` : 'Your coach'}
-        accessibilityHint={coachProfileHint(first)}
+        accessibilityHint={chatInfoHint(first)}
         style={({ pressed }) => [titlePill, pressed && styles.pressed]}
       >
         <CoachAvatar name={coachName ?? 'Coach'} url={coach?.avatarUrl ?? null} size={38} tint />
@@ -268,6 +302,14 @@ export default function CoachChat() {
               <View style={[styles.center, styles.flip]}>
                 <Text style={text('body')}>No messages yet. Say hello to {first ?? 'your coach'}.</Text>
               </View>
+            }
+            ListHeaderComponent={
+              // Opened at an older message (Search, Media): the newer ones come a page at a time.
+              chat.hasNewer && !empty ? (
+                <Pressable testID="show-newer" accessibilityRole="button" disabled={heldKey !== null} accessibilityElementsHidden={heldKey !== null} onPress={() => void chat.loadNewer().catch(() => undefined)} style={withPressed(styles.more)}>
+                  <Text style={text('caption')}>Show newer messages</Text>
+                </Pressable>
+              ) : undefined
             }
             ListFooterComponent={
               chat.hasMore && !empty ? (

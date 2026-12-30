@@ -6,7 +6,8 @@
 import { likePattern, shownInSearch, type MediaRow } from '@caltracker/shared';
 import { supabase } from './supabase';
 
-export type ChatRef = { kind: 'group'; id: string } | { kind: 'coach'; id: string };
+/** A group (its id) or the client's chat with their coach (the conversation id). */
+export type ChatRef = { kind: 'group' | 'coach'; id: string };
 
 export const SEARCH_PAGE = 30;
 export const MEDIA_PAGE = 60;
@@ -86,7 +87,9 @@ export async function chatMediaCount(chat: ChatRef): Promise<{ count: number; mo
  * that message is deleted or can no longer be read (removed, blocked, left the group). Throws when a read fails.
  */
 export async function loadAround<T extends object>(chat: ChatRef, messageId: string, columns: string): Promise<{ rows: T[]; olderMore: boolean; newerMore: boolean } | null> {
-  const target = check(await rowsOf<{ id: string; created_at: string; deleted_at: string | null }>(chat, 'id, created_at, deleted_at').eq('id', messageId).maybeSingle().then((a) => (a.error ? a : { data: [a.data], error: null })), 'open the message')[0];
+  const found = await rowsOf<{ id: string; created_at: string; deleted_at: string | null }>(chat, 'id, created_at, deleted_at').eq('id', messageId).maybeSingle();
+  if (found.error) throw new Error(`Could not open the message: ${found.error.message}`);
+  const target = found.data;
   if (!target || !shownInSearch(target)) return null;
   const [older, newer] = await Promise.all([
     rowsOf<T>(chat, columns).lte('created_at', target.created_at).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(AROUND_PAGE + 1),
