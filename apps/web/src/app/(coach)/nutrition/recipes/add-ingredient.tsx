@@ -107,8 +107,9 @@ export function AddIngredient({
     setOpening(r.key);
     setError(null);
     const res = await openUsdaIngredient(fdcId);
+    // Free the rows even when the search text has moved on since the tap.
+    setOpening((o) => (o === r.key ? null : o));
     if (mine !== seq.current) return;
-    setOpening(null);
     if (!res.ok) {
       setError(res.code);
       return;
@@ -194,6 +195,7 @@ export function AddIngredient({
         onChange={(v) => {
           setQ(v);
           setOpen(null);
+          setOpening(null);
           setError(null);
         }}
         data-testid="ingredient-search"

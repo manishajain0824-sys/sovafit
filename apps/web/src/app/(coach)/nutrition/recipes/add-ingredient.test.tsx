@@ -100,4 +100,23 @@ describe('AddIngredient: USDA results in "More foods"', () => {
     await click(button('Greek'));
     expect(host.querySelector('[data-testid="error"]')?.textContent).toBe('ingredient_search_failed');
   });
+
+  it('keeps the results tappable when the coach types while a USDA food is still opening', async () => {
+    let finish: (r: unknown) => void = () => {};
+    actions.openUsdaIngredient.mockReturnValue(new Promise((done) => (finish = done)));
+    await search(local(1));
+    await click(button('Greek'));
+    const input = host.querySelector<HTMLInputElement>('[data-testid="q"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'yogu');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    await act(() => Promise.resolve(finish({ ok: false, code: 'ingredient_search_failed' })));
+    const results = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="ingredient-result"]')];
+    expect(results.length).toBeGreaterThan(0);
+    expect(results.filter((b) => b.disabled)).toHaveLength(0);
+    // The old search's failure is not shown under the new one.
+    expect(host.querySelector('[data-testid="error"]')).toBeNull();
+  });
 });
