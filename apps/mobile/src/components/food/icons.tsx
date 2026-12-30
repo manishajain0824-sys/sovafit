@@ -104,6 +104,26 @@ export function CalendarIcon({ size = 20 }: { size?: number }) {
   );
 }
 
+/** A plain clock: the recipe's total time on its page. */
+export function ClockIcon({ size = 16, color = palette.text2 }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2} {...hidden}>
+      <Circle cx="12" cy="12" r="9" />
+      <Path d="M12 7v5l3 2" />
+    </Svg>
+  );
+}
+
+/** Head and shoulders: "From your coach" on a recipe. */
+export function PersonIcon({ size = 15, color = palette.text2 }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.1} {...hidden}>
+      <Circle cx="12" cy="8" r="3.6" />
+      <Path d="M5 20c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5" />
+    </Svg>
+  );
+}
+
 export function CaretIcon({ size = 14 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2.8} {...hidden}>
