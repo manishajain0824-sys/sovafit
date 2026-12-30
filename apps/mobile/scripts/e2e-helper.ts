@@ -33,6 +33,7 @@
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-meal-plan client@demo.local   the seed coach assigns "E2E Meal plan" (2 weeks from today: Lunch "E2E Chicken bowl" today, "E2E Tuna wrap" other days, Dinner picks from the recipe book) and shares "E2E Rice bowl"
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-shopping-plan client@demo.local   seed-meal-plan, then the client picks "E2E Rice bowl" for Dinner on Mon and Tue of the shopping week
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-shopping-recipe client@demo.local   (after seed-shopping-plan) the client puts "E2E Rice bowl" on the shopping week's Plan list for 6 servings; seed-shopping-plan takes added recipes off again
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-shopping-recipes client@demo.local   take every added recipe off the client's shopping lists
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-meal-plan client@demo.local   end that plan's assignments (the plan and E2E recipe stay; seeding again reuses them; run cleanup-food first)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts community-coach-post "<text>"   the demo coach posts in the community
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts community-buddy-post "<text>"   a second demo client (buddy) posts
@@ -1518,9 +1519,8 @@ export async function seedShoppingPlan(email: string): Promise<void> {
   const client = createClient<Database>(localUrl(), key, { auth: { persistSession: false } });
   const signedIn = await client.auth.signInWithPassword({ email, password: 'demo-password-123' });
   if (signedIn.error) throw new Error(`Client sign-in failed: ${signedIn.error.message}`);
-  // A recipe left on a list by an earlier run would change the rows the flow taps (RLS: only the client's own).
-  const cleared = await client.from('shopping_list_recipes').delete().gte('servings', 0);
-  if (cleared.error) throw cleared.error;
+  // A recipe left on a list by an earlier run would change the rows the flow taps.
+  await clearShoppingRecipes(client);
   for (const n of [0, 1]) {
     const day = new Date(monday + n * 86_400_000).toISOString().slice(0, 10);
     const item = await admin.from('meal_plan_items').select('id').eq('version_id', live.data.version_id).eq('kind', 'pick').eq('day', n + 1).single();
@@ -1530,9 +1530,20 @@ export async function seedShoppingPlan(email: string): Promise<void> {
   }
 }
 
+/** Takes every added recipe off the signed-in client's lists (RLS: only their own). */
+async function clearShoppingRecipes(client: Awaited<ReturnType<typeof signedInClient>>): Promise<void> {
+  const cleared = await client.from('shopping_list_recipes').delete().gte('servings', 0);
+  if (cleared.error) throw cleared.error;
+}
+
+/** For a flow that adds from the recipe page: the recipe must not be on a list yet. */
+export async function cleanupShoppingRecipes(email: string): Promise<void> {
+  await clearShoppingRecipes(await signedInClient(email));
+}
+
 /**
  * After seed-shopping-plan: the client puts "E2E Rice bowl" on the shopping week's Plan list for 6 servings (signed in,
- * so RLS applies), as the recipe page will. The app has no button for it yet.
+ * so RLS applies), as the recipe page does.
  */
 export async function seedShoppingRecipe(email: string): Promise<void> {
   const client = await signedInClient(email);
@@ -1807,6 +1818,7 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'seed-meal-plan') await seedMealPlan(email);
   else if (action === 'seed-shopping-plan') await seedShoppingPlan(email);
   else if (action === 'seed-shopping-recipe') await seedShoppingRecipe(email);
+  else if (action === 'cleanup-shopping-recipes') await cleanupShoppingRecipes(email);
   else if (action === 'cleanup-meal-plan') await cleanupMealPlan();
   else if (action === 'community-coach-post') await communityPost((await demoCommunity()).coachId, email);
   else if (action === 'community-buddy-post') await communityPost(await buddyId(), email);

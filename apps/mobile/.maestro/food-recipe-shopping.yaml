@@ -1,0 +1,124 @@
+# Recipe page > shopping list (drawing-v10, 29 Dec 2026). The client has no meal plan, so the recipe goes on "My list"
+# (made if there is none). The seed coach recipe "E2E Rice bowl" makes 4 servings and has one ingredient, "E2E Rice":
+# "Add to shopping list" says "1 ingredient added for 4 servings", "See list" opens the list with that food on it, back on
+# the recipe the button reads "On your list"; more servings make it "Add to shopping list" again. The header button opens
+# the list too, the line's sheet takes the recipe off, and the recipe page offers to add it again.
+# Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
+appId: app.sovafit.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-meal-plan, EMAIL: '-' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-food-targets, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-coach-recipe, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-shopping-recipes, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- extendedWaitUntil:
+    visible:
+      id: tab-food
+    timeout: 20000
+- tapOn:
+    id: tab-food
+- tapOn:
+    id: food-add-recipes
+- tapOn: 'E2E Rice bowl.*'
+- extendedWaitUntil:
+    visible:
+      id: recipe-name
+    timeout: 15000
+- assertVisible:
+    id: recipe-shopping-list
+# The button is under the servings card, below the fold.
+- scrollUntilVisible:
+    element:
+      id: recipe-shopping-add
+    direction: DOWN
+    visibilityPercentage: 100
+- assertVisible: 'Add to shopping list'
+- takeScreenshot: recipe-shopping-1-add
+- tapOn:
+    id: recipe-shopping-add
+- extendedWaitUntil:
+    visible: '1 ingredient added for 4 servings'
+    timeout: 10000
+# The toast is up for 5 seconds: screenshot, then straight to "See list".
+- takeScreenshot: recipe-shopping-2-added
+- tapOn:
+    id: recipe-added-see
+- extendedWaitUntil:
+    visible:
+      id: shopping-summary
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: shopping-row-e2e-rice-open
+- takeScreenshot: recipe-shopping-3-list
+# Back on the recipe: still on the list. One more serving offers to add the new amount.
+- tapOn:
+    id: shopping-back
+- extendedWaitUntil:
+    visible: 'On your list'
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: recipe-cook-more
+    direction: UP
+    visibilityPercentage: 100
+- tapOn:
+    id: recipe-cook-more
+- scrollUntilVisible:
+    element:
+      id: recipe-shopping-add
+    direction: DOWN
+    visibilityPercentage: 100
+- assertVisible: 'Add to shopping list'
+# The header button opens the list; the line's sheet takes the recipe off.
+- scrollUntilVisible:
+    element:
+      id: recipe-shopping-list
+    direction: UP
+    visibilityPercentage: 100
+- tapOn:
+    id: recipe-shopping-list
+- extendedWaitUntil:
+    visible:
+      id: shopping-summary
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: shopping-row-e2e-rice-open
+- tapOn:
+    id: shopping-row-e2e-rice-open
+- extendedWaitUntil:
+    visible: Remove E2E Rice bowl from the list
+    timeout: 5000
+- tapOn:
+    id: shopping-recipe-remove
+- extendedWaitUntil:
+    notVisible:
+      id: shopping-row-e2e-rice-open
+    timeout: 10000
+- tapOn:
+    id: shopping-back
+- scrollUntilVisible:
+    element:
+      id: recipe-shopping-add
+    direction: DOWN
+    visibilityPercentage: 100
+- assertVisible: 'Add to shopping list'
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-coach-recipe, EMAIL: '-' }
