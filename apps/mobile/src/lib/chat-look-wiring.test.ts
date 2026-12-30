@@ -64,6 +64,9 @@ describe('look check fixes', () => {
   });
   it('a coach is named in the bubble as in the header', () => {
     expect(screens.group).toContain('groupSenderLabel(');
+    // From the stored name, never from "Former member"; the initials stay the person's own.
+    expect(screens.group).toContain("groupSenderLabel({ name: member?.name ?? '', role: member?.role ?? 'client' }) || senderName(members, id)");
+    expect(screens.group).toContain('initialsOf={stored && !mine ? senderName(members, stored.senderId) : undefined}');
   });
   it('at the largest text a chat name has its own two lines, the time under it', () => {
     expect(list).toContain('numberOfLines={large ? 2 : 1}');

@@ -262,6 +262,12 @@ describe('Bubble: runs of messages (pictures 2 and 5)', () => {
     expect(at('bubble-tail')).toBeLessThan(at('message-meta'));
   });
 
+  it('the initials are the person\'s own, not the "Coach" in front of the name', () => {
+    const shown = words(draw({ group: true, sender: 'Coach Sam', initialsOf: 'Sam Taylor' }));
+    expect(shown).toContain('ST');
+    expect(shown).not.toContain('CS');
+  });
+
   it('the time takes a short row of its own only when it did not fit after the words', () => {
     measured.wrappedFor = 'I’ll bring the bands|5:32 pm|1';
     const els = draw({});

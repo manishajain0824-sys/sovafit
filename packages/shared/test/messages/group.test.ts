@@ -130,6 +130,11 @@ describe('groupSenderLabel', () => {
     expect(groupSenderLabel({ name: 'Sam', role: 'coach' })).toBe('Coach Sam');
     expect(groupSenderLabel({ name: 'Coach Sam', role: 'coach' })).toBe('Coach Sam');
   });
+  it('uses the coach\'s first name only', () => {
+    expect(groupSenderLabel({ name: 'Sam Taylor', role: 'coach' })).toBe('Coach Sam');
+    expect(groupSenderLabel({ name: '  Coach Sam Taylor ', role: 'coach' })).toBe('Coach Sam');
+    expect(groupSenderLabel({ name: '   ', role: 'coach' })).toBe('');
+  });
   it('leaves everyone else, and a missing name, as they are', () => {
     expect(groupSenderLabel({ name: 'Ana Ruiz', role: 'client' })).toBe('Ana Ruiz');
     expect(groupSenderLabel({ name: '', role: 'coach' })).toBe('');

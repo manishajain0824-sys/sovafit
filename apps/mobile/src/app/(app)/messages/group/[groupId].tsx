@@ -203,7 +203,10 @@ export default function GroupThread() {
     : null;
   const offline = thread.status === 'offline' || actions.offline;
 
-  const bubbleName = (id: string) => groupSenderLabel({ name: senderName(members, id), role: members.find((m) => m.userId === id)?.role ?? 'client' });
+  const bubbleName = (id: string) => {
+    const member = members.find((m) => m.userId === id);
+    return groupSenderLabel({ name: member?.name ?? '', role: member?.role ?? 'client' }) || senderName(members, id);
+  };
   const count = members.filter((m) => m.role === 'client').length;
   const sub = `${count} ${count === 1 ? 'member' : 'members'}`;
 
@@ -297,6 +300,7 @@ export default function GroupThread() {
                     group
                     {...runs.get(r.key)}
                     sender={stored && !mine ? bubbleName(stored.senderId) : undefined}
+                    initialsOf={stored && !mine ? senderName(members, stored.senderId) : undefined}
                     seen={false}
                     timeZone={timeZone}
                     urls={urls}

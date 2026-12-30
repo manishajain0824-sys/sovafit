@@ -20,6 +20,8 @@ export type BubbleProps = {
   onOpenReactions?: (() => void) | undefined;
   /** Who sent it (others' messages in a group chat). */
   sender?: string | undefined;
+  /** The name the initials come from, when `sender` has a title in front ("Coach Sam"). */
+  initialsOf?: string | undefined;
   /** Whose message a screen reader says the options are for, when there is no `sender` (the coach in the private chat). */
   from?: string | undefined;
   /** A group chat: others' messages carry the name (first of a run) and keep room for initials (shown by the last). */
@@ -112,7 +114,7 @@ const roomFor = (words: string) => `\u2003${words.replace(/ /g, '\u00a0')}`;
  * Tap to retry and Delete under it. A deleted message is one grey line; reactions are a pill over the bubble's bottom
  * edge, on the sender's side. The menu opens by press and hold, or a screen reader's action.
  */
-export function Bubble({ item, sender, from, group, first = true, last = true, onLongPress: hold, mine, seen, timeZone, urls, error, onRetry, onDelete, onOpenPhoto, pill, onOpenReactions, heldMaxHeight, lit }: BubbleProps) {
+export function Bubble({ item, sender, initialsOf, from, group, first = true, last = true, onLongPress: hold, mine, seen, timeZone, urls, error, onRetry, onDelete, onOpenPhoto, pill, onOpenReactions, heldMaxHeight, lit }: BubbleProps) {
   const { text, scheme } = useTheme();
   // How tall the held message would be unclipped, to know whether it fades out.
   const [fullHeight, setFullHeight] = useState(0);
@@ -272,7 +274,7 @@ export function Bubble({ item, sender, from, group, first = true, last = true, o
           importantForAccessibility="no-hide-descendants"
           style={[styles.initials, chatAvatarStyle(scheme), !last && styles.hidden, face && styles.initialsWithPill]}
         >
-          {last ? <Text style={[text('caption'), styles.initialsText]} maxFontSizeMultiplier={1}>{initials(sender ?? '')}</Text> : null}
+          {last ? <Text style={[text('caption'), styles.initialsText]} maxFontSizeMultiplier={1}>{initials(initialsOf ?? sender ?? '')}</Text> : null}
         </View>
       ) : null}
       <View style={[styles.column, mine ? styles.columnMine : styles.columnTheirs]}>
