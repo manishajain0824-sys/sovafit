@@ -2038,7 +2038,9 @@ export {
   shoppingWeek,
   shoppingWeekLabel,
 } from './food/shopping-list';
-export type { AddItemChip, AddItemsSuggestions, NewOwnItem, ShoppingIngredient, ShoppingLine, ShoppingMeal, ShoppingRawLine, ShoppingRecipe, ShoppingTextRow, ShoppingUnit } from './food/shopping-list';
+export { addedToast, entryButtonState, openCount, recipeEntryKeys, recipeEntryMeals, recipeListTarget } from './food/shopping-recipes';
+export type { EntryBookRef, RecipeEntry, RecipeListTarget } from './food/shopping-recipes';
+export type { AddedRecipe, AddItemChip, AddItemsSuggestions, NewOwnItem, ShoppingIngredient, ShoppingLine, ShoppingMeal, ShoppingRawLine, ShoppingRecipe, ShoppingTextRow, ShoppingUnit } from './food/shopping-list';
 export { MY_PLAN_TEXT, futureLogReason, itemFacts, longDayLabel, mealCardText, planMadeForLine, planRunsLine, plannedDayLine, sheetDayLabel, stripDayNote } from './food/my-meal-plan';
 export type { CardItem, MealCardText } from './food/my-meal-plan';
 export { WEEK_MACRO_KCAL_MAX_SHARE, WEEK_MACRO_KCAL_MIN_SHARE, WEEK_MAX_HIGHER_DAYS, WEEK_TOTAL_TOLERANCE_KCAL, checkWeekDays, giveBackEvenly } from './food/week-plan-days';
