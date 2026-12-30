@@ -34,8 +34,11 @@ describe('reply wiring: the outbox', () => {
 });
 
 describe('reply wiring: swipe right belongs to the message, not to going back', () => {
-  it('turns the full-width back swipe off on both chat threads (the edge swipe still goes back)', () => {
-    expect(read('../app/(app)/_layout.tsx')).toContain('<Stack.Screen name="messages/group/[groupId]" options={{ fullScreenGestureEnabled: false }} />');
-    expect(read('../app/(app)/coach/_layout.tsx')).toContain('<Stack.Screen name="chat" options={{ fullScreenGestureEnabled: false }} />');
+  it('lets the back swipe start only at the left edge on both chats', () => {
+    const app = read('../app/(app)/_layout.tsx');
+    expect(app).toContain('const EDGE_BACK_ONLY = { gestureResponseDistance: { end: 40 } };');
+    expect(app).toContain('<Stack.Screen name="messages/group/[groupId]" options={EDGE_BACK_ONLY} />');
+    // The private chat is the root of the coach stack, so going back from it is the outer screen's gesture.
+    expect(app).toContain('<Stack.Screen name="coach" options={EDGE_BACK_ONLY} />');
   });
 });

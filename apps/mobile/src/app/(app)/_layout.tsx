@@ -19,6 +19,9 @@ import { palette } from '@/theme/theme';
 import { useAppearanceKey } from '@/theme/use-appearance';
 import { useTheme } from '@/theme/use-theme';
 
+// Chats: a swipe right on a message replies, so the back swipe may only start in this strip at the left edge.
+const EDGE_BACK_ONLY = { gestureResponseDistance: { end: 40 } };
+
 /**
  * Signed-in area. With no coach (never invited, or removed) only the "Ask your coach" screen exists;
  * with a coach, the tabs and the workout detail. When a coach removes the client, the next foreground
@@ -65,12 +68,11 @@ export default function AppLayout() {
       <Stack.Protected guard={hasCoach} redirectTo={{ name: 'home' }}>
         <Stack.Screen name="(tabs)" />
         {/* The Coach screen and chat, opened from the chat bubble at the top of Today (a full screen with Back). */}
-        <Stack.Screen name="coach" />
+        <Stack.Screen name="coach" options={EDGE_BACK_ONLY} />
         {/* Shopping list (mockup screen 6 draws no tab bar): over the tabs, Back returns to My meal plan. */}
         <Stack.Screen name="meal-plan/shopping" />
         <Stack.Screen name="messages/index" />
-        {/* Swipe right on a message replies, so only the screen edge goes back here (and in the coach chat). */}
-        <Stack.Screen name="messages/group/[groupId]" options={{ fullScreenGestureEnabled: false }} />
+        <Stack.Screen name="messages/group/[groupId]" options={EDGE_BACK_ONLY} />
         <Stack.Screen name="messages/members/[groupId]" />
         <Stack.Screen name="workout/[id]" />
         <Stack.Screen name="plan/[id]" />
