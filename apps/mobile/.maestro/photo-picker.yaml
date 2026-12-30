@@ -12,9 +12,15 @@ env:
 - runFlow:
     file: helpers/sign-in.yaml
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
-# The chat bubble opens the chat straight away (build 13).
+# The chat bubble opens the Chats list; the coach's row opens the chat.
 - tapOn:
     id: today-coach-bubble
+- extendedWaitUntil:
+    visible:
+      id: chat-row-coach
+    timeout: 20000
+- tapOn:
+    id: chat-row-coach
 - extendedWaitUntil:
     visible:
       id: coach-composer-input
