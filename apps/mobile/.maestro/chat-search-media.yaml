@@ -64,9 +64,13 @@ env:
 - extendedWaitUntil:
     visible: 'Squat rack is booked for us on Saturday.'
     timeout: 20000
-- assertVisible:
-    id: show-newer
 - takeScreenshot: 2-search-opened
+# The newer messages wait below, behind "Show newer messages".
+- scrollUntilVisible:
+    element:
+      id: show-newer
+    direction: DOWN
+    timeout: 20000
 - tapOn:
     id: show-newer
 - scrollUntilVisible:
@@ -137,9 +141,12 @@ env:
 - extendedWaitUntil:
     visible: 'Leg day plan: squat rack first, then lunges.'
     timeout: 20000
-- assertVisible:
-    id: show-newer
 - takeScreenshot: 2-coach-opened
+- scrollUntilVisible:
+    element:
+      id: show-newer
+    direction: DOWN
+    timeout: 20000
 - tapOn:
     id: coach-chat-profile
 - tapOn:
