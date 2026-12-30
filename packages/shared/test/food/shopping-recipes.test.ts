@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mergeShoppingLines, planShoppingLines, shoppingFromText, shoppingLineKey, SHOPPING_LIMITS, type ShoppingMeal, type ShoppingRecipe } from '../../src/food/shopping-list';
-import { addedToast, entryButtonState, openCount, recipeEntryKeys, recipeEntryMeals, recipeListTarget } from '../../src/food/shopping-recipes';
+import { addedToast, entryButtonState, listShoppingLines, openCount, openingList, recipeEntryKeys, recipeEntryMeals, recipeListTarget, removeRecipeText } from '../../src/food/shopping-recipes';
 
 const book = [
   { recipeId: 'r1', versionId: 'v1', name: 'Breakfast Sandwich' },
@@ -137,5 +137,51 @@ describe('recipeListTarget', () => {
 describe('SHOPPING_LIMITS', () => {
   it('matches the recipe limits of the database', () => {
     expect(SHOPPING_LIMITS).toMatchObject({ recipes: 50, minServings: 0.5, maxServings: 100 });
+  });
+});
+
+describe('listShoppingLines', () => {
+  it('adds the list’s recipes on top of its plan days', () => {
+    const plan: ShoppingMeal[] = [{ kind: 'recipe', name: 'Breakfast Sandwich', versionId: 'v1', servings: 1 }];
+    const spinach = listShoppingLines([plan], [{ recipeId: 'r1', servings: 6 }], book, recipes, {}).find((l) => l.name === 'Spinach')!;
+    expect([spinach.qty, spinach.mealCount, spinach.added?.length]).toEqual([350, 1, 1]);
+  });
+
+  it('works without any plan day', () => {
+    expect(listShoppingLines([], [{ recipeId: 'r2', servings: 2 }], book, recipes, {}).map((l) => [l.name, l.qty])).toEqual([['Spinach', 100]]);
+  });
+
+  it('has no recipe lines without entries', () => {
+    expect(listShoppingLines([], [], book, recipes, {})).toEqual([]);
+  });
+});
+
+describe('openingList', () => {
+  const lists = [
+    { id: 'p', kind: 'plan', created_at: '2027-01-01' },
+    { id: 'b', kind: 'own', created_at: '2027-01-03' },
+    { id: 'a', kind: 'own', created_at: '2027-01-02' },
+  ];
+  const on = (listId: string) => [{ listId }];
+  const own = (list_id: string) => ({ list_id, source: 'own' as const });
+
+  it('is the Plan list for a client with a plan this week', () => {
+    expect(openingList(true, lists, on('a'), [])).toBe('plan');
+  });
+  it('is the first own list without a plan: the one recipes go on', () => {
+    expect(openingList(false, lists, on('a'), [own('p')])).toBe('a');
+    expect(openingList(false, lists, [], [])).toBe('a');
+  });
+  it('stays on the Plan list when only it has items the client typed', () => {
+    expect(openingList(false, lists, [], [own('p')])).toBe('plan');
+  });
+  it('is the Plan list when the client has no list of their own', () => {
+    expect(openingList(false, [lists[0]!], [], [])).toBe('plan');
+  });
+});
+
+describe('removeRecipeText', () => {
+  it('names the recipe', () => {
+    expect(removeRecipeText('Breakfast Sandwich')).toBe('Remove Breakfast Sandwich from the list');
   });
 });
