@@ -1,7 +1,7 @@
 begin;
 select plan(155);
 
--- Group chat reactions and editing (migration 20261229221000; plan ~/sovafit-ops/plans/chat-actions.md §2, §4).
+-- Group chat reactions and editing (migration 20261229400400; plan ~/sovafit-ops/plans/chat-actions.md §2, §4).
 -- Only the functions write reactions; a reaction is visible exactly when its message is; edit is the sender's, for 15
 -- minutes; an archived group freezes reactions both ways; a paused client, removed member and outsider can do nothing.
 

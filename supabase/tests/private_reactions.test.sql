@@ -1,7 +1,7 @@
 begin;
 select plan(127);
 
--- Private chat reactions and editing (migration 20261229220000; plan ~/sovafit-ops/plans/chat-actions.md §3, §4).
+-- Private chat reactions and editing (migration 20261229400300; plan ~/sovafit-ops/plans/chat-actions.md §3, §4).
 -- Only the functions write reactions; a reaction is visible exactly when its message is; edit is the sender's, for 15
 -- minutes; a paused or removed client, an outsider and a coach without two-step can do nothing.
 

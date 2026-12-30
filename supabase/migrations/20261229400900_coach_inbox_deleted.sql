@@ -1,6 +1,6 @@
--- The coach's Messages list and badge once private messages can be deleted (20261229224000_private_delete.sql).
+-- The coach's Messages list and badge once private messages can be deleted (20261229400700_private_delete.sql).
 --
---   coach_inbox         as in 20261229225000_coach_inbox.sql, but a message its sender deleted is not unread, and
+--   coach_inbox         as in 20261229400800_coach_inbox.sql, but a message its sender deleted is not unread, and
 --                       last_deleted says that the latest one is deleted: its row holds words for older apps ("This
 --                       message was deleted"), which the website replaces with its own line.
 --   coach_inbox_unread  the badge on every page: only the total of those unread counts. Same rows, same access rules.

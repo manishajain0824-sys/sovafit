@@ -1,7 +1,7 @@
 begin;
 select plan(20);
 
--- A coach's Remove clears the message's reactions (migration 20261229223000), from the chat and from a report.
+-- A coach's Remove clears the message's reactions (migration 20261229400600), from the chat and from a report.
 
 -- 'ok', or '<sqlstate>:<hint>' of the error the statement raised (run as the current role).
 create function tests.rr_err(p_sql text) returns text language plpgsql as $$

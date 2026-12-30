@@ -1,10 +1,10 @@
 -- A coach's Remove (from the chat or from a report) also clears the message's reactions, like the sender's own delete does.
 -- Nothing else changes; reactions on messages removed earlier stay in the table, and the apps draw none on a removed line.
--- Rollback: run the previous function again (20261229222000_group_delete.sql).
+-- Rollback: run the previous function again (20261229400500_group_delete.sql).
 
 set local lock_timeout = '5s';
 
--- Same as 20261229222000_group_delete.sql, plus the last statement. The message row is locked first, and
+-- Same as 20261229400500_group_delete.sql, plus the last statement. The message row is locked first, and
 -- set_group_reaction locks the same row before it writes, so no reaction can slip in while this runs.
 create or replace function private.group_remove_message(p_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
