@@ -45,10 +45,19 @@ env:
     visible:
       id: recipes-title
     timeout: 10000
-- extendedWaitUntil:
-    visible:
+# At the largest text size the search box and Filters are on two lines, and the card starts under the fold.
+- scrollUntilVisible:
+    element:
       id: 'coach-meal-Protein oats'
-    timeout: 10000
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 15
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: recipes-search
+    direction: UP
+    speed: 15
 - tapOn:
     id: recipes-search
 - inputText: 'oat'
