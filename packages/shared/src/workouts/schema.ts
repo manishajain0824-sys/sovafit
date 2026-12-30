@@ -109,11 +109,39 @@ export const WorkoutSectionDoc = z.object({
 });
 export type WorkoutSectionDoc = z.infer<typeof WorkoutSectionDoc>;
 
+/** An AMRAP lasts 1 to 120 minutes (the database checks the same). */
+export const AMRAP_MIN_SECONDS = 60;
+export const AMRAP_MAX_SECONDS = 7200;
+/** The most exercises one AMRAP holds (the superset limit of 4 is a builder rule only). */
+export const AMRAP_MAX_EXERCISES = 8;
+/** Reps per round of one AMRAP exercise: 1 to 100 (the coach's, and the client's own). */
+export const AMRAP_MAX_ROUND_REPS = 100;
+
+/** The coach's reps per round of an AMRAP exercise: its one set's reps (min, else max), or null. */
+export const amrapTargetReps = (s: { targetRepsMin: number | null; targetRepsMax: number | null } | undefined): number | null =>
+  s ? (s.targetRepsMin ?? s.targetRepsMax) : null;
+
+/**
+ * As many rounds as possible: the block's exercises, each with one set whose reps are the reps per round, done in a
+ * loop until `seconds` run out. `name` is the coach's ("Cindy"), or null. Not a block kind: an AMRAP block is a
+ * `superset` (2 or more exercises) or `straight` (1), so builds that don't know it still read it (as one round).
+ */
+export const AmrapPlan = z.object({
+  seconds: z.number().int().min(AMRAP_MIN_SECONDS).max(AMRAP_MAX_SECONDS),
+  name: z.string().trim().min(1).max(100).nullable(),
+});
+export type AmrapPlan = z.infer<typeof AmrapPlan>;
+
 export const WorkoutBlockDoc = z.object({
   id: z.uuid(),
   sectionId: z.uuid().nullable().default(null),
   kind: z.enum(BLOCK_KINDS),
   exercises: z.array(WorkoutExerciseDoc).min(1).max(10),
+  /**
+   * Set: this block is an AMRAP (see AmrapPlan). Nullable and optional with no default, so a doc without it parses
+   * to exactly what it did before (no key added).
+   */
+  amrap: AmrapPlan.nullable().optional(),
 });
 export type WorkoutBlockDoc = z.infer<typeof WorkoutBlockDoc>;
 
@@ -218,6 +246,28 @@ export const WorkoutDoc = z
           code: 'custom',
           message: 'A pick-one group needs 2 to 5 exercises.',
           path: blockPath,
+        });
+      }
+      if (block.amrap) {
+        if (block.kind === 'choice') {
+          ctx.addIssue({ code: 'custom', message: "A pick-one group can't be an AMRAP.", path: ['blocks', bi, 'kind'] });
+        }
+        if (block.exercises.length > AMRAP_MAX_EXERCISES) {
+          ctx.addIssue({ code: 'custom', message: `An AMRAP holds at most ${AMRAP_MAX_EXERCISES} exercises.`, path: blockPath });
+        }
+        block.exercises.forEach((ex, ei) => {
+          if (ex.sets.length !== 1) {
+            ctx.addIssue({ code: 'custom', message: 'Each AMRAP exercise has one set.', path: [...blockPath, ei, 'sets'] });
+          }
+          const s = ex.sets[0];
+          const reps = amrapTargetReps(s);
+          const range = s !== undefined && s.targetRepsMin !== null && s.targetRepsMax !== null && s.targetRepsMin !== s.targetRepsMax;
+          if (reps === null || reps > AMRAP_MAX_ROUND_REPS || range) {
+            ctx.addIssue({ code: 'custom', message: `Set the reps per round (1 to ${AMRAP_MAX_ROUND_REPS}).`, path: [...blockPath, ei, 'sets', 0, 'targetRepsMin'] });
+          }
+          if (ex.substitutes.length > 0) {
+            ctx.addIssue({ code: 'custom', message: "An AMRAP's exercises can't have substitutes.", path: [...blockPath, ei, 'substitutes'] });
+          }
         });
       }
       block.exercises.forEach((ex, ei) => {
