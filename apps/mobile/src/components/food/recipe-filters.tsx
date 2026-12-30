@@ -100,12 +100,13 @@ export function RecipeFilterBar({
 }) {
   const [open, setOpen] = useState(false);
   const { scheme } = useTheme();
+  const large = useLargeText();
   const count = activeFilterCount(filters);
   const pills = activeFilterPills(filters);
   return (
     <View style={styles.bar}>
-      <View style={styles.row} testID={`${testIDPrefix}-row`}>
-        <View style={styles.flex}>{children}</View>
+      <View style={[styles.row, large && styles.rowStacked]} testID={`${testIDPrefix}-row`}>
+        <View style={!large && styles.flex}>{children}</View>
         <Pressable
           onPress={() => setOpen(true)}
           accessibilityRole="button"
@@ -308,6 +309,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   bar: { gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rowStacked: { flexDirection: 'column', alignItems: 'stretch' },
   active: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   quickBox: { marginTop: 16, marginHorizontal: -6, paddingHorizontal: 6 - borderWidth.secondaryButton, paddingTop: 14, paddingBottom: 12, borderRadius: 20 },
   filterButton: { minHeight: 48, paddingHorizontal: 14, borderRadius: 14, borderWidth: borderWidth.secondaryButton, borderColor: palette.controlEdge, backgroundColor: palette.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
@@ -330,9 +332,9 @@ const styles = StyleSheet.create({
   pill: { minHeight: tapTarget.min, paddingHorizontal: 14, borderRadius: 999, borderWidth: borderWidth.secondaryButton, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   pillOn: { backgroundColor: chipOnFill, borderColor: chipOnEdge },
   onText: { color: chipOnPageText },
-  badge: { minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
+  badge: { minWidth: 20, minHeight: 20, paddingHorizontal: 6, borderRadius: 10, backgroundColor: palette.primary, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: palette.onPrimary },
-  results: { flexDirection: 'row', alignItems: 'center', gap: 12, marginLeft: 'auto' },
+  results: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginLeft: 'auto' },
   clearLink: { minHeight: tapTarget.min, justifyContent: 'center' },
   copper: { color: palette.copperText },
   sheet: { flex: 1, backgroundColor: sheetFill },

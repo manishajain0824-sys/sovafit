@@ -129,3 +129,17 @@ describe('RecipeFilterSheet at the largest text sizes', () => {
     expect(walk(footer.props.children).filter((e) => e.type === 'Text').map((e) => (e.props as { maxFontSizeMultiplier?: number }).maxFontSizeMultiplier)).toEqual([1.8, 1.8]);
   });
 });
+
+describe('RecipeFilterBar at the largest text sizes', () => {
+  // "Clear filters" ran off the screen, the count was cut by its round badge and the search box shrank to "…".
+  it('puts the search box on its own line, lets Clear filters wrap and the badge grow', () => {
+    large = true;
+    const els = bar(on);
+    expect(look(find(els, 'f-row')!.props.style)).toMatchObject({ flexDirection: 'column', alignItems: 'stretch' });
+    const results = els.find((e) => e.type === 'View' && [e.props.children].flat().some((c) => (c as El)?.props?.testID === 'f-matches'))!;
+    expect(look(results.props.style)).toMatchObject({ flexWrap: 'wrap' });
+    const badge = look(find(els, 'f-count')!.props.style);
+    expect(badge).toHaveProperty('minHeight', 20);
+    expect(badge).not.toHaveProperty('height');
+  });
+});

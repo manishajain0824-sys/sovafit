@@ -79,10 +79,20 @@ env:
     id: recipes-filter-sheet-show
 - assertNotVisible:
     id: 'coach-meal-Protein oats'
+- scrollUntilVisible:
+    element:
+      id: recipes-filter-clear
+    direction: DOWN
+    speed: 15
 - tapOn:
     id: recipes-filter-clear
-- assertVisible:
-    id: 'coach-meal-Protein oats'
+# At the largest text size the card is back under the fold.
+- scrollUntilVisible:
+    element:
+      id: 'coach-meal-Protein oats'
+    direction: DOWN
+    visibilityPercentage: 20
+    timeout: 20000
 
 # The recipe.
 - tapOn:
