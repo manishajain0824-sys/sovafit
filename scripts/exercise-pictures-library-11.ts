@@ -84,20 +84,21 @@ export function renderInsertSql(defs: readonly LibraryExercise[]): string {
 }
 
 /** The file with the text of EVERY marker block (the pgTAP file runs the insert several times) replaced by `block`. Pure. */
-export function patchInsertBlock(sql: string, block: string): string {
+export function patchInsertBlock(sql: string, block: string, markers: { start: string; end: string } = MARKERS): string {
   let out = '';
   let rest = sql;
+  const label = markers.end.replace('-- <<< ', '').replace(' rows', '');
   let n = 0;
   for (;;) {
-    const a = rest.indexOf(MARKERS.start);
+    const a = rest.indexOf(markers.start);
     if (a < 0) break;
-    const b = rest.indexOf(MARKERS.end, a);
-    if (b < 0) throw new Error('library-11 marker block is not closed');
+    const b = rest.indexOf(markers.end, a);
+    if (b < 0) throw new Error(`${label} marker block is not closed`);
     out += rest.slice(0, a) + block;
-    rest = rest.slice(b + MARKERS.end.length);
+    rest = rest.slice(b + markers.end.length);
     n++;
   }
-  if (n === 0) throw new Error('file has no library-11 marker block');
+  if (n === 0) throw new Error(`file has no ${label} marker block`);
   return out + rest;
 }
 
@@ -111,16 +112,14 @@ export interface BuildResult {
 
 const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
-export async function buildLibrary11(opts: { defs: readonly LibraryExercise[]; drawings: Readonly<Record<string, Drawing>>; dest: string; dryRun?: boolean; migrationFile?: string; testFile?: string }): Promise<BuildResult> {
-  checkDefs(opts.defs);
-  const extra = Object.keys(opts.drawings).filter((k) => !opts.defs.some((d) => d.externalId === k));
-  if (extra.length > 0) throw new Error(`drawings for unknown exercises: ${extra.join(', ')}`);
+/** Makes the webp files (picture + preview) of every item into dest/files. Never overwrites a different file. */
+export async function buildPictures(items: readonly { externalId: string; name: string }[], drawings: Readonly<Record<string, Drawing>>, dest: string, dryRun = false): Promise<BuildResult & { manifest: ManifestRow[] }> {
   const manifest: ManifestRow[] = [];
   const wave: BuildResult['wave'] = [];
   let added = 0;
   let alreadyThere = 0;
-  for (const d of opts.defs) {
-    const dr = opts.drawings[d.externalId];
+  for (const d of items) {
+    const dr = drawings[d.externalId];
     if (!dr) throw new Error(`no drawing for ${d.name}`);
     const sources = 'hold' in dr ? [dr.hold] : [dr.start, dr.end];
     const made: { full: Buffer; thumb: Buffer }[] = [];
@@ -133,19 +132,27 @@ export async function buildLibrary11(opts: { defs: readonly LibraryExercise[]; d
     const files = made.flatMap((m, i) => [[paths[i * 2]!, m.full], [paths[i * 2 + 1]!, m.thumb]] as const);
     for (const [p, b] of files) {
       manifest.push({ externalId: d.externalId, objectPath: p, bytes: b.length, sha256: hash(b) });
-      const file = path.join(opts.dest, 'files', p);
+      const file = path.join(dest, 'files', p);
       if (existsSync(file)) {
         if (hash(await readFile(file)) !== hash(b)) throw new Error(`Refusing to overwrite ${file}`);
         alreadyThere++;
       } else {
         added++;
-        if (!opts.dryRun) {
+        if (!dryRun) {
           await mkdir(path.dirname(file), { recursive: true });
           await writeFile(file, b);
         }
       }
     }
   }
+  return { wave, manifest, files: manifest.length, bytes: manifest.reduce((n, m) => n + m.bytes, 0), added, alreadyThere };
+}
+
+export async function buildLibrary11(opts: { defs: readonly LibraryExercise[]; drawings: Readonly<Record<string, Drawing>>; dest: string; dryRun?: boolean; migrationFile?: string; testFile?: string }): Promise<BuildResult> {
+  checkDefs(opts.defs);
+  const extra = Object.keys(opts.drawings).filter((k) => !opts.defs.some((d) => d.externalId === k));
+  if (extra.length > 0) throw new Error(`drawings for unknown exercises: ${extra.join(', ')}`);
+  const { wave, manifest, files, bytes, added, alreadyThere } = await buildPictures(opts.defs, opts.drawings, opts.dest, opts.dryRun);
   if (!opts.dryRun) {
     await mkdir(opts.dest, { recursive: true });
     await writeFile(path.join(opts.dest, 'manifest.tsv'), formatManifest(manifest));
@@ -157,7 +164,7 @@ export async function buildLibrary11(opts: { defs: readonly LibraryExercise[]; d
     // The pgTAP file runs the same insert a second time (add-only, safe to run twice): keep its copy identical.
     if (opts.testFile) await writeFile(opts.testFile, patchInsertBlock(await readFile(opts.testFile, 'utf8'), renderInsertSql(opts.defs)));
   }
-  return { wave, files: manifest.length, bytes: manifest.reduce((n, m) => n + m.bytes, 0), added, alreadyThere };
+  return { wave, files, bytes, added, alreadyThere };
 }
 
 async function main(): Promise<void> {

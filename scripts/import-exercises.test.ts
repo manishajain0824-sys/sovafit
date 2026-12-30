@@ -106,10 +106,11 @@ describe('importExercises', () => {
       .select('external_id, source, workspace_id, tracking_type, image_paths')
       .like('external_id', 'caltracker:%');
     expect(error).toBeNull();
-    // Ours come from two places: this import, and the 11 + 4 that migrations add (library-exercises-11.json, library-exercises-four.json). Nothing else, nothing twice.
+    // Ours come from two places: this import, and the 11 + 4 + 6 that migrations add (library-exercises-11.json, -four.json, -29dec.json). Nothing else, nothing twice.
     const fromMigration = [
       ...(JSON.parse(await readFile(DEFS_FILE, 'utf8')) as LibraryExercise[]),
       ...(JSON.parse(await readFile(path.join(path.dirname(DEFS_FILE), 'library-exercises-four.json'), 'utf8')) as LibraryExercise[]),
+      ...(JSON.parse(await readFile(path.join(path.dirname(DEFS_FILE), 'library-exercises-29dec.json'), 'utf8')) as LibraryExercise[]),
     ];
     expect(data!.map((r) => r.external_id).sort()).toEqual([...extras.map((e) => e.id), ...fromMigration.map((d) => d.externalId)].sort());
     expect(data!.every((r) => r.source === 'builtin' && r.workspace_id === null)).toBe(true);
