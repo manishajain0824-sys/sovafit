@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { createRequire } from 'node:module';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { metricChartView } from '@caltracker/shared';
 import { record } from 'posthog-js/rrweb';
 import { describe, expect, it } from 'vitest';
 import { Button, Chip, Tile } from '@/components/ui';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { LineChart as StrengthChart } from '@/components/charts/line-chart';
-import { LineChart as ProgressChart } from '@/app/(coach)/clients/[clientId]/progress/line-chart';
+import { MetricChart } from '@/components/charts/metric-chart';
 import { RECORDING_CONFIG } from './replay-config';
 
 /**
@@ -83,13 +84,20 @@ function page(): string {
       <svg viewBox="0 0 10 10">
         <polyline points="1,83.25 2,79.75" />
       </svg>
-      <ProgressChart
+      <MetricChart
         title="Weight"
-        axisFormat={(v) => `${v} kg`}
-        points={[
-          { date: '2026-03-01', label: '1 Mar', value: 83.25, text: '83.25 kg' },
-          { date: '2026-03-08', label: '8 Mar', value: 79.75, text: '79.75 kg' },
-        ]}
+        toShown={(v) => v}
+        axisText={(v) => `${v} kg`}
+        view={metricChartView({
+          readings: [
+            { date: '2026-03-01', value: 83.25, note: '1 Mar' },
+            { date: '2026-03-08', value: 79.75, note: '8 Mar' },
+          ],
+          range: 'all',
+          days: null,
+          today: '2026-03-08',
+          format: (v) => `${v} kg`,
+        })}
       />
       <StrengthChart
         title="Squat"

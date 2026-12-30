@@ -6,23 +6,22 @@ import {
   addDays,
   canDeleteMetricEntry,
   canEditMetricEntry,
-  diffDays,
   formatMetricDelta,
   formatMetricValue,
   formatShortDate,
   isAppleHealthOnlyKey,
+  metricChartView,
   metricEntryMeta,
   metricSummary,
   metricToDisplay,
   metricUnit,
-  shortDate,
   type ErrorCode,
   type AnyMetricDefinition,
   type MetricEntry,
   type MetricTileKey,
   type Units,
 } from '@caltracker/shared';
-import { LineChart } from '@/components/charts/line-chart';
+import { MetricChart } from '@/components/charts/metric-chart';
 import { MoreMenu } from '@/components/more-menu';
 import { AdaptiveDialog, Button, ButtonLink, ErrorText, ListRow, PageHeader, RowList, type AdaptiveDialogHandle } from '@/components/ui';
 import { STALE_DEPLOY_MESSAGE, failureCode } from '@/lib/action-errors';
@@ -33,7 +32,6 @@ import { LogMetricDialog, metricWord } from '../../log-metric-dialog';
 import { MetricsToast, RangeControl, useMetricRange } from '../../range-control';
 import styles from '../../metrics.module.css';
 
-const EPOCH = '2000-01-01';
 const RANGE_DAYS = { '3m': 91, '1y': 365, all: null } as const;
 
 type Entry = MetricEntry<MetricTileKey>;
@@ -102,18 +100,24 @@ export function MetricDetail({
 
   const latest = summary.latest;
   const unit = metricUnit(def, units);
-  const yLabel = (y: number) => (def.kind === 'percent' ? `${y.toFixed(def.decimals)}%` : unit ? `${y.toFixed(def.decimals)} ${unit}` : y.toFixed(def.decimals));
-  const points = summary.points.map((p) => ({
-    x: diffDays(EPOCH, p.date),
-    y: metricToDisplay(def, p.value, units),
-    label: `${formatShortDate(p.date, today)}: ${formatMetricValue(def, p.value, units)}`,
-  }));
-  const first = summary.points[0];
-  const last = summary.points.at(-1);
+  const chart = metricChartView({
+    readings: entries.map((e) => ({ date: e.measuredOn, value: e.value, note: metricEntryMeta(e, today, 'coach', client.firstName) })),
+    range,
+    days: RANGE_DAYS[range],
+    today,
+    format: (v) => formatMetricValue(def, v, units),
+  });
+  // Grid labels: "150 lb", "21%", "8k steps".
+  const axisText = (v: number) => {
+    const n = Math.abs(v) >= 1000 ? `${Math.round(v / 100) / 10}k` : String(v);
+    return def.kind === 'percent' ? `${n}%` : unit ? `${n} ${unit}` : n;
+  };
+  const first = chart.dots[0];
+  const last = chart.dots.at(-1);
   const chartSummary =
-    first && last && summary.points.length > 1
-      ? `${def.label} went from ${formatMetricValue(def, first.value, units)} on ${formatShortDate(first.date, today)} to ${formatMetricValue(def, last.value, units)} on ${formatShortDate(last.date, today)}.`
-      : `${def.label}: ${summary.points.length} value in this range.`;
+    first && last && chart.dots.length > 1
+      ? `${def.label} went from ${first.valueText} on ${formatShortDate(first.date, today)} to ${last.valueText} on ${formatShortDate(last.date, today)}.`
+      : `${def.label}: ${chart.dots.length} value in this range.`;
   const over = range === 'all' ? 'all time' : METRIC_RANGE_LABELS[range];
 
   return (
@@ -149,7 +153,7 @@ export function MetricDetail({
         <RangeControl range={range} onChange={setRange} />
       </nav>
 
-      {points.length === 0 ? (
+      {chart.dots.length === 0 ? (
         <p className={styles.empty}>
           {entries.length === 0 ? `No ${word} logged yet.` : 'No entries in this range.'}{' '}
           {entries.length > 0 && range !== 'all' ? (
@@ -157,16 +161,17 @@ export function MetricDetail({
           ) : null}
         </p>
       ) : (
-        <LineChart
-          resetKey={range}
-          xDomain={from !== null ? [diffDays(EPOCH, from), diffDays(EPOCH, today)] : points[0] ? [points[0].x, diffDays(EPOCH, today)] : undefined}
-          title={`${def.label}, ${over}`}
-          points={points}
-          summary={chartSummary}
-          summaryHidden
-          yLabel={yLabel}
-          xLabel={(x) => shortDate(addDays(EPOCH, x))}
-        />
+        <div className={`card-l1 card-accent ${styles.chartCard}`} data-testid="metric-chart-card">
+          <MetricChart
+            key={range}
+            view={chart}
+            title={`${def.label}, ${over}`}
+            toShown={(v) => metricToDisplay(def, v, units)}
+            axisText={axisText}
+            summary={chartSummary}
+            minStep={1 / 10 ** def.decimals}
+          />
+        </div>
       )}
 
       {shown.length > 0 ? (
