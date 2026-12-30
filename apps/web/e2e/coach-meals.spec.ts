@@ -145,8 +145,13 @@ test('the coach adds a meal with a photo, edits it and removes it', async ({ pag
   await expect(edit.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
   await edit.getByLabel('Calories (kcal)').fill('500');
   await expect(edit.getByRole('status')).toHaveText('Unsaved changes');
+  const beforeSave = await edit.getByLabel('Name').elementHandle();
   await edit.getByRole('button', { name: 'Save', exact: true }).click();
+  // The saved meal is in once the fields are drawn again from it (the form is keyed by the saved version). Typing
+  // before that is wiped. The list beside the form used to show this; it is now a page of its own.
+  await beforeSave.waitForElementState('hidden');
   await expect(edit.getByRole('status')).toHaveText('All changes saved');
+  await expect(edit.getByLabel('Calories (kcal)')).toHaveValue('500');
 
   // A name that's too long is refused with a message.
   await edit.getByLabel('Name').fill('x'.repeat(41));
