@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildChatRows, coachChatInput,chatRowLabel, chatTimeLabel, emptyCopy, filterCounts, filterRows } from './chats-list-logic';
+import { buildChatRows, coachChatInput,chatRowLabel, chatTimeLabel, emptyCopy, filterCounts, filterRows, searchRows } from './chats-list-logic';
 
 const NOW = '2026-12-16T15:00:00Z';
 const TZ = 'UTC';
@@ -79,6 +79,35 @@ describe('filters and counts', () => {
     expect(emptyCopy('all')).toBe('No chats yet.');
     expect(emptyCopy('unread')).toBe('You’re all caught up.');
     expect(emptyCopy('groups')).toBe('No group chats yet.');
+  });
+});
+
+describe('search by name', () => {
+  const rows = buildChatRows({
+    coach,
+    groups: [group({ id: 'a', name: 'Saturday Crew', unread: 2, preview: 'Dana: hi' }), group({ id: 'b', name: 'Runners' })],
+    now: NOW,
+    timeZone: TZ,
+  });
+  const names = (q: string) => searchRows(rows, q).map((r) => r.name).sort();
+
+  it('matches chat and group names, ignoring case and outer spaces', () => {
+    expect(names('  crew ')).toEqual(['Saturday Crew']);
+    expect(names('dana')).toEqual(['Dana Coach']);
+    expect(names('RUN')).toEqual(['Runners']);
+  });
+  it('keeps everything for an empty search and never looks at message text', () => {
+    expect(searchRows(rows, '   ')).toHaveLength(3);
+    expect(names('nice work')).toEqual([]);
+  });
+  it('works with the chips', () => {
+    expect(searchRows(filterRows(rows, 'unread'), 'run')).toEqual([]);
+    expect(searchRows(filterRows(rows, 'groups'), 'dana')).toEqual([]);
+  });
+  it('says No matches when a search finds nothing', () => {
+    expect(emptyCopy('all', 'zzz')).toBe('No matches');
+    expect(emptyCopy('unread', 'zzz')).toBe('No matches');
+    expect(emptyCopy('unread', '  ')).toBe('You’re all caught up.');
   });
 });
 

@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { Image, Linking, Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { deletedLine, editedLabel, messageYoutubeIds, thumbPathOf, type DeletedBy, type Message, type OutboxItem, type ReactionPillFace } from '@caltracker/shared';
 import { SharpPhoto } from '@/components/photo/sharp-photo';
-import { bubbleFill, bubbleStyle, chatAvatarStyle, litBubbleStyle, reactionPillStyle } from '@/components/ui/painter-coach';
-import { clockTime } from '@/lib/chat-format';
+import { bubbleEdge, bubbleFill, bubbleStyle, chatAvatarStyle, litBubbleStyle, reactionPillStyle } from '@/components/ui/painter-coach';
+import { CHAT_SCALE, clockTime, isLargeText, timeWrapped } from '@/lib/chat-format';
 import { initials } from '@/lib/workouts';
 import { italicFont } from '@/theme/italic';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -20,6 +20,8 @@ export type BubbleProps = {
   onOpenReactions?: (() => void) | undefined;
   /** Who sent it (others' messages in a group chat). */
   sender?: string | undefined;
+  /** The name the initials come from, when `sender` has a title in front ("Coach Sam"). */
+  initialsOf?: string | undefined;
   /** Whose message a screen reader says the options are for, when there is no `sender` (the coach in the private chat). */
   from?: string | undefined;
   /** A group chat: others' messages carry the name (first of a run) and keep room for initials (shown by the last). */
@@ -86,8 +88,20 @@ function Fade({ color }: { color: string }) {
   );
 }
 
+/** The curved tail of the last bubble of a run: an 18 x 20 box whose x = 10 is the bubble's outer edge (mine; theirs is mirrored). */
+function Tail({ mine, fill, edge }: { mine: boolean; fill: string; edge: ColorValue }) {
+  return (
+    <View testID="bubble-tail" pointerEvents="none" style={[styles.tail, mine ? styles.tailMine : styles.tailTheirs]}>
+      <Svg width={18} height={20} viewBox="0 0 18 20">
+        <Path d="M0,0 H9.5 V8 C9.5,16 12.5,19.5 17.5,19.5 H0 Z" fill={fill} />
+        <Path d="M9.5,0 V8 C9.5,16 12.5,19.5 17.5,19.5 H0" fill="none" stroke={edge} strokeWidth={1} strokeLinejoin="round" />
+      </Svg>
+    </View>
+  );
+}
+
 /** The largest text draws the pill at about 1.5 times (picture big-1), so it still fits under a short bubble. */
-const PILL_MAX_SCALE = 1.5;
+const PILL_MAX_SCALE = CHAT_SCALE.pill;
 /** Drawn 24 pt tall; the slop makes the target 44 pt. */
 const PILL_SLOP = { top: 10, bottom: 10, left: 4, right: 4 };
 
@@ -100,10 +114,14 @@ const roomFor = (words: string) => `\u2003${words.replace(/ /g, '\u00a0')}`;
  * Tap to retry and Delete under it. A deleted message is one grey line; reactions are a pill over the bubble's bottom
  * edge, on the sender's side. The menu opens by press and hold, or a screen reader's action.
  */
-export function Bubble({ item, sender, from, group, first = true, last = true, onLongPress: hold, mine, seen, timeZone, urls, error, onRetry, onDelete, onOpenPhoto, pill, onOpenReactions, heldMaxHeight, lit }: BubbleProps) {
+export function Bubble({ item, sender, initialsOf, from, group, first = true, last = true, onLongPress: hold, mine, seen, timeZone, urls, error, onRetry, onDelete, onOpenPhoto, pill, onOpenReactions, heldMaxHeight, lit }: BubbleProps) {
   const { text, scheme } = useTheme();
   // How tall the held message would be unclipped, to know whether it fades out.
   const [fullHeight, setFullHeight] = useState(0);
+  // Which words, time and text size the time did not fit after (it then has a short row of its own).
+  const [wrappedFor, setWrappedFor] = useState<string | null>(null);
+  const { fontScale } = useWindowDimensions();
+  const large = isLargeText(fontScale);
   const pending = 'state' in item ? item : null;
   // A message still on its way shows its local files; a sent one shows the full photo (thumbnail as placeholder).
   const photos = item.imagePaths.map((p) => ({
@@ -134,6 +152,8 @@ export function Bubble({ item, sender, from, group, first = true, last = true, o
     ...(expired && !removed ? [{ words: 'Photo no longer kept', grey: true }] : []),
   ];
   const timeAfterWords = lines.length > 0 && youtube.length === 0;
+  const timeKey = `${lines[lines.length - 1]?.words}|${stamp}${seenWords}|${fontScale}`;
+  const dropped = timeAfterWords && wrappedFor === timeKey;
   // The screen reader's way to what a long press does, on each thing of the message it can land on.
   const options =
     onLongPress && !held
@@ -147,10 +167,17 @@ export function Bubble({ item, sender, from, group, first = true, last = true, o
     <View
       testID="message-meta"
       {...(!timeAfterWords && options ? { accessible: true, accessibilityLabel: `${stamp}${seenWords}`, ...options } : null)}
-      style={[styles.meta, timeAfterWords ? [styles.metaCorner, shownPhotos.length > 0 && styles.metaCornerPhoto] : [styles.metaRow, shownPhotos.length > 0 && styles.metaRowPhoto]]}
+      style={[
+        styles.meta,
+        dropped
+          ? [styles.metaDrop, large && styles.metaDropLarge, shownPhotos.length > 0 && styles.metaDropPhoto]
+          : timeAfterWords
+            ? [styles.metaCorner, shownPhotos.length > 0 && styles.metaCornerPhoto]
+            : [styles.metaRow, shownPhotos.length > 0 && styles.metaRowPhoto],
+      ]}
     >
-      <Text style={[text('caption'), styles.time]} testID={pending ? 'message-sending' : undefined}>{stamp}</Text>
-      {showSeen ? <Text style={[text('caption'), styles.time]} testID="message-seen" accessibilityLabel="Seen">{seenWords}</Text> : null}
+      <Text style={[text('caption'), styles.time]} maxFontSizeMultiplier={CHAT_SCALE.small} testID={pending ? 'message-sending' : undefined}>{stamp}</Text>
+      {showSeen ? <Text style={[text('caption'), styles.time]} maxFontSizeMultiplier={CHAT_SCALE.small} testID="message-seen" accessibilityLabel="Seen">{seenWords}</Text> : null}
     </View>
   ) : null;
 
@@ -158,7 +185,7 @@ export function Bubble({ item, sender, from, group, first = true, last = true, o
     <>
       {/* The name once, in the first bubble of a run. */}
       {!mine && first && sender ? (
-        <Text style={[text('caption'), styles.name, shownPhotos.length > 0 && styles.namePhoto]}>{sender}</Text>
+        <Text style={[text('caption'), styles.name, shownPhotos.length > 0 && styles.namePhoto]} maxFontSizeMultiplier={CHAT_SCALE.small}>{sender}</Text>
       ) : null}
       {shownPhotos.length > 0 ? (
         <View style={styles.photos}>
@@ -191,10 +218,17 @@ export function Bubble({ item, sender, from, group, first = true, last = true, o
             accessibilityLabel={!mine && !first && sender ? `${sender}: ${line.words}` : line.words}
             {...options}
           >
-            <Text style={[text('body'), styles.words, line.grey && [styles.gone, italicFont(500)], shownPhotos.length > 0 && styles.wordsPhoto]} selectable={!onLongPress && !held}>
+            <Text
+              style={[text('body'), styles.words, line.grey && [styles.gone, italicFont(500)], shownPhotos.length > 0 && styles.wordsPhoto]}
+              maxFontSizeMultiplier={CHAT_SCALE.words}
+              selectable={!onLongPress && !held}
+              {...(timeAfterWords && !dropped && i === lines.length - 1 && stamp
+                ? { onTextLayout: (e: { nativeEvent: { lines: { text: string }[] } }) => timeWrapped(e.nativeEvent.lines, `${stamp}${seenWords}`) && setWrappedFor(timeKey) }
+                : null)}
+            >
               {line.words}
-              {timeAfterWords && i === lines.length - 1 && stamp ? (
-                <Text style={[text('caption'), styles.time, styles.timeRoom]} testID="message-time-room">{roomFor(`${stamp}${seenWords}`)}</Text>
+              {timeAfterWords && !dropped && i === lines.length - 1 && stamp ? (
+                <Text style={[text('caption'), styles.time, styles.timeRoom]} maxFontSizeMultiplier={CHAT_SCALE.small} testID="message-time-room">{roomFor(`${stamp}${seenWords}`)}</Text>
               ) : null}
             </Text>
           </View>
@@ -218,7 +252,9 @@ export function Bubble({ item, sender, from, group, first = true, last = true, o
       {timeAfterWords ? null : meta}
     </>
   );
-  const box = [styles.bubble, shownPhotos.length > 0 && styles.bubblePhoto];
+  const box = [styles.bubble, large && styles.bubbleLarge, shownPhotos.length > 0 && styles.bubblePhoto];
+  // The tail takes the edge the bubble is drawn with: the failed and edited outlines go round it too.
+  const tailEdge = failed ? palette.error : lit ? String(litBubbleStyle(scheme).borderColor) : bubbleEdge(mine, scheme);
 
   if (held) {
     return (
@@ -229,15 +265,16 @@ export function Bubble({ item, sender, from, group, first = true, last = true, o
     );
   }
   return (
-    <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs, { marginTop: first ? 7 : 2 }]} testID={pending ? 'message-pending' : 'message'}>
-      {group && !mine ? (
+    <View style={[styles.row, mine ? styles.rowMine : styles.rowTheirs, { marginTop: first ? 13 : 6, maxWidth: large ? '92%' : '84%' }]} testID={pending ? 'message-pending' : 'message'}>
+      {/* The initials give their width to the words at the largest text (the name is still on the first bubble). */}
+      {group && !mine && !large ? (
         <View
           testID="message-initials"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
           style={[styles.initials, chatAvatarStyle(scheme), !last && styles.hidden, face && styles.initialsWithPill]}
         >
-          {last ? <Text style={[text('caption'), styles.initialsText]} maxFontSizeMultiplier={1}>{initials(sender ?? '')}</Text> : null}
+          {last ? <Text style={[text('caption'), styles.initialsText]} maxFontSizeMultiplier={1}>{initials(initialsOf ?? sender ?? '')}</Text> : null}
         </View>
       ) : null}
       <View style={[styles.column, mine ? styles.columnMine : styles.columnTheirs]}>
@@ -247,6 +284,8 @@ export function Bubble({ item, sender, from, group, first = true, last = true, o
           onLongPress={onLongPress}
           style={[box, bubbleStyle(mine, scheme, last), failed && styles.bubbleFailed, lit && litBubbleStyle(scheme)]}
         >
+          {/* First, so the words and the time paint over it: it reaches inside the bubble's corner. */}
+          {last ? <Tail mine={mine} fill={bubbleFill(mine, scheme)} edge={tailEdge} /> : null}
           {inside}
         </Pressable>
         {face ? <ReactionPill face={face} onOpen={onOpenReactions} /> : null}
@@ -273,37 +312,45 @@ export function Bubble({ item, sender, from, group, first = true, last = true, o
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, maxWidth: '84%' },
+  row: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   rowMine: { alignSelf: 'flex-end', justifyContent: 'flex-end' },
-  rowTheirs: { alignSelf: 'flex-start' },
+  // The wider gap keeps the initials clear of the tail.
+  rowTheirs: { alignSelf: 'flex-start', gap: 10 },
   column: { flexShrink: 1 },
   columnMine: { alignItems: 'flex-end' },
   columnTheirs: { alignItems: 'flex-start' },
   initials: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  initialsWithPill: { marginBottom: 13 },
+  initialsWithPill: { marginBottom: 18 },
   initialsText: { fontSize: 11, fontFamily: fontFamilyFor('sans', 700), color: palette.text },
   hidden: { opacity: 0 },
   // The look of the bubble itself (colour, edge, corners) is bubbleStyle (painter-coach).
-  bubble: { paddingTop: 5, paddingHorizontal: 9, paddingBottom: 6 },
+  bubble: { paddingTop: 6, paddingHorizontal: 10, paddingBottom: 7 },
+  bubbleLarge: { paddingTop: 8, paddingHorizontal: 13, paddingBottom: 9 },
+  tail: { position: 'absolute', bottom: -1, width: 18, height: 20 },
+  tailMine: { right: -9 },
+  tailTheirs: { left: -9, transform: [{ scaleX: -1 }] },
   bubblePhoto: { width: 228, paddingTop: 3, paddingHorizontal: 3, paddingBottom: 3 },
   bubbleFailed: { borderWidth: 2, borderColor: palette.error },
-  name: { fontSize: 13, lineHeight: 18, fontFamily: fontFamilyFor('sans', 700), color: palette.accentText },
-  namePhoto: { paddingTop: 2, paddingHorizontal: 6, paddingBottom: 3 },
+  name: { marginBottom: 1, fontSize: 13, lineHeight: 18, fontFamily: fontFamilyFor('sans', 700), color: palette.accentText },
+  namePhoto: { paddingTop: 2, paddingHorizontal: 7, paddingBottom: 3 },
   words: { fontSize: 16, lineHeight: 21, color: palette.text },
-  wordsPhoto: { paddingTop: 4, paddingHorizontal: 6 },
+  wordsPhoto: { paddingTop: 5, paddingHorizontal: 7, paddingBottom: 2 },
   gone: { color: palette.text2 },
   time: { fontSize: 11, lineHeight: 13, color: palette.text2 },
   timeRoom: { color: 'transparent' },
   meta: { flexDirection: 'row' },
-  metaCorner: { position: 'absolute', right: -2, bottom: -2 },
-  metaCornerPhoto: { right: 4, bottom: 1 },
+  metaCorner: { position: 'absolute', right: -3, bottom: -1 },
+  metaCornerPhoto: { right: 5, bottom: 1 },
+  metaDrop: { alignSelf: 'flex-end', marginTop: 2, marginRight: -3, marginBottom: -2 },
+  metaDropLarge: { marginTop: 3, marginBottom: -3 },
+  metaDropPhoto: { marginRight: 5, marginBottom: 1 },
   metaRow: { alignSelf: 'flex-end', marginTop: 4, marginRight: -2, marginBottom: -2 },
   metaRowPhoto: { marginTop: 8, marginRight: 4, marginBottom: 1 },
   // Held: clipped at the height the screen leaves for it; the words and photos keep their own height inside.
   heldBubble: { maxWidth: '78%', overflow: 'hidden' },
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 56, width: '100%' },
   // Over the bubble's bottom edge, on the sender's side (the column's alignment).
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 24, paddingHorizontal: 9, borderRadius: 999, marginTop: -6, marginHorizontal: 6 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 24, paddingHorizontal: 9, borderRadius: 999, marginTop: -5, marginHorizontal: 14, zIndex: 2 },
   pillEmoji: { fontSize: 13, letterSpacing: 1 },
   pillCount: { fontSize: 13, fontFamily: fontFamilyFor('sans', 700) },
   photos: { gap: space[1] },
