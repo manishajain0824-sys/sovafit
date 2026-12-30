@@ -5,7 +5,9 @@ import type { ReactElement, ReactNode } from 'react';
 // use-shopping-list.
 vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), ...(await import('./fake-hooks')).hooks }));
 const share = vi.hoisted(() => vi.fn());
-vi.mock('react-native', () => ({ Alert: {}, ScrollView: 'ScrollView', Share: { share }, StyleSheet: { create: (s: unknown) => s, hairlineWidth: 1, absoluteFill: {} }, Text: 'Text', View: 'View' }));
+vi.mock('react-native', () => ({ Alert: {}, ScrollView: 'ScrollView', Share: { share }, StyleSheet: { create: (s: unknown) => s, hairlineWidth: 1, absoluteFill: {} }, Text: 'Text', View: 'View', useWindowDimensions: () => ({ fontScale: 1 }) }));
+const text = vi.hoisted(() => ({ large: false }));
+vi.mock('@/lib/large-text', () => ({ isLargeText: () => text.large }));
 vi.mock('@/components/food/food-type', () => ({ font: () => ({}), foodText: {} }));
 vi.mock('@/components/food/icons', () => ({ ShareIcon: 'ShareIcon' }));
 vi.mock('@/components/food/shopping-parts', () => ({ AddItemRow: 'AddItemRow', AddItemsSheet: 'AddItemsSheet', ItemSheet: 'ItemSheet', ListChip: 'ListChip', ListNameSheet: 'ListNameSheet', ShoppingRowView: 'ShoppingRowView' }));
@@ -60,6 +62,18 @@ describe('Shopping list page and added recipes', () => {
   it('a line with a recipe opens its sheet, ticked or not; a plan-only line does not', () => {
     state.current = { ...base(), rows: { toBuy: [added, row('a')], have: [{ ...added, key: 'h', checked: true }], total: 3 } };
     expect(ofType(page(), 'ShoppingRowView').map((r) => typeof r.props.onOpen)).toEqual(['function', 'undefined', 'function']);
+  });
+  it('at large text no line of the Plan list is cut: every row may take more lines', () => {
+    state.current = { ...base(), rows: { toBuy: [added, row('a')], have: [], total: 2 } };
+    text.large = true;
+    try {
+      expect(ofType(page(), 'ShoppingRowView').map((r) => [r.props.wrap, r.props.large])).toEqual([
+        [true, true],
+        [true, true],
+      ]);
+    } finally {
+      text.large = false;
+    }
   });
   it('the sheet takes the recipe off, and shows the failure text', async () => {
     const removeRecipe = vi.fn(() => Promise.resolve(true));

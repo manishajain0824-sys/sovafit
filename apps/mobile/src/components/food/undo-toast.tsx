@@ -138,6 +138,7 @@ const styles = StyleSheet.create({
   linkAction: { minWidth: 44, paddingHorizontal: 0, marginLeft: 'auto' },
   underline: { textDecorationLine: 'underline' },
   // Large text: words and link one under the other, so neither is squeezed into a narrow column.
-  stackBar: { flexDirection: 'column', alignItems: 'stretch', paddingVertical: 10 },
+  // No wrapping here: a column that wraps is as wide as its longest line, so the words would never break.
+  stackBar: { flexDirection: 'column', flexWrap: 'nowrap', alignItems: 'stretch', paddingVertical: 10 },
   stackWords: { flexGrow: 0, flexBasis: 'auto' },
 });

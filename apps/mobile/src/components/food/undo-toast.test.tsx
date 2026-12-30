@@ -54,7 +54,7 @@ describe('UndoToast as a link toast (the recipe page, drawing-v10)', () => {
     try {
       const els = draw(true);
       const bar = els.find((e) => e.props.testID === 'food-undo-toast')!;
-      expect(flat(bar.props.style)).toMatchObject({ flexDirection: 'column', alignItems: 'stretch' });
+      expect(flat(bar.props.style)).toMatchObject({ flexDirection: 'column', alignItems: 'stretch', flexWrap: 'nowrap' });
       expect(flat(els.find((e) => e.type === 'Text' && e.props.children === 'Saved')!.props.style)).toMatchObject({ flexBasis: 'auto' });
     } finally {
       large = false;
