@@ -105,29 +105,30 @@ reset role;
 select is(tests.nwp_err(format($$insert into public.nutrition_week_plans (workspace_id, client_id, effective_from, pattern)
   values (%L, %L, current_date, 'linear')$$, :'ws_a', :'a1')), '23505:', 'one plan per client and effective date');
 
--- The floor: max(1,200, the coach's min_calories). a1: floor 1,500 (base 2,000).
+-- The floor, max(1,200, the coach's min_calories), is answered (week_plan_under_minimum.test.sql), never refused.
+-- a1: floor 1,500 (base 2,000).
 select tests.act_as(:'coach_a');
 select is(tests.nwp(:'ws_a', :'a1', '{"pattern":"zigzag","highDays":[1,3,5],"extra":{"protein":100,"carbs":100,"fat":0}}'),
-  '23514:below_floor', 'zigzag lower days at 1,400 kcal are under the coach''s 1,500 floor');
+  'ok', 'zigzag lower days at 1,400 kcal (under the coach''s 1,500 floor) save: a warning, not a refusal');
 select is(tests.nwp(:'ws_a', :'a1', '{"pattern":"zigzag","highDays":[6],"extra":{"protein":0,"carbs":75,"fat":300}}'),
   'ok', 'zigzag lower days exactly at the floor (1,500) save');
 select is(tests.nwp(:'ws_a', :'a1', '{"pattern":"zigzag","highDays":[6],"extra":{"protein":0,"carbs":75.2,"fat":300}}'),
-  '23514:below_floor', 'one kcal under the floor after rounding (3,001 kcal over 6 days) is refused');
+  'ok', 'one kcal under the floor after rounding (3,001 kcal over 6 days) saves');
 select is(tests.nwp(:'ws_a', :'a1', '{"pattern":"training_rest","train":{"protein":0,"carbs":0,"fat":0},"rest":{"protein":0,"carbs":-125,"fat":0}}'),
   'ok', 'rest day exactly at the floor saves');
 select is(tests.nwp(:'ws_a', :'a1', '{"pattern":"training_rest","train":{"protein":0,"carbs":0,"fat":0},"rest":{"protein":0,"carbs":-125.2,"fat":0}}'),
-  '23514:below_floor', 'rest day at 1,499 kcal is refused');
+  'ok', 'rest day at 1,499 kcal saves');
 select is(tests.nwp(:'ws_a', :'a1', '{"pattern":"training_rest","train":{"protein":0,"carbs":0,"fat":0},"rest":{"protein":0,"carbs":-124,"fat":-0.5}}'),
   'ok', 'kcal round like Math.round (-500.5 -> -500): 1,500 kcal saves');
 select is(tests.nwp(:'ws_a', :'a1', '{"pattern":"training_rest","train":{"protein":0,"carbs":0,"fat":0},"rest":{"protein":0,"carbs":0,"fat":0},'
   '"overrides":{"rest":{"calories":1400,"protein":150,"carbs":120,"fat":50}}}'),
-  '23514:below_floor', 'a rest-day target under the floor is refused');
+  'ok', 'a rest-day target under the floor saves');
 select is(tests.nwp(:'ws_a', :'a1', '{"pattern":"training_rest","train":{"protein":0,"carbs":0,"fat":0},"rest":{"protein":0,"carbs":0,"fat":-70}}'),
   '23514:macro_below_zero', 'a rest day under 0 g fat is refused');
 select is(tests.nwp(:'ws_a', :'a2', '{"pattern":"training_rest","train":{"protein":0,"carbs":0,"fat":0},"rest":{"protein":0,"carbs":-30,"fat":0}}'),
-  '23514:below_floor', 'with no coach floor, 1,200 kcal still applies (rest day 1,180)');
+  'ok', 'with no coach floor, a rest day of 1,180 saves too');
 select is(tests.nwp(:'ws_a', :'a3', '{"pattern":"zigzag","highDays":[6],"extra":{"protein":0,"carbs":10,"fat":0}}'),
-  '23514:below_floor', 'a base goal under 1,200 cannot get a zigzag plan');
+  'ok', 'a base goal under 1,200 can get a zigzag plan');
 select is(tests.nwp(:'ws_a', :'a3', :'lin'), 'ok', 'a base goal under 1,200 can stay Linear');
 select is(tests.nwp(:'ws_a', :'a4', '{"pattern":"zigzag","highDays":[1,2,3],"extra":{"protein":0,"carbs":0,"fat":90}}'),
   '23514:macro_below_zero', 'zigzag lower days under 0 g fat are refused');
