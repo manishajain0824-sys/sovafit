@@ -110,9 +110,30 @@ env:
 - assertVisible:
     id: coach-meal-name
     text: 'Protein oats'
+- scrollUntilVisible:
+    element:
+      text: 'Ingredients'
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - assertVisible: 'Ingredients'
+- scrollUntilVisible:
+    element:
+      text: 'How to make it'
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - assertVisible: 'How to make it'
 - takeScreenshot: b13-recipe-detail
+- scrollUntilVisible:
+    element:
+      id: coach-meal-calories
+    direction: UP
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - assertVisible:
     id: coach-meal-calories
     text: '450.*'
@@ -123,9 +144,23 @@ env:
 - assertVisible:
     id: meal-name
     text: 'Protein oats'
+- scrollUntilVisible:
+    element:
+      id: meal-calories
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - assertVisible:
     id: meal-calories
     text: '450'
+- scrollUntilVisible:
+    element:
+      id: meal-save
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - tapOn:
     id: meal-save
 # Food shows one row per meal (the time of day picks which): open it, then the logged entry, and check all its numbers.
@@ -150,15 +185,43 @@ env:
       id: meal-name
       text: 'Protein oats'
     timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: meal-calories
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - assertVisible:
     id: meal-calories
     text: '450'
+- scrollUntilVisible:
+    element:
+      id: meal-protein
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - assertVisible:
     id: meal-protein
     text: '35'
+- scrollUntilVisible:
+    element:
+      id: meal-carbs
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - assertVisible:
     id: meal-carbs
     text: '52'
+- scrollUntilVisible:
+    element:
+      id: meal-fat
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - assertVisible:
     id: meal-fat
     text: '11'
