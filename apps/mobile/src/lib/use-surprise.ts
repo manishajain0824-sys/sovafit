@@ -2,7 +2,8 @@
 // was slow). Checked when Today comes into view and when the app returns to the foreground; the first award
 // that has something to show opens the reveal screen in its surprise mode. Then a workout the coach finished that
 // this phone hasn't revealed yet (coach-reveal.ts) opens the full reveal (?coach=1), animal and all.
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { collectPending, pendingQueue } from './awards';
@@ -30,6 +31,8 @@ export function useSurpriseReveal(): void {
         if (!e.result) continue;
         // Units only matter for the "You lifted" line, which a surprise card doesn't show.
         if (surpriseCards(e.result, 'kg', e.volumeKg).length > 0) {
+          // Left Today while the server was asked: not on top of another screen. It stays queued for the next look.
+          if (!focused.current) return;
           router.push({ pathname: '/log/[id]/reveal', params: { id: e.logId, surprise: '1' } });
           return;
         }

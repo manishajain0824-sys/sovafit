@@ -434,9 +434,11 @@ export async function collectQueued(deps: { queue: RevealQueue; ask: (logId: str
     }
     const r = await deps.ask(e.logId);
     if (r.kind === 'ok') {
-      const done = { ...e, result: r.result };
-      await deps.queue.add(done);
-      ready.push(done);
+      // answer, not add: the ask can take seconds, and an entry removed meanwhile (shown and put away through another
+      // look, or the client was removed) must not come back. What is stored now is what shows.
+      await deps.queue.answer(e.logId, r.result);
+      const stored = (await deps.queue.list()).find((x) => x.logId === e.logId);
+      if (stored?.result) ready.push(stored);
     } else if (r.kind === 'none' || expired(e, deps.now())) {
       await deps.queue.remove(e.logId);
     }

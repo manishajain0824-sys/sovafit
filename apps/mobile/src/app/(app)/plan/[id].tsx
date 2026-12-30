@@ -1,4 +1,5 @@
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { useFocusEffect } from '@/lib/use-focus-effect';
 import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
@@ -69,6 +70,7 @@ import {
   planTotals,
   previewMetaLine,
   lastTimeText,
+  previewGroup,
   supersetPlanInfo,
   usualRest,
   type PlannedWorkout,
@@ -599,15 +601,17 @@ function BlockRows({
   onInfo: (e: WorkoutExerciseDoc) => void;
 }) {
   const { text, space, radius, lift } = useTheme();
-  if (block.kind === 'straight') {
+  const group = previewGroup(block);
+  if (group.kind === 'straight') {
     const e = block.exercises[0];
     return e ? <ExerciseRow exercise={e} usualRest={usual} units={units} last={last} detail={details[e.exerciseId]} onInfo={() => onInfo(e)} /> : null;
   }
-  if (block.kind === 'superset') {
-    const info = supersetPlanInfo(block.exercises);
+  if (group.kind === 'superset' || group.kind === 'amrap') {
+    // An AMRAP: its time as the heading, the reps of one round in each row; no rest and no last time.
+    const info = group.heading !== null ? { heading: group.heading, rest: null } : supersetPlanInfo(block.exercises);
     return (
       <View
-        testID={`plan-superset-${block.id}`}
+        testID={`plan-${group.kind}-${block.id}`}
         style={[styles.superset, { borderRadius: radius.button, paddingHorizontal: space[3], paddingTop: space[2], paddingBottom: 2 }, lift('card')]}
       >
         {/* Wraps: at large text the rest goes under the heading instead of squeezing it. */}
@@ -621,7 +625,8 @@ function BlockRows({
             exercise={e}
             dotIndex={i}
             units={units}
-            last={last}
+            last={group.kind === 'amrap' ? null : last}
+            amrap={group.kind === 'amrap'}
             detail={details[e.exerciseId]}
             onInfo={() => onInfo(e)}
             grouped
@@ -660,6 +665,7 @@ function ExerciseRow({
   onInfo,
   grouped = false,
   divider = false,
+  amrap = false,
 }: {
   exercise: WorkoutExerciseDoc;
   /** The workout's usual rest: the row's own rest shows only when it differs. */
@@ -673,10 +679,12 @@ function ExerciseRow({
   /** Inside a superset or pick-one block: no frame of its own. */
   grouped?: boolean;
   divider?: boolean;
+  /** In an AMRAP block: the reps alone, no weight words. */
+  amrap?: boolean;
 }) {
   const { text, space, radius } = useTheme();
-  const parts = planLineParts(exercise, units);
-  const unitNote = weightUnitNote(exercise);
+  const parts = planLineParts(exercise, units, { amrap });
+  const unitNote = amrap ? null : weightUnitNote(exercise);
   const lastLine = lastTimeLine(exercise, last, units);
   const own = grouped ? null : exerciseRest(exercise);
   const rest = own !== usual ? own : null;

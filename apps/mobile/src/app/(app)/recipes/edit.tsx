@@ -1,7 +1,8 @@
 import { cardLevels } from '@caltracker/design-tokens';
 import { randomUUID } from 'expo-crypto';
 import * as ImagePicker from 'expo-image-picker';
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect } from '@/lib/use-focus-effect';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Image, Keyboard, Pressable, StyleSheet, Text, View, type TextInputProps } from 'react-native';
 import {

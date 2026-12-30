@@ -2,7 +2,11 @@
 /* eslint-disable @typescript-eslint/require-await -- act() callbacks are async by contract */
 import { act } from 'react';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { addDays, localToday } from '@caltracker/shared';
 import { archiveMealPlan, assignMealPlan, base, click, flush, her, host, item, mount, newPage, newRoot, push, q, root, run, saveMealPlan, type } from './plan-builder.flow-setup';
+
+// A start day after the real today: a written date becomes today, then the past, and these tests stop meaning that.
+const LATER = addDays(localToday(Intl.DateTimeFormat().resolvedOptions().timeZone), 8);
 
 describe('New meal plan page flows, part 2', () => {
   it('review 1: Swap on Tea with Offer a choice pairs the pick with Tea, not with the first item', async () => {
@@ -523,7 +527,7 @@ describe('Code review of 371db06d3', () => {
     await mount(base({ runs: [run('c1'), run('c2')] }), [her('c1', 'Priya'), { ...her('c2', 'Rohan'), paused: true as const }]);
     expect(q('paused-line')?.textContent).toBe('Rohan: Paused · can’t be assigned');
     expect(q('plan-save')?.textContent).toBe('Save and assign to Priya');
-    await type(q('plan-starts')!, '2026-12-30');
+    await type(q('plan-starts')!, LATER);
     await click(q('plan-save')!);
     expect(assignMealPlan.mock.calls[0]![1]).toEqual(['c1']);
     expect(push).toHaveBeenCalledWith('/nutrition/plans');
@@ -532,7 +536,7 @@ describe('Code review of 371db06d3', () => {
   it('only a paused client on the plan: the plan is saved and nobody is assigned', async () => {
     await mount(base({ runs: [run('c2')] }), [{ ...her('c2', 'Rohan'), calories: 2000, paused: true as const }]);
     expect(q('plan-save')?.textContent).toBe('Save plan');
-    await type(q('plan-starts')!, '2026-12-30');
+    await type(q('plan-starts')!, LATER);
     await click(q('plan-save')!);
     expect(saveMealPlan).toHaveBeenCalledTimes(1);
     expect(assignMealPlan).not.toHaveBeenCalled();

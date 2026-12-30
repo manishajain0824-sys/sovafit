@@ -183,6 +183,7 @@ export {
   formatPlainDayMonthInYear,
   formatPlainLongWeekday,
   formatNearDay,
+  dayTile,
   formatWeekdayWord,
   nearDayWord,
   groupByLocalDay,
@@ -217,6 +218,12 @@ export {
   MAX_SUBSTITUTES,
   parseWorkoutDocLenient,
   substituteSetProblems,
+  AMRAP_MAX_EXERCISES,
+  AMRAP_MAX_ROUND_REPS,
+  AMRAP_MAX_SECONDS,
+  AMRAP_MIN_SECONDS,
+  AmrapPlan,
+  amrapTargetReps,
 } from './workouts/schema';
 export { MAX_CHOICE_OPTIONS, MIN_CHOICE_OPTIONS, SECTION_PRESETS, countExercises, sectionPlace, sectionRuns } from './workouts/sections';
 export {
@@ -297,7 +304,7 @@ export { blockBadges, blockMarks, supersetLetter } from './workouts/badges';
 export type { BlockMark } from './workouts/badges';
 export { MAX_SUPERSET_EXERCISES, supersetExerciseMark } from './workouts/superset-marks';
 export type { ExerciseTone } from './workouts/superset-marks';
-export { blockCollapsedSummary, exerciseCollapsedLine, stepReps, stepWeight, weightStep } from './workouts/collapsed';
+export { blockCollapsedSummary, exerciseCollapsedLine, stepReps, stepWeight, substituteSetsLine, weightStep } from './workouts/collapsed';
 export type { CollapsedBlock } from './workouts/collapsed';
 export {
   DEFAULT_REPS,
@@ -446,8 +453,54 @@ export {
   parseLogSubstituteOptionLenient,
   parseLogSwapSnapshotLenient,
   parseWorkoutLogDocLenient,
+  AMRAP_MAX_ROUNDS,
+  AmrapLap,
+  AmrapLog,
+  AmrapState,
+  amrapLogRepsOver,
+  amrapStateProblems,
+  amrapsLost,
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
+export {
+  AMRAP_CLOCK_SKEW_MS,
+  AMRAP_GUARD_MS,
+  AMRAP_MAX_TOTAL,
+  amrapClock,
+  amrapDone,
+  amrapEndDraft,
+  amrapKey,
+  amrapLabel,
+  amrapRoundReps,
+  amrapRoundTimes,
+  amrapScoresOf,
+  amrapSetDone,
+  applyAmrapEnd,
+  canSaveAmrap,
+  compareAmrap,
+  draftRounds,
+  draftTotal,
+  endAmrap,
+  fixAmrapClock,
+  hasOwnReps,
+  hasOwnRepsWith,
+  isAmrap,
+  pauseAmrap,
+  resumeAmrap,
+  roundsText,
+  saveAmrap,
+  setRoundReps,
+  startAmrap,
+  stopAmrapClocks,
+  tapRound,
+  amrapAlarmAt,
+  amrapClockSkew,
+  checkAmrapClocks,
+} from './logs/amrap';
+export { amrapResultOf, amrapResultText, amrapSummaryCards, summaryShape } from './logs/amrap-view';
+export type { AmrapSummaryCard } from './logs/amrap-view';
+export type { ClockBaseline } from './logs/amrap';
+export type { AmrapClock, AmrapCompare, AmrapEndDraft, AmrapPhase, AmrapScore } from './logs/amrap';
 export { doneBeforeSwapSetIds, isAssistedName, liftedBeforeSwapSetIds, weightReadsEach } from './logs/swap-weight';
 export { emptyLog, planWeightPerSide, startLogFromWorkout } from './logs/start';
 export { failureSetsLine, failureSetsParts } from './logs/failure-sets';
@@ -490,7 +543,7 @@ export { canStartSessionOn, coachSessionState, completeAllOpenSets, completeAllS
 export { logReviewByLog } from './logs/review';
 export type { LogReview } from './logs/review';
 export { rebaseEdits } from './logs/rebase';
-export { draftConflicts, draftEdits } from './logs/draft-edits';
+export { draftConflicts, draftEdits, keepServerAmraps } from './logs/draft-edits';
 export type { LogEdit } from './logs/rebase';
 export type { CoachSessionState, LoggerKind, SessionLog } from './logs/coach-session';
 export { LOG_TREE_SELECT, logRowToDoc } from './logs/tree';
@@ -556,6 +609,7 @@ export type { SetValues } from './logs/prefill';
 export {
   AUTO_FINISH_IDLE_MS,
   REMINDER_DELAY_MS,
+  amrapReminderDelayMs,
   REOPEN_WINDOW_MS,
   autoFinish,
   autoFinishTime,
@@ -971,6 +1025,9 @@ export {
   suggestionsForWorkout,
   withSuggestion,
 } from './progression/progression';
+export { evenAxis, pointNumbersFit, repsAxis, weightAxis } from './charts/axis';
+export { placePointNumbers } from './charts/labels';
+export type { ChartBox, ChartSpot } from './charts/labels';
 export { REENTRY_GAP_DAYS, STALL_HINT, STALL_SESSIONS, reentrySuggestion, stallHint } from './progression/stall';
 export type {
   BodyRegion,
@@ -1218,6 +1275,7 @@ export {
   strengthExerciseRows,
   strengthRowsByHeaviest,
   strengthLabels,
+  strengthNotes,
   strengthStats,
 } from './progress/heaviest';
 export type {

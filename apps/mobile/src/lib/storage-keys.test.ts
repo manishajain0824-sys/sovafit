@@ -66,6 +66,10 @@ const KNOWN_NAMES = new Set([
   'caltracker.todayLogs.',
   'caltracker.todayDetail.',
   'caltracker.activeLog.',
+  // AMRAP plan PR 4: the offline AMRAP score list (per account, forgotten on Sign out).
+  'caltracker.amrapScores.',
+  // AMRAP plan PR 6: the workout_level already told to the server (per account, forgotten on Sign out, then sent again).
+  'caltracker.workoutLevel.',
   'caltracker.messageOutbox.',
   'caltracker.pushCardSnoozedUntil.',
   'caltracker.pushCardDismissals.',
@@ -101,6 +105,7 @@ const KNOWN_NAMES = new Set([
   'caltracker.rest-end',
   'caltracker.reminder',
   'caltracker.set-timer',
+  'caltracker.amrap-end',
   'caltracker.workout',
 ]);
 
@@ -158,6 +163,7 @@ const KNOWN_WRITERS = new Set([
   'lib/today-api.ts',
   'lib/use-messages.tsx',
   'lib/log-store.ts',
+  'lib/amrap-scores.ts', // caltracker.amrapScores.<user> (AMRAP plan PR 4)
   'lib/use-new-stickers.ts',
   'lib/launch-cache.ts', // caltracker.today.claim.<user> (build 18)
   'lib/today-cache.ts', // caltracker.today.main.<user> (build 18)

@@ -6,6 +6,27 @@ import { applyEdit, applyLiveEdit, createLogStore, logStoreKey, parkAction } fro
 
 vi.mock('./error-reporting', () => ({ reportError: vi.fn() }));
 
+describe('a waiting workout that can never be sent (PR 5 point 3)', () => {
+  it('is kept once under .pending.corrupt even when the write that removes it from the list fails the first time', async () => {
+    const storage = memoryStorage();
+    const bad = { log: { id: 'x', blocks: [{ amrap: {}, exercises: [{ sets: [{ target: { repsMin: 101, repsMax: 101 } }] }] }] }, lastSyncedRevision: 0 };
+    storage.map.set('caltracker.activeLog.user-1.pending', JSON.stringify([bad]));
+    const realRemove = storage.removeItem.bind(storage);
+    let failNext = true;
+    storage.removeItem = (k) => {
+      if (k === 'caltracker.activeLog.user-1.pending' && failNext) {
+        failNext = false;
+        return Promise.reject(new Error('disk full'));
+      }
+      return realRemove(k);
+    };
+    const store = createLogStore(storage, 'user-1');
+    await store.loadPending().catch(() => undefined);
+    await store.loadPending();
+    expect(JSON.parse(storage.map.get('caltracker.activeLog.user-1.pending.corrupt')!)).toHaveLength(1);
+  });
+});
+
 describe('createLogStore', () => {
   beforeEach(() => vi.mocked(reportError).mockClear());
 
@@ -17,7 +38,7 @@ describe('createLogStore', () => {
     const raw = JSON.stringify({ log: bad, lastSyncedRevision: 0 });
     storage.map.set('caltracker.activeLog.user-1', raw);
     expect(await createLogStore(storage, 'user-1').load()).toBeNull();
-    expect(storage.map.get('caltracker.activeLog.user-1.corrupt')).toBe(raw);
+    expect(JSON.parse(storage.map.get('caltracker.activeLog.user-1.corrupt')!)).toEqual([raw]);
     expect(reportError).toHaveBeenCalledTimes(1);
     const call = vi.mocked(reportError).mock.calls[0];
     expect(call?.[0]).toBe('sync');
@@ -76,7 +97,26 @@ describe('createLogStore', () => {
     storage.map.set('caltracker.activeLog.user-1', '{not json');
     expect(await createLogStore(storage, 'user-1').load()).toBeNull();
     expect(storage.map.has('caltracker.activeLog.user-1')).toBe(false);
-    expect(storage.map.get('caltracker.activeLog.user-1.corrupt')).toBe('{not json');
+    expect(JSON.parse(storage.map.get('caltracker.activeLog.user-1.corrupt')!)).toEqual(['{not json']);
+  });
+
+  it('keeps every unreadable workout under .corrupt, oldest first: a second one never erases the first (fix round 1)', async () => {
+    const storage = memoryStorage();
+    const store = createLogStore(storage, 'user-1');
+    storage.map.set('caltracker.activeLog.user-1', '{first');
+    expect(await store.load()).toBeNull();
+    storage.map.set('caltracker.activeLog.user-1', '{second');
+    expect(await store.load()).toBeNull();
+    expect(JSON.parse(storage.map.get('caltracker.activeLog.user-1.corrupt')!)).toEqual(['{first', '{second']);
+  });
+
+  it('keeps a value set aside by an older build (one raw value, not a list) as the first entry (fix round 1)', async () => {
+    const storage = memoryStorage();
+    const old = JSON.stringify({ log: { id: 'old' }, lastSyncedRevision: 0 });
+    storage.map.set('caltracker.activeLog.user-1.corrupt', old);
+    storage.map.set('caltracker.activeLog.user-1', '{new');
+    expect(await createLogStore(storage, 'user-1').load()).toBeNull();
+    expect(JSON.parse(storage.map.get('caltracker.activeLog.user-1.corrupt')!)).toEqual([old, '{new']);
   });
 
   it('treats a value that is JSON but not a stored log as corrupt, and keeps it', async () => {
@@ -85,7 +125,7 @@ describe('createLogStore', () => {
     storage.map.set('caltracker.activeLog.user-1', raw);
     expect(await createLogStore(storage, 'user-1').load()).toBeNull();
     expect(storage.map.has('caltracker.activeLog.user-1')).toBe(false);
-    expect(storage.map.get('caltracker.activeLog.user-1.corrupt')).toBe(raw);
+    expect(JSON.parse(storage.map.get('caltracker.activeLog.user-1.corrupt')!)).toEqual([raw]);
   });
 
   it('clears the stored log', async () => {

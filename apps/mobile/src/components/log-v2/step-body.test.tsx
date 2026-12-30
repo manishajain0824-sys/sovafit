@@ -11,6 +11,7 @@ vi.mock('./stopwatch-pill', () => ({ StopwatchPill: () => null }));
 vi.mock('./timer-pill', () => ({ TimerPill: () => null }));
 vi.mock('./coach-lines', () => ({ SubstituteLine: () => null, ProgressionLine: () => null, FailureLine: () => null }));
 vi.mock('@/components/ui/exercise-dot', () => ({ ExerciseDot: () => null }));
+vi.mock('./amrap-skipped', () => ({ AmrapSkipped: () => null }));
 vi.mock('@/lib/log-flow-model', () => ({ buildPage: () => null, prefillSets: () => [] }));
 vi.mock('@/lib/logger-v2-rows', () => ({ setsCard: () => null }));
 vi.mock('@/lib/workouts', () => ({ supersetLetters: () => [] }));

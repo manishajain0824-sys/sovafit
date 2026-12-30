@@ -36,7 +36,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('expo-crypto', () => ({ randomUUID: () => `uuid-${++h.uuid}` }));
-vi.mock('expo-router', () => ({ useFocusEffect: () => undefined }));
+vi.mock('./use-focus-effect', () => ({ useFocusEffect: () => undefined }));
 vi.mock('react-native', () => ({
   AppState: {
     addEventListener: (_e: string, cb: (s: string) => void) => {

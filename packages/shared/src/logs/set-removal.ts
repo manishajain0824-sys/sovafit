@@ -1,4 +1,5 @@
 import { workingGroups } from './drops';
+import { isAmrap } from './amrap';
 import { liveExercises } from './flow';
 import { addLogSet, MAX_LOG_SETS, removeLogSet } from './ops';
 import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
@@ -84,6 +85,8 @@ export function restoreFits(log: WorkoutLogDoc, removed: readonly RemovedSets[])
  */
 export function restoreLogSets(log: WorkoutLogDoc, removed: readonly RemovedSets[], nowIso: string): WorkoutLogDoc {
   if (!restoreFits(log, removed).ok) return log;
+  // Sets never come back into an AMRAP (none can be taken out of one: ops.ts refuses).
+  if (log.blocks.some((b) => isAmrap(b) && b.exercises.some((e) => removed.some((r) => r.logExerciseId === e.id)))) return log;
   let changed = false;
   const blocks = log.blocks.map((b) => ({
     ...b,
@@ -109,6 +112,7 @@ export function restoreLogSets(log: WorkoutLogDoc, removed: readonly RemovedSets
  * see workingGroups) with its drops. Null when it can't go: it would take an exercise's last working set.
  */
 export function roundRemoval(block: LogBlockDoc, round: number): RemovedSets[] | null {
+  if (isAmrap(block)) return null;
   const out: RemovedSets[] = [];
   for (const { exercise } of liveExercises(block)) {
     const g = workingGroups(exercise.sets)[round - 1];
@@ -140,7 +144,7 @@ export function addLogRound(
   retry?: { idFor: (exerciseId: string, k: number) => string; substitutes: Readonly<Record<string, string | null>> },
 ): WorkoutLogDoc {
   const block = log.blocks.find((b) => b.id === blockId);
-  if (!block) return log;
+  if (!block || isAmrap(block)) return log;
   const live = liveExercises(block);
   const counts = live.map(({ exercise }) => workingGroups(exercise.sets).length);
   const longest = Math.max(0, ...counts);

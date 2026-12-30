@@ -5,7 +5,9 @@ import { loadStyleOf } from '../awards/load-style';
 import { toTrackingType } from '../exercises/tracking';
 import { dropSetWeightKg } from '../progression/progression';
 import { formatTotalWeight, formatWeight, type Units } from '../units/units';
+import { logSetCount } from '../workouts/set-count';
 import { targetFieldsFor } from '../workouts/targets';
+import { isAmrap } from './amrap';
 import { addDropSet, dropPlan, lastTickedSetId } from './drops';
 import { blockRoundCount, blockSteps, cursorStep, liveExercises, needsPick, supersetRoundSets, type Step } from './flow';
 import type { ResultSet } from './format';
@@ -13,7 +15,6 @@ import { addLogDrop, updateActual, type ActualPatch } from './ops';
 import { noCarryWeightSetIds } from './swap-weight';
 import { resolveSetValues, resolveWeightKg, type SetValues } from './prefill';
 import type { LogBlockDoc, LogExerciseDoc, LogSetDoc, WorkoutLogDoc } from './schema';
-import { completedSetCount, openSetCount } from './summary';
 import { countsTowardVolume, isBodyweightLoad, setLiftedKg } from './volume';
 
 export { isBodyweightLoad };
@@ -191,11 +192,15 @@ export function addLoggerDrop(
 // ---------------------------------------------------------------------------------------------------------------
 // Progress: one count for the whole workout
 
-/** "7 of 21 sets": every tickable set of the workout (a pick-one group not yet picked counts its smallest option). */
+/**
+ * "7 of 21 sets": every tickable set of the workout (a pick-one group not yet picked counts its smallest option).
+ * An AMRAP is no set (set-count.ts): an AMRAP-only workout has total 0 and an empty label.
+ */
 export function workoutSetProgress(log: WorkoutLogDoc): { done: number; total: number; fraction: number; label: string } {
-  const done = completedSetCount(log);
-  const total = done + openSetCount(log);
-  return { done, total, fraction: total === 0 ? 0 : done / total, label: `${done} of ${total} ${total === 1 ? 'set' : 'sets'}` };
+  const counts = logSetCount(log);
+  const done = counts.done;
+  const total = counts.total.min;
+  return { done, total, fraction: total === 0 ? 0 : done / total, label: total === 0 ? '' : `${done} of ${total} ${total === 1 ? 'set' : 'sets'}` };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -225,12 +230,15 @@ function roundGroups(block: LogBlockDoc): Map<number, number[][]> {
   return out;
 }
 
+/** A superset laid out round by round. An AMRAP is a superset to old apps, but ONE stop here: its rounds are taps. */
+const byRounds = (block: LogBlockDoc | undefined): boolean => block?.kind === 'superset' && !isAmrap(block);
+
 /** A superset's steps one per exercise per round, before same-exercise runs are merged (see stopsOf). */
 function rawStopsOf(log: WorkoutLogDoc, blockIndex: number): Stop[] {
   const block = log.blocks[blockIndex];
   if (!block) return [];
   if (block.kind === 'choice') return [{ blockIndex, exerciseIndex: liveExercises(block)[0]?.exerciseIndex ?? 0, round: 1 }];
-  if (block.kind !== 'superset') return [{ blockIndex, exerciseIndex: 0, round: 1 }];
+  if (!byRounds(block)) return [{ blockIndex, exerciseIndex: 0, round: 1 }];
   const groups = roundGroups(block);
   const rounds = Math.max(1, ...[...groups.values()].map((g) => g.length));
   const out: Stop[] = [];
@@ -303,6 +311,7 @@ function stopOfSet(log: WorkoutLogDoc, blockOrder: readonly number[], setId: str
     const block = log.blocks[blockIndex];
     const exerciseIndex = block?.exercises.findIndex((e) => e.sets.some((x) => x.id === setId)) ?? -1;
     if (!block || exerciseIndex < 0) continue;
+    if (isAmrap(block)) return stopsOf(log, blockIndex)[0] ?? null;
     if (block.kind !== 'superset') return stopsOf(log, blockIndex).find((s) => s.exerciseIndex === exerciseIndex) ?? null;
     const setIndex = block.exercises[exerciseIndex]!.sets.findIndex((x) => x.id === setId);
     const g = roundGroups(block).get(exerciseIndex) ?? [];
@@ -383,7 +392,7 @@ export function supersetNextStep(log: WorkoutLogDoc, blockIndex: number): Step |
 export function openingStop(log: WorkoutLogDoc, blockOrder: readonly number[], blockIndex: number): Stop | null {
   const block = log.blocks[blockIndex];
   const own = stopsOf(log, blockIndex);
-  if (block?.kind === 'superset') {
+  if (byRounds(block)) {
     const at = supersetNextStep(log, blockIndex);
     if (at) {
       const s = stopOfSet(log, blockOrder, at.setId);
@@ -400,6 +409,7 @@ export function openingStop(log: WorkoutLogDoc, blockOrder: readonly number[], b
  */
 export function exerciseStop(log: WorkoutLogDoc, blockIndex: number, exerciseIndex: number): Stop {
   const block = log.blocks[blockIndex];
+  if (block && isAmrap(block)) return { blockIndex, exerciseIndex: 0, round: 1 };
   if (block?.kind !== 'superset') return { blockIndex, exerciseIndex, round: 1 };
   const g = roundGroups(block).get(exerciseIndex) ?? [];
   const sets = block.exercises[exerciseIndex]?.sets ?? [];
@@ -439,7 +449,7 @@ export function prevStop(log: WorkoutLogDoc, blockOrder: readonly number[], at: 
  * superset is the last page (no wrap).
  */
 export function skipSupersetStop(log: WorkoutLogDoc, blockOrder: readonly number[], at: Stop): Stop | null {
-  if (log.blocks[at.blockIndex]?.kind !== 'superset') return null;
+  if (!byRounds(log.blocks[at.blockIndex])) return null;
   const all = loggerStops(log, blockOrder);
   const i = indexOfStop(all, at);
   if (i < 0) return null;
@@ -530,7 +540,7 @@ export function jumpStop(log: WorkoutLogDoc, blockOrder: readonly number[], bloc
   const ex = block?.exercises[exerciseIndex];
   if (!block || !ex) return null;
   const own = stopsOf(log, blockIndex);
-  if (block.kind !== 'superset') return own[0] ?? null;
+  if (!byRounds(block)) return own[0] ?? null;
   const mine = own.filter((s) => s.exerciseIndex === exerciseIndex);
   const open = mine.find((s) => stopSetIndexes(log, s).some((i) => ex.sets[i]!.completedAt === null));
   return open ?? mine[0] ?? own[0] ?? null;

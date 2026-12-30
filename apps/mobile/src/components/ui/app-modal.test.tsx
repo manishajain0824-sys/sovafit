@@ -36,7 +36,7 @@ const hooks = vi.hoisted(() => {
 });
 vi.mock('react', async (original) => ({ ...(await original<object>()), ...hooks.react }));
 const phone = vi.hoisted(() => ({ OS: 'ios' }));
-vi.mock('react-native', () => ({ Modal: 'Modal', Platform: phone }));
+vi.mock('react-native', () => ({ Modal: 'Modal', View: 'View', Platform: phone }));
 const open = vi.hoisted(() => ({ count: 0 }));
 vi.mock('@/theme/restart-safety', () => ({ modalOpened: () => void open.count++, modalClosed: () => void open.count-- }));
 vi.mock('@/lib/open-sheets', async () => vi.importActual('../../lib/open-sheets'));

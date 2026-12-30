@@ -1,6 +1,8 @@
 // Local notifications and haptics for logging. Push notifications (APNs, from the server) are in push.ts.
 //   * Reminder: "Still training?" REMINDER_DELAY_MS after the last ticked set, re-scheduled on every tick, unless the
-//     client switched it off (setStillTrainingEnabled).
+//     client switched it off (setStillTrainingEnabled). With an AMRAP running it waits until the AMRAP ends.
+//   * AMRAP end: "Time's up" when a running AMRAP's time runs out with the app in the background (AMRAP plan,
+//     section 5); set and cancelled by use-active-log.tsx (amrapAlarmChange). Only when allowed (never asks).
 // Fixed identifiers, so scheduling again replaces the earlier one and cancelling needs no stored id.
 // Every call swallows errors: a notification is never worth breaking the workout over.
 import { REMINDER_DELAY_MS } from '@caltracker/shared';
@@ -12,6 +14,7 @@ import { WORKOUT_NOTIFICATION_ID } from './workout-notification-model';
 const OLD_REST_ID = 'caltracker.rest-end';
 const REMINDER_ID = 'caltracker.reminder';
 const SET_TIMER_ID = 'caltracker.set-timer';
+const AMRAP_END_ID = 'caltracker.amrap-end';
 
 export type NotificationData = { kind: 'reminder'; logId: string };
 
@@ -90,6 +93,17 @@ export function scheduleSetTimerEnd(seconds: number): void {
 
 export function cancelSetTimerEnd(): void {
   cancel(SET_TIMER_ID);
+}
+
+/** A running AMRAP's end, `seconds` from now: the set timer's sound and words. Only when allowed (never asks). */
+export function scheduleAmrapEnd(seconds: number): void {
+  void hasPermission().then((ok) => {
+    if (ok) schedule(AMRAP_END_ID, seconds, { body: "Time's up ⏱", sound: true });
+  });
+}
+
+export function cancelAmrapEnd(): void {
+  cancel(AMRAP_END_ID);
 }
 
 /** Two firm taps when the set timer ends with the app open. */
