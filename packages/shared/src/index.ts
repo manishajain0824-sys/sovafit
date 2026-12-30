@@ -1961,6 +1961,7 @@ export {
   broadcastSummary,
   groupIconPaths,
   groupMemberLine,
+  groupSenderLabel,
   groupNameProblem,
   groupPhotoPaths,
   groupRefusal,

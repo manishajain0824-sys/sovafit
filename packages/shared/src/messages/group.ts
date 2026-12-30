@@ -85,6 +85,12 @@ export function sortGroups<T extends { name: string; lastMessageAt: string | nul
   return [...groups].sort((a, b) => at(b) - at(a) || a.name.localeCompare(b.name));
 }
 
+/** The name over a group bubble: a coach is "Coach Sam", as in the header. */
+export function groupSenderLabel({ name, role }: { name: string; role: 'coach' | 'client' }): string {
+  if (role !== 'coach' || !name || name === 'Coach' || name.startsWith('Coach ')) return name;
+  return `Coach ${name}`;
+}
+
 /**
  * The group chat header's second line: first names, clients A to Z, then coaches ("Coach Sam"), then "You" when the
  * reader is a member. A member without a name is left out.
@@ -95,11 +101,7 @@ export function groupMemberLine(members: readonly { userId: string; name: string
   const clients = others.filter((m) => m.role === 'client').map((m) => firstOf(m.name)).filter(Boolean);
   const coaches = others
     .filter((m) => m.role === 'coach')
-    .map((m) => {
-      const [first = '', second] = m.name.trim().split(/\s+/);
-      if (first === 'Coach') return second ? `Coach ${second}` : first;
-      return first ? `Coach ${first}` : '';
-    })
+    .map((m) => groupSenderLabel({ name: m.name.trim().startsWith('Coach ') ? m.name.trim().split(/\s+/).slice(0, 2).join(' ') : firstOf(m.name), role: 'coach' }))
     .filter(Boolean);
   const names = [...clients.sort((a, b) => a.localeCompare(b)), ...coaches.sort((a, b) => a.localeCompare(b))];
   if (others.length < members.length) names.push('You');

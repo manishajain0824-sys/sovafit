@@ -171,6 +171,8 @@ function Row({ row, onOpen }: { row: ChatRow; onOpen: () => void }) {
   const { scheme } = useTheme();
   const c = colors[scheme];
   const unread = row.unread > 0;
+  // At the largest text a name beside the time is cut to "S...": the name gets two lines and the time goes under it.
+  const large = isLargeText(useWindowDimensions().fontScale);
   return (
     <Pressable
       testID={row.kind === 'coach' ? 'chat-row-coach' : 'group-row'}
@@ -185,8 +187,8 @@ function Row({ row, onOpen }: { row: ChatRow; onOpen: () => void }) {
         <GroupIcon name={row.name} iconPath={row.iconPath} size={AVATAR} radius={GROUP_RADIUS} />
       )}
       <View style={styles.textCol}>
-        <View style={styles.line}>
-          <Text style={[ladderText('cardTitle', scheme), styles.name, { color: c.text }]} numberOfLines={1}>{row.name}</Text>
+        <View style={[styles.line, large && styles.lineStacked]}>
+          <Text style={[ladderText('cardTitle', scheme), !large && styles.name, { color: c.text }]} numberOfLines={large ? 2 : 1}>{row.name}</Text>
           <Text style={[ladderText('meta', scheme), { color: unread ? c.accentText : c.text2 }, unread && styles.timeUnread]} numberOfLines={1}>{row.timeLabel}</Text>
         </View>
         <View style={styles.line}>
@@ -221,6 +223,7 @@ const styles = StyleSheet.create({
   textCol: { flex: 1, minWidth: 0, justifyContent: 'center', gap: space[1], paddingVertical: space[2.5] },
   line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] },
   name: { flex: 1 },
+  lineStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
   timeUnread: { fontFamily: fontFamilyFor('sans', 800) },
   preview: { flex: 1 },
   badge: { minWidth: 20, minHeight: 20, paddingHorizontal: 6, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },

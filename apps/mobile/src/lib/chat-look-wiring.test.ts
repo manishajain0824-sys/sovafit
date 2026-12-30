@@ -52,3 +52,21 @@ describe('polish: comment card and write box', () => {
     expect(composer).toContain("'Message …'");
   });
 });
+
+describe('look check fixes', () => {
+  const look = read('components/messages/chat-look.tsx');
+  const list = read('app/(app)/messages/index.tsx');
+  it('the newest message rests clear of the fade: it is no taller than the gap the list leaves', () => {
+    expect(Number(/overFooter: \{ bottom: '100%', height: (\d+) \}/.exec(look)?.[1])).toBeLessThanOrEqual(10);
+  });
+  it('the group pull-to-refresh spinner starts above the write box', () => {
+    expect(screens.group).toMatch(/<RefreshControl [^>]*progressViewOffset=\{footerHeight\}/);
+  });
+  it('a coach is named in the bubble as in the header', () => {
+    expect(screens.group).toContain('groupSenderLabel(');
+  });
+  it('at the largest text a chat name has its own two lines, the time under it', () => {
+    expect(list).toContain('numberOfLines={large ? 2 : 1}');
+    expect(list).toContain('large && styles.lineStacked');
+  });
+});

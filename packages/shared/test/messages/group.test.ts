@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  groupMemberLine,
+  groupMemberLine, groupSenderLabel,
   BROADCAST_MAX_RECIPIENTS,
   broadcastAudienceProblem,
   broadcastSummary,
@@ -122,5 +122,16 @@ describe('groupMemberLine', () => {
     expect(groupMemberLine(members, 'c')).toBe('Ana, Ben, Cleo, You');
     expect(groupMemberLine([{ userId: 'x', name: 'Coach Sam', role: 'coach' }, { userId: 'y', name: ' ', role: 'client' }], 'me')).toBe('Coach Sam');
     expect(groupMemberLine([], 'me')).toBe('');
+  });
+});
+
+describe('groupSenderLabel', () => {
+  it('names the coach as the header does, once', () => {
+    expect(groupSenderLabel({ name: 'Sam', role: 'coach' })).toBe('Coach Sam');
+    expect(groupSenderLabel({ name: 'Coach Sam', role: 'coach' })).toBe('Coach Sam');
+  });
+  it('leaves everyone else, and a missing name, as they are', () => {
+    expect(groupSenderLabel({ name: 'Ana Ruiz', role: 'client' })).toBe('Ana Ruiz');
+    expect(groupSenderLabel({ name: '', role: 'coach' })).toBe('');
   });
 });

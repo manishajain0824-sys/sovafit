@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 2 },
   fade: { position: 'absolute', left: 0, right: 0 },
   underHeader: { top: '100%', height: 30 },
-  overFooter: { bottom: '100%', height: 20 },
+  overFooter: { bottom: '100%', height: 10 },
   pill: { flex: 1, minHeight: 52, borderRadius: 999, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 7, paddingRight: 16, paddingVertical: 4, backgroundColor: palette.card },
   pillLarge: { borderRadius: 30, paddingLeft: 8, paddingRight: 18, paddingVertical: 8 },
   titles: { flex: 1, minWidth: 0, justifyContent: 'center' },
