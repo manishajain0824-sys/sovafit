@@ -97,7 +97,7 @@
 .knob:active { box-shadow: 0 0 0 7px color-mix(in srgb, var(--ct-primary) 32%, transparent); }
 .knob:focus-visible { outline: 2px solid var(--ct-text); outline-offset: 2px; }
 .knobUnder { background: var(--ct-warning-bg); color: var(--ct-text); box-shadow: inset 0 0 0 2px var(--ct-warning); }
-.knobChevron { width: 14px; height: 8px; stroke-width: 3; }
+.knob .knobChevron { flex: none; width: 16px; height: 14px; margin: -3px 0; stroke-width: 3; }
 
 .chips { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 10px 96px 0 0; }
 .chip {
@@ -142,8 +142,9 @@
   .inner { padding: 16px 13px; }
   .picks { gap: 7px; }
   .pick { padding: 10px; }
-  .pickKcal { flex-basis: 100%; margin-left: 27px; }
+  .pickKcal { flex-basis: 100%; }
   .pickMacros { font-size: 11.5px; }
+  .pickKcal, .pickMacros, .underTag { margin-left: 0; }
   .underTag { font-size: 11px; }
   .chart { grid-template-columns: minmax(0, 1fr) 66px; gap: 6px; }
   .goalLine, .valueLine { right: 33px; }
