@@ -27,6 +27,12 @@ export function bigTotalImage(scheme: ThemeName): string {
   return `linear-gradient(160deg, ${hexAlpha(colors[scheme].primary, 0.18)}, transparent 70%)`;
 }
 
+/** A list card with room to breathe (the recipe list, 30 Dec 2026): the accent from the top-left corner, gone by 55%. */
+export function softCornerImage(scheme: ThemeName): string {
+  const a = accentSmall[scheme];
+  return `linear-gradient(160deg, ${a.gradientFrom}, ${a.gradientTo} 55%)`;
+}
+
 /** Which cards draw an overlay: hero = glow, tile = wash. */
 export function cardOverlay(variant: PainterCardVariant, scheme: ThemeName): { backgroundImage: string } | null {
   if (variant === 'hero') return { backgroundImage: heroGlowImage(scheme) };

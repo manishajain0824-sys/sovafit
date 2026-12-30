@@ -5,15 +5,18 @@ import { font } from './food-type';
 
 /**
  * A small label for the categories a recipe is in ("Vegetarian"). Nothing when it has none. `outlined` adds the
- * hairline the recipe page's pills have (approved drawing, 24 Dec 2026); the lists keep the plain fill.
+ * hairline the recipe page's pills have (approved drawing, 24 Dec 2026) and the list's cards too (30 Dec 2026).
+ * `maxScale`: the largest text size the labels follow.
  */
-export function CategoryChips({ categories, outlined = false }: { categories: readonly RecipeCategory[]; outlined?: boolean }) {
+export function CategoryChips({ categories, outlined = false, maxScale }: { categories: readonly RecipeCategory[]; outlined?: boolean; maxScale?: number }) {
   if (categories.length === 0) return null;
   return (
     <View style={styles.row}>
       {categories.map((c) => (
         <View key={c} style={[styles.chip, outlined && styles.outlined]} testID={`recipe-category-${c}`}>
-          <Text style={[font(800, 12), styles.text]}>{RECIPE_CATEGORY_LABELS[c]}</Text>
+          <Text style={[font(800, 12), styles.text]} maxFontSizeMultiplier={maxScale}>
+            {RECIPE_CATEGORY_LABELS[c]}
+          </Text>
         </View>
       ))}
     </View>
