@@ -34,9 +34,12 @@ describe('a workout name in a calendar day', () => {
     expect(nameSize(120, 8)).toBe('');
   });
   it('shrinks until its widest word fits the day', () => {
-    const size = parseFloat(nameSize(80, 8));
-    expect(size).toBeLessThanOrEqual(10);
-    expect(size).toBeGreaterThan(9);
+    const size = parseFloat(nameSize(96, 8));
+    expect(size).toBeLessThanOrEqual(12);
+    expect(size).toBeGreaterThan(11);
+  });
+  it('never goes under 11 px, however long the word', () => {
+    expect(nameSize(40, 12)).toBe('11px');
   });
   it('is left alone while the strip has no names (phone)', () => {
     expect(nameSize(0, 8)).toBe('');
@@ -44,11 +47,12 @@ describe('a workout name in a calendar day', () => {
   it.each([
     ['tileName', '1 week'],
     ['cellName', '2 weeks, 4 weeks, Month'],
-  ])('.%s (%s) never breaks inside a word, cuts or ellipsises', (name) => {
+  ])('.%s (%s) breaks between words only, cuts a too-long word with "…" and keeps at most 3 lines', (name) => {
     const css = readFileSync(join(__dirname, 'training-calendar.module.css'), 'utf8');
-    const rule = new RegExp(`\\.${name} \\{ display: block;([^}]*)\\}`).exec(css)?.[1] ?? '';
-    expect(rule).toContain('overflow-wrap: normal');
-    expect(rule).toContain('align-self: stretch');
-    expect(rule).not.toMatch(/anywhere|break-all|ellipsis|line-clamp|hidden/);
+    const rule = new RegExp(`\\.${name} \\{ display: -webkit-box;([^}]*)\\}`).exec(css)?.[1] ?? '';
+    for (const part of ['overflow-wrap: normal', 'align-self: stretch', 'overflow: hidden', 'text-overflow: ellipsis', '-webkit-line-clamp: 3', '-webkit-box-orient: vertical']) {
+      expect(rule).toContain(part);
+    }
+    expect(rule).not.toMatch(/anywhere|break-all|break-word/);
   });
 });

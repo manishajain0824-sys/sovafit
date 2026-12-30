@@ -116,7 +116,8 @@
 /* The calendar (or client page) icon: a 44 x 44 target. */
 .threadLink { flex: none; width: var(--ct-tap-min); min-width: var(--ct-tap-min); padding: 0; }
 
-.messages { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--ct-space-1); padding: var(--ct-space-4); overflow-y: auto; }
+/* A size container, so a message's buttons can stay inside it (message-actions.module.css). Its menus are outside. */
+.messages { container-type: inline-size; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--ct-space-1); padding: var(--ct-space-4); overflow-y: auto; }
 .messages > * { flex-shrink: 0; }
 .placeholder { margin: auto; max-width: 28rem; text-align: center; color: var(--ct-ink-muted); font-size: var(--ct-size-body); }
 .emptyPane { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--ct-space-2); margin: auto; padding: var(--ct-space-6); color: var(--ct-ink-muted); text-align: center; }

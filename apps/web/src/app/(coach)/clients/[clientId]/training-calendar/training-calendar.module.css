@@ -267,8 +267,10 @@
 .workoutName.grab { min-width: var(--ct-tap-min); margin: -11px 0; padding: 11px 0; }
 .workoutPreview { overflow: hidden; color: var(--ct-text2); font-size: 14px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
 .workoutLine { color: var(--ct-text2); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
-.actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; cursor: default; }
-.actions .button { min-width: 92px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; cursor: default; }
+/* A button asks for 116px at most when the row is laid out, so "Log session" gives up some padding before the "⋯"
+   wraps; it grows back to its own width where there is room. "Open" stays at 92px. */
+.actions .button { flex: 1 1 116px; min-width: 92px; max-width: max-content; }
 /* Its menu opens under (or over) the "⋯", in line with its right edge. */
 .menu { position: relative; flex: none; margin-left: auto; }
 .menu button[aria-haspopup='menu'] { height: var(--ct-tap-min); border: 1.5px solid transparent; border-radius: var(--ct-radius-tile); font-size: 20px; line-height: 1; }
@@ -372,8 +374,8 @@
   .line { top: 76px; }
   .tile { padding: 10px 6px 12px; }
   .labelName { display: inline; }
-  /* Whole words only: a word wider than its day shrinks the name (fit-name.tsx), never cut. */
-  .tileName { display: block; align-self: stretch; min-width: 0; margin-top: 10px; font-size: 13px; line-height: 17px; font-weight: 800; overflow-wrap: normal; }
+  /* Whole words only: a word wider than its day shrinks the name (fit-name.tsx) down to 11 px, then is cut with "…". */
+  .tileName { display: -webkit-box; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; align-self: stretch; min-width: 0; margin-top: 10px; font-size: 13px; line-height: 17px; font-weight: 800; overflow-wrap: normal; }
   .tileNote { display: block; color: var(--ct-text2); font-size: 12px; line-height: 16px; }
   .tileNone { margin-top: 10px; }
   .tileChip { display: block; margin-top: 6px; }
@@ -386,7 +388,7 @@
   .cell.otherMonth { background: transparent; }
   .cell.picked { padding: 5px 7px 7px; border: 2px solid var(--ct-selected-edge); background: var(--ct-surface-selected); }
   .cellTop { display: flex; align-items: center; justify-content: space-between; }
-  .cellName { display: block; align-self: stretch; min-width: 0; font-size: 12px; line-height: 16px; font-weight: 700; text-align: left; overflow-wrap: normal; }
+  .cellName { display: -webkit-box; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; align-self: stretch; min-width: 0; font-size: 12px; line-height: 16px; font-weight: 700; text-align: left; overflow-wrap: normal; }
   .cellMore { display: block; color: var(--ct-text2); font-size: 12px; line-height: 16px; text-align: left; }
 }
 

@@ -287,7 +287,7 @@ function Bubble({
     live?.onHold(el);
   };
   const toolMeta = live?.hasMenu ? (
-    <span className={acts.toolMeta}>
+    <span className={acts.toolMeta} data-bubble-meta-tools>
       <ToolButton kind="more" label="More actions" onOpen={(el, keys) => live.onOpen(el, 'actions', keys)} />
     </span>
   ) : null;
@@ -380,9 +380,9 @@ function Bubble({
     >
       {sender ? <span className={styles.sender}>{sender}</span> : null}
       {live ? (
-        <div className={cx(acts.row, mine && acts.rowMine)}>
+        <div className={cx(acts.row, mine && acts.rowMine)} data-bubble-row>
           {bubble}
-          <span className={acts.tools}>
+          <span className={acts.tools} data-bubble-tools>
             {live.canReact ? <ToolButton kind="react" label="React" onOpen={(el, keys) => live.onOpen(el, 'react', keys)} /> : null}
             {live.hasMenu ? <ToolButton kind="more" label="More actions" onOpen={(el, keys) => live.onOpen(el, 'actions', keys)} /> : null}
           </span>
