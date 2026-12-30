@@ -1,5 +1,5 @@
 begin;
-select plan(177);
+select plan(176);
 
 -- Group chats (spec ~/sovafit-ops plans group-chat-stage1 §2-6, §8; migrations 20261214800100..800300). A coach's
 -- groups of their own clients: only the workspace's coaches (with two-step) and the group's current client members
