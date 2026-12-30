@@ -18,7 +18,8 @@ assert.deepEqual(env, [
 assert.throws(() => passkeyEnv([], 'https://coach.sovafit.app'), /only for a local site/);
 
 const args = runArgs('supabase_auth_x', old, env);
-assert.match(IMAGE, /^public\.ecr\.aws\/supabase\/gotrue:v[\d.]+@sha256:[0-9a-f]{64}$/, 'the image is pinned to its content');
+// ghcr.io, like the rest of the stack (setup-cli points the CLI there): public.ecr.aws refuses anonymous CI pulls.
+assert.match(IMAGE, /^ghcr\.io\/supabase\/gotrue:v[\d.]+@sha256:[0-9a-f]{64}$/, 'the image is pinned to its content, on ghcr.io');
 assert.deepEqual(args.slice(-2), [IMAGE, 'gotrue']);
 assert.ok(args.includes('com.supabase.cli.project=x'), 'keeps the labels, so `supabase stop` finds it');
 assert.ok(!args.some((a) => a.includes('a=b')), 'no setting value on the command line');

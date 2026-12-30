@@ -10,9 +10,10 @@ import process from 'node:process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { URL, pathToFileURL } from 'node:url';
 
-// The version docs/runbooks/coach-signin-security.md was checked against; pinned to its exact content.
+// The version docs/runbooks/coach-signin-security.md was checked against; pinned to its exact content. From ghcr.io:
+// public.ecr.aws answered anonymous CI pulls with "Data limit exceeded" (Dec 2026).
 export const IMAGE =
-  'public.ecr.aws/supabase/gotrue:v2.198.0@sha256:ba8c0c82c574756c835c696df2a2c698020cc408a42034013d3712e34de7964d';
+  'ghcr.io/supabase/gotrue:v2.198.0@sha256:ba8c0c82c574756c835c696df2a2c698020cc408a42034013d3712e34de7964d';
 
 /** The old server's settings with passkeys for this site on top. */
 export function passkeyEnv(old, siteUrl) {
