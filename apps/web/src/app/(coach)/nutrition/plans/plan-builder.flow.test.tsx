@@ -43,7 +43,7 @@ describe('New meal plan page flows', () => {
     await mount(base({ runs: [run('c1')] }), [her('c1', 'Priya')]);
     await type(q('plan-name')!, 'Plan renamed');
     // Changing the items makes the run re-assign; the date change does it without touching items.
-    await type(q('plan-starts')!, '2026-12-30');
+    await type(q('plan-starts')!, LATER);
     await click(q('plan-save')!);
     expect(q('save-step-error')?.textContent).toContain('Plan saved. Couldn’t assign it to Priya. Try again.');
     expect(push).not.toHaveBeenCalled();
@@ -123,7 +123,7 @@ describe('New meal plan page flows', () => {
     assignMealPlan.mockResolvedValueOnce({ ok: false, code: 'meal_plan_assign_failed' });
     await mount(base({ runs: [run('c1')] }), [her('c1', 'Priya')]);
     await type(q('plan-name')!, 'Plan renamed');
-    await type(q('plan-starts')!, '2026-12-30');
+    await type(q('plan-starts')!, LATER);
     await click(q('plan-save')!);
     await type(q('plan-name')!, 'Plan');
     expect(q('plan-status')?.textContent).toBe('Unsaved changes');
@@ -303,6 +303,8 @@ describe('New meal plan page flows', () => {
 
   const T = localToday(Intl.DateTimeFormat().resolvedOptions().timeZone);
   const runOf = (planId: string, name: string, from: number, to: number) => ({ planId, name, startsOn: addDays(T, from), endsOn: addDays(T, to) });
+  // A start day after today, for the same reason.
+  const LATER = addDays(T, 8);
   // The runs are dated from the real day, so the client's own "today" must be that day too. With her()'s fixed 22 Dec, a
   // plan that began 3 days ago counted as coming up from 26 Dec on.
   const withRuns = (id: string, first: string, runs: ReturnType<typeof runOf>[]) => {
