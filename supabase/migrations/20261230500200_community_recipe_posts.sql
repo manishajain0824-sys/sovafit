@@ -66,6 +66,7 @@ begin
     end if;
     return jsonb_build_object('kind', 'recipe', 'shareId', v_share.id, 'name', left(v_share.name, 120),
       'kcal', v_share.numbers #> '{per_serving,kcal}', 'proteinG', v_share.numbers #> '{per_serving,protein_g}',
+      'prepMinutes', v_share.prep_minutes, 'cookMinutes', v_share.cook_minutes, 'servings', v_share.yield_servings,
       'thumbPath', v_share.photo_thumb_path);
   end if;
   if v_kind = 'sticker' then

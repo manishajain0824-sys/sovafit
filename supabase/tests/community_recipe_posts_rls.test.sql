@@ -1,5 +1,5 @@
 begin;
-select plan(53);
+select plan(55);
 
 -- The recipe post card and recipe reports (20261230500200_community_recipe_posts.sql). Workspace A: coach A, clients
 -- A1 (sharer), A2 (reporter), A3. Workspace B: coach B, client B1.
@@ -53,7 +53,8 @@ insert into storage.objects (bucket_id, name) values
 select set_config('app.ings', format('[{"food_version_id":"%s","serving_label":"g","quantity":100}]', :'oats'), true);
 select tests.act_as(:'a1');
 select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'r1', 'name', 'RP porridge', 'yield_servings', 2,
-  'description', 'Warm and quick', 'how_to', 'Boil and stir', 'notes', 'PRIVATE NOTE',
+  'description', 'Warm and quick', 'how_to', 'Boil and stir', 'notes', 'PRIVATE NOTE', 'prep_minutes', 10,
+  'cook_minutes', 15,
   'photo', json_build_object('path', :'photo' || '.webp', 'thumb_path', :'photo' || '-thumb.webp', 'width', 800,
     'height', 600))::jsonb, current_setting('app.ings')::jsonb);
 select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'r2', 'name', 'RP bowl', 'yield_servings', 1)::jsonb,
@@ -69,8 +70,8 @@ select is((select row(community_id, workspace_id, author_id, body, image_count):
   row(:'comm_a'::uuid, :'ws_a'::uuid, :'a1'::uuid, 'Try this'::text, 0)::text, 'share creates the post with its words');
 select is((select card from public.community_posts where id = :'post1'),
   jsonb_build_object('kind', 'recipe', 'shareId', :'s1', 'name', 'RP porridge', 'kcal', 200, 'proteinG', 5,
-    'thumbPath', :'photo' || '-thumb.webp'),
-  'the card has name, kcal and protein per serving and the thumbnail, nothing else');
+    'prepMinutes', 10, 'cookMinutes', 15, 'servings', 2, 'thumbPath', :'photo' || '-thumb.webp'),
+  'the card has name, kcal and protein per serving, the times, servings and the thumbnail, nothing else');
 select tests.act_as(:'a1');
 select public.share_community_recipe(:'r1', :'post1', 'Try this');
 reset role;
@@ -90,6 +91,9 @@ select (public.share_community_recipe(:'r2', :'post2')).id as s2 \gset
 reset role;
 select is((select row(body, card -> 'thumbPath')::text from public.community_posts where id = :'post2'),
   row(''::text, 'null'::jsonb)::text, 'a recipe without a photo posts with a null thumbnail and no words');
+select is((select jsonb_build_array(card -> 'prepMinutes', card -> 'cookMinutes', card -> 'servings')
+    from public.community_posts where id = :'post2'), '[null, null, 1]'::jsonb,
+  'a recipe without times posts with null times');
 
 -- ---------------------------------------------------------------------------------------------------------------
 -- The card from create_community_post: the caller's own live share only
@@ -99,6 +103,8 @@ select lives_ok(format($$select public.create_community_post(%L, %L, 'again', '{
   :'again', :'comm_a', :'s1'), 'the sharer can post their live share again');
 select throws_ok(format($$select public.create_community_post(gen_random_uuid(), %L, '', '{"kind":"recipe","shareId":"%s","name":"Fake"}')$$,
   :'comm_a', :'s1'), '22023', null, 'the app cannot send its own card words');
+select throws_ok(format($$select public.create_community_post(gen_random_uuid(), %L, '', '{"kind":"recipe","shareId":"%s","prepMinutes":1,"cookMinutes":1,"servings":99}')$$,
+  :'comm_a', :'s1'), '22023', null, 'nor its own times or servings');
 select throws_ok(format($$select public.create_community_post(gen_random_uuid(), %L, '', '{"kind":"recipe","shareId":"x"}')$$,
   :'comm_a'), '22023', null, 'the share id must be a uuid');
 select tests.act_as(:'a2');
@@ -113,7 +119,8 @@ select throws_ok(format($$select public.create_community_post(gen_random_uuid(),
 -- ---------------------------------------------------------------------------------------------------------------
 select tests.act_as(:'a1');
 select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'r1', 'name', 'RP porridge v2', 'yield_servings', 1,
-  'description', 'Warm and quick', 'how_to', 'Boil and stir',
+  'description', 'Warm and quick', 'how_to', 'Boil and stir', 'prep_minutes', 5,
+  'cook_minutes', null,
   'photo', json_build_object('path', :'new_photo' || '.webp', 'thumb_path', :'new_photo' || '-thumb.webp', 'width', 800,
     'height', 600))::jsonb, current_setting('app.ings')::jsonb);
 reset role;
@@ -124,7 +131,8 @@ select public.update_community_recipe(:'s1');
 reset role;
 select is((select array_agg(distinct card) from public.community_posts where id in (:'post1', :'again')),
   array[jsonb_build_object('kind', 'recipe', 'shareId', :'s1', 'name', 'RP porridge v2', 'kcal', 400, 'proteinG', 10,
-    'thumbPath', :'new_photo' || '-thumb.webp')], 'Update rewrites every post card of the share');
+    'prepMinutes', 5, 'cookMinutes', null, 'servings', 1, 'thumbPath', :'new_photo' || '-thumb.webp')],
+  'Update rewrites every post card of the share');
 select is((select body from public.community_posts where id = :'post1'), 'Try this', 'and keeps the words');
 select is((select card ->> 'name' from public.community_posts where id = :'post2'), 'RP bowl', 'other posts are untouched');
 select tests.act_as(:'a1');
