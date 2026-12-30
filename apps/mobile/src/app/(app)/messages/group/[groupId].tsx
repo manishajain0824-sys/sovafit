@@ -362,6 +362,7 @@ export default function GroupThread() {
                   actions.clearNotice();
                   groups?.send(groupId, { ...draft, replyToId: replies.replyToId });
                   replies.clear();
+                  hold.toNewest();
                 }}
                 placeholder="Message the group"
                 maxPhotos={GROUP_MAX_PHOTOS}
