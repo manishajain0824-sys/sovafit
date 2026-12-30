@@ -12,6 +12,7 @@ import { loadProgress, type ProgressData, type ScanRow } from '../[clientId]/pro
 import { ProgressSection } from '../[clientId]/progress/progress-section';
 import { initials } from '../avatar';
 import { InbodyList } from './inbody-list';
+import { Sparkline } from '@/components/strength/sparkline';
 import styles from './inbody.module.css';
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -86,17 +87,10 @@ export function InbodyView({
 }
 
 /** A small trend line of one measure over the client's scans (oldest left), drawn only with two or more values. */
-function Sparkline({ scans, metric }: { scans: ScanRow[]; metric: string }) {
+function TileTrend({ scans, metric }: { scans: ScanRow[]; metric: string }) {
   const vals = scans.flatMap((s) => (s.values[metric] === undefined ? [] : [s.values[metric]])).reverse();
   if (vals.length < 2) return null;
-  const max = Math.max(...vals);
-  const min = Math.min(...vals);
-  const points = vals.map((v, i) => `${((i / (vals.length - 1)) * 100).toFixed(1)},${(22 - ((v - min) / (max - min || 1)) * 20).toFixed(1)}`).join(' ');
-  return (
-    <svg className={styles.spark} viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">
-      <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-    </svg>
-  );
+  return <Sparkline values={vals} stretch className={styles.spark} />;
 }
 
 function ScanPanel({ workspaceId, client, units, progress, today, openScan }: { workspaceId: string; client: ClientRef; units: Units; progress: ProgressData; today: IsoDate; openScan: boolean }) {
@@ -145,7 +139,7 @@ function ScanPanel({ workspaceId, client, units, progress, today, openScan }: { 
                 {change ? <span className={cx(styles.delta, styles[change.tone])}>{change.text}</span> : null}
               </dd>
               <dd className={styles.tileSpark}>
-                <Sparkline scans={scans} metric={key} />
+                <TileTrend scans={scans} metric={key} />
               </dd>
             </div>
           );
