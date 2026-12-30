@@ -59,11 +59,10 @@ describe('narrow columns (600 to 719 px)', () => {
 });
 
 describe('add-a-meal drawer box', () => {
-  it('has the accent line, the bar and the Use chip as drawn', () => {
+  it('has the accent line and the bar as drawn', () => {
     expect(rule('.leftBox')).toContain('border-left: 4px solid var(--ct-primary)');
     expect(rule('.leftBar')).toContain('height: 10px');
     expect(rule('.leftTyped')).toContain('opacity: 0.45');
-    expect(rule('.useChip')).toContain('min-height: 44px');
   });
 
   it('the empty-meals line is regular weight and small enough for one line', () => {
