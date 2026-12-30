@@ -67,6 +67,8 @@ export type AdaptiveDialogProps = {
   stackFooterOnPhone?: boolean;
   /** Phone (narrow): fill the whole screen instead of growing to fit (long forms: Assign, pickers, scan entry). */
   fullScreenOnPhone?: boolean;
+  /** Phone (with fullScreenOnPhone): a back arrow before the title instead of the × (a page inside a form). */
+  backOnPhone?: boolean;
   /** iPad and desktop: a solid drawer from the right edge, full height, instead of a centred box. */
   side?: boolean;
   /** "Discard changes?" shows as a centred box over the faded dialog instead of a strip above the footer (drawn for Edit calories). */
@@ -107,6 +109,7 @@ export function AdaptiveDialog({
   stackFooterOnPhone = false,
   fullScreenOnPhone = false,
   side = false,
+  backOnPhone = false,
   discardBox = false,
   confirmBox,
   className,
@@ -240,7 +243,7 @@ export function AdaptiveDialog({
     <dialog
       ref={dialogRef}
       role={role === 'alertdialog' ? 'alertdialog' : undefined}
-      className={cx(styles.dialog, confirmBox && styles.questionOnly, size === 'wide' && styles.wide, stackFooterOnPhone && styles.stack, fullScreenOnPhone && styles.full, side && styles.side, className)}
+      className={cx(styles.dialog, confirmBox && styles.questionOnly, size === 'wide' && styles.wide, stackFooterOnPhone && styles.stack, fullScreenOnPhone && styles.full, backOnPhone && styles.backOnPhone, side && styles.side, className)}
       aria-labelledby={confirmBox ? discardId : titleId}
       aria-describedby={describedBy}
       // SearchBox inside clears its text on the first Escape here (and closes on the next).
@@ -303,6 +306,11 @@ export function AdaptiveDialog({
         </div>
         <button type="button" className={styles.close} aria-label="Close" aria-disabled={busy || undefined} onClick={requestClose}>
           <span aria-hidden="true">×</span>
+          {backOnPhone ? (
+            <svg className={styles.backIcon} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          ) : null}
         </button>
       </div>
       <div ref={bodyRef} className={styles.body}>

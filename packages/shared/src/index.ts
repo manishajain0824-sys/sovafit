@@ -1781,6 +1781,8 @@ export {
 } from './nutrition/recipe-form';
 export { RECIPE_PHOTO_MAX_BYTES, RECIPE_PHOTO_STEPS, RecipePhotoTooBigError, fitPhotoUnder } from './nutrition/recipe-photo';
 export type { PhotoStep } from './nutrition/recipe-photo';
+export { RECIPE_SEARCH_MAX_OFFSET, RECIPE_SEARCH_PAGE, foodNameParts, ingredientKcal, ingredientsKcal, lineForHit, newUsdaHits, parseRecipeFoodNames, parseRecipeFoodRows, recipeHitFromUsda, unitText } from './nutrition/recipe-food-search';
+export type { RecipeFoodGroup, RecipeFoodHit, RecipeFoodName } from './nutrition/recipe-food-search';
 export type { RecipeFields, RecipeForm, RecipeFormIngredient, RecipeLine, RecipePhoto, RecipeProblem, RecipeStep, ShareClient } from './nutrition/recipe-form';
 export {
   AMOUNT_MAX,

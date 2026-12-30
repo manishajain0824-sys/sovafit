@@ -10735,6 +10735,14 @@ export type Database = {
           last_used: string
         }[]
       }
+      recipe_food_names: {
+        Args: { p_version_ids: string[]; p_workspace_id: string }
+        Returns: {
+          detail: string
+          short_name: string
+          version_id: string
+        }[]
+      }
       recipe_photo_files_to_prune: {
         Args: { p_limit?: number }
         Returns: string[]

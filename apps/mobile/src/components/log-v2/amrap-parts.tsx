@@ -6,7 +6,7 @@ import Svg, { Path } from 'react-native-svg';
 import { AccentEdge } from '@/components/ui/accent-edge';
 import { Divider } from '@/components/ui/divider';
 import { CloseIcon } from '@/components/ui/icons';
-import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { BottomSheet, SheetScrollView } from '@/components/ui/bottom-sheet';
 import { ExerciseThumb } from '@/components/log/exercise-thumb';
 import type { ExerciseDetail } from '@/lib/exercise-detail';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -248,7 +248,10 @@ export function SheetFrame({ visible, title, sub, onClose, children, testID, clo
         ) : null}
       </View>
       {sub ? <Text maxFontSizeMultiplier={AMRAP_MAX_FONT} style={[logText('caption'), styles.soft]}>{sub}</Text> : null}
-      {children}
+      {/* The content scrolls when it is taller than the screen; without this a whole-sheet pull cuts off its end. */}
+      <SheetScrollView style={styles.sheetRows} contentContainerStyle={{ gap: space[3] }} keyboardShouldPersistTaps="handled">
+        {children}
+      </SheetScrollView>
     </BottomSheet>
   );
 }
@@ -267,6 +270,7 @@ export function Note({ children }: { children: string }) {
 }
 
 const styles = StyleSheet.create({
+  sheetRows: { flexGrow: 0 },
   flex: { flex: 1 },
   bar: { flexDirection: 'row', alignItems: 'center', minHeight: 56 },
   close: { width: 40, height: 40, borderRadius: 20, backgroundColor: palette.card, alignItems: 'center', justifyContent: 'center' },

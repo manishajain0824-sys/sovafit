@@ -150,7 +150,7 @@ export default function CoachChat() {
   const hold = useHoldList<ChatRow>(heldKey, actions.close, { actions: heldMenu?.items.length ?? 0, tray: heldMenu?.reactions ?? false }, { top: headerHeight, bottom: footerHeight });
 
   const loadEarlier = chat?.loadEarlier ?? never;
-  const replies = useChatReplies<ChatRow>({ kind: 'message', messages: sent, rows, listRef: hold.list.ref, hasMore, loadEarlier });
+  const replies = useChatReplies<ChatRow>({ kind: 'message', messages: sent, rows, listRef: hold.list.ref, hasMore, loadEarlier, rereadOn: chat?.offPage ?? 0 });
   const signed = useMemo(() => [...new Set([...paths, ...replies.paths])], [paths, replies.paths]);
   const urls = useSignedUrls(signed);
   const quoteName = () => first ?? 'Your coach';

@@ -3,6 +3,9 @@
 import { revalidatePath } from 'next/cache';
 import {
   RECIPE_PHOTO_BUCKET,
+  RECIPE_SEARCH_MAX_OFFSET,
+  RECIPE_SEARCH_PAGE,
+  parseRecipeFoodRows,
   foodFromVersionRow,
   isRateLimited,
   parseOpenedFood,
@@ -15,6 +18,7 @@ import {
   type FoodVersionRow,
   type LoggableFood,
   type RecipeCategory,
+  type RecipeFoodHit,
   type RecipeLine,
   type RecipePhoto,
 } from '@caltracker/shared';
@@ -200,4 +204,31 @@ export async function openUsdaIngredient(fdcId: string): Promise<{ ok: true; foo
   const res = await supabase.functions.invoke<unknown>('food-search', { body: { action: 'open', fdcId: Number(fdcId) } });
   const food = res.error ? null : parseOpenedFood(res.data);
   return food ? { ok: true, food } : fail('ingredient_search_failed', where);
+}
+
+// ---- Ingredient search: the recipe form: you used before, everyday, more ------------------
+
+export type RecipeSearchResults = { ok: true; hits: RecipeFoodHit[] } | ActionFailure;
+
+/** One page of foods matching a name. Page 0 has all three groups; a later offset ("Show more") only "more". */
+export async function searchRecipeFoods(q: string, offset = 0): Promise<RecipeSearchResults> {
+  const { workspaceId } = await requireCoach();
+  const where = 'action:recipes.searchRecipeFoods';
+  if (!Number.isInteger(offset) || offset < 0 || offset > RECIPE_SEARCH_MAX_OFFSET) return fail('request_invalid', where);
+  const text = q.trim().slice(0, 60);
+  if (text.length < 2) return { ok: true, hits: [] };
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc('search_recipe_foods', { p_workspace_id: workspaceId, p_q: text, p_offset: offset, p_limit: RECIPE_SEARCH_PAGE });
+  if (error) return fail(isRateLimited(error) ? 'rate_limited' : 'ingredient_search_failed', where);
+  return { ok: true, hits: parseRecipeFoodRows(data) };
+}
+
+/** Live USDA results for the same text, listed under "More foods" after our own rows. A failure just shows none. */
+export async function searchUsdaFoods(q: string): Promise<{ ok: true; hits: FoodHit[] }> {
+  await requireCoach();
+  const text = q.trim().slice(0, 60);
+  if (text.length < 2) return { ok: true, hits: [] };
+  const supabase = await createServerSupabase();
+  const res = await supabase.functions.invoke<unknown>('food-search', { body: { action: 'search', q: text } });
+  return { ok: true, hits: res.error ? [] : parseSearchHits(res.data) };
 }

@@ -1,0 +1,86 @@
+/* The recipe form's ingredients (drawing-v3, approved 30 Dec 2026): the list card, its rows, the Add ingredient page. */
+.card { display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 14px 12px 12px; border-radius: 24px; border: 1.5px solid var(--ct-hero-border); background: radial-gradient(300px 150px at 0 0, var(--ct-hero-glow), transparent 70%), var(--ct-card); box-shadow: var(--ct-shadow-lg); }
+.cardHead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ct-space-2); padding: 0 4px; }
+.cardTitle { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ct-text2); }
+.cardTotal { font-size: 12.5px; font-weight: 700; color: var(--ct-text2); font-variant-numeric: lining-nums tabular-nums; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 11px; }
+.row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 8px; align-items: center; min-height: 70px; padding: 8px 8px 8px 22px; border-radius: 15px; background: var(--ct-card-nest); border: 1px solid var(--ct-card-edge); }
+/* The kit's curved accent line. */
+.row::before, .open::before { content: ''; position: absolute; top: -1px; bottom: -1px; left: -1px; width: 14px; border-left: 3.5px solid var(--ct-accent-small-line); border-radius: 15px 0 0 15px; pointer-events: none; }
+
+.name { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
+.name b { font-size: 15px; line-height: 19px; font-weight: 800; overflow-wrap: anywhere; }
+.name span { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--ct-text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.sideNum { padding-right: 2px; font-size: 11.5px; line-height: 14px; font-weight: 700; color: var(--ct-text2); white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+.sideNum b { color: var(--ct-text); font-weight: 800; }
+
+.joined { display: flex; flex: none; height: 38px; border-radius: 12px; border: 1.5px solid var(--ct-control-edge); background: var(--ct-card); overflow: hidden; }
+.joined:focus-within { border-color: var(--ct-primary); box-shadow: 0 0 0 1px var(--ct-primary); }
+.amount { box-sizing: content-box; min-width: 46px; max-width: 72px; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ct-text); font: inherit; font-size: 15px; font-weight: 800; text-align: center; font-variant-numeric: lining-nums tabular-nums; }
+.unit { position: relative; display: flex; align-items: center; gap: 4px; padding: 0 7px 0 10px; border-left: 1.5px solid var(--ct-control-edge); background: color-mix(in srgb, var(--ct-text) 4%, transparent); font-size: 13.5px; font-weight: 800; }
+.unit svg { flex: none; color: var(--ct-text2); }
+.unitShown { max-width: 92px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.unitSelect { position: absolute; inset: 0; width: 100%; opacity: 0; border: 0; font-size: 16px; cursor: pointer; }
+.unit:has(select:focus-visible) { outline: 2px solid var(--ct-primary); outline-offset: -3px; }
+.joinedBig { height: 44px; border-width: 2px; border-color: var(--ct-primary); }
+.joinedBig .amount { min-width: 54px; font-size: 17px; }
+.joinedBig .unit { font-size: 14.5px; }
+
+/* A 28 px circle with a 44 px tap area. */
+.remove { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 14px; background: color-mix(in srgb, var(--ct-text) 7%, transparent); color: var(--ct-text2); cursor: pointer; }
+.remove::after { content: ''; position: absolute; inset: -8px; }
+
+.add { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; margin-top: 3px; border-radius: 17px; border: 1.5px dashed var(--ct-accent-large-border); background: color-mix(in srgb, var(--ct-primary) 9%, transparent); color: var(--ct-accent-text); font: inherit; font-size: 15.5px; font-weight: 800; cursor: pointer; }
+.add:disabled { opacity: 0.5; cursor: not-allowed; }
+.note { margin: 0; padding: 0 4px; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-text2); }
+
+/* ---------- Footer of the recipe form: Cancel on its own line, then the two saves side by side ---------- */
+.footer > div:last-child { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 8px; }
+.footer > div:last-child > * { width: 100%; min-height: 50px; padding-inline: 8px; border-radius: 25px; white-space: nowrap; }
+.footer > div:last-child > .cancel { grid-column: 1 / -1; justify-self: center; width: auto; min-height: 32px; padding-inline: 16px; background: transparent; text-decoration: underline; color: var(--ct-text2); }
+@media (min-width: 600px) {
+  .footer { padding-inline: var(--ct-space-4); }
+}
+@media (max-width: 599.98px) {
+  .footer { flex-wrap: wrap; }
+}
+
+/* ---------- Add ingredient: a full page on a phone, a window from 600 px ---------- */
+.picker { background: var(--ct-bg); height: min(760px, 90dvh); }
+.picker > div:first-child { border-bottom: 0; }
+.picker h2 { font-family: var(--ct-family-screen-title); font-size: 24px; font-weight: 700; }
+.picker > div:last-child { flex-wrap: nowrap; align-items: center; background: var(--ct-bg); }
+.added { flex: 1; min-width: 0; margin: 0; font-size: 13.5px; line-height: 17px; font-weight: 700; color: var(--ct-text2); }
+.added b { display: block; font-size: 14.5px; font-weight: 800; color: var(--ct-text); }
+.picker > div:last-child > .done { flex: none; min-height: 48px; padding-inline: 26px; border-radius: 24px; }
+.search { flex: none; }
+.picker .search input { min-height: 50px; border-radius: 16px; border: 2px solid var(--ct-control-edge); background: var(--ct-card); font-size: 16px; font-weight: 700; }
+.picker .search input:focus { border-color: var(--ct-primary); outline: 0; box-shadow: none; }
+.groupTitle { display: flex; justify-content: space-between; gap: var(--ct-space-2); margin: 0; padding: 4px 4px 0; font-size: 11.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ct-text2); }
+.groupTitle span { letter-spacing: 0; text-transform: none; font-weight: 700; }
+.results { flex: none; list-style: none; margin: 0; padding: 0; overflow: hidden; border-radius: 18px; border: 1px solid var(--ct-card-edge); background: var(--ct-card); box-shadow: var(--ct-shadow-sm); }
+.results li + li { border-top: 1px solid var(--ct-divider); }
+.best { border: 1.5px solid var(--ct-accent-large-border); }
+.result { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 54px; padding: 10px 10px 10px 14px; border: 0; background: transparent; color: var(--ct-text); font: inherit; cursor: pointer; }
+.result:focus-visible { outline: 2px solid var(--ct-primary); outline-offset: -2px; }
+.result:disabled { opacity: 0.5; cursor: not-allowed; }
+.per { flex: none; display: flex; flex-direction: column; text-align: right; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+.per b { font-size: 13.5px; line-height: 15px; font-weight: 800; }
+.per span { font-size: 10.5px; font-weight: 600; color: var(--ct-text2); }
+.plus { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 17px; border: 1.5px solid var(--ct-accent-large-border); background: color-mix(in srgb, var(--ct-primary) 10%, var(--ct-card)); color: var(--ct-accent-text); }
+.open { position: relative; flex: none; display: flex; flex-direction: column; gap: 10px; padding: 12px 12px 13px 20px; border-radius: 18px; border: 1.5px solid var(--ct-accent-large-border); background: radial-gradient(260px 110px at 0 0, var(--ct-hero-glow), transparent 70%), color-mix(in srgb, var(--ct-primary) 12%, var(--ct-card)); box-shadow: 0 8px 22px color-mix(in srgb, var(--ct-primary) 22%, transparent); }
+.open::before { top: -1.5px; bottom: -1.5px; left: -1.5px; width: 20px; border-left-width: 4px; border-radius: 18px 0 0 18px; }
+.openHead { display: flex; align-items: center; gap: 8px; }
+.openHead .name b { font-size: 16.5px; line-height: 20px; }
+.openLine { display: flex; align-items: center; gap: 9px; }
+.equals { flex: 1; min-width: 0; display: flex; flex-direction: column; font-variant-numeric: lining-nums tabular-nums; }
+.equals b { font-size: 14.5px; line-height: 17px; font-weight: 800; }
+.equals span { font-size: 12px; line-height: 15px; font-weight: 600; color: var(--ct-text2); }
+.openLine > .addButton { flex: none; min-height: 44px; padding-inline: 22px; border-radius: 22px; }
+.more { align-self: center; flex: none; min-height: 44px; padding: 0 var(--ct-space-4); border: 0; background: transparent; color: var(--ct-accent-text); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+
+@media (max-width: 599.98px) {
+  .picker { height: var(--ad-vv-h, 100dvh); }
+}

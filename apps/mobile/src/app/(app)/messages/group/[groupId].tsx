@@ -177,7 +177,7 @@ export default function GroupThread() {
   const heldKey = held && heldMenu ? held.clientMsgId : null;
   const hold = useHoldList<ChatRow>(heldKey, actions.close, { actions: heldMenu?.items.length ?? 0, tray: heldMenu?.reactions ?? false }, { top: headerHeight, bottom: footerHeight });
 
-  const replies = useChatReplies<ChatRow>({ kind: 'group_message', messages, rows, listRef: hold.list.ref, hasMore: thread.hasMore, loadEarlier: thread.loadEarlier });
+  const replies = useChatReplies<ChatRow>({ kind: 'group_message', messages, rows, listRef: hold.list.ref, hasMore: thread.hasMore, loadEarlier: thread.loadEarlier, rereadOn: thread.offPage });
 
   // Back from Search or Media with a message to show: read around it, then scroll to it and outline it.
   const { jumpTo, landed } = thread;

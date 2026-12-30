@@ -49,6 +49,7 @@
 }
 .subtitle { margin: 0; color: var(--ct-ink-muted); font-size: var(--ct-size-caption); }
 /* The one close style: a 44 px grey circle with ×. */
+.backIcon { display: none; }
 .close {
   flex: none;
   display: inline-flex;
@@ -142,6 +143,10 @@
   }
   .full .header { padding-top: calc(var(--ct-space-3) + env(safe-area-inset-top)); }
   .full .grabber { display: none; }
+  /* Back on the left, as on a page. */
+  .backOnPhone .close { order: -1; background: var(--ct-card); border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-sm); }
+  .backOnPhone .close > span { display: none; }
+  .backOnPhone .close > .backIcon { display: block; }
 }
 } /* end @layer ct-ui */
 
