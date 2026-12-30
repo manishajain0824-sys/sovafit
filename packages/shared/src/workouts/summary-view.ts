@@ -55,7 +55,7 @@ export type SummaryView = {
   stats: StatsView | null;
   compare: CompareCardView | null;
   rows: ExerciseRowView[];
-  /** Set only for a known first time with a total; the shared workout card in the community never sets it. */
+  /** Set only for a known first time with a total. A shared workout's view sets it like the author's; the community card still draws the comparison cards. */
   firstTotal?: BigTotalView | null;
 };
 

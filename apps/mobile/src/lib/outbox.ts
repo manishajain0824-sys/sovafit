@@ -25,6 +25,8 @@ export type OutboxEntry = {
   photos: OutboxPhoto[];
   state: 'sending' | 'failed';
   error?: string | undefined;
+  /** The message this one answers (kept with the entry, so a send hours later still quotes it). */
+  replyToId?: string | undefined;
 };
 
 export type SendFailure = 'network' | 'photo' | 'refused';

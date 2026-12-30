@@ -12,7 +12,7 @@ const list = read('app/(app)/messages/index.tsx');
 
 describe('private chat display: wiring', () => {
   it('every read of a message names edited_at and deleted_at', () => {
-    expect(api).toContain("export const MESSAGE_COLUMNS = 'id, sender_id, body, image_paths, client_msg_id, created_at, edited_at, deleted_at';");
+    expect(api).toContain("export const MESSAGE_COLUMNS = 'id, sender_id, body, image_paths, client_msg_id, created_at, edited_at, deleted_at, reply_to_id';");
     // Four reads of the chat, and the one message read back after my own edit or delete (chat actions PR 9).
     expect(api.match(/\.select\(MESSAGE_COLUMNS\)/g)?.length).toBe(5);
     expect(api).toContain("loadReactionRows('message_reactions', messageIds)");
@@ -21,7 +21,7 @@ describe('private chat display: wiring', () => {
   it('the provider holds its messages in useCoachThread: a fresh read replaces them, nothing merges by id', () => {
     expect(hook).not.toContain('mergeById');
     expect(hook).not.toContain('setMessages');
-    expect(hook).toContain('const { messages, hasMore, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier: readEarlier } = useCoachThread(me);');
+    expect(hook).toContain('const { messages, offPage, hasMore, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier: readEarlier } = useCoachThread(me);');
     // The read marks come with the thread (one read, shown together): the provider never reads or sets them itself.
     expect(hook).not.toContain('loadReads');
     expect(hook).not.toMatch(/setMyReadAt|setTheirReadAt/);

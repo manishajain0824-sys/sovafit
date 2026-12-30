@@ -244,3 +244,18 @@ describe('useGroupThread: my own actions (chat actions PR 9)', () => {
     expect([m?.body, m?.imagePaths, m?.removed, m?.deleted]).toEqual(['', [], true, 'sender']);
   });
 });
+
+describe('a change to a message that is not held', () => {
+  it('is signalled, so a quote of it is read again', async () => {
+    api.loadGroup.mockResolvedValue(GROUP);
+    api.loadGroupMessages.mockResolvedValue([row('2')]);
+    api.loadGroupReactions.mockResolvedValue([]);
+    view = mount(() => useGroupThread('g1'));
+    await flush();
+    const offPage = () => (view.result() as State).offPage;
+    live.handlers?.onChange('group_messages', row('2', { body: 'edited' }), 'UPDATE');
+    expect(offPage()).toBe(0);
+    live.handlers?.onChange('group_messages', row('1', { deleted_at: '2026-12-26T10:05:00Z', deleted_by: 'a' }), 'UPDATE');
+    expect(offPage()).toBe(1);
+  });
+});
