@@ -101,7 +101,7 @@ export function ChatSearchView({ chat, me, nameOf, fallback, onOpen }: { chat: C
                   onPress={() => onOpen(r.id)}
                   style={({ pressed }) => [styles.row, index > 0 && { borderTopColor: colors.divider, borderTopWidth: StyleSheet.hairlineWidth }, pressed && styles.pressed]}
                 >
-                  <AccentRing width={1} darkOnly>
+                  <AccentRing width={1} darkOnly top>
                     <CoachAvatar name={who(r)} url={null} size={32} />
                   </AccentRing>
                   <View style={styles.rowText}>

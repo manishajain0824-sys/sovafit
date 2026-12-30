@@ -34,10 +34,10 @@ export function InfoHeader({ title, sub, backTestID, fallback, children }: { tit
  * The kit accent ring round a picture (drawing: the hero circle in both themes; small circles thin, in Dark only).
  * `radius` follows the picture's own corners (a group's rounded square); a circle when left out.
  */
-export function AccentRing({ children, width, darkOnly = false, radius }: { children: ReactNode; width: number; darkOnly?: boolean; radius?: number }) {
+export function AccentRing({ children, width, darkOnly = false, radius, top = false }: { children: ReactNode; width: number; darkOnly?: boolean; radius?: number; top?: boolean }) {
   const { colors, scheme } = useTheme();
   if (darkOnly && scheme !== 'dark') return <>{children}</>;
-  return <View style={[styles.ring, { borderWidth: width, borderColor: colors.selectedEdge }, radius !== undefined && { borderRadius: radius + width }]}>{children}</View>;
+  return <View style={[styles.ring, { borderWidth: width, borderColor: colors.selectedEdge }, radius !== undefined && { borderRadius: radius + width }, top && styles.top]}>{children}</View>;
 }
 
 /** The drawing's accent button: selected tint, accent outline, ink words ("Search", "Show in chat"). */
@@ -165,6 +165,8 @@ const styles = StyleSheet.create({
   pressed: { opacity: pressedOpacity },
   empty: { alignItems: 'center', gap: space[2], paddingVertical: space[6], paddingHorizontal: space[4] },
   ring: { borderRadius: 999, overflow: 'hidden' },
+  // In a row that stretches its children (search results), the ring keeps the circle's own height.
+  top: { alignSelf: 'flex-start' },
   accentButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[2], minHeight: 44, paddingHorizontal: space[4.5], borderRadius: 999, borderWidth: 1.5 },
   wide: { alignSelf: 'stretch' },
   emptyIcon: { width: 56, height: 56, borderRadius: 28, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', marginBottom: space[1] },
