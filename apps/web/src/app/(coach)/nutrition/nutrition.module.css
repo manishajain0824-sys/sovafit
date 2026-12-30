@@ -7,6 +7,8 @@
    the search box end on one right edge. --coach-bell-room is 0 below 1200. */
 .listPage { max-width: min(1100px, calc(100% - var(--coach-bell-room, 0px))); }
 .listPage header > div { padding-right: 0; }
+/* Meal plans' title row is as high as the recipe list's (its + New), so the tabs sit at the same height on both. */
+.plansPage header > div { min-height: var(--ct-button-min-height); }
 .num { font-variant-numeric: lining-nums tabular-nums; }
 
 /* ---------- The recipe page's Ingredients / Instructions / Nutrition pills ---------- */

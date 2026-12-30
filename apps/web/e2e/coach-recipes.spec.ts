@@ -522,16 +522,17 @@ test('the same one-bar tabs on every Nutrition page: recipe list, Meal plans, re
   try {
     await page.setViewportSize({ width: 390, height: 844 });
     await signInAsCoach(page);
-    // A quick recipe's pages show the title and tabs only when there is room, as before: desktop only.
-    const everyWidth = [390, 820, 1440];
+    const everyWidth = [320, 390, 820, 1440];
+    // New recipe's bar, by width: a quick recipe's pages place theirs the same way (look review, 30 Dec).
+    const newRecipeTop = new Map<number, number>();
     const pages = [
       { path: '/nutrition/recipes', current: 'Recipes', widths: everyWidth },
       { path: '/nutrition/plans', current: 'Meal plans', widths: everyWidth },
       { path: '/nutrition/recipes/new', current: 'Recipes', widths: everyWidth },
       { path: `/nutrition/recipes/${id}/edit`, current: 'Recipes', widths: everyWidth },
-      { path: '/meals/new', current: 'Recipes', widths: [1440] },
-      { path: `/meals/${meal.data.id}`, current: 'Recipes', widths: [1440] },
-      { path: `/meals/${meal.data.id}/edit`, current: 'Recipes', widths: [1440] },
+      { path: '/meals/new', current: 'Recipes', widths: everyWidth },
+      { path: `/meals/${meal.data.id}`, current: 'Recipes', widths: everyWidth },
+      { path: `/meals/${meal.data.id}/edit`, current: 'Recipes', widths: everyWidth },
     ];
     for (const theme of ['light', 'dark'] as const) {
       await page.context().addCookies([{ name: 'ct-theme', value: theme, url: new URL(page.url()).origin }]);
@@ -582,10 +583,76 @@ test('the same one-bar tabs on every Nutrition page: recipe list, Meal plans, re
           // The whole width on a phone; only as wide as its words on a wider page.
           if (width < 600) expect(Math.abs(drawn.width - drawn.room), at).toBeLessThanOrEqual(1);
           else expect(drawn.width, at).toBeLessThan(400);
+          const top = (await bar.boundingBox())!.y;
+          if (p.path === '/nutrition/recipes/new') newRecipeTop.set(width, top);
+          if (p.path.startsWith('/meals/')) {
+            expect(Math.abs(top - newRecipeTop.get(width)!), at).toBeLessThanOrEqual(1);
+            // The title, the bar, then the panel's own way back.
+            const back = page.getByRole('link', { name: 'Back to' }).first();
+            expect((await back.boundingBox())!.y, at).toBeGreaterThan(top + 50);
+          }
         }
       }
     }
   } finally {
     await admin.from('coach_meals').delete().eq('id', meal.data.id);
+  }
+});
+
+test('the tabs stay where they are between Recipes and Meal plans; the Meal plans line is under them', async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInAsCoach(page);
+  const bar = page.getByRole('navigation', { name: 'Nutrition' });
+  for (const width of [320, 390, 820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/nutrition/recipes');
+    const onList = (await bar.boundingBox())!;
+    await bar.getByRole('link', { name: 'Meal plans' }).click();
+    await expect(page).toHaveURL(/\/nutrition\/plans$/);
+    const line = page.getByText('Build a plan once. Assign it to the clients you pick.');
+    await expect(line).toBeVisible();
+    const onPlans = (await bar.boundingBox())!;
+    expect(Math.abs(onPlans.y - onList.y), `${width}`).toBeLessThanOrEqual(0.5);
+    expect((await line.boundingBox())!.y, `${width}`).toBeGreaterThan(onPlans.y + onPlans.height);
+  }
+});
+
+test('a phone shows all of Cancel, Save and share and Save recipe under the recipe form', async ({ page }) => {
+  test.slow();
+  const name = `E2E Footer Bowl ${unique()}`;
+  created.recipeNames.push(name);
+  const id = await seedRecipe(name, `E2E footer rice ${unique()}`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInAsCoach(page);
+  const bar = page.getByRole('group', { name: 'Recipe actions' });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const path of ['/nutrition/recipes/new', `/nutrition/recipes/${id}/edit`]) {
+      await page.goto(path);
+      const at = `${path} ${width}`;
+      // A saved recipe has only Cancel until something changes.
+      if (path.endsWith('/edit')) {
+        await page.getByTestId('recipe-name').fill(`${name} x`);
+        await expect(bar).toContainText('Unsaved changes');
+      }
+      const buttons = ['Cancel', 'Save and share', 'Save recipe'].map((n) => bar.getByRole('button', { name: n, exact: true }));
+      const boxes = [];
+      for (const button of buttons) {
+        await expect(button).toBeInViewport({ ratio: 1 });
+        expect(await button.evaluate((el) => el.scrollWidth - el.clientWidth), at).toBeLessThanOrEqual(0);
+        const box = (await button.boundingBox())!;
+        expect(box.x, at).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, at).toBeLessThanOrEqual(width);
+        expect(box.height, at).toBeGreaterThanOrEqual(44);
+        expect(box.height, `${at}: one line`).toBeLessThanOrEqual(52);
+        boxes.push(box);
+      }
+      const [cancel, share, save] = boxes;
+      // Cancel on its own row, then the two Save buttons side by side.
+      expect(cancel!.y + cancel!.height, at).toBeLessThanOrEqual(share!.y + 1);
+      expect(Math.abs(share!.y - save!.y), at).toBeLessThanOrEqual(1);
+      expect(save!.x, at).toBeGreaterThan(share!.x + share!.width);
+    }
   }
 });
