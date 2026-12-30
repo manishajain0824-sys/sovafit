@@ -1,4 +1,4 @@
--- Admin "View as": the count of coach Meals follows the client's own rule since 20261229300000_one_recipe_list.sql (a
+-- Admin "View as": the count of coach Meals follows the client's own rule since 20261230450000_one_recipe_list.sql (a
 -- Meal for all clients, or shared with them). The function is otherwise as in 20261224080000_nutrition_temp_goals.sql;
 -- `create or replace` keeps its owner and grants.
 create or replace function public.admin_view_as_snapshot(p_user_id uuid)
