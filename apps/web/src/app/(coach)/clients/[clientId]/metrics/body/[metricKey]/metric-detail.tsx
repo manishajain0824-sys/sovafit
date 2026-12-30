@@ -10,6 +10,7 @@ import {
   formatMetricValue,
   formatShortDate,
   isAppleHealthOnlyKey,
+  metricAxisNumber,
   metricChartView,
   metricEntryMeta,
   metricSummary,
@@ -109,14 +110,14 @@ export function MetricDetail({
   });
   // Grid labels: "150 lb", "21%", "8k steps".
   const axisText = (v: number) => {
-    const n = Math.abs(v) >= 1000 ? `${Math.round(v / 100) / 10}k` : String(v);
+    const n = metricAxisNumber(v);
     return def.kind === 'percent' ? `${n}%` : unit ? `${n} ${unit}` : n;
   };
   const first = chart.dots[0];
   const last = chart.dots.at(-1);
   const chartSummary =
     first && last && chart.dots.length > 1
-      ? `${def.label} went from ${first.valueText} on ${formatShortDate(first.date, today)} to ${last.valueText} on ${formatShortDate(last.date, today)}.`
+      ? `${def.label} went from ${first.valueText} ${first.said} to ${last.valueText} ${last.said}.`
       : `${def.label}: ${chart.dots.length} value in this range.`;
   const over = range === 'all' ? 'all time' : METRIC_RANGE_LABELS[range];
 

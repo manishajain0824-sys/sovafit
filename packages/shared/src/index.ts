@@ -1328,7 +1328,7 @@ export type {
 } from './progress/heaviest';
 export { CHART_MANY_SESSIONS, CHART_MAX_MONTHS, CHART_MAX_WEEKS, bestPerGroup, strengthChartView, strengthGrouping } from './progress/strength-chart';
 export type { StrengthChartDot, StrengthChartView, StrengthGrouping } from './progress/strength-chart';
-export { metricChartView, metricDayNote } from './progress/metric-chart';
+export { metricAxisNumber, metricChartView, metricDayNote } from './progress/metric-chart';
 export type { MetricChartDot, MetricChartGrouping, MetricChartView, MetricReading } from './progress/metric-chart';
 export { compareWithLast, sessionBestRows } from './progress/session-best';
 export type { SessionBestRow, SessionCompare } from './progress/session-best';

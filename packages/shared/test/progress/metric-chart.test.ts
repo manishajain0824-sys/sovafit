@@ -1,6 +1,7 @@
+import { formatShortDate } from '../../src/body/series';
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/dates/dates';
-import { metricChartView, type MetricReading } from '../../src/progress/metric-chart';
+import { metricAxisNumber, metricChartView, type MetricReading } from '../../src/progress/metric-chart';
 
 const TODAY = '2026-12-30';
 const r = (date: string, value: number, note = `note ${date}`): MetricReading => ({ date, value, note });
@@ -93,4 +94,21 @@ describe('metricChartView', () => {
     expect(one.ticks).toHaveLength(1);
     expect(view([], 'all').dots).toEqual([]);
   });
+
+  it('says when an averaged dot was as its whole period, and a single reading as its day', () => {
+    const many = Array.from({ length: 15 }, (_, i) => r(addDays('2026-07-01', i), 150));
+    const v = view([...many, r(TODAY, 140)], '1y');
+    expect(v.dots.map((d) => d.said)).toEqual(['for Jul', `on ${formatShortDate(TODAY, TODAY)}`]);
+    const sameDay = view([r('2026-12-01', 1), r('2026-12-01', 3)], '3m');
+    expect(sameDay.dots[0]!.said).toBe(`on ${formatShortDate('2026-12-01', TODAY)}`);
+  });
 });
+
+describe('metricAxisNumber', () => {
+  it('keeps thousands grid labels apart (up to 3 decimals)', () => {
+    expect([8000, 8025, 8050, 8100].map(metricAxisNumber)).toEqual(['8k', '8.025k', '8.05k', '8.1k']);
+    expect(metricAxisNumber(150)).toBe('150');
+    expect(metricAxisNumber(-1250)).toBe('-1.25k');
+  });
+});
+

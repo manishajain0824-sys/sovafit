@@ -1,4 +1,4 @@
-import type { ChartRange } from '../body/series';
+import { formatShortDate, type ChartRange } from '../body/series';
 import { addDays, diffDays, startOfWeek } from '../dates/dates';
 import type { IsoDate } from '../dates/dates';
 import { MONTHS_SHORT, formatPlainDayInYear, formatPlainDayMonthInYear } from '../dates/format';
@@ -24,6 +24,8 @@ export type MetricChartDot = {
   count: number;
   valueText: string;
   when: string;
+  /** For a spoken "went from ... to ...": "for Jul" when the dot is a period's average, else "on 27 Jul". */
+  said: string;
   /** What a screen reader hears: the bubble's words. */
   label: string;
   /** Where the dot sits along the chart, 0 (left) to 1 (right). */
@@ -116,9 +118,10 @@ export function metricChartView(input: {
     const count = group.length;
     const value = group.reduce((sum, r) => sum + r.value, 0) / count;
     const valueText = format(value);
-    const when =
-      count === 1 ? head.note : `${slots ? periodName(head.date, slots, today) : formatPlainDayMonthInYear(head.date, today)} · average of ${count}`;
-    return { key: `${grouping}-${head.date}`, date: head.date, value, count, valueText, when, label: `${valueText}, ${when}`, at: place(head.date) };
+    const period = slots && count > 1 ? periodName(head.date, slots, today) : null;
+    const when = count === 1 ? head.note : `${period ?? formatPlainDayMonthInYear(head.date, today)} · average of ${count}`;
+    const said = period ? `for ${period}` : `on ${formatShortDate(head.date, today)}`;
+    return { key: `${grouping}-${head.date}`, date: head.date, value, count, valueText, when, said, label: `${valueText}, ${when}`, at: place(head.date) };
   });
   const gaps = slots ? dots.flatMap((d, i) => (i < dots.length - 1 && slotNumber(dots[i + 1]!.date, slots) - slotNumber(d.date, slots) > 2 ? [i] : [])) : [];
 
@@ -135,6 +138,11 @@ export function metricChartView(input: {
     ticks = picked.map((date, i) => ({ date, label: word(date), at: picked.length === 1 ? 0.5 : i / (picked.length - 1) }));
   }
   return { grouping, heading: HEADING[grouping], dots: inRange.length ? dots : [], gaps, ticks: inRange.length ? ticks : [], months, from, to };
+}
+
+/** A grid label's number: "150", "8k", "8.025k". */
+export function metricAxisNumber(v: number): string {
+  return Math.abs(v) >= 1000 ? `${Math.round(v) / 1000}k` : String(v);
 }
 
 /** "Wed 16 Dec" ("Today" for today): the Overview card's bubble line for one reading. */

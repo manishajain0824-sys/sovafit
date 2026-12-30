@@ -145,10 +145,7 @@ export function BodyMetricsCard({ data, units, today, readOnly }: { data: Client
   const periodId = 'body-period';
   // The chart takes every reading of the measure; the shared rule picks the period and averages.
   const chart = metricChartView({
-    readings: data.scans.flatMap((s) => {
-      const value = s.values[chosen];
-      return value === undefined ? [] : [{ date: s.measuredOn, value, note: metricDayNote(s.measuredOn, today) }];
-    }),
+    readings: data.readings.flatMap((r) => (r.metricKey === chosen ? [{ date: r.measuredOn, value: r.value, note: metricDayNote(r.measuredOn, today) }] : [])),
     range: period === '1y' ? '1y' : period === 'all' ? 'all' : '3m',
     days: PERIOD_DAYS[period],
     today,
