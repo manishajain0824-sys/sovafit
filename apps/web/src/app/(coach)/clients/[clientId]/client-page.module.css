@@ -614,8 +614,8 @@
 .statLine { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
 .statLine dt, .statLine dd { order: 0; }
 .statLine dd { font-size: var(--ct-size-body); }
-.bar { display: block; height: 6px; margin-top: 7px; overflow: hidden; border-radius: 9px; background: color-mix(in srgb, var(--ct-text2) 24%, transparent); }
-.bar span { display: block; height: 100%; border-radius: 9px; background: var(--ct-brand); }
+.progressTrack { display: block; height: 6px; margin-top: 7px; overflow: hidden; border-radius: 9px; background: color-mix(in srgb, var(--ct-text2) 24%, transparent); }
+.progressTrack span { display: block; height: 100%; border-radius: 9px; background: var(--ct-brand); }
 .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 .metric { padding: 9px 6px 8px 9px; border-radius: 14px; }
 .metric[aria-pressed='true'] { border: 2px solid var(--ct-brand); padding: 8px 5px 7px 8px; background: var(--ct-card); box-shadow: none; }
@@ -633,3 +633,9 @@
 .facts { gap: 7px 14px; font-size: 14px; }
 .facts dt { font-size: 14px; font-weight: 600; color: var(--ct-text2); padding-top: 0; }
 .facts dd { font-weight: 700; }
+.metricValue { font-family: inherit; font-weight: 800; }
+.periodRow { justify-content: space-between; }
+.periodRow .periodSelect { padding-inline: 14px 10px; min-height: var(--ct-tap-min); border: 1.5px solid var(--ct-control-edge); border-radius: var(--ct-radius-pill); background-color: var(--ct-card); font-size: 14px; font-weight: 700; }
+.grid .cardActions > * { border: 1.5px solid var(--ct-control-edge); border-radius: var(--ct-radius-pill); background: var(--ct-card); color: var(--ct-text); font-weight: 800; }
+/* The empty "saved" line stays in the page for screen readers without leaving a gap. */
+.grid .status:empty { position: absolute; }

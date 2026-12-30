@@ -54,7 +54,7 @@ function Tracked({ label, count }: { label: string; count: TrackedCount }) {
         {count.tracked}
         <span className={styles.statUnit}> of {count.planned} tracked</span>
         {count.planned > 0 ? (
-          <span className={styles.bar} aria-hidden="true">
+          <span className={styles.progressTrack} aria-hidden="true">
             <span style={{ width: `${Math.min(100, Math.round((count.tracked / count.planned) * 100))}%` }} />
           </span>
         ) : null}
