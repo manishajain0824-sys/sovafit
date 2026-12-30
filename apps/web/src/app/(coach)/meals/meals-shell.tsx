@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/ui';
+import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import styles from './meals.module.css';
 import { NutritionTabs } from '../nutrition/nutrition-tabs';
 
@@ -20,7 +21,7 @@ export function MealsShell({ children }: { children: ReactNode }) {
     <div className={styles.page}>
       <div className={styles.inner}>
         <div className={styles.header}>
-          <PageHeader title="Nutrition" titleAs="p" />
+          <PageHeader title="Nutrition" titleAs="p" action={<NotificationBell placement="phone" />} />
           <NutritionTabs current="recipes" />
         </div>
         {children}
