@@ -338,6 +338,7 @@ export default function CoachChat() {
                 actions.clearNotice();
                 chat.send({ ...draft, replyToId: replies.replyToId });
                 replies.clear();
+                hold.toNewest();
               }}
               placeholder={first ? `Message ${first}` : 'Message your coach'}
               edit={actions.editing ? { ...actions.editing, onSave: actions.saveEdit, onCancel: actions.cancelEdit } : null}
