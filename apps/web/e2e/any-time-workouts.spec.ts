@@ -202,12 +202,18 @@ test('done sessions are counted, and Take back says they stay in the history', a
   const save = page.getByRole('button', { name: 'Save corrections' });
   await expect(save).toBeVisible({ timeout: 20_000 });
   await page.getByRole('spinbutton').or(page.locator('main input[inputmode]')).first().fill('7');
+  // The typed number is unsaved, so the page holds a history entry for "Discard changes?" (lib/history-layers.ts).
+  const entrySeq = () => page.evaluate(() => (history.state as { ctSeq?: number } | null)?.ctSeq);
+  const guardSeq = await entrySeq();
+  expect(guardSeq).toBeGreaterThan(0);
   await save.click();
   await expect.poll(async () => (await admin.from('workout_logs').select('corrected_at').eq('id', latest).single()).data!.corrected_at).not.toBeNull();
   const kept = await admin.from('workout_logs').select('any_time_workout_id, status').eq('id', latest).single();
   expect(kept.data).toEqual({ any_time_workout_id: item.id, status: 'completed' });
-  // The log page has taken the save in: leaving it mid-way aborted the next page load now and then.
   await expect(page.getByText('Edited by coach')).toBeVisible({ timeout: 30_000 });
+  // The reload shows that before the boxes close; closing them steps back over that entry, and a page load started
+  // before the step has landed is aborted (net::ERR_ABORTED).
+  await expect.poll(entrySeq, { timeout: 30_000 }).not.toBe(guardSeq);
   await boxOf(page, a.client);
   await expect(box.getByTestId('without-a-day-row').filter({ hasText: a.name })).toContainText('Done 2 times · Last: today');
   await box.getByRole('button', { name: `Options for ${a.name}`, exact: true }).click();

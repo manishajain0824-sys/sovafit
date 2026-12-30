@@ -19,6 +19,7 @@ import {
   stopCurrentSetIds,
   stopDropBase,
   stopRounds,
+  type LogExerciseDoc,
   type ProgressionHistory,
   type Stop,
   type WorkoutLogDoc,
@@ -45,7 +46,7 @@ import { useTheme } from '@/theme/use-theme';
 import { amrapSkippedView, stepRowsReadOnly } from './amrap-logic';
 import { AmrapSkipped } from './amrap-skipped';
 import { ClassicHeader } from './classic-header';
-import { ProgressionLine, SubstituteLine } from './coach-lines';
+import { FailureLine, ProgressionLine, SubstituteLine } from './coach-lines';
 import { ExerciseStrip, type StripNeighbour } from './exercise-strip';
 import type { PageScrollComponent } from './logger-v2-pages';
 import { SegmentBar } from './segment-bar';
@@ -76,6 +77,12 @@ export function layerProviders(live: boolean, nav: FieldNav | null, host: RowSwi
       <RowSwipeContext.Provider value={live ? host : null}>{body}</RowSwipeContext.Provider>
     </FieldNavContext.Provider>
   );
+}
+
+/** A pick-one step's "go to failure" line, from the exercise it shows: its table's labels carry numbers only. */
+export function optionSubline(block: { exercises: readonly { id: string; sets: LogExerciseDoc['sets'] }[] }, shownId: string, idKey: string): ReactElement | null {
+  const shown = block.exercises.find((e) => e.id === shownId);
+  return shown ? <FailureLine sets={shown.sets} idKey={idKey} /> : null;
 }
 
 /** The coach's substitute line for the exercise shown: tapping it opens the same sheet as ••• → Swap today. */
@@ -263,6 +270,7 @@ function StepBodyView(props: StepBodyProps): ReactNode {
           {model.kind === 'option' ? (
             <OptionPage
               model={model}
+              subline={optionSubline(block, model.exercise.logExerciseId, idKey)}
               page={pageIndex}
               units={units}
               details={details}
@@ -319,7 +327,12 @@ function StepBodyView(props: StepBodyProps): ReactNode {
                   }
                   drop={!rowsReadOnly && drop.show ? () => handlers.onDrop(ex, drop.afterSetId) : null}
                   onAddSet={rowsReadOnly ? null : () => handlers.onAddSet(ex)}
-                  subline={<ProgressionLine line={ex.progression} idKey={idKey} />}
+                  subline={
+                    <>
+                      <ProgressionLine line={ex.progression} idKey={idKey} />
+                      <FailureLine sets={doc.sets} idKey={idKey} />
+                    </>
+                  }
                 />
               </View>
             </>

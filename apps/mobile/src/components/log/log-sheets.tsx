@@ -1,14 +1,15 @@
 // Small sheets of the logging flow: Finish workout?, last time's numbers, and what a set tag means.
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tapTarget } from '@caltracker/design-tokens';
 import { FEELINGS, type Feeling } from '@caltracker/shared';
 import { Button, TextButton, TextField } from '@/components/ui';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { CloseButton, SheetHeader } from '@/components/ui/nav-buttons';
 import { Divider } from '@/components/ui/divider';
+import { sheetMaxHeight } from '@/components/log-v2/history-sheet';
 import { sheetDraft, type FinishModel, type SubstituteCard } from '@/lib/log-flow-model';
 import { contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -33,20 +34,25 @@ export function InfoSheet({
   onClose: () => void;
 }) {
   const { text, space, radius, scheme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   return (
-    <BottomSheet visible={title !== null} onClose={onClose} sheetStyle={[styles.sheet, bottomSheetStyle(scheme), { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card }]}>
-      <View testID={testID} style={[styles.column, { gap: space[3], padding: space[4.5] }]}>
+    <BottomSheet visible={title !== null} onClose={onClose} sheetStyle={[styles.sheet, bottomSheetStyle(scheme), { maxHeight: sheetMaxHeight(height, insets.top), borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card }]}>
+      <View testID={testID} style={[styles.column, styles.shrink, { gap: space[3], padding: space[4.5] }]}>
         <SheetHeader title={title ?? ''} closeTestID={`${testID}-ok`} onClose={onClose} />
-        {subtitle ? (
-          <Text testID={`${testID}-subtitle`} style={[text('sectionHeading'), styles.soft]}>
-            {subtitle}
-          </Text>
-        ) : null}
-        {lines.map((l, i) => (
-          <Text key={i} style={text('body')}>
-            {l}
-          </Text>
-        ))}
+        {/* At the largest text the lines scroll; the title and X stay put. */}
+        <ScrollView testID={`${testID}-scroll`} style={styles.tall} contentContainerStyle={{ gap: space[3] }}>
+          {subtitle ? (
+            <Text testID={`${testID}-subtitle`} style={[text('sectionHeading'), styles.soft]}>
+              {subtitle}
+            </Text>
+          ) : null}
+          {lines.map((l, i) => (
+            <Text key={i} style={text('body')}>
+              {l}
+            </Text>
+          ))}
+        </ScrollView>
       </View>
     </BottomSheet>
   );
@@ -257,6 +263,9 @@ const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center' },
   sheet: { backgroundColor: sheetFill },
+  // A short sheet stays as tall as its content; a tall one shrinks to the room there is.
+  shrink: { flexShrink: 1 },
+  tall: { flexGrow: 0, flexShrink: 1 },
   feelings: { flexDirection: 'row', flexWrap: 'wrap' },
   // Painter G1: nest options, the chosen feeling filled primary (sheetOptionStyle).
   feel: { minHeight: tapTarget.min, justifyContent: 'center' },

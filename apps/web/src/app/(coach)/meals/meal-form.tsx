@@ -36,6 +36,19 @@ export type MealFormValue = {
 const LABEL: Record<MacroKey, string> = { calories: 'Calories (kcal)', protein: 'Protein (g)', carbs: 'Carbs (g)', fat: 'Fat (g)' };
 const toText = (n: number | null) => (n === null ? '' : String(n));
 
+/** The saved meal as the form's fields hold it. */
+const snapshotOf = (meal: MealFormValue): MealFormSnapshot => ({
+  name: meal.name,
+  macroText: { calories: toText(meal.macros.calories), protein: toText(meal.macros.protein), carbs: toText(meal.macros.carbs), fat: toText(meal.macros.fat) },
+  ingredients: meal.ingredients,
+  howTo: meal.howTo,
+  photoPath: meal.photo?.path ?? null,
+  newFile: false,
+});
+
+/** A field after the saved meal came back: what was typed since the save stays; an untouched field shows the saved value. */
+const keepTyped = (now: string, sent: string, saved: string) => (now === sent ? saved : now);
+
 async function sizeOf(blob: Blob): Promise<{ width: number; height: number }> {
   const bitmap = await createImageBitmap(blob);
   try {
@@ -49,7 +62,7 @@ type MealFormProps = {
   workspaceId: string;
   initial: MealFormValue;
   isNew: boolean;
-  /** The saved meal's version (its updatedAt): when it changes after a save, the fields reset to the saved values. */
+  /** The saved meal's version (its updatedAt): when it changes, untouched fields take the saved values. */
   version: string;
   /** How often clients logged it (shown on the meal's own page). */
   logged: number;
@@ -65,16 +78,14 @@ type MealFormProps = {
  * A new photo is compressed in the browser (1600 px + 320 px thumbnail) and
  * uploaded to the meal's own files before saving; the files of a replaced or removed photo are deleted after.
  *
- * Keyed by the saved version: a save refreshes the page, which remounts the fields with the saved meal.
+ * A save refreshes the page, which brings the saved meal back. The fields are not remounted for it: anything typed
+ * since the save was sent stays.
  */
-export function MealForm(props: MealFormProps) {
-  return <MealFormFields key={props.version} {...props} />;
-}
-
-function MealFormFields({
+export function MealForm({
   workspaceId,
   initial,
   isNew,
+  version,
   query,
 }: MealFormProps) {
   const router = useRouter();
@@ -97,16 +108,33 @@ function MealFormFields({
   const [error, setError] = useState<FieldError | null>(null);
   // What "unchanged" means for Cancel and ‹ Meals: the meal as opened, then as last saved. A save is on screen before
   // the page refresh brings the saved meal back, and leaving in between mustn't ask "Discard changes?".
-  const [baseline, setBaseline] = useState<MealFormSnapshot>(() => ({
-    name: initial.name,
-    macroText: { calories: toText(initial.macros.calories), protein: toText(initial.macros.protein), carbs: toText(initial.macros.carbs), fat: toText(initial.macros.fat) },
-    ingredients: initial.ingredients,
-    howTo: initial.howTo,
-    photoPath: initial.photo?.path ?? null,
-    newFile: false,
-  }));
+  const [baseline, setBaseline] = useState<MealFormSnapshot>(() => snapshotOf(initial));
   const [savedFile, setSavedFile] = useState<File | null>(null);
   const [pending, setPending] = useState(false);
+
+  // The saved meal came back. Waits for the save's answer, so that `baseline` is what was sent.
+  const [seenVersion, setSeenVersion] = useState(version);
+  if (version !== seenVersion && !pending) {
+    const saved = snapshotOf(initial);
+    setSeenVersion(version);
+    setName(keepTyped(name, baseline.name, saved.name));
+    setMacroText((now) => ({
+      calories: keepTyped(now.calories, baseline.macroText.calories, saved.macroText.calories),
+      protein: keepTyped(now.protein, baseline.macroText.protein, saved.macroText.protein),
+      carbs: keepTyped(now.carbs, baseline.macroText.carbs, saved.macroText.carbs),
+      fat: keepTyped(now.fat, baseline.macroText.fat, saved.macroText.fat),
+    }));
+    setIngredients(keepTyped(ingredients, baseline.ingredients, saved.ingredients));
+    setHowTo(keepTyped(howTo, baseline.howTo, saved.howTo));
+    // The photo too: one removed or picked since the save stays.
+    if ((stored?.path ?? null) === baseline.photoPath && file === savedFile) {
+      setStored(initial.photo);
+      setFile(null);
+      setPreview(null);
+    }
+    setSavedFile(null);
+    setBaseline(saved);
+  }
   const fileRef = useRef<HTMLInputElement>(null);
 
   // The local preview's link is freed when it is replaced and when the form goes away.

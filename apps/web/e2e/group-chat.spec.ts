@@ -286,8 +286,9 @@ test('edit too late: the server says no and Save goes off with the 15-minute wor
   const stamp = unique().slice(-6);
   const group = await makeGroup(stamp, 'Late');
   const coachId = await userIdByEmail(COACH_EMAIL);
-  // Posted 14 minutes 55 seconds ago: Edit is offered, and the window closes while the box is open.
-  const id = await say(group.id, coachId, 'Almost late', 14.9);
+  // Posted 14 minutes ago: the minute left is more than the test's own 30 seconds, so Edit is still offered however slowly the
+  // page loads. The window is then closed on the server (below).
+  const id = await say(group.id, coachId, 'Almost late', 14);
   const log = await openGroup(page, group.name);
   await bubble(log, 'Almost late').getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('menuitem', { name: 'Edit' }).click();
