@@ -174,6 +174,11 @@ describe('useShoppingCount', () => {
     expect(await count()).toBe(1);
     expect(api.fetchWeekPlan).toHaveBeenCalledTimes(1);
   });
+  it('the button and the badge of one page make one first read between them', async () => {
+    mount(() => [useShoppingCount(), useRecipeOnList('r1')]);
+    await settle();
+    expect(api.fetchWeekPlan).toHaveBeenCalledTimes(1);
+  });
   it('reads again once the copy is old', async () => {
     await count();
     vi.setSystemTime(new Date(Date.now() + 6 * 60 * 1000));

@@ -56,6 +56,8 @@ const listeners = new Set<() => void>();
 /** The read in flight; an older one that finishes later is dropped. */
 let latest: Promise<void> = Promise.resolve();
 let reads = 0;
+/** The key being read now, so a second caller waits for that read instead of starting its own. */
+let reading: string | null = null;
 /** Counts changes, so a read that started before one is made again. */
 let writes = 0;
 
@@ -82,6 +84,7 @@ export function resetShoppingStore(): void {
   reads += 1;
   state = EMPTY;
   latest = Promise.resolve();
+  reading = null;
 }
 
 /** Changes the copy after something was saved (or before, to be put back when the save fails). */
@@ -128,6 +131,7 @@ export function loadShopping(userId: string, workspaceId: string): Promise<void>
   const key = shoppingKey(userId, workspaceId);
   if (state.key !== key) set({ ...EMPTY, key });
   const mine = ++reads;
+  reading = key;
   latest = (async () => {
     try {
       let data: ShoppingData;
@@ -137,9 +141,11 @@ export function loadShopping(userId: string, workspaceId: string): Promise<void>
         data = await read(userId, workspaceId);
       } while (before !== writes && mine === reads);
       if (mine !== reads) return latest;
+      reading = null;
       set({ key, data, status: 'ready', offline: false, readAt: Date.now() });
     } catch (e) {
       if (mine !== reads) return latest;
+      reading = null;
       const off = e instanceof FoodCallError && e.noSignal;
       set(state.data ? { ...state, offline: off } : { ...state, status: off ? 'offline' : 'failed' });
     }
@@ -147,10 +153,12 @@ export function loadShopping(userId: string, workspaceId: string): Promise<void>
   return latest;
 }
 
-/** Reads only when there is no copy yet, or it is old. */
+/** Reads only when there is no copy yet, or it is old; a read already on its way is waited for. */
 export function ensureShopping(userId: string, workspaceId: string): Promise<void> {
-  const fresh = state.key === shoppingKey(userId, workspaceId) && state.data !== null && Date.now() - state.readAt < MAX_AGE_MS;
-  return fresh ? Promise.resolve() : loadShopping(userId, workspaceId);
+  const key = shoppingKey(userId, workspaceId);
+  const fresh = state.key === key && state.data !== null && Date.now() - state.readAt < MAX_AGE_MS;
+  if (fresh) return Promise.resolve();
+  return reading === key ? latest : loadShopping(userId, workspaceId);
 }
 
 /** The id of a list's saved row: 'plan' is this week's Plan list, which may not have one yet. */
