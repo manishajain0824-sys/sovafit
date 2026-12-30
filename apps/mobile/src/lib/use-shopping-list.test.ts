@@ -59,7 +59,7 @@ describe('useShoppingList', () => {
   it('a tick on the Plan list makes this week’s list and is saved on it', async () => {
     api.ensurePlanList.mockResolvedValue(list({ id: 'plan-list', kind: 'plan', week_start: WEEK }));
     const s = await open();
-    await s().toggle(s().rows.toBuy[0]!);
+    await s().toggle(s().rows.toBuy[0]);
     expect(api.ensurePlanList).toHaveBeenCalledWith('u1', 'w1', WEEK);
     expect(api.tickPlanLine).toHaveBeenCalledWith('plan-list', 'g:tofu', 'Tofu', true);
     expect(s().rows.toBuy).toEqual([]);
