@@ -4,7 +4,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { pressedOpacity, space } from '@/theme/theme';
 import { SHEET_ROW_MIN, grabBar, sheetDivider, sheetGroup, sheetHeading, sheetIconColor, sheetLabel, sheetNote, sheetSurface } from './painter-sheet';
 import { useTheme } from '@/theme/use-theme';
-import { BottomSheet } from './bottom-sheet';
+import { BottomSheet, SheetScrollView } from './bottom-sheet';
 import { MENU_POPOVER_WIDTH, menuPopoverPlace, type MenuAnchor } from '@/lib/menu-popover-logic';
 
 export type { MenuAnchor } from '@/lib/menu-popover-logic';
@@ -176,7 +176,8 @@ export function MenuSheet({
       ) : (
         <>
           <View testID="menu-grab-bar" style={grabBar(scheme)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
-          {body}
+          {/* A long menu at the largest text scrolls; the pull closes it from the grab bar or with the rows at their top. */}
+          <SheetScrollView>{body}</SheetScrollView>
         </>
       )}
     </BottomSheet>

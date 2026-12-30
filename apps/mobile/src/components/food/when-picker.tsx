@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { BottomSheet, SheetScrollView } from '@/components/ui/bottom-sheet';
 import { MEAL_TYPES, foodDayLabel, type IsoDate } from '@caltracker/shared';
 import { pickWhen, pickerDays, whenLabel, whenType, type When } from '@/lib/food-logic';
 import { contentMaxWidth, palette, pressedOpacity, sheetFill } from '@/theme/theme';
@@ -43,7 +43,7 @@ function WhenSheet({ visible, when, today, onChange, onClose }: { visible: boole
   return (
     <BottomSheet visible={visible} onClose={onClose} dragToDismiss sheetTestID="when-sheet" bottomPad={{ extra: 16 }} sheetStyle={styles.sheet}>
       <View style={styles.grab} accessibilityElementsHidden importantForAccessibility="no" />
-      <View style={styles.column}>
+      <SheetScrollView contentContainerStyle={styles.column}>
         <View style={styles.head}>
           <Text style={[font(800, 20), styles.flex]} accessibilityRole="header">
             When did you eat?
@@ -70,7 +70,7 @@ function WhenSheet({ visible, when, today, onChange, onClose }: { visible: boole
         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Done" testID="when-done" style={({ pressed }) => [styles.done, pressed && { opacity: pressedOpacity }]}>
           <Text style={[font(800, 17), styles.onPrimary, bigLabel()]}>Done</Text>
         </Pressable>
-      </View>
+      </SheetScrollView>
     </BottomSheet>
   );
 }

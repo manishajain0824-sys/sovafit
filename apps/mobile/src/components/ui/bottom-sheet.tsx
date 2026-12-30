@@ -1,15 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Animated, Easing, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewProps, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   SHEET_ENTER_MS,
   SHEET_EXIT_MS,
-  claimsSheetDrag,
   sheetBottomPad,
-  sheetDragOffset,
-  sheetDragRelease,
   sheetMotion,
+  sheetPulls,
   sheetReadyToEnter,
+  sheetRowsAtTop,
 } from '@/lib/bottom-sheet-motion';
 import { palette } from '@/theme/theme';
 import { Modal } from './app-modal';
@@ -105,20 +104,19 @@ export function BottomSheet({
   close.current = onClose;
   const reduce = useRef(reduceMotion);
   reduce.current = reduceMotion;
-  const pan = useMemo(
+  const pulls = useMemo(
     () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_e, g) => claimsSheetDrag(g.dx, g.dy),
-        onPanResponderMove: (_e, g) => drag.setValue(sheetDragOffset(g.dy, reduce.current)),
-        onPanResponderRelease: (_e, g) => {
-          if (sheetDragRelease(g.dy, g.vy) === 'close') close.current();
-          else if (reduce.current) drag.setValue(0);
-          else Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start();
-        },
-        onPanResponderTerminate: () => (reduce.current ? drag.setValue(0) : Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start()),
+      // The rule (claims at touch start; why: lib/bottom-sheet-motion.ts) is shared by the whole-sheet and the strip
+      // pull; `rows` is the pull of the scrolling rows inside a whole-sheet pull (SheetScrollView below).
+      sheetPulls({
+        follow: (offset) => drag.setValue(offset),
+        close: () => close.current(),
+        settle: () => (reduce.current ? drag.setValue(0) : Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start()),
+        reduceMotion: () => reduce.current,
       }),
     [drag],
   );
+  const pan = useMemo(() => PanResponder.create(pulls.sheet), [pulls]);
 
   const translateY = useMemo(
     () => Animated.add(motion.slide ? progress.interpolate({ inputRange: [0, 1], outputRange: [height ?? window.height, 0] }) : 0, drag),
@@ -145,10 +143,10 @@ export function BottomSheet({
               testID={sheetTestID}
               onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
               {...(dragToDismiss === true ? pan.panHandlers : null)}
-              style={[sheetStyle, { paddingBottom: sheetBottomPad(insets.bottom, bottomPad) }, sheetMove]}
+              style={[dragToDismiss === true ? styles.fit : null, sheetStyle, { paddingBottom: sheetBottomPad(insets.bottom, bottomPad) }, sheetMove]}
               {...modal}
             >
-              {shown.current}
+              <RowsPull.Provider value={dragToDismiss === true ? pulls.rows : null}>{shown.current}</RowsPull.Provider>
               {dragToDismiss === 'handle' ? <View {...pan.panHandlers} style={styles.handleZone} accessibilityElementsHidden importantForAccessibility="no" /> : null}
             </Animated.View>
           </View>
@@ -158,7 +156,52 @@ export function BottomSheet({
   );
 }
 
+/** The rows' pull of the BottomSheet around (lib/bottom-sheet-motion.ts sheetPulls); none outside a whole-sheet pull. */
+const RowsPull = createContext<ReturnType<typeof sheetPulls>['rows'] | null>(null);
+
+/**
+ * The vertical ScrollView for the rows of a sheet with the whole-sheet pull (`dragToDismiss`): the rows scroll while
+ * there is more to see, and a pull down closes the sheet only when they are at their top. Its pull sits on a view
+ * INSIDE the scroll view, around the rows (`contentContainerStyle` styles that view): on Fabric iOS a scroll view will
+ * not scroll while a view around it holds the touch, and the sheet's own pull holds it from its start. No rubber band
+ * at the top, so a pull down there moves the sheet, not the rows. Anywhere else it is a plain ScrollView.
+ */
+export function SheetScrollView({ contentContainerStyle, onScroll, onTouchStart, children, ...rest }: Omit<ScrollViewProps, 'horizontal'>) {
+  const rowsPull = useContext(RowsPull);
+  const top = useRef(true);
+  const rows = useMemo(() => (rowsPull ? rowsPull(() => top.current) : null), [rowsPull]);
+  const pan = useMemo(() => (rows ? PanResponder.create(rows) : null), [rows]);
+  if (!rows || !pan) {
+    return (
+      <ScrollView {...rest} onScroll={onScroll} onTouchStart={onTouchStart} contentContainerStyle={contentContainerStyle}>
+        {children}
+      </ScrollView>
+    );
+  }
+  return (
+    <ScrollView
+      {...rest}
+      bounces={false}
+      scrollEventThrottle={16}
+      onScroll={(e) => {
+        top.current = sheetRowsAtTop(e.nativeEvent.contentOffset.y);
+        onScroll?.(e);
+      }}
+      onTouchStart={(e) => {
+        rows.onRowsTouchStart();
+        onTouchStart?.(e);
+      }}
+    >
+      <View style={contentContainerStyle} {...pan.panHandlers}>
+        {children}
+      </View>
+    </ScrollView>
+  );
+}
+
 const styles = StyleSheet.create({
+  // A whole-sheet pull sheet never grows past the screen: its rows (SheetScrollView) scroll instead.
+  fit: { flexShrink: 1 },
   // One themed dim for every sheet (design tokens: Light and Dark each have their own strength).
   scrim: { backgroundColor: palette.scrim },
   bottom: { justifyContent: 'flex-end' },

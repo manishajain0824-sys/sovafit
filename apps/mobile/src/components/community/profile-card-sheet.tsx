@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { BottomSheet, SheetScrollView } from '@/components/ui/bottom-sheet';
 import {
   STICKERS,
   STREAK_CAPTION,
@@ -79,7 +79,7 @@ export function ProfileCardSheet({ person, communityId, me, onClose }: { person:
           <View style={[styles.closeRow, { paddingHorizontal: space[3] }]}>
             <CloseButton testID="profile-card-close" onPress={onClose} />
           </View>
-          <ScrollView contentContainerStyle={{ paddingHorizontal: space[4], gap: space[4] }} bounces={false}>
+          <SheetScrollView contentContainerStyle={{ paddingHorizontal: space[4], gap: space[4] }}>
             <View style={[styles.center, { gap: space[1] }]}>
               <CoachAvatar name={name} url={person.avatarUrl} size={92} ring={2} self={mine} />
               <View style={[styles.nameRow, { gap: space[2], marginTop: space[2] }]}>
@@ -175,7 +175,7 @@ export function ProfileCardSheet({ person, communityId, me, onClose }: { person:
                 />
               </View>
             ) : null}
-          </ScrollView>
+          </SheetScrollView>
         </>
       ) : null}
     </BottomSheet>
