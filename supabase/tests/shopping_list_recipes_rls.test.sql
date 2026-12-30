@@ -1,5 +1,5 @@
 begin;
-select plan(95);
+select plan(91);
 
 -- Recipes on the shopping list (20261229500000_shopping_list_recipes.sql): client-only, like the lists themselves.
 -- Workspace A: coach A, clients A1, A2 and AC (who also coaches workspace C). Workspace B: coach B, client B1.
