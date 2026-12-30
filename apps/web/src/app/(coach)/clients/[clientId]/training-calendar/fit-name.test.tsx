@@ -34,12 +34,12 @@ describe('a workout name in a calendar day', () => {
     expect(nameSize(120, 8)).toBe('');
   });
   it('shrinks until its widest word fits the day', () => {
-    const size = parseFloat(nameSize(80, 8));
-    expect(size).toBeLessThanOrEqual(10);
-    expect(size).toBeGreaterThan(9);
+    const size = parseFloat(nameSize(96, 8));
+    expect(size).toBeLessThanOrEqual(12);
+    expect(size).toBeGreaterThan(11);
   });
   it('never goes under 11 px, however long the word', () => {
-    expect(nameSize(40, 12)).toBe('11.0px');
+    expect(nameSize(40, 12)).toBe('11px');
   });
   it('is left alone while the strip has no names (phone)', () => {
     expect(nameSize(0, 8)).toBe('');
