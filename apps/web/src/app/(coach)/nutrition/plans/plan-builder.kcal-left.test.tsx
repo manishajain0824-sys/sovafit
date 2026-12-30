@@ -71,6 +71,19 @@ describe('Week grid: calories and macros left (drawing v7)', () => {
     expect((q('left-kcal')?.textContent ?? '').replace(/\s+/g, ' ')).toBe('40 kcal left');
   });
 
+  it('a client-picks cell says "Client picks", adds 0 to the day and still counts as empty', async () => {
+    const pick = { ...lunch, key: 'pk', slot: 'Dinner' as const, kind: 'pick' as const, refId: null, name: 'Pick from recipe book', kcal: 650, protein: 45, carbs: 60, fat: 20 };
+    await mount(base({ items: [breakfast, pick] }), [ann], 'c1');
+    const cell = q('cell-1-Dinner')!;
+    expect(cell.textContent).toBe('Client picks');
+    expect(cell.querySelector('svg')).not.toBeNull();
+    expect(q('cellkcal-1-Dinner')).toBeNull();
+    expect(q('total-num-1')?.textContent).toBe('1,060');
+    await click(q('cell-1-Lunch')!);
+    expect(q('left-line')?.textContent).toBe('Monday · goal 1,500 · breakfast 1,060');
+    expect(q('left-empty')?.textContent).toBe('3 meals empty · about 145 each');
+  });
+
   it('each day column is its own box: it ends on the next line, not at the edge of the grid', async () => {
     await mount(base({ items: [breakfast] }), [ann], 'c1');
     const cols = [...host.querySelectorAll<HTMLElement>('[data-day-col]')];

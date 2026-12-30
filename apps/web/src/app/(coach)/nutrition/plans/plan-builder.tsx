@@ -32,6 +32,7 @@ import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import nutriStyles from '../nutrition.module.css';
 import { archiveMealPlan, assignMealPlan, loadClientCalories, loadFoodNotesFor, loadHersFor, saveMealPlan } from './actions';
 import { AddPanel, type AddPanelLeft } from './add-panel';
+import { BookIcon } from './book-icon';
 import { UndoToast } from '@/components/forms/undo-toast';
 import { saveWeekPlan } from '../../clients/[clientId]/nutrition-tab/week-plan-actions';
 import { FoodNotesRow } from './food-notes-row';
@@ -610,9 +611,9 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                         <div key={day} role="gridcell" className={cx(styles.cellWrap, day !== phoneDay && styles.otherDay)} data-cell-wrap="">
                           <button
                             type="button"
-                            className={cx(styles.cell, here.length === 0 && styles.cellEmpty, on && panelOpen && styles.cellSelected, on && !panelOpen && styles.cellQuiet, swapping !== null && here.some((i) => i.key === swapping.key) && styles.cellSwap, groups.some((g) => g.options.length > 1) && styles.cellChoice, here.some((i) => i.kind === 'pick') && styles.book)}
+                            className={cx(styles.cell, here.length === 0 && styles.cellEmpty, on && panelOpen && styles.cellSelected, on && !panelOpen && styles.cellQuiet, swapping !== null && here.some((i) => i.key === swapping.key) && styles.cellSwap, groups.some((g) => g.options.length > 1) && styles.cellChoice)}
                             aria-pressed={on}
-                            aria-label={`${dayName(day)} ${slotWord(slot)}: ${here.length === 0 ? 'Free. Add a meal' : here.map((i) => i.name).join(', ')}`}
+                            aria-label={`${dayName(day)} ${slotWord(slot)}: ${here.length === 0 ? 'Free. Add a meal' : here.map((i) => (i.kind === 'pick' ? 'Client picks' : i.name)).join(', ')}`}
                             onClick={() => pick(cell, true)}
                             data-testid={`cell-${day}-${slot}`}
                           >
@@ -620,7 +621,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
                               <span aria-hidden="true">+</span>
                             ) : null}
                             {/* Drawing v7: from 600 px up a meal shows its kcal only (names stay in the label above and on phone). */}
-                            {here.length > 0 ? <span className={cx(styles.cellKcal, styles.num)} aria-hidden="true" data-testid={`cellkcal-${day}-${slot}`}>{groupNumber(cellTotals(items, cell)?.kcal ?? 0)}</span> : null}
+                            {here.some((i) => i.kind !== 'pick') ? <span className={cx(styles.cellKcal, styles.num)} aria-hidden="true" data-testid={`cellkcal-${day}-${slot}`}>{groupNumber(cellTotals(items, cell)?.kcal ?? 0)}</span> : null}
                             {here.length === 0 ? null : (
                               groups.map((g, gi) =>
                                 g.options.length > 1 ? (
@@ -801,10 +802,12 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
 }
 
 function Line({ item }: { item: BuilderItem }) {
+  // Client picks: no number (30 Dec 2026), whatever budget an older plan carried.
+  if (item.kind === 'pick') return <span className={styles.pickLine}><BookIcon className={styles.pickIcon} />Client picks</span>;
   return (
     <span className={styles.item}>
-      <span className={styles.itemName}>{item.kind === 'pick' ? 'Recipe book' : item.name}</span>
-      <span className={styles.itemSub}>{item.kind === 'pick' ? `Up to ${groupNumber(item.kcal)}` : groupNumber(item.kcal)}<span className={styles.itemUnit}> kcal</span></span>
+      <span className={styles.itemName}>{item.name}</span>
+      <span className={styles.itemSub}>{groupNumber(item.kcal)}<span className={styles.itemUnit}> kcal</span></span>
     </span>
   );
 }
