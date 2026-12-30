@@ -1,7 +1,7 @@
 begin;
 select plan(88);
 
--- One recipe list, database part (20261229300000_one_recipe_list.sql). Recipes and coach Meals each get an audience
+-- One recipe list, database part (20261230450000_one_recipe_list.sql). Recipes and coach Meals each get an audience
 -- ('picked' | 'all'); Meals can be shared with picked clients (coach_meal_shares). Defaults keep today's rule: every
 -- current client sees every live Meal, a coach recipe only when shared. Nothing is moved or deleted.
 -- Workspace A: coach A, clients A1, A2, A3 (removed later), A4 (joins later). Workspace B: coach B, client B1.
