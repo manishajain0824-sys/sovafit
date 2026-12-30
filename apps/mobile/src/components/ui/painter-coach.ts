@@ -18,21 +18,25 @@ export function bigButtonStyle(tone: 'primary' | 'secondary', scheme: ThemeName)
 
 /** A chat bubble (cleaner chat, pictures 2 and 5): `tail` tucks in the sender's corner, on the last one of a run. */
 export function bubbleStyle(mine: boolean, scheme: ThemeName, tail: boolean): ViewStyle {
-  const c = colors[scheme];
   return {
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
     boxShadow: shadow.sm[scheme],
     backgroundColor: bubbleFill(mine, scheme),
-    borderColor: mine ? c.selectedEdge : cardLevels[scheme].edge,
-    ...(tail ? (mine ? { borderBottomRightRadius: 4 } : { borderBottomLeftRadius: 4 }) : null),
+    borderColor: bubbleEdge(mine, scheme),
+    ...(tail ? (mine ? { borderBottomRightRadius: 0 } : { borderBottomLeftRadius: 0 }) : null),
   };
 }
 
-/** A bubble's own fill as a plain colour: mine is 24% primary in the card. A held message too tall fades into it. */
+/** A bubble's edge colour (its tail draws the same). */
+export function bubbleEdge(mine: boolean, scheme: ThemeName): string {
+  return mine ? colors[scheme].selectedEdge : cardLevels[scheme].edge;
+}
+
+/** A bubble's own fill as a plain colour: mine is primary mixed into the card (38% Light, 34% Dark). A held message too tall fades into it. */
 export function bubbleFill(mine: boolean, scheme: ThemeName): string {
   const c = colors[scheme];
-  return mine ? mixHex(c.card, c.primary, 0.24) : c.card;
+  return mine ? mixHex(c.card, c.primary, scheme === 'light' ? 0.38 : 0.34) : c.card;
 }
 
 /** The initials circle beside the last bubble of a run in a group chat. */

@@ -47,7 +47,7 @@ const ignore = () => undefined;
  * `heldKey`: the list key of the held row, or null. `actions` and `tray`: how many action rows it shows and whether
  * the reactions row is there, to size the message. Returns what to spread on the list's wrapper and the list itself.
  */
-export function useHoldList<T extends Row>(heldKey: string | null, onClose: () => void, shape: { actions: number; tray: boolean }) {
+export function useHoldList<T extends Row>(heldKey: string | null, onClose: () => void, shape: { actions: number; tray: boolean }, cover: { top: number; bottom: number } = { top: 0, bottom: 0 }) {
   const listRef = useRef<FlatList<T>>(null);
   const frameRef = useRef<HostInstance>(null);
   const heldRef = useRef<HostInstance>(null);
@@ -71,12 +71,13 @@ export function useHoldList<T extends Row>(heldKey: string | null, onClose: () =
   const settle = useCallback(() => {
     frameRef.current?.measureInWindow((_x, listTop, _w, height) => {
       heldRef.current?.measureInWindow((_hx, heldTop, _hw, heldHeight) => {
-        const by = heldScrollBy({ listTop, listHeight: height, heldTop, heldHeight });
+        // The header and the write box float over the list: only what is between them shows.
+        const by = heldScrollBy({ listTop: listTop + cover.top, listHeight: height - cover.top - cover.bottom, heldTop, heldHeight });
         // The list is upside down (newest at the bottom): a larger offset moves the chat down the screen.
         if (by !== 0) listRef.current?.scrollToOffset({ offset: Math.max(0, offset.current + by), animated: true });
       });
     });
-  }, []);
+  }, [cover.top, cover.bottom]);
   useEffect(() => {
     if (open && listHeight > 0) settle();
   }, [open, listHeight, settle]);
@@ -105,7 +106,7 @@ export function useHoldList<T extends Row>(heldKey: string | null, onClose: () =
     },
     heldRef,
     onHeldLayout: settle,
-    heldMaxHeight: heldBubbleMaxHeight({ listHeight, actions: shape.actions, tray: shape.tray, fontScale }),
+    heldMaxHeight: heldBubbleMaxHeight({ listHeight: listHeight - cover.top - cover.bottom, actions: shape.actions, tray: shape.tray, fontScale }),
   };
 }
 
