@@ -5,6 +5,7 @@ import Svg, { Path } from 'react-native-svg';
 import { cardLevels, shadow } from '@caltracker/design-tokens';
 import { MAX_PHOTOS, MESSAGE_BODY_MAX, bodyTooLong, editSaveState, keptAsNewMessage, type ErrorCode } from '@caltracker/shared';
 import { CameraIcon } from '@/components/coach/icons';
+import { ReplyStrip } from '@/components/messages/quote-box';
 import { ErrorText } from '@/components/ui';
 import { CloseIcon } from '@/components/ui/icons';
 import { MenuIcon } from '@/components/ui/menu-sheet';
@@ -18,6 +19,7 @@ import { palette, pressedOpacity, radius, space, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
 import type { ShownError } from '@/lib/error-shown';
+import type { QuoteView } from '@/lib/reply-logic';
 
 /** A message of mine open in the write box (chat actions, pictures edit-1 and rare-1). */
 export type ComposerEdit = {
@@ -49,7 +51,7 @@ function SendArrow({ color }: { color: string | undefined }) {
  * The reply box: the camera button (up to 4 photos, or `maxPhotos`,
  * shrunk on the phone, shown as removable thumbnails), the text box and the round send arrow.
  */
-export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = MAX_PHOTOS, compress = compressPhoto, coachTask = true, edit = null, notice = null }: {
+export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = MAX_PHOTOS, compress = compressPhoto, coachTask = true, edit = null, notice = null, reply = null }: {
   onSend: (draft: { body: string; photos: OutboxPhoto[] }) => void;
   placeholder?: string;
   maxPhotos?: number;
@@ -64,6 +66,8 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
    * the box as a new message. It goes with the next send.
    */
   notice?: string | null;
+  /** The message being answered: the strip over the box. */
+  reply?: { quote: QuoteView; onCancel: () => void } | null;
 }) {
   const { text, caret, scheme } = useTheme();
   const [body, setBody] = useState('');
@@ -104,6 +108,11 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
   useEffect(() => {
     if (editId !== null) input.current?.focus();
   }, [editId]);
+  // A reply starts with the keyboard up.
+  const replyId = reply?.quote.replyToId ?? null;
+  useEffect(() => {
+    if (replyId !== null) input.current?.focus();
+  }, [replyId]);
   const saveState = edit ? editSaveState({ original: edit.original, draft: body, saving: edit.saving, leftMs: over ? 0 : 1 }) : null;
   const editError: ErrorCode | null = edit ? (saveState === 'over' ? 'message_edit_too_late' : edit.failed) : null;
   const [busy, setBusy] = useState(false);
@@ -197,6 +206,7 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
         </View>
       ) : null}
       {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
+      {!edit && reply ? <ReplyStrip quote={reply.quote} onCancel={reply.onCancel} /> : null}
       <View style={styles.row}>
         {edit ? null : (
         <Pressable

@@ -896,6 +896,8 @@ export {
   reportCardParts,
   whoReactedList,
 } from './messages/chat-view';
+export { isBadReply, quoteFromRow, quoteLine, quoteOfMessage, quoteToShow, quoteWho } from './messages/reply';
+export type { QuotedMessage, ReplyQuote, ReplyQuoteRow } from './messages/reply';
 export type { DeletedBy, EditSaveState, MenuItem, PhoneMenuItem, ReactedPerson, ReactionPillFace, ReactionPillModel, ReportCardParts } from './messages/chat-view';
 export { FULL_MAX_EDGE, THUMB_MAX_EDGE, MAX_PHOTOS, fitWithin, photoPaths, thumbPathOf, isAlreadyUploaded, mergeById } from './messages/photos';
 export type { PhotoExt } from './messages/photos';

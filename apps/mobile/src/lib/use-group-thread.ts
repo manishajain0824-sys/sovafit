@@ -43,7 +43,11 @@ export function useGroupThread(groupId: string) {
     heldNow.current = messages;
   });
 
+  // Edits and deletes of messages not held: a quote of one must be read again.
+  const [offPage, setOffPage] = useState(0);
+
   const change = useCallback((message: GroupMessage) => {
+    if (!heldNow.current.some((m) => m.id === message.id)) setOffPage((n) => n + 1);
     // Kept until the next fresh read: an earlier page that arrives later must not undo it (see loadEarlier).
     changed.current.push(message);
     setMessages((prev) => applyChanged(prev, message));
@@ -202,5 +206,5 @@ export function useGroupThread(groupId: string) {
     [showStored],
   );
 
-  return { status, info, messages, reactions, dropReactionsOf, hasMore, refreshing, refresh, loadEarlier, lostPhotos, reactTo, editOwn, deleteOwn };
+  return { status, info, messages, offPage, reactions, dropReactionsOf, hasMore, refreshing, refresh, loadEarlier, lostPhotos, reactTo, editOwn, deleteOwn };
 }

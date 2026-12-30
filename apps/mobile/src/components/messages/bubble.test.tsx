@@ -19,6 +19,7 @@ vi.mock('@/theme/pressed', () => ({ withPressed: (s: unknown) => s }));
 vi.mock('@/theme/italic', () => ({ italicFont: () => ({ fontStyle: 'italic' }) }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'sans' }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ text: () => ({}), scheme: 'light' }) }));
+vi.mock('@/components/messages/quote-box', () => ({ QuoteBox: 'QuoteBox' }));
 vi.mock('@/components/photo/sharp-photo', () => ({ SharpPhoto: 'SharpPhoto', }));
 vi.mock('@/lib/workouts', () => ({ initials: (name: string) => name.slice(0, 1) }));
 vi.mock('@/components/ui/painter-coach', () => ({
@@ -311,5 +312,35 @@ describe('Bubble: runs of messages (pictures 2 and 5)', () => {
   it('a photo is 220 x 170 and fills it', () => {
     const photo = draw({ item: { ...message, imagePaths: ['p'] }, urls: { p: 'u' } }).find((e) => e.type === 'SharpPhoto');
     expect(photo?.props).toMatchObject({ size: { width: 220, height: 170 }, fit: 'cover' });
+  });
+});
+
+describe('Bubble: an answer to another message', () => {
+  const quote = { replyToId: '0', who: 'Sam', words: 'Log your protein', camera: false, italic: false, thumbUrl: undefined };
+  const onOpenQuote = () => undefined;
+
+  it('draws the quote above the words; a tap goes to it', () => {
+    const els = draw({ quote, onOpenQuote });
+    const box = els.find((e) => e.type === 'QuoteBox');
+    expect(box?.props.onPress).toBe(onOpenQuote);
+    expect(els.indexOf(box as El)).toBeLessThan(els.findIndex((e) => e.type === 'Text' && e.props.testID !== 'message-time-room' && JSON.stringify(e.props.children).includes('bands')));
+  });
+
+  it('keeps a bubble with a quote inside its column, however long the quote is (it ran off screen at the largest text)', () => {
+    const flat = (els: El[]) => Object.assign({}, ...[byId(els, 'message-bubble')?.props.style].flat(3).filter(Boolean)) as Record<string, unknown>;
+    expect(flat(draw({ quote, onOpenQuote })).maxWidth).toBe('100%');
+    expect(flat(draw({})).maxWidth).toBeUndefined();
+  });
+
+  it('a held bubble keeps the quote but cannot jump', () => {
+    expect(draw({ quote, onOpenQuote, heldMaxHeight: 400 }).find((e) => e.type === 'QuoteBox')?.props.onPress).toBeUndefined();
+  });
+
+  it('a deleted answer keeps no quote', () => {
+    expect(draw({ item: { ...message, removed: true }, quote, onOpenQuote }).some((e) => e.type === 'QuoteBox')).toBe(false);
+  });
+
+  it('lights up like the edited one after a jump', () => {
+    expect(JSON.stringify(byId(draw({ flash: true }), 'message-bubble')?.props.style)).toContain('"lit":true');
   });
 });

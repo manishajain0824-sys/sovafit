@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { deletedLine, editedLabel, messageYoutubeIds, thumbPathOf, type DeletedBy, type Message, type OutboxItem, type ReactionPillFace } from '@caltracker/shared';
+import { QuoteBox } from '@/components/messages/quote-box';
 import { SharpPhoto } from '@/components/photo/sharp-photo';
 import { bubbleEdge, bubbleFill, bubbleStyle, chatAvatarStyle, litBubbleStyle, reactionPillStyle } from '@/components/ui/painter-coach';
 import { CHAT_SCALE, clockTime, isLargeText, timeWrapped } from '@/lib/chat-format';
+import type { QuoteView } from '@/lib/reply-logic';
 import { initials } from '@/lib/workouts';
 import { italicFont } from '@/theme/italic';
 import { fontFamilyFor } from '@/theme/fonts';
@@ -35,6 +37,12 @@ export type BubbleProps = {
   heldMaxHeight?: number | undefined;
   /** Being edited: outlined (picture edit-1). */
   lit?: boolean | undefined;
+  /** Just jumped to (a tapped quote): outlined the same way for a moment. */
+  flash?: boolean | undefined;
+  /** The message this one answers, drawn at the top of the bubble. */
+  quote?: QuoteView | null | undefined;
+  /** Goes to the quoted message; not given when there is nowhere to go. */
+  onOpenQuote?: (() => void) | undefined;
   mine: boolean;
   seen: boolean;
   timeZone: string;
@@ -114,8 +122,9 @@ const roomFor = (words: string) => `\u2003${words.replace(/ /g, '\u00a0')}`;
  * Tap to retry and Delete under it. A deleted message is one grey line; reactions are a pill over the bubble's bottom
  * edge, on the sender's side. The menu opens by press and hold, or a screen reader's action.
  */
-export function Bubble({ item, sender, initialsOf, from, group, first = true, last = true, onLongPress: hold, mine, seen, timeZone, urls, error, onRetry, onDelete, onOpenPhoto, pill, onOpenReactions, heldMaxHeight, lit }: BubbleProps) {
+export function Bubble({ item, sender, initialsOf, from, group, first = true, last = true, onLongPress: hold, mine, seen, timeZone, urls, error, onRetry, onDelete, onOpenPhoto, pill, onOpenReactions, heldMaxHeight, lit: editing, flash, quote, onOpenQuote }: BubbleProps) {
   const { text, scheme } = useTheme();
+  const lit = editing || flash;
   // How tall the held message would be unclipped, to know whether it fades out.
   const [fullHeight, setFullHeight] = useState(0);
   // Which words, time and text size the time did not fit after (it then has a short row of its own).
@@ -209,6 +218,7 @@ export function Bubble({ item, sender, initialsOf, from, group, first = true, la
           )}
         </View>
       ) : null}
+      {quote && !removed ? <QuoteBox quote={quote} mine={mine} onPress={held ? undefined : onOpenQuote} onLongPress={held ? undefined : onLongPress} {...options} /> : null}
       <View>
         {lines.map((line, i) => (
           <View
@@ -252,7 +262,7 @@ export function Bubble({ item, sender, initialsOf, from, group, first = true, la
       {timeAfterWords ? null : meta}
     </>
   );
-  const box = [styles.bubble, large && styles.bubbleLarge, shownPhotos.length > 0 && styles.bubblePhoto];
+  const box = [styles.bubble, large && styles.bubbleLarge, shownPhotos.length > 0 && styles.bubblePhoto, quote && !removed && styles.bubbleQuoted];
   // The tail takes the edge the bubble is drawn with: the failed and edited outlines go round it too.
   const tailEdge = failed ? palette.error : lit ? String(litBubbleStyle(scheme).borderColor) : bubbleEdge(mine, scheme);
 
@@ -330,6 +340,8 @@ const styles = StyleSheet.create({
   tailMine: { right: -9 },
   tailTheirs: { left: -9, transform: [{ scaleX: -1 }] },
   bubblePhoto: { width: 228, paddingTop: 3, paddingHorizontal: 3, paddingBottom: 3 },
+  // A long quote is one line of text, far wider than the screen: hold the bubble to its column.
+  bubbleQuoted: { maxWidth: '100%' },
   bubbleFailed: { borderWidth: 2, borderColor: palette.error },
   name: { marginBottom: 1, fontSize: 13, lineHeight: 18, fontFamily: fontFamilyFor('sans', 700), color: palette.accentText },
   namePhoto: { paddingTop: 2, paddingHorizontal: 7, paddingBottom: 3 },

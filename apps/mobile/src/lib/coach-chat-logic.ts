@@ -12,6 +12,7 @@ export type CoachMessageRow = {
   /** Absent in a live event from a database that has no chat actions yet. */
   edited_at?: string | null;
   deleted_at?: string | null;
+  reply_to_id?: string | null;
 };
 
 /**
@@ -34,6 +35,7 @@ export const toCoachMessage = (r: CoachMessageRow): CoachMessage => {
     imagePaths: r.image_paths,
     clientMsgId: r.client_msg_id,
     createdAt: r.created_at,
+    ...(r.reply_to_id ? { replyToId: r.reply_to_id } : null),
     removed: deletedAt !== null,
     editedAt: r.edited_at ?? null,
     deletedAt,
