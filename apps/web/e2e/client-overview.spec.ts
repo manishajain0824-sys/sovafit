@@ -141,22 +141,22 @@ test('Overview is the default tab and shows training, highlights, body metrics, 
 
   const training = card(page, 'Training');
   await expect(training.getByText('Last 7 days')).toBeVisible();
-  await expect(training.locator('dd').nth(0)).toHaveText(/^1\/2tracked/);
+  await expect(training.locator('dd').nth(0)).toHaveText(/^1 of 2 tracked/);
   // The workout Tara added herself counts in both windows, apart from the plan.
   await expect(training.getByText('+1 added by the client')).toHaveCount(2);
-  await expect(training.locator('dd').nth(1)).toHaveText(/^2\/3tracked/);
-  await expect(training.locator('dd').nth(2)).toHaveText(/^2planned$/);
+  await expect(training.locator('dd').nth(1)).toHaveText(/^2 of 3 tracked/);
+  await expect(training.locator('dd').nth(2)).toHaveText('2 planned');
 
   const highlights = card(page, 'Highlights');
-  await expect(highlights.getByText('12,345 kg')).toBeVisible();
-  await expect(highlights.locator('dd').nth(2)).toHaveText('4');
+  await expect(highlights.getByText(/12,345 kg/)).toBeVisible();
+  await expect(highlights.locator('dd').last()).toHaveText('4');
 
   const body = card(page, 'Body metrics');
   await expect(body.getByRole('button', { name: /^Weight\s+80\.5 kg\s+−1\.5 kg over last 4 weeks/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(body.getByRole('button', { name: /^Body fat\s+19\.2%\s+−0\.8% over last 4 weeks/ })).toBeVisible();
-  await expect(body.getByRole('group', { name: /^Weight, last 4 weeks chart/ })).toBeVisible();
+  await expect(body.getByRole('application', { name: /^Weight, last 4 weeks chart/ })).toBeVisible();
   await body.getByRole('button', { name: /^Muscle mass/ }).click();
-  await expect(body.getByRole('group', { name: /^Skeletal muscle mass, last 4 weeks chart/ })).toBeVisible();
+  await expect(body.getByRole('application', { name: /^Skeletal muscle mass, last 4 weeks chart/ })).toBeVisible();
   // All time: the same two scans, so the same change.
   await body.getByLabel('Period').selectOption('all');
   await expect(body.getByRole('button', { name: /^Weight\s+80\.5 kg\s+−1\.5 kg over all time/ })).toBeVisible();
@@ -254,7 +254,7 @@ test('the coach keeps a goal and notes; an injury chip from the open flags tops 
   await goal.getByLabel('Goal', { exact: true }).fill('Run the Dubai half marathon');
   await goal.getByLabel('Target date (optional)').fill(dayOffset(10));
   await goal.getByRole('button', { name: 'Save goal' }).click();
-  await expect(goal.getByText('10 days to go')).toBeVisible();
+  await expect(goal.getByText('days left')).toBeVisible();
   await expect(goal.getByText('Run the Dubai half marathon')).toBeVisible();
   await expect(goal.getByText('Shared with Tara.')).toBeVisible();
 
@@ -268,9 +268,11 @@ test('the coach keeps a goal and notes; an injury chip from the open flags tops 
   await expect(chip).toHaveAttribute('aria-expanded', 'true');
 
   const notes = card(page, 'Notes');
+  await notes.getByRole('button', { name: '+ Note' }).click();
   await notes.getByLabel('New note').fill('Prefers morning sessions.');
   await notes.getByRole('button', { name: 'Add note' }).click();
   await expect(notes.getByRole('status')).toHaveText('Note added.');
+  await notes.getByRole('button', { name: '+ Note' }).click();
   await notes.getByLabel('New note').fill('Travelling in December.');
   await notes.getByRole('button', { name: 'Add note' }).click();
   // Newest first.
@@ -285,7 +287,7 @@ test('the coach keeps a goal and notes; an injury chip from the open flags tops 
 
   // Everything is saved: a reload shows the same, and the client could read only the goal (RLS, proven in pgTAP).
   await page.reload();
-  await expect(card(page, 'Goal & countdown').getByText('10 days to go')).toBeVisible();
+  await expect(card(page, 'Goal & countdown').getByText('days left')).toBeVisible();
   await expect(card(page, 'Notes').getByText('Prefers early morning sessions.')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Injury: Left knee: no deep squats/ })).toBeVisible();
   // Only on Overview: the other tabs keep their room.

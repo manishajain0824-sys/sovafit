@@ -115,11 +115,11 @@ for (const { size, use } of SIZES) {
       await page.goto(`/clients/${seeded.did}`);
       // The Training card (labelled by its heading; on a phone it isn't exposed as a region).
       const card = page.locator('[aria-labelledby="training-heading"]');
-      await expect(card).toContainText(/2\/2\s*tracked/);
+      await expect(card).toContainText(/2 of 2\s*tracked/);
       await expect(card).not.toContainText('added by the client');
 
       await page.goto(`/clients/${seeded.chose}`);
-      await expect(card).toContainText(/0\/1\s*tracked/);
+      await expect(card).toContainText(/0 of 1\s*tracked/);
 
       for (const mode of ['dark', 'light'] as const) {
         await theme(page, mode);
