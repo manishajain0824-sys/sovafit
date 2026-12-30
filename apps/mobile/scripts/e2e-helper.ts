@@ -1521,7 +1521,9 @@ export async function seedShoppingPlan(email: string): Promise<void> {
   if (signedIn.error) throw new Error(`Client sign-in failed: ${signedIn.error.message}`);
   // A recipe left on a list by an earlier run would change the rows the flow taps.
   await clearShoppingRecipes(client);
-  for (const n of [0, 1]) {
+  // The plan starts today, so a day of this week that has gone by has nothing to pick: start from today's weekday.
+  const first = dow >= 4 ? 0 : dow;
+  for (const n of [first, first + 1]) {
     const day = new Date(monday + n * 86_400_000).toISOString().slice(0, 10);
     const item = await admin.from('meal_plan_items').select('id').eq('version_id', live.data.version_id).eq('kind', 'pick').eq('day', n + 1).single();
     if (item.error) throw item.error;

@@ -34,6 +34,9 @@ env:
     id: tab-food
 - tapOn:
     id: food-add-recipes
+# At the largest text the card starts below the fold.
+- scrollUntilVisible:
+    element: 'E2E Rice bowl.*'
 - tapOn: 'E2E Rice bowl.*'
 - extendedWaitUntil:
     visible:
