@@ -7,7 +7,7 @@ import { stackedFill, stackWhenLarge, TITLE_MAX_SCALE } from '@/lib/large-text';
 import { useLargeText } from '@/lib/use-large-text';
 import { SectionLabel } from '@/components/ui/kit-parts';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { linePoints, NO_LOAD_NOTE, type ExerciseLine, type PreviewHistory } from '@/lib/preview-history';
+import { linePoints, linesHeading, NO_LOAD_NOTE, type ExerciseLine, type PreviewHistory } from '@/lib/preview-history';
 import { sheetFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -80,14 +80,14 @@ export function HistorySheet({ visible, history, onClose }: { visible: boolean; 
               <Card variant="l1" testID="history-load">
                 {history.noLoad ? <Text style={text('body')}>{NO_LOAD_NOTE}</Text> : <LoadBars bars={history.bars} />}
               </Card>
-              <SectionLabel>Top set by exercise</SectionLabel>
+              <SectionLabel>{linesHeading(history.lines)}</SectionLabel>
               {history.lines.map((line) => (
                 <Card variant="row" key={line.exerciseId} testID={`history-line-${line.exerciseId}`} style={[{ gap: space[3] }, stackWhenLarge(large)]}>
                   <View style={[{ flex: 1 }, stackedFill(large)]}>
                     <Text style={text('sectionHeading')}>{line.name}</Text>
                     <Text style={text('body')}>{line.topText ?? 'First time'}</Text>
                   </View>
-                  {line.needsMore ? <Text style={text('caption')}>Needs 2 sessions</Text> : <TopSetLine line={line} />}
+                  {line.amrap ? null : line.needsMore ? <Text style={text('caption')}>Needs 2 sessions</Text> : <TopSetLine line={line} />}
                 </Card>
               ))}
             </>

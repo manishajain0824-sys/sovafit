@@ -104,6 +104,17 @@ describe('coachChatInput', () => {
     ];
     expect(coachChatInput(items, { name: 'Dana', avatarUrl: 'u' }, 4)).toEqual({ name: 'Dana', avatarUrl: 'u', lastBody: 'Photo', lastAt: '2026-12-02T10:00:00Z', unread: 4 });
   });
+  it('a deleted last message says so, from my side (never the stored fallback words)', () => {
+    const base = { body: 'This message was deleted', imagePaths: [], createdAt: '2026-12-03T10:00:00Z', removed: true };
+    const older = { body: 'old', imagePaths: [], createdAt: '2026-12-01T10:00:00Z', senderId: 'coach' };
+    expect(coachChatInput([older, { ...base, senderId: 'me' }], null, 0, 'me').lastBody).toBe('You deleted this message');
+    expect(coachChatInput([older, { ...base, senderId: 'coach' }], null, 0, 'me').lastBody).toBe('This message was deleted');
+    // The time stays the deleted message's own: the row keeps its place in the list.
+    expect(coachChatInput([older, { ...base, senderId: 'coach' }], null, 0, 'me').lastAt).toBe('2026-12-03T10:00:00Z');
+  });
+  it('a message still on its way (no sender yet) is mine', () => {
+    expect(coachChatInput([{ body: 'hi', imagePaths: [], createdAt: '2026-12-03T10:00:00Z' }], null, 0, 'me').lastBody).toBe('hi');
+  });
   it('is empty without messages or a profile', () => {
     expect(coachChatInput([], null, 0)).toEqual({ name: '', avatarUrl: null, lastBody: '', lastAt: null, unread: 0 });
   });

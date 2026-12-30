@@ -388,6 +388,7 @@ t('group-photo-prune removes the listed files page by page through the Storage A
   const pages = [Array.from({ length: 100 }, (_, i) => `ws/g/u/${i}.webp`), ['ws/g/u/last.webp']];
   const iconPages = [['ws/g/old-icon.webp', 'ws/g/old-icon-thumb.webp']];
   const recipePages = [['ws/r-p.webp', 'ws/r-p-thumb.webp', 'ws/r-q.jpg']];
+  const messagePages = [['ws/c/m.webp', 'ws/c/m-thumb.webp']];
   const removed: string[][] = [];
   const removedFrom: string[] = [];
   const fake = {
@@ -395,6 +396,7 @@ t('group-photo-prune removes the listed files page by page through the Storage A
       assertEquals(args, { p_limit: 100 });
       if (fn === 'group_photo_files_to_prune') return Promise.resolve({ data: pages.shift() ?? [], error: null });
       if (fn === 'recipe_photo_files_to_prune') return Promise.resolve({ data: recipePages.shift() ?? [], error: null });
+      if (fn === 'message_photo_files_to_prune') return Promise.resolve({ data: messagePages.shift() ?? [], error: null });
       assertEquals(fn, 'group_icon_files_to_prune');
       return Promise.resolve({ data: iconPages.shift() ?? [], error: null });
     },
@@ -410,9 +412,9 @@ t('group-photo-prune removes the listed files page by page through the Storage A
   } as unknown as SupabaseClient;
   const res = await call(handlerWith({ supabaseAdmin: fake }), { job: 'group-photo-prune' });
   assertEquals(res.status, 200);
-  assertEquals(await res.json(), { removed: 106 });
-  assertEquals(removed.map((r) => r.length), [100, 1, 2, 3]);
-  assertEquals(removedFrom, ['group-chat-images', 'group-chat-images', 'group-chat-icons', 'recipe-photos']);
+  assertEquals(await res.json(), { removed: 108 });
+  assertEquals(removed.map((r) => r.length), [100, 1, 2, 3, 2]);
+  assertEquals(removedFrom, ['group-chat-images', 'group-chat-images', 'group-chat-icons', 'recipe-photos', 'message-images']);
 });
 
 t('group-photo-prune reports a failed removal', async () => {

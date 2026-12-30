@@ -111,7 +111,7 @@ function SetRowView({ row, idKey, units, readOnly, recent, page, order, handlers
               disabled={row.tagKind === 'normal'}
               onPress={() => handlers.onTag(row)}
               accessibilityRole={row.tagKind === 'normal' ? 'text' : 'button'}
-              accessibilityLabel={row.tagKind === 'normal' ? row.name : `${row.name}. What does ${row.tag} mean?`}
+              accessibilityLabel={row.tagKind === 'normal' ? row.name : `${row.name}. What does ${row.tagKind === 'failure' ? 'to failure' : row.tag} mean?`}
               style={styles.setCol}
             >
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[text('sectionHeading'), styles.setText]}>

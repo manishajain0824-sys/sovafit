@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cardLevels, colors, contrastRatio, shadow } from '@caltracker/design-tokens';
+import { cardLevels, colors, contrastRatio, mixHex, shadow } from '@caltracker/design-tokens';
 
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
-const { bigButtonStyle, bubbleStyle, sendButtonStyle, switchStyle, chatRowStyle, filterPillStyle } = await import('./painter-coach');
+const { bigButtonStyle, bubbleFill, bubbleStyle, chatAvatarStyle, chatGlow, sendButtonStyle, switchStyle, chatRowStyle, filterPillStyle } = await import('./painter-coach');
 
 describe.each(['light', 'dark'] as const)('coach inbox styles in %s', (t) => {
   const c = colors[t];
@@ -16,9 +16,20 @@ describe.each(['light', 'dark'] as const)('coach inbox styles in %s', (t) => {
     expect(contrastRatio(s.label.color as string, c.card)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(s.pillText.color as string, s.pill.backgroundColor as string)).toBeGreaterThanOrEqual(4.5);
   });
-  it('bubbles: theirs on the card with the edge hairline, both with a 1 px border', () => {
-    expect(bubbleStyle(false, t)).toMatchObject({ backgroundColor: c.card, borderColor: cardLevels[t].edge, borderWidth: 1, borderBottomLeftRadius: 6 });
-    expect(bubbleStyle(true, t)).toMatchObject({ borderWidth: 1, borderBottomRightRadius: 6 });
+  it('bubbles: theirs on the card with the edge hairline; mine 24% primary in the card with the selected edge', () => {
+    expect(bubbleStyle(false, t, false)).toMatchObject({ backgroundColor: c.card, borderColor: cardLevels[t].edge, borderWidth: 1, borderRadius: 14, boxShadow: shadow.sm[t] });
+    expect(bubbleStyle(true, t, false)).toMatchObject({ backgroundColor: mixHex(c.card, c.primary, 0.24), borderColor: c.selectedEdge, borderWidth: 1, borderRadius: 14 });
+    expect(bubbleFill(true, t)).toBe(bubbleStyle(true, t, false).backgroundColor);
+    for (const fg of [c.text, c.text2]) expect(contrastRatio(fg, bubbleFill(true, t))).toBeGreaterThanOrEqual(4.5);
+  });
+  it('bubbles: a small corner on the sender\'s side of the last one only', () => {
+    expect(bubbleStyle(false, t, true)).toMatchObject({ borderBottomLeftRadius: 4 });
+    expect(bubbleStyle(true, t, true)).toMatchObject({ borderBottomRightRadius: 4 });
+    expect(bubbleStyle(false, t, false).borderBottomLeftRadius).toBeUndefined();
+  });
+  it('initials circle and page glows use the hero edge and glow', () => {
+    expect(chatAvatarStyle(t)).toMatchObject({ backgroundColor: c.card, borderColor: cardLevels[t].heroBorder, borderWidth: 1.5 });
+    expect(chatGlow(t)).toEqual({ color: c.primary, opacity: t === 'light' ? 0.16 : 0.22 });
   });
   it('chats list: rows are cards with the edge hairline; filter pills and row text stay readable', () => {
     expect(chatRowStyle(t)).toMatchObject({ backgroundColor: c.card, borderColor: cardLevels[t].edge, borderWidth: 1, boxShadow: shadow.sm[t] });
@@ -41,5 +52,21 @@ describe.each(['light', 'dark'] as const)('coach inbox styles in %s', (t) => {
       expect(contrastRatio(s.knob.backgroundColor as string, s.track.backgroundColor as string)).toBeGreaterThanOrEqual(3);
     }
     expect(switchStyle(true, t).track.backgroundColor).toBe(c.primary);
+  });
+});
+
+describe.each(['light', 'dark'] as const)('reaction pill in %s (chat actions, picture react-1)', (t) => {
+  const c = colors[t];
+  it('plain: on the card with the 1.5 px card edge; mine: the selected tint with a 2 px selected edge', async () => {
+    const { reactionPillStyle } = await import('./painter-coach');
+    expect(reactionPillStyle(false, t).face).toMatchObject({ backgroundColor: c.card, borderWidth: 1.5, borderColor: cardLevels[t].edge, boxShadow: shadow.sm[t] });
+    expect(reactionPillStyle(true, t).face).toMatchObject({ backgroundColor: c.selectedTint, borderWidth: 2, borderColor: c.selectedEdge });
+  });
+  it('the number reads at 4.5 : 1 or more on both', async () => {
+    const { reactionPillStyle } = await import('./painter-coach');
+    for (const mine of [false, true]) {
+      const s = reactionPillStyle(mine, t);
+      expect(contrastRatio(s.count.color as string, s.face.backgroundColor as string)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

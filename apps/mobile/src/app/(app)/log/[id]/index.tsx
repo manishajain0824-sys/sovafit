@@ -1,5 +1,7 @@
 import { randomUUID } from 'expo-crypto';
-import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect } from '@/lib/use-focus-effect';
+import { TAG_INFO, type TagInfo as SheetInfo } from '@/lib/tag-info';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
@@ -161,6 +163,7 @@ import { LoggerV2Pages, type V2Jump } from '@/components/log-v2/logger-v2-pages'
 import { placeOfBlock } from '@/components/log-v2/step-body';
 import { HistorySheet } from '@/components/log-v2/history-sheet';
 import { fetchPastSessions } from '@/lib/past-sessions-api';
+import { inAmrapBlock } from '@/components/log-v2/amrap-logic';
 import { PAST_SESSIONS, nothingToFillNote, pastNotes, sessionsToShow, sheetPages, type PastSession } from '@/lib/past-sessions';
 import { useDelayedFlag } from '@/lib/use-delayed-flag';
 import { useExerciseDetails } from '@/lib/use-exercise-details';
@@ -182,7 +185,7 @@ type Picker =
   | { mode: 'into'; intoBlockId: string }
   | { mode: 'pair'; blockId: string }
   | { mode: 'swap'; ex: LogExerciseDoc };
-type Info = { title: string; subtitle?: string; lines: string[]; testID: string };
+type Info = SheetInfo;
 
 /** Where each workout was left on this phone, so leaving and coming back (Resume) opens the same place. */
 const lastScreen = new Map<string, Screen>();
@@ -191,30 +194,6 @@ const lastScreen = new Map<string, Screen>();
 const SYNC_PILL_AFTER_MS = 4000;
 
 const nowIso = () => new Date().toISOString();
-
-const TAG_INFO: Record<'warmup' | 'drop' | 'failure', Info> = {
-  warmup: {
-    title: 'W · Warm-up set',
-    lines: ['A lighter set to get ready. It counts towards your total weight lifted.'],
-    testID: 'tag-info',
-  },
-  drop: {
-    title: '↓ Drop set',
-    lines: [
-      'Straight after the set above, lower the weight and keep going. No rest in between.',
-      'To failure: do as many reps as you can with good form, then type them in.',
-    ],
-    testID: 'tag-info',
-  },
-  failure: {
-    title: 'F · To failure',
-    lines: [
-      'Keep going until you can’t do another rep with good form.',
-      'Type the reps you got, then tick it.',
-    ],
-    testID: 'tag-info',
-  },
-};
 
 /** How long "Set 2 deleted · Undo" stays up (logger-changes board: ~8 s, longer while touched or with VoiceOver). */
 const DELETE_UNDO_MS = 8000;
@@ -1476,7 +1455,7 @@ function OpenLog({
           units={units}
           pages={sheetPages(lastSheet.ex, sessionsToShow(lastSheet.fetched, last[lastSheet.ex.exerciseId]), units, coachName, new Date(), lastSheet.fetched !== null && lastSheet.fetched.length > 0 && lastSheet.fetched.length < PAST_SESSIONS)}
           loading={lastSheet.fetched === null}
-          canUse={!readOnly && lastSheet.ex.sets.some((x) => x.completedAt === null)}
+          canUse={!readOnly && !inAmrapBlock(log, lastSheet.ex.id) && lastSheet.ex.sets.some((x) => x.completedAt === null)}
           note={lastSheet.note ?? null}
           onUse={(i) => {
             const sessions = sessionsToShow(lastSheet.fetched, last[lastSheet.ex.exerciseId]);

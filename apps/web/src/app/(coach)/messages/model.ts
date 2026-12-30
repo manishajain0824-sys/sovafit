@@ -1,4 +1,4 @@
-import { smartFilter, unreadCount } from '@caltracker/shared';
+import { deletedLine, listPreviewLine, smartFilter, unreadCount, type DeletedBy } from '@caltracker/shared';
 
 export const PHOTO_PREVIEW = '📷 Photo';
 
@@ -21,18 +21,18 @@ export type InboxRow = {
 };
 
 type LatestMessage = { body: string; imagePaths: string[]; senderId: string };
-type StampedMessage = { senderId: string; createdAt: string };
+type StampedMessage = { senderId: string; createdAt: string; deletedAt?: string | null };
 
 /**
  * Current clients as inbox rows: those with messages first (latest first), then those without, by name. The unread
- * count is the other person's messages after the coach's last read of that conversation.
+ * count is the other person's messages after the coach's last read of that conversation, without deleted ones.
  */
 export function buildInbox(input: {
   me: string;
   clients: { id: string; name: string }[];
   conversations: { id: string; clientId: string; lastMessageAt: string | null }[];
-  /** The latest message of each conversation, by conversation id. */
-  latest: ReadonlyMap<string, LatestMessage>;
+  /** The latest message of each conversation, by conversation id. `deleted`: its sender deleted it. */
+  latest: ReadonlyMap<string, LatestMessage & { deleted?: boolean }>;
   /** Recent messages by conversation id, used to count unread. */
   recent: ReadonlyMap<string, StampedMessage[]>;
   /** The coach's last_read_at by conversation id. */
@@ -52,8 +52,9 @@ export function buildInbox(input: {
       name: client.name,
       conversationId: conv?.id ?? null,
       lastMessageAt: conv?.lastMessageAt ?? null,
-      preview: last ? previewOf(last.body, last.imagePaths) : '',
-      lastFromMe: last ? last.senderId === input.me : false,
+      preview: last ? (last.deleted ? deletedLine('sender', last.senderId === input.me) : previewOf(last.body, last.imagePaths)) : '',
+      // "You deleted this message" already says who; no "You: " in front of it.
+      lastFromMe: last ? last.senderId === input.me && !last.deleted : false,
       unread,
     };
   });
@@ -86,8 +87,6 @@ export function canSendDraft(body: string, photoCount: number, startedWith = '')
   return text !== '' && text !== startedWith.trim();
 }
 
-export const REMOVED_PREVIEW = 'Message removed';
-
 export type GroupRow = {
   id: string;
   name: string;
@@ -102,7 +101,8 @@ export type GroupRow = {
 export function buildGroupRows(input: {
   me: string;
   groups: { id: string; name: string; lastMessageAt: string | null; archivedAt: string | null }[];
-  latest: ReadonlyMap<string, LatestMessage & { removed: boolean }>;
+  /** `deleted`: who deleted the latest message (its sender, or a coach removing it), or null. */
+  latest: ReadonlyMap<string, LatestMessage & { deleted: DeletedBy | null }>;
   unread: ReadonlyMap<string, number>;
 }): GroupRow[] {
   const rows = input.groups.map((g): GroupRow => {
@@ -111,8 +111,9 @@ export function buildGroupRows(input: {
       id: g.id,
       name: g.name,
       lastMessageAt: g.lastMessageAt,
-      preview: !last ? '' : last.removed ? REMOVED_PREVIEW : previewOf(last.body, last.imagePaths),
-      lastFromMe: last ? last.senderId === input.me : false,
+      preview: last ? listPreviewLine({ body: last.body, imagePaths: last.imagePaths, mine: last.senderId === input.me, deleted: last.deleted }) : '',
+      // "You deleted this message" already says who; no "You: " in front of it.
+      lastFromMe: last ? last.senderId === input.me && last.deleted === null : false,
       unread: g.archivedAt ? 0 : (input.unread.get(g.id) ?? 0),
       archived: g.archivedAt !== null,
     };

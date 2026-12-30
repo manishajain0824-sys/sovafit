@@ -1,37 +1,50 @@
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
-import { FlatList, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@/lib/use-focus-effect';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, FlatList, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
 import { KeyboardAvoid } from '@/components/ui/keyboard-avoid';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { thumbPathOf } from '@caltracker/shared';
+import { canEditMessage, deleteAskLine, messageReactionSummary, phoneMessageMenu, reactionPillFace, thumbPathOf, whoReactedList, type MessageReactionRow, type PhoneMenuItem } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { Bubble } from '@/components/messages/bubble';
+import { DeleteAsk, WhoReactedSheet } from '@/components/messages/chat-action-sheets';
+import { ChatBackdrop, DayPill, HeaderLine, chatHeader } from '@/components/messages/chat-look';
 import { CommentCard } from '@/components/messages/comment-card';
 import { Composer } from '@/components/messages/composer';
+import { useHoldList } from '@/components/messages/hold-list';
+import { ActionMenu, HeldMessage, HoldScrim, ReactionTray, type HoldAction } from '@/components/messages/hold-menu';
 import { useSignedUrls } from '@/components/messages/use-signed-urls';
 import { Button } from '@/components/ui';
 import { ChatThreadShapes } from '@/components/ui/loading-shapes';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { SERVER_BUSY } from '@/lib/backoff';
 import { COACH_PROFILE_HREF, coachProfileHint } from '@/lib/coach-nav';
-import { buildChatRows, coachFirstName, type WorkoutComment } from '@/lib/coach-tab';
+import { chatRuns } from '@/lib/chat-runs';
+import { buildChatRows, coachFirstName, type ChatRow, type WorkoutComment } from '@/lib/coach-tab';
+import { photoStillShown } from '@/lib/group-logic';
 import { fetchMyWorkoutComments } from '@/lib/log-api';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { useGroups } from '@/lib/use-groups';
-import { useMessages } from '@/lib/use-messages';
+import { useMessageActions } from '@/lib/use-message-actions';
+import { useMessages, type CoachMessage } from '@/lib/use-messages';
 import { withPressed } from '@/theme/pressed';
 import { palette, pressedOpacity, space } from '@/theme/theme';
-import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+const ACTION_LABELS: Record<PhoneMenuItem, string> = { copy: 'Copy', edit: 'Edit', delete: 'Delete message', report: 'Report', block: 'Block' };
+const say = (message: string) => Alert.alert(message);
+const NO_REACTIONS: Readonly<Record<string, readonly MessageReactionRow[]>> = {};
+const never = () => Promise.resolve();
+const nothing = () => undefined;
 
 /**
  * The chat with the coach (build 13, chat first): opened straight from the chat bubble on Today or a tapped message push,
  * as the root of the coach stack, so Back returns to Today. The coach's photo and name in the header open the Coach
  * screen on top (its Back comes back here). Realtime messages, the offline outbox, photos, earlier messages and "Seen" come from use-messages; the
- * coach's comments on the client's workouts show inline as small cards.
+ * coach's comments on the client's workouts show inline as small cards. Press and hold a message for the reactions and its actions: Copy, Edit and Delete on my own, Copy on the coach's (chat actions PR 9).
  */
 export default function CoachChat() {
   const { text } = useTheme();
@@ -43,7 +56,7 @@ export default function CoachChat() {
   const chat = useMessages();
   const groups = useGroups();
   const refreshGroups = groups?.refresh;
-  const [openPhoto, setOpenPhoto] = useState<string | null>(null);
+  const [openPhoto, setOpenPhoto] = useState<{ url: string; messageId: string } | null>(null);
   const [comments, setComments] = useState<WorkoutComment[]>([]);
   const timeZone = useMemo(zone, []);
 
@@ -68,10 +81,17 @@ export default function CoachChat() {
   const items = chat?.items;
   const paths = useMemo(() => {
     const out = new Set<string>();
-    for (const i of items ?? []) if (!('state' in i)) for (const p of i.imagePaths) out.add(p).add(thumbPathOf(p));
+    for (const i of items ?? []) if (!('state' in i) && !i.removed) for (const p of i.imagePaths) out.add(p).add(thumbPathOf(p));
     return [...out];
   }, [items]);
   const urls = useSignedUrls(paths);
+
+  // A photo open full screen closes when its message is deleted.
+  const sent = useMemo(() => (items ?? []).flatMap((i) => ('state' in i ? [] : [i])), [items]);
+  const photoShown = openPhoto !== null && photoStillShown(sent, openPhoto.messageId);
+  useEffect(() => {
+    if (openPhoto && !photoShown) setOpenPhoto(null);
+  }, [openPhoto, photoShown]);
 
   const hasMore = chat?.hasMore ?? false;
   const rows = useMemo(
@@ -79,10 +99,69 @@ export default function CoachChat() {
     [items, comments, hasMore, timeZone],
   );
 
+  const me = chat?.me ?? '';
+  const runs = useMemo(() => chatRuns(rows, me), [rows, me]);
+  const reactions = chat?.reactions ?? NO_REACTIONS;
+  const actions = useMessageActions({
+    me,
+    messages: sent,
+    reactions,
+    react: chat?.reactTo ?? never,
+    edit: chat?.editOwn ?? never,
+    remove: chat?.deleteOwn ?? never,
+    reread: chat?.reload ?? nothing,
+    say,
+  });
+
+  /** What press and hold offers: the coach's messages have the reactions and Copy, and no Report or Block. */
+  function menuOf(m: CoachMessage) {
+    return phoneMessageMenu({
+      mine: m.senderId === me,
+      deleted: m.removed === true,
+      pending: false,
+      archived: false,
+      editable: canEditMessage({ senderId: m.senderId, viewerId: me, createdAt: m.createdAt, deletedAt: m.deletedAt ?? null }, new Date().toISOString()),
+      hasWords: m.body.trim() !== '',
+      canReport: false,
+      canBlock: false,
+    });
+  }
+
+  const byId = useMemo(() => new Map(sent.map((m) => [m.id, m])), [sent]);
+  const held = actions.held ? (byId.get(actions.held.id) ?? null) : null;
+  const heldMenu = held ? menuOf(held) : null;
+  // A row's key is its message's client id (buildChatRows).
+  const heldKey = held && heldMenu ? held.clientMsgId : null;
+  const hold = useHoldList<ChatRow>(heldKey, actions.close, { actions: heldMenu?.items.length ?? 0, tray: heldMenu?.reactions ?? false });
+
+  function heldActions(m: CoachMessage, items: readonly PhoneMenuItem[]): HoldAction[] {
+    const run: Record<PhoneMenuItem, () => void> = {
+      copy: () => {
+        actions.close();
+        void Clipboard.setStringAsync(m.body).catch(() => undefined);
+      },
+      edit: () => actions.startEdit(m),
+      delete: () => actions.askDelete(m.id),
+      // Never offered in this chat (menuOf above).
+      report: actions.close,
+      block: actions.close,
+    };
+    return items.map((item) => ({ item, label: ACTION_LABELS[item], onPress: run[item] }));
+  }
+
+  const whoRows = actions.who ? (reactions[actions.who.id] ?? []) : [];
+  const who = actions.who
+    ? whoReactedList(whoRows, me, {
+        nameOf: (id) => whoRows.find((x) => x.userId === id)?.name.trim() || (id === me ? 'You' : (coachName ?? 'Your coach')),
+        isCoach: (id) => id !== me,
+        canTakeOff: true,
+      })
+    : null;
+
   const header = (
     <View>
-      <View style={styles.header}>
-        <BackButton testID="coach-chat-back" accessibilityLabel="Back" fallback="/today" />
+      <View style={chatHeader.row}>
+        <BackButton testID="coach-chat-back" accessibilityLabel="Back" fallback="/today" style={chatHeader.back} />
         {/* The coach's photo and name: one button (at least 44 pt tall) that opens the Coach screen. */}
         <Pressable
           testID="coach-chat-profile"
@@ -92,16 +171,15 @@ export default function CoachChat() {
           accessibilityHint={coachProfileHint(first)}
           style={({ pressed }) => [styles.who, pressed && styles.pressed]}
         >
-          <CoachAvatar name={coachName ?? 'Coach'} url={coach?.avatarUrl ?? null} size={40} />
+          <CoachAvatar name={coachName ?? 'Coach'} url={coach?.avatarUrl ?? null} size={36} />
           <View style={styles.headerText}>
-            <Text style={[text('sectionHeading'), styles.headerName]} testID="coach-chat-name" numberOfLines={1}>{coachName ?? 'Your coach'}</Text>
-            {coachName ? <Text style={[text('body'), styles.headerSub]}>Your coach</Text> : null}
+            <Text style={[text('sectionHeading'), chatHeader.name]} testID="coach-chat-name" numberOfLines={1}>{coachName ?? 'Your coach'}</Text>
+            {coachName ? <Text style={[text('caption'), chatHeader.sub]}>Your coach</Text> : null}
           </View>
         </Pressable>
       </View>
-      {/* A 1 pt line, not borderBottomColor: iOS draws per-side border colours in the wrong theme after a re-render
-          when the in-app Appearance differs from the phone's. */}
-      <View style={styles.divider} />
+      <HeaderLine />
+      {heldKey ? <HoldScrim edge="top" onClose={actions.close} /> : null}
     </View>
   );
 
@@ -123,23 +201,36 @@ export default function CoachChat() {
     <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
       <View style={styles.column}>
       {header}
-      {chat.status === 'offline' ? (
+      {/* Also after an action of mine did not get through (rule J): "Try again" loads the chat again, it does not repeat the action. */}
+      {chat.status === 'offline' || actions.offline ? (
         <View style={styles.banner}>
           <Text style={text('caption')} testID="coach-offline">
             {chat.busy ? `${SERVER_BUSY}. Messages you write will send when it’s back.` : 'Couldn’t reach the server. Messages you write will send when you’re back online.'}
           </Text>
-          <Button title="Try again" variant="secondary" onPress={chat.reload} />
+          <Button
+            title="Try again"
+            variant="secondary"
+            onPress={() => {
+              actions.clearOffline();
+              chat.reload();
+            }}
+          />
+          {heldKey ? <HoldScrim edge="part" onClose={actions.close} /> : null}
         </View>
       ) : null}
       {/* Pushed without a tab bar, and the SafeAreaView leaves out 'bottom': safeBottom keeps the composer clear of the
           home indicator with the keyboard down, and straight on the keyboard when it is up. */}
-      <KeyboardAvoid style={styles.fill} safeBottom>
+      <KeyboardAvoid style={unavailable ? styles.fill : styles.withBox} safeBottom>
         {unavailable ? (
           <View style={styles.center}><Text style={text('body')}>Your conversation isn’t available right now.</Text></View>
         ) : (
+          hold.wrap(
+          <View {...hold.frame}>
+          <ChatBackdrop />
           <FlatList
+            {...hold.list}
             testID="coach-thread"
-            style={styles.fill}
+            style={styles.thread}
             contentContainerStyle={styles.list}
             data={rows}
             inverted
@@ -153,42 +244,83 @@ export default function CoachChat() {
             }
             ListFooterComponent={
               chat.hasMore && !empty ? (
-                <Pressable accessibilityRole="button" onPress={() => void chat.loadEarlier().catch(() => undefined)} style={withPressed(styles.more)}>
+                // Off while a message is held: the tap then closes the menu, like a tap on any other message.
+                <Pressable accessibilityRole="button" disabled={heldKey !== null} accessibilityElementsHidden={heldKey !== null} onPress={() => void chat.loadEarlier().catch(() => undefined)} style={withPressed(styles.more)}>
                   <Text style={text('caption')}>Show earlier messages</Text>
                 </Pressable>
               ) : undefined
             }
-            renderItem={({ item: r }) =>
-              r.kind === 'day' ? (
-                <Text style={[text('sectionHeading'), styles.day]}>{r.label}</Text>
-              ) : r.kind === 'comment' ? (
-                <CommentCard title={r.title} body={r.comment.body} onPress={() => router.push(`/log/${r.comment.logId}/summary`)} />
-              ) : (
+            renderItem={({ item: r }) => {
+              if (r.kind === 'day') return <DayPill label={r.label} />;
+              if (r.kind === 'comment')
+                return (
+                  <View style={styles.comment}>
+                    <CommentCard title={r.title} body={r.comment.body} onPress={() => router.push(`/log/${r.comment.logId}/summary`)} />
+                  </View>
+                );
+              // A row still being sent has no id and no menu (rule G).
+              const stored = 'id' in r.item ? (byId.get(r.item.id) ?? null) : null;
+              const mine = stored ? stored.senderId === me : true;
+              const menu = stored ? menuOf(stored) : null;
+              const bubble = (
                 <Bubble
                   item={r.item}
-                  mine={'id' in r.item ? r.item.senderId === chat.me : true}
-                  seen={'id' in r.item && r.item.id === chat.seenId}
+                  mine={mine}
+                  from="your coach"
+                  {...runs.get(r.key)}
+                  seen={stored !== null && stored.id === chat.seenId}
                   timeZone={timeZone}
                   urls={urls}
                   error={chat.failedError[r.item.clientMsgId]}
                   onRetry={chat.retry}
                   onDelete={chat.remove}
-                  onOpenPhoto={setOpenPhoto}
+                  onOpenPhoto={(url) => stored && setOpenPhoto({ url, messageId: stored.id })}
+                  pill={stored && chat.me ? reactionPillFace(messageReactionSummary(reactions[stored.id] ?? [], chat.me)) : null}
+                  onOpenReactions={stored ? () => actions.openWho(stored.id) : undefined}
+                  onLongPress={stored && menu ? () => actions.hold(stored.id) : undefined}
+                  lit={stored !== null && actions.editing?.id === stored.id}
+                  heldMaxHeight={r.key === heldKey ? hold.heldMaxHeight : undefined}
                 />
-              )
-            }
+              );
+              if (!stored || !menu || r.key !== heldKey) return bubble;
+              const myReaction = (reactions[stored.id] ?? []).find((x) => x.userId === me)?.reaction ?? null;
+              return (
+                <HeldMessage
+                  ref={hold.heldRef}
+                  onLayout={hold.onHeldLayout}
+                  onClose={actions.close}
+                  mine={mine}
+                  tray={menu.reactions ? <ReactionTray mine={myReaction} onPick={(key) => actions.pickReaction(stored.id, key)} /> : null}
+                  menu={<ActionMenu actions={heldActions(stored, menu.items)} />}
+                >
+                  {bubble}
+                </HeldMessage>
+              );
+            }}
           />
+          </View>,
+          )
         )}
         {unavailable ? null : (
-          <Composer
-            onSend={chat.send}
-            placeholder={first ? `Message ${first}` : 'Message your coach'}
-          />
+          <View>
+            <Composer
+              onSend={(draft) => {
+                actions.clearNotice();
+                return chat.send(draft);
+              }}
+              placeholder={first ? `Message ${first}` : 'Message your coach'}
+              edit={actions.editing ? { ...actions.editing, onSave: actions.saveEdit, onCancel: actions.cancelEdit } : null}
+              notice={actions.notice}
+            />
+            {heldKey ? <HoldScrim edge="bottom" onClose={actions.close} /> : null}
+          </View>
         )}
       </KeyboardAvoid>
-      <Modal visible={openPhoto !== null} transparent animationType="fade" onRequestClose={() => setOpenPhoto(null)}>
+      <WhoReactedSheet list={who} onTakeOff={actions.takeOff} onClose={actions.closeWho} />
+      <DeleteAsk line={actions.asking ? deleteAskLine('private') : null} busy={actions.deleting} onDelete={actions.confirmDelete} onClose={actions.cancelDelete} />
+      <Modal visible={photoShown} transparent animationType="fade" onRequestClose={() => setOpenPhoto(null)}>
         <Pressable style={styles.viewer} onPress={() => setOpenPhoto(null)} accessibilityRole="button" accessibilityLabel="Close photo">
-          {openPhoto ? <Image source={{ uri: openPhoto }} style={styles.viewerImage} resizeMode="contain" accessibilityIgnoresInvertColors /> : null}
+          {photoShown ? <Image source={{ uri: openPhoto.url }} style={styles.viewerImage} resizeMode="contain" accessibilityIgnoresInvertColors /> : null}
         </Pressable>
       </Modal>
     </View>
@@ -200,26 +332,18 @@ const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   // On iPad and wider, the chat keeps a readable centred column (UI rules: chat at most ~760).
   column: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[2.5],
-    paddingHorizontal: space[4],
-    paddingTop: space[2],
-    paddingBottom: space[3],
-  },
-  divider: { height: 1, backgroundColor: palette.divider },
   who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[2.5], minHeight: 44 },
   pressed: { opacity: pressedOpacity },
   headerText: { flex: 1 },
-  headerName: { fontSize: 18 },
-  headerSub: { fontSize: 14, color: palette.text2 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space[6] },
   // React Native inverts a list with scaleY on iOS but scale (both axes) on Android, so the flip back matches it
   // (the Android emulator check, 1 Dec 2026: the empty state read mirrored).
   flip: { transform: Platform.OS === 'android' ? [{ scale: -1 }] : [{ scaleY: -1 }] },
-  list: { paddingHorizontal: space[4], paddingVertical: space[3], gap: space[2] },
-  day: { alignSelf: 'center', paddingVertical: space[1], fontSize: 13, fontFamily: fontFamilyFor('sans', 800), color: palette.text2 },
+  // The list is upside down: its top padding is at the bottom of the screen.
+  list: { paddingHorizontal: 8, paddingTop: 8, paddingBottom: 6 },
+  thread: { flex: 1 },
+  withBox: { flex: 1, backgroundColor: palette.card },
+  comment: { marginTop: 7 },
   more: { alignSelf: 'center', padding: space[3] },
   banner: { padding: space[3], gap: space[2], backgroundColor: palette.warningBg },
   viewer: { flex: 1, backgroundColor: palette.onBrand, alignItems: 'center', justifyContent: 'center' },

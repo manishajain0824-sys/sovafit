@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from '@/lib/use-focus-effect';
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -62,6 +62,7 @@ export default function ChatsList() {
   const groups = state?.groups ?? null;
   const items = chat?.items;
   const unreadCoach = chat?.unread ?? 0;
+  const chatMe = chat?.me ?? null;
   const profileName = coachProfile?.name;
   const profileAvatar = coachProfile?.avatarUrl ?? null;
   const timeZone = useMemo(zone, []);
@@ -69,12 +70,12 @@ export default function ChatsList() {
   const rows = useMemo(
     () =>
       buildChatRows({
-        coach: chat ? coachChatInput(items ?? [], profileName === undefined ? null : { name: profileName, avatarUrl: profileAvatar }, unreadCoach) : null,
+        coach: chat ? coachChatInput(items ?? [], profileName === undefined ? null : { name: profileName, avatarUrl: profileAvatar }, unreadCoach, chatMe) : null,
         groups: groups ?? [],
         now: new Date().toISOString(),
         timeZone,
       }),
-    [chat, items, profileName, profileAvatar, unreadCoach, groups, timeZone],
+    [chat, items, profileName, profileAvatar, unreadCoach, chatMe, groups, timeZone],
   );
   const counts = filterCounts(rows);
   const shown = filterRows(rows, filter);

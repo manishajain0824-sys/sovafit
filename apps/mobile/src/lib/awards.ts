@@ -107,8 +107,10 @@ export async function requestAward(
 
   // Too slow, or offline: remember it, and keep what the server says if it says it later.
   if (first === null || first.kind === 'later') await queue.add(entry(null));
+  // answer, not add: only while it still waits unanswered. Today may have shown it as "Surprise!" meanwhile and the
+  // client put the card away; adding it again would open the same card a second time.
   void run.then(async (late) => {
-    if (late.kind === 'ok') await queue.add(entry(late.result));
+    if (late.kind === 'ok') await queue.answer(logId, late.result);
     else if (late.kind === 'none') await queue.remove(logId);
   });
   return null;
@@ -158,6 +160,24 @@ export async function syncTimeZone(userId: string): Promise<void> {
     const { data, error } = await supabase.from('profiles').select('time_zone').eq('id', userId).maybeSingle();
     if (error || !data || data.time_zone === zone) return;
     await supabase.from('profiles').update({ time_zone: zone }).eq('id', userId);
+  } catch {
+    // retried at the next sign-in
+  }
+}
+
+/** What this app's workout screens can run. 1 = AMRAP: the server then lets the coach assign one (workout_level). */
+const WORKOUT_LEVEL = 1;
+
+/**
+ * Tells the server this phone can run an AMRAP (profiles.workout_level, own row). The app may write it but not read it,
+ * so a successful write is remembered here. Best effort: after a failure the next sign-in or return to the app tries again.
+ */
+export async function sendWorkoutLevel(userId: string): Promise<void> {
+  try {
+    const key = `caltracker.workoutLevel.${userId}`;
+    if ((await AsyncStorage.getItem(key)) === String(WORKOUT_LEVEL)) return;
+    const { error } = await supabase.from('profiles').update({ workout_level: WORKOUT_LEVEL }).eq('id', userId);
+    if (!error) await AsyncStorage.setItem(key, String(WORKOUT_LEVEL));
   } catch {
     // retried at the next sign-in
   }

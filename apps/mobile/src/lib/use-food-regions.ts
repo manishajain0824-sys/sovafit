@@ -1,7 +1,7 @@
 // My food regions for Add food and the Food region setting. The saved value comes from food_region_prefs (only I can read it);
 // whether the phone-locale chip was already answered is kept on this phone (a "Not now" is remembered; only Yes is sent to us).
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useState } from 'react';
 import { fetchMyFoodRegions, saveMyFoodRegions } from './food-items-api';
 import { deviceRegion } from './device-region';

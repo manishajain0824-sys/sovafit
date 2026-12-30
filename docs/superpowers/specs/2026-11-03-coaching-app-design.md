@@ -272,6 +272,8 @@ Three tiers of animal stickers, plus shiny variants. Full list and rules: `docs/
 - Push notifications, unread counts, "seen" state.
 - Coach inbox on dashboard and in the app, sorted by most recent, with unread filter.
 - Workout comments live on the workout, not in the chat.
+- **Reactions, edit and delete** (product owner, 2026-12-24; coach–client chats and group chats): anyone in the chat can react with one of the six reactions; the sender can edit the text for a short time ("Edited" is shown) and delete their own message at any time ("This message was deleted" stays in its place). In an archived group reactions are frozen, and deleting your own message still works.
+- **What is kept after an edit or a delete** (product owner, 2026-12-25): an unreported message is deleted for good. In group chats the words from before an edit are kept for 30 days, and only the coach can read them, through a client's report of that message. A reported message keeps its words (earlier versions and last wording) for the coach while the report is open and for 90 days after the last report is closed; then only the report's facts stay (who wrote it, photo count, who reported it, when, reason, who closed it, outcome). Coach–client chats have no reports, so nothing is kept there. The privacy policy says the same (sections 5 and 9).
 
 ### Community
 - One community per workspace containing all its clients and the coach. Schema supports multiple groups for later.

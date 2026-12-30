@@ -26,6 +26,35 @@ export function createSharedRead<T>(ttlMs: number, now: () => number = Date.now)
   };
 }
 
+/**
+ * "Something may have been missed" (a Realtime channel joined) while a read may be running. That read asked the
+ * server before the join, so a change landing in between is in neither: the join is not skipped, one catch-up read
+ * follows the running read. With none running, the caller reads now.
+ */
+export function createCatchUp() {
+  let running = 0;
+  let owed = false;
+  return {
+    /** A read is starting. */
+    started: () => {
+      running += 1;
+    },
+    /** A join. True: read now. False: a read is running and one catch-up will follow it (see ended). */
+    joined: (): boolean => {
+      if (running === 0) return true;
+      owed = true;
+      return false;
+    },
+    /** A read ended, well or not. True when a catch-up is owed and no other read is running: run it now, once. */
+    ended: (): boolean => {
+      running = Math.max(0, running - 1);
+      if (running > 0 || !owed) return false;
+      owed = false;
+      return true;
+    },
+  };
+}
+
 /** "Did this just run?": lets a second trigger (the channel joining) skip a reload the screen's focus just did. */
 export function createRecentGuard(windowMs: number, now: () => number = Date.now) {
   let last = -Infinity;

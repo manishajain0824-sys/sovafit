@@ -2,7 +2,7 @@
 // which of the planned workouts on screen were swapped (the server's swap logs plus the phone's own), and the workout
 // chosen for one without starting it (planned_swaps: saved copy first, then the server's), with its Undo.
 // Each screen's instance owns its own Undo.
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert } from 'react-native';
 import { useActiveLog } from './use-active-log';

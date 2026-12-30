@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { WorkoutDoc } from '@caltracker/shared';
-import { sampleLog } from './log-fixtures';
+import { amrapSampleLog, sampleLog } from './log-fixtures';
 import { plannedFromLog } from './past-preview';
+import { previewGroup } from './workouts-plan';
 
 describe('plannedFromLog', () => {
   const log = sampleLog({ status: 'completed', finishedAt: '2026-11-05T09:40:00.000Z', notes: 'Keep it slow' });
@@ -37,5 +38,51 @@ describe('plannedFromLog', () => {
     const { doc } = plannedFromLog(past, 'UTC', (id) => id !== 'x-gone');
     expect(doc.blocks.map((b) => [b.kind, b.exercises.map((e) => e.id)])).toEqual([['straight', [done.id]]]);
     expect(doc.sections.map((s) => s.name)).toEqual(['Main']);
+  });
+
+  it('previews a past AMRAP as an AMRAP (its time and name, never its score), not as a superset', () => {
+    const { log: cindy, blockId } = amrapSampleLog();
+    const done = {
+      ...cindy,
+      blocks: cindy.blocks.map((b) =>
+        b.id === blockId
+          ? {
+              ...b,
+              amrap: { ...b.amrap!, rounds: 7 },
+              exercises: b.exercises.map((e) => ({
+                ...e,
+                sets: e.sets.map((s) => ({ ...s, completedAt: '2026-11-05T09:30:00.000Z' })),
+              })),
+            }
+          : b,
+      ),
+    };
+
+    const { doc } = plannedFromLog(done, 'UTC');
+    const block = WorkoutDoc.parse(doc).blocks.find((b) => b.id === blockId)!;
+
+    expect(block.amrap).toStrictEqual({ seconds: 1200, name: 'Cindy' });
+    expect(previewGroup(block)).toEqual({ kind: 'amrap', heading: 'AMRAP · 20 min' });
+  });
+
+  it('previews what is left of an AMRAP as ordinary exercises when one of them is no longer usable', () => {
+    const { log: cindy, blockId } = amrapSampleLog();
+    const done = {
+      ...cindy,
+      blocks: cindy.blocks.map((b) => ({
+        ...b,
+        exercises: b.exercises.map((e) => ({
+          ...e,
+          sets: e.sets.map((s) => ({ ...s, completedAt: '2026-11-05T09:30:00.000Z' })),
+        })),
+      })),
+    };
+    const goneId = done.blocks.find((b) => b.id === blockId)!.exercises[0].exerciseId;
+
+    const { doc } = plannedFromLog(done, 'UTC', (id) => id !== goneId);
+    const block = doc.blocks.find((b) => b.id === blockId)!;
+
+    expect(block.amrap).toBeUndefined();
+    expect(previewGroup(block).kind).toBe('superset');
   });
 });

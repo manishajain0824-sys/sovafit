@@ -1,10 +1,12 @@
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect } from '@/lib/use-focus-effect';
 import {
   buildSummaryView,
   canReopen,
   describePlanChanges,
   logVolumeKg,
   summaryPictureLine,
+  summaryShape,
   type AwardResult,
   type RecapHistory,
   type PlanChangeDescription,
@@ -38,6 +40,7 @@ import { useHub } from '@/lib/use-progress-data';
 import { coachFirstName } from '@/lib/workouts-plan';
 import { fontFamilyFor } from '@/theme/fonts';
 import { SummaryLoading } from '@/components/log/summary-loading';
+import { AmrapSummaryView, useAmrapSummary } from '@/components/log/amrap-summary-cards';
 import { SummaryHeader } from '@/components/log/summary-cards';
 import { SummaryPicture } from '@/components/log/summary-picture';
 import { SummaryResult } from '@/components/log/summary-result';
@@ -252,6 +255,7 @@ export default function SummaryScreen() {
         : null,
     [finished, earlierLogs, units, history, hub.data],
   );
+  const amrapData = useAmrapSummary(log);
   // "Swapped for <planned workout name>": only when this log replaced a planned workout (log.swap); nothing if it can't be read.
   const replacesId = log?.swap?.replacesWorkoutId ?? null;
   const [plannedName, setPlannedName] = useState<{
@@ -354,6 +358,10 @@ export default function SummaryScreen() {
     router.push(shareHref(workoutCard));
   };
 
+  // AMRAPs are left out of the progress rows: they have their own cards (drawing frame 10).
+  const shape = summaryShape(log, (view?.rows ?? []).map((r) => r.exerciseId));
+  const amrap = { ...amrapData, only: shape.amrapOnly };
+
   const footer = (
     <View style={[styles.row, { gap: space[2.5] }]}>
       <Button variant="secondary" title="Share" testID="summary-share" busy={shareWaiting || picture.saving} onPress={share} maxFontScale={SUMMARY_MAX_SCALE} />
@@ -373,7 +381,7 @@ export default function SummaryScreen() {
             </IconButton>
           }
           name={log.name}
-          countText={exerciseCountLabel(view?.rows.length ?? 0)}
+          countText={exerciseCountLabel(shape.exercises)}
         >
           <View style={{ gap: space[1], marginTop: space[1] }}>
             <Text style={[text('sectionHeading'), styles.doneLabel]} {...cap}>{log.autoFinished ? 'Finished for you' : 'Workout done ✓'}</Text>
@@ -395,10 +403,10 @@ export default function SummaryScreen() {
           </View>
         </SummaryHeader>
 
-        {view ? <SummaryResult view={view} /> : null}
+        {view ? <SummaryResult view={view} amrap={amrap} /> : <AmrapSummaryView cards={amrap.cards} details={amrap.details} hero={amrap.only} />}
         {view && picture.mounted ? (
           <OffScreen>
-            <SummaryPicture ref={picture.shot} name={log.name} line={summaryPictureLine(log, timeZone())} view={view} onReady={picture.onReady} />
+            <SummaryPicture ref={picture.shot} name={log.name} line={summaryPictureLine(log, timeZone())} view={view} amrap={amrap} onReady={picture.onReady} />
           </OffScreen>
         ) : null}
 

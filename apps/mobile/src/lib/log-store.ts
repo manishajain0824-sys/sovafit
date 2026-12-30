@@ -8,8 +8,10 @@
 //   * .rejected: the phone's copy of the logs the server refused for good (a coach correction, a finish
 //     on another device, the client removed, an exercise that is gone), kept so support can recover their sets.
 //     A list of the latest 5, newest last.
-//   * .corrupt: a stored value this version of the app could not read, kept instead of deleted.
-//   * .pending.corrupt: the same for a pending list that is not a list at all (every such value, oldest first).
+//   * .corrupt: every stored value this version of the app could not read (also one with an AMRAP it can't read),
+//     kept instead of deleted: a list, oldest first (an older build's single value stays as the first entry).
+//   * .pending.corrupt: the same for a pending list that is not a list at all (every such value, oldest first), and
+//     for an entry no build can ever send (an AMRAP with plan reps per round over 100), moved out of the list.
 //     One entry of the list that can't be read (written by a newer version, before an update was rolled back) stays
 //     in the list, in front, through every write: the version that wrote it finds it there and uploads it.
 //   * .setAside: the latest workout set aside with numbers typed (audit R1), so Today keeps offering "Reopen"
@@ -17,7 +19,7 @@
 //   * .finished: a note per workout finished here (FinishedNote), written in the same step that stores the finished
 //     log, so Today shows it as done after the upload has cleared the phone's copy and after a restart, and never
 //     offers to start it again. Ended only by the log changing, a server read without it (notesAfterRead), or age.
-import { hasTypedData, parseWorkoutLogDocLenient, type WorkoutLogDoc } from '@caltracker/shared';
+import { amrapLogRepsOver, hasTypedData, parseWorkoutLogDocLenient, type WorkoutLogDoc } from '@caltracker/shared';
 import { finishedFrom, notesOffPhone, notesWith, parseFinishedNotes, sameNotes, tidyNotes, type FinishedNote, type SetAsideOffer } from './active-log-logic';
 
 export type KeyValueStorage = {
@@ -104,6 +106,10 @@ function parseStored(value: unknown): StoredLog | null {
   const { log, lastSyncedRevision } = value as { log?: unknown; lastSyncedRevision?: unknown };
   if (typeof lastSyncedRevision !== 'number' || !Number.isInteger(lastSyncedRevision) || lastSyncedRevision < 0) return null;
   const parsed = parseWorkoutLogDocLenient(log);
+  // An AMRAP this build can't read (written by a newer one) is unreadable as a whole here (review 28 Dec): read
+  // without it, the log would upload with its totals but not its rounds and clock. So it is set aside at the first
+  // read (the active slot, .corrupt) or kept as it is in the pending list, and never uploaded by this build.
+  if (parsed.amrapDropped.length > 0) return null;
   return parsed.success ? { log: parsed.data, lastSyncedRevision } : null;
 }
 
@@ -113,25 +119,51 @@ export const logStoreKey = (userId: string) => `caltracker.activeLog.${userId}`;
  * The pending list as stored. `logs`: the entries this version can read, oldest first. `unread`: the entries it can't,
  * as they are (never dropped: writePending puts them back). `broken`: the whole value is not a list.
  */
-type PendingRead = { logs: StoredLog[]; unread: unknown[]; broken: boolean };
+type PendingRead = { logs: StoredLog[]; unread: unknown[]; neverSent: unknown[]; broken: boolean };
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * A stored entry with an AMRAP whose plan reps per round are over 100: the database refuses that from every build
+ * (amrapLogRepsOver, PR 3 fix round 1), so no version will ever send it. Moved out of the queue (kept), not left in it.
+ */
+function neverSendable(entry: unknown): boolean {
+  const log = isObj(entry) && isObj(entry.log) ? entry.log : null;
+  const blocks: unknown[] = log && Array.isArray(log.blocks) ? log.blocks : [];
+  return blocks.some(
+    (b) => isObj(b) && b.amrap !== undefined && b.amrap !== null && Array.isArray(b.exercises) && b.exercises.some((e) => isObj(e) && amrapLogRepsOver(e.sets)),
+  );
+}
 
 function parsePending(raw: string | null): PendingRead {
-  if (raw === null) return { logs: [], unread: [], broken: false };
+  if (raw === null) return { logs: [], unread: [], neverSent: [], broken: false };
   let value: unknown;
   try {
     value = JSON.parse(raw);
   } catch {
     value = undefined;
   }
-  if (!Array.isArray(value)) return { logs: [], unread: [], broken: true };
+  if (!Array.isArray(value)) return { logs: [], unread: [], neverSent: [], broken: true };
   const logs: StoredLog[] = [];
   const unread: unknown[] = [];
+  const neverSent: unknown[] = [];
   for (const entry of value as unknown[]) {
     const stored = parseStored(entry);
     if (stored) logs.push(stored);
+    else if (neverSendable(entry)) neverSent.push(entry);
     else unread.push(entry);
   }
-  return { logs, unread, broken: false };
+  return { logs, unread, neverSent, broken: false };
+}
+
+/** A value written as a list of raw strings (.corrupt since fix round 1, .pending.corrupt), not one raw value. */
+function isRawList(raw: string): boolean {
+  try {
+    const v: unknown = JSON.parse(raw);
+    return Array.isArray(v) && v.every((x) => typeof x === 'string');
+  } catch {
+    return false;
+  }
 }
 
 /** The raw values kept under .pending.corrupt: a list of strings; anything else there counts as none. */
@@ -173,7 +205,11 @@ export function createLogStore(storage: KeyValueStorage, userId: string): LogSto
     await import('./error-reporting')
       .then((m) => m.reportError('sync', new Error('stored log unreadable'), { step: 'store_corrupt' }))
       .catch(() => undefined);
-    await storage.setItem(`${key}.corrupt`, raw);
+    // A list, oldest first, so a second unreadable workout never erases the first (fix round 1, 28 Dec). An older
+    // build kept one raw value here: it stays, as the first entry.
+    const before = await storage.getItem(`${key}.corrupt`);
+    const kept = before === null ? [] : isRawList(before) ? parseKeptRaw(before) : [before];
+    await storage.setItem(`${key}.corrupt`, JSON.stringify([...kept, raw]));
     await storage.removeItem(key);
     return null;
   }
@@ -201,6 +237,14 @@ export function createLogStore(storage: KeyValueStorage, userId: string): LogSto
       const kept = parseKeptRaw(await storage.getItem(`${pendingKey}.corrupt`));
       await storage.setItem(`${pendingKey}.corrupt`, JSON.stringify([...kept, raw]));
       await storage.removeItem(pendingKey);
+    } else if (read.neverSent.length > 0) {
+      // Never sendable: kept under .pending.corrupt first, then out of the list, so it never waits there forever.
+      await sayUnread();
+      const kept = parseKeptRaw(await storage.getItem(`${pendingKey}.corrupt`));
+      // Not added again when an earlier try kept it but failed to take it out of the list (a second write failing).
+      const fresh = read.neverSent.map((e) => JSON.stringify(e)).filter((raw) => !kept.includes(raw));
+      await storage.setItem(`${pendingKey}.corrupt`, JSON.stringify([...kept, ...fresh]));
+      await writePending(read.logs);
     } else if (unread.length > 0) await sayUnread();
     return read.logs;
   }

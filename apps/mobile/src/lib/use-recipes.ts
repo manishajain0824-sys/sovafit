@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FoodCallError } from './food-items-api';
 import { readFavs, writeFavs, writeSeenAt } from './recipe-local';

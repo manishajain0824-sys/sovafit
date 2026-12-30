@@ -10,7 +10,7 @@ import { initials } from '../clients/avatar';
 import { BroadcastDialog } from './broadcast-dialog';
 import { badgeText, filterInbox, type GroupRow, type InboxRow, GROUP_READ_EVENT, shownGroupUnread } from './model';
 import { NewGroupDialog } from './new-group-dialog';
-import { clockTime, useNow, useTimeZone } from './time';
+import { messageTime, useNow, useTimeZone } from './time';
 import { useBrowserSupabase, useChanges, useOnWake } from './use-realtime';
 import styles from './messages.module.css';
 import groupStyles from './group.module.css';
@@ -20,7 +20,7 @@ import { NotificationBell } from '@/app/(coach)/notifications/bell';
 function RowTime({ iso, now }: { iso: string; now: string }) {
   const timeZone = useTimeZone();
   const label = dayLabel(iso, now, timeZone);
-  return <time dateTime={iso} className={styles.rowTime}>{label === 'Today' ? clockTime(iso, timeZone) : label}</time>;
+  return <time dateTime={iso} className={styles.rowTime}>{label === 'Today' ? messageTime(iso, timeZone) : label}</time>;
 }
 
 function Unread({ count }: { count: number }) {
@@ -156,7 +156,7 @@ export function MessagesShell({
   );
 
   return (
-    <div className={styles.shell} data-screen={segment ? 'thread' : 'list'}>
+    <div className={styles.shell} data-fills-window="" data-screen={segment ? 'thread' : 'list'}>
       <section className={cx(styles.pane, styles.inboxPane)} aria-labelledby="inbox-heading">
         <div className={styles.inboxHead}>
           <div className={styles.filters}>

@@ -18,6 +18,7 @@ import {
   weightUnitLabel,
   formatSideWeight,
   completeSetWith,
+  logSetCount,
   completedSetCount,
   canRemoveLogSet,
   addLogRound,
@@ -508,7 +509,7 @@ export type RowTag = 'normal' | 'warmup' | 'drop' | 'failure';
 export type RowModel = {
   setId: string;
   setIndex: number;
-  /** "1", "W", "↓ Drop" or "F" (to failure): the first column. */
+  /** "1", "W" or "↓ Drop" (a set to failure shows its number only): the first column. */
   tag: string;
   tagKind: RowTag;
   /** A drop (to failure or not) sits indented under the set above. */
@@ -630,10 +631,10 @@ export function setRows(
     const values = resolveSetValues(ex, set.id, lastSets, weightUnitOf(units));
     const working = ex.sets.slice(0, si + 1).filter((s) => s.setType === 'normal').length;
     const warmups = ex.sets.slice(0, si + 1).filter((s) => s.setType === 'warmup').length;
-    // A drop (to failure or not) reads "↓ Drop" and sits indented; "3F" is a normal set to failure (its number and the F).
+    // A drop (to failure or not) reads "↓ Drop" and sits indented; a normal set to failure shows its number only ("3"); the line under "Sets" names it (failureSetsLine).
     const isDrop = set.setType === 'drop';
     const tagKind: RowTag = set.setType === 'warmup' ? 'warmup' : isDrop ? 'drop' : set.target.toFailure ? 'failure' : 'normal';
-    const tag = tagKind === 'warmup' ? 'W' : tagKind === 'drop' ? '↓ Drop' : tagKind === 'failure' ? `${working}F` : String(working);
+    const tag = tagKind === 'warmup' ? 'W' : tagKind === 'drop' ? '↓ Drop' : String(working);
     // Cardio is one session ("Session"), or intervals once there is more than one row.
     const name = cardio
       ? stepName(ex, si)
@@ -1474,10 +1475,12 @@ export function finishModel(log: WorkoutLogDoc): FinishModel {
   const done = completedSetCount(log);
   const open = openSetCount(log);
   const total = done + open;
+  // The words count sets (an AMRAP is none); finishing and the unticked warning still count it.
+  const sets = logSetCount(log);
   return {
     done,
     total,
-    headline: `${done} of ${total} done`,
+    headline: sets.total.min > 0 ? `${sets.done} of ${sets.total.min} done` : '',
     unticked: open > 0 ? `${open} unticked won’t count` : null,
     noneDone: done === 0,
   };

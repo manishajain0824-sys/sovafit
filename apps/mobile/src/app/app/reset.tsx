@@ -1,6 +1,7 @@
 import { PASSWORD_MIN_LENGTH } from '@caltracker/shared';
 import * as Linking from 'expo-linking';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect } from '@/lib/use-focus-effect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
 import { AuthShell } from '@/components/auth-shell';

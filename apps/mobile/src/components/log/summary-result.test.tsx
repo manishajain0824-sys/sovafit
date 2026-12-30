@@ -11,6 +11,7 @@ vi.mock('./summary-cards', () => ({
   StatsStrip: 'StatsStrip',
   SummaryHeroCard: 'SummaryHeroCard',
 }));
+vi.mock('./amrap-summary-cards', () => ({ AmrapSummaryView: 'AmrapSummaryView' }));
 vi.mock('@/components/ui/logo', () => ({ Logo: 'Logo' }));
 vi.mock('@/components/ui/painter-style', () => ({ ladderText: () => ({}) }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ scheme: 'dark' }) }));
@@ -73,5 +74,28 @@ describe('the saved summary picture', () => {
     expect(tree[0].props.collapsable).toBe(false);
     expect(JSON.stringify(tree[0].props.style)).toContain('"width":420');
     expect(tree.filter((e) => e.type === 'Text').every((e) => e.props.maxFontSizeMultiplier === 1)).toBe(true);
+  });
+});
+
+describe('a workout with AMRAPs, on the screen and in the saved picture', () => {
+  const amrap = { cards: [{ blockId: 'b' }] as never, details: {}, only: false };
+  const view = firstView as unknown as SummaryView;
+  const drawn = (only: boolean, still?: boolean) => walk(SummaryResult({ view, amrap: { ...amrap, only }, still })).filter((e) => typeof e.type === 'string');
+
+  it('mixed: the usual cards, then the AMRAP cards', () => {
+    expect(drawn(false).map((e) => e.type)).toEqual(['SummaryHeroCard', 'BigTotalCard', 'ExerciseList', 'AmrapSummaryView']);
+    expect(drawn(false).at(-1)?.props.hero).toBe(false);
+  });
+
+  it('only AMRAPs counted: no weight cards, and the first score is the hero', () => {
+    expect(drawn(true).map((e) => e.type)).toEqual(['ExerciseList', 'AmrapSummaryView']);
+    expect(drawn(true).at(-1)?.props.hero).toBe(true);
+    const comparing = { ...view, firstTotal: undefined } as unknown as SummaryView;
+    expect(walk(SummaryResult({ view: comparing, amrap: { ...amrap, only: true } })).map((e) => e.type)).not.toContain('StatsStrip');
+  });
+
+  it('the saved picture draws the same AMRAP cards, still', () => {
+    const picture = walk((SummaryPicture as unknown as { render: (p: unknown, r: unknown) => unknown }).render({ name: 'E2E', line: 'x', view, amrap }, null));
+    expect(picture.find((e) => e.type === 'AmrapSummaryView')?.props.still).toBe(true);
   });
 });

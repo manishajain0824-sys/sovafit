@@ -49,7 +49,7 @@ export default function PrivacyPage() {
         <p>
           Your coach sees your training, food, body data and messages. Other clients see your posts, comments and
           reactions in your coach’s community, with your name and photo, and anything you switch on for your profile card. In a
-          group chat, the other members see your first name and photo, even if you never write, and the messages you send.
+          group chat, the other members see your first name and photo, even if you never write, and the messages and reactions you send.
           Those messages stay in the chat after you leave it. Sovafit staff look at accounts only to fix problems, and we keep a log of key staff actions, such as opening an
           account in support view.
         </p>

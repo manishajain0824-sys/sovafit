@@ -5,7 +5,7 @@ import { colors, groupSpace } from '@caltracker/design-tokens';
 import { Logo } from '@/components/ui/logo';
 import { ladderText } from '@/components/ui/painter-style';
 import { useTheme } from '@/theme/use-theme';
-import { SummaryResult } from './summary-result';
+import { SummaryResult, type SummaryAmrap } from './summary-result';
 
 /** The saved picture's width in points; it is as tall as what is on it. */
 const PICTURE_WIDTH = 420;
@@ -17,8 +17,8 @@ const fixed = { maxFontSizeMultiplier: 1 } as const;
  * date, sets and minutes, then the summary's cards. Nothing about skipped sets or what the client told the coach.
  * Rendered off screen; `onReady` says it has been laid out.
  */
-export const SummaryPicture = forwardRef<HostInstance, { name: string; line: string; view: SummaryView; onReady?: () => void }>(function SummaryPicture(
-  { name, line, view, onReady },
+export const SummaryPicture = forwardRef<HostInstance, { name: string; line: string; view: SummaryView; amrap?: SummaryAmrap; onReady?: () => void }>(function SummaryPicture(
+  { name, line, view, amrap, onReady },
   ref,
 ) {
   const { scheme } = useTheme();
@@ -32,7 +32,7 @@ export const SummaryPicture = forwardRef<HostInstance, { name: string; line: str
         <Text style={ladderText('heroValue', scheme)} {...fixed}>{name}</Text>
         <Text style={ladderText('meta', scheme)} {...fixed}>{line}</Text>
       </View>
-      <SummaryResult view={view} still />
+      <SummaryResult view={view} amrap={amrap} still />
     </View>
   );
 });

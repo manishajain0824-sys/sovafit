@@ -464,6 +464,7 @@ export {
 } from './logs/schema';
 export type { LogStatus } from './logs/schema';
 export {
+  AMRAP_CLOCK_SKEW_MS,
   AMRAP_GUARD_MS,
   AMRAP_MAX_TOTAL,
   amrapClock,
@@ -483,6 +484,7 @@ export {
   endAmrap,
   fixAmrapClock,
   hasOwnReps,
+  hasOwnRepsWith,
   isAmrap,
   pauseAmrap,
   resumeAmrap,
@@ -492,10 +494,18 @@ export {
   startAmrap,
   stopAmrapClocks,
   tapRound,
+  amrapAlarmAt,
+  amrapClockSkew,
+  checkAmrapClocks,
 } from './logs/amrap';
+export { amrapResultOf, amrapResultText, amrapSummaryCards, summaryShape } from './logs/amrap-view';
+export type { AmrapSummaryCard } from './logs/amrap-view';
+export type { ClockBaseline } from './logs/amrap';
 export type { AmrapClock, AmrapCompare, AmrapEndDraft, AmrapPhase, AmrapScore } from './logs/amrap';
 export { doneBeforeSwapSetIds, isAssistedName, liftedBeforeSwapSetIds, weightReadsEach } from './logs/swap-weight';
 export { emptyLog, planWeightPerSide, startLogFromWorkout } from './logs/start';
+export { failureSetsLine, failureSetsParts } from './logs/failure-sets';
+export type { FailurePart } from './logs/failure-sets';
 export { loggedWorkoutDoc } from './logs/to-library';
 export type { LoggedWorkoutDocResult } from './logs/to-library';
 export {
@@ -534,7 +544,7 @@ export { canStartSessionOn, coachSessionState, completeAllOpenSets, completeAllS
 export { logReviewByLog } from './logs/review';
 export type { LogReview } from './logs/review';
 export { rebaseEdits } from './logs/rebase';
-export { draftConflicts, draftEdits } from './logs/draft-edits';
+export { draftConflicts, draftEdits, keepServerAmraps } from './logs/draft-edits';
 export type { LogEdit } from './logs/rebase';
 export type { CoachSessionState, LoggerKind, SessionLog } from './logs/coach-session';
 export { LOG_TREE_SELECT, logRowToDoc } from './logs/tree';
@@ -600,6 +610,7 @@ export type { SetValues } from './logs/prefill';
 export {
   AUTO_FINISH_IDLE_MS,
   REMINDER_DELAY_MS,
+  amrapReminderDelayMs,
   REOPEN_WINDOW_MS,
   autoFinish,
   autoFinishTime,
@@ -851,6 +862,41 @@ export type { Message, OutboxItem } from './messages/types';
 export { seenMessageId, unreadCount } from './messages/state';
 export { dayLabel, messageYoutubeIds } from './messages/format';
 export { mergeOutbox } from './messages/outbox';
+export {
+  EDIT_WINDOW_MS,
+  MESSAGE_BODY_MAX,
+  MESSAGE_REACTION_KEYS,
+  applyMessageReaction,
+  reconcileMessageReactions,
+  canEditMessage,
+  editWindowLeftMs,
+  editedLabel,
+  messageReactionSummary,
+  nextReactionOnTap,
+} from './messages/actions';
+export type { EditableMessage, MessageReactionRow } from './messages/actions';
+export {
+  DELETE_ASK_BUTTON,
+  DELETE_ASK_TITLE,
+  PHOTO_PREVIEW_LINE,
+  canReactToMessage,
+  deleteAskLine,
+  deletedLine,
+  editGoneLine,
+  editSaveState,
+  keptAsNewMessage,
+  bodyTooLong,
+  listPreviewLine,
+  mergeFresh,
+  messageMenuItems,
+  phoneMessageMenu,
+  reactionPill,
+  reactionPillFace,
+  reactorInitials,
+  reportCardParts,
+  whoReactedList,
+} from './messages/chat-view';
+export type { DeletedBy, EditSaveState, MenuItem, PhoneMenuItem, ReactedPerson, ReactionPillFace, ReactionPillModel, ReportCardParts } from './messages/chat-view';
 export { FULL_MAX_EDGE, THUMB_MAX_EDGE, MAX_PHOTOS, fitWithin, photoPaths, thumbPathOf, isAlreadyUploaded, mergeById } from './messages/photos';
 export type { PhotoExt } from './messages/photos';
 export { photoDisplaySize, photoSourceFor } from './media/display';
@@ -2057,3 +2103,14 @@ export {
 export {
   cursorMoved, redoText, startTextEditor, styleIsOn, tapNumbers, tapStyle, typeText, undoText, type TextEditor, type TextEditorStep,
 } from './nutrition/recipe-text-editor';
+export {
+  clockLabel,
+  photoCountLabel,
+  reportDeletedSentence,
+  reportEditedLabel,
+  reportVersionFacts,
+  reportVersionRows,
+  shownUntilLabel,
+  wordsCameLater,
+} from './messages/report-versions';
+export type { ReportVersionFacts, ReportVersionKind, ReportVersionLine, ReportVersionRow } from './messages/report-versions';

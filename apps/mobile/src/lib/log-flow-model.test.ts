@@ -323,7 +323,7 @@ describe('start page lists', () => {
 });
 
 describe('set rows', () => {
-  it('a normal set to failure (the builder\'s F) is tagged F but not indented, and keeps its set number', () => {
+  it('a normal set to failure (the builder\'s F) shows its number only, not indented, and keeps its set number', () => {
     const drop = { targetWeightKg: null, restSeconds: 0 };
     const sets = [set(), set('normal', { toFailure: true }), set('drop', drop), set()].map((x) => ({ ...x, targetWeightKg: null }));
     const doc = WorkoutDoc.parse({
@@ -334,7 +334,7 @@ describe('set rows', () => {
     });
     const log = startLogFromWorkout(doc, uuid, NOW);
     const rows = setRows(log.blocks[0].exercises[0], 'lb', []);
-    expect(rows.map((r) => r.tag)).toEqual(['1', '2F', '↓ Drop', '3']);
+    expect(rows.map((r) => r.tag)).toEqual(['1', '2', '↓ Drop', '3']);
     expect(rows.map((r) => r.tagKind)).toEqual(['normal', 'failure', 'drop', 'normal']);
     expect(rows.map((r) => r.name)).toEqual(['Set 1', 'Set 2 to failure', 'Drop set', 'Set 3']);
     expect(rows.map((r) => r.indented)).toEqual([false, false, true, false]);

@@ -1,0 +1,73 @@
+# AMRAP phone screens (PR 5), look flow for the pictures: drawing-v16/mid-*, drawing-v12/noundo-*, drawing-v9 frames 1-9, A, B, E.
+# Needs a client with an AMRAP block assigned for today (AMRAP "Cindy", 20 min, 3 exercises). NOT run by the builder; the phone
+# check runs it in Light and Dark and compares each screenshot with the drawing, whole screen side by side.
+# Run via `pnpm --filter mobile e2e .maestro/amrap-look.yaml`.
+appId: app.sovafit.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- launchApp:
+    permissions: { notifications: allow }
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+# Frame 1: before you start
+- assertVisible: { id: 'amrap-plan' }
+- takeScreenshot: amrap-1-before
+# drawing-v17 frames 1 and 2: the Skip link under Start, and its question (Go back; the flow carries on with the AMRAP)
+- assertVisible: { id: 'amrap-skip' }
+- takeScreenshot: amrap-v17-1-before-skip-link
+- tapOn: { id: 'amrap-skip' }
+- assertVisible: { id: 'amrap-skip-sheet' }
+- takeScreenshot: amrap-v17-2-skip-asks
+- tapOn: { id: 'amrap-skip-back' }
+# Frame 2: Edit reps before the start
+- tapOn: { id: 'amrap-edit-reps' }
+- assertVisible: { id: 'amrap-reps-sheet' }
+- takeScreenshot: amrap-2-edit-before
+- tapOn: { id: 'amrap-reps-done' }
+# Frame 3: just started, 0 rounds (Edit and Pause in the bar)
+- tapOn: { id: 'amrap-start' }
+- assertVisible: { id: 'amrap-pause' }
+- assertVisible: { id: 'amrap-edit' }
+- takeScreenshot: amrap-3-just-started
+# Frames 4 and 5: a round after 2 s (green for 2 s), then back to the normal look
+- waitForAnimationToEnd: { timeout: 2500 }
+- tapOn: { id: 'amrap-touch-area' }
+- assertVisible: { id: 'amrap-green' }
+- takeScreenshot: amrap-5-green
+- waitForAnimationToEnd: { timeout: 2500 }
+- takeScreenshot: amrap-4-running
+# drawing-v16 frames 2-4: Edit pauses, sheet, Done, its own 3-2-1 screen, then running with the reps
+- tapOn: { id: 'amrap-edit' }
+- assertVisible: { id: 'amrap-reps-sheet' }
+- takeScreenshot: amrap-v16-2-edit-paused
+- tapOn: { id: 'amrap-reps-done' }
+- assertVisible: { id: 'amrap-countdown' }
+- takeScreenshot: amrap-v16-3-countdown
+- tapOn: { id: 'amrap-countdown-skip' }
+- assertVisible: { id: 'amrap-touch-area' }
+- takeScreenshot: amrap-v16-4-your-reps
+# Frame 6: paused
+- tapOn: { id: 'amrap-pause' }
+- assertVisible: { id: 'amrap-resume' }
+- takeScreenshot: amrap-6-paused
+- tapOn: { id: 'amrap-resume' }
+# Frame 7: X asks first
+- tapOn: { id: 'amrap-close' }
+- assertVisible: { id: 'amrap-ask-sheet' }
+- takeScreenshot: amrap-7-end-question
+# Frame 8: Time is up
+- tapOn: { id: 'amrap-end-now' }
+- assertVisible: { id: 'amrap-score' }
+- takeScreenshot: amrap-8-time-up
+# Frame 9: Edit reps at the end
+- waitForAnimationToEnd: { timeout: 2500 }
+- tapOn: { id: 'amrap-edit-end' }
+- assertVisible: { id: 'amrap-end-sheet' }
+- takeScreenshot: amrap-9-edit-end
+- tapOn: { id: 'amrap-end-done' }
+- tapOn: { id: 'amrap-save' }
+# drawing-v17 frame 3 (Time is up with 0 rounds, its line and the Skip link) needs a clock that runs out with no tap:
+# run amrap-look-zero.yaml (not part of this file: the full flow above taps rounds).

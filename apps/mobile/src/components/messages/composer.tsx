@@ -1,27 +1,52 @@
 import * as ImagePicker from 'expo-image-picker';
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { borderWidth } from '@caltracker/design-tokens';
-import { MAX_PHOTOS } from '@caltracker/shared';
+import Svg, { Path } from 'react-native-svg';
+import { MAX_PHOTOS, MESSAGE_BODY_MAX, bodyTooLong, editSaveState, keptAsNewMessage, type ErrorCode } from '@caltracker/shared';
 import { CameraIcon } from '@/components/coach/icons';
 import { ErrorText } from '@/components/ui';
-import { sendButtonStyle } from '@/components/ui/painter-coach';
-import { iconButtonStyle } from '@/components/ui/painter-style';
+import { CloseIcon } from '@/components/ui/icons';
+import { MenuIcon } from '@/components/ui/menu-sheet';
+import { litBubbleStyle, sendButtonStyle } from '@/components/ui/painter-coach';
 import { PhotoError, compressPhoto } from '@/lib/compress-photo';
 import { PhotoTooBigError } from '@/lib/progress-photos-logic';
 import type { OutboxPhoto } from '@/lib/outbox';
-import { inputFill, palette, pressedOpacity, radius, space, white } from '@/theme/theme';
+import { fontFamilyFor } from '@/theme/fonts';
+import { palette, pressedOpacity, radius, space, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
 import type { ShownError } from '@/lib/error-shown';
 
-const BODY_MAX = 4000;
+/** A message of mine open in the write box (chat actions, pictures edit-1 and rare-1). */
+export type ComposerEdit = {
+  /** The message; a new id starts a new edit. */
+  id: string;
+  original: string;
+  /** "The photo stays as it is." under the heading, for a photo's words. */
+  note?: string | undefined;
+  /** When the 15 minutes end, on the phone's clock (the server decides in the end). */
+  endsAt: number;
+  saving: boolean;
+  /** Why the last Save was refused, shown above the box. No connection shows the chat's own banner instead. */
+  failed: ErrorCode | null;
+  onSave: (body: string) => void;
+  onCancel: () => void;
+};
+
+/** The send arrow (cleaner chat, picture 2). */
+function SendArrow({ color }: { color: string | undefined }) {
+  return (
+    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M5 12l15-7-5 15-3-6z" />
+    </Svg>
+  );
+}
 
 /**
  * The reply box: the camera button (up to 4 photos, or `maxPhotos`,
- * shrunk on the phone, shown as removable thumbnails), the text box and Send.
+ * shrunk on the phone, shown as removable thumbnails), the text box and the round send arrow.
  */
-export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = MAX_PHOTOS, compress = compressPhoto, coachTask = true }: {
+export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = MAX_PHOTOS, compress = compressPhoto, coachTask = true, edit = null, notice = null }: {
   onSend: (draft: { body: string; photos: OutboxPhoto[] }) => void;
   placeholder?: string;
   maxPhotos?: number;
@@ -29,16 +54,63 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
   compress?: (source: { uri: string; width: number; height: number }) => Promise<OutboxPhoto>;
   /** Count this as "message the coach" (not in group chats). */
   coachTask?: boolean;
+  /** Set while one of my messages is being edited: its words are in the box and the arrow becomes Save. */
+  edit?: ComposerEdit | null;
+  /**
+   * The message being edited was deleted or removed meanwhile (rule H): this line shows, and the words typed stay in
+   * the box as a new message. It goes with the next send.
+   */
+  notice?: string | null;
 }) {
   const { text, caret, scheme } = useTheme();
   const [body, setBody] = useState('');
   // Starts when the client begins typing, so opening the Coach tab is not counted as a message given up.
-  const completeMessage = useAnalyticsTask('message_coach', coachTask && body.trim().length > 0);
+  const completeMessage = useAnalyticsTask('message_coach', coachTask && !edit && body.trim().length > 0);
+  // The new message's photos. They are only hidden during an edit, never moved: one still being shrunk when Edit
+  // starts lands here and is back with the others when the edit ends.
   const [photos, setPhotos] = useState<OutboxPhoto[]>([]);
+  // The words being written before the edit began: they come back when the edit ends.
+  const [aside, setAside] = useState<string | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [over, setOver] = useState(false);
+  const nextEditId = edit?.id ?? null;
+  // The edit began, moved to another message, or ended: the box follows in the same render (no flash of old words).
+  if (nextEditId !== editId) {
+    setEditId(nextEditId);
+    setOver(edit ? edit.endsAt <= Date.now() : false);
+    const before = aside ?? body;
+    if (edit) {
+      setAside(before);
+      setBody(edit.original);
+    } else {
+      // Removed while editing: the typed words stay, as a new message, with what was written before after them.
+      setBody(notice ? keptAsNewMessage(body, before) : before);
+      setAside(null);
+    }
+  }
+  // Save turns off the moment the 15 minutes end (picture rare-1 "Time ran out while editing").
+  const endsAt = edit?.endsAt ?? null;
+  useEffect(() => {
+    if (endsAt === null) return;
+    // Also when the server says the time is up (the hook then sets endsAt to 0): at once.
+    const timer = setTimeout(() => setOver(true), Math.max(0, endsAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [endsAt, editId]);
+  // Editing starts with the keyboard up and the words ready to change (picture edit-1).
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (editId !== null) input.current?.focus();
+  }, [editId]);
+  const saveState = edit ? editSaveState({ original: edit.original, draft: body, saving: edit.saving, leftMs: over ? 0 : 1 }) : null;
+  const editError: ErrorCode | null = edit ? (saveState === 'over' ? 'message_edit_too_late' : edit.failed) : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ShownError | null>(null);
-  const canSend = !busy && (body.trim() !== '' || photos.length > 0);
-  const send = sendButtonStyle(canSend, scheme);
+  // Words kept from an edit whose message went can be longer than a message may be: none are cut, Send waits.
+  const tooLong = bodyTooLong(body);
+  const canSend = !busy && !tooLong && (body.trim() !== '' || photos.length > 0);
+  const save = sendButtonStyle(saveState === 'ok', scheme);
+  // The arrow is drawn filled even with nothing to send, as pictured; it is off and says so to a screen reader.
+  const arrow = sendButtonStyle(true, scheme);
 
   async function pick() {
     const room = maxPhotos - photos.length;
@@ -84,7 +156,23 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
         the in-app Appearance differs from the phone's. */}
     <View style={styles.divider} />
     <View style={styles.wrap}>
-      {photos.length > 0 ? (
+      {edit ? (
+        <View style={styles.editBar} testID="edit-bar">
+          <View style={[styles.editLine, litBubbleStyle(scheme).borderColor ? { backgroundColor: litBubbleStyle(scheme).borderColor } : null]} />
+          <MenuIcon name="pencil" color={palette.text} />
+          <View style={styles.editWords}>
+            <Text style={[text('body'), styles.editTitle]} accessibilityRole="header">Edit message</Text>
+            {edit.note ? <Text style={text('caption')}>{edit.note}</Text> : null}
+          </View>
+          <Pressable testID="edit-cancel" accessibilityRole="button" accessibilityLabel="Cancel editing" onPress={edit.onCancel} hitSlop={space[2.5]} style={({ pressed }) => [styles.editCancel, pressed && { opacity: pressedOpacity }]}>
+            <CloseIcon size={14} color={palette.text} />
+          </Pressable>
+        </View>
+      ) : null}
+      {editError ? <ErrorText code={editError} /> : null}
+      {!edit && notice ? <ErrorText code="message_gone">{notice}</ErrorText> : null}
+      {!edit && tooLong ? <ErrorText code="message_too_long" /> : null}
+      {!edit && photos.length > 0 ? (
         <View style={styles.thumbs}>
           {photos.map((p, i) => (
             <View key={p.id} style={styles.thumb}>
@@ -105,30 +193,50 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
       ) : null}
       {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
       <View style={styles.row}>
+        {edit ? null : (
         <Pressable
           testID="coach-photo-button"
           accessibilityRole="button"
           accessibilityLabel="Add photos"
           disabled={busy || photos.length >= maxPhotos}
           onPress={() => void pick()}
-          style={({ pressed }) => [iconButtonStyle(scheme).box, styles.photoButton, (busy || photos.length >= maxPhotos) && styles.disabled, pressed && { opacity: pressedOpacity }]}
+          hitSlop={3}
+          style={({ pressed }) => [styles.photoButton, (busy || photos.length >= maxPhotos) && styles.disabled, pressed && { opacity: pressedOpacity }]}
         >
           <CameraIcon />
         </Pressable>
+        )}
         <TextInput
+          ref={input}
           selectionColor={caret}
           testID="coach-composer-input"
           // VoiceOver reads the placeholder ("Message Luca") while the box is empty; once typed, the same words become
           // the label, so it is said once either way.
-          accessibilityLabel={body === '' ? undefined : placeholder}
+          accessibilityLabel={edit ? 'Edit message' : body === '' ? undefined : placeholder}
           placeholder={placeholder}
           placeholderTextColor={palette.text2}
           multiline
-          maxLength={BODY_MAX}
+          // Lifted only while the box is already over the limit, so the box never cuts the kept words itself.
+          maxLength={tooLong ? undefined : MESSAGE_BODY_MAX}
           value={body}
           onChangeText={setBody}
+          // Words typed after Save would vanish when the save comes back: the box waits for the answer.
+          editable={!edit?.saving}
           style={[text('body'), styles.input]}
         />
+        {edit ? (
+          <Pressable
+            testID="edit-save"
+            accessibilityRole="button"
+            accessibilityLabel="Save"
+            accessibilityState={{ disabled: saveState !== 'ok', busy: edit.saving }}
+            disabled={saveState !== 'ok'}
+            onPress={() => edit.onSave(body)}
+            style={({ pressed }) => [styles.save, save.box, pressed && { opacity: pressedOpacity }]}
+          >
+            <Text style={[text('button'), save.text]}>Save</Text>
+          </Pressable>
+        ) : (
         <Pressable
           testID="coach-send"
           accessibilityRole="button"
@@ -136,10 +244,12 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
           accessibilityState={{ disabled: !canSend }}
           disabled={!canSend}
           onPress={submit}
-          style={({ pressed }) => [styles.send, send.box, pressed && { opacity: pressedOpacity }]}
+          hitSlop={3}
+          style={({ pressed }) => [styles.send, arrow.box, pressed && { opacity: pressedOpacity }]}
         >
-          <Text style={[text('button'), send.text]}>Send</Text>
+          <SendArrow color={arrow.text.color as string | undefined} />
         </Pressable>
+        )}
       </View>
     </View>
     </View>
@@ -147,25 +257,27 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: space[2], paddingHorizontal: space[3], paddingVertical: space[2], backgroundColor: palette.bg },
+  wrap: { gap: space[2], paddingHorizontal: 8, paddingTop: 6, paddingBottom: 10, backgroundColor: palette.card },
   divider: { height: 1, backgroundColor: palette.divider },
-  row: { flexDirection: 'row', alignItems: 'flex-end', gap: space[2] },
-  photoButton: { width: 44, height: 44, borderRadius: 22 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  photoButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   input: {
     flex: 1,
     maxHeight: 132,
-    minHeight: 44,
-    borderRadius: 22,
-    borderWidth: borderWidth.secondaryButton,
+    minHeight: 38,
+    borderRadius: 19,
+    borderWidth: 1,
     borderColor: palette.line,
-    backgroundColor: inputFill,
+    backgroundColor: palette.bg,
     color: palette.text,
-    paddingHorizontal: space[3.5],
-    paddingTop: space[3],
-    paddingBottom: space[3],
+    fontSize: 16,
+    paddingHorizontal: 14,
+    paddingTop: space[2],
+    paddingBottom: space[2],
   },
-  // Main action = filled primary; flat and muted while there is nothing to send (sendButtonStyle).
-  send: {
+  send: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  // Save while editing. Main action = filled primary; flat and muted while there is nothing to save (sendButtonStyle).
+  save: {
     minHeight: 44,
     minWidth: 64,
     paddingHorizontal: space[4],
@@ -174,6 +286,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   disabled: { opacity: 0.6 },
+  editBar: { flexDirection: 'row', alignItems: 'center', gap: space[2.5], minHeight: 44 },
+  editLine: { alignSelf: 'stretch', width: 3, borderRadius: 2 },
+  editWords: { flex: 1 },
+  editTitle: { fontFamily: fontFamilyFor('sans', 800) },
+  editCancel: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   thumbs: { flexDirection: 'row', gap: space[2] },
   thumb: { width: 64, height: 64 },
   thumbImage: { width: 64, height: 64, borderRadius: radius.input, backgroundColor: palette.fill },
