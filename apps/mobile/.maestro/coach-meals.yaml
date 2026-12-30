@@ -21,6 +21,13 @@ env:
     env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
 - tapOn:
     id: today-coach-bubble
+# The bubble opens Chats; the coach's row opens the chat.
+- extendedWaitUntil:
+    visible:
+      id: chat-row-coach
+    timeout: 20000
+- tapOn:
+    id: chat-row-coach
 - extendedWaitUntil:
     visible:
       id: coach-chat-profile
@@ -88,18 +95,40 @@ env:
     text: '450'
 - tapOn:
     id: meal-save
-# The Recipes card sits above today's meals now: scroll down to the logged one.
+# Food shows one row per meal (the time of day picks which): open it, then the logged entry, and check all its numbers.
 - scrollUntilVisible:
-    element: 'Protein oats, .*, 450 kcal · 35 P · 52 C · 11 F'
+    element: '(Breakfast|Lunch|Dinner|Snack), Protein oats'
     direction: DOWN
     timeout: 20000
 - extendedWaitUntil:
-    visible: 'Protein oats, .*, 450 kcal · 35 P · 52 C · 11 F'
-    timeout: 10000
-- extendedWaitUntil:
     notVisible: 'Saving…'
     timeout: 20000
+- tapOn: '(Breakfast|Lunch|Dinner|Snack), Protein oats'
+- scrollUntilVisible:
+    element: 'Protein oats, 450 kilocalories'
+    direction: DOWN
+    # The opened entry sits behind the tab bar: bring it up before tapping.
+    centerElement: true
+    timeout: 20000
 - takeScreenshot: coach-meals-phone
+- tapOn: 'Protein oats, 450 kilocalories'
+- extendedWaitUntil:
+    visible:
+      id: meal-name
+      text: 'Protein oats'
+    timeout: 10000
+- assertVisible:
+    id: meal-calories
+    text: '450'
+- assertVisible:
+    id: meal-protein
+    text: '35'
+- assertVisible:
+    id: meal-carbs
+    text: '52'
+- assertVisible:
+    id: meal-fat
+    text: '11'
 - runScript:
     file: helpers/call.js
     env: { ACTION: cleanup-food, EMAIL: '${EMAIL}' }
