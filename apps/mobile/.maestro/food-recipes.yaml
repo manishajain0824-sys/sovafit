@@ -79,6 +79,8 @@ env:
     text: '65.*'
 - assertVisible:
     id: recipe-times
+- assertVisible:
+    id: recipe-log-other
 - takeScreenshot: n2-recipe-detail
 - tapOn:
     id: recipe-log
