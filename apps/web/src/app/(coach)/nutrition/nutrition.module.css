@@ -3,6 +3,10 @@
 .inner { display: flex; flex-direction: column; gap: var(--ct-space-4-5); }
 .narrow { max-width: 760px; }
 .empty { margin: 0; font-size: var(--ct-size-body); color: var(--ct-ink-muted); }
+/* The recipe list on a desktop: the whole page stops short of the shell's bell (not only the header row), so "+ New" and
+   the search box end on one right edge. --coach-bell-room is 0 below 1200. */
+.listPage { max-width: min(1100px, calc(100% - var(--coach-bell-room, 0px))); }
+.listPage header > div { padding-right: 0; }
 .num { font-variant-numeric: lining-nums tabular-nums; }
 
 /* ---------- Tabs ---------- */
@@ -33,6 +37,11 @@
 .cardLine { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); font-variant-numeric: lining-nums tabular-nums; }
 .cardCheck { width: 22px; height: 22px; flex: none; accent-color: var(--ct-primary); }
 .shareChosen { flex: 1; }
+@media (max-width: 599.98px) {
+  .shareBar > div { flex: 1; }
+}
+/* The card's Share: an outlined pill as drawn, in every theme (the kit's action pill is filled or tinted). */
+.shareOutline > span { background: var(--ct-card); border: 1.5px solid var(--ct-control-edge); color: var(--ct-text); box-shadow: none; }
 .thumb { width: 48px; height: 48px; flex-shrink: 0; border-radius: var(--ct-radius-input); object-fit: cover; box-sizing: border-box; }
 .thumbInitial { display: flex; background: var(--ct-surface); align-items: center; justify-content: center; font-size: 20px; font-weight: var(--ct-weight-button); color: var(--ct-ink-muted); }
 

@@ -117,7 +117,7 @@ export function RecipeList({ items, clients }: { items: LibraryRow[]; clients: L
                     <Link href={item.kind === 'recipe' ? `/nutrition/recipes/${item.id}` : mealHref(item.id, debounced)} className={styles.cardMain} data-testid={testId}>
                       {body}
                     </Link>
-                    <PillAction tap aria-label={`Share ${item.name}`} onClick={() => setSharing({ mode: 'one', keys: [key] })}>
+                    <PillAction tap className={styles.shareOutline} aria-label={`Share ${item.name}`} onClick={() => setSharing({ mode: 'one', keys: [key] })}>
                       Share
                     </PillAction>
                   </>
@@ -128,7 +128,7 @@ export function RecipeList({ items, clients }: { items: LibraryRow[]; clients: L
         </ul>
       )}
       {choosing ? (
-        <PhoneActionBar>
+        <PhoneActionBar className={styles.shareBar}>
           <Button
             className={styles.shareChosen}
             disabled={chosenItems.length === 0}
