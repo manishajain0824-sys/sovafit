@@ -1,0 +1,167 @@
+# Chat search and Media (drawing 2026-12-30): Group info's Search finds messages and opens the chat at one (reading
+# around it, "Show newer messages" below); a deleted message is never found; Media lists the photos by month and
+# "Show in chat" opens the chat at the photo's message. Then the same in the chat with the coach, through Chat info.
+# Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
+appId: app.sovafit.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-chat-search, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- tapOn:
+    id: today-coach-bubble
+- extendedWaitUntil:
+    visible:
+      id: group-row
+    timeout: 20000
+- tapOn:
+    id: group-row
+- extendedWaitUntil:
+    visible: 'Check-in 60'
+    timeout: 20000
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: info-media-count
+      text: '2 ›'
+    timeout: 20000
+- takeScreenshot: 1-group-info
+# Search: before typing, nothing found, then results.
+- tapOn:
+    id: info-search
+- extendedWaitUntil:
+    visible:
+      id: search-start
+    timeout: 10000
+- takeScreenshot: 2-search-start
+- inputText: 'zzqx'
+- extendedWaitUntil:
+    visible:
+      id: search-none
+    timeout: 10000
+- takeScreenshot: 2-search-none
+- tapOn:
+    id: search-clear
+- inputText: 'rack'
+- extendedWaitUntil:
+    visible:
+      id: search-count
+      text: '2 MESSAGES'
+    timeout: 10000
+- hideKeyboard
+- takeScreenshot: 2-search-results
+# The older result: 60 messages came after it, so the chat reads around it.
+- tapOn: '.*Squat rack is booked.*'
+- extendedWaitUntil:
+    visible: 'Squat rack is booked for us on Saturday.'
+    timeout: 20000
+- assertVisible:
+    id: show-newer
+- takeScreenshot: 2-search-opened
+- tapOn:
+    id: show-newer
+- scrollUntilVisible:
+    element: 'Check-in 60'
+    direction: DOWN
+    timeout: 20000
+- assertNotVisible:
+    id: show-newer
+# Media: months, a photo, Show in chat.
+- tapOn:
+    id: group-info
+- tapOn:
+    id: info-media
+- extendedWaitUntil:
+    visible:
+      id: media-grid
+    timeout: 20000
+- assertVisible: 'THIS MONTH'
+- assertVisible: 'NOVEMBER'
+- takeScreenshot: 3-media
+- tapOn:
+    id: media-photo
+    index: 1
+- extendedWaitUntil:
+    visible:
+      id: photo-show-in-chat
+    timeout: 10000
+- takeScreenshot: 3-photo
+- tapOn:
+    id: photo-show-in-chat
+- extendedWaitUntil:
+    visible: 'Squat rack is booked for us on Saturday.'
+    timeout: 20000
+# The chat with the coach: the name opens Chat info.
+- tapOn:
+    id: group-back
+- tapOn:
+    id: chat-row-coach
+- tapOn:
+    id: coach-chat-profile
+- extendedWaitUntil:
+    visible:
+      id: info-media-count
+      text: '2 ›'
+    timeout: 20000
+- assertVisible:
+    id: info-coach-profile
+- takeScreenshot: 1-coach-info
+- tapOn:
+    id: info-search
+- inputText: 'deleted'
+- extendedWaitUntil:
+    visible:
+      id: search-none
+    timeout: 10000
+- tapOn:
+    id: search-clear
+- inputText: 'rack'
+- extendedWaitUntil:
+    visible:
+      id: search-count
+      text: '3 MESSAGES'
+    timeout: 10000
+- hideKeyboard
+- takeScreenshot: 2-coach-search
+- tapOn: '.*Leg day plan.*'
+- extendedWaitUntil:
+    visible: 'Leg day plan: squat rack first, then lunges.'
+    timeout: 20000
+- assertVisible:
+    id: show-newer
+- takeScreenshot: 2-coach-opened
+- tapOn:
+    id: coach-chat-profile
+- tapOn:
+    id: info-media
+- extendedWaitUntil:
+    visible:
+      id: media-grid
+    timeout: 20000
+- takeScreenshot: 3-coach-media
+- tapOn:
+    id: media-photo
+- extendedWaitUntil:
+    visible:
+      id: photo-show-in-chat
+    timeout: 10000
+- takeScreenshot: 3-coach-photo
+- tapOn:
+    id: photo-show-in-chat
+- extendedWaitUntil:
+    visible: 'Yes, the rack is free from 6.'
+    timeout: 20000
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-groups, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-messages, EMAIL: '${EMAIL}' }
