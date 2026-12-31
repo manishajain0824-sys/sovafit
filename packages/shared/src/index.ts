@@ -863,11 +863,13 @@ export { seenMessageId, unreadCount } from './messages/state';
 export { dayLabel, messageYoutubeIds } from './messages/format';
 export { mergeOutbox } from './messages/outbox';
 export {
+  DELETE_WINDOW_MS,
   EDIT_WINDOW_MS,
   MESSAGE_BODY_MAX,
   MESSAGE_REACTION_KEYS,
   applyMessageReaction,
   reconcileMessageReactions,
+  canDeleteMessage,
   canEditMessage,
   editWindowLeftMs,
   editedLabel,
