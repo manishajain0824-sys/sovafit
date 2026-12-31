@@ -48,6 +48,11 @@ env:
 - takeScreenshot: n2-food-recipes-new
 
 # Open the list: the recipe is there with its category and time.
+# At the largest text the button starts under the tab bar, and the tap would land on a tab.
+- scrollUntilVisible:
+    element:
+      id: food-add-recipes
+    centerElement: true
 - tapOn:
     id: food-add-recipes
 - extendedWaitUntil:

@@ -3,9 +3,9 @@ import type { ColorValue } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 import type { RecipeTab } from '@/lib/recipes-logic';
 
-export function RecipeTabIcon({ tab, color }: { tab: RecipeTab; color: ColorValue }) {
+export function RecipeTabIcon({ tab, color, size = 18 }: { tab: RecipeTab; color: ColorValue; size?: number }) {
   return (
-    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no">
       {tab === 'coach' ? (
         <>
           <Rect x={5} y={4.5} width={14} height={16} rx={2.5} />

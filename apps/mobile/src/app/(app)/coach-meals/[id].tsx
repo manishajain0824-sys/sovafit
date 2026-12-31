@@ -10,7 +10,7 @@ import { Button, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { coachMealPhotoUrls } from '@/lib/coach-meals-api';
 import { recipeLines, recipeMacroTiles, recipeSteps } from '@/lib/coach-recipes-logic';
-import { STEP_NUMBER_MAX_SCALE, stepDotSize, stepLayout } from '@/lib/large-text';
+import { isLargeText, numberFit, STEP_NUMBER_MAX_SCALE, stepDotSize, stepLayout } from '@/lib/large-text';
 import { useFood } from '@/lib/use-food';
 import { palette, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -31,6 +31,7 @@ export default function CoachMealScreen() {
   const { fontScale } = useWindowDimensions();
   // From text scale 1.5 a step's number sits above its step, as on the recipe page (null below: as drawn).
   const stacked = stepLayout(fontScale);
+  const large = isLargeText(fontScale);
   const food = useFood();
   // `day`: the day viewed on the Food tab when the list was opened from there; "Log this meal" saves to it.
   const { id, day } = useLocalSearchParams<{ id: string; day?: string }>();
@@ -89,18 +90,18 @@ export default function CoachMealScreen() {
             {meal.name}
           </Text>
         </View>
-        <View style={[styles.tiles, { gap: space[2] }]}>
+        <View style={[styles.tiles, { gap: space[2] }, large && styles.tilesLarge]}>
           {recipeMacroTiles(meal.macros).map((t) => (
             // One element per tile ("450 kcal"), so VoiceOver reads the number with its unit.
             <View
               key={t.key}
               accessible
               accessibilityLabel={`${t.value} ${t.unit}`}
-              style={[styles.tile, painterCardStyle('tile', scheme), { padding: space[2], gap: 0, alignItems: 'center' }]}
+              style={[styles.tile, painterCardStyle('tile', scheme), { padding: space[2], gap: 0, alignItems: 'center' }, large && styles.tileLarge]}
               testID={`coach-meal-${t.key}`}
             >
-              <Text style={styles.tileNumber}>{t.value}</Text>
-              <Text style={text('caption')}>{t.unit}</Text>
+              <Text style={styles.tileNumber} {...numberFit(large)}>{t.value}</Text>
+              <Text style={text('caption')} {...numberFit(large)}>{t.unit}</Text>
             </View>
           ))}
         </View>
@@ -145,6 +146,9 @@ const styles = StyleSheet.create({
   back: { position: 'absolute', left: space[4] },
   tiles: { flexDirection: 'row' },
   tile: { flex: 1 },
+  // At the largest text four in a row showed one digit each: 2 by 2.
+  tilesLarge: { flexWrap: 'wrap' },
+  tileLarge: { flexBasis: '45%', flexGrow: 1 },
   // Numbers in Bricolage 18/800 (FD2); the serif is only for the name.
   tileNumber: { ...foodText.heading },
   row: { paddingVertical: space[2.5], paddingHorizontal: space[4] },

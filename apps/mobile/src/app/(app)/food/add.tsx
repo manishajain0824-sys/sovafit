@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useFocusEffect } from '@/lib/use-focus-effect';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import {
@@ -59,6 +59,7 @@ import { UndoToast } from '@/components/food/undo-toast';
 import { ServingSheet, type ServingTarget } from '@/components/food/serving-sheet';
 import { fetchLoggedAmounts, mealsToAsk, readKeptAmounts, sizesOfMeals } from '@/lib/meal-sizes';
 import { loggedMealBox, loggedMealKeys, mealNumbersAt, pastMealBox, pastMealKeys, recipeBox, servingsText, type MealBox, type MealBoxAt, type RowSize } from '@/lib/serving-sheet';
+import { FoodTabBar } from '@/components/food/food-tab-bar';
 import { FoodSortButton, FoodSortMenu, type SortMenuPlace } from '@/components/food/sort-menu';
 import { SwipeRemoveRow, removeAction, useSwipeRemoveHost } from '@/components/food/swipe-remove-row';
 import { RowSwipeContext } from '@/components/log/set-table';
@@ -95,7 +96,7 @@ import { tidyBrand } from '@/lib/food-brand';
 import { takeCreatedNote } from '@/lib/food-pick';
 import { favoriteMeta, lastNutrients, myFoodQuickAdd, recentQuickAdd, undoFoodsSafely, withPacketServing, withPacketsRead } from '@/lib/food-search-flow';
 import { useSession } from '@/lib/session';
-import { assignedMeals, savedFoodsEmptyTitle, kcalLabel, loggedMeals, LOG_CHIPS, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, SAVED_LIMIT, savedRecipes, savedFoodRows, searchTyped, FOOD_TAG_CHIPS, foodUses, lastLoggedByFood, removedMessage, sortSavedFoods, type FoodSort, type FoodTag, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
+import { assignedMeals, savedFoodsEmptyTitle, kcalLabel, loggedMeals, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, SAVED_LIMIT, savedRecipes, savedFoodRows, searchTyped, FOOD_TAG_CHIPS, foodUses, lastLoggedByFood, removedMessage, sortSavedFoods, type FoodSort, type FoodTag, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { useRecipes } from '@/lib/use-recipes';
 import { addStartWhen, copyItem, msUntilMidnight, rolledToday, copyLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
@@ -196,8 +197,6 @@ export default function AddMealScreen() {
   // Saved > Foods: scanned foods (scanned_foods) and the foods I created, with the tag filter.
   const [scanned, setScanned] = useState<ScannedFood[]>([]);
   const [created, setCreated] = useState<(LoggableFood & { addedAt: string })[]>([]);
-  // Under ~390pt wide the four pills are tightened (padding, gaps) so they stay on one line; text size is untouched.
-  const narrow = useWindowDimensions().width < 390;
   const [foodSort, setFoodSort] = useState<FoodSort>('recent');
   const page = useRef<ComponentRef<typeof View>>(null);
   const [sortAt, setSortAt] = useState<SortMenuPlace | null>(null);
@@ -1000,25 +999,15 @@ export default function AddMealScreen() {
                   style={[font(500, 16), styles.searchInput]}
                 />
               </View>
-              <View style={[styles.chipsOne, narrow && { gap: 4 }]} accessibilityRole="radiogroup" accessibilityLabel="Show">
-                {LOG_CHIPS.map((c) => (
-                  <FoodChip
-                    key={c.key}
-                    label={c.key === 'assigned' && assigned.length > 0 ? `${c.label} ${assigned.length}` : c.label}
-                    accessibilityLabel={c.key === 'assigned' && assigned.length > 0 ? `Assigned, ${assigned.length} from your coach` : c.label}
-                    selected={tab === c.key}
-                    compact
-                    tight={narrow}
-                    icon={c.key === 'favorites' ? 'heart' : c.key === 'saved' ? 'bookmark' : undefined}
-                    testID={`add-tab-${c.key}`}
-                    onPress={() => {
-                      const next = chipTapped(c.key);
-                      if (next.clearQuery) setQuery('');
-                      setTab(next.tab);
-                    }}
-                  />
-                ))}
-              </View>
+              <FoodTabBar
+                value={tab}
+                assigned={assigned.length}
+                onPick={(key) => {
+                  const next = chipTapped(key);
+                  if (next.clearQuery) setQuery('');
+                  setTab(next.tab);
+                }}
+              />
             </>
           ) : (
             <Pressable onPress={() => setTab('search')} accessibilityRole="button" accessibilityLabel="Back to search" testID="add-manual-back" style={({ pressed }) => [styles.back, pressed && { opacity: pressedOpacity }]}>
@@ -1420,18 +1409,17 @@ const styles = StyleSheet.create({
   helper: { marginTop: 12, textAlign: 'center' },
   chipsAboveCard: { marginBottom: 12 },
   tagPill: { alignSelf: 'flex-start', marginTop: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, borderWidth: 1 },
-  chipsOne: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 10 },
   back: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   barWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 8, paddingBottom: 8, backgroundColor: palette.bg },
   bar: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', paddingHorizontal: 16, flexDirection: 'row', gap: 8 },
   barButton: { flex: 1, minHeight: 52, borderRadius: 14, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   pill: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1.5, borderColor: palette.borderStrong, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center' },
   photo: { flexDirection: 'row', gap: 6 },
-  // Group spacing (ui-rules, as Settings): the first label sits close under the chips, the next section a section gap
+  // Group spacing (ui-rules, as Settings): the first label sits close under the tab bar, the next section a section gap
   // below the card, and every label a label gap above its card.
   heading: { marginTop: groupSpace.headerToLabel, marginBottom: groupSpace.labelToCard },
   sectionHeading: { marginTop: groupSpace.betweenSections, marginBottom: groupSpace.labelToCard },
-  // Saved: Logged meals | Recipes under the chips, and the list a group gap under it.
+  // Saved: Logged meals | Recipes under the tab bar, and the list a group gap under it.
   savedSwitch: { marginTop: groupSpace.headerToLabel, marginBottom: groupSpace.headerToLabel },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 60, paddingLeft: 16, paddingRight: 16 },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 12 },

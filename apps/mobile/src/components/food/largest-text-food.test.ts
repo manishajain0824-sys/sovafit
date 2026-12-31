@@ -1,0 +1,40 @@
+// Largest-text faults on the Food screens (30 Dec): words stay whole, numbers stay readable. The app has no component
+// renderer in unit tests, so the wiring is checked from each screen's source; the card and recipe page have their own.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const read = (p: string) => readFileSync(join(__dirname, '../../app/(app)', p), 'utf8');
+
+describe('Recipes list at the largest text', () => {
+  const src = read('recipes/index.tsx');
+
+  it('the tabs keep "From coach" and "Favorites" on one line each, shrinking to fit', () => {
+    expect(src).toContain('<Segmented options={TABS} value={tab} onChange={setTab} label="Recipes" testIDPrefix="recipes-tab" kit fit />');
+  });
+
+  it('the one-word title shrinks instead of breaking', () => {
+    expect(src).toContain('const large = useLargeText();');
+    expect(src).toMatch(/testID="recipes-title" \{\.\.\.titleFit\('Recipes', large\)\}>/);
+  });
+});
+
+describe('Edit meal at the largest text', () => {
+  it('"+ Photo" fits inside its square', () => {
+    expect(read('food/meal.tsx')).toMatch(/\{\.\.\.numberFit\(large\)\} \{\.\.\.\(large \? \{ maxFontSizeMultiplier: TITLE_MAX_SCALE \} : \{\}\)\}>\+ Photo</);
+  });
+});
+
+describe("The coach's meal page at the largest text", () => {
+  const src = read('coach-meals/[id].tsx');
+
+  it('the macro tiles go 2 by 2 and each number and unit shows whole', () => {
+    expect(src).toContain('const large = isLargeText(fontScale);');
+    expect(src).toContain('large && styles.tilesLarge');
+    expect(src).toContain('large && styles.tileLarge');
+    expect(src).toContain("tilesLarge: { flexWrap: 'wrap' }");
+    expect(src).toContain("tileLarge: { flexBasis: '45%', flexGrow: 1 }");
+    expect(src).toContain('<Text style={styles.tileNumber} {...numberFit(large)}>{t.value}</Text>');
+    expect(src).toContain("<Text style={text('caption')} {...numberFit(large)}>{t.unit}</Text>");
+  });
+});
