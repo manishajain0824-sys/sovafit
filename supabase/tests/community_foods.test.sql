@@ -208,11 +208,11 @@ select is((select count(*)::int from private.community_food_submissions), 0, 'an
 select tests.act_as(:'b1');
 select set_config('app.v', pg_temp.shared_version('8901234567890')::text, true);
 insert into public.scanned_foods (user_id, food_id) select :'b1', food_id from public.food_versions where id = current_setting('app.v')::uuid;
-insert into public.food_favourites (user_id, food_id) select :'b1', food_id from public.food_versions where id = current_setting('app.v')::uuid;
+insert into public.food_favourites (user_id, food_id, serving_label, quantity) select :'b1', food_id, '100 g', 1 from public.food_versions where id = current_setting('app.v')::uuid;
 select is((select count(*)::int from public.scanned_foods), 1, 'a shared food can be kept');
 reset role;
-insert into public.meals (id, workspace_id, client_id, eaten_on, eaten_at, meal_type)
-values ('00000000-0000-4000-8000-00000000cf01', :'ws_b', :'b1', current_date, now(), 'breakfast');
+insert into public.meals (id, workspace_id, client_id, eaten_on, eaten_at, name, calories)
+values ('00000000-0000-4000-8000-00000000cf01', :'ws_b', :'b1', current_date, now(), 'Breakfast', 999);
 select tests.act_as(:'b1');
 select lives_ok(format($$select public.add_meal_items('00000000-0000-4000-8000-00000000cf01', '[{"food_version_id":"%s","serving_label":"g","quantity":40}]'::jsonb)$$, current_setting('app.v')),
   'a client logs it');
