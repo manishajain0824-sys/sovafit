@@ -88,7 +88,7 @@ export function sortGroups<T extends { name: string; lastMessageAt: string | nul
 }
 
 /** The name over a group bubble: a coach is "Coach Sam" (first name), as in the header. Empty without a name. */
-export function groupSenderLabel({ name, role }: { name: string; role: 'coach' | 'client' }): string {
+export function groupSenderLabel({ name, role }: { name: string; role: 'coach' | 'admin' | 'client' }): string {
   if (role !== 'coach') return name;
   const [first = '', second] = name.trim().split(/\s+/);
   if (first === 'Coach') return second ? `Coach ${second}` : first;
@@ -99,10 +99,10 @@ export function groupSenderLabel({ name, role }: { name: string; role: 'coach' |
  * The group chat header's second line: first names, clients A to Z, then coaches ("Coach Sam"), then "You" when the
  * reader is a member. A member without a name is left out.
  */
-export function groupMemberLine(members: readonly { userId: string; name: string; role: 'coach' | 'client' }[], me: string): string {
+export function groupMemberLine(members: readonly { userId: string; name: string; role: 'coach' | 'admin' | 'client' }[], me: string): string {
   const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? '';
   const others = members.filter((m) => m.userId !== me);
-  const clients = others.filter((m) => m.role === 'client').map((m) => firstOf(m.name)).filter(Boolean);
+  const clients = others.filter((m) => m.role !== 'coach').map((m) => firstOf(m.name)).filter(Boolean);
   const coaches = others
     .filter((m) => m.role === 'coach')
     .map((m) => groupSenderLabel({ name: m.name, role: 'coach' }))
