@@ -1,11 +1,10 @@
 # Group admin and sender pictures (drawing 2026-12-30): the group's admin sees the camera and pencil on Group info,
 # the "Admin" tag, sender pictures beside bubbles and "Remove message" in the press and hold menu. Screenshots only.
-# NAME: admin | member (the demo client's role in "Morning crew"), optionally with -noicon.
+# Pass -e NAME=admin | member (the demo client's role in "Morning crew"), optionally with -noicon.
 appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
   PASSWORD: demo-password-123
-  NAME: admin
 ---
 - runScript:
     file: helpers/call.js
@@ -45,6 +44,10 @@ env:
     optional: true
     timeout: 10000
 - takeScreenshot: 4d-removed
+# A member's menu has no Remove: close it.
+- tapOn:
+    id: hold-scrim-top
+    optional: true
 - tapOn:
     id: group-info
 - extendedWaitUntil:
