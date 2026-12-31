@@ -1,10 +1,10 @@
 import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { localToday, mergeShoppingLines, newOwnItems, planShoppingLines, shoppingWeek, type IsoDate, type ShoppingLine } from '@caltracker/shared';
+import { localToday, newOwnItems, shoppingWeek, type IsoDate } from '@caltracker/shared';
 import { FoodCallError } from './food-items-api';
-import { fetchRecipeBook } from './meal-plan-api';
 import * as api from './shopping-api';
-import { canToggleRow, shoppingRows, shoppingSources, weekShoppingMeals, type ShoppingItemRow, type ShoppingListRow, type ShoppingRow, type ShoppingRows } from './shopping-logic';
+import { canToggleRow, shoppingRows, type ShoppingItemRow, type ShoppingListRow, type ShoppingRow, type ShoppingRows } from './shopping-logic';
+import { linesOf, loadShopping, openingPick, removeRecipeFromList, savedListId, shoppingErrorText, shoppingKey, updateShopping, useShoppingSnapshot, type ShoppingData } from './shopping-store';
 import { useSession } from './session';
 
 /** 'plan' is the week's list from the meal plan; anything else is an own list's id. */
@@ -37,37 +37,35 @@ export type ShoppingListState = {
   addItems: (names: string[]) => Promise<number | false>;
   setAmount: (itemId: string, amount: string) => Promise<boolean>;
   removeItem: (itemId: string) => Promise<boolean>;
+  /** Takes a whole added recipe off the open list. */
+  removeRecipe: (recipeId: string) => Promise<boolean>;
   createList: (name: string) => Promise<boolean>;
   renameList: (id: string, name: string) => Promise<boolean>;
   deleteList: (id: string) => Promise<boolean>;
 };
 
-const errorText = (e: unknown): string =>
-  e instanceof FoodCallError && e.noSignal ? 'No signal. Try again when you are back online.' : e instanceof FoodCallError && e.code === '54000' ? 'That is the most a list or the lists can hold (200 items, 20 lists).' : "Couldn't save that change. Please try again.";
+const NONE: never[] = [];
 
 /**
- * The shopping list for the week `shoppingWeek` picks: the plan's lines (worked out here, never stored) with the client's
- * ticks, and the client's own lists and items. Ticks change at once and go back if the save fails.
+ * The shopping list for the week `shoppingWeek` picks: the plan's lines and the recipes the client added (worked out
+ * here, never stored) with the client's ticks, and the client's own lists and items. Ticks change at once and go back if
+ * the save fails. It opens on `openingPick`'s list.
  */
 export function useShoppingList(): ShoppingListState {
   const { session, workspace } = useSession();
   const userId = session?.user.id ?? null;
   const workspaceId = workspace?.workspaceId ?? null;
   const monday = shoppingWeek(localToday());
-  const [status, setStatus] = useState<ShoppingListState['status']>('loading');
-  const [offline, setOffline] = useState(false);
-  const [hasPlan, setHasPlan] = useState(false);
-  const [lines, setLines] = useState<ShoppingLine[]>([]);
-  const [recipeNames, setRecipeNames] = useState<string[]>([]);
-  const [lists, setLists] = useState<ShoppingListRow[]>([]);
-  const [items, setItems] = useState<ShoppingItemRow[]>([]);
-  const [selected, setSelected] = useState<ListPick>('plan');
+  const key = userId && workspaceId ? shoppingKey(userId, workspaceId) : null;
+  const { data, status, offline } = useShoppingSnapshot(key);
+  const [selected, setSelected] = useState<ListPick | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
-  const loaded = useRef(false);
   const lastError = useRef<string | null>(null);
   const saving = useRef(false);
+  /** The list it opened on: decided once, so taking a recipe off never moves the page to another list. */
+  const opened = useRef<ListPick | null>(null);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -78,49 +76,28 @@ export function useShoppingList(): ShoppingListState {
   const reload = useCallback(async () => {
     if (!userId || !workspaceId) return;
     setError(null);
-    try {
-      const [plan, mine] = await Promise.all([api.fetchWeekPlan(userId, workspaceId, monday), api.fetchMyLists(userId, workspaceId, monday)]);
-      let merged: ShoppingLine[] = [];
-      let names: string[] = [];
-      if (plan) {
-        const picks = plan.choices.some((c) => c.kind === 'pick');
-        const book = picks ? await fetchRecipeBook(plan.assignment.id) : [];
-        const days = weekShoppingMeals(plan, monday, book);
-        const src = shoppingSources(days);
-        const { recipes, coachMeals } = await api.fetchShoppingSources(src.versionIds, src.coachMealIds);
-        merged = mergeShoppingLines(planShoppingLines(days, recipes, coachMeals));
-        names = Object.values(recipes).flatMap((r) => r.ingredients.map((i) => i.name));
-      }
-      if (!alive.current) return;
-      loaded.current = true;
-      setHasPlan(plan !== null);
-      setLines(merged);
-      setRecipeNames(names);
-      setLists(mine.lists);
-      setItems(mine.items);
-      setOffline(false);
-      setStatus('ready');
-    } catch (e) {
-      if (!alive.current) return;
-      const off = e instanceof FoodCallError && e.noSignal;
-      if (loaded.current) setOffline(off);
-      else setStatus(off ? 'offline' : 'failed');
-    }
-  }, [userId, workspaceId, monday]);
+    await loadShopping(userId, workspaceId);
+  }, [userId, workspaceId]);
   useFocusEffect(
     useCallback(() => {
       void reload();
     }, [reload]),
   );
 
-  const planList = lists.find((l) => l.kind === 'plan' && l.week_start === monday) ?? null;
+  if (data && opened.current === null) opened.current = openingPick(data);
+  const lists: ShoppingListRow[] = data?.lists ?? NONE;
+  const items: ShoppingItemRow[] = data?.items ?? NONE;
   const own = lists.filter((l) => l.kind === 'own');
   // A deleted (or never loaded) own list falls back to the plan list.
-  const pick: ListPick = selected === 'plan' || own.some((l) => l.id === selected) ? selected : 'plan';
-  const listId = pick === 'plan' ? (planList?.id ?? null) : pick;
+  const wanted = selected ?? opened.current ?? 'plan';
+  const pick: ListPick = wanted === 'plan' || own.some((l) => l.id === wanted) ? wanted : 'plan';
+  const listId = data ? savedListId(data, pick) : null;
   const listItems = useMemo(() => (listId ? items.filter((i) => i.list_id === listId) : []), [items, listId]);
-  const rows = useMemo(() => shoppingRows(pick === 'plan' ? lines : [], listItems), [pick, lines, listItems]);
+  const rows = useMemo(() => shoppingRows(data ? linesOf(data, pick) : [], listItems), [pick, data, listItems]);
   const onList = useMemo(() => listItems.filter((i) => i.source === 'own').map((i) => i.name), [listItems]);
+  const change = useCallback((f: (d: ShoppingData) => ShoppingData) => (key ? updateShopping(key, f) : undefined), [key]);
+  const setItems = useCallback((f: (xs: ShoppingItemRow[]) => ShoppingItemRow[]) => change((d) => ({ ...d, items: f(d.items) })), [change]);
+  const setLists = useCallback((f: (ls: ShoppingListRow[]) => ShoppingListRow[]) => change((d) => ({ ...d, lists: f(d.lists) })), [change]);
 
   /** Runs one change; on failure puts back what `undo` restores and shows the error. */
   const run = useCallback(async (call: () => Promise<void>, undo?: () => void, onPage = false): Promise<boolean> => {
@@ -133,7 +110,7 @@ export function useShoppingList(): ShoppingListState {
       return true;
     } catch (e) {
       undo?.();
-      lastError.current = errorText(e);
+      lastError.current = shoppingErrorText(e);
       if (alive.current && onPage) setError(lastError.current);
       return false;
     } finally {
@@ -143,13 +120,12 @@ export function useShoppingList(): ShoppingListState {
   }, []);
 
   const listForWrite = useCallback(async (): Promise<string> => {
-    if (pick !== 'plan') return pick;
-    if (planList) return planList.id;
+    if (listId) return listId;
     if (!userId || !workspaceId) throw new FoodCallError(null, false);
     const made = await api.ensurePlanList(userId, workspaceId, monday);
     setLists((ls) => (ls.some((l) => l.id === made.id) ? ls : [...ls, made]));
     return made.id;
-  }, [pick, planList, userId, workspaceId, monday]);
+  }, [listId, userId, workspaceId, monday, setLists]);
 
   const toggle = useCallback(
     async (row: ShoppingRow) => {
@@ -158,7 +134,7 @@ export function useShoppingList(): ShoppingListState {
       const before = items;
       if (row.itemId) {
         setItems((xs) => xs.map((x) => (x.id === row.itemId ? { ...x, checked } : x)));
-        await run(() => api.updateItem(row.itemId!, { checked }), () => setItems(before), true);
+        await run(() => api.updateItem(row.itemId!, { checked }), () => setItems(() => before), true);
         return;
       }
       if (!row.planKey) return;
@@ -170,11 +146,11 @@ export function useShoppingList(): ShoppingListState {
           const saved = await api.tickPlanLine(id, row.planKey!, row.name.slice(0, 80), checked);
           setItems((xs) => [...xs.filter((x) => x.id !== temp.id && !(x.list_id === id && x.plan_key === saved.plan_key)), saved]);
         },
-        () => setItems(before),
+        () => setItems(() => before),
         true,
       );
     },
-    [items, listId, listForWrite, run],
+    [items, listId, listForWrite, run, setItems],
   );
 
   const addItems = useCallback(
@@ -190,7 +166,7 @@ export function useShoppingList(): ShoppingListState {
       });
       return ok ? count : false;
     },
-    [run, listForWrite, onList, items],
+    [run, listForWrite, onList, items, setItems],
   );
 
   const setAmount = useCallback(
@@ -201,7 +177,7 @@ export function useShoppingList(): ShoppingListState {
         setItems((xs) => xs.map((x) => (x.id === itemId ? { ...x, amount: a } : x)));
       });
     },
-    [run],
+    [run, setItems],
   );
   const removeItem = useCallback(
     (itemId: string) =>
@@ -209,7 +185,15 @@ export function useShoppingList(): ShoppingListState {
         await api.deleteItem(itemId);
         setItems((xs) => xs.filter((x) => x.id !== itemId));
       }),
-    [run],
+    [run, setItems],
+  );
+  const removeRecipe = useCallback(
+    (recipeId: string) =>
+      run(async () => {
+        if (!key || !listId) throw new FoodCallError(null, false);
+        await removeRecipeFromList(key, listId, recipeId);
+      }),
+    [run, key, listId],
   );
   const createList = useCallback(
     (name: string) =>
@@ -219,7 +203,7 @@ export function useShoppingList(): ShoppingListState {
         setLists((ls) => [...ls, made]);
         setSelected(made.id);
       }),
-    [run, userId, workspaceId],
+    [run, userId, workspaceId, setLists],
   );
   const renameList = useCallback(
     (id: string, name: string) =>
@@ -227,24 +211,23 @@ export function useShoppingList(): ShoppingListState {
         await api.renameList(id, name);
         setLists((ls) => ls.map((l) => (l.id === id ? { ...l, name: name.trim() } : l)));
       }),
-    [run],
+    [run, setLists],
   );
   const deleteList = useCallback(
     (id: string) =>
       run(async () => {
         await api.deleteList(id);
-        setLists((ls) => ls.filter((l) => l.id !== id));
-        setItems((xs) => xs.filter((x) => x.list_id !== id));
+        change((d) => ({ ...d, lists: d.lists.filter((l) => l.id !== id), items: d.items.filter((x) => x.list_id !== id), entries: d.entries.filter((e) => e.listId !== id) }));
         setSelected('plan');
       }),
-    [run],
+    [run, change],
   );
 
   return {
     monday,
-    status,
+    status: data ? 'ready' : status,
     offline,
-    hasPlan,
+    hasPlan: data?.hasPlan ?? false,
     lists: own,
     selected: pick,
     select: (l) => {
@@ -253,7 +236,7 @@ export function useShoppingList(): ShoppingListState {
     },
     rows,
     onList,
-    recipeNames,
+    recipeNames: data?.recipeNames ?? NONE,
     busy,
     error,
     lastError: () => lastError.current,
@@ -262,6 +245,7 @@ export function useShoppingList(): ShoppingListState {
     addItems,
     setAmount,
     removeItem,
+    removeRecipe,
     createList,
     renameList,
     deleteList,

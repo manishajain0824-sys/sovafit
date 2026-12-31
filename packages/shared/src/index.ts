@@ -1768,6 +1768,7 @@ export {
   parseMinutes,
   parseYield,
   recipeTimesLine,
+  recipeTotalTimeLine,
   pickableClients,
   pickedLabel,
   recipeDraftTotals,
@@ -2118,7 +2119,7 @@ export {
   shoppingWeek,
   shoppingWeekLabel,
 } from './food/shopping-list';
-export { addedToast, entryButtonState, openCount, recipeEntryKeys, recipeEntryMeals, recipeListTarget } from './food/shopping-recipes';
+export { addedToast, entryButtonState, listShoppingLines, openCount, openingList, recipeEntryKeys, recipeEntryMeals, recipeListTarget, removeRecipeText } from './food/shopping-recipes';
 export type { EntryBookRef, RecipeEntry, RecipeListTarget } from './food/shopping-recipes';
 export type { AddedRecipe, AddItemChip, AddItemsSuggestions, NewOwnItem, ShoppingIngredient, ShoppingLine, ShoppingMeal, ShoppingRawLine, ShoppingRecipe, ShoppingTextRow, ShoppingUnit } from './food/shopping-list';
 export { MY_PLAN_TEXT, futureLogReason, itemFacts, longDayLabel, mealCardText, planMadeForLine, planRunsLine, plannedDayLine, sheetDayLabel, stripDayNote } from './food/my-meal-plan';
@@ -2158,4 +2159,5 @@ export {
   wordsCameLater,
 } from './messages/report-versions';
 export type { ReportVersionFacts, ReportVersionKind, ReportVersionLine, ReportVersionRow } from './messages/report-versions';
+export * from './nutrition/recipe-batch';
 export { LEVEL_STEP_KCAL, levelDays, levelExtra, levelExtraForLowest, levelLimits, levelRatio, levelStep, levelTarget, type LevelGroup } from './food/week-level';

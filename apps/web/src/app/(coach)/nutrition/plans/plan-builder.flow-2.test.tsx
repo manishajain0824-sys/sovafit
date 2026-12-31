@@ -16,6 +16,7 @@ describe('New meal plan page flows, part 2', () => {
     const swaps = host.querySelectorAll<HTMLElement>('[data-testid="swap-item-in-panel"]');
     expect(swaps.length).toBe(2);
     await click(swaps[1]!);
+    await click(q('let-choose')!);
     await click(q('offer-choice')!);
     await click([...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === 'Quick line')!);
     await type(q('line-name')!, 'Coffee');
@@ -561,5 +562,39 @@ describe('Code review of 371db06d3', () => {
     archiveMealPlan.mockResolvedValueOnce({ ok: true });
     await click(q('archive-confirm')!);
     expect(archiveMealPlan).toHaveBeenCalledTimes(2);
+  });
+
+  it('one Add fills the picked days, says so, and Undo takes all of them back', async () => {
+    await mount(base({ items: [{ ...item, name: 'Oats' }] }), []);
+    await click(q('cell-2-Dinner')!);
+    await click(q('day-chip-3')!);
+    await click([...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === 'Quick line')!);
+    await type(q('line-name')!, 'Coffee');
+    await type(q('line-kcal')!, '60');
+    await click(q('line-add')!);
+    expect(q('cell-2-Dinner')!.textContent).toContain('Coffee');
+    expect(q('cell-3-Dinner')!.textContent).toContain('Coffee');
+    const toast = () => document.querySelector<HTMLElement>('[data-testid="undo-toast"]');
+    expect(toast()!.textContent).toContain('Coffee added to dinner, Tue, Wed');
+    await click(toast()!.querySelector('button')!);
+    expect(q('cell-2-Dinner')!.textContent).not.toContain('Coffee');
+    expect(q('cell-3-Dinner')!.textContent).not.toContain('Coffee');
+    expect(q('cell-1-Lunch')!.textContent).toContain('Oats');
+  });
+
+  it('a swap clears the earlier Undo, so it cannot delete the replacement', async () => {
+    await mount(base({ items: [] }), []);
+    const quick = async (name: string) => {
+      await click([...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === 'Quick line')!);
+      await type(q('line-name')!, name);
+      await type(q('line-kcal')!, '60');
+      await click(q('line-add')!);
+    };
+    await click(q('cell-2-Dinner')!);
+    await quick('Coffee');
+    await click(q('swap-item-in-panel') ?? [...q('add-panel')!.querySelectorAll('button')].find((b) => b.textContent === 'Swap')!);
+    await quick('Tea');
+    expect(q('cell-2-Dinner')!.textContent).toContain('Tea');
+    expect(document.querySelector('[data-testid="undo-toast"]')).toBeNull();
   });
 });

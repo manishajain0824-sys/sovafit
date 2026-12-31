@@ -26,7 +26,7 @@ test('Copy week: pulling down on the scrim or the question keeps the question an
   await page.getByTestId('plan-cycle').selectOption('2');
   const quick = async (name: string) => {
     await page.getByTestId('cell-1-Lunch').click();
-    const add = page.getByRole('region', { name: /Add to Monday lunch|Swap Monday lunch/ });
+    const add = page.getByTestId('add-panel');
     await add.getByRole('tab', { name: 'Quick line' }).click();
     await add.getByTestId('line-name').fill(name);
     await add.getByTestId('line-kcal').fill('400');

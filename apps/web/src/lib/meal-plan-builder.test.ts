@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   addToCell,
+  addToDays,
+  copyMealToDays,
+  daysText,
   assignSummary,
   cellGroups,
   copyDay,
@@ -221,5 +224,57 @@ describe('numOr0', () => {
     expect(numOr0('0,125')).toBe(0.125);
     expect(numOr0('')).toBe(0);
     expect(numOr0('abc')).toBe(0);
+  });
+});
+
+describe('one add to several days', () => {
+  const at = (day: number) => ({ week: 1, day, slot: 'Lunch' as const });
+  const key = () => `d${++n}`;
+
+  it('adds next to what a day already has, and reports the new keys', () => {
+    const start = put([], 'Old', 100, at(2)).items;
+    const out = addToDays(start, at(1), quick('Tacos', 546), [1, 2], { makeKey: key });
+    expect(out.problem).toBeNull();
+    expect(out.keys).toHaveLength(2);
+    expect(out.items.filter((i) => i.day === 2).map((i) => i.name)).toEqual(['Old', 'Tacos']);
+    expect(out.items.filter((i) => i.day === 1).map((i) => i.name)).toEqual(['Tacos']);
+  });
+
+  it('as a choice: an option next to the first item where the day has one, plain where it is empty', () => {
+    const start = put([], 'Old', 100, at(2)).items;
+    const out = addToDays(start, at(1), quick('Tacos', 546), [1, 2], { asChoice: true, makeKey: key });
+    expect(out.items.filter((i) => i.day === 2).map((i) => i.altGroup)).toEqual([0, 0]);
+    expect(out.items.find((i) => i.day === 1)?.altGroup).toBeNull();
+  });
+
+  it('all days or none: a full day refuses the whole add and is named', () => {
+    let start: BuilderItem[] = [];
+    for (let i = 0; i < 10; i++) start = put(start, `x${i}`, 1, at(3)).items;
+    const out = addToDays(start, at(1), quick('Tacos', 546), [1, 3], { makeKey: key });
+    expect(out.problem).toMatch(/^Wed: /);
+    expect(out.items).toEqual(start);
+    expect(out.keys).toEqual([]);
+  });
+
+  it('copies a meal, choices kept, next to what the target day has', () => {
+    let start = put([], 'A', 100, at(1)).items;
+    start = addToCell(start, at(1), quick('B', 200), { choiceWith: start[0]!.key, makeKey: key }).items;
+    start = put(start, 'Old', 50, at(2)).items;
+    const out = copyMealToDays(start, at(1), [2, 3], key);
+    expect(out.problem).toBeNull();
+    const tue = out.items.filter((i) => i.day === 2);
+    expect(tue.map((i) => i.name)).toEqual(['Old', 'A', 'B']);
+    expect(tue[1]!.altGroup).not.toBeNull();
+    expect(tue[1]!.altGroup).toBe(tue[2]!.altGroup);
+    expect(out.items.filter((i) => i.day === 3).map((i) => i.name)).toEqual(['A', 'B']);
+    expect(out.keys).toHaveLength(4);
+  });
+
+  it('says which days', () => {
+    expect(daysText([1])).toBe('Mon');
+    expect(daysText([5, 1, 2, 4, 3])).toBe('Mon to Fri');
+    expect(daysText([1, 3])).toBe('Mon, Wed');
+    expect(daysText([1, 2])).toBe('Mon, Tue');
+    expect(daysText([1, 2, 3, 4, 5, 6, 7])).toBe('every day');
   });
 });

@@ -30,6 +30,22 @@ export function recipeEntryKeys(entry: RecipeEntry, book: readonly EntryBookRef[
     .map((l) => l.key);
 }
 
+/** A list's lines: its plan days (none for an own list) with the recipes added to it on top. */
+export function listShoppingLines(
+  days: readonly (readonly ShoppingMeal[])[],
+  entries: readonly RecipeEntry[],
+  book: readonly EntryBookRef[],
+  recipes: Readonly<Record<string, ShoppingRecipe>>,
+  coachMeals: Readonly<Record<string, string>>,
+): ShoppingLine[] {
+  return mergeShoppingLines(planShoppingLines([...days, recipeEntryMeals(entries, book)], recipes, coachMeals));
+}
+
+/** The line sheet's button that takes an added recipe off the list. */
+export function removeRecipeText(name: string): string {
+  return `Remove ${name} from the list`;
+}
+
 /** The recipe page's button: "On your list" only while the list holds the recipe at the stepper's servings. */
 export function entryButtonState(savedServings: number | null, stepperServings: number): 'add' | 'on_list' {
   return savedServings !== null && Math.round(savedServings * 100) === Math.round(stepperServings * 100) ? 'on_list' : 'add';
@@ -59,4 +75,22 @@ export function recipeListTarget(hasPlan: boolean, lists: readonly { id: string;
   if (hasPlan) return { kind: 'plan' };
   const first = lists.filter((l) => l.kind === 'own').sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
   return first ? { kind: 'own', listId: first.id } : { kind: 'new', name: 'My list' };
+}
+
+/**
+ * The list the Shopping list screen opens first, and the one the badge counts: the Plan list, or without a plan this week
+ * the list recipes go on (the first own list). A Plan list holding items the client typed still wins over an own list
+ * with no recipe on it, so those are not hidden.
+ */
+export function openingList(
+  hasPlan: boolean,
+  lists: readonly { id: string; kind: string; created_at: string }[],
+  entries: readonly { listId: string }[],
+  items: readonly { list_id: string; source: 'own' | 'plan' }[],
+): string {
+  const target = recipeListTarget(hasPlan, lists);
+  if (target.kind !== 'own') return 'plan';
+  if (entries.some((e) => e.listId === target.listId)) return target.listId;
+  const typed = lists.some((l) => l.kind === 'plan' && items.some((i) => i.list_id === l.id && i.source === 'own'));
+  return typed ? 'plan' : target.listId;
 }
