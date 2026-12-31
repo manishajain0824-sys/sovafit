@@ -988,6 +988,7 @@ export {
   RECIPE_SHARE_DAILY_CAP,
   communityRecipeByLine,
   communityRecipeProblem,
+  communityRecipesOn,
   parseCommunityRecipe,
   recipeShareState,
   recipeSourceLine,

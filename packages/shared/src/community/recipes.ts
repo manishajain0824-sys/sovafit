@@ -180,6 +180,18 @@ export function parseCommunityRecipe(row: unknown): CommunityRecipe | null {
 }
 
 /**
+ * Whether sharing recipes is switched on, from the app_config row (ios_min_build, community_recipes_min_build): the
+ * same rule as share_community_recipe. Off unless the answer is clearly yes.
+ */
+export function communityRecipesOn(row: unknown): boolean {
+  if (typeof row !== 'object' || row === null) return false;
+  const r = row as Record<string, unknown>;
+  const min = r.ios_min_build;
+  const need = r.community_recipes_min_build;
+  return typeof min === 'number' && typeof need === 'number' && need > 0 && min >= need;
+}
+
+/**
  * What the sharer's own recipe page shows: no share button (a copy saved from someone), "Share to community",
  * "Shared", "Your group sees the earlier version", or the coach removed it (before and after they change it).
  */
@@ -251,7 +263,7 @@ export function communityRecipeProblem(action: CommunityRecipeAction, error: str
     case 'already_shared':
       return problem(null, true);
     case 'removed_by_coach':
-      return problem('Your coach removed this from Community. You can share it again after you change it.', true);
+      return problem('Your coach removed this from Shared. You can share it again after you change it.', true);
     case 'share_limit':
       return problem(`You can share ${RECIPE_SHARE_DAILY_CAP} recipes a day.`);
     case 'not_shared':
