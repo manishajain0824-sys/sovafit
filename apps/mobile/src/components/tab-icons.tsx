@@ -39,10 +39,11 @@ function Glyph({ name }: { name: TabIconName }) {
   }
 }
 
-export function TabIcon({ name, focused, color }: { name: TabIconName; focused: boolean; color: ColorValue }) {
+/** `mark` false hides the active mark (while a finger drags across the bar, components/glass-tab-bar.tsx). */
+export function TabIcon({ name, focused, color, mark = true }: { name: TabIconName; focused: boolean; color: ColorValue; mark?: boolean }) {
   return (
     <View style={styles.slot} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {focused ? <View style={styles.bar} testID={`tab-active-${name}`} /> : null}
+      {focused && mark ? <View style={styles.bar} testID={`tab-active-${name}`} /> : null}
       <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={focused ? 2.2 : 1.8} strokeLinecap="round" strokeLinejoin="round">
         <Glyph name={name} />
       </Svg>

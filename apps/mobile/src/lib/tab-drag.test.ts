@@ -4,7 +4,6 @@ import {
   bubbleKind,
   bubblePose,
   claimsTabDrag,
-  lensFill,
   releaseTab,
   tabCentre,
   tabIndexAt,
@@ -118,12 +117,5 @@ describe('releaseTab', () => {
   });
   it('does nothing when lifted on the tab already open', () => {
     expect(releaseTab(20, 740, strip, barTop, 0)).toBeNull();
-  });
-});
-
-describe('lensFill', () => {
-  it('is the bar colour with 7 % of the accent mark, as drawn', () => {
-    expect(lensFill('#FFFFFF', '#687D91')).toBe('#F4F6F7');
-    expect(lensFill('#1D1F21', '#E27D3D')).toBe('#2B2623');
   });
 });

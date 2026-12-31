@@ -93,10 +93,3 @@ export function releaseTab(x: number, y: number, s: TabStrip, barTop: number, cu
   const index = tabIndexAt(x, s);
   return index === currentIndex ? null : index;
 }
-
-/** The glass lens's fill: the bar colour with 7 % of the accent mark (#RRGGBB in, #RRGGBB out). */
-export function lensFill(bar: string, mark: string): string {
-  const ch = (hex: string, i: number) => parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16);
-  const mix = [0, 1, 2].map((i) => Math.round(ch(bar, i) * 0.93 + ch(mark, i) * 0.07));
-  return `#${mix.map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
-}
