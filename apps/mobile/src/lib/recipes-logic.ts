@@ -157,7 +157,7 @@ export function scaledNumbers(r: RecipeItem, servings: number): { kcal: number; 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 const trim = (n: number) => String(Math.round(n * 100) / 100);
 
-export const servingLine = (gramsPerServing: number): string => `1 serving is ${Math.round(gramsPerServing)} g`;
+export const servingLine = (gramsPerServing: number): string => `1 serving is ${Math.round(gramsPerServing)}\u00A0g`;
 export const totalLine = (grams: number): string => `That is ${Math.round(grams)} g in total.`;
 export const makesLine = (yieldServings: number): string => `Makes ${trim(yieldServings)} ${plural(yieldServings, 'serving', 'servings')}`;
 export const logLabel = (servings: number): string => `Log ${trim(servings)} ${plural(servings, 'serving', 'servings')}`;

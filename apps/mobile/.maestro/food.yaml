@@ -109,8 +109,11 @@ env:
       id: meal-save
 - tapOn:
     id: meal-save
+# The saved meal first shows as the Breakfast row's summary; its own entry appears only once the row is opened.
 - extendedWaitUntil:
-    visible: 'Maestro toast, .*'
+    visible:
+      id: food-group-breakfast-summary
+      text: 'Maestro toast.*'
     timeout: 10000
 # Meals stay closed until tapped: open Breakfast (where these adds land) unless its entry is already showing.
 - runFlow:

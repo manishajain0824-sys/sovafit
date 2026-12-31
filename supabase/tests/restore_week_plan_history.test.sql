@@ -66,8 +66,9 @@ select is(tests.rw_err(format('select public.restore_week_plan_from_history(%L)'
 reset role;
 
 -- Validated against the goal as it is now ---------------------------------------------------------------------------
--- Floor 1,900 > the zigzag's lower days (2,000 - 150 = 1,850): it does not fit.
-update public.nutrition_targets set min_calories = 1900 where client_id = :'a1';
+-- The lower days take back 22.5 g of carbs; with 10 g in the goal that is below 0: it does not fit. (A day under the
+-- recommended lowest alone is restored: week_plan_under_minimum.test.sql.)
+update public.nutrition_targets set carbs_g = 10 where client_id = :'a1';
 select tests.act_as(:'coach_a');
 select is(tests.rw_err(format('select public.restore_week_plan_from_history(%L)', :'hist')), '23514:does_not_fit_goal', 'a plan that does not fit the goal as it is now is refused');
 reset role;
@@ -75,7 +76,7 @@ select is((select restored_at from public.nutrition_week_plan_history where id =
 select is((select count(*)::int from public.nutrition_week_plans where client_id = :'a1'), 2, 'and no plan row changed');
 
 -- One client's history cannot be reached through another's id: the coach of A restores A2's row only for A2 ----------
-update public.nutrition_targets set min_calories = 1500 where client_id = :'a1';
+update public.nutrition_targets set min_calories = 1500, carbs_g = 200 where client_id = :'a1';
 select tests.act_as(:'coach_a');
 select is(tests.rw_err(format('select public.restore_week_plan_from_history(%L)', :'hist_a2')), 'ok', 'the coach restores A2''s own row, onto A2');
 select is(tests.rw_err(format('select public.restore_week_plan_from_history(%L)', gen_random_uuid())), '42501:', 'an id that does not exist is refused the same way');

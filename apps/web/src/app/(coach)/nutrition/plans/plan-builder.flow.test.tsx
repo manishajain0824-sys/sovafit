@@ -177,13 +177,26 @@ describe('New meal plan page flows', () => {
     expect(a?.textContent).toBe('Open the Calculator in a new tab');
   });
 
-  it('17b: Zigzag off under 1,200 shows Raise the goal, which opens the Edit calories drawer', async () => {
+  it('a client goal under 1,200 keeps Zigzag, as her app shows it', async () => {
     const low = { ...her('c1', 'Priya'), calories: 1100, protein: 100, carbs: 100, fat: 40 };
-    await mount(base({ dayTargets: { pattern: 'zigzag', high_days: [6, 7], extra: { protein: 25, carbs: 50, fat: 10 }, daily_kcal: null }, runs: [run('c1')] }), [low]);
-    expect(q('raise-goal')?.textContent).toBe('Raise the goal');
-    await click(q('raise-goal')!);
+    await mount(base({ dayTargets: { pattern: 'zigzag', high_days: [6, 7], extra: { protein: 5, carbs: 10, fat: 2 }, daily_kcal: null }, runs: [run('c1')] }), [low]);
+    expect(host.textContent).not.toContain('Zigzag is off');
+    expect(host.textContent).toContain('2 higher days');
+  });
+
+  it('a template under 1,200 has Zigzag off', async () => {
+    await mount(base({ dayTargets: { pattern: 'zigzag', high_days: [6, 7], extra: { protein: 5, carbs: 10, fat: 2 }, daily_kcal: 1100 } }), []);
+    expect(host.textContent).toContain('Zigzag is off: Daily calories is below the 1,200 kcal minimum');
+  });
+
+  it('a goal under 1,200: "Make this her weekly plan" saves Zigzag without a block', async () => {
+    const low = { ...her('c1', 'Priya'), calories: 1100, protein: 100, carbs: 100, fat: 40 };
+    await mount(base({ dayTargets: { pattern: 'zigzag', high_days: [6, 7], extra: { protein: 5, carbs: 10, fat: 2 }, daily_kcal: null }, runs: [run('c1')] }), [low]);
+    await click(q('make-hers')!);
+    await click(q('plan-save')!);
     await flush();
-    expect(document.querySelector('[data-testid="goal-save"]')).not.toBeNull();
+    expect(saveWeekPlan).toHaveBeenCalledTimes(1);
+    expect(saveWeekPlan.mock.calls[0]![0]).toMatchObject({ plan: { pattern: 'zigzag', highDays: [6, 7] } });
   });
 
   it('NM: a plan with no meals has the caption', async () => {
@@ -248,11 +261,12 @@ describe('New meal plan page flows', () => {
     expect(q('differs-box')).not.toBeNull();
   });
 
-  it('17b: no "Different from" box while Zigzag is off (goal under 1,200)', async () => {
+  it('a goal under 1,200 with her own Zigzag unchanged has no "Different from" box', async () => {
     const g = her('c1', 'Priya');
     const low = { ...g, calories: 1100, protein: 80, carbs: 120, fat: 40, hers: { ...g.hers, plan: { pattern: 'zigzag' as const, highDays: [2, 3], extra: { protein: 11, carbs: 22, fat: 3 } } } };
     await mount(base(), [low], 'c1');
     expect(q('differs-box')).toBeNull();
+    expect(host.textContent).toContain('2 higher days');
   });
 
   it('template (no client): the footer line "Only for checking this plan" shows', async () => {

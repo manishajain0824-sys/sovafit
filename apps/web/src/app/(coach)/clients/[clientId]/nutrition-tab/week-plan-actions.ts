@@ -7,7 +7,7 @@ import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 // N3: save the client's weekly pattern (migration 20261213100000). The workspace is always requireCoach()'s. The
-// database re-checks the floor (max(1,200, the coach's minimum)), the bounds and who may write; the client never can.
+// database re-checks the bounds and who may write; the client never can.
 
 type PlanJson = Database['public']['Functions']['save_nutrition_week_plan']['Args']['p_plan'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -55,7 +55,7 @@ export async function saveWeekPlan(input: SaveWeekPlanInput): Promise<SaveWeekPl
   });
   if (error || !data) {
     const code =
-      error?.hint === 'below_floor' || error?.hint === 'macro_below_zero' ? 'week_plan_below_floor'
+      error?.hint === 'macro_below_zero' ? 'week_plan_invalid'
       : error?.hint === 'no_base_goal' ? 'week_plan_no_goal'
       : error?.code === '42501' ? 'targets_client_removed'
       : error?.code === '22023' ? 'week_plan_invalid'
@@ -64,5 +64,5 @@ export async function saveWeekPlan(input: SaveWeekPlanInput): Promise<SaveWeekPl
   }
   revalidatePath('/clients/[clientId]/nutrition', 'page');
   revalidatePath('/clients/[clientId]/food', 'page');
-  return { ok: true, id: data };
+  return { ok: true, id: (data as { id: string }).id };
 }

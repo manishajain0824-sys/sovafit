@@ -20,6 +20,8 @@ const PATHS: Record<string, ReactNode> = {
   dumbbell: <path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" />,
   bowl: <path d="M3.5 11h17a8.5 8.5 0 0 1-17 0ZM8 7c0-1.5 1-1.5 1-3M12 7c0-1.5 1-1.5 1-3M16 7c0-1.5 1-1.5 1-3" />,
   flat: <path d="M5 12h14" />,
+  chevronUp: <path d="M6 15l6-6 6 6" />,
+  chevronDown: <path d="M6 9l6 6 6-6" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   alert: (
     <>
@@ -82,7 +84,7 @@ export type TileData = {
 /** One day of the week preview: an accent card (3 px left bar, left gradient, icon tile). */
 export function DayTile({ d }: { d: TileData }) {
   const g = (n: number) => groupNumber(Math.round(n * 10) / 10);
-  const aria = `${d.label}, ${DAY_KIND_LABELS[d.kind].toLowerCase()}, ${groupNumber(d.calories)} kcal${d.below ? `, below the ${groupNumber(d.floor)} kcal floor` : ''}`;
+  const aria = `${d.label}, ${DAY_KIND_LABELS[d.kind].toLowerCase()}, ${groupNumber(d.calories)} kcal${d.below ? `, under the ${groupNumber(d.floor)} kcal recommended lowest` : ''}`;
   return (
     <div className={cx(styles.tile, d.below && styles.tileBad)} tabIndex={0} aria-label={aria} data-day-kind={d.kind}>
       <span className={styles.tileIcon}>
@@ -97,7 +99,7 @@ export function DayTile({ d }: { d: TileData }) {
       {d.below ? (
         <span className={styles.tileBelow}>
           <Icon name="alert" className={styles.inlineIcon} />
-          Below floor
+          Under lowest
         </span>
       ) : null}
       <span className={styles.tileMac}>

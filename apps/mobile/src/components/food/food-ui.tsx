@@ -5,29 +5,20 @@ import { foodChipStyle, foodHeroStyle, groupListStyle } from '@/components/ui/pa
 import { addPillStyle, pillStyle, sectionRuleStyle } from '@/components/ui/painter-style';
 import { Skeleton } from '@/components/ui/skeleton';
 import { palette, pressedOpacity } from '@/theme/theme';
+import { HeartIcon } from './icons';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 import { PlusMark } from './meal-type-icon';
-import { BookmarkIcon, HeartIcon } from './icons';
 
 /** Chip with the painter look (rule 21): selected = filled primary. Keeps each screen's testID and a11y state. */
-export function FoodChip({ label, selected, onPress, testID, accessibilityLabel, compact = false, tight = false, icon }: { label: string; selected: boolean; onPress: () => void; testID?: string; accessibilityLabel?: string; compact?: boolean; tight?: boolean; icon?: 'heart' | 'bookmark' }) {
+export function FoodChip({ label, selected, onPress, testID, accessibilityLabel, compact = false }: { label: string; selected: boolean; onPress: () => void; testID?: string; accessibilityLabel?: string; compact?: boolean }) {
   const { scheme } = useTheme();
   const s = foodChipStyle(selected, scheme);
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ selected }} testID={testID} style={({ pressed }) => [s.box, compact && { paddingHorizontal: tight ? 6 : 10 }, pressed && { opacity: pressedOpacity }]}>
-      {icon ? (
-        <View style={[styles.chipInner, tight && { gap: 3 }]}>
-          {icon === 'bookmark' ? <BookmarkIcon size={13} color={s.text.color} /> : <HeartIcon size={13} color={s.text.color} />}
-          <Text style={[font(700, compact ? 14 : 15), s.text]} maxFontSizeMultiplier={1.4} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-            {label}
-          </Text>
-        </View>
-      ) : (
-        <Text style={[font(700, compact ? 14 : 15), s.text]} maxFontSizeMultiplier={1.4} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-          {label}
-        </Text>
-      )}
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ selected }} testID={testID} style={({ pressed }) => [s.box, compact && { paddingHorizontal: 10 }, pressed && { opacity: pressedOpacity }]}>
+      <Text style={[font(700, compact ? 14 : 15), s.text]} maxFontSizeMultiplier={1.4} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -160,7 +151,6 @@ export function FoodHeartButton({ on, onPress, name, testID, disabled = false }:
 }
 
 const styles = StyleSheet.create({
-  chipInner: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   heart: { width: 28, height: 28, borderRadius: 14, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   addMin: { minHeight: 44 },
   labelRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },

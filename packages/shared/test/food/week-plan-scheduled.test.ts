@@ -100,10 +100,10 @@ describe('weekTargets: scheduled mode', () => {
     const tr: WeekPlan = { pattern: 'training_rest', train: { protein: 0, carbs: 50, fat: 0 }, rest: { protein: 0, carbs: -50, fat: 0 } };
     expect(resolveWeekPlan(tr, MON, t)).toBe(tr);
   });
-  it('floor lifted on a low day still applies', () => {
+  it('a low day is not lifted to the floor', () => {
     const tight: NutritionGoal = { calories: 1300, protein: 100, carbs: 150, fat: 40 };
     const w = weekTargets(tight, sched(), MON, trainingDaySet([d(0), d(2), d(4)]));
-    expect(w.days.every((x) => x.calories >= 1200)).toBe(true);
+    expect(w.days.some((x) => x.calories < 1200)).toBe(true);
   });
 });
 
