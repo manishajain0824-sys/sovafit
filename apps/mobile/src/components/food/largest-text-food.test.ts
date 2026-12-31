@@ -10,7 +10,7 @@ describe('Recipes list at the largest text', () => {
   const src = read('recipes/index.tsx');
 
   it('the tabs keep "From coach" and "Favorites" on one line each, shrinking to fit', () => {
-    expect(src).toContain('<Segmented options={TABS} value={tab} onChange={setTab} label="Recipes" testIDPrefix="recipes-tab" kit fit />');
+    expect(src).toContain('<Segmented options={tabsFor(sharing)} value={tab} onChange={setTab} label="Recipes" testIDPrefix="recipes-tab" kit fit />');
   });
 
   it('the one-word title shrinks instead of breaking', () => {
