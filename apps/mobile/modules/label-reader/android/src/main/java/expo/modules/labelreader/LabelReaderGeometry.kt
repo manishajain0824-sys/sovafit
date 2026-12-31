@@ -32,10 +32,14 @@ internal object LabelReaderGeometry {
 
   fun keyCount(lines: List<Line>): Int = lines.count { isKey(it.t) }
 
-  private val LANGUAGES = setOf("en", "pt", "tr", "hi")
+  private val LANGUAGES = setOf("en", "pt", "hi")
 
-  /** The languages the bundled models read, of the ones asked for. */
-  fun usable(asked: List<String>): List<String> = asked.filter { it.substringBefore('-') in LANGUAGES }
+  /**
+   * The languages this reader takes, of the ones asked for. Turkey is left out: its labels miss the accuracy bar on
+   * Android, so a Turkish request gets nothing, not even its English fallback.
+   */
+  fun usable(asked: List<String>): List<String> =
+    if (asked.any { it.substringBefore('-') == "tr" }) emptyList() else asked.filter { it.substringBefore('-') in LANGUAGES }
 
   fun median(v: List<Double>): Double = if (v.isEmpty()) 0.0 else v.sorted()[v.size / 2]
 

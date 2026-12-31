@@ -26,6 +26,11 @@ class LabelReaderGeometryTest {
   }
 
   @Test
+  fun `a Turkish label is not read, not even with its English fallback`() {
+    assertEquals(emptyList<String>(), LabelReaderGeometry.usable(listOf("tr-TR", "en-US")))
+  }
+
+  @Test
   fun `straightening puts the middle at zero and turns the lines level`() {
     val tilted = Line("Fat", 1f, listOf(Point(0.0, 0.0), Point(10.0, 10.0), Point(8.0, 12.0), Point(-2.0, 2.0)), emptyList())
     val angle = LabelReaderGeometry.angle(listOf(tilted))
