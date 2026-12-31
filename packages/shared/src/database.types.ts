@@ -4375,6 +4375,7 @@ export type Database = {
           cook_minutes: number | null
           cooked_weight_g: number | null
           description: string | null
+          fingerprint: string
           how_to: string | null
           how_to_marks: Json | null
           id: string
@@ -4404,6 +4405,7 @@ export type Database = {
           cook_minutes?: number | null
           cooked_weight_g?: number | null
           description?: string | null
+          fingerprint: string
           how_to?: string | null
           how_to_marks?: Json | null
           id?: string
@@ -4433,6 +4435,7 @@ export type Database = {
           cook_minutes?: number | null
           cooked_weight_g?: number | null
           description?: string | null
+          fingerprint?: string
           how_to?: string | null
           how_to_marks?: Json | null
           id?: string
@@ -10268,6 +10271,10 @@ export type Database = {
         Args: { p_community_id: string }
         Returns: number
       }
+      community_recipe_reshare_blocked: {
+        Args: { p_recipe: string }
+        Returns: boolean
+      }
       copy_client_workout: {
         Args: {
           p_client_id: string
@@ -11390,6 +11397,7 @@ export type Database = {
           cook_minutes: number | null
           cooked_weight_g: number | null
           description: string | null
+          fingerprint: string
           how_to: string | null
           how_to_marks: Json | null
           id: string
@@ -11597,6 +11605,7 @@ export type Database = {
           cook_minutes: number | null
           cooked_weight_g: number | null
           description: string | null
+          fingerprint: string
           how_to: string | null
           how_to_marks: Json | null
           id: string

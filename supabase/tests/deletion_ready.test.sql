@@ -427,9 +427,9 @@ insert into public.sticker_awards (client_id, workspace_id, sticker_key) values 
 
 -- Vic's recipe shared with the community (a live copy): it goes with the account.
 insert into public.community_recipes (community_id, workspace_id, author_id, recipe_id, post_id, name, how_to,
-  how_to_marks, categories, yield_servings, ingredients, numbers, source_updated_at)
+  how_to_marks, categories, yield_servings, ingredients, numbers, source_updated_at, fingerprint)
 values (:'comm', :'ws', :'vic', :'dr_vr', gen_random_uuid(), 'DR Vic recipe', 'Vic secret steps', '[]', '{}', 1, '[]',
-  '{}', now());
+  '{}', now(), 'x');
 
 -- Community: a post each; Vic comments and reacts on Kay's post and Kay on Vic's; blocks and reports both ways;
 -- a notification to Vic and one from Vic.
