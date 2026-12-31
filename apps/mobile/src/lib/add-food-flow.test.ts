@@ -64,9 +64,17 @@ describe('addFoodToDayWithRetry', () => {
     const add = vi.fn((...args: unknown[]) => (args.length > 0 && n++ < failures ? Promise.reject(err) : Promise.resolve('meal-x')));
     return { add, d: { workspaceId: 'ws', mealRefs: () => Promise.resolve([]), add } };
   };
+  let ids = 0;
+  const newId = () => `new-${++ids}`;
+  it('sends the retry to the very meal the first try named, while that meal cannot be read yet', async () => {
+    const { add, d } = flaky(1, new Error('offline'));
+    await addFoodToDayWithRetry(d, 'Lunch', day, keyed, { isTransient: () => true, newId, wait });
+    expect(add.mock.calls[0]?.[0]).toMatchObject({ newMealId: 'new-1' });
+    expect(add.mock.calls[1]?.[0]).toEqual(add.mock.calls[0]?.[0]);
+  });
   it('tries again once after a dropped connection, with the same key', async () => {
     const { add, d } = flaky(1, new Error('offline'));
-    await expect(addFoodToDayWithRetry(d, 'Lunch', day, keyed, { isTransient: () => true, wait })).resolves.toBe('meal-x');
+    await expect(addFoodToDayWithRetry(d, 'Lunch', day, keyed, { isTransient: () => true, newId, wait })).resolves.toBe('meal-x');
     expect(add).toHaveBeenCalledTimes(2);
     expect(add.mock.calls[0]?.[1]).toBe(keyed);
     expect(add.mock.calls[1]?.[1]).toBe(keyed);
@@ -74,12 +82,12 @@ describe('addFoodToDayWithRetry', () => {
   });
   it('gives up after the second failure', async () => {
     const { add, d } = flaky(2, new Error('offline'));
-    await expect(addFoodToDayWithRetry(d, 'Lunch', day, keyed, { isTransient: () => true, wait })).rejects.toThrow('offline');
+    await expect(addFoodToDayWithRetry(d, 'Lunch', day, keyed, { isTransient: () => true, newId, wait })).rejects.toThrow('offline');
     expect(add).toHaveBeenCalledTimes(2);
   });
   it('does not retry a refusal', async () => {
     const { add, d } = flaky(1, new Error('refused'));
-    await expect(addFoodToDayWithRetry(d, 'Lunch', day, keyed, { isTransient: () => false, wait })).rejects.toThrow('refused');
+    await expect(addFoodToDayWithRetry(d, 'Lunch', day, keyed, { isTransient: () => false, newId, wait })).rejects.toThrow('refused');
     expect(add).toHaveBeenCalledTimes(1);
   });
 });

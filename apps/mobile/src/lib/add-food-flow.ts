@@ -32,16 +32,27 @@ export const ADD_RETRY_MS = 1500;
  * addFoodToDay, tried once more after a dropped connection. Safe because the item carries a key (NewItem.key): when the
  * first try reached the server but its reply was lost, the repeat finds the meal and the key and adds nothing.
  * Any other failure (refused, not allowed, rate limit) is passed on at once.
+ * The meal is settled before the first request goes out, its id included when it is a new one (`newId`): the retry sends
+ * to that same meal without reading the day again, as the first request may not show there yet.
  */
 export async function addFoodToDayWithRetry(
   deps: AddFoodDeps,
   type: DefaultMeal,
   day: IsoDate,
   item: NewItem | readonly NewItem[],
-  opts: { isTransient: (e: unknown) => boolean; wait?: (ms: number) => Promise<void> },
+  opts: { isTransient: (e: unknown) => boolean; newId: () => string; wait?: (ms: number) => Promise<void> },
 ): Promise<string> {
-  // The same meal on the retry, even if Edit meal was closed in between.
-  const at = { ...deps, edited: deps.edited === undefined ? editMealFor(type, day) : deps.edited };
+  let sentTo: AddTarget | null = null;
+  const at: AddFoodDeps = {
+    workspaceId: deps.workspaceId,
+    // The same meal on the retry, even if Edit meal was closed in between.
+    edited: deps.edited === undefined ? editMealFor(type, day) : deps.edited,
+    mealRefs: (d) => (sentTo ? Promise.resolve([]) : deps.mealRefs(d)),
+    add: (to, items) => {
+      sentTo ??= 'mealId' in to ? to : { ...to, newMealId: opts.newId() };
+      return deps.add(sentTo, items);
+    },
+  };
   try {
     return await addFoodToDay(at, type, day, item);
   } catch (e) {
@@ -71,14 +82,14 @@ export async function sendFoodAdd(
         workspaceId: deps.workspaceId,
         mealRefs: (day) => (add.sentTo ? Promise.resolve([]) : deps.mealRefs(day)),
         add: (to, item) => {
-          add.sentTo ??= 'mealId' in to ? to : { ...to, newMealId: deps.newId() };
+          add.sentTo ??= to;
           return deps.add(add.sentTo, item);
         },
       },
       add.meal,
       add.day,
       add.item,
-      { isTransient: deps.isTransient, ...(deps.wait ? { wait: deps.wait } : {}) },
+      { isTransient: deps.isTransient, newId: deps.newId, ...(deps.wait ? { wait: deps.wait } : {}) },
     );
   // Edit meal can be closed before Try again: its meal is kept from the start.
   const edited = editMealFor(add.meal, add.day);
