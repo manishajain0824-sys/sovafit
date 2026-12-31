@@ -38,9 +38,9 @@ describe('letting go', () => {
 });
 
 describe('the handlers', () => {
-  const make = (over: { inset?: number; canGoBack?: boolean } = {}) => {
+  const make = (over: { inset?: number; canGoBack?: boolean; sheetOpen?: boolean } = {}) => {
     const back = vi.fn();
-    const handlers = edgeBackHandlers({ bottomInset: () => over.inset ?? 48, canGoBack: () => over.canGoBack ?? true, back });
+    const handlers = edgeBackHandlers({ bottomInset: () => over.inset ?? 48, canGoBack: () => over.canGoBack ?? true, sheetOpen: () => over.sheetOpen ?? false, back });
     return { back, handlers };
   };
 
@@ -57,6 +57,11 @@ describe('the handlers', () => {
   it('does nothing where there is nowhere to go back to (back there would close the app)', () => {
     expect(make({ canGoBack: false }).handlers.onMoveShouldSetPanResponder(null, g(8, 20))).toBe(false);
   });
+  it('leaves a sheet or dialog alone: the screen under it must not be popped', () => {
+    const { back, handlers } = make({ sheetOpen: true });
+    expect(handlers.onMoveShouldSetPanResponder(null, g(8, 20))).toBe(false);
+    expect(back).not.toHaveBeenCalled();
+  });
   it('never goes first and never holds off a native scroll, so sideways swipes on screen still win', () => {
     const { handlers } = make();
     expect(handlers).not.toHaveProperty('onMoveShouldSetPanResponderCapture');
@@ -70,6 +75,10 @@ describe('wiring', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
   it('wraps the whole app', () => {
     expect(read('../app/_layout.tsx')).toMatch(/<EdgeBack>\s*<RootStack \/>\s*<\/EdgeBack>/);
+  });
+  it('asks about every sheet, and the one page that is not counted as one covers itself', () => {
+    expect(read('../components/edge-back.tsx')).toContain('sheetOpen: openSheets.any');
+    expect(read('../components/consent/agreement-cover.tsx')).toContain('useEffect(() => openSheets.cover(), []);');
   });
   it('is Android only and goes through the back button itself, so screens that block back still do', () => {
     const view = read('../components/edge-back.tsx');

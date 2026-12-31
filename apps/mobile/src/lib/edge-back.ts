@@ -26,10 +26,11 @@ export const claimsEdgeBack = ({ moveX, dx, dy, numberActiveTouches }: EdgeGestu
 /** Pulled far enough, or flicked. */
 export const sendsBack = ({ dx, dy, vx }: EdgeGesture): boolean => dx > Math.abs(dy) && (dx >= 72 || (dx >= 32 && vx >= 0.5));
 
-export function edgeBackHandlers(on: { bottomInset: () => number; canGoBack: () => boolean; back: () => void }) {
+export function edgeBackHandlers(on: { bottomInset: () => number; canGoBack: () => boolean; sheetOpen: () => boolean; back: () => void }) {
   return {
+    // A Modal is still below the app's view in React, so its touches reach here: none while one is up.
     // Bubble phase only: a row swipe, swipe to reply or a drag inside the screen claims the finger first.
-    onMoveShouldSetPanResponder: (_e: unknown, g: EdgeGesture) => isButtonNavigation(on.bottomInset()) && claimsEdgeBack(g) && on.canGoBack(),
+    onMoveShouldSetPanResponder: (_e: unknown, g: EdgeGesture) => isButtonNavigation(on.bottomInset()) && claimsEdgeBack(g) && !on.sheetOpen() && on.canGoBack(),
     // A sideways or up-and-down scroller takes over when it starts (the logger's exercise pages), and nothing happens.
     onShouldBlockNativeResponder: () => false,
     onPanResponderTerminationRequest: () => true,

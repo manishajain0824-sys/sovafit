@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { BackHandler, Platform, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { FullWindowOverlay } from 'react-native-screens';
 import { PageAboveSheets } from '@/components/ui/app-modal';
+import { openSheets } from '@/lib/open-sheets';
 import { palette } from '@/theme/theme';
 
 /**
@@ -12,6 +13,7 @@ import { palette } from '@/theme/theme';
  */
 export function AgreementCover({ raise, onTouching, children }: { raise: number; onTouching: (down: boolean) => void; children: ReactNode }) {
   const lifted = (e: GestureResponderEvent) => onTouching(e.nativeEvent.touches.length > 0);
+  useEffect(() => openSheets.cover(), []);
   const page = (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <View
