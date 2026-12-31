@@ -1,5 +1,5 @@
 begin;
-select plan(59);
+select plan(64);
 
 -- Group admins (migration 20261231000500): a coach makes a client member an admin of one group. An admin renames that
 -- group, sets or removes its picture and removes members' messages (never a coach's). Nobody else gains anything:
@@ -76,7 +76,19 @@ insert into public.group_messages (group_id, sender_id, body) values (:'grp_c', 
 
 -- Profile pictures in the avatars bucket ({user}/...), put there as the database owner.
 insert into storage.objects (bucket_id, name) values
-  ('avatars', :'marco' || '/face.webp'), ('avatars', :'zed' || '/face.webp'), ('avatars', :'lee' || '/face.webp');
+  ('avatars', :'marco' || '/avatar.webp'), ('avatars', :'marco' || '/avatar-thumb.webp'), ('avatars', :'marco' || '/other.webp'),
+  ('avatars', :'zed' || '/avatar.webp'), ('avatars', :'lee' || '/avatar.webp');
+update public.profiles set avatar_path = id::text || '/avatar.webp' where id in (:'marco', :'zed', :'lee');
+
+-- Priya has been in the morning group for 10 days and wrote there 3 days ago. A staff coach wrote there, then left.
+update public.group_chat_members set joined_at = now() - interval '10 days' where group_id = :'grp' and user_id = :'priya';
+insert into public.group_messages (group_id, sender_id, body, created_at)
+  values (:'grp', :'priya', 'See you Friday', now() - interval '3 days') returning id as m_priya_old \gset
+select tests.create_user('ga-staff@t.local', 'Stan Staff') as staff \gset
+insert into public.workspace_members (workspace_id, user_id, role) values (:'ws', :'staff', 'staff');
+insert into public.group_messages (group_id, sender_id, body) values (:'grp', :'staff', 'Class moved to 7')
+  returning id as m_staff \gset
+delete from public.workspace_members where workspace_id = :'ws' and user_id = :'staff';
 
 -- ---------- Structure ----------
 select ok(not has_column_privilege('authenticated', 'public.group_chat_members', 'role', 'update'),
@@ -84,6 +96,8 @@ select ok(not has_column_privilege('authenticated', 'public.group_chat_members',
 select ok(not has_function_privilege('anon', 'public.set_group_admin(uuid, uuid, boolean)', 'execute'),
   'anon cannot make admins');
 select ok(not has_function_privilege('anon', 'public.my_group_people()', 'execute'), 'anon cannot list group people');
+select ok((select provolatile = 'v' and prosrc like '%pg_advisory_xact_lock%' from pg_proc
+  where oid = 'public.can_upload_group_icon(text)'::regprocedure), 'group picture uploads are checked one at a time');
 
 -- ---------- Making and removing admins: coach only ----------
 select tests.act_as(:'priya');
@@ -187,6 +201,10 @@ select is(tests.ga_err(format('select public.remove_group_message(%L)', :'m_othe
   'nor a message in a group where she is only a member');
 select is(tests.ga_err(format('select public.remove_group_message(%L)', :'m_other_ws')), '42501:',
   'nor another workspace''s message');
+select is(tests.ga_err(format('select public.remove_group_message(%L)', :'m_priya_old')), '42501:',
+  'an admin''s own messages follow the normal delete rules');
+select is(tests.ga_err(format('select public.remove_group_message(%L)', :'m_staff')), '42501:',
+  'nor a message from someone who coached the workspace');
 select is(tests.ga_err(format('select public.remove_group_message(%L)', :'m_marco')), 'ok',
   'the admin removes a member''s message');
 reset role;
@@ -195,17 +213,19 @@ select is(tests.ga_deleted_by(:'m_coach'), null, 'the coach''s message stays');
 
 -- ---------- Profile pictures ----------
 select tests.act_as(:'nina');
-select ok(tests.ga_sees_file('avatars', :'marco' || '/face.webp'), 'a member reads the picture of someone in her group');
-select ok(not tests.ga_sees_file('avatars', :'zed' || '/face.webp'), 'not of a client who shares no group with her');
-select ok(not tests.ga_sees_file('avatars', :'lee' || '/face.webp'), 'nor of another workspace''s client');
+select ok(tests.ga_sees_file('avatars', :'marco' || '/avatar.webp'), 'a member reads the picture of someone in her group');
+select ok(tests.ga_sees_file('avatars', :'marco' || '/avatar-thumb.webp'), 'and its thumbnail');
+select ok(not tests.ga_sees_file('avatars', :'marco' || '/other.webp'), 'only the current picture and its thumbnail');
+select ok(not tests.ga_sees_file('avatars', :'zed' || '/avatar.webp'), 'not of a client who shares no group with her');
+select ok(not tests.ga_sees_file('avatars', :'lee' || '/avatar.webp'), 'nor of another workspace''s client');
 select ok(:'marco'::uuid = any (public.my_group_people()) and not (:'zed'::uuid = any (public.my_group_people())),
   'my_group_people lists only people in her current groups');
 reset role;
 select tests.act_as(:'lee');
-select ok(not tests.ga_sees_file('avatars', :'marco' || '/face.webp'), 'a client of another workspace reads none');
+select ok(not tests.ga_sees_file('avatars', :'marco' || '/avatar.webp'), 'a client of another workspace reads none');
 reset role;
 select tests.act_as(:'coach2');
-select ok(not tests.ga_sees_file('avatars', :'marco' || '/face.webp'), 'nor does another workspace''s coach');
+select ok(not tests.ga_sees_file('avatars', :'marco' || '/avatar.webp'), 'nor does another workspace''s coach');
 reset role;
 
 -- ---------- An archived group has no admins ----------
@@ -252,7 +272,7 @@ select is(tests.ga_err(format('select public.rename_group_chat(%L, %L)', :'grp',
   'a removed admin cannot rename');
 reset role;
 select tests.act_as(:'nina');
-select ok(not tests.ga_sees_file('avatars', :'marco' || '/face.webp'),
+select ok(not tests.ga_sees_file('avatars', :'marco' || '/avatar.webp'),
   'a removed member no longer reads the group''s pictures');
 reset role;
 select tests.act_as(:'coach');

@@ -7,8 +7,8 @@
 -- Only a coach makes or removes admins and adds or removes people. Leaving or being removed ends the admin role; an
 -- archived group has no admins (read-only). Everyone in the group sees who is an admin (group_member_profiles).
 --
--- Profile pictures (chat bubbles): what WIDENS is exactly this: a client can now read the profile picture files
--- (avatars bucket, {user}/...) of the other current members of a group they are currently in (my_group_people). Before,
+-- Profile pictures (chat bubbles): what WIDENS is exactly this: a client can now read the current profile picture
+-- (profiles.avatar_path and its thumbnail in the avatars bucket) of the other current members of a group they are currently in (my_group_people). Before,
 -- a client read only coaches' and community authors' pictures. Nothing else is opened: not their profile rows, not
 -- other clients of the workspace, and access ends when either person leaves or is removed from the shared group.
 --
@@ -93,8 +93,9 @@ $$;
 
 -- Same as 20261216100000_group_chat_icon.sql, for a coach or an admin of the group. The group keeps its 20 files a day;
 -- an admin also has their own 6 a day there (3 pictures and thumbnails), so one admin cannot use up the coach's uploads.
+-- Uploads into one group are taken one at a time, so parallel uploads cannot pass the limits together.
 create or replace function public.can_upload_group_icon(p_name text) returns boolean
-language plpgsql stable security definer set search_path = '' as $$
+language plpgsql volatile security definer set search_path = '' as $$
 declare
   v_group uuid;
   v_ws uuid;
@@ -108,6 +109,8 @@ begin
   if v_ws is null or not (public.is_coach_of(v_ws) or public.is_group_admin(v_group)) then
     return false;
   end if;
+  -- One upload of this group at a time until it commits, so the counts below see each other (volatile: fresh snapshot).
+  perform pg_advisory_xact_lock(hashtextextended('group-chat-icons/' || v_group::text, 0));
   if (select count(*) from storage.objects o
       where o.bucket_id = 'group-chat-icons'
         and o.name like left(p_name, 73) || '%'
@@ -142,7 +145,8 @@ end;
 $$;
 
 -- Same as 20261214800100_group_chats.sql: a coach removes any message of their workspace. An admin removes a message
--- of their group that they can see, unless a coach of the workspace sent it.
+-- of their group that they can see, sent by someone else who is or was a client member of the group (never by a coach,
+-- current or former). Their own messages follow delete_own_group_message.
 create or replace function public.remove_group_message(p_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -152,6 +156,9 @@ begin
       and (public.is_coach_of(gm.workspace_id)
         or (public.is_group_admin(gm.group_id)
           and private.can_see_group_message(gm)
+          and gm.sender_id <> (select auth.uid())
+          and exists (select 1 from public.group_chat_members m
+                      where m.group_id = gm.group_id and m.user_id = gm.sender_id)
           and not exists (select 1 from public.workspace_members wm
                           where wm.workspace_id = gm.workspace_id and wm.user_id = gm.sender_id
                             and wm.role in ('owner', 'staff'))))
@@ -192,12 +199,19 @@ language sql stable security definer set search_path = '' as $$
   where m.group_id = any (public.my_group_ids()) and m.removed_at is null;
 $$;
 
+-- Their current profile picture files only (profiles.avatar_path and its -thumb file), nothing else in their folder.
+create function public.my_group_avatar_files() returns text[]
+language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(f.name), '{}'::text[])
+  from public.profiles p
+  cross join lateral (values (p.avatar_path), (regexp_replace(p.avatar_path, '(\.[A-Za-z0-9]+)$', '-thumb\1'))) f(name)
+  where p.avatar_path is not null and p.id = any (public.my_group_people());
+$$;
+
 create policy avatars_select_group_people on storage.objects for select to authenticated
-  using (bucket_id = 'avatars'
-    and (storage.foldername(name))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-    and ((storage.foldername(name))[1])::uuid = any ((select public.my_group_people())::uuid[]));
+  using (bucket_id = 'avatars' and name = any ((select public.my_group_avatar_files())::text[]));
 
 revoke execute on function public.is_group_admin(uuid), public.set_group_admin(uuid, uuid, boolean),
-  public.my_group_people() from public, anon;
+  public.my_group_people(), public.my_group_avatar_files() from public, anon;
 grant execute on function public.is_group_admin(uuid), public.set_group_admin(uuid, uuid, boolean),
-  public.my_group_people() to authenticated;
+  public.my_group_people(), public.my_group_avatar_files() to authenticated;

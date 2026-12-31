@@ -963,7 +963,7 @@ export async function seedGroupAdmin(email: string, mode: string): Promise<void>
   const { clientId, coachId } = await demoChat(email);
   const { data: ws, error: wsErr } = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
   if (wsErr) throw wsErr;
-  await admin.from('group_chats').delete().eq('name', 'Morning crew');
+  await admin.from('group_chats').delete().eq('workspace_id', ws.id).eq('name', 'Morning crew');
   const people = { priya: await ensureUser('priya@demo.local', 'Priya Shah'), marco: await ensureUser('marco@demo.local', 'Marco Rossi'), nina: await ensureUser('nina@demo.local', 'Nina Park') };
   for (const id of Object.values(people)) await admin.from('workspace_members').upsert({ workspace_id: ws.id, user_id: id, role: 'client' }, { onConflict: 'workspace_id,user_id', ignoreDuplicates: true });
   const photoFile: string = String(process.env.PHOTO ?? '');

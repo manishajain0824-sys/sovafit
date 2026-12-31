@@ -67,6 +67,7 @@ select is(
     'leave_group_chat',            -- the caller's own group membership (as the client)
     'log_planned_item',            -- the caller logging a meal from their own plan assignment (as the client)
     'my_access',                   -- the caller's own pause status as a client (active / paused / none)
+    'my_group_avatar_files',       -- current picture files of people in the caller's own current groups (as the client); avatars policy
     'my_group_ids',                -- the caller's own current group memberships (as the client); used by policies
     'my_group_people',             -- people in the caller's own current groups (as the client; my_group_ids); avatars policy
     'my_locked_workspaces',        -- the caller's own locked-out workspaces (billing step 4); used by the set helpers
