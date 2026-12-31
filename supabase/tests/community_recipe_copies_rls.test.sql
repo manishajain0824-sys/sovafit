@@ -1,7 +1,7 @@
 begin;
 select plan(50);
 
--- Saving a shared recipe to Mine (20261230500100_community_recipe_copies.sql). The copy is the saver's own client
+-- Saving a shared recipe to Mine (20261230700100_community_recipe_copies.sql). The copy is the saver's own client
 -- recipe, made from the frozen share. Workspace A: coach A, clients A1 (sharer), A2 (saver), A3 (another member).
 -- Workspace B: coach B, client B1.
 select tests.create_user('cp-coach-a@t.local', 'Coach A') as coach_a \gset
