@@ -68,6 +68,18 @@ export function useGroupThread(groupId: string) {
     setMessages((prev) => applyChanged(prev, message));
   }, [staleQuote]);
 
+  /** After I block someone: their messages, photos and quotes go at once, whether or not the next read works. */
+  const dropMessagesOf = useCallback(
+    (senderId: string) => {
+      const others = (m: GroupMessage) => m.senderId !== senderId;
+      arrived.current = arrived.current.filter(others);
+      changed.current = changed.current.filter(others);
+      setMessages((prev) => prev.filter(others));
+      staleQuote({ senderId });
+    },
+    [staleQuote],
+  );
+
   const refetch = useCallback(async () => {
     if (!me) return;
     const mine = ++run.current;
@@ -275,5 +287,5 @@ export function useGroupThread(groupId: string) {
     [showStored],
   );
 
-  return { status, info, messages, offPage, quoteChanges, reactions, dropReactionsOf, hasMore, hasNewer, landed, jumpTo, loadNewer, refreshing, refresh, loadEarlier, lostPhotos, reactTo, editOwn, deleteOwn, markRemoved };
+  return { status, info, messages, offPage, quoteChanges, reactions, dropReactionsOf, dropMessagesOf, hasMore, hasNewer, landed, jumpTo, loadNewer, refreshing, refresh, loadEarlier, lostPhotos, reactTo, editOwn, deleteOwn, markRemoved };
 }

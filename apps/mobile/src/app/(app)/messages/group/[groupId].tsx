@@ -144,6 +144,7 @@ export default function GroupThread() {
         onPress: () =>
           void block(workspace.workspaceId, senderId)
             .then(() => {
+              thread.dropMessagesOf(senderId);
               thread.dropReactionsOf(senderId);
               thread.refresh();
             })

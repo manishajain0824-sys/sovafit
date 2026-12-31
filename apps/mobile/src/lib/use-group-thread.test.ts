@@ -184,6 +184,21 @@ describe('useGroupThread: reactions of someone I block', () => {
   });
 });
 
+describe('useGroupThread: messages of someone I block', () => {
+  it('go at once and stay gone when the read after the block fails', async () => {
+    await open([row('3'), row('2', { sender_id: 'b' })]);
+    live.handlers?.onChange('group_messages', row('4', { sender_id: 'b' }), 'INSERT');
+    state().dropMessagesOf('b');
+    expect(ids()).toEqual(['3']);
+    expect(state().quoteChanges).toEqual([{ senderId: 'b' }]);
+    expect(state().offPage).toBe(1);
+    api.loadGroupMessages.mockRejectedValueOnce(new Error('offline'));
+    state().refresh();
+    await flush();
+    expect(ids()).toEqual(['3']);
+  });
+});
+
 describe('useGroupThread: a change to a message that is not held', () => {
   it('says which message and whether it was deleted', async () => {
     await open([row('3'), row('2')]);
