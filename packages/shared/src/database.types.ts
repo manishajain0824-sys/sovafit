@@ -9767,6 +9767,7 @@ export type Database = {
           workspace_name: string
         }[]
       }
+      admin_community_food_queue: { Args: never; Returns: Json }
       admin_create_coach: {
         Args: {
           p_admin_id: string
@@ -9774,6 +9775,10 @@ export type Database = {
           p_workspace_name: string
         }
         Returns: string
+      }
+      admin_decide_community_food: {
+        Args: { p_action: string; p_food?: Json; p_id: string; p_kind: string }
+        Returns: undefined
       }
       admin_delete_coach: {
         Args: {
@@ -11035,6 +11040,10 @@ export type Database = {
         }
         Returns: string
       }
+      report_community_food: {
+        Args: { p_reason: string; p_version_id: string }
+        Returns: undefined
+      }
       report_group_message: {
         Args: { p_id: string; p_note?: string; p_reason: string }
         Returns: string
@@ -11286,6 +11295,10 @@ export type Database = {
       }
       save_recipe: {
         Args: { p_ingredients: Json; p_recipe: Json }
+        Returns: Json
+      }
+      save_shared_food: {
+        Args: { p_food: Json; p_share: boolean }
         Returns: Json
       }
       save_weekly_drafts: {
@@ -11795,6 +11808,7 @@ export type Database = {
         Args: { p_items: Json; p_workspace_id: string }
         Returns: Json
       }
+      uses_community_food: { Args: { p_food_id: string }; Returns: boolean }
       uuid_text_ok: { Args: { t: string }; Returns: boolean }
       valid_substitute_set: { Args: { v: Json }; Returns: boolean }
       valid_substitute_sets: { Args: { p_sets: Json }; Returns: boolean }

@@ -1,5 +1,5 @@
 // Server reads for the coach's recipes (N2 PR 6). Writes go through the save_recipe / share_recipe functions (nutrition/recipes/actions.ts).
-import { RECIPE_PHOTO_BUCKET, foodFromVersionRow, normalizeRecipeCategories, parseRecipeFoodNames, type RecipeAudience, type RecipeCategory, type FoodVersionRow, type RecipeFoodName, type RecipeFormIngredient, type RecipePhoto, type ShareClient } from '@caltracker/shared';
+import { RECIPE_PHOTO_BUCKET, foodFromVersionRow, normalizeRecipeCategories, parseRecipeFoodNames, type RecipeAudience, type RecipeCategory, type FoodRowKind, type FoodVersionRow, type RecipeFoodName, type RecipeFormIngredient, type RecipePhoto, type ShareClient } from '@caltracker/shared';
 import { createServerSupabase } from '@/lib/supabase/server';
 
 const SIGNED_FOR_S = 3600;
@@ -102,7 +102,7 @@ export async function getRecipe(workspaceId: string, id: string): Promise<Recipe
   const r = recipe.data;
   const ingredients: RecipeFormIngredient[] = [];
   for (const l of lines.data) {
-    const v = l.food_versions as unknown as (FoodVersionRow & { foods: { kind: 'usda' | 'off' | 'custom' | 'ref'; source_id: string | null } | null }) | null;
+    const v = l.food_versions as unknown as (FoodVersionRow & { foods: { kind: FoodRowKind; source_id: string | null } | null }) | null;
     if (!v) continue;
     const food = foodFromVersionRow(v, v.foods?.kind ?? 'usda', undefined, v.foods?.source_id);
     ingredients.push({ foodVersionId: l.food_version_id, snapshot: food.snapshot, servingLabel: l.serving_label, quantity: Number(l.quantity) });

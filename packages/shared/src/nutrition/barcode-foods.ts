@@ -34,16 +34,31 @@ export function pickWorkspaceBarcodeFood(rows: readonly BarcodeFoodRow[] | null 
 }
 
 /**
- * Lookup order for a scan: the workspace's own saved foods, then the external lookup (Open Food Facts via food-search).
- * The external lookup runs only on a workspace miss, so a hit costs no external request. A workspace failure is thrown,
- * not hidden behind an external call. Invalid codes go nowhere.
+ * Lookup order for a scan: the workspace's own saved foods, then the external lookup (Open Food Facts via food-search), then
+ * the foods people shared (`community`). The external lookup runs only on a workspace miss, so a hit costs no external
+ * request. A workspace failure is thrown, not hidden behind an external call. Shared foods are also tried when the external
+ * lookup fails; without a hit there, that failure is the answer. A failure of the shared foods after an external miss is
+ * just "not found". Invalid codes go nowhere.
  */
-export function barcodeLookupChain<F>(workspace: (code: string) => Promise<F | null>, external: (code: string) => Promise<F | null>) {
+export function barcodeLookupChain<F>(
+  workspace: (code: string) => Promise<F | null>,
+  external: (code: string) => Promise<F | null>,
+  community?: (code: string) => Promise<F | null>,
+) {
   return async (code: string): Promise<F | null> => {
     if (!isValidBarcode(code)) return null;
     const own = await workspace(code);
     if (own !== null) return own;
-    return external(code);
+    const shared = () => (community ? community(code).catch(() => null) : Promise.resolve(null));
+    try {
+      const known = await external(code);
+      if (known !== null) return known;
+    } catch (e) {
+      const found = await shared();
+      if (found !== null) return found;
+      throw e;
+    }
+    return shared();
   };
 }
 

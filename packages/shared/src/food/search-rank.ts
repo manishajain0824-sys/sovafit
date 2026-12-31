@@ -87,6 +87,7 @@ const SOURCE_LINES: Partial<Record<FoodSource, string>> = {
   off: 'Source: Open Food Facts',
   custom: 'Source: your own food',
   recipe: 'Source: your recipe',
+  community: 'Added by the community',
 };
 
 /** The one line on a food's detail screen naming where it comes from (credit text wins: TACO, Sovafit estimate, Open Food Facts). */

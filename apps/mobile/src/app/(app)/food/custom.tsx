@@ -1,7 +1,8 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, foodLoadErrorMessage, isUuid, naturalSugar, switchFoodMode, type CustomFoodField, type CustomFoodForm, type FoodMode, type LoggableFood } from '@caltracker/shared';
+import { Alert, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, foodLoadErrorMessage, isUuid, naturalSugar, switchFoodMode, type CustomFoodField, type CustomFoodForm, type FoodMode, type LoggableFood, type ShareResult } from '@caltracker/shared';
+import { AccentCard, ShareCard } from '@/components/food/community-ui';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { isMoreField, LabelNumbersCard, NutrientCards, PerAmountCard } from '@/components/food/custom-food-fields';
@@ -12,13 +13,14 @@ import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { cleanBarcode } from '@/lib/barcode-scan';
 import { afterSaveTarget, customFormDirty, errorsAfterChange, errorsFromSave, formNotes, type FieldErrors } from '@/lib/custom-food-form';
-import { setCreatedNote, setPickedFood } from '@/lib/food-pick';
+import { setCreatedNote, setPickedFood, setSharedSave } from '@/lib/food-pick';
 import { takeLabelDraft } from '@/lib/label-draft-store';
+import { useLabelPhoto } from '@/lib/label-photo-flag';
 import { formFromDraft, labelNote, marksAfterChange, type LabelMarks } from '@/lib/label-flow';
-import { FoodCallError, fetchCustomFood, fetchCustomFoodByVersion, saveCustomFood } from '@/lib/food-items-api';
+import { FoodCallError, fetchCustomFood, fetchCustomFoodByVersion, saveCustomFood, saveSharedFood } from '@/lib/food-items-api';
 import { useSession } from '@/lib/session';
 import { useDiscardGuard } from '@/lib/use-discard-guard';
-import { inputFill, palette, TITLE_MAX_SCALE } from '@/theme/theme';
+import { inputFill, palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const BASICS: { key: 'name' | 'brand'; label: string; placeholder?: string }[] = [
@@ -31,13 +33,14 @@ const BASICS: { key: 'name' | 'brand'; label: string; placeholder?: string }[] =
  * "More from the label". Numbers are typed per that amount and saved per 100 g; the amount becomes "1 serving (40 g)"
  * (customFoodPayload). Needs a signal.
  * `?barcode=` (a scan that found nothing): the food is saved with the barcode, so the next scan in this workspace finds it.
+ * Such a food can be shared ("Share with everyone", off by default): then the Saved screen says whether it is shared or waits.
  * `?edit=<food id>`: edit or delete my own food (the server refuses anyone else's).
  * `?label=1` (from "Photograph the label"): the boxes are filled from the photo's reading, which is taken once from
  * memory; a note on top says to check it, unsure boxes carry a "Check" tag, and nothing is saved until Save food.
  */
 export default function CustomFoodScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ barcode?: string; edit?: string; day?: string; label?: string }>();
+  const params = useLocalSearchParams<{ barcode?: string; edit?: string; day?: string; label?: string; share?: string }>();
   const editId = isUuid(params.edit) ? params.edit : null;
   const { scheme } = useTheme();
   const { fontScale } = useWindowDimensions();
@@ -69,6 +72,12 @@ export default function CustomFoodScreen() {
   }, [fromLabel]);
   // A new food: the scanned digits, saved with it (not shown on the page). An edit sends none, so the saved one is kept.
   const barcode = editId ? null : cleanBarcode(params.barcode);
+  // "Share with everyone" is offered for a food typed in after a scan, and again when a food that waits for a check is
+  // put right (?edit=&share=1). Off until the person turns it on; in that second case they already had.
+  const again = editId !== null && params.share === '1';
+  const canShare = barcode !== null || again;
+  const [share, setShare] = useState(again);
+  const labelPhoto = useLabelPhoto();
   const guard = useDiscardGuard(!loading && !loadError && customFormDirty(start, form));
 
   useEffect(() => {
@@ -132,7 +141,16 @@ export default function CustomFoodScreen() {
     setProblems([]);
     setFieldErrors({});
     try {
-      const versionId = await saveCustomFood(r.food);
+      const saved: ShareResult = canShare && (share || again) ? await saveSharedFood(r.food, share) : { versionId: await saveCustomFood(r.food), status: 'private' };
+      const { versionId } = saved;
+      if (saved.status !== 'private') {
+        const food = await fetchCustomFoodByVersion(versionId).catch(() => null);
+        if (food) {
+          setSharedSave({ food, waiting: saved.status === 'held' ? saved.reasons : null });
+          guard.leave(() => router.replace({ pathname: '/food/saved', params: params.day ? { day: params.day } : {} }));
+          return;
+        }
+      }
       // A new food opens its detail page (this form is replaced, so Back lands on the add-food sheet); an edit goes back.
       let created: LoggableFood | null = null;
       if (!editId) created = await fetchCustomFoodByVersion(versionId).catch(() => null);
@@ -146,7 +164,7 @@ export default function CustomFoodScreen() {
         guard.leave(() => router.back());
       }
     } catch (e) {
-      setProblems([foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal)]);
+      setProblems([(e instanceof FoodCallError ? e.hint : null) ?? foodErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal)]);
     } finally {
       saving.current = false;
       setBusy(false);
@@ -220,6 +238,11 @@ export default function CustomFoodScreen() {
       {loading || loadError ? null : (
         <>
           {marks ? <LabelNote body={labelNote(marks)} scheme={scheme} /> : null}
+          {!marks && barcode && labelPhoto ? (
+            <Pressable onPress={() => router.replace({ pathname: '/food/label', params: { barcode, ...(params.day ? { day: params.day } : {}) } })} disabled={busy} accessibilityRole="button" testID="custom-label" style={({ pressed }) => pressed && { opacity: pressedOpacity }}>
+              <AccentCard scheme={scheme} icon="camera" title="Photograph the label" line="Fills in the numbers. The photo stays on your phone." />
+            </Pressable>
+          ) : null}
           {basics}
           {marks ? (
             <LabelNumbersCard form={form} errors={fieldErrors} marks={marks} onChange={change} onBlur={() => setChecked(true)} onUnit={(u) => change('perUnit', u)} onPiece={(p) => change('piece', p)} onMode={changeMode} scheme={scheme} fontScale={fontScale} />
@@ -227,6 +250,7 @@ export default function CustomFoodScreen() {
             <PerAmountCard form={form} errors={fieldErrors} onChange={change} onUnit={(u) => change('perUnit', u)} onPiece={(p) => change('piece', p)} onMode={changeMode} scheme={scheme} fontScale={fontScale} />
           )}
           <NutrientCards form={form} errors={fieldErrors} marks={marks ?? undefined} withoutMain={marks !== null} onChange={change} onBlur={() => setChecked(true)} natural={natural} scheme={scheme} moreOpen={moreOpen} onToggleMore={() => setMoreOpen((o) => !o)} fontScale={fontScale} />
+          {canShare ? <ShareCard on={share} onToggle={() => setShare((v) => !v)} disabled={busy} /> : null}
         </>
       )}
       {summary ? (

@@ -26,10 +26,11 @@ const ROLE_TABS: Record<AdminRole, readonly TabId[]> = {
 const MAIN_TAB: Record<AdminRole, TabId> = { owner: 'business', support: 'support', readonly: 'health' };
 
 /** Today's pages. `fallback` = where the link goes for a role without its tab, so nobody loses a page. */
-const PAGES: ReadonlyArray<{ href: string; label: string; tab: TabId; fallback: TabId; ownerOnly?: true }> = [
+const PAGES: ReadonlyArray<{ href: string; label: string; tab: TabId; fallback: TabId; ownerOnly?: true; noReadonly?: true }> = [
   { href: '/overview', label: 'Overview', tab: 'business', fallback: 'support' },
   { href: '/coaches', label: 'Coaches', tab: 'support', fallback: 'business' },
   { href: '/clients', label: 'Clients', tab: 'support', fallback: 'business' },
+  { href: '/shared-foods', label: 'Shared foods', tab: 'content', fallback: 'support', noReadonly: true },
   { href: '/billing', label: 'Billing log', tab: 'billing', fallback: 'billing', ownerOnly: true },
   { href: '/logs', label: 'Activity', tab: 'health', fallback: 'health' },
   { href: '/admins', label: 'Admins', tab: 'health', fallback: 'health', ownerOnly: true },
@@ -41,7 +42,7 @@ export const mainTab = (role: AdminRole): TabId => MAIN_TAB[role];
 
 export function menuFor(role: AdminRole) {
   const visible = ROLE_TABS[role];
-  const pages = PAGES.filter((p) => !p.ownerOnly || role === 'owner');
+  const pages = PAGES.filter((p) => (!p.ownerOnly || role === 'owner') && (!p.noReadonly || role !== 'readonly'));
   return tabsFor(role).map((t) => ({
     tab: t,
     links: pages.filter((p) => (visible.includes(p.tab) ? p.tab : p.fallback) === t.id).map(({ href, label }) => ({ href, label })),
