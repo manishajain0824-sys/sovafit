@@ -2,14 +2,13 @@ import {
   DAY_FLOOR_KCAL,
   WEEK_PLAN_MAX_GRAMS,
   ZIGZAG_MAX_HIGH_DAYS,
-  gramsKcal,
   groupNumber,
   manualHighDatesIssue,
   addDays,
   normalizeHighDays,
+  resolveWeekPlan,
   weekTargets,
   type DayKind,
-  type FixOption,
   type HighDaysFrom,
   type ManualHighDatesIssue,
   type IsoDate,
@@ -22,7 +21,7 @@ import {
 } from '@caltracker/shared';
 
 // N3 coach web: the weekly plan editor's pure logic. A draft (what the coach typed) becomes a WeekPlan for the
-// shared validateWeekPlan / weekTargets and for save_nutrition_week_plan; floor errors become fix choices as data.
+// shared validateWeekPlan / weekTargets and for save_nutrition_week_plan; the level works on the typed grams.
 
 export type Macro = 'protein' | 'carbs' | 'fat';
 export const MACROS: readonly Macro[] = ['protein', 'carbs', 'fat'];
@@ -186,7 +185,7 @@ export type Preview = {
 
 /** The week from `monday` for a plan. The shared fn is called with no floor so a day under it keeps its real number. */
 export function previewOf(base: NutritionGoal, plan: WeekPlan, monday: IsoDate, trainingDays: ReadonlySet<IsoDate>, floor: number): Preview {
-  const w = weekTargets(base, plan, monday, trainingDays, 0);
+  const w = weekTargets(base, plan, monday, trainingDays);
   return {
     days: w.days,
     total: w.totalCalories,
@@ -196,7 +195,6 @@ export function previewOf(base: NutritionGoal, plan: WeekPlan, monday: IsoDate, 
 }
 
 const KIND_NAME: Partial<Record<DayKind, string>> = { lower: 'Lower days', higher: 'Higher days', training: 'Training day', rest: 'Rest day', standard: 'The daily goal' };
-const kcal = (n: number | null) => (n === null ? '' : `${groupNumber(Math.round(n))} kcal`);
 
 /** Roving-tabindex arrow keys for a radio group: the index to move to, or null when the key is not an arrow/Home/End. */
 export function nextRadioIndex(key: string, index: number, count: number): number | null {
@@ -214,16 +212,15 @@ export function weekHasNoPreview(pickMonday: IsoDate, thisMonday: IsoDate): bool
   return pickMonday >= addDays(thisMonday, 7 * PREVIEW_WEEKS);
 }
 
-/** One plain line per floor error (the mockup's inline messages). Never raw database text. */
+/** One plain line per error that stops a save. Never raw database text. */
 export function planIssueLines(errors: readonly PlanIssue[]): string[] {
   return errors.map((e) => {
-    const floor = `${kcal(e.floorKcal)} floor`;
     const who = e.kinds[0] ?? 'standard';
     switch (e.code) {
       case 'floor_week_total':
-        return `Lower days would be ${kcal(e.lowestKcal)}, below the ${floor}. Lower the extras or raise the weekly average.`;
+        return 'Lower days would go below 0 kcal. Lower the extras.';
       case 'floor_day':
-        return `${KIND_NAME[who]} is ${kcal(e.lowestKcal)}, below the ${floor}.`;
+        return `${KIND_NAME[who]} would go below 0 kcal. Lower the cut.`;
       case 'macro_below_zero':
         return `${KIND_NAME[who] ?? 'A day'} would go below 0 g of a macro. Lower the extras or the cut.`;
       case 'bad_high_days':
@@ -236,126 +233,29 @@ export function planIssueLines(errors: readonly PlanIssue[]): string[] {
   });
 }
 
-export type FixId = 'reduce_extra' | 'fewer_high_days' | 'raise_base' | 'to_training_rest' | 'raise_override';
-export type FixChoice = {
-  id: FixId;
-  title: string;
-  effect: string;
-  /** What the week looks like after: "Lower days 1,208". Empty when it needs another screen. */
-  result: string;
-  recommended: boolean;
-  option?: FixOption;
-};
+/** The typed extra grams for the level: a blank or unreadable box counts as 0. */
+export const typedExtra = (t: MacroText): MacroGrams => ({ protein: parseGrams(t.protein) ?? 0, carbs: parseGrams(t.carbs) ?? 0, fat: parseGrams(t.fat) ?? 0 });
 
-function lowestKcal(base: NutritionGoal, draft: Draft): number | null {
-  const p = draftToPlan(draft, base);
-  if (!p.ok) return null;
-  const w = weekTargets(base, p.plan, '2026-01-05', new Set(), 0);
-  return Math.min(...w.days.map((d) => d.calories));
+/** The higher weekdays (1 = Mon) of the week from `monday`, by the shared resolver. Empty when that week has none. */
+export function shownHighDays(d: Draft, monday: IsoDate, trainingDays: ReadonlySet<IsoDate>): number[] {
+  if (d.highDaysFrom === 'weekdays') return [...normalizeHighDays(d.highDays)];
+  const resolved = resolveWeekPlan(
+    { pattern: 'zigzag', highDays: [6, 7], extra: { protein: 0, carbs: 1, fat: 0 }, highDaysFrom: d.highDaysFrom, manualHighDates: d.manualHighDates },
+    monday,
+    trainingDays,
+  );
+  return resolved.pattern === 'zigzag' ? [...resolved.highDays] : [];
 }
 
-/** Scale the extras down (whole grams) so one higher day adds at most `maxKcal`. */
-function scaledExtra(extra: MacroText, maxKcal: number): MacroText {
-  const g = { protein: Number(extra.protein) || 0, carbs: Number(extra.carbs) || 0, fat: Number(extra.fat) || 0 };
-  const total = gramsKcal(g);
-  if (total <= maxKcal || total === 0) return extra;
-  const f = Math.max(0, maxKcal) / total;
-  return { protein: String(Math.floor(g.protein * f)), carbs: String(Math.floor(g.carbs * f)), fat: String(Math.floor(g.fat * f)) };
-}
-
-/** The ways to clear the floor errors, with the result of each. The first applicable `reduce_extra` / `raise_override` is recommended. */
-export function fixChoices(draft: Draft, base: NutritionGoal, errors: readonly PlanIssue[]): FixChoice[] {
-  const out: FixChoice[] = [];
-  for (const e of errors) {
-    for (const o of e.options) {
-      if (o.kind === 'reduce_extra') {
-        const next = { ...draft, extra: scaledExtra(draft.extra, o.maxExtraKcal) };
-        const low = lowestKcal(base, next);
-        out.push({
-          id: 'reduce_extra',
-          title: 'Reduce extras',
-          effect: `Add at most ${kcal(o.maxExtraKcal)} on each higher day`,
-          result: low === null ? '' : `Lower days ${groupNumber(low)}`,
-          recommended: true,
-          option: o,
-        });
-      } else if (o.kind === 'fewer_high_days') {
-        const next = { ...draft, highDays: normalizeHighDays(draft.highDays).slice(0, o.maxHighDays) };
-        const low = lowestKcal(base, next);
-        out.push({
-          id: 'fewer_high_days',
-          title: o.maxHighDays === 1 ? 'Use one higher day' : `Use ${o.maxHighDays} higher days`,
-          effect: `Keep ${o.maxHighDays} of your ${draft.highDays.length} higher days`,
-          result: low === null ? '' : `Lower days ${groupNumber(low)}`,
-          recommended: false,
-          option: o,
-        });
-      } else if (o.kind === 'raise_base') {
-        out.push({
-          id: 'raise_base',
-          title: 'Raise the daily goal',
-          effect: `Minimum that clears it: ${kcal(o.minBaseKcal)} a day (opens the calculator)`,
-          result: '',
-          recommended: false,
-          option: o,
-        });
-      } else if (o.kind === 'reduce_cut') {
-        // Training / rest days are grams against the base goal: lift each day under the floor with carbs.
-        const floorKcal = base.calories - o.maxCutKcal;
-        out.push({
-          id: 'raise_override',
-          title: `Raise to ${kcal(floorKcal)}`,
-          effect: `Add carbs to each day under ${kcal(floorKcal)}`,
-          result: `All days at least ${groupNumber(floorKcal)}`,
-          recommended: true,
-          option: o,
-        });
-      }
-    }
-  }
-  if (draft.pattern === 'zigzag' && out.length > 0) {
-    out.push({ id: 'to_training_rest', title: 'Switch to Training / rest', effect: "Targets follow the client's workout calendar", result: '', recommended: false });
-  }
-  // Only one recommended: the first.
-  let seen = false;
-  return out.map((c) => {
-    const rec = c.recommended && !seen;
-    if (rec) seen = true;
-    return { ...c, recommended: rec };
-  });
-}
-
-/** Applies one fix to a draft; `changes` is the "What changed" chips. Fixes that need another screen return the draft unchanged. */
-export function applyFix(draft: Draft, choice: FixChoice, base: NutritionGoal): { draft: Draft; changes: string[] } {
-  const o = choice.option;
-  if (choice.id === 'reduce_extra' && o?.kind === 'reduce_extra') {
-    const extra = scaledExtra(draft.extra, o.maxExtraKcal);
-    const changes = MACROS.filter((m) => extra[m] !== draft.extra[m]).map((m) => `${MACRO_LABEL[m]} +${draft.extra[m]} → +${extra[m]} g`);
-    return { draft: { ...draft, extra }, changes };
-  }
-  if (choice.id === 'fewer_high_days' && o?.kind === 'fewer_high_days') {
-    const high = normalizeHighDays(draft.highDays).slice(0, o.maxHighDays);
-    return { draft: { ...draft, highDays: high }, changes: [`Higher days ${draft.highDays.length} → ${high.length}`] };
-  }
-  if (choice.id === 'to_training_rest') {
-    return { draft: { ...draft, pattern: 'training_rest' }, changes: ['Pattern → Training / rest'] };
-  }
-  if (choice.id === 'raise_override' && o?.kind === 'reduce_cut') {
-    const minKcal = base.calories - o.maxCutKcal;
-    const next = { ...draft, training: { ...draft.training }, rest: { ...draft.rest } };
-    const changes: string[] = [];
-    for (const kind of ['training', 'rest'] as const) {
-      const g = { protein: Number(next[kind].protein) || 0, carbs: Number(next[kind].carbs) || 0, fat: Number(next[kind].fat) || 0 };
-      const short = minKcal - dayKcal(base, g);
-      if (short > 0) {
-        const carbs = g.carbs + Math.ceil(short / 4);
-        next[kind].carbs = String(carbs);
-        changes.push(`${kind === 'training' ? 'Training' : 'Rest'} day carbs ${g.carbs} → ${carbs} g`);
-      }
-    }
-    return { draft: next, changes };
-  }
-  return { draft, changes: [] };
+/**
+ * A tap on a day with "Pick days myself". A week with no pick yet shows the workout days, so the first tap starts from
+ * those still to come. A date already past is left alone.
+ */
+export function toggleManualDate(dates: readonly IsoDate[], date: IsoDate, monday: IsoDate, today: IsoDate, shown: readonly number[]): IsoDate[] {
+  if (date < today) return [...dates];
+  const inWeek = (x: IsoDate) => x >= monday && x <= addDays(monday, 6);
+  const start = dates.some(inWeek) ? [...dates] : [...dates, ...shown.map((n) => addDays(monday, n - 1)).filter((x) => x >= today)];
+  return (start.includes(date) ? start.filter((x) => x !== date) : [...start, date]).sort();
 }
 
 const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

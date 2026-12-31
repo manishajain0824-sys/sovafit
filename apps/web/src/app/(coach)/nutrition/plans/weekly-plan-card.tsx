@@ -103,8 +103,6 @@ export type WeeklyPlanCardProps = {
   differs: DiffersBox | null;
   madeHers: boolean;
   onGoBack: () => void;
-  /** 17b: "Raise the goal" under the Zigzag-is-off sentence; opens the Edit calories drawer. Only with one client shown. */
-  onRaiseGoal?: (() => void) | undefined;
   /** Her weekly plan could not be loaded: the error line and Try again show here, and nothing is compared with it. */
   hersFailed?: boolean;
   onRetryHers?: (() => void) | undefined;
@@ -165,8 +163,7 @@ export function WeeklyPlanCard(p: WeeklyPlanCardProps) {
 
       {p.zigzagOff ? (
         <div className={styles.zOff}>
-          <p id="zigzag-off" className={cx(styles.msg, styles.msgNote, styles.zOffMsg)}>{WARN}<span>{p.onRaiseGoal ? p.zigzagOff.replace(/ Raise the goal$/, '') : p.zigzagOff}</span></p>
-          {p.onRaiseGoal ? <button type="button" className={cx(styles.link, styles.zOffLink)} onClick={p.onRaiseGoal} data-testid="raise-goal">Raise the goal</button> : null}
+          <p id="zigzag-off" className={cx(styles.msg, styles.msgNote, styles.zOffMsg)}>{WARN}<span>{p.zigzagOff}</span></p>
         </div>
       ) : null}
       {p.hersFailed ? (

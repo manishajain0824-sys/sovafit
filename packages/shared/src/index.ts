@@ -2156,3 +2156,4 @@ export {
   wordsCameLater,
 } from './messages/report-versions';
 export type { ReportVersionFacts, ReportVersionKind, ReportVersionLine, ReportVersionRow } from './messages/report-versions';
+export { LEVEL_STEP_KCAL, levelDays, levelExtra, levelExtraForLowest, levelLimits, levelRatio, levelStep, levelTarget, type LevelGroup } from './food/week-level';

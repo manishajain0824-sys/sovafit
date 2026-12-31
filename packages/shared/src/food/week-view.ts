@@ -108,7 +108,6 @@ export type DayTargetView = {
   targets: MacroTargets | null;
   /** null = no plan applies (no chip). */
   kind: DayKind | null;
-  floorApplied: boolean;
   /** Why a higher day is higher: the coach picked this week's dates ('manual') or a workout is scheduled ('scheduled'); null otherwise. */
   highSource: 'scheduled' | 'manual' | null;
   /** Only on a day of a temporary calorie week: the coach's label and its last day. */
@@ -135,12 +134,11 @@ export function dayTargetView(
   records: readonly WeekPlanRecord[],
   day: IsoDate,
   trainingDays: ReadonlySet<IsoDate> | null,
-  floor: number,
   temps: readonly TempGoal[] = [],
 ): DayTargetView {
   const temp = tempGoalOn(temps, day);
-  if (!temp) return planDayView(base, planOn(records, day), day, trainingDays, floor);
-  return { ...planDayView(temp.targets, temp.plan, day, trainingDays, 0), stretch: { label: temp.label, endsOn: temp.endsOn } };
+  if (!temp) return planDayView(base, planOn(records, day), day, trainingDays);
+  return { ...planDayView(temp.targets, temp.plan, day, trainingDays), stretch: { label: temp.label, endsOn: temp.endsOn } };
 }
 
 /**
@@ -161,15 +159,15 @@ export function tempGoalLowestKcal(t: TempGoal): number | null {
   const last = scheduled ? first : t.endsOn;
   try {
     let low = Infinity;
-    for (let d = first, i = 0; d <= last && i < 7; d = addDays(d, 1), i++) low = Math.min(low, dayTargets(base, plan, d, false, 0).calories);
+    for (let d = first, i = 0; d <= last && i < 7; d = addDays(d, 1), i++) low = Math.min(low, dayTargets(base, plan, d, false).calories);
     return Number.isFinite(low) ? low : null;
   } catch {
     return null;
   }
 }
 
-function planDayView(base: MacroTargets | null, set: WeekPlan, day: IsoDate, trainingDays: ReadonlySet<IsoDate> | null, floor: number): DayTargetView {
-  const same: DayTargetView = { targets: base, kind: null, floorApplied: false, highSource: null };
+function planDayView(base: MacroTargets | null, set: WeekPlan, day: IsoDate, trainingDays: ReadonlySet<IsoDate> | null): DayTargetView {
+  const same: DayTargetView = { targets: base, kind: null, highSource: null };
   const goal = goalOf(base);
   if (set.pattern === 'linear' || !goal) return same;
   if (set.pattern === 'training_rest' && trainingDays === null) return same;
@@ -178,11 +176,11 @@ function planDayView(base: MacroTargets | null, set: WeekPlan, day: IsoDate, tra
   const plan = resolveWeekPlan(set, day, trainingDays ?? new Set());
   if (plan.pattern === 'linear') return same;
   try {
-    const t = dayTargets(goal, plan, day, trainingDays?.has(day) ?? false, floor);
+    const t = dayTargets(goal, plan, day, trainingDays?.has(day) ?? false);
     const manual = set.pattern === 'zigzag' && set.highDaysFrom === 'manual' && manualHighWeekdays(set.manualHighDates ?? [], day).length > 0;
     const dated = set.pattern === 'zigzag' && (set.highDaysFrom === 'scheduled' || set.highDaysFrom === 'manual');
     const highSource = t.kind !== 'higher' ? null : manual ? 'manual' : dated ? 'scheduled' : null;
-    return { targets: { calories: t.calories, protein: t.protein, carbs: t.carbs, fat: t.fat }, kind: t.kind, floorApplied: t.floorApplied, highSource };
+    return { targets: { calories: t.calories, protein: t.protein, carbs: t.carbs, fat: t.fat }, kind: t.kind, highSource };
   } catch {
     return same;
   }
@@ -235,7 +233,7 @@ export type WeekView = {
   /** Days of this week up to and including today (7 for a past week). */
   daysSoFar: number;
   floor: number;
-  /** False when a temporary calorie week puts a day of this week under the floor: "each day stays at" is then not true. */
+  /** False when a weekly plan or temporary calorie week puts a day of this week under the floor: "each day stays at" is then not true. */
   floorHolds: boolean;
 };
 
@@ -255,9 +253,10 @@ export function weekView(a: {
   const temps = a.temps ?? [];
   const monday = startOfWeek(a.day);
   const dates = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
-  const views = dates.map((d) => dayTargetView(a.base, a.records, d, a.trainingDays, a.floor, temps));
+  const views = dates.map((d) => dayTargetView(a.base, a.records, d, a.trainingDays, temps));
   if (views.every((v) => v.kind === null)) return null;
-  const underFloor = (v: DayTargetView) => v.stretch !== undefined && (v.targets?.calories ?? a.floor) < a.floor;
+  // A day the coach set under the minimum (weekly plan or temporary calorie week): it is what she asked for.
+  const underFloor = (v: DayTargetView) => (v.stretch !== undefined || v.kind !== null) && (v.targets?.calories ?? a.floor) < a.floor;
   const rows: WeekRow[] = dates.map((date, i) => {
     const v = views[i]!;
     const target = v.targets?.calories ?? null;
@@ -269,7 +268,7 @@ export function weekView(a: {
     else if (date < a.knownFrom) status = 'unknown';
     else if (!has) status = 'not_logged';
     else if (eaten === null) status = 'logged';
-    // A stretch day the coach set under the floor is only read against its own target.
+    // A day the coach set under the floor is only read against its own target.
     else if (eaten < a.floor && !underFloor(v)) status = 'below_floor';
     else if (target !== null && Math.abs(eaten - target) <= onTrackWindow(target)) status = 'on_track';
     else status = 'logged';

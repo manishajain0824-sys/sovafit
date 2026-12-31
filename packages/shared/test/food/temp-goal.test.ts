@@ -14,7 +14,7 @@ const zz = (over: Partial<TempGoalDbRow> = {}) =>
 const of = (r: TempGoalDbRow): TempGoal => tempGoalOf(r)!;
 const normalZigzag: WeekPlanRecord = { effectiveFrom: '2026-12-01', plan: { pattern: 'zigzag', highDays: [1], extra: { protein: 0, carbs: 60, fat: 0 } } };
 const kcal = (temps: TempGoal[], day: string, o: { records?: WeekPlanRecord[]; training?: Set<string> | null; floor?: number } = {}) =>
-  dayTargetView(base, o.records ?? [], day, o.training === undefined ? new Set() : o.training, o.floor ?? 1200, temps);
+  dayTargetView(base, o.records ?? [], day, o.training === undefined ? new Set() : o.training, temps);
 
 describe('tempGoalOf', () => {
   it('reads linear and zigzag rows, numeric strings and a goal with calories only', () => {
@@ -49,13 +49,12 @@ describe('the goal of a day in a temporary calorie week', () => {
     expect(kcal(t, addDays(MON, 1), { records: [normalZigzag] })).toMatchObject({ kind: null, targets: { calories: 2300 } });
     expect(kcal(t, addDays(MON, 7), { records: [normalZigzag] }).kind).toBe('higher');
   });
-  it('is never lifted to the minimum; a normal plan still is', () => {
+  it('is never lifted to the minimum, and neither is a normal plan', () => {
     // 1,100 a day, +240 on Sat and Sun: Mon to Fri 1,004.
     const low = [of(zz({ calories: 1100 }))];
     expect([0, 1, 2, 3, 4, 5, 6].map((d) => kcal(low, addDays(MON, d)).targets?.calories)).toEqual([1004, 1004, 1004, 1004, 1004, 1340, 1340]);
-    expect(kcal(low, MON).floorApplied).toBe(false);
-    const normal = dayTargetView({ ...base, calories: 1210 }, [normalZigzag], addDays(MON, 1), new Set(), 1200);
-    expect(normal).toMatchObject({ floorApplied: true, targets: { calories: 1200 } });
+    const normal = dayTargetView({ ...base, calories: 1210 }, [normalZigzag], addDays(MON, 1), new Set());
+    expect(normal.targets!.calories).toBeLessThan(1200);
   });
   it('workout days: the first three of the whole week, as the database does; plain while the dates are unknown', () => {
     // The numbers of nutrition_temp_goals.test.sql: Tue, Thu, Fri, Sat scheduled, the stretch from Wed to the next Wed.
@@ -65,7 +64,7 @@ describe('the goal of a day in a temporary calorie week', () => {
     expect(kcal(t, addDays(MON, 3), { training: null })).toMatchObject({ kind: null, targets: { calories: 1800 } });
   });
   it('works without a known normal goal (its copy can be missing offline)', () => {
-    expect(dayTargetView(null, [], MON, null, 1200, [of(row())]).targets?.calories).toBe(2300);
+    expect(dayTargetView(null, [], MON, null, [of(row())]).targets?.calories).toBe(2300);
   });
 });
 
@@ -109,7 +108,7 @@ describe('the lowest day of a stretch (the coach\'s warning)', () => {
   it('is the lowest dayTargetView of the stretch, over its own days only', () => {
     expect(tempGoalLowestKcal(of(row()))).toBe(2300);
     const all = of(zz({ calories: 1300 }));
-    const days = Array.from({ length: 7 }, (_, i) => dayTargetView(null, [], addDays(MON, i), new Set(), 0, [all]).targets!.calories!);
+    const days = Array.from({ length: 7 }, (_, i) => dayTargetView(null, [], addDays(MON, i), new Set(), [all]).targets!.calories!);
     expect(tempGoalLowestKcal(all)).toBe(Math.min(...days));
     // Only its higher days (Sat and Sun): no lower day exists, so nothing is under the average.
     const weekend = of(zz({ calories: 1300, starts_on: addDays(MON, 5), ends_on: addDays(MON, 6), high_days: [6, 7] }));
@@ -141,5 +140,14 @@ describe('stretchTag', () => {
     expect(stretchTag({ label: null, endsOn: '2026-12-28' })).toBe('Until 28 Dec');
     expect(stretchTag(null)).toBeNull();
     expect(stretchTag(undefined)).toBeNull();
+  });
+});
+
+describe('the week view with a weekly plan under the minimum', () => {
+  it('no "under your minimum" for eating what the coach set, and no promise of the minimum', () => {
+    const low: WeekPlanRecord = { effectiveFrom: MON, plan: { pattern: 'zigzag', highDays: [6, 7], extra: { protein: 0, carbs: 100, fat: 0 } } };
+    const w = weekView({ base: { ...base, calories: 1300 }, records: [low], day: MON, today: addDays(MON, 3), trainingDays: new Set(), kcalByDay: new Map([[MON, 1140]]), knownFrom: '2026-11-01', floor: 1200 })!;
+    expect(w.rows[0]).toMatchObject({ target: 1140, status: 'on_track' });
+    expect(w.floorHolds).toBe(false);
   });
 });

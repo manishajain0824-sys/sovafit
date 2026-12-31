@@ -11248,7 +11248,7 @@ export type Database = {
           p_positive_on?: boolean
           p_workspace_id: string
         }
-        Returns: string
+        Returns: Json
       }
       save_nutrition_week_plan_days: {
         Args: {
