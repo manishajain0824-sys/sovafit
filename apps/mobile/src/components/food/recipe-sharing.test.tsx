@@ -12,7 +12,7 @@ const actions = { openSheet: vi.fn(), closeSheet: vi.fn(), share: vi.fn(), updat
 const alert = vi.fn();
 let asked: unknown[] = [];
 
-vi.mock('react', async (orig) => ({ ...(await orig<object>()), useState: (v: unknown) => [v, () => undefined], useEffect: () => undefined }));
+vi.mock('react', async (orig) => ({ ...(await orig<object>()), useState: (v: unknown) => [v, () => undefined], useEffect: () => undefined, useRef: () => ({ current: null }) }));
 vi.mock('react-native', () => ({
   StyleSheet: { create: (s: unknown) => s },
   Platform: { OS: 'ios', get isPad() { return pad; } },
