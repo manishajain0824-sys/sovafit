@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { contentsLine, mealFactsLine, mealTitle, planListTitle, planRowStatus, planTotalsLine, type IsoDate, type PlanRowKind } from '@caltracker/shared';
-import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { BottomSheet, SheetScrollView } from '@/components/ui/bottom-sheet';
 import { Divider } from '@/components/ui/divider';
 import { Skeleton } from '@/components/ui/skeleton';
 import { recipeMediaOf, type BookRecipe, type DayView, type MobilePlanItem, type RecipeMedia, type SlotView } from '@/lib/meal-plan-logic';
@@ -191,7 +191,7 @@ export function PlanSlotSheet({
   const several = slot && !slot.pick && slot.shown.length > 1;
   return (
     <BottomSheet visible={slot !== null} onClose={onClose} dragToDismiss sheetTestID="plan-row-sheet" bottomPad={{ extra: 16 }} sheetStyle={styles.sheet}>
-      <View style={styles.sheetColumn}>
+      <SheetScrollView contentContainerStyle={styles.sheetColumn}>
         <View style={styles.grabber} accessibilityElementsHidden importantForAccessibility="no" />
         {slot && simple ? (
           <PlanHero
@@ -221,7 +221,7 @@ export function PlanSlotSheet({
             onElse={() => onElse(slot)}
           />
         ) : null}
-      </View>
+      </SheetScrollView>
     </BottomSheet>
   );
 }

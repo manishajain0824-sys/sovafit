@@ -136,7 +136,9 @@ select is(tests.eo_rows('acc'), 'receipt:queued', 'still one receipt');
 select results_eq($$select o.email_key, o.plan_tier::text, o.plan_interval::text, bp.razorpay_payment_id from public.billing_email_outbox o
   join public.billing_payments bp on bp.id = o.payment_id$$, $$values ('receipt:pay_acc'::text, 'pro'::text, 'month'::text, 'pay_acc'::text)$$,
   'it belongs to the saved payment');
-select ok(not exists (select 1 from public.billing_email_outbox o where o::text ~ '(@|4242|Eo acc)'), 'no address, name or card in the row');
+-- Random ids and clock fractions can hold '4242' by chance: they are cut out, every other value is still searched.
+select ok(not exists (select 1 from public.billing_email_outbox o where regexp_replace(o::text,
+  '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|:\d\d\.\d+', '', 'g') ~ '(@|4242|Eo acc)'), 'no address, name or card in the row');
 select throws_ok(format($$insert into public.billing_email_outbox (workspace_id, kind, email_key, razorpay_subscription_id, plan_tier, plan_interval)
   values (%L, 'receipt', 'receipt:x', 'sub_acc', 'pro', 'month')$$, :'ws'), '23514', null, 'a receipt without a saved payment is impossible');
 select throws_ok(format($$insert into public.billing_email_outbox (workspace_id, kind, email_key, payment_id, razorpay_subscription_id, plan_tier, plan_interval)

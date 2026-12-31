@@ -7,7 +7,8 @@ import { AppState } from 'react-native';
 import { mergeFresh, type ReactionKey } from '@caltracker/shared';
 import { deleteOwnMessage, editMessage, setReaction } from './chat-actions';
 import { applyChanged, isNewLostSet, replaceThread, toGroupMessage, type GroupMessage, type GroupMessageRow, type GroupReactionRow } from './group-logic';
-import { GROUP_PAGE_SIZE, loadGroup, loadGroupMessage, loadGroupMessages, loadGroupReactions, markGroupRead, type GroupInfo } from './groups-api';
+import { loadAround, loadNewer as readNewer } from './chat-search-api';
+import { GROUP_COLUMNS, GROUP_PAGE_SIZE, loadGroup, loadGroupMessage, loadGroupMessages, loadGroupReactions, markGroupRead, type GroupInfo } from './groups-api';
 import { shouldMarkRead } from './read-rules';
 import { subscribeChanges } from './realtime';
 import { useGroups } from './use-groups';
@@ -23,6 +24,13 @@ export function useGroupThread(groupId: string) {
   const [info, setInfo] = useState<GroupInfo | null>(null);
   const [messages, setMessages] = useState<GroupMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
+  // Opened at one message (search, "Show in chat"): the messages around it, not the latest. `anchor` is that message
+  // while newer ones are still to come ("Show newer messages"); every fresh read then reads around it again.
+  const [hasNewer, setHasNewer] = useState(false);
+  const anchor = useRef<string | null>(null);
+  /** Where the last jump landed: the screen scrolls there, or says the message is gone. */
+  const [landed, setLanded] = useState<{ id: string; found: boolean; n: number } | null>(null);
+  const landing = useRef<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [viewing, setViewing] = useState(false);
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
@@ -33,6 +41,8 @@ export function useGroupThread(groupId: string) {
   const changed = useRef<GroupMessage[]>([]);
 
   const add = useCallback((message: GroupMessage) => {
+    // Away from the latest: a new message would sit below a gap. "Show newer messages" reads it in order.
+    if (anchor.current !== null) return;
     arrived.current.push(message);
     setMessages((prev) => mergeFresh(prev, [message]));
   }, []);
@@ -43,7 +53,11 @@ export function useGroupThread(groupId: string) {
     heldNow.current = messages;
   });
 
+  // Edits and deletes of messages not held: a quote of one must be read again.
+  const [offPage, setOffPage] = useState(0);
+
   const change = useCallback((message: GroupMessage) => {
+    if (!heldNow.current.some((m) => m.id === message.id)) setOffPage((n) => n + 1);
     // Kept until the next fresh read: an earlier page that arrives later must not undo it (see loadEarlier).
     changed.current.push(message);
     setMessages((prev) => applyChanged(prev, message));
@@ -56,8 +70,18 @@ export function useGroupThread(groupId: string) {
     changed.current = [];
     try {
       const group = await loadGroup(groupId, me);
-      const rows = group ? await loadGroupMessages(groupId) : [];
+      const at = anchor.current;
+      const around = group && at !== null ? await loadAround<GroupMessageRow>({ kind: 'group', id: groupId }, at, GROUP_COLUMNS) : null;
+      const rows = !group ? [] : around ? around.rows : await loadGroupMessages(groupId);
       if (mine !== run.current) return;
+      // Deleted, or out of reach since: back to the latest.
+      if (!around || !around.newerMore) anchor.current = null;
+      setHasNewer(around?.newerMore ?? false);
+      // Said by whichever read finishes for the jump: a focus read started just after it replaces it.
+      if (landing.current !== null && landing.current === at) {
+        landing.current = null;
+        setLanded((prev) => ({ id: at, found: around !== null, n: (prev?.n ?? 0) + 1 }));
+      }
       if (!group) {
         setMessages([]);
         setStatus('gone');
@@ -66,13 +90,23 @@ export function useGroupThread(groupId: string) {
       }
       setInfo(group);
       setMessages(replaceThread(rows.map(toGroupMessage), arrived.current, changed.current));
-      setHasMore(rows.length >= GROUP_PAGE_SIZE);
+      setHasMore(around ? around.olderMore : rows.length >= GROUP_PAGE_SIZE);
       setStatus('ready');
       void readReactions(rows.map((r) => r.id), () => mine === run.current);
     } catch {
       if (mine === run.current) setStatus((s) => (s === 'loading' ? 'offline' : s));
     }
   }, [groupId, me, refreshList, readReactions]);
+
+  /** Opens the thread at one message: the messages around it (it is read even when held, so the place is exact). */
+  const jumpTo = useCallback(
+    (messageId: string) => {
+      anchor.current = messageId;
+      landing.current = messageId;
+      return refetch();
+    },
+    [refetch],
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -115,7 +149,18 @@ export function useGroupThread(groupId: string) {
     );
   }, [groupId, viewing, add, change, react, refetch]);
 
-  useEffect(() => onSent?.((id, message) => id === groupId && add(message)), [onSent, groupId, add]);
+  useEffect(
+    () =>
+      onSent?.((id, message) => {
+        if (id !== groupId) return;
+        // My own message, sent while away from the latest: go back to the latest, where it is.
+        if (anchor.current !== null) {
+          anchor.current = null;
+          void refetch();
+        } else add(message);
+      }),
+    [onSent, groupId, add, refetch],
+  );
 
   const latestOther = messages.reduce<string | null>(
     (best, m) => (m.senderId !== me && (best === null || Date.parse(m.createdAt) > Date.parse(best)) ? m.createdAt : best),
@@ -156,6 +201,21 @@ export function useGroupThread(groupId: string) {
     setMessages((prev) => changed.current.reduce(applyChanged, mergeFresh(prev, rows.map(toGroupMessage))));
     if (rows.length < GROUP_PAGE_SIZE) setHasMore(false);
     void readReactions(rows.map((r) => r.id), () => mine === run.current);
+  }, [groupId, messages, readReactions]);
+
+  /** "Show newer messages": the next page after the newest held; the last page ends the away state. */
+  const loadNewer = useCallback(async () => {
+    const newest = messages[messages.length - 1];
+    if (!newest || anchor.current === null) return;
+    const mine = run.current;
+    const page = await readNewer<GroupMessageRow>({ kind: 'group', id: groupId }, newest.createdAt, GROUP_COLUMNS);
+    if (mine !== run.current) return;
+    setMessages((prev) => changed.current.reduce(applyChanged, mergeFresh(prev, page.rows.map(toGroupMessage))));
+    if (!page.more) {
+      anchor.current = null;
+      setHasNewer(false);
+    }
+    void readReactions(page.rows.map((r) => r.id), () => mine === run.current);
   }, [groupId, messages, readReactions]);
 
   /**
@@ -202,5 +262,5 @@ export function useGroupThread(groupId: string) {
     [showStored],
   );
 
-  return { status, info, messages, reactions, dropReactionsOf, hasMore, refreshing, refresh, loadEarlier, lostPhotos, reactTo, editOwn, deleteOwn };
+  return { status, info, messages, offPage, reactions, dropReactionsOf, hasMore, hasNewer, landed, jumpTo, loadNewer, refreshing, refresh, loadEarlier, lostPhotos, reactTo, editOwn, deleteOwn };
 }

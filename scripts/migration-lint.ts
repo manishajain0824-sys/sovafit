@@ -239,6 +239,32 @@ export function lintMigration(sql: string, file = 'migration.sql', existingTable
   return findings;
 }
 
+/**
+ * Migrations up to this version are already applied on hosted databases and may not be edited (a few of them set
+ * pg_trgm settings in SET clauses and got through); `extensionGucSets` must find nothing in any later one.
+ */
+export const HOSTED_GUC_RULE_AFTER = '20261230100200';
+
+/**
+ * `SET a.b = …` clauses of CREATE FUNCTION / PROCEDURE and ALTER FUNCTION / PROCEDURE: a dotted name is an extension or
+ * placeholder setting (pg_trgm.similarity_threshold …). Hosted Supabase refuses it ("permission denied to set
+ * parameter") unless the extension's library happens to be loaded in that session; local Postgres runs as superuser and
+ * allows it. Use `perform set_config(name, value, true)` inside the body instead. Core settings (search_path,
+ * enable_seqscan …) are fine.
+ */
+export function extensionGucSets(sql: string): { line: number; guc: string }[] {
+  if (!/\bset\s+"?[a-z_][a-z0-9_$]*"?\s*\.\s*"?[a-z_]/i.test(sql)) return [];
+  const out: { line: number; guc: string }[] = [];
+  for (const st of splitStatements(sql)) {
+    const s = normalise(st.text);
+    if (!/^(create\s+(or\s+replace\s+)?|alter\s+)(function|procedure)\b/.test(s)) continue;
+    for (const m of s.matchAll(/\bset\s+("?[a-z_][a-z0-9_$]*"?\s*\.\s*"?[a-z_][a-z0-9_$]*"?)/g)) {
+      out.push({ line: st.line, guc: grp(m, 1).replace(/["\s]/g, '') });
+    }
+  }
+  return out;
+}
+
 /** Migration file names from `supabase db push --dry-run` output, in order, without duplicates (same pattern as _deploy.yml). */
 export function pendingFromDryRun(output: string): string[] {
   return [...new Set([...output.matchAll(/\b(\d{8,}_[A-Za-z0-9_-]*\.sql)\b/g)].map((m) => grp(m, 1)))];

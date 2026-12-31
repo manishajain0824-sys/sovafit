@@ -121,7 +121,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       } catch {
         // keep the cache copies: better than not sending
       }
-      await box.enqueue({ clientMsgId, conversationId: groupId, body: draft.body.trim(), createdAt, photos, state: 'sending' });
+      await box.enqueue({ clientMsgId, conversationId: groupId, body: draft.body.trim(), createdAt, photos, state: 'sending', ...(draft.replyToId ? { replyToId: draft.replyToId } : null) });
       await box.flush();
     })();
   }, []);
