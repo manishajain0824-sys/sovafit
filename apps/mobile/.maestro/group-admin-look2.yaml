@@ -1,0 +1,74 @@
+# Group admin look round 2 (2026-12-30): blocked sender, Group info, remove picture confirm, saved name. Screenshots only. NAME=admin
+appId: app.sovafit.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-group-admin, EMAIL: "${EMAIL}", NAME: "${NAME}" }
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: "${EMAIL}", PASSWORD: "${PASSWORD}" }
+- tapOn:
+    id: today-coach-bubble
+- extendedWaitUntil:
+    visible:
+      id: group-row
+    timeout: 20000
+- tapOn:
+    id: group-row
+- extendedWaitUntil:
+    visible: "Good work this week, everyone"
+    timeout: 20000
+
+- longPressOn: 'Me too. Back room?'
+- extendedWaitUntil:
+    visible:
+      id: hold-actions
+    timeout: 10000
+- takeScreenshot: 6a-hold-menu
+- tapOn: 'Block Nina.*'
+- tapOn: 'Block'
+- extendedWaitUntil:
+    visible: 'Good work this week, everyone'
+    timeout: 10000
+- takeScreenshot: 6b-chat-after-block
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-member
+    timeout: 20000
+- takeScreenshot: 1-group-info
+- tapOn:
+    id: group-photo-edit
+- extendedWaitUntil:
+    visible:
+      id: group-photo-remove
+    timeout: 10000
+- takeScreenshot: 5a-sheet-with-picture
+- tapOn:
+    id: group-photo-remove
+- extendedWaitUntil:
+    visible:
+      id: delete-ask
+    timeout: 10000
+- takeScreenshot: 4-remove-picture-confirm
+- tapOn:
+    id: delete-ask-cancel
+- tapOn:
+    id: group-rename
+- tapOn:
+    id: group-name-input
+- eraseText: 30
+- inputText: 'Dawn squad'
+- takeScreenshot: 7a-name-typed
+- tapOn:
+    id: group-name-save
+- extendedWaitUntil:
+    visible: 'Dawn squad'
+    timeout: 10000
+- takeScreenshot: 7b-name-saved

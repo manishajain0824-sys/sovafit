@@ -1,0 +1,38 @@
+# Group admin look round 2: largest text, chat without sender pictures. NAME=admin
+appId: app.sovafit.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-group-admin, EMAIL: "${EMAIL}", NAME: "${NAME}" }
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: "${EMAIL}", PASSWORD: "${PASSWORD}" }
+- tapOn:
+    id: today-coach-bubble
+- extendedWaitUntil:
+    visible:
+      id: group-row
+    timeout: 20000
+- tapOn:
+    id: group-row
+- extendedWaitUntil:
+    visible: "Good work this week, everyone"
+    timeout: 20000
+
+- takeScreenshot: 3a-chat-largest-text
+- scrollUntilVisible:
+    element: 'Morning! Who’s in for Friday?'
+    optional: true
+- takeScreenshot: 3b-chat-largest-text-older
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-member
+    timeout: 20000
+- takeScreenshot: 3c-group-info-largest-text
