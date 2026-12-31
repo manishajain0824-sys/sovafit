@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.media.ExifInterface
@@ -26,24 +27,46 @@ import org.json.JSONObject
  * Reads the text of a nutrition label photo with Google ML Kit, on the phone: the picture and its text are not sent
  * anywhere. The steps and the JSON are those of ios/LabelReaderCore.swift (which the label rules were tested with):
  *   1. read the whole photo; with few nutrient words, try it turned and enlarged;
- *   2. straighten by the angle of the nutrient lines, crop the table, and read it again at three text sizes.
+ *   2. straighten by the angle of the nutrient lines, crop the table, and read it again at seven text sizes, plain and high-contrast.
+ * Common misreadings are then repaired (LabelReaderText).
  * iOS also reads with two older Apple models for a lone digit in a cell; ML Kit has no such second model.
  * No Expo import here, so the same file also runs in a bare test app to score it against the test photos.
  */
 internal object LabelReaderCore {
   /** Call off the main thread: it waits for each reading. */
   fun read(file: File, languages: List<String>): JSONObject {
+    val latin = TextRecognizerOptions.DEFAULT_OPTIONS
+    // Indian labels: the Devanagari model often misreads Latin digits, so the Latin model reads them too.
     val options = if (languages.any { it.startsWith("hi") }) {
-      DevanagariTextRecognizerOptions.Builder().build()
+      listOf(latin, DevanagariTextRecognizerOptions.Builder().build())
     } else {
-      TextRecognizerOptions.DEFAULT_OPTIONS
+      listOf(latin)
     }
-    val recognizer = TextRecognition.getClient(options)
-    try {
-      return read(recognizer, upright(file))
-    } finally {
-      recognizer.close()
+    val img = upright(file)
+    val readings = options.map { o ->
+      val recognizer = TextRecognition.getClient(o)
+      try {
+        read(recognizer, img)
+      } finally {
+        recognizer.close()
+      }
     }
+    val passes = readings.flatMap { r -> r.getJSONArray("passes").let { a -> List(a.length()) { a.getJSONObject(it) } } }
+    repair(passes)
+    return readings.first().put("passes", JSONArray(passes))
+  }
+
+  /** Rewrites the usual misreadings in every line and word, using what all the passes of this photo saw. */
+  private fun repair(passes: List<JSONObject>) {
+    val items = passes.flatMap { p ->
+      val lines = p.getJSONArray("lines")
+      List(lines.length()) { lines.getJSONObject(it) }.flatMap { l ->
+        val words = l.getJSONArray("w")
+        listOf(l) + List(words.length()) { words.getJSONObject(it) }
+      }
+    }
+    val stems = LabelReaderText.stems(items.map { it.getString("t") })
+    items.forEach { it.put("t", LabelReaderText.repair(it.getString("t"), stems)) }
   }
 
   private fun read(recognizer: TextRecognizer, img0: Bitmap): JSONObject {
@@ -74,7 +97,8 @@ internal object LabelReaderCore {
     if (keys.size >= 2) {
       val box = LabelReaderGeometry.table(keys, angle, width, height)
       val lineHeight = max(4.0, LabelReaderGeometry.median(keys.map { LabelReaderGeometry.height(it) }))
-      for (target in listOf(26.0, 40.0, 60.0)) {
+      // Each size is read as is and in high-contrast grey, which helps with coloured and glossy packs.
+      for (target in listOf(20.0, 26.0, 32.0, 40.0, 50.0, 60.0, 80.0)) for (paint in listOf(plain, contrast)) {
         val s = LabelReaderGeometry.scale(target, lineHeight, box)
         val w = ((box.x1 - box.x0) * s).toInt()
         val h = ((box.y1 - box.y0) * s).toInt()
@@ -86,7 +110,7 @@ internal object LabelReaderCore {
           translate(-box.x0.toFloat(), -box.y0.toFloat())
           rotate(-Math.toDegrees(angle).toFloat())
           translate((-width / 2).toFloat(), (-height / 2).toFloat())
-          drawBitmap(img, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+          drawBitmap(img, 0f, 0f, paint)
         }
         passes.put(pass(target, lines(recognizer, crop)) { Point(it.x / s + box.x0, it.y / s + box.y0) })
         crop.recycle()
@@ -97,6 +121,14 @@ internal object LabelReaderCore {
       .put("keys", keys.size)
       .put("turned", turned)
       .put("passes", passes)
+  }
+
+  private val plain = Paint(Paint.FILTER_BITMAP_FLAG)
+
+  private val contrast = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+    val k = 2.6f
+    val row = floatArrayOf(.3f * k, .59f * k, .11f * k, 0f, 128f * (1 - k))
+    colorFilter = ColorMatrixColorFilter(floatArrayOf(*row, *row, *row, 0f, 0f, 0f, 1f, 0f))
   }
 
   /** One ML Kit reading of an image: lines with their corners and each word's corners, in the image's pixels. */
