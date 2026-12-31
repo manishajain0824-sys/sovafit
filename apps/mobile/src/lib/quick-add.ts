@@ -76,7 +76,7 @@ export async function quickAddFoods(deps: QuickAddDeps, target: FoodTarget, sour
       throw e;
     }
   };
-  const mealId = await addFoodToDayWithRetry({ ...deps, add: send, edited }, target.meal, target.day, items, { isTransient: deps.isTransient, ...(deps.wait ? { wait: deps.wait } : {}) });
+  const mealId = await addFoodToDayWithRetry({ ...deps, add: send, edited }, target.meal, target.day, items, { isTransient: deps.isTransient, newId: deps.newKey, ...(deps.wait ? { wait: deps.wait } : {}) });
   // These foods are in: their keys go under every name they were kept by, with those names' notes, also from a first try in
   // another list. One left behind would make a later, real add of the same row add nothing.
   const sent = new Set(items.map((i) => i.key));
