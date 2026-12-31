@@ -5,7 +5,8 @@ import type { ThemeName } from '@caltracker/design-tokens';
 import { accentSmall, radius } from '@caltracker/design-tokens';
 import { font, foodText } from '@/components/food/food-type';
 import { viewfinderStyles } from '@/components/food/scan-viewfinder';
-import { accentWashImage, leftEdgeLine, painterCardStyle } from '@/components/ui/painter-style';
+import { MenuIcon } from '@/components/ui/menu-sheet';
+import { accentWashImage, iconTileStyle, leftEdgeLine, painterCardStyle } from '@/components/ui/painter-style';
 import { fontFamilyFor } from '@/theme/fonts';
 import { checkTint, palette, pressedOpacity, viewfinder } from '@/theme/theme';
 
@@ -78,6 +79,33 @@ export function LabelNote({ body, scheme }: { body: string; scheme: ThemeName })
   );
 }
 
+/** "Photograph the label" on top of Create a food: the accent card with the camera in its icon tile. */
+export function LabelPhotoCard({ onPress, scheme }: { onPress: () => void; scheme: ThemeName }) {
+  const a = accentSmall[scheme];
+  const line = leftEdgeLine(radius.card - 1, a.lineWidth, a.line);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Photograph the label. Fills in the numbers. The photo stays on your phone."
+      testID="custom-photograph"
+      style={({ pressed }) => [painterCardStyle('l1', scheme), styles.photoCard, pressed && { opacity: pressedOpacity }]}
+    >
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundImage: accentWashImage(scheme) }]} />
+      <View pointerEvents="none" style={line.clip}>
+        <View style={line.line} />
+      </View>
+      <View style={iconTileStyle(scheme)}>
+        <MenuIcon name="camera" color={palette.ink} />
+      </View>
+      <View style={styles.optionText}>
+        <Text style={font(700, 15)}>Photograph the label</Text>
+        <Text style={[font(500, 13), foodText.muted]}>Fills in the numbers. The photo stays on your phone.</Text>
+      </View>
+    </Pressable>
+  );
+}
+
 /** "This is for the prepared food": inside the numbers card, in place of the usual hint line. */
 export function PreparedNotice({ scheme }: { scheme: ThemeName }) {
   return (
@@ -120,6 +148,7 @@ const styles = StyleSheet.create({
   shutterDot: { width: SHUTTER - 16, height: SHUTTER - 16, borderRadius: (SHUTTER - 16) / 2, backgroundColor: palette.primary },
   shutterDotBusy: { backgroundColor: palette.text2, opacity: 0.6 },
   note: { gap: 4, overflow: 'hidden' },
+  photoCard: { flexDirection: 'row', alignItems: 'center', gap: 12, overflow: 'hidden' },
   prepared: { gap: 2 },
   option: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1.5 },
   optionOn: { borderColor: palette.primary },

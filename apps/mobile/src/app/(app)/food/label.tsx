@@ -27,16 +27,19 @@ type Phase =
   | { kind: 'column'; left: LabelReading; right: LabelReading; pick: 0 | 1 | 'neither' | null };
 
 /**
- * Photograph the label: after a barcode scan found nothing, the person photographs the pack's nutrition table and the
+ * Photograph the label: after a barcode scan found nothing, or from Create a food (`?from=form`, pushed over the form, which
+ * takes the numbers when this closes), the person photographs the pack's nutrition table and the
  * numbers are read on the phone (Apple Vision; nothing is uploaded, and the camera's temporary copy is deleted right
  * after it is read). What was read opens Create a food, filled in and marked where the reading was unsure; nothing is
  * saved until the person taps Save food there. Problems offer "Take again", the numbers that were read, or typing.
- * `?barcode=` is kept and saved with the food.
+ * `?barcode=` and `?day=` are kept for the form.
  */
 export default function LabelPhotoScreen() {
   const { scheme } = useTheme();
   const router = useRouter();
-  const params = useLocalSearchParams<{ barcode?: string; day?: string }>();
+  const params = useLocalSearchParams<{ barcode?: string; day?: string; from?: string }>();
+  // Opened over Create a food: close back onto it, so what was typed there stays.
+  const fromForm = params.from === 'form';
   const labelPhoto = useLabelPhoto();
   const [permission] = useCameraPermissions();
   const [phase, setPhase] = useState<Phase>({ kind: 'camera' });
@@ -58,21 +61,28 @@ export default function LabelPhotoScreen() {
 
   const barcode = cleanBarcode(params.barcode);
   // As the scanner's own "Create a food": the barcode goes with the form (saved with the food, not shown).
-  const formParams = barcode ? { barcode } : {};
-  // The camera was allowed on the scanner, the only way here. If it no longer is, the scanner asks (its own words).
+  const formParams = { ...(barcode ? { barcode } : {}), ...(params.day ? { day: params.day } : {}) };
+  // The camera was allowed on the scanner or Create a food, the ways here. If it no longer is, go back to them.
   // Label photo off for this account (label-photo-flag.ts), e.g. opened by a link: back to the scanner too.
   const allowed = !!permission?.granted && labelPhoto;
   const back = permission !== null && !allowed;
   useEffect(() => {
-    if (back) router.replace({ pathname: '/food/scan', params: params.day ? { day: params.day } : {} });
-  }, [back, router, params.day]);
+    if (!back) return;
+    if (fromForm) router.back();
+    else router.replace({ pathname: '/food/scan', params: params.day ? { day: params.day } : {} });
+  }, [back, router, params.day, fromForm]);
 
   const openForm = (draft: LabelDraft) => {
     setLabelDraft(draft);
-    router.replace({ pathname: '/food/custom', params: { ...formParams, label: '1' } });
+    if (fromForm) router.back();
+    else router.replace({ pathname: '/food/custom', params: { ...formParams, label: '1' } });
   };
   // "Type it in" / "Neither one": an empty form, or the first photo's numbers when "Add another photo" came before.
-  const typeItIn = () => (kept.current ? openForm(kept.current) : router.replace({ pathname: '/food/custom', params: formParams }));
+  const typeItIn = () => {
+    if (kept.current) openForm(kept.current);
+    else if (fromForm) router.back();
+    else router.replace({ pathname: '/food/custom', params: formParams });
+  };
   const merged = (r: LabelReading): LabelDraft => (kept.current ? mergeDrafts(kept.current, draftFrom(r)) : draftFrom(r));
 
   /** Where one reading leads: the form, or the card that says what is wrong with it. */

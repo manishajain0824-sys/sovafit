@@ -101,10 +101,12 @@ describe('Photograph the label', () => {
   });
 
   it('opens Create a food filled in, or empty for "Type it in": always with the barcode, never saving by itself', () => {
-    expect(label).toMatch(/const openForm = \(draft: LabelDraft\) => \{\s*setLabelDraft\(draft\);\s*router\.replace\(\{ pathname: '\/food\/custom', params: \{ \.\.\.formParams, label: '1' \} \}\);/);
+    expect(label).toMatch(/const openForm = \(draft: LabelDraft\) => \{\s*setLabelDraft\(draft\);\s*if \(fromForm\) router\.back\(\);\s*else router\.replace\(\{ pathname: '\/food\/custom', params: \{ \.\.\.formParams, label: '1' \} \}\);/);
     // After a first photo that was read ("Add another photo"), "Type it in" and "Neither one" keep that photo's numbers.
-    expect(label).toContain("const typeItIn = () => (kept.current ? openForm(kept.current) : router.replace({ pathname: '/food/custom', params: formParams }));");
-    expect(label).toContain('const formParams = barcode ? { barcode } : {};');
+    expect(label).toContain("if (kept.current) openForm(kept.current);");
+    expect(label).toContain("else if (fromForm) router.back();");
+    expect(label).toContain("else router.replace({ pathname: '/food/custom', params: formParams });");
+    expect(label).toContain('const formParams = { ...(barcode ? { barcode } : {}), ...(params.day ? { day: params.day } : {}) };');
     expect(label).not.toMatch(/saveCustomFood|customFoodPayload/);
   });
 
@@ -114,7 +116,29 @@ describe('Photograph the label', () => {
 
   it('sends the person back to the scanner when the camera is not allowed or the label photo switch is off for them', () => {
     expect(label).toContain('const allowed = !!permission?.granted && labelPhoto;');
-    expect(label).toMatch(/if \(back\) router\.replace\(\{ pathname: '\/food\/scan'/);
+    expect(label).toMatch(/if \(!back\) return;\s*if \(fromForm\) router\.back\(\);\s*else router\.replace\(\{ pathname: '\/food\/scan'/);
+  });
+});
+
+describe('"Photograph the label" on Create a food (drawing-v2 2e)', () => {
+  it('sits on top of a new, typed-in food only, where the switch is on', () => {
+    expect(custom).toContain('{labelPhoto && !editId && !marks ? <LabelPhotoCard onPress={() => void photograph()} scheme={scheme} /> : null}');
+    expect(custom.indexOf('<LabelPhotoCard')).toBeLessThan(custom.indexOf('{basics}\n'));
+    expect(ui).toContain('Photograph the label');
+    expect(ui).toContain('Fills in the numbers. The photo stays on your phone.');
+  });
+
+  it('asks for the camera first, then opens the label camera over the form with the barcode and the day', () => {
+    const go = custom.slice(custom.indexOf('async function photograph'), custom.indexOf('async function save'));
+    expect(go.indexOf('requestCamera()')).toBeLessThan(go.indexOf('router.push'));
+    expect(go).toContain("router.push({ pathname: '/food/label', params: { from: 'form', ...(barcode ? { barcode } : {}), ...(params.day ? { day: params.day } : {}) } })");
+    expect(go).toContain('Linking.openSettings()');
+  });
+
+  it('coming back with a reading fills the numbers and keeps the typed name and brand', () => {
+    expect(label).toContain("const fromForm = params.from === 'form';");
+    expect(custom).toMatch(/useFocusEffect\(\s*useCallback\(\(\) => \{\s*if \(!photoAsked\.current\) return;\s*photoAsked\.current = false;\s*const draft = takeLabelDraft\(\);/);
+    expect(custom).toContain('setForm((p) => ({ ...filled.form, name: p.name, brand: p.brand }));');
   });
 });
 
@@ -150,7 +174,7 @@ describe('Create a food, filled from the photo', () => {
   it('takes the reading once, only for a new food opened from the label camera', () => {
     expect(custom).toContain("const fromLabel = !editId && params.label === '1';");
     expect(custom).toMatch(/if \(!fromLabel\) return;[^}]*const draft = takeLabelDraft\(\);\s*if \(!draft\) return;\s*const filled = formFromDraft\(draft\);\s*setForm\(filled\.form\);\s*setMarks\(filled\.marks\);/);
-    expect(custom.split('takeLabelDraft()').length).toBe(2);
+    expect(custom.split('takeLabelDraft()').length).toBe(3);
   });
 
   it('never saves by itself: Save food is the only way to save', () => {

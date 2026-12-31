@@ -1,11 +1,12 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Alert, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useCameraPermissions } from 'expo-camera';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Linking, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, foodLoadErrorMessage, isUuid, naturalSugar, switchFoodMode, type CustomFoodField, type CustomFoodForm, type FoodMode, type LoggableFood } from '@caltracker/shared';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { isMoreField, LabelNumbersCard, NutrientCards, PerAmountCard } from '@/components/food/custom-food-fields';
-import { LabelNote } from '@/components/food/label-ui';
+import { LabelNote, LabelPhotoCard } from '@/components/food/label-ui';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
@@ -15,6 +16,7 @@ import { afterSaveTarget, customFormDirty, errorsAfterChange, errorsFromSave, fo
 import { setCreatedNote, setPickedFood } from '@/lib/food-pick';
 import { takeLabelDraft } from '@/lib/label-draft-store';
 import { formFromDraft, labelNote, marksAfterChange, type LabelMarks } from '@/lib/label-flow';
+import { useLabelPhoto } from '@/lib/label-photo-flag';
 import { FoodCallError, fetchCustomFood, fetchCustomFoodByVersion, saveCustomFood } from '@/lib/food-items-api';
 import { useSession } from '@/lib/session';
 import { useDiscardGuard } from '@/lib/use-discard-guard';
@@ -34,6 +36,7 @@ const BASICS: { key: 'name' | 'brand'; label: string; placeholder?: string }[] =
  * `?edit=<food id>`: edit or delete my own food (the server refuses anyone else's).
  * `?label=1` (from "Photograph the label"): the boxes are filled from the photo's reading, which is taken once from
  * memory; a note on top says to check it, unsure boxes carry a "Check" tag, and nothing is saved until Save food.
+ * Where the label photo is on (label-photo-flag.ts), a new typed-in food offers "Photograph the label" on top.
  */
 export default function CustomFoodScreen() {
   const router = useRouter();
@@ -67,6 +70,23 @@ export default function CustomFoodScreen() {
     setForm(filled.form);
     setMarks(filled.marks);
   }, [fromLabel]);
+  const labelPhoto = useLabelPhoto();
+  const [, requestCamera] = useCameraPermissions();
+  // Set while the label camera is open over this form: what it read is taken when this form is in front again.
+  const photoAsked = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!photoAsked.current) return;
+      photoAsked.current = false;
+      const draft = takeLabelDraft();
+      if (!draft) return;
+      const filled = formFromDraft(draft);
+      setForm((p) => ({ ...filled.form, name: p.name, brand: p.brand }));
+      setMarks(filled.marks);
+      setFieldErrors({});
+      setProblems([]);
+    }, []),
+  );
   // A new food: the scanned digits, saved with it (not shown on the page). An edit sends none, so the saved one is kept.
   const barcode = editId ? null : cleanBarcode(params.barcode);
   const guard = useDiscardGuard(!loading && !loadError && customFormDirty(start, form));
@@ -116,6 +136,20 @@ export default function CustomFoodScreen() {
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => void remove() },
     ]);
+
+  async function photograph() {
+    // Already allowed or refused: this answers at once, without asking again.
+    const { granted } = await requestCamera();
+    if (!granted) {
+      Alert.alert('Camera access is off', 'Turn on Camera for Sovafit in Settings to photograph the label.', [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+      ]);
+      return;
+    }
+    photoAsked.current = true;
+    router.push({ pathname: '/food/label', params: { from: 'form', ...(barcode ? { barcode } : {}), ...(params.day ? { day: params.day } : {}) } });
+  }
 
   async function save() {
     if (!workspace || saving.current || loading || loadError) return;
@@ -220,6 +254,7 @@ export default function CustomFoodScreen() {
       {loading || loadError ? null : (
         <>
           {marks ? <LabelNote body={labelNote(marks)} scheme={scheme} /> : null}
+          {labelPhoto && !editId && !marks ? <LabelPhotoCard onPress={() => void photograph()} scheme={scheme} /> : null}
           {basics}
           {marks ? (
             <LabelNumbersCard form={form} errors={fieldErrors} marks={marks} onChange={change} onBlur={() => setChecked(true)} onUnit={(u) => change('perUnit', u)} onPiece={(p) => change('piece', p)} onMode={changeMode} scheme={scheme} fontScale={fontScale} />

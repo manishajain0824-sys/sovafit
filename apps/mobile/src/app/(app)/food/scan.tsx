@@ -127,7 +127,7 @@ export default function ScanFoodScreen() {
         <Text style={[font(500, 15), foodText.muted]}>We don't have barcode {phase.code} yet. Add it as your own food and the next scan will find it.</Text>
       </>
     );
-    // Label photo on (internal accounts for now): the photo is the main button and the card takes the hero look. Off: as before.
+    // Label photo on (iPhone and iPad): the photo is the main button and the card takes the hero look. Off: as before.
     body = labelPhoto ? (
       <Card variant="hero" style={styles.panel} testID="scan-not-found">
         {words}
