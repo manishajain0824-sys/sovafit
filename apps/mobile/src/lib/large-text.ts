@@ -149,6 +149,19 @@ export function keepTogether(text: string): string {
   return text.replace(/ /g, NBSP);
 }
 
+/** A number keeps its unit on its line ("1 serving is 13 g" never ends a line with "13"); other spaces still break. */
+export function keepUnitTogether(text: string): string {
+  return text.replace(/(\d) (g|kg|lb|oz|ml|kcal)\b/g, `$1${NBSP}$2`);
+}
+
+/**
+ * "P 16 g · C 88 g · F 3 g": each letter stays with its number and unit, so the line breaks only at the dots (never
+ * "P / 16 g").
+ */
+export function keepGroupsTogether(text: string): string {
+  return text.split(' · ').map(keepTogether).join(' · ');
+}
+
 /** "× 8" never splits, so the reps don't land alone on a line; the line may still break before the ×. */
 export function keepRepsTogether(detail: string): string {
   return detail.replace(/× (\d)/g, `×${NBSP}$1`);
@@ -166,4 +179,39 @@ export function keepSetTogether(detail: string): string {
 export function perBoxWidth(fontScale: number): number {
   const scale = Number.isFinite(fontScale) ? Math.min(Math.max(fontScale, 1), 3.2) : 1;
   return Math.max(96, Math.ceil(41 * scale) + 34);
+}
+
+/** From this text scale a very long word gets places to break (breakLongWords). */
+export const LONG_WORD_SCALE = 2;
+/** Words this long cannot fit one line of a small phone at the largest text; shorter ones are left whole. */
+export const LONG_WORD_LETTERS = 12;
+
+const SOFT_HYPHEN = '\u00AD';
+const isVowel = (letter: string | undefined): boolean => letter !== undefined && /[aeiouy]/i.test(letter);
+const isConsonant = (letter: string | undefined): boolean => letter !== undefined && !isVowel(letter);
+
+/**
+ * At the largest text sizes (from LONG_WORD_SCALE) a word of LONG_WORD_LETTERS letters or more cannot fit one line, and
+ * the phone then cuts it anywhere, with no hyphen ("straightfor / ward"). This marks places where it may break WITH a
+ * hyphen (soft hyphens, drawn only where a line really ends there): before a single consonant between two vowels
+ * ("Unbe-lievably") and between two consonants that stand between vowels ("straightfor-ward"), never leaving fewer than
+ * 2 letters before or 3 after. Below that scale, and for every shorter word, the text comes back unchanged.
+ */
+export function breakLongWords(text: string, fontScale: number): string {
+  if (!Number.isFinite(fontScale) || fontScale < LONG_WORD_SCALE) return text;
+  return text.replace(/[A-Za-z]+/g, (word) => {
+    if (word.length < LONG_WORD_LETTERS) return word;
+    let out = word.slice(0, 2);
+    let last = 0;
+    for (let i = 2; i < word.length; i += 1) {
+      const single = isVowel(word[i - 1]) && isConsonant(word[i]) && isVowel(word[i + 1]);
+      const pair = isVowel(word[i - 2]) && isConsonant(word[i - 1]) && isConsonant(word[i]) && isVowel(word[i + 1]);
+      if ((single || pair) && i - last >= 2 && word.length - i >= 3) {
+        out += SOFT_HYPHEN;
+        last = i;
+      }
+      out += word[i];
+    }
+    return out;
+  });
 }
