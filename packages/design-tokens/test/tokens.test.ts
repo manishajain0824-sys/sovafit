@@ -84,7 +84,7 @@ describe('superset exercise palette (logger board, 2026-11-28)', () => {
 describe('the whose-recipe tag (Luis, 31 Dec 2026)', () => {
   it('keeps its 12 px words readable on both tags in both themes', () => {
     for (const scheme of ['light', 'dark'] as const) {
-      for (const tag of Object.values(recipeTagColors[scheme])) expect(contrastRatio(tag.text, tag.bg)).toBeGreaterThanOrEqual(4.5);
+      for (const tag of [recipeTagColors[scheme].coach, recipeTagColors[scheme].member]) expect(contrastRatio(tag.text, tag.bg)).toBeGreaterThanOrEqual(4.5);
     }
   });
 });
