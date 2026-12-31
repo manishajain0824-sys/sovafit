@@ -305,7 +305,7 @@ export function WeekPlanEditor({
                 Open calculator
               </ButtonLink>
             </div>
-            <p className={cx(styles.numbers, styles.goalNumbers)} data-room={tr ? undefined : `${groupNumber(savedGoal.calories)}  ${goalLine(goalAtKcal(levelFrom, levelEnds.max))}`}>
+            <p className={cx(styles.numbers, styles.goalNumbers)} data-room={tr ? undefined : `${groupNumber(savedGoal.calories)}\u00a0\u00a0${goalLine(goalAtKcal(levelFrom, levelEnds.max))}`}>
               <span>
                 {base.calories === savedGoal.calories ? null : <s>{groupNumber(savedGoal.calories)}</s>}
                 {goalLine(base)}

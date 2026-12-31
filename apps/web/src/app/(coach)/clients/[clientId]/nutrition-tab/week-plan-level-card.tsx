@@ -287,7 +287,10 @@ export function LevelCard({
                   </i>
                   <b>{g.label}</b>
                   <span className={styles.pickKcal}>
-                    {groupNumber(g.key === 'daily' ? base.calories : g.key === 'high' ? days.high : days.low)} <small>kcal</small>
+                    <span className={styles.kcalNumber} data-room={room(Math.max(max, days.high))}>
+                      <span>{groupNumber(g.key === 'daily' ? base.calories : g.key === 'high' ? days.high : days.low)}</span>
+                    </span>{' '}
+                    <small>kcal</small>
                   </span>
                 </span>
                 {g.key === 'daily' ? (

@@ -35,6 +35,10 @@
 .pickOn .dot { border-color: var(--ct-primary); background: var(--ct-primary); color: var(--ct-on-primary); }
 .dot svg { width: 12px; height: 12px; stroke-width: 3.4; }
 .pickKcal { margin-left: auto; font-size: 17px; font-variant-numeric: tabular-nums; }
+/* Room for the most digits, so the row never wraps or unwraps during a drag. */
+.kcalNumber { display: inline-grid; justify-items: end; }
+.kcalNumber > span, .kcalNumber::after { grid-area: 1 / 1; }
+.kcalNumber::after { content: attr(data-room); visibility: hidden; }
 .pickKcal small { margin-left: 3px; font-size: 12.5px; color: var(--ct-text2); }
 .pickMacros { display: grid; margin: 3px 0 0 27px; font-size: 13px; font-weight: 600; color: var(--ct-text2); font-variant-numeric: tabular-nums; }
 /* Room for the longest numbers, so the chart below never moves when they get shorter. */
@@ -44,8 +48,9 @@
 .pickLine .tagRow { margin: 0; justify-items: end; }
 .pickNote { margin: 9px 0 0; font-size: 13.5px; font-weight: 600; color: var(--ct-text2); }
 .pickOn .pickMacros, .pickOn .pickKcal small { color: var(--ct-text); }
+/* geometricPrecision: Chrome on Linux otherwise rounds every letter up to a whole pixel, too wide for one line on a phone. */
 .tagRow { display: grid; justify-items: start; max-width: 100%; margin: 5px 0 0 27px; }
-.underTag { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 1px solid var(--ct-warning); border-radius: 999px; background: var(--ct-warning-bg); font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.underTag { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 1px solid var(--ct-warning); border-radius: 999px; background: var(--ct-warning-bg); font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; text-rendering: geometricPrecision; }
 .underTagRoom { visibility: hidden; }
 .underTagRoom::before { content: ''; flex: none; width: 12px; }
 .underTagRoom::after { content: attr(data-room); }
@@ -161,6 +166,7 @@
   .picks { gap: 7px; }
   .pick { padding: 10px; }
   .pick:not(.pickDaily) .pickKcal { flex-basis: 100%; margin-left: 27px; }
+  .pick:not(.pickDaily) .kcalNumber { justify-items: start; }
   .pickMacros { font-size: 11.5px; }
   .underTag { font-size: 11px; }
   .chart { grid-template-columns: minmax(0, 1fr) 66px; gap: 6px; }
