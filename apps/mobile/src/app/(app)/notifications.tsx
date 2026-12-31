@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { DEFAULT_PUSH_PREFS, withType, type PushPrefs } from '@caltracker/shared';
 import { NotificationsOffBanner } from '@/components/push/notifications-off-banner';
@@ -11,6 +11,7 @@ import { clockLabel, notificationsPaused, prefsEditable, prefsNote, settingsSect
 import { coachFirstName } from '@/lib/coach-tab';
 import { useCoachProfile } from '@/lib/use-coach-profile';
 import { DEVICE, SETTINGS_APP } from '@/lib/platform-copy';
+import { openPreviewSettings, PREVIEW_HINT } from '@/lib/preview-hint';
 import { usePush } from '@/lib/use-push';
 import { pressedOpacity } from '@/theme/theme';
 import { Card } from '@/components/ui/card';
@@ -102,16 +103,14 @@ export default function NotificationsSettingsScreen() {
         </View>
       ))}
 
-      {Platform.OS === 'ios' ? (
-        <View style={{ gap: space[1], paddingHorizontal: space[1] }}>
-          <Text style={text('caption')} testID="notifications-previews-note">
-            To hide message text on the lock screen, set Show Previews to When Unlocked in iOS Settings {'>'} Notifications {'>'} Sovafit.
-          </Text>
-          <View style={styles.start}>
-            <TextButton testID="notifications-previews-open-settings" title={`Open ${SETTINGS_APP}`} onPress={() => void Linking.openSettings()} />
-          </View>
+      <View style={{ gap: space[1], paddingHorizontal: space[1] }}>
+        <Text style={text('caption')} testID="notifications-previews-note">
+          {PREVIEW_HINT}
+        </Text>
+        <View style={styles.start}>
+          <TextButton testID="notifications-previews-open-settings" title={`Open ${SETTINGS_APP}`} onPress={() => void openPreviewSettings()} />
         </View>
-      ) : null}
+      </View>
 
       <TimeOptionsSheet
         title={editing ? TIME_TITLES[editing] : ''}
