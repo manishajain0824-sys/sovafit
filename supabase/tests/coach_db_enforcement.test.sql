@@ -64,6 +64,7 @@ select is(
     'is_coach_anywhere',           -- yes/no about the caller
     'is_group_admin',              -- yes/no about the caller's own admin role in a group (as the client; my_group_ids)
     'is_member_of',                -- yes/no about the caller's membership (policies; tables are restricted)
+    'join_confirmed_coach',        -- a client joining the coach they confirmed, by an invite to their own email; refuses coaches
     'leave_group_chat',            -- the caller's own group membership (as the client)
     'log_planned_item',            -- the caller logging a meal from their own plan assignment (as the client)
     'my_access',                   -- the caller's own pause status as a client (active / paused / none)
