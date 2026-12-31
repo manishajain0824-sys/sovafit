@@ -9,7 +9,7 @@
 -- Additive: the card and report kind checks are widened (every existing row passes), one nullable column and its index,
 -- one new function. build_community_card (from 20261221700000) and resolve_community_report (from 20261106013000) are
 -- replaced with the same signatures and only a recipe branch added; share/update_community_recipe and
--- private.community_recipe_stop (20261230500000) get the post. No policy changes. Sharing is still off
+-- private.community_recipe_stop (20261230700000) get the post. No policy changes. Sharing is still off
 -- (app_config.community_recipes_min_build is null). Deploy before any web or app change that reads it.
 -- Free tier ($0): a post is one row of under 1 KB; no new bucket, cron or function.
 
@@ -229,7 +229,7 @@ revoke execute on function public.build_community_card(uuid, uuid, jsonb) from p
 -- ---------------------------------------------------------------------------------------------------------------
 -- Share, update, stop
 -- ---------------------------------------------------------------------------------------------------------------
--- As 20261230500000, plus: the share's posts are deleted with it.
+-- As 20261230700000, plus: the share's posts are deleted with it.
 create or replace function private.community_recipe_stop(p_id uuid, p_reason text, p_by uuid) returns void
 language sql security definer set search_path = '' as $$
   update public.community_recipes set
@@ -292,8 +292,9 @@ begin
   if exists (select 1 from public.community_recipes s where s.recipe_id = p_recipe and s.stopped_at is null) then
     raise exception 'already_shared' using errcode = '23505';
   end if;
+  v_share := private.community_recipe_snapshot(v_recipe);
   if exists (select 1 from public.community_recipes s where s.recipe_id = p_recipe and s.stop_reason = 'coach'
-      and s.source_updated_at >= v_recipe.updated_at) then
+      and s.fingerprint = v_share.fingerprint) then
     raise exception 'removed_by_coach' using errcode = '42501';
   end if;
   if (select count(*) from public.community_recipes s
@@ -304,7 +305,6 @@ begin
     raise exception 'post_id_used' using errcode = '22023';
   end if;
 
-  v_share := private.community_recipe_snapshot(v_recipe);
   v_share.id := gen_random_uuid();
   v_share.community_id := v_community;
   v_share.workspace_id := v_recipe.workspace_id;
@@ -349,10 +349,10 @@ begin
   n := private.community_recipe_snapshot(v_recipe);
   update public.community_recipes set
     (name, description, how_to, how_to_marks, categories, yield_servings, cooked_weight_g, prep_minutes, cook_minutes,
-     photo_path, photo_thumb_path, photo_width, photo_height, ingredients, numbers, source_updated_at, updated_at)
+     photo_path, photo_thumb_path, photo_width, photo_height, ingredients, numbers, source_updated_at, fingerprint, updated_at)
     = (n.name, n.description, n.how_to, n.how_to_marks, n.categories, n.yield_servings, n.cooked_weight_g,
        n.prep_minutes, n.cook_minutes, n.photo_path, n.photo_thumb_path, n.photo_width, n.photo_height, n.ingredients,
-       n.numbers, n.source_updated_at, now())
+       n.numbers, n.source_updated_at, n.fingerprint, now())
   where id = p_id
   returning * into v_share;
   update public.community_posts p

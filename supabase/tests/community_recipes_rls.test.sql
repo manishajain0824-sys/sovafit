@@ -387,8 +387,8 @@ select id as r11 from public.recipes where owner_id = :'a3' and name = 'A3 dish 
 -- One share from earlier today, already stopped, so this test makes only 10 posts (the posts-per-minute limit).
 reset role;
 insert into public.community_recipes (community_id, workspace_id, author_id, recipe_id, post_id, source_updated_at,
-  shared_at, stopped_at, stop_reason)
-values (:'comm_a', :'ws_a', :'a3', :'r10', gen_random_uuid(), now(), now() - interval '1 hour', now(), 'owner');
+  fingerprint, shared_at, stopped_at, stop_reason)
+values (:'comm_a', :'ws_a', :'a3', :'r10', gen_random_uuid(), now(), 'x', now() - interval '1 hour', now(), 'owner');
 select tests.act_as(:'a3');
 select is((select count(public.share_community_recipe(r.id, gen_random_uuid()))::int from
   (select id from public.recipes where owner_id = :'a3' and id not in (:'r10', :'r11')) r), 9,
