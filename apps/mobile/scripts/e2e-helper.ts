@@ -966,7 +966,8 @@ export async function seedGroupAdmin(email: string, mode: string): Promise<void>
   await admin.from('group_chats').delete().eq('name', 'Morning crew');
   const people = { priya: await ensureUser('priya@demo.local', 'Priya Shah'), marco: await ensureUser('marco@demo.local', 'Marco Rossi'), nina: await ensureUser('nina@demo.local', 'Nina Park') };
   for (const id of Object.values(people)) await admin.from('workspace_members').upsert({ workspace_id: ws.id, user_id: id, role: 'client' }, { onConflict: 'workspace_id,user_id', ignoreDuplicates: true });
-  const photo = process.env.PHOTO ? readFileSync(process.env.PHOTO) : null;
+  const photoFile: string = String(process.env.PHOTO ?? '');
+  const photo = photoFile ? readFileSync(photoFile) : null;
   for (const id of [people.priya, people.nina]) {
     if (!photo) break;
     for (const name of ['avatar.webp', 'avatar-thumb.webp']) {
