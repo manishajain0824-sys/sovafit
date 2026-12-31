@@ -126,6 +126,6 @@ describe('Android workout notification', () => {
     expect(h.scheduled).toHaveLength(1);
     tap('expo.modules.notifications.actions.DEFAULT');
     await vi.waitFor(() => expect(h.scheduled).toHaveLength(2));
-    expect(h.scheduled[1]!.content).toEqual(h.scheduled[0]!.content);
+    expect(h.scheduled[1].content).toEqual(h.scheduled[0].content);
   });
 });

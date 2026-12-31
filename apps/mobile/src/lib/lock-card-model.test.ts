@@ -389,20 +389,20 @@ describe('lockCardPlan: added weight on a bodyweight exercise', () => {
   const log = () => {
     const bare = () => set('normal', { targetWeightKg: null });
     const l = logOf([block('straight', [exercise('Bodyweight Squat', [bare(), bare(), bare()], 'reps')])]);
-    return tick(l, setIds(l, 0)[0]!);
+    return tick(l, setIds(l, 0)[0]);
   };
 
   // The Android notification passes the logger's own pre-fill: its "Log set" must save what the box shows.
   it("with the logger's pre-fill, shows and ticks the added weight", () => {
     const plan = lockCardPlan(log(), 'lb', {}, undefined, NOW_MS, loggerSetValues)!;
-    expect(plan.steps[0]!.amount).toEqual(['45 lb', '×', '10']);
-    expect(plan.steps[0]!.values?.weightKg).toBeCloseTo(45 * LB, 1);
-    expect(plan.steps[1]!.values?.weightKg).toBeCloseTo(45 * LB, 1);
+    expect(plan.steps[0].amount).toEqual(['45 lb', '×', '10']);
+    expect(plan.steps[0].values?.weightKg).toBeCloseTo(45 * LB, 1);
+    expect(plan.steps[1].values?.weightKg).toBeCloseTo(45 * LB, 1);
   });
 
   it('by default (the iPhone card) is unchanged', () => {
     const plan = lockCardPlan(log(), 'lb', {}, undefined, NOW_MS)!;
-    expect(plan.steps[0]!.amount).toEqual(['Bodyweight', '×', '10']);
-    expect(plan.steps[0]!.values?.weightKg).toBeNull();
+    expect(plan.steps[0].amount).toEqual(['Bodyweight', '×', '10']);
+    expect(plan.steps[0].values?.weightKg).toBeNull();
   });
 });
