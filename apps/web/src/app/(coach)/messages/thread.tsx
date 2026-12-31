@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import {
   applyMessageReaction,
+  canDeleteMessage,
   canEditMessage,
   canReactToMessage,
   dayLabel,
@@ -790,6 +791,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
         deleted: Boolean(m.deletedAt),
         archived: actions.archived,
         editable: canEditMessage({ senderId: m.senderId, viewerId: me, createdAt: m.createdAt, deletedAt: m.deletedAt ?? null }, serverNow()),
+        deletable: canDeleteMessage({ senderId: m.senderId, viewerId: me, createdAt: m.createdAt, deletedAt: m.deletedAt ?? null }, serverNow()),
         hasWords: m.body.trim() !== '',
         canRemove: onRemove !== undefined,
       }),

@@ -141,7 +141,8 @@ export async function removeGroupMessage(messageId: string): Promise<Outcome> {
 }
 
 // Reactions, edit and delete of a group message. Each is one database function that decides for itself (sender,
-// 15 minutes, archived, deleted); a refusal comes back as a hint (edit_too_late, message_gone, group_archived).
+// 15 minutes, 2 days, archived, deleted); a refusal comes back as a hint (edit_too_late, delete_too_late, message_gone,
+// group_archived).
 // Nothing here is queued: with no connection the call fails and the screen goes back.
 
 /** `reaction` null takes your reaction off. */
@@ -190,7 +191,7 @@ export async function editGroupMessage(messageId: string, body: string): Promise
   return message ? { ok: true, message } : fail('message_edit_failed', where);
 }
 
-/** Deletes your own message (any time, archived group too). Returns the stored row. */
+/** Deletes your own message (for 2 days, archived group too). Returns the stored row. */
 export async function deleteOwnGroupMessage(messageId: string): Promise<Outcome<{ message?: GroupMessageRow }>> {
   const where = 'action:messages.deleteOwnGroupMessage';
   await requireCoach();
