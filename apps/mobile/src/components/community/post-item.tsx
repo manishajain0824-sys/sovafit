@@ -1,3 +1,5 @@
+import { reportSharedRecipe } from '@/lib/shared-recipes-api';
+import { REPORTED_RECIPE } from '@/lib/shared-recipes-logic';
 import { useState, type ReactNode } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import {
@@ -52,7 +54,7 @@ export type PostContext = {
 const errorText = (e: unknown) => (e instanceof Error && e.message ? e.message : 'Something went wrong. Please try again.');
 
 /** The "…" menu, the report reasons and the block confirmation, shared by posts and comments. */
-export function useContentMenu(ctx: PostContext) {
+export function useContentMenu(ctx: Pick<PostContext, 'me' | 'workspaceId' | 'coaches' | 'onChanged' | 'onBlocked' | 'onReported'>) {
   const [sheet, setSheet] = useState<{ title: string; choices: Choice[] } | null>(null);
 
   const askBlock = (authorId: string, authorName: string) =>
@@ -68,20 +70,21 @@ export function useContentMenu(ctx: PostContext) {
       },
     ]);
 
-  const askReport = (target: { postId?: string; commentId?: string }, authorId: string, authorName: string) =>
+  const askReport = (target: { postId?: string; commentId?: string; shareId?: string }, authorId: string, authorName: string) =>
     setSheet({
       title: 'Why are you reporting this?',
       choices: REPORT_REASONS.map((reason) => ({
         label: REPORT_REASON_LABELS[reason],
         testID: `report-reason-${reason}`,
         onPress: () =>
-          void report(target, reason)
+          void (target.shareId ? reportSharedRecipe(target.shareId, reason) : report(target, reason))
             .then(() => {
-              if (target.postId) ctx.onReported?.(target.postId);
+              const hidden = target.shareId ?? target.postId;
+              if (hidden) ctx.onReported?.(hidden);
               const mayBlock = canBlock({ userId: ctx.me, isCoach: false }, { id: authorId, isCoach: ctx.coaches.has(authorId) });
               Alert.alert(
                 'Thanks for telling us',
-                target.postId ? 'Your coach will take a look. We’ve hidden the post for you.' : 'Your coach will take a look.',
+                target.shareId ? REPORTED_RECIPE : target.postId ? 'Your coach will take a look. We’ve hidden the post for you.' : 'Your coach will take a look.',
                 mayBlock
                   ? [
                       { text: 'OK', style: 'cancel' },
@@ -94,7 +97,7 @@ export function useContentMenu(ctx: PostContext) {
       })),
     });
 
-  const open = (opts: { kind: 'post' | 'comment'; id: string; authorId: string; authorName: string; onDelete: () => Promise<void>; onEdit?: () => void; keepsRecipe?: boolean }) => {
+  const open = (opts: { kind: 'post' | 'comment' | 'recipe'; id: string; authorId: string; authorName: string; onDelete?: () => Promise<void>; onEdit?: () => void; keepsRecipe?: boolean }) => {
     const viewer = { userId: ctx.me, isCoach: ctx.coaches.has(ctx.me) };
     const choices: Choice[] = [];
     if (canReport(viewer, opts.authorId)) {
@@ -102,7 +105,7 @@ export function useContentMenu(ctx: PostContext) {
         label: `Report ${opts.kind}`,
         testID: `menu-report`,
         icon: 'flag',
-        onPress: () => askReport(opts.kind === 'post' ? { postId: opts.id } : { commentId: opts.id }, opts.authorId, opts.authorName),
+        onPress: () => askReport(opts.kind === 'post' ? { postId: opts.id } : opts.kind === 'recipe' ? { shareId: opts.id } : { commentId: opts.id }, opts.authorId, opts.authorName),
       });
     }
     if (canBlock(viewer, { id: opts.authorId, isCoach: ctx.coaches.has(opts.authorId) })) {
@@ -112,7 +115,8 @@ export function useContentMenu(ctx: PostContext) {
     if (opts.kind === 'comment' && opts.onEdit && canEditComment(viewer, opts.authorId)) {
       choices.push({ label: 'Edit comment', testID: 'menu-edit', icon: 'pencil', onPress: opts.onEdit });
     }
-    if (canDelete(viewer, opts.authorId)) {
+    const remove = opts.onDelete;
+    if (remove && canDelete(viewer, opts.authorId)) {
       // My own recipe post: deleting it leaves the recipe shared.
       const kept = opts.keepsRecipe && opts.authorId === ctx.me ? POST_KEEPS_RECIPE : undefined;
       choices.push({
@@ -124,7 +128,7 @@ export function useContentMenu(ctx: PostContext) {
         onPress: () =>
           Alert.alert(`Delete this ${opts.kind}?`, kept ? `${kept}.` : undefined, [
             { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete', style: 'destructive', onPress: () => void opts.onDelete().then(ctx.onChanged).catch((e: unknown) => Alert.alert(errorText(e))) },
+            { text: 'Delete', style: 'destructive', onPress: () => void remove().then(ctx.onChanged).catch((e: unknown) => Alert.alert(errorText(e))) },
           ]),
       });
     }
