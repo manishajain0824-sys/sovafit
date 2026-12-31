@@ -34,6 +34,9 @@ env:
     timeout: 20000
 - tapOn:
     id: coach-chat-profile
+# The coach's name opens Chat info (2026-12-30); its Coach profile row opens the Coach screen.
+- tapOn:
+    id: info-coach-profile
 - extendedWaitUntil:
     visible:
       id: open-coach-meals

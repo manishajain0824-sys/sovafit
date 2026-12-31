@@ -59,9 +59,9 @@ export function BackIcon({ size = 20 }: { size?: number }) {
   );
 }
 
-export function SearchIcon({ size = 18 }: { size?: number }) {
+export function SearchIcon({ size = 18, color = palette.ink }: { size?: number; color?: ColorValue }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2.4} {...hidden}>
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.4} {...hidden}>
       <Circle cx={11} cy={11} r={7} />
       <Path d="M20 20l-3.5-3.5" />
     </Svg>

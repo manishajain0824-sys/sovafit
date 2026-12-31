@@ -79,7 +79,7 @@ select is(
     'community_members(removed_by)>auth.users:n', 'community_members(workspace_id,user_id)>workspace_members:c',
     'community_notifications(actor_id)>auth.users:c', 'community_notifications(recipient_id)>auth.users:c',
     'community_posts(author_id)>profiles:c', 'community_posts(pinned_by)>auth.users:n',
-    'community_reactions(user_id)>profiles:c',
+    'community_reactions(user_id)>profiles:c', 'community_recipes(stopped_by)>auth.users:n',
     'community_reports(reporter_id)>auth.users:c', 'community_reports(resolved_by)>auth.users:n',
     'community_reports(target_author_id)>auth.users:c',
     'conversation_reads(user_id)>auth.users:c',
@@ -426,6 +426,12 @@ insert into public.messages (conversation_id, workspace_id, sender_id, body) val
 insert into public.meals (workspace_id, client_id, eaten_on, calories) values (:'ws', :'kay', current_date, 300);
 insert into public.body_measurements (workspace_id, client_id, measured_on, source) values (:'ws', :'kay', current_date, 'client');
 insert into public.sticker_awards (client_id, workspace_id, sticker_key) values (:'kay', :'ws', 'cat');
+
+-- Vic's recipe shared with the community (a live copy): it goes with the account.
+insert into public.community_recipes (community_id, workspace_id, author_id, recipe_id, post_id, name, how_to,
+  how_to_marks, categories, yield_servings, ingredients, numbers, source_updated_at, fingerprint)
+values (:'comm', :'ws', :'vic', :'dr_vr', gen_random_uuid(), 'DR Vic recipe', 'Vic secret steps', '[]', '{}', 1, '[]',
+  '{}', now(), 'x');
 
 -- Community: a post each; Vic comments and reacts on Kay's post and Kay on Vic's; blocks and reports both ways;
 -- a notification to Vic and one from Vic.

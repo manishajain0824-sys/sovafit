@@ -254,6 +254,7 @@ export function MealForm({
         className={styles.panelHeader}
         titleId="meal-form-title"
         title={isNew ? 'Quick recipe' : 'Edit meal'}
+        subtitle={isNew ? 'Shared with all your clients.' : undefined}
         back={{
           href: backTo(query),
           label: isNew ? 'Recipes' : initial.name,

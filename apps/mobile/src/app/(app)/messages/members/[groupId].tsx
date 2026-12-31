@@ -9,15 +9,18 @@ import { useSignedUrls } from '@/components/community/parts';
 import { CoachBadge } from '@/components/community/post-item';
 import { ProfileCardSheet, type CardPerson } from '@/components/community/profile-card-sheet';
 import { ChoiceSheet } from '@/components/community/sheets';
+import { AccentRing, InfoHeader, InfoHero, MediaCard } from '@/components/messages/chat-info';
+import { ChatBackdrop } from '@/components/messages/chat-look';
 import { GroupIcon } from '@/components/messages/group-icon';
+import { useSignedUrls as useMessageUrls } from '@/components/messages/use-signed-urls';
 import { SwitchRow } from '@/components/metrics/parts';
 import { SettingsGroup } from '@/components/settings/settings-list';
 import { Button } from '@/components/ui';
 import { Divider } from '@/components/ui/divider';
-import { BackButton } from '@/components/ui/nav-buttons';
 import { avatarThumb } from '@/lib/community-media';
 import { memberCountLabel, memberRows, type MemberRow } from '@/lib/group-logic';
-import { leaveGroup, loadGroup, setGroupMute, type GroupInfo } from '@/lib/groups-api';
+import { leaveGroup, loadGroup, setGroupMute, signGroupPhotos, type GroupInfo } from '@/lib/groups-api';
+import { useChatMedia } from '@/lib/use-chat-media';
 import { useCommunity } from '@/lib/use-community';
 import { useGroups } from '@/lib/use-groups';
 import { palette, pressedOpacity, space, TITLE_MAX_SCALE } from '@/theme/theme';
@@ -29,7 +32,7 @@ const MUTES: { choice: MuteChoice; label: string }[] = [
   { choice: 'forever', label: 'Mute until I turn it on' },
 ];
 
-/** Who is in the group, its notifications, and leaving it. */
+/** Group info (drawing 2026-12-30): Search, the group's photos, who is in it, its notifications, and leaving it. */
 export default function GroupMembers() {
   const { groupId } = useLocalSearchParams<{ groupId: string }>();
   const { text, lift, colors } = useTheme();
@@ -47,7 +50,13 @@ export default function GroupMembers() {
   const avatars = useSignedUrls('avatars', avatarPaths);
   const avatarOf = (r: MemberRow) => (r.avatarPath ? (avatars[avatarThumb(r.avatarPath)] ?? null) : null);
 
+  const media = useChatMedia({ kind: 'group', id: groupId }, { count: true });
+  const thumbPaths = useMemo(() => media.photos.slice(0, 4).map((p) => p.thumbPath), [media.photos]);
+  const signThumbs = useCallback((p: string[]) => signGroupPhotos(p, () => media.reload()), [media.reload]);
+  const thumbUrls = useMessageUrls(thumbPaths, { sign: signThumbs });
+
   const load = useCallback(() => {
+    media.reload();
     if (!me) return;
     loadGroup(groupId, me)
       .then((g) => {
@@ -55,7 +64,7 @@ export default function GroupMembers() {
         setState(g ? 'ready' : 'gone');
       })
       .catch(() => setState((s) => (s === 'loading' ? 'failed' : s)));
-  }, [groupId, me]);
+  }, [groupId, me, media.reload]);
   useFocusEffect(load);
 
   const failed = (e: unknown) => Alert.alert(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
@@ -85,11 +94,9 @@ export default function GroupMembers() {
 
   return (
     <SafeAreaView style={styles.fill} edges={['top', 'left', 'right']}>
+      <ChatBackdrop />
       <View style={styles.column}>
-        <View style={styles.header}>
-          <BackButton testID="members-back" accessibilityLabel="Back" fallback="/messages" />
-          <Text accessibilityRole="header" style={[text('sectionHeading'), styles.title]} maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={1}>Group info</Text>
-        </View>
+        <InfoHeader title="Group info" backTestID="members-back" fallback="/messages" />
         {state === 'loading' ? (
           <ActivityIndicator color={palette.ink} accessibilityLabel="Loading members" />
         ) : !info ? (
@@ -99,12 +106,21 @@ export default function GroupMembers() {
           </View>
         ) : (
           <ScrollView contentContainerStyle={styles.content}>
-            <View style={styles.hero}>
-              <GroupIcon name={info.name} iconPath={info.iconPath} size={72} />
-              <Text style={[text('screenTitle'), styles.centerText]} maxFontSizeMultiplier={TITLE_MAX_SCALE} testID="group-name">{info.name}</Text>
-              <Text style={text('caption')} testID="group-member-count">{memberCountLabel(rows.length)}</Text>
-            </View>
-            <SettingsGroup title="Members">
+            <InfoHero
+              avatar={info.iconPath ? <GroupIcon name={info.name} iconPath={info.iconPath} size={72} /> : <CoachAvatar name={info.name} url={null} size={72} />}
+              title={info.name}
+              titleTestID="group-name"
+              sub={memberCountLabel(rows.length)}
+              onSearch={() => router.push(`/messages/search/${groupId}`)}
+            />
+            <MediaCard
+              count={media.count?.count ?? 0}
+              more={media.count?.more ?? false}
+              ready={media.status !== 'loading'}
+              thumbs={media.photos.slice(0, 4).map((p) => ({ key: p.key, url: thumbUrls[p.thumbPath] }))}
+              onOpen={() => router.push(`/messages/media/${groupId}`)}
+            />
+            <SettingsGroup title="Members" maxScale={TITLE_MAX_SCALE}>
               {rows.map((r, i) => (
                 <Pressable
                   key={r.userId}
@@ -116,17 +132,19 @@ export default function GroupMembers() {
                   onPress={() => setCardFor({ id: r.userId, name: r.name, avatarUrl: avatarOf(r) })}
                   style={({ pressed }) => [styles.member, pressed && styles.pressed]}
                 >
-                  <CoachAvatar name={r.name} url={avatarOf(r)} size={36} self={r.self} />
+                  <AccentRing width={1} darkOnly>
+                    <CoachAvatar name={r.name} url={avatarOf(r)} size={36} self={r.self} />
+                  </AccentRing>
                   <View style={styles.memberText}>
-                    <Text style={[text('body'), styles.memberName]}>{r.label}</Text>
-                    {r.isCoach ? <CoachBadge /> : null}
+                    <Text style={[text('body'), styles.memberName]} numberOfLines={1} maxFontSizeMultiplier={TITLE_MAX_SCALE}>{r.label}</Text>
+                    {r.isCoach ? <CoachBadge maxScale={TITLE_MAX_SCALE} /> : null}
                   </View>
                   {i < rows.length - 1 ? <Divider inset={space[3]} /> : null}
                 </Pressable>
               ))}
             </SettingsGroup>
             {info.archived ? null : (
-              <SettingsGroup title="Notifications">
+              <SettingsGroup title="Notifications" maxScale={TITLE_MAX_SCALE}>
                 <View style={styles.switchRow}>
                   <SwitchRow
                     testID={muted ? 'group-unmute' : 'group-mute'}
@@ -165,13 +183,9 @@ export default function GroupMembers() {
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: palette.bg },
   column: { flex: 1, width: '100%', maxWidth: 760, alignSelf: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: space[2.5], paddingHorizontal: space[4], paddingVertical: space[2] },
-  title: { flex: 1 },
   content: { padding: space[4], gap: space[3] },
-  hero: { alignItems: 'center', gap: space[1] },
-  centerText: { textAlign: 'center' },
   member: { flexDirection: 'row', alignItems: 'center', gap: space[3], minHeight: 56, paddingHorizontal: space[3], paddingVertical: space[2] },
-  memberText: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: space[2] },
+  memberText: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] },
   memberName: { flexShrink: 1 },
   switchRow: { paddingHorizontal: space[3] },
   leave: { alignItems: 'center', justifyContent: 'center', minHeight: 48, padding: space[3], borderRadius: 16, backgroundColor: palette.card },
