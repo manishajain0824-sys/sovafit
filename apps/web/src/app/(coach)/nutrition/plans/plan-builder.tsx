@@ -353,6 +353,10 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   // The card already says what is wrong and no number is marked red: "Check the highlighted numbers." would point at nothing.
   const unmarkedError = (issues?.errors.length ?? 0) > 0 && extraErrorPlan(issues!.errors, viewInputs.extra).fields.size === 0;
 
+  // "Make this ... weekly plan" with a day under max(1,200, her own minimum) saves; the coach is told, never blocked (Luis, 30 Dec).
+  const hersMinimum = Math.max(DAY_FLOOR_KCAL, first?.minCalories ?? 0);
+  const hersUnder = willChangeHers && days !== null ? hersMinimum - Math.min(...days.map((d) => d.kcal)) : 0;
+
   async function saveAndLeave() {
     // Nothing changed (All changes saved): Save just goes back to All meal plans, nothing is sent (Luis, 22 Dec).
     if (planId !== null && !dirty) {
@@ -701,6 +705,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
           {problems.length > 0 && items.length > 0 ? <ErrorText code="meal_plan_invalid" safe>{problems[0]}</ErrorText> : null}
           {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
           {!targetsOk && !unmarkedError ? <ErrorText code="week_plan_invalid" /> : null}
+          {hersUnder > 0 && first ? <p className={cx(styles.msg, styles.msgWarn)} aria-live="polite" data-testid="hers-under-minimum">{WARN}<span>{effectivePlan.pattern === 'zigzag' ? 'Lower days are' : 'A day is'} <b>{groupNumber(hersUnder)} kcal under</b> {first.firstName}’s recommended lowest of {groupNumber(hersMinimum)}. You can still save it.</span></p> : null}
           {stepError ? <p className={cx(styles.msg, styles.msgError)} aria-live="polite" data-testid="save-step-error"><svg viewBox="0 0 24 24" aria-hidden="true" className={styles.msgIcon}><path d="M12 3.5 22 20.5H2L12 3.5zM12 10v5M12 17.6v.1" /></svg><span>{stepError}</span></p> : null}
           {willChangeHers && first && !stepError ? <p className={styles.hint} data-testid="changes-hers">{PLAN_DAY_WORDS.savingChangesHers(first.firstName, first.hers.today)}</p> : null}
           {goalSaved && shown && goalSaved.id === shown.id && goalSaved.note ? <p className={styles.savedGreen} aria-live="polite" data-testid="goal-saved">{(() => { const i = goalSaved.note.indexOf('. '); return i < 0 ? goalSaved.note : <><b>{goalSaved.note.slice(0, i + 1)}</b>{goalSaved.note.slice(i + 1)}</>; })()}</p> : null}
