@@ -2,8 +2,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import { percentsFromGrams } from '@caltracker/shared';
 import { Card } from '@/components/ui/card';
 import { softCornerImage } from '@/components/ui/painter-style';
+import { macroCardColors } from '@/lib/recipe-look';
 import { useLargeText } from '@/lib/use-large-text';
-import { macroColor, palette, TITLE_MAX_SCALE } from '@/theme/theme';
+import { palette, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 
@@ -13,7 +14,9 @@ import { font, foodText } from './food-type';
  */
 export function MacroCard({ kcal, protein, carbs, fat }: { kcal: number; protein: number; carbs: number; fat: number }) {
   const large = useLargeText();
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
+  const shade = macroCardColors(scheme, colors);
+  const edge = (key: string) => (key === 'fat' && shade.fatEdge ? { borderWidth: 1, borderColor: shade.fatEdge } : null);
   const grams = { protein: Math.round(protein), carbs: Math.round(carbs), fat: Math.round(fat) };
   const percents = percentsFromGrams(grams);
   const macros = [
@@ -35,13 +38,13 @@ export function MacroCard({ kcal, protein, carbs, fat }: { kcal: number; protein
         {macros.map((m) => (
           <View key={m.key} style={!large && styles.column} accessible accessibilityLabel={`${m.label} ${grams[m.key]} g, ${percents[m.key]}%`} testID={`recipe-macro-${m.key}`}>
             <View style={styles.head}>
-              <View style={[styles.dot, { backgroundColor: macroColor[m.key] }]} />
+              <View style={[styles.dot, { backgroundColor: shade[m.key] }, edge(m.key)]} />
               <Text style={[font(700, 13), styles.label]}>{m.label}</Text>
               <Text style={[font(700, 12), styles.percent]}>{percents[m.key]}%</Text>
             </View>
             <Text style={[font(800, 18), styles.grams]}>{grams[m.key]} g</Text>
-            <View style={styles.track}>
-              <View style={[styles.bar, { width: `${percents[m.key]}%`, backgroundColor: macroColor[m.key] }]} />
+            <View style={[styles.track, { backgroundColor: shade.track }]}>
+              <View style={[styles.bar, { width: `${percents[m.key]}%`, backgroundColor: shade[m.key] }, edge(m.key)]} />
             </View>
           </View>
         ))}
@@ -64,6 +67,6 @@ const styles = StyleSheet.create({
   label: { flex: 1 },
   percent: { color: palette.text2 },
   grams: { marginTop: 4, fontVariant: ['lining-nums', 'tabular-nums'] },
-  track: { marginTop: 6, height: 6, borderRadius: 3, backgroundColor: palette.fill, overflow: 'hidden' },
+  track: { marginTop: 6, height: 6, borderRadius: 3, overflow: 'hidden' },
   bar: { height: 6, borderRadius: 3 },
 });

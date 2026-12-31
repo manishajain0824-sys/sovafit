@@ -20,6 +20,8 @@ vi.mock('react-native', () => ({
   Pressable: 'Pressable', Text: 'Text', View: 'View', ScrollView: 'ScrollView', TextInput: 'TextInput',
 }));
 vi.mock('@/lib/use-large-text', () => ({ useLargeText: () => large }));
+vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ scheme: 'light', colors: {} }) }));
+vi.mock('@/lib/recipe-look', () => ({ accentTint: () => ({}) }));
 vi.mock('@/lib/use-community', () => ({ useCommunity: () => community }));
 vi.mock('@/lib/use-new-stickers', () => ({ useCommunityRecipes: () => gate }));
 vi.mock('@/lib/use-recipe-share', () => ({ useRecipeShare: (...a: unknown[]) => ((asked = a), { view, actions: a[1] ? actions : null }) }));

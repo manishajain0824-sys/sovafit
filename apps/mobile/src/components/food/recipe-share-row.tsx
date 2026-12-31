@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ErrorText } from '@/components/ui';
+import { accentTint } from '@/lib/recipe-look';
 import { useLargeText } from '@/lib/use-large-text';
 import type { ShareRow } from '@/lib/recipe-share-logic';
 import { palette, pressedOpacity } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 import { ChevronIcon, InfoIcon, RefreshIcon, ShareIcon, TickMark } from './icons';
 
@@ -13,6 +15,7 @@ import { ChevronIcon, InfoIcon, RefreshIcon, ShareIcon, TickMark } from './icons
  */
 export function RecipeShareRow({ row, busy, onShare, onUpdate, onStop }: { row: ShareRow; busy: boolean; onShare: () => void; onUpdate: () => void; onStop: () => void }) {
   const large = useLargeText();
+  const { scheme, colors } = useTheme();
   const off = row.why !== null;
   const stop = row.stopLabel ? <Pill label={row.stopLabel} testID="recipe-share-stop" onPress={onStop} disabled={off || busy} /> : null;
   const words = (
@@ -23,9 +26,9 @@ export function RecipeShareRow({ row, busy, onShare, onUpdate, onStop }: { row: 
   );
   const icon = large ? null : (
     <View style={[styles.tile, row.kind === 'shared' && styles.tileDone]}>
-      {row.kind === 'share' ? <ShareIcon size={18} /> : null}
+      {row.kind === 'share' ? <ShareIcon size={18} color={colors.primary} /> : null}
       {row.kind === 'shared' ? <TickMark size={18} color={palette.successText} /> : null}
-      {row.kind === 'changed' ? <RefreshIcon size={18} /> : null}
+      {row.kind === 'changed' ? <RefreshIcon size={18} color={colors.primary} /> : null}
       {row.kind === 'removed' ? <InfoIcon size={18} /> : null}
     </View>
   );
@@ -43,12 +46,12 @@ export function RecipeShareRow({ row, busy, onShare, onUpdate, onStop }: { row: 
         accessibilityState={{ disabled: off }}
         onPress={onShare}
         disabled={off}
-        style={({ pressed }) => [styles.box, styles.tinted, pressed && { opacity: pressedOpacity }]}
+        style={({ pressed }) => [styles.box, accentTint(scheme, colors, 0.12), pressed && { opacity: pressedOpacity }]}
       >
         <View style={[styles.head, off && styles.off]}>
           {icon}
           {words}
-          {large ? null : <ChevronIcon size={18} />}
+          {large ? null : <ChevronIcon size={18} color={colors.primary} />}
         </View>
         {why}
       </Pressable>
@@ -69,7 +72,7 @@ export function RecipeShareRow({ row, busy, onShare, onUpdate, onStop }: { row: 
       ) : null}
       {row.kind === 'changed' && row.updateLabel ? (
         <View style={[styles.two, large && styles.column, off && styles.off]}>
-          <Pill label={row.updateLabel} testID="recipe-share-update" onPress={onUpdate} disabled={off || busy} tinted icon={<RefreshIcon size={16} />} wide={!large} />
+          <Pill label={row.updateLabel} testID="recipe-share-update" onPress={onUpdate} disabled={off || busy} tint={accentTint(scheme, colors, 0.13)} icon={<RefreshIcon size={16} color={colors.primary} />} wide={!large} />
           {stop}
         </View>
       ) : null}
@@ -78,7 +81,7 @@ export function RecipeShareRow({ row, busy, onShare, onUpdate, onStop }: { row: 
   );
 }
 
-function Pill({ label, onPress, disabled, testID, tinted, icon, wide }: { label: string; onPress: () => void; disabled: boolean; testID: string; tinted?: boolean; icon?: ReactNode; wide?: boolean }) {
+function Pill({ label, onPress, disabled, testID, tint, icon, wide }: { label: string; onPress: () => void; disabled: boolean; testID: string; tint?: ReturnType<typeof accentTint>; icon?: ReactNode; wide?: boolean }) {
   return (
     <Pressable
       testID={testID}
@@ -86,7 +89,7 @@ function Pill({ label, onPress, disabled, testID, tinted, icon, wide }: { label:
       accessibilityState={{ disabled }}
       onPress={onPress}
       disabled={disabled}
-      style={({ pressed }) => [styles.pill, tinted && styles.tinted, wide && styles.wide, pressed && { opacity: pressedOpacity }]}
+      style={({ pressed }) => [styles.pill, tint, wide && styles.wide, pressed && { opacity: pressedOpacity }]}
     >
       {icon}
       <Text style={[font(800, 13), styles.pillText]}>{label}</Text>
@@ -96,7 +99,6 @@ function Pill({ label, onPress, disabled, testID, tinted, icon, wide }: { label:
 
 const styles = StyleSheet.create({
   box: { borderWidth: 1, borderColor: palette.line, borderRadius: 14, padding: 10, gap: 9 },
-  tinted: { backgroundColor: palette.fill },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   column: { flexDirection: 'column', alignItems: 'stretch' },
   off: { opacity: 0.5 },

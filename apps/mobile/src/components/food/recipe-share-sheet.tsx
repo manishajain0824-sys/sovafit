@@ -4,9 +4,11 @@ import { Button, ErrorText } from '@/components/ui';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { SheetHeader } from '@/components/ui/nav-buttons';
 import { PeopleIcon } from '@/components/coach/icons';
+import { accentTint } from '@/lib/recipe-look';
 import { useLargeText } from '@/lib/use-large-text';
 import { SHARE_SHEET, SHARE_TITLE } from '@/lib/recipe-share-logic';
 import { contentMaxWidth, palette, sheetFill } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 import { InfoIcon, ShareIcon, TickMark } from './icons';
 import { useKeyboardHeight } from './shopping-parts';
@@ -22,6 +24,7 @@ const KEYBOARD_SETTLE_MS = 350;
  */
 export function RecipeShareSheet({ visible, hasPhoto, busy, error, onShare, onClose }: { visible: boolean; hasPhoto: boolean; busy: boolean; error: string | null; onShare: (words: string) => void; onClose: () => void }) {
   const large = useLargeText();
+  const { scheme, colors } = useTheme();
   const keyboard = useKeyboardHeight();
   const pad = Platform.OS === 'ios' && Platform.isPad;
   const [words, setWords] = useState('');
@@ -48,7 +51,7 @@ export function RecipeShareSheet({ visible, hasPhoto, busy, error, onShare, onCl
         <View style={[styles.group, styles.who]}>
           {large ? null : (
             <View style={styles.tile}>
-              <PeopleIcon size={20} />
+              <PeopleIcon size={20} color={colors.primary} />
             </View>
           )}
           <View style={styles.flex}>
@@ -74,7 +77,7 @@ export function RecipeShareSheet({ visible, hasPhoto, busy, error, onShare, onCl
             </View>
           ))}
         </View>
-        <View style={styles.keep}>
+        <View style={[styles.keep, accentTint(scheme, colors, 0.11)]}>
           <Text style={font(700, 13)}>{SHARE_SHEET.keep}</Text>
         </View>
         <Text style={[font(500, 13), foodText.muted]}>{SHARE_SHEET.notShared}</Text>
@@ -140,7 +143,7 @@ const styles = StyleSheet.create({
   itemWords: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   itemStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 },
   tick: { width: 18, height: 18, borderRadius: 9, backgroundColor: palette.successBg, alignItems: 'center', justifyContent: 'center' },
-  keep: { borderRadius: 14, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.fill, padding: 12 },
+  keep: { borderRadius: 14, padding: 12 },
   input: { minHeight: 48, maxHeight: 120, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, backgroundColor: palette.card, paddingHorizontal: 14, paddingVertical: 12 },
   foot: { gap: 8, borderTopWidth: 1, borderColor: palette.divider, paddingTop: 12 },
 });
