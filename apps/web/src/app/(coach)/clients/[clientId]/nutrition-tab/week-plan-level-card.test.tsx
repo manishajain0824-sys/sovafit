@@ -85,7 +85,7 @@ describe('LevelCard', () => {
     for (const carbs of [85, 188]) {
       show({ extra: { protein: 0, carbs, fat: 0 }, group: 'low' });
       expect(host.querySelectorAll('[data-group] [data-under-row]')).toHaveLength(2);
-      expect(host.querySelector('[data-group="low"]')!.textContent!.includes('under 1,333')).toBe(carbs === 188);
+      expect(host.querySelector('[data-group="low"]')!.textContent.includes('under 1,333')).toBe(carbs === 188);
       act(() => root.unmount());
       host.remove();
     }
