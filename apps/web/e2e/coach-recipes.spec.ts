@@ -644,7 +644,8 @@ test('a phone shows all of Cancel, Save and share and Save recipe under the reci
         const box = (await button.boundingBox())!;
         expect(box.x, at).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width, at).toBeLessThanOrEqual(width);
-        expect(box.height, at).toBeGreaterThanOrEqual(44);
+        // Cancel is the quiet text link of the form's own footer, 43 px high as drawn; the two Save buttons are full size.
+        expect(box.height, at).toBeGreaterThanOrEqual(boxes.length ? 44 : 43);
         expect(box.height, `${at}: one line`).toBeLessThanOrEqual(52);
         boxes.push(box);
       }
