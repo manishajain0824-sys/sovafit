@@ -1,5 +1,5 @@
 begin;
-select plan(93);
+select plan(100);
 
 -- Shared barcodes (20261231000000_community_barcodes.sql).
 -- Workspace A: coach A, clients A1, A2. Workspace B: coach B, clients B1, B2. Nobody in B may learn who in A shared a food.
@@ -112,7 +112,7 @@ select ok((select count(*) = 9 and bool_and(p.proconfig @> array['search_path=""
     and not has_function_privilege('anon', p.oid, 'execute') and not has_function_privilege('authenticated', p.oid, 'execute'))
   from pg_proc p where p.pronamespace = 'private'::regnamespace and p.proname like 'community\_%'
     and p.proname in ('community_barcode_check_ok', 'community_barcode_key', 'community_name_has_contact', 'community_name_length_ok',
-      'community_numbers_apart', 'community_food_reasons', 'community_food_public_values', 'community_food_publish', 'community_food_source_deleted')),
+      'community_numbers_apart', 'community_food_reasons', 'community_food_public_values', 'community_food_publish', 'community_food_source_changed')),
   'nobody calls the private helpers');
 select ok((select count(*) = 3 and bool_and(c.relrowsecurity
     and not has_table_privilege('anon', c.oid, 'select,insert,update,delete')
@@ -126,7 +126,7 @@ select throws_ok(format($$insert into public.foods (kind, source_id, name, owner
   'a shared food cannot hold an owner');
 select ok((select count(*) = 4 from (values ('public.add_meal_items(uuid,jsonb)'), ('public.save_recipe(jsonb,jsonb)'),
     ('private.meal_plan_build_item(uuid,jsonb,boolean)'), ('public.recipe_food_names(uuid,uuid[])')) t (fn)
-  where pg_get_functiondef(t.fn::regprocedure) like '%''community'')%'), 'meals, recipes, plans and names take a shared food');
+  where pg_get_functiondef(t.fn::regprocedure) like '%''community''%'), 'meals, recipes, plans and names take a shared food');
 
 -- ---- Sharing ----
 select tests.act_as_anon();
@@ -192,8 +192,23 @@ select is(public.save_shared_food(pg_temp.food(:'ws_a', 'Right bar', '4006381333
   || jsonb_build_object('id', (select id from public.foods where name = 'Wrong bar')), true) ->> 'status', 'shared', 'corrected: shared');
 reset role;
 select is((select count(*)::int from private.community_food_submissions where contributor_id = :'a2'), 1, 'and no longer waiting (the other one is)');
--- Turned off, or deleted: out of the queue.
+-- Turned off, edited without sharing, or deleted: out of the queue. What waits is what the writer last chose to share.
+create function pg_temp.waiting(p_barcode text) returns int language sql as $$
+  select count(*)::int from private.community_food_submissions where barcode = lpad(p_barcode, 14, '0');
+$$;
 select tests.act_as(:'a2');
+select lives_ok(format($$select public.save_custom_food(pg_temp.food(%L, 'Call me 98765 43210', '5449000000996', 420, 14, 48, 19)
+  || jsonb_build_object('id', (select id from public.foods where kind = 'custom' and barcode = '5449000000996')))$$, :'ws_a'), 'saved again with nothing changed');
+reset role;
+select is(pg_temp.waiting('5449000000996'), 1, 'the copy is still right, so it waits');
+select tests.act_as(:'a2');
+select lives_ok(format($$select public.save_custom_food(pg_temp.food(%L, 'Call me 98765 43210', '5449000000996', 400, 14, 48, 19)
+  || jsonb_build_object('id', (select id from public.foods where kind = 'custom' and barcode = '5449000000996')))$$, :'ws_a'), 'an ordinary edit, not shared');
+reset role;
+select is(pg_temp.waiting('5449000000996'), 0, 'the old copy leaves the queue');
+select tests.act_as(:'a2');
+select is(public.save_shared_food(pg_temp.food(:'ws_a', 'Call me 98765 43210', '5449000000996', 420, 14, 48, 19)
+  || jsonb_build_object('id', (select id from public.foods where kind = 'custom' and barcode = '5449000000996')), true) ->> 'status', 'held', 'an edit that is shared waits again');
 select is(public.save_shared_food(pg_temp.food(:'ws_a', 'Call me 98765 43210', '5449000000996', 420, 14, 48, 19)
   || jsonb_build_object('id', (select id from public.foods where kind = 'custom' and barcode = '5449000000996')), false) ->> 'status', 'private', 'turned off again');
 reset role;
@@ -217,6 +232,10 @@ select tests.act_as(:'b1');
 select lives_ok(format($$select public.add_meal_items('00000000-0000-4000-8000-00000000cf01', '[{"food_version_id":"%s","serving_label":"g","quantity":40}]'::jsonb)$$, current_setting('app.v')),
   'a client logs it');
 select is((select kcal::int from public.meal_items where meal_id = '00000000-0000-4000-8000-00000000cf01'), 168, '40 g is 168 kcal');
+
+-- A coach's recipe form reads its short name while it is shared, and not once it is hidden.
+select tests.act_as(:'coach_b');
+select is((select array_agg(short_name) from public.recipe_food_names(:'ws_b', array[current_setting('app.v')::uuid])), array['Masala peanut bar'], 'a coach reads its name');
 
 -- ---- Reports ----
 select tests.act_as_anon();
@@ -244,6 +263,7 @@ select is((select count(*)::int from public.food_versions where id = current_set
 select throws_ok(format($$select public.add_meal_items('00000000-0000-4000-8000-00000000cf01', '[{"food_version_id":"%s","serving_label":"g","quantity":40}]'::jsonb)$$, current_setting('app.v')),
   null, null, 'but cannot log it again');
 select tests.act_as(:'coach_b');
+select is((select count(*)::int from public.recipe_food_names(:'ws_b', array[current_setting('app.v')::uuid])), 0, 'and no coach reads its name');
 select is(public.save_shared_food(pg_temp.food(:'ws_b', 'Peanut bar', '8901234567890', 420, 14, 48, 19), true) -> 'reasons', '["reported_before"]'::jsonb,
   'sharing a hidden barcode again waits');
 

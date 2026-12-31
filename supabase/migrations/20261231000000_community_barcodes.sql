@@ -245,8 +245,10 @@ begin
 end;
 $$;
 
--- Deleting one's own food takes its waiting copy out of the queue.
-create function private.community_food_source_deleted()
+-- A waiting copy leaves the queue when its food is deleted, or changed any other way than by sharing it again: what waits
+-- is what the writer last chose to share. Runs for save_custom_food too, so older apps need no change; save_shared_food puts
+-- its new copy in afterwards.
+create function private.community_food_source_changed()
 returns trigger
 language plpgsql
 security definer
@@ -257,9 +259,10 @@ begin
   return null;
 end;
 $$;
-create trigger community_food_source_deleted after update of deleted_at on public.foods
-  for each row when (new.kind = 'custom' and new.deleted_at is not null and old.deleted_at is null)
-  execute function private.community_food_source_deleted();
+create trigger community_food_source_changed after update of deleted_at, current_version_id, barcode on public.foods
+  for each row when (new.kind = 'custom' and (new.current_version_id is distinct from old.current_version_id
+    or new.barcode is distinct from old.barcode or (new.deleted_at is not null and old.deleted_at is null)))
+  execute function private.community_food_source_changed();
 
 -- ---- For the app -----------------------------------------------------------------------------------------------------
 
@@ -526,15 +529,20 @@ declare
   v_def text;
 begin
   for r in select * from (values
-      ('public.add_meal_items(uuid,jsonb)', '(f.kind in (''usda'', ''off'', ''ref'')'),
-      ('public.save_recipe(jsonb,jsonb)', '(f.kind in (''usda'', ''off'', ''ref'')'),
-      ('private.meal_plan_build_item(uuid,jsonb,boolean)', '(f.kind in (''usda'', ''off'', ''ref'')'),
-      ('public.recipe_food_names(uuid,uuid[])', '(f.kind in (''ref'', ''usda'', ''off'')')) as t (fn, was) loop
+      ('public.add_meal_items(uuid,jsonb)', '(f.kind in (''usda'', ''off'', ''ref'')',
+        '(f.kind in (''usda'', ''off'', ''ref'', ''community'')'),
+      ('public.save_recipe(jsonb,jsonb)', '(f.kind in (''usda'', ''off'', ''ref'')',
+        '(f.kind in (''usda'', ''off'', ''ref'', ''community'')'),
+      ('private.meal_plan_build_item(uuid,jsonb,boolean)', '(f.kind in (''usda'', ''off'', ''ref'')',
+        '(f.kind in (''usda'', ''off'', ''ref'', ''community'')'),
+      -- The first three refuse a deleted food themselves; this one does not, and a hidden food's name may be why it is hidden.
+      ('public.recipe_food_names(uuid,uuid[])', '(f.kind in (''ref'', ''usda'', ''off'')',
+        '(f.kind in (''ref'', ''usda'', ''off'') or (f.kind = ''community'' and f.deleted_at is null)')) as t (fn, was, now) loop
     v_def := pg_get_functiondef(r.fn::regprocedure);
     if (length(v_def) - length(replace(v_def, r.was, ''))) / length(r.was) <> 1 then
       raise exception 'community_barcodes: the food kinds in % are not where expected', r.fn;
     end if;
-    execute replace(v_def, r.was, left(r.was, -1) || ', ''community'')');
+    execute replace(v_def, r.was, r.now);
   end loop;
 end;
 $$;
@@ -545,7 +553,7 @@ revoke execute on function
   private.community_barcode_check_ok(text), private.community_barcode_key(text), private.community_name_has_contact(text),
   private.community_name_length_ok(text), private.community_numbers_apart(numeric, numeric, numeric),
   private.community_food_reasons(jsonb, text, jsonb), private.community_food_public_values(jsonb),
-  private.community_food_publish(text, jsonb), private.community_food_source_deleted(),
+  private.community_food_publish(text, jsonb), private.community_food_source_changed(),
   public.save_shared_food(jsonb, boolean), public.report_community_food(uuid, text), public.uses_community_food(uuid),
   public.admin_community_food_queue(), public.admin_decide_community_food(text, uuid, text, jsonb)
   from public, anon, authenticated, service_role;
