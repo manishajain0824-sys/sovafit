@@ -5,7 +5,9 @@ import {
   ASSISTANT_MODEL,
   ASSISTANT_PAGES,
   assistantOnFor,
+  assistantWorkspaceFor,
   parseAssistantWorkspaces,
+  takeAssistantRateSlot,
   ASSISTANT_REFUSAL,
   ASSISTANT_SYSTEM_PROMPT,
   ASSISTANT_TOOLS,
@@ -279,6 +281,31 @@ describe('assistant workspace switch', () => {
 
   it('reads a comma-separated list of workspace ids, any case and spacing', () => {
     expect([...parseAssistantWorkspaces(` ${A} , ${B.toUpperCase()} `)]).toEqual([A, B]);
+  });
+
+  it('in production, a list of more than one workspace is off for everyone (one pilot workspace only)', () => {
+    expect([...parseAssistantWorkspaces(A, { production: true })]).toEqual([A]);
+    expect(parseAssistantWorkspaces(`${A},${B}`, { production: true }).size).toBe(0);
+    expect(parseAssistantWorkspaces(`${A},${B}`, { production: false }).size).toBe(2);
+    expect(parseAssistantWorkspaces(`${A},${B}`).size).toBe(2);
+  });
+
+  it("names the caller's workspace that is on the list, or null", () => {
+    const list = parseAssistantWorkspaces(A);
+    expect(assistantWorkspaceFor(list, [B, A.toUpperCase()])).toBe(A);
+    expect(assistantWorkspaceFor(list, [B])).toBeNull();
+    expect(assistantWorkspaceFor(parseAssistantWorkspaces(''), [A])).toBeNull();
+  });
+
+  it('allows a fixed number of calls per user in any 60 seconds', () => {
+    const log = new Map<string, number[]>();
+    const t0 = 1_000_000;
+    expect(takeAssistantRateSlot(log, 'u1', t0, 2)).toBe(true);
+    expect(takeAssistantRateSlot(log, 'u1', t0 + 1000, 2)).toBe(true);
+    expect(takeAssistantRateSlot(log, 'u1', t0 + 2000, 2)).toBe(false);
+    expect(takeAssistantRateSlot(log, 'u2', t0 + 2000, 2)).toBe(true);
+    expect(takeAssistantRateSlot(log, 'u1', t0 + 60_001, 2)).toBe(true);
+    expect(takeAssistantRateSlot(log, 'u1', t0 + 60_500, 2)).toBe(false);
   });
 
   it("is on only when one of the caller's own coach workspaces is on the list", () => {

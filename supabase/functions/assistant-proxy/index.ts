@@ -1,6 +1,6 @@
 // assistant-proxy: the only path from the coach website to the model provider for the coach assistant (Sova).
 //
-// GET  -> { on: boolean } for the signed-in caller, so the website can show or hide the launcher. No model request.
+// GET  -> { on: true, workspaceId } or { on: false } for the signed-in caller, so the website can show or hide the launcher. No model request.
 // POST -> one model call for the conversation in the body; the browser runs the tool loop (read tools run in the
 //         browser with the coach's own token, under row-level security) and sends the next turn back here.
 //
@@ -17,10 +17,11 @@ import Anthropic from '@anthropic-ai/sdk';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   ASSISTANT_LIMITS,
-  assistantOnFor,
   assistantReply,
+  assistantWorkspaceFor,
   buildAssistantRequest,
   parseAssistantWorkspaces,
+  takeAssistantRateSlot,
   type AssistantRequestError,
 } from '@caltracker/shared';
 import { withErrorReporting } from '../_shared/report-error.ts';
@@ -28,6 +29,8 @@ import { publishableKey } from '../_shared/keys.ts';
 
 const PROVIDER_URL = 'https://api.anthropic.com';
 const TIMEOUT_MS = 60_000;
+/** Model calls per user per minute (plan 3.15 G12: about 20). */
+const PER_MINUTE = 20;
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -40,6 +43,15 @@ export type HandlerDeps = {
   workspaceAllowlist: string | undefined;
   /** SOVA_ANTHROPIC_API_KEY. */
   apiKey: string | undefined;
+  /** SOVAFIT_ENV. In production the workspace list may hold one id only; more is off for everyone. */
+  environment?: string | undefined;
+  /** Model calls per user per minute. */
+  perMinute?: number;
+  /**
+   * Calls per user in the last minute. In memory, so best effort: each running instance of the function counts on its
+   * own, and a cold start forgets. The provider's own spend limit and the per-request caps still hold.
+   */
+  rateLog?: Map<string, number[]>;
   /** A database client acting as the caller (their token, publishable key: row-level security applies). */
   asCaller: (token: string) => SupabaseClient;
   fetch?: typeof globalThis.fetch;
@@ -59,7 +71,7 @@ const REQUEST_ERROR_STATUS: Record<AssistantRequestError, number> = {
   spend_cap: 413,
 };
 
-type Caller = { kind: 'ok'; workspaces: string[] } | { kind: 'sign_in' } | { kind: 'error' };
+type Caller = { kind: 'ok'; userId: string; workspaces: string[] } | { kind: 'sign_in' } | { kind: 'error' };
 
 async function caller(req: Request, deps: HandlerDeps): Promise<Caller> {
   const token = req.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];
@@ -69,7 +81,7 @@ async function caller(req: Request, deps: HandlerDeps): Promise<Caller> {
   if (authError || !auth.user) return { kind: 'sign_in' };
   const { data, error } = await db.rpc('my_coach_workspaces');
   if (error || !Array.isArray(data)) return { kind: 'error' };
-  return { kind: 'ok', workspaces: data.filter((ws): ws is string => typeof ws === 'string') };
+  return { kind: 'ok', userId: auth.user.id, workspaces: data.filter((ws): ws is string => typeof ws === 'string') };
 }
 
 /** Maps a provider failure to a fixed code. Only the status number is ever looked at, never the message. */
@@ -85,7 +97,9 @@ function providerFailure(error: unknown): Response {
 }
 
 export function createHandler(deps: HandlerDeps) {
-  const allowed = parseAssistantWorkspaces(deps.workspaceAllowlist);
+  const allowed = parseAssistantWorkspaces(deps.workspaceAllowlist, { production: deps.environment === 'production' });
+  const rateLog = deps.rateLog ?? new Map<string, number[]>();
+  const perMinute = deps.perMinute ?? PER_MINUTE;
   const doFetch = deps.fetch ?? globalThis.fetch;
   const client = deps.apiKey
     ? new Anthropic({
@@ -109,7 +123,9 @@ export function createHandler(deps: HandlerDeps) {
       if (!switchedOn) return json(200, { on: false });
       const who = await caller(req, deps);
       if (who.kind === 'sign_in') return fail(401, 'sign_in');
-      return json(200, { on: who.kind === 'ok' && assistantOnFor(allowed, who.workspaces) });
+      // The website scopes every read tool and the send to this workspace.
+      const workspaceId = who.kind === 'ok' ? assistantWorkspaceFor(allowed, who.workspaces) : null;
+      return json(200, workspaceId ? { on: true, workspaceId } : { on: false });
     }
     if (allowed.size === 0) return fail(503, 'assistant_off');
     if (!client) return fail(503, 'assistant_unavailable');
@@ -121,7 +137,8 @@ export function createHandler(deps: HandlerDeps) {
     if (who.kind === 'sign_in') return fail(401, 'sign_in');
     if (who.kind === 'error') return fail(503, 'server_error');
     if (who.workspaces.length === 0) return fail(403, 'not_coach');
-    if (!assistantOnFor(allowed, who.workspaces)) return fail(403, 'assistant_off');
+    if (!assistantWorkspaceFor(allowed, who.workspaces)) return fail(403, 'assistant_off');
+    if (!takeAssistantRateSlot(rateLog, who.userId, (deps.now?.() ?? new Date()).getTime(), perMinute)) return fail(429, 'rate_limited');
 
     const text = await req.text();
     if (new TextEncoder().encode(text).length > ASSISTANT_LIMITS.maxRequestBytes) return fail(413, 'too_large');
@@ -160,6 +177,7 @@ if (import.meta.main) {
       createHandler({
         workspaceAllowlist: Deno.env.get('SOVA_WORKSPACE_ALLOWLIST'),
         apiKey: Deno.env.get('SOVA_ANTHROPIC_API_KEY'),
+        environment: Deno.env.get('SOVAFIT_ENV'),
         asCaller,
       }),
       // Off, no key and provider outages are expected states, not bugs to report.

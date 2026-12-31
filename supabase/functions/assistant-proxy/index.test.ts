@@ -17,14 +17,14 @@ const URL_ = 'https://proxy.test/functions/v1/assistant-proxy';
 type Seen = { url: string; init: RequestInit; body: Record<string, unknown> };
 
 /** The caller as the database sees them: my_coach_workspaces() with their own token (empty without a secure session). */
-function fakeCaller({ user = true, coachOf = [WS] as string[], rpcError = false } = {}) {
+function fakeCaller({ user = true, userId = 'u1', coachOf = [WS] as string[], rpcError = false } = {}) {
   const calls: string[] = [];
   const asCaller = (token: string) =>
     ({
       auth: {
         getUser: async (jwt: string) => {
           calls.push(`getUser:${jwt === token}`);
-          return user ? { data: { user: { id: 'u1' } }, error: null } : { data: { user: null }, error: { message: 'bad jwt' } };
+          return user ? { data: { user: { id: userId } }, error: null } : { data: { user: null }, error: { message: 'bad jwt' } };
         },
       },
       rpc: async (fn: string) => {
@@ -145,7 +145,7 @@ Deno.test('a signed-in user with no coach workspace (a client, or a coach withou
 Deno.test('status says whether Sova is on for this caller, without a model request', async () => {
   const on = handler();
   const res = await on.handle(status());
-  assertEquals([res.status, await res.json()], [200, { on: true }]);
+  assertEquals([res.status, await res.json()], [200, { on: true, workspaceId: WS }]);
   assertEquals(res.headers.get('cache-control'), 'no-store');
   assertEquals(on.provider.seen.length, 0);
   const onFor = async (h: ReturnType<typeof handler>) => (await (await h.handle(status())).json()).on;
@@ -281,4 +281,48 @@ Deno.test('a successful call logs nothing about the question or the key', async 
   });
   assertFalse(logs.includes(KEY));
   assertFalse(logs.includes(QUESTION));
+});
+
+Deno.test('in production a list of more than one workspace is off for everyone; one workspace stays on', async () => {
+  const two = `${WS},${OTHER_WS}`;
+  const prod = handler({ workspaceAllowlist: two, environment: 'production' });
+  const res = await prod.handle(ask());
+  assertEquals([res.status, await errorOf(res)], [503, 'assistant_off']);
+  assertEquals(await (await prod.handle(status())).json(), { on: false });
+  assertEquals(prod.provider.seen.length, 0);
+  assertEquals(prod.caller.calls.length, 0);
+  assertEquals((await handler({ workspaceAllowlist: WS, environment: 'production' }).handle(ask())).status, 200);
+  assertEquals((await handler({ workspaceAllowlist: two, environment: 'staging' }).handle(ask())).status, 200);
+  assertEquals((await handler({ workspaceAllowlist: two }).handle(ask())).status, 200);
+});
+
+Deno.test('status names the workspace Sova is on for, from the database, never another one', async () => {
+  const both = handler({ workspaceAllowlist: WS }, fakeProvider(ok), fakeCaller({ coachOf: [OTHER_WS, WS] }));
+  assertEquals(await (await both.handle(status())).json(), { on: true, workspaceId: WS });
+});
+
+Deno.test('limits each user to a number of model calls a minute (in memory, best effort), before the provider', async () => {
+  let now = NOW.getTime();
+  const provider = fakeProvider(ok);
+  const deps = { perMinute: 2, now: () => new Date(now) };
+  const u1 = handler(deps, provider, fakeCaller({ userId: 'u1' }));
+  assertEquals((await u1.handle(ask())).status, 200);
+  assertEquals((await u1.handle(ask())).status, 200);
+  const over = await u1.handle(ask());
+  assertEquals([over.status, await errorOf(over)], [429, 'rate_limited']);
+  assertEquals(provider.seen.length, 2);
+  // Status checks never count.
+  assertEquals((await u1.handle(status())).status, 200);
+  now += 61_000;
+  assertEquals((await u1.handle(ask())).status, 200);
+});
+
+Deno.test('the limit is per user', async () => {
+  const provider = fakeProvider(ok);
+  const shared = new Map<string, number[]>();
+  const a = handler({ perMinute: 1, rateLog: shared }, provider, fakeCaller({ userId: 'a' }));
+  const b = handler({ perMinute: 1, rateLog: shared }, provider, fakeCaller({ userId: 'b' }));
+  assertEquals((await a.handle(ask())).status, 200);
+  assertEquals((await a.handle(ask())).status, 429);
+  assertEquals((await b.handle(ask())).status, 200);
 });
