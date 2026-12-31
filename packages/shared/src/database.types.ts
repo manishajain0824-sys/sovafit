@@ -4547,6 +4547,7 @@ export type Database = {
           resolution: string | null
           resolved_at: string | null
           resolved_by: string | null
+          share_id: string | null
           target_author_id: string | null
           target_body: string
           target_image_count: number
@@ -4565,6 +4566,7 @@ export type Database = {
           resolution?: string | null
           resolved_at?: string | null
           resolved_by?: string | null
+          share_id?: string | null
           target_author_id?: string | null
           target_body?: string
           target_image_count?: number
@@ -4583,6 +4585,7 @@ export type Database = {
           resolution?: string | null
           resolved_at?: string | null
           resolved_by?: string | null
+          share_id?: string | null
           target_author_id?: string | null
           target_body?: string
           target_image_count?: number
@@ -4609,6 +4612,13 @@ export type Database = {
             columns: ["post_id"]
             isOneToOne: false
             referencedRelation: "community_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_reports_share_id_fkey"
+            columns: ["share_id"]
+            isOneToOne: false
+            referencedRelation: "community_recipes"
             referencedColumns: ["id"]
           },
           {
@@ -11033,6 +11043,10 @@ export type Database = {
           p_post_id?: string
           p_reason: string
         }
+        Returns: string
+      }
+      report_community_recipe: {
+        Args: { p_note?: string; p_reason: string; p_share: string }
         Returns: string
       }
       report_group_message: {
