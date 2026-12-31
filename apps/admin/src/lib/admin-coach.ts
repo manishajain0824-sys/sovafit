@@ -23,13 +23,20 @@ export function libraryLine(counts: DeletePreview['counts']): string {
 }
 
 /** The ✓ line after a delete, with anything that needs a person's attention. */
-export function deletedMessage(r: { workspaceName: string; clientsEmailed: number; emailsFailed: number; accountsNotDeleted: number }): string {
+export function deletedMessage(r: {
+  workspaceName: string;
+  clientsEmailed: number;
+  emailsFailed: number;
+  accountsNotDeleted: number;
+  filesLeft?: boolean;
+}): string {
   const parts = [`${r.workspaceName} deleted`];
   if (r.clientsEmailed > 0) parts.push(`${plural(r.clientsEmailed, 'client')} emailed`);
   if (r.emailsFailed > 0) parts.push(`${plural(r.emailsFailed, 'email')} couldn't be sent (see the function logs)`);
   if (r.accountsNotDeleted > 0) {
     parts.push(`${plural(r.accountsNotDeleted, 'coach account')} couldn't be removed: ask a developer`);
   }
+  if (r.filesLeft) parts.push("some files couldn't be removed: ask a developer");
   return parts.join(' · ');
 }
 
