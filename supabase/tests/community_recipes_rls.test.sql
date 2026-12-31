@@ -1,7 +1,7 @@
 begin;
-select plan(88);
+select plan(95);
 
--- Sharing a client's recipe with the community (20261230500000_community_recipes.sql). The group reads a frozen copy in
+-- Sharing a client's recipe with the community (20261230700000_community_recipes.sql). The group reads a frozen copy in
 -- community_recipes, never the recipe itself. Workspace A: coach A, clients A1 (sharer), A2, A3 (daily cap).
 -- Workspace B: coach B, client B1.
 select tests.create_user('cr-coach-a@t.local', 'Coach A') as coach_a \gset
@@ -312,13 +312,21 @@ select ok((select count(*) from public.community_recipes) = 0 and not public.can
 -- Coach remove
 -- ---------------------------------------------------------------------------------------------------------------
 select tests.act_as(:'a1');
-select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'r1', 'name', 'A1 oats v2', 'yield_servings', 2)::jsonb,
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'r1', 'name', 'A1 oats v2', 'yield_servings', 3)::jsonb,
   current_setting('app.ings')::jsonb);
 reset role;
 -- now() is fixed inside this test's transaction: put the recipe's last change in the past.
 update public.recipes set updated_at = now() - interval '1 day' where id = :'r1';
 select tests.act_as(:'a1');
 select (public.share_community_recipe(:'r1', :'post3')).id as s3 \gset
+-- The coach removes what was last sent with Update, not what was first shared.
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'r1', 'name', 'A1 oats v2', 'yield_servings', 2)::jsonb,
+  current_setting('app.ings')::jsonb);
+reset role;
+-- now() is fixed inside this test's transaction: put the recipe's last change in the past.
+update public.recipes set updated_at = now() - interval '1 day' where id = :'r1';
+select tests.act_as(:'a1');
+select count(public.update_community_recipe(:'s3'));
 reset role;
 -- The recipe post card arrives in a later migration; allow the kind here to prove Remove takes such posts with it.
 alter table public.community_posts drop constraint community_posts_card_check;
@@ -343,6 +351,26 @@ select tests.act_as(:'a1');
 select is((select stop_reason from public.community_recipes where id = :'s3'), 'coach', 'the owner sees it was removed by the coach');
 select throws_ok(format('select public.share_community_recipe(%L, %L)', :'r1', :'post4'), '42501', 'removed_by_coach',
   'it cannot be shared again unchanged');
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'r1', 'name', 'A1 oats v2', 'yield_servings', 2)::jsonb,
+  current_setting('app.ings')::jsonb);
+select throws_ok(format('select public.share_community_recipe(%L, %L)', :'r1', :'post4'), '42501', 'removed_by_coach',
+  'nor after saving it with no change');
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'r1', 'name', 'A1 oats v2', 'yield_servings', 2, 'notes', 'PRIVATE NOTE 2')::jsonb,
+  current_setting('app.ings')::jsonb);
+select throws_ok(format('select public.share_community_recipe(%L, %L)', :'r1', :'post4'), '42501', 'removed_by_coach',
+  'nor after changing only the private notes');
+select ok(public.community_recipe_reshare_blocked(:'r1'), 'the owner''s app can tell it is still the removed recipe');
+select tests.act_as(:'a2');
+select ok(not public.community_recipe_reshare_blocked(:'r1'), 'another client learns nothing about it');
+select tests.act_as(:'b1');
+select ok(not public.community_recipe_reshare_blocked(:'r1'), 'nor does another workspace');
+select tests.act_as(:'a1');
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'r1', 'name', 'A1 oats v2', 'yield_servings', 4)::jsonb,
+  current_setting('app.ings')::jsonb);
+select ok(not public.community_recipe_reshare_blocked(:'r1'), 'a change to a shared field lifts the block');
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'r1', 'name', 'A1 oats v2', 'yield_servings', 2)::jsonb,
+  current_setting('app.ings')::jsonb);
+select ok(public.community_recipe_reshare_blocked(:'r1'), 'changing it back blocks it again');
 select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'r1', 'name', 'A1 oats v3', 'yield_servings', 2)::jsonb,
   current_setting('app.ings')::jsonb);
 select (public.share_community_recipe(:'r1', :'post5')).id as s5 \gset
