@@ -519,6 +519,24 @@ test('the top of the recipe page: one segmented tab bar, a 44 px action row and 
   await expect(iconBox).toHaveCSS('background-color', await back.evaluate((el) => getComputedStyle(el).backgroundColor));
   expect((await box(page.getByRole('menuitem', { name: 'Cancel' }))).height).toBe(48);
   await page.keyboard.press('Escape');
+  // The arrow keys reach Cancel too.
+  await more.click();
+  await expect(unshare).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByRole('menuitem', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  // Text twice the size: Edit and Share lose their icons and ⋯ stays on the row.
+  await expect(edit.locator('svg')).toBeVisible();
+  await page.evaluate(() => {
+    const els = [...document.querySelectorAll<HTMLElement>('body *')].filter((el) => !el.closest('svg'));
+    const sizes = els.map((el) => [el, parseFloat(getComputedStyle(el).fontSize)] as const);
+    for (const [el, size] of sizes) el.style.fontSize = `${size * 2}px`;
+  });
+  await expect(edit.locator('svg')).toBeHidden();
+  await expect(share.locator('svg')).toBeHidden();
+  const [b2, m2] = [await box(back), await box(more)];
+  expect(Math.abs(m2.y - b2.y)).toBeLessThanOrEqual(1);
+  await page.reload();
   // A wide screen keeps the small menu under the button, with no Cancel.
   await page.setViewportSize({ width: 1440, height: 844 });
   await more.click();

@@ -71,6 +71,7 @@ export function MoreMenu({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
   const itemsRef = useRef<(HTMLButtonElement | null)[]>([]);
+  const cancelRef = useRef<HTMLButtonElement>(null);
 
   useLayoutEffect(() => {
     const button = buttonRef.current;
@@ -92,7 +93,9 @@ export function MoreMenu({
   }, [open]);
 
   function onMenuKey(e: KeyboardEvent<HTMLUListElement>) {
-    const els = itemsRef.current.filter((x): x is HTMLButtonElement => x != null && !x.disabled);
+    // Cancel counts only where it is shown (the phone sheet).
+    const cancel = cancelRef.current?.offsetParent ? cancelRef.current : null;
+    const els = [...itemsRef.current, cancel].filter((x): x is HTMLButtonElement => x != null && !x.disabled);
     const at = els.indexOf(document.activeElement as HTMLButtonElement);
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -179,6 +182,7 @@ export function MoreMenu({
               <button
                 type="button"
                 role="menuitem"
+                ref={cancelRef}
                 className={styles.cancel}
                 onClick={() => {
                   setOpen(false);

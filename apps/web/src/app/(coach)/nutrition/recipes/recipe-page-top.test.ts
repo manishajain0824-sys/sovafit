@@ -107,6 +107,11 @@ describe('the top of the coach recipe page as drawn', () => {
     expect(css).toMatch(/\.segCurrent svg \{[^}]*color: var\(--ct-primary\)/);
   });
 
+  // Luis, 31 Dec: at the largest text the icons go, so ⋯ stays on the row. In em, so it follows the text size.
+  it('drops the Edit and Share icons when the text is large for the width', () => {
+    expect(css).toMatch(/@container \(max-width: 17em\) \{\s*\.topButton svg \{ display: none; \}/);
+  });
+
   it('puts the shared tag under the name, above the category chips', () => {
     for (const shared of [true, false]) {
       const page = html(shared);
