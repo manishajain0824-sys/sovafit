@@ -19,6 +19,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 let messages: Message[];
 let rereadOn: number;
+let changes: ({ id: string; deleted: boolean } | { senderId: string })[];
 let view: ReturnType<typeof mount>;
 const now = () => view.result() as Replies;
 const strip = () => now().strip('me', () => 'Ben', {});
@@ -31,8 +32,9 @@ const show = (next: Message[]) => {
 beforeEach(() => {
   messages = [original, answer];
   rereadOn = 0;
+  changes = [];
   api.loadReplyQuotes.mockReset().mockResolvedValue(shown);
-  view = mount(() => useChatReplies({ kind: 'group_message', messages, rows: [], listRef: { current: null }, hasMore: false, loadEarlier: () => Promise.resolve(), rereadOn }));
+  view = mount(() => useChatReplies({ kind: 'group_message', messages, rows: [], listRef: { current: null }, hasMore: false, loadEarlier: () => Promise.resolve(), rereadOn, changes }));
 });
 afterEach(() => unmount());
 
@@ -83,5 +85,20 @@ describe('a quote whose original left the list', () => {
     view.rerender();
     await flush();
     expect(quote()?.words).toBe('Message deleted');
+  });
+});
+
+describe('a quoted message that changed while not on screen', () => {
+  it('shows no words when the fresh read of the quote fails', async () => {
+    show([answer]);
+    await flush();
+    expect(quote()?.words).toContain('secret words');
+    api.loadReplyQuotes.mockResolvedValue(null);
+    changes = [{ id: 'o', deleted: false }];
+    rereadOn = 1;
+    view.rerender();
+    await flush();
+    expect(quote()?.words).toBe('Message unavailable');
+    expect(now().paths).toEqual([]);
   });
 });
