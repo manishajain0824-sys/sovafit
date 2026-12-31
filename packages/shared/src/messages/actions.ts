@@ -1,9 +1,11 @@
-// Reactions and editing on chat messages (plan ~/sovafit-ops/plans/chat-actions.md §2, §6). The limits mirror the
-// database (20261229400400). The server's answer always wins over these checks: they only decide what to offer.
+// Reactions, editing and deleting chat messages (plan ~/sovafit-ops/plans/chat-actions.md §2, §6). The limits mirror
+// the database (20261229400400 for editing, 20261230920000 for deleting). The server's answer always wins over these checks: they only decide what to offer.
 import { REACTIONS, summarizeReactions, type ReactionKey, type ReactionSummary } from '../community/reactions';
 
 /** The sender can change the words for 15 minutes after the server stamped the message. */
 export const EDIT_WINDOW_MS = 15 * 60_000;
+/** The sender can delete their own message for 2 days after the server stamped it (group and private chats). */
+export const DELETE_WINDOW_MS = 2 * 24 * 60 * 60_000;
 export const MESSAGE_BODY_MAX = 4000;
 
 export type EditableMessage = {
@@ -24,6 +26,14 @@ export function editWindowLeftMs(createdAt: string, nowIso: string): number {
 /** Whether to offer Edit: your own message, not deleted, inside the window. */
 export function canEditMessage(m: EditableMessage, nowIso: string): boolean {
   return m.senderId === m.viewerId && m.deletedAt === null && editWindowLeftMs(m.createdAt, nowIso) > 0;
+}
+
+/** Whether to offer Delete: your own message, not deleted, inside the 2 days (never when the time cannot be read). */
+export function canDeleteMessage(m: EditableMessage, nowIso: string): boolean {
+  const created = Date.parse(m.createdAt);
+  const now = Date.parse(nowIso);
+  if (Number.isNaN(created) || Number.isNaN(now)) return false;
+  return m.senderId === m.viewerId && m.deletedAt === null && created + DELETE_WINDOW_MS > now;
 }
 
 /** The small word under an edited message, or null. */

@@ -13,6 +13,11 @@ const holdList = read('components/messages/hold-list.tsx');
 const actions = read('lib/chat-actions.ts');
 
 describe('press and hold: both chats', () => {
+  it('both chats hide Delete after the 2 days, from the shared rule', () => {
+    for (const screen of [group, coach]) {
+      expect(screen).toContain('deletable: canDeleteMessage({ senderId: m.senderId, viewerId: me, createdAt: m.createdAt, deletedAt: m.deletedAt ?? null }, new Date().toISOString()),');
+    }
+  });
   it('each screen hands its own data actions to the one menu hook', () => {
     expect(group).toContain('useMessageActions({ me, messages, reactions, react: thread.reactTo, edit: thread.editOwn, remove: thread.deleteOwn, reread: thread.refresh, say })');
     expect(coach).toMatch(/useMessageActions\(\{\s+me,\s+messages: sent,\s+reactions,\s+react: chat\?\.reactTo \?\? never,\s+edit: chat\?\.editOwn \?\? never,\s+remove: chat\?\.deleteOwn \?\? never,\s+reread: chat\?\.reload \?\? nothing,\s+say,\s+\}\)/);

@@ -82,6 +82,10 @@ describe('deleteOwnMessage', () => {
     rpc.mockResolvedValue({ error: { code: 'XX000' } });
     await expect(deleteOwnMessage(M)).resolves.toEqual({ ok: false, code: 'message_delete_failed' });
   });
+  it('says the 2 days to delete are over when the database refuses it for that', async () => {
+    rpc.mockResolvedValue({ error: { code: '22023', hint: 'delete_too_late' } });
+    await expect(deleteOwnMessage(M)).resolves.toEqual({ ok: false, code: 'message_delete_too_late' });
+  });
 });
 
 describe('a save whose read-back fails', () => {
