@@ -10,8 +10,8 @@
 // the numbers the logger shows. No rest timer: the card goes straight to the next set.
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
-import { AppState } from 'react-native';
-import type { ProgressionHistory, WorkoutLogDoc } from '@caltracker/shared';
+import { AppState, Platform } from 'react-native';
+import { loggerSetValues, resolveSetValues, type ProgressionHistory, type WorkoutLogDoc } from '@caltracker/shared';
 import { within } from './active-log-logic';
 import type { LastResults } from './log-api';
 import { applyLockTicks, lockCardPlan, parseLockTicks } from './lock-card-model';
@@ -25,6 +25,8 @@ import { useUnitPrefs } from './use-units';
 const SHOW_AFTER_MS = 250;
 /** Poor signal must not keep the card away: after this, draw it with what the pre-fill has (as the logger does). */
 const PREFILL_WAIT_MS = 4000;
+/** The Android notification saves what the logger's boxes show, added bodyweight weight too. The iPhone card is unchanged. */
+const CARD_PREFILL = Platform.OS === 'android' ? loggerSetValues : resolveSetValues;
 
 export function LockCardBridge(): JSX.Element | null {
   if (!lockCardNative.available) return null;
@@ -101,7 +103,7 @@ function Bridge(): null {
         // skipping their sets until the next plan replaces the current one, so the card never steps back meanwhile.
         lockCardNative.clearTicks(r.handled);
         const { units: u, on: shownOn, prefill: p } = planInputs.current;
-        const plan = u && shownOn ? lockCardPlan(r.log, u, p?.last ?? {}, p?.history ?? {}, Date.now()) : null;
+        const plan = u && shownOn ? lockCardPlan(r.log, u, p?.last ?? {}, p?.history ?? {}, Date.now(), CARD_PREFILL) : null;
         if (plan) await lockCardNative.show(JSON.stringify(plan));
       }
     };
@@ -143,7 +145,7 @@ function Bridge(): null {
     if (units === null || shownPrefill === null) return; // drawn once the pre-fill is known
     const t = setTimeout(
       () => {
-        const plan = lockCardPlan(live, units, shownPrefill.last, shownPrefill.history, Date.now());
+        const plan = lockCardPlan(live, units, shownPrefill.last, shownPrefill.history, Date.now(), CARD_PREFILL);
         if (!plan) {
           shown.current = false;
           void lockCardNative.end();

@@ -121,6 +121,9 @@ function handle(r: Notifications.NotificationResponse): boolean {
     return true;
   }
   if (r.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) {
+    // Android removes the notification on a tap: forget what was posted and put it back.
+    posted = null;
+    post().catch(warn('post after open'));
     const target = openTarget(data);
     for (const l of [...openListeners]) l(target);
   }

@@ -206,7 +206,7 @@ export default function RecipeDetailScreen() {
           key: addKey.current.key,
           recipe: true,
         },
-        { isTransient: (e) => e instanceof FoodCallError && e.offline },
+        { isTransient: (e) => e instanceof FoodCallError && e.offline, newId: randomUUID },
       );
       setCardOpen(false);
       tapHaptic();
