@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { Button, ErrorText } from '@/components/ui';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { SheetHeader } from '@/components/ui/nav-buttons';
@@ -27,7 +27,7 @@ export function RecipeShareSheet({ visible, hasPhoto, busy, error, onShare, onCl
     if (visible) setWords('');
   }, [visible]);
   // The words box is last in the scroll: when the keyboard shrinks the sheet, bring it back into view.
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const showWords = () => {
     if (keyboard > 0) scroll.current?.scrollToEnd({ animated: false });
   };
