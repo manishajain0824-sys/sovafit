@@ -34,6 +34,15 @@ describe('local-supabase-env.sh', () => {
     expect(r.stdout).not.toMatch(/SERVICE_ROLE|DB_URL/);
     expect(r.stdout.trim().split('\n').map((l) => l.split('=')[0]).sort()).toEqual(['ANON_KEY', 'API_URL', 'PUBLISHABLE_KEY']);
   });
+  // A check that stops reading at the first match (`printf … | grep -q`) kills the writer with SIGPIPE when lines
+  // are still to come, and pipefail then reads a running stack as down: mobile-e2e.sh took the database lock and ran
+  // `supabase start` (flaky on a busy machine). A value bigger than the pipe makes that happen every time.
+  it('finds the stack however much output follows API_URL', () => {
+    const big = `API_URL="http://127.0.0.1:54321"\nANON_KEY="${'a'.repeat(1_000_000)}"\n`;
+    const r = spawnSync('bash', [script], { env: { ...process.env, SUPABASE_BIN: fakeSupabase(big, 0) }, encoding: 'utf8', maxBuffer: 4_000_000 });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toBe(big);
+  });
   it('exits 3 (stack not running) when status has no API_URL', () => {
     const r = spawnSync('bash', [script], { env: { ...process.env, SUPABASE_BIN: fakeSupabase('', 1) }, encoding: 'utf8' });
     expect(r.status).toBe(3);
