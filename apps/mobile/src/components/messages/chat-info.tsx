@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { mediaCountLabel } from '@caltracker/shared';
+import { accentSmall } from '@caltracker/design-tokens';
 import { PhotoIcon } from '@/components/community/icons';
 import { SearchIcon } from '@/components/food/icons';
 import { font } from '@/components/food/food-type';
@@ -64,7 +65,9 @@ export function AccentButton({ label, icon, onPress, accessibilityHint, testID, 
 
 /** The chat's picture, name and line under it, the short accent line, and Search. */
 export function InfoHero({ avatar, title, sub, onSearch, titleTestID, onChangePhoto, onRename }: { avatar: ReactNode; title: string; sub: string; onSearch: () => void; titleTestID?: string; onChangePhoto?: () => void; onRename?: () => void }) {
-  const { text, colors } = useTheme();
+  const { text, colors, scheme } = useTheme();
+  // Camera and pencil take the kit's accent colour (slate in Light, orange in Dark), as drawn.
+  const badgeIcon = accentSmall[scheme].line;
   const badge = { backgroundColor: colors.card, borderColor: colors.selectedEdge };
   return (
     <Card variant="hero" style={styles.hero} testID="info-hero">
@@ -74,7 +77,7 @@ export function InfoHero({ avatar, title, sub, onSearch, titleTestID, onChangePh
         {/* The group's admin (or coach): a small camera badge on the picture (drawing 2026-12-30, group admin). */}
         {onChangePhoto ? (
           <Pressable testID="group-photo-edit" accessibilityRole="button" accessibilityLabel="Change group picture" onPress={onChangePhoto} hitSlop={8} style={({ pressed }) => [styles.badge, badge, pressed && styles.pressed]}>
-            <CameraBadgeIcon color={colors.text2} />
+            <CameraBadgeIcon color={badgeIcon} />
           </Pressable>
         ) : null}
       </View>
@@ -84,7 +87,7 @@ export function InfoHero({ avatar, title, sub, onSearch, titleTestID, onChangePh
         </Text>
         {onRename ? (
           <Pressable testID="group-rename" accessibilityRole="button" accessibilityLabel="Rename group" onPress={onRename} hitSlop={8} style={({ pressed }) => [styles.pencil, badge, pressed && styles.pressed]}>
-            <PencilBadgeIcon color={colors.text2} />
+            <PencilBadgeIcon color={badgeIcon} />
           </Pressable>
         ) : null}
       </View>
