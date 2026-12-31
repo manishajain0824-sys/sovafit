@@ -16,6 +16,8 @@ vi.mock('@/theme/theme', () => ({ palette: {}, pressedOpacity: 0.75 }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'sans' }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ text: () => ({}), radius: {}, space: {}, scheme: 'light' }) }));
 vi.mock('@/lib/community-api', () => ({ PREVIEW_COMMENTS: 2 }));
+vi.mock('@/lib/shared-recipes-api', () => ({ reportSharedRecipe: () => Promise.resolve() }));
+vi.mock('@/lib/shared-recipes-logic', () => ({ REPORTED_RECIPE: 'hidden' }));
 vi.mock('@/components/coach-avatar', () => ({ CoachAvatar: 'CoachAvatar' }));
 vi.mock('@/components/photo/sharp-photo', () => ({ SharpPhoto: 'SharpPhoto' }));
 vi.mock('@/components/ui/painter-community', () => ({ postCardStyle: () => ({}) }));
@@ -94,5 +96,15 @@ describe('deleting a post (share-recipe drawings 19, 20)', () => {
     expect(choice.detail).toBeUndefined();
     choice.onPress();
     expect(alert.mock.calls[0].slice(0, 2)).toEqual(['Delete this post?', undefined]);
+  });
+});
+
+describe('the menu on another member’s shared recipe', () => {
+  it('offers to report the recipe or block them, never to delete it', () => {
+    set.mockClear();
+    const ctx = { me: 'me', workspaceId: 'w', coaches: new Set<string>(), onChanged: () => undefined, onBlocked: () => undefined };
+    contentMenu(ctx).open({ kind: 'recipe', id: 's1', authorId: 'alex', authorName: 'Alex P.' });
+    const sheet = set.mock.calls[0]?.[0] as { choices: { label: string }[] };
+    expect(sheet.choices.map((c) => c.label)).toEqual(['Report recipe', 'Block Alex P.']);
   });
 });

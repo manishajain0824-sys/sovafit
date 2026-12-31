@@ -32,6 +32,12 @@ vi.mock('@/components/food/food-input', () => ({ FoodInput: 'FoodInput' }));
 vi.mock('./food-type', () => ({ font: (w: number, size: number) => ({ w, size }), foodText: { title: {}, muted: {}, overline: {} }, runFont: (_r: unknown, size: number) => ({ size }) }));
 vi.mock('@/components/food/food-type', () => import('./food-type'));
 vi.mock('@/components/food/icons', () => ({ StarIcon: 'StarIcon' }));
+let shareOn = false;
+let sourceLine: string | null = null;
+vi.mock('@/lib/use-new-stickers', () => ({ useCommunityRecipes: () => shareOn }));
+vi.mock('@/lib/use-source-line', () => ({ useSourceLine: (id: string | null) => (id ? sourceLine : null) }));
+vi.mock('@/components/coach/icons', () => ({ PeopleIcon: 'PeopleIcon' }));
+vi.mock('@/components/food/recipe-tag', () => ({ RecipeTag: 'RecipeTag' }));
 let sharing: { row: unknown; sheet: unknown; toast: unknown };
 vi.mock('@/components/food/recipe-sharing', () => ({ useRecipeSharing: () => sharing }));
 vi.mock('@/components/ui', () => ({ Button: 'Button', Card: 'Card', ErrorText: 'ErrorText', Screen: 'Screen', TextButton: 'TextButton' }));
@@ -87,6 +93,28 @@ describe('the recipe page', () => {
     slots = [];
     recipe = full;
     sharing = { row: null, sheet: null, toast: null };
+    shareOn = false;
+    sourceLine = null;
+  });
+
+  it('once recipes can be shared, a coach recipe carries the "Coach" tag instead of "From coach"', () => {
+    recipe = { ...full, ownerRole: 'coach' };
+    expect(text(page().find((e) => e.props.testID === 'recipe-hero'))).toContain('From coach');
+    shareOn = true;
+    slots = [];
+    const els = page();
+    expect(els.filter((e) => e.type === 'RecipeTag')).toHaveLength(1);
+    expect(text(els.find((e) => e.props.testID === 'recipe-hero'))).not.toContain('From coach');
+  });
+
+  it('a copy I saved says who it came from', () => {
+    sourceLine = 'Shared by Alex P.';
+    expect(ids(page())).not.toContain('recipe-source');
+    shareOn = true;
+    slots = [];
+    const els = page();
+    expect(text(els.find((e) => e.props.testID === 'recipe-source'))).toBe('Shared by Alex P.');
+    expect(els.filter((e) => e.type === 'RecipeTag')).toHaveLength(0);
   });
 
   it('at the largest text the servings words take a whole line, the stepper wraps under them, and its signs stay whole', () => {
