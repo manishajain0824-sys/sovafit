@@ -953,6 +953,63 @@ export async function seedGroup(email: string, body: string): Promise<void> {
 }
 
 /**
+ * Group admin check (2026-12-30): "Morning crew" with the seed coach, Priya (client, with a picture), Marco (no picture),
+ * Nina (picture) and the demo client, who is the group's admin (`role` 'admin') or an ordinary member ('client').
+ * Messages as in the drawing. The picture is the drawing's class photo (PHOTO env: a .webp file).
+ */
+export async function seedGroupAdmin(email: string, mode: string): Promise<void> {
+  // mode: 'admin' | 'member' (the demo client's role); '-noicon' leaves the group without a picture.
+  const role = mode.startsWith('admin') ? 'admin' : 'client';
+  const { clientId, coachId } = await demoChat(email);
+  const { data: ws, error: wsErr } = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
+  if (wsErr) throw wsErr;
+  await admin.from('group_chats').delete().eq('name', 'Morning crew');
+  const people = { priya: await ensureUser('priya@demo.local', 'Priya Shah'), marco: await ensureUser('marco@demo.local', 'Marco Rossi'), nina: await ensureUser('nina@demo.local', 'Nina Park') };
+  for (const id of Object.values(people)) await admin.from('workspace_members').upsert({ workspace_id: ws.id, user_id: id, role: 'client' }, { onConflict: 'workspace_id,user_id', ignoreDuplicates: true });
+  const photo = process.env.PHOTO ? readFileSync(process.env.PHOTO) : null;
+  for (const id of [people.priya, people.nina]) {
+    if (!photo) break;
+    for (const name of ['avatar.webp', 'avatar-thumb.webp']) {
+      const up = await admin.storage.from('avatars').upload(`${id}/${name}`, photo, { contentType: 'image/webp', upsert: true });
+      if (up.error) throw up.error;
+    }
+    const u = await admin.from('profiles').update({ avatar_path: `${id}/avatar.webp` }).eq('id', id);
+    if (u.error) throw u.error;
+  }
+  const group = await admin.from('group_chats').insert({ workspace_id: ws.id, name: 'Morning crew', created_by: coachId }).select('id').single();
+  if (group.error) throw group.error;
+  if (photo && !mode.endsWith('-noicon')) {
+    const base = `${ws.id}/${group.data.id}/6f1d3c1e-8a52-4a3b-9c55-0d2f7b1e9a10`;
+    for (const name of [`${base}.webp`, `${base}-thumb.webp`]) {
+      const up = await admin.storage.from('group-chat-icons').upload(name, photo, { contentType: 'image/webp', upsert: true });
+      if (up.error) throw up.error;
+    }
+    const ic = await admin.from('group_chats').update({ icon_path: `${base}.webp` }).eq('id', group.data.id);
+    if (ic.error) throw ic.error;
+  }
+  const rows = [
+    { user_id: clientId, role: role === 'admin' ? 'admin' : 'client' },
+    { user_id: people.priya, role: role === 'admin' ? 'client' : 'admin' },
+    { user_id: people.marco, role: 'client' },
+    { user_id: people.nina, role: 'client' },
+  ].map((r) => ({ group_id: group.data.id, workspace_id: ws.id, added_by: coachId, ...r }));
+  const m = await admin.from('group_chat_members').insert(rows);
+  if (m.error) throw m.error;
+  const lines: [string, string][] = [
+    [people.marco, 'Morning! Who’s in for Friday?'],
+    [people.marco, 'I’ll be there at 6'],
+    [people.nina, 'Me too. Back room?'],
+    [clientId, 'Yes, back room. Bring a mat.'],
+    [people.marco, 'Buy cheap supplements from my friend, DM me'],
+    [coachId, 'Good work this week, everyone'],
+  ];
+  for (const [sender, body] of lines) {
+    const r = await admin.from('group_messages').insert({ group_id: group.data.id, workspace_id: ws.id, sender_id: sender, body });
+    if (r.error) throw r.error;
+  }
+}
+
+/**
  * Chat search and Media (2026-12-30): the coach chat and the "E2E Squad" group each get a few messages with "rack" in
  * them, photos (some last month), one deleted message, and 60 later messages, so a search result sits beyond the newest
  * page and opens with "Show newer messages". Replaces what an earlier run left.
@@ -1845,6 +1902,7 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'coach-profile-reset') await setCoachProfile(DEMO_BUSINESS, '');
   else if (action === 'coach-message') await coachMessage(email, name);
   else if (action === 'seed-group') await seedGroup(email, name);
+  else if (action === 'seed-group-admin') await seedGroupAdmin(email, name);
   else if (action === 'seed-chat-search') await seedChatSearch(email);
   else if (action === 'cleanup-groups') await cleanupGroups();
   else if (action === 'assert-reply') await assertReply(email, name);
