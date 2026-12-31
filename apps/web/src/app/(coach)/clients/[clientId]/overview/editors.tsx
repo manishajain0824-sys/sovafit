@@ -2,8 +2,9 @@
 
 import type { ErrorCode } from '@caltracker/shared';
 import { useId, useRef, useState, useTransition } from 'react';
-import { GOAL_MAX_LENGTH, NOTE_MAX_LENGTH, countdownLabel, type IsoDate } from '@caltracker/shared';
+import { GOAL_MAX_LENGTH, NOTE_MAX_LENGTH, countdownLabel, daysUntil, type IsoDate } from '@caltracker/shared';
 import { LocalDate } from '@/app/(coach)/workouts/local-date';
+import { CardIcon } from '@/components/ui/card-icon';
 import { Button, Card, ErrorText, TextAreaField, TextField } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
 import type { OverviewNote } from '@/lib/client-overview';
@@ -67,10 +68,14 @@ export function GoalCard({
   return (
     <Card className={styles.card} aria-labelledby="goal-heading">
       {guard.prompt}
-      <div className={styles.cardHead}>
-        <h2 id="goal-heading" className={styles.heading}>Goal &amp; countdown</h2>
+      <div data-card-head="">
+        <CardIcon name="goal" />
+        <span data-card-title="">
+          <h2 id="goal-heading" className={styles.heading}>Goal &amp; countdown</h2>
+          <span className={styles.caption}>Shared with {firstName}.</span>
+        </span>
         {readOnly || editing ? null : (
-          <button ref={editButton} type="button" className={styles.textButton} onClick={open} aria-label={goal ? 'Edit goal' : undefined}>
+          <button ref={editButton} type="button" className={styles.headButton} onClick={open} aria-label={goal ? 'Edit goal' : undefined}>
             {goal ? 'Edit' : 'Set goal'}
           </button>
         )}
@@ -98,19 +103,32 @@ export function GoalCard({
         </form>
       ) : goal ? (
         <>
-          {goal.targetDate ? (
-            <p className={styles.countdown} aria-label={`${countdownLabel(goal.targetDate, today)}, target ${goal.targetDate}`}>
-              {countdownLabel(goal.targetDate, today)}
-            </p>
-          ) : null}
-          <p className={styles.goalText}>{goal.goal}</p>
+          <div className={styles.goalBox}>
+            <p className={styles.goalText}>{goal.goal}</p>
+            {goal.targetDate ? (
+              <p className={styles.countdown} aria-label={`${countdownLabel(goal.targetDate, today)}, target ${goal.targetDate}`}>
+                <Countdown target={goal.targetDate} today={today} />
+              </p>
+            ) : null}
+          </div>
           {goal.targetDate ? <p className={styles.caption}>Target date: <LocalDate iso={`${goal.targetDate}T12:00:00Z`} /></p> : null}
         </>
       ) : (
         <p className={styles.caption}>No goal yet.</p>
       )}
-      <p className={styles.caption}>Shared with {firstName}.</p>
     </Card>
+  );
+}
+
+/** "46" over "days left"; today or passed reads as words. */
+function Countdown({ target, today }: { target: IsoDate; today: IsoDate }) {
+  const days = daysUntil(target, today);
+  if (days < 1) return <span className={styles.countdownWords}>{countdownLabel(target, today)}</span>;
+  return (
+    <>
+      <span className={styles.countdownNumber}>{days}</span>
+      <span className={styles.countdownWords}>{days === 1 ? 'day left' : 'days left'}</span>
+    </>
   );
 }
 
@@ -177,12 +195,37 @@ function NoteItem({ note, readOnly }: { note: OverviewNote; readOnly: boolean })
 export function NotesCard({ clientId, notes, readOnly }: { clientId: string; notes: OverviewNote[]; readOnly: boolean }) {
   const [text, setText] = useState('');
   const [status, setStatus] = useState('');
+  const [adding, setAdding] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
   const save = useSave();
+  const close = () => {
+    setAdding(false);
+    requestAnimationFrame(() => addButton.current?.focus());
+  };
   return (
     <Card className={styles.card} aria-labelledby="notes-heading">
-      <h2 id="notes-heading" className={styles.heading}>Notes</h2>
-      <p className={styles.caption}>Only you can see these.</p>
-      {readOnly ? null : (
+      <div data-card-head="">
+        <CardIcon name="notes" />
+        <span data-card-title="">
+          <h2 id="notes-heading" className={styles.heading}>Notes</h2>
+          <span className={styles.caption}>Only you can see these.</span>
+        </span>
+        {readOnly || adding ? null : (
+          <button
+            ref={addButton}
+            type="button"
+            className={styles.headButton}
+            onClick={() => {
+              setStatus('');
+              save.clear();
+              setAdding(true);
+            }}
+          >
+            + Note
+          </button>
+        )}
+      </div>
+      {readOnly || !adding ? null : (
         <form
           className={styles.editor}
           onSubmit={(e) => {
@@ -191,19 +234,21 @@ export function NotesCard({ clientId, notes, readOnly }: { clientId: string; not
             save.run(() => addNote(clientId, text), () => {
               setText('');
               setStatus('Note added.');
+              close();
             });
           }}
         >
-          <TextAreaField label="New note" value={text} onChange={(e) => setText(e.target.value)} maxLength={NOTE_MAX_LENGTH} rows={3} placeholder="Prefers morning sessions." />
+          <TextAreaField label="New note" value={text} onChange={(e) => setText(e.target.value)} maxLength={NOTE_MAX_LENGTH} rows={3} autoFocus placeholder="Prefers morning sessions." />
           {save.error ? <ErrorText code={save.error} /> : null}
           <div className={styles.actions}>
             <Button type="submit" variant="secondary" pending={save.pending} disabled={!text.trim()}>
               {save.pending ? 'Adding…' : 'Add note'}
             </Button>
+            <Button variant="secondary" onClick={close} disabled={save.pending}>Cancel</Button>
           </div>
-          <p role="status" className={styles.status}>{status}</p>
         </form>
       )}
+      {readOnly ? null : <p role="status" className={styles.status}>{status}</p>}
       {notes.length === 0 ? (
         <p className={styles.caption}>No notes yet.</p>
       ) : (

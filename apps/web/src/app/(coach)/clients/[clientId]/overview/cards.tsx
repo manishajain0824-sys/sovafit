@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { metricsTabHref } from '@/lib/metrics-paths';
 import layout from '@/components/ui/layout.module.css';
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import {
   OVERVIEW_PERIODS,
   OVERVIEW_PERIOD_LABELS,
@@ -20,6 +20,9 @@ import {
   fromKg,
   latestUpdates,
   localDateOf,
+  metricChartView,
+  metricDayNote,
+  PERIOD_DAYS,
   trainingSummary,
   type ClientUpdate,
   type IsoDate,
@@ -30,10 +33,11 @@ import {
 } from '@caltracker/shared';
 import { LocalDate } from '@/app/(coach)/workouts/local-date';
 import { ButtonLink, Card } from '@/components/ui';
+import { CardIcon } from '@/components/ui/card-icon';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
 import type { ClientOverview, OverviewEvent } from '@/lib/client-overview';
 import { UPDATES_SHOWN } from '@/lib/client-overview';
-import { LineChart } from '../progress/line-chart';
+import { MetricChart } from '@/components/charts/metric-chart';
 import { useNowMinute } from './use-now';
 import { useUrlChoice } from '@/lib/url-state';
 import styles from '../client-page.module.css';
@@ -47,8 +51,13 @@ function Tracked({ label, count }: { label: string; count: TrackedCount }) {
       <dt>{label}</dt>
       {/* The notes sit inside the <dd>, so the list holds only dt/dd pairs. */}
       <dd>
-        {count.tracked}/{count.planned}
-        <span className={styles.statNote}>tracked</span>
+        {count.tracked}
+        <span className={styles.statUnit}> of {count.planned} tracked</span>
+        {count.planned > 0 ? (
+          <span className={styles.progressTrack} aria-hidden="true">
+            <span style={{ width: `${Math.min(100, Math.round((count.tracked / count.planned) * 100))}%` }} />
+          </span>
+        ) : null}
         {count.added > 0 ? <span className={styles.statNote}>+{count.added} added by the client</span> : null}
       </dd>
     </div>
@@ -59,15 +68,16 @@ function Tracked({ label, count }: { label: string; count: TrackedCount }) {
  * A card's title row as one link (title, an optional note such as "All time", and a chevron), so the whole row opens
  * the page behind the card. The card holds no second link to the same place.
  */
-function CardHeadLink({ href, id, title, note }: { href: string; id: string; title: string; note?: string }) {
+function CardHeadLink({ href, id, title, note, icon }: { href: string; id: string; title: string; note?: string; icon: ComponentProps<typeof CardIcon>['name'] }) {
   return (
     // No prefetch: the client page opens its own tabs in place (app/(coach-shell)/client-shell), nothing to fetch.
-    <Link href={href} prefetch={false} className={styles.cardHeadLink}>
-      <h2 id={id} className={styles.heading}>{title}</h2>
-      <span className={styles.cardHeadEnd}>
+    <Link href={href} prefetch={false} className={styles.cardHeadLink} data-card-head="">
+      <CardIcon name={icon} />
+      <span data-card-title="">
+        <h2 id={id} className={styles.heading}>{title}</h2>
         {note ? <span className={styles.caption}>{note}</span> : null}
-        <ChevronIcon direction="right" />
       </span>
+      <ChevronIcon direction="right" />
     </Link>
   );
 }
@@ -78,19 +88,16 @@ export function TrainingCard({ data, today }: { data: ClientOverview; today: Iso
   const none = data.workouts.length === 0 && data.addedFinishedAt.length === 0;
   return (
     <Card className={styles.card} aria-labelledby="training-heading">
-      <CardHeadLink href={`/clients/${data.clientId}/training`} id="training-heading" title="Training" />
+      <CardHeadLink href={`/clients/${data.clientId}/training`} id="training-heading" title="Training" icon="training" />
       {none ? (
         <p className={styles.caption}>No workouts yet.</p>
       ) : (
       <dl className={styles.stats}>
         <Tracked label="Last 7 days" count={s.last7} />
         <Tracked label="Last 30 days" count={s.last30} />
-        <div className={styles.stat}>
+        <div className={`${styles.stat} ${styles.statLine}`}>
           <dt>Next week</dt>
-          <dd>
-            {s.nextWeek > 0 ? s.nextWeek : <span className={styles.statWords}>Not assigned yet</span>}
-            {s.nextWeek > 0 ? <span className={styles.statNote}>planned</span> : null}
-          </dd>
+          <dd>{s.nextWeek > 0 ? `${s.nextWeek} planned` : 'Not assigned yet'}</dd>
         </div>
       </dl>
       )}
@@ -101,25 +108,28 @@ export function TrainingCard({ data, today }: { data: ClientOverview; today: Iso
 export function HighlightsCard({ data, units }: { data: ClientOverview; units: Units }) {
   // The title row opens the client's bests and stickers (on the Training tab).
   const h = data.highlights;
-  const lifted = `${Math.round(fromKg(h.volumeKg, units)).toLocaleString('en-GB')} ${units}`;
+  const lifted = Math.round(fromKg(h.volumeKg, units)).toLocaleString('en-GB');
   return (
     <Card className={styles.card} aria-labelledby="highlights-heading">
-      <CardHeadLink href={`/clients/${data.clientId}/training#bests-heading`} id="highlights-heading" title="Highlights" note="All time" />
+      <CardHeadLink href={`/clients/${data.clientId}/training#bests-heading`} id="highlights-heading" title="Highlights" note="All time" icon="highlights" />
       <dl className={styles.stats}>
+        <div className={`${styles.stat} ${styles.statWide}`}>
+          <dt>Weight lifted</dt>
+          <dd>
+            <span className={styles.statBig}>{lifted}</span>
+            <span className={styles.statUnit}> {units}</span>
+            <span className={styles.statNote}>{h.workouts === 1 ? '1 workout' : `${h.workouts} workouts`} finished.</span>
+          </dd>
+        </div>
         <div className={styles.stat}>
           <dt>Stickers</dt>
           <dd>{h.stickers}</dd>
-        </div>
-        <div className={styles.stat}>
-          <dt>Weight lifted</dt>
-          <dd>{lifted}</dd>
         </div>
         <div className={styles.stat}>
           <dt>Personal bests</dt>
           <dd>{h.personalBests}</dd>
         </div>
       </dl>
-      <p className={styles.caption}>{h.workouts === 1 ? '1 workout' : `${h.workouts} workouts`} finished.</p>
     </Card>
   );
 }
@@ -133,6 +143,15 @@ export function BodyMetricsCard({ data, units, today, readOnly }: { data: Client
   const metrics = bodyOverview(data.scans, period, today);
   const shown = metrics.find((m) => m.key === chosen)!;
   const periodId = 'body-period';
+  // The chart takes every reading of the measure; the shared rule picks the period and averages.
+  const chart = metricChartView({
+    readings: data.readings.flatMap((r) => (r.metricKey === chosen ? [{ date: r.measuredOn, value: r.value, note: metricDayNote(r.measuredOn, today) }] : [])),
+    range: period === '1y' ? '1y' : period === 'all' ? 'all' : '3m',
+    days: PERIOD_DAYS[period],
+    today,
+    format: (v) => formatMetric(chosen, v, units),
+    compact: true,
+  });
   // The grey "Add"-style button (as on Clients' "Assign"); not for a past client.
   const logMetric = readOnly ? null : (
     <ButtonLink href={`${metricsTabHref(data.clientId)}?sheet=log-metric`} prefetch={false} variant="quiet" size="compact" className={styles.cardAction}>
@@ -141,7 +160,7 @@ export function BodyMetricsCard({ data, units, today, readOnly }: { data: Client
   );
   return (
     <Card className={styles.card} aria-labelledby="body-heading">
-      <CardHeadLink href={metricsTabHref(data.clientId)} id="body-heading" title="Body metrics" />
+      <CardHeadLink href={metricsTabHref(data.clientId)} id="body-heading" title="Body metrics" icon="body" />
       {data.scans.length === 0 ? (
         <div className={styles.emptyRow}>
           <p className={styles.caption}>Nothing logged yet.</p>
@@ -184,16 +203,15 @@ export function BodyMetricsCard({ data, units, today, readOnly }: { data: Client
           </ul>
           {shown.points.length >= 2 ? (
             <div className={styles.chart}>
-              <LineChart
+              <MetricChart
                 key={`${shown.key}-${period}`}
+                view={chart}
                 title={`${METRICS[shown.key].label}, ${OVERVIEW_PERIOD_LABELS[period].toLowerCase()}`}
-                points={shown.points.map((p) => ({
-                  date: p.date,
-                  label: formatShortDate(p.date, today),
-                  value: displayValue(shown.key, p.value, units),
-                  text: formatMetric(shown.key, p.value, units),
-                }))}
-                axisFormat={(v) => String(v)}
+                suffix={shown.key === 'body_fat_pct' ? '%' : units}
+                toShown={(v) => displayValue(shown.key, v, units)}
+                axisText={(v) => String(v)}
+                minStep={0.1}
+                compact
               />
             </div>
           ) : (
@@ -256,7 +274,10 @@ export function UpdatesCard({ data, units }: { data: ClientOverview; units: Unit
   );
   return (
     <Card className={styles.card} aria-labelledby="updates-heading">
-      <h2 id="updates-heading" className={styles.heading}>Updates</h2>
+      <div data-card-head="">
+        <CardIcon name="updates" />
+        <h2 id="updates-heading" className={styles.heading}>Updates</h2>
+      </div>
       {updates.length === 0 ? (
         <p className={styles.caption}>Nothing yet. Workouts, scans, stickers, done tasks, forms and injuries the client adds appear here.</p>
       ) : (
@@ -295,7 +316,10 @@ export function ProfileCard({ data }: { data: ClientOverview }) {
   const time = now && zone ? localTime(now, zone) : null;
   return (
     <Card className={styles.card} aria-labelledby="profile-heading">
-      <h2 id="profile-heading" className={styles.heading}>Profile</h2>
+      <div data-card-head="">
+        <CardIcon name="profile" />
+        <h2 id="profile-heading" className={styles.heading}>Profile</h2>
+      </div>
       <dl className={styles.facts}>
         <dt>Email</dt>
         <dd>{email ? <a href={`mailto:${email}`}>{email}</a> : 'Not known'}</dd>

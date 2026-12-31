@@ -19,7 +19,11 @@
 
 .summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ct-space-4); min-width: 0; }
 .facts { display: flex; flex-direction: column; flex: 1 1 150px; gap: var(--ct-space-2); margin: 0; padding: 0 0 0 var(--ct-space-4); list-style: none; border-left: 1px solid var(--ct-divider); min-width: 0; }
-.accent { color: var(--ct-accent-text); font-weight: var(--ct-weight-section-heading); }
+.words { display: flex; flex-direction: column; flex: 1 1 130px; gap: 3px; min-width: 0; }
+.words p { margin: 0; }
+.percent { font-size: 26px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.percent span { font-size: 14px; font-weight: 700; color: var(--ct-text2); }
+.week { font-weight: 700; }
 
 .ring { position: relative; flex: none; width: 136px; aspect-ratio: 1; }
 .ringSvg { display: block; width: 100%; height: 100%; }
