@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createMailer, type Mailer } from '../send-invite/mailer.ts';
-import { purgeStorage as defaultPurgeStorage, type StorageObject } from '../_shared/purge-storage.ts';
+import { purgeStorage as defaultPurgeStorage, purgeUntilEmpty, type StorageObject } from '../_shared/purge-storage.ts';
 import { renderClientDeletedEmail } from './email.ts';
 import { createPosthogEraser, type PosthogEraser } from './posthog.ts';
 import { withErrorReporting } from '../_shared/report-error.ts';
@@ -84,6 +84,20 @@ export function createHandler(deps: HandlerDeps) {
   const purge = deps.purgeStorage ?? defaultPurgeStorage;
   const clock = deps.now ?? Date.now;
 
+  /** The user's files still there (one page: at most the API's row limit). */
+  async function userFiles(userId: string): Promise<StorageObject[]> {
+    const { data, error } = await admin.rpc('storage_objects_for_user', { p_user: userId });
+    if (error) throw error;
+    return (data ?? []) as StorageObject[];
+  }
+
+  /** The files in one conversation's folder, {workspace}/{conversation}/ (one page). */
+  async function conversationFiles(folder: string): Promise<StorageObject[]> {
+    const { data, error } = await admin.storage.from('message-images').list(folder, { limit: 1000 });
+    if (error) throw error;
+    return (data ?? []).filter((f) => f.id).map((f) => ({ bucket_id: 'message-images', name: `${folder}/${f.name}` }));
+  }
+
   return async (req: Request): Promise<Response> => {
     if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
@@ -115,15 +129,20 @@ export function createHandler(deps: HandlerDeps) {
     if (info?.is_coach) return json({ error: 'coach_account', message: COACH_ACCOUNT_MESSAGE }, 409);
 
     // Files first: once the auth user is gone this JWT no longer works, so a retry could not find them.
-    const { data: objects, error: listError } = await admin.rpc('storage_objects_for_user', { p_user: userId });
-    if (listError) {
-      logFailure('list files', listError);
-      return retry();
-    }
     try {
-      await purge(admin, (objects ?? []) as StorageObject[]);
+      await purgeUntilEmpty(admin, () => userFiles(userId), purge);
     } catch (err) {
       logFailure('remove files', err);
+      return retry();
+    }
+
+    // The conversations go with the account, so note their folders now for the second sweep.
+    const { data: conversations, error: conversationsError } = await admin
+      .from('conversations')
+      .select('id, workspace_id')
+      .eq('client_id', userId);
+    if (conversationsError) {
+      logFailure('read conversations', conversationsError);
       return retry();
     }
 
@@ -136,12 +155,16 @@ export function createHandler(deps: HandlerDeps) {
     // The data is gone. From here nothing can fail the deletion.
 
     // Sweep once more: a coach upload into the client's folders can race in between the first sweep and the delete.
-    try {
-      const { data: late, error: lateError } = await admin.rpc('storage_objects_for_user', { p_user: userId });
-      if (lateError) throw lateError;
-      await purge(admin, (late ?? []) as StorageObject[]);
-    } catch (err) {
-      logFailure('second file sweep', err);
+    const lateLists = [
+      () => userFiles(userId),
+      ...(conversations ?? []).map((c) => () => conversationFiles(`${c.workspace_id}/${c.id}`)),
+    ];
+    for (const list of lateLists) {
+      try {
+        await purgeUntilEmpty(admin, list, purge);
+      } catch (err) {
+        logFailure('second file sweep', err);
+      }
     }
 
     if (deps.posthog) {
