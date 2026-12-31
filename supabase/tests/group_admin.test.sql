@@ -1,7 +1,7 @@
 begin;
 select plan(48);
 
--- Group admins (migration 20261230930000): a coach makes a client member an admin of one group. An admin renames that
+-- Group admins (migration 20261231000500): a coach makes a client member an admin of one group. An admin renames that
 -- group, sets or removes its picture and removes members' messages (never a coach's). Nobody else gains anything:
 -- not other members, not the admin in another group, not another workspace, not a removed member.
 -- Profile pictures: a client reads the pictures of people who share a current group with them, and no one else's.
