@@ -141,6 +141,26 @@ describe('the write box while editing (picture edit-1, rare-1)', () => {
   });
 });
 
+describe('the menu moves in and out', () => {
+  const list = () => holdList;
+
+  it.each([['group', group], ['private', coach]])('%s: the row stays drawn held while the menu closes', (_n, screen) => {
+    expect(screen).toContain('const hold = useHoldList<ChatRow>(wantedKey, ');
+    expect(screen).toContain('const heldKey = hold.shownKey;');
+    expect(screen).toContain('first={runs.get(r.key)?.first ?? true}');
+  });
+
+  it('the list runs one native animation, and touches come back as soon as the menu is closed', () => {
+    expect(list()).toContain('useNativeDriver: true');
+    expect(list()).toContain('const other = keys.held !== null && item.key !== keys.held;');
+    expect(list()).toContain('if (finished && !open) setLast(null);');
+  });
+
+  it('Reduce Motion is respected', () => {
+    expect(read('components/messages/hold-motion.tsx')).toContain('const reduceMotion = useReduceMotion();');
+  });
+});
+
 describe('nothing native is added', () => {
   it('Copy and the tap feedback use packages build 21 already has', () => {
     const pkg = JSON.parse(read('../package.json')) as { dependencies: Record<string, string> };
