@@ -55,6 +55,8 @@ select tests.act_as(:'coach2');
 select public.create_group_chat(:'ws2', 'Far group', array[:'lee']::uuid[]) as grp2 \gset
 reset role;
 
+-- Fixtures as the database owner, with no signed-in user.
+select set_config('request.jwt.claims', '', true);
 insert into public.group_messages (group_id, sender_id, body) values (:'grp', :'marco', 'Buy cheap supplements')
   returning id as m_marco \gset
 insert into public.group_messages (group_id, sender_id, body) values (:'grp', :'coach', 'Good work, everyone')

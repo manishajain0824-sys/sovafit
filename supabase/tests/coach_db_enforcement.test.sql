@@ -40,7 +40,7 @@ select is(
   (select array_agg(p.proname::text order by p.proname::text collate "C")
    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
-     and p.prosrc !~ '(is_coach_of|is_client_in|coach_session_ok|coach_secure_session|coach_locked_workspaces|admin_require|can_view_community|can_read_conversation|can_post_to_conversation|can_read_group|can_post_group|group_for_coach|can_see_group_message)'),
+     and p.prosrc !~ '(is_coach_of|is_client_in|coach_session_ok|coach_secure_session|coach_locked_workspaces|admin_require|can_view_community|can_read_conversation|can_post_to_conversation|can_read_group|can_post_group|group_for_coach|group_for_manager|can_see_group_message)'),
   array[
     'admin_me',                    -- the caller's own admin row
     'analytics_internal',          -- yes/no about the caller's own email (internal analytics list); reads no workspace data
@@ -62,11 +62,13 @@ select is(
     'has_blocked',                 -- the caller's own blocks
     'has_progress_photos',         -- client-only yes/no on the caller's own consent/photos (auth.uid()); not coach-callable, reads nobody else's
     'is_coach_anywhere',           -- yes/no about the caller
+    'is_group_admin',              -- yes/no about the caller's own admin role in a group (as the client; my_group_ids)
     'is_member_of',                -- yes/no about the caller's membership (policies; tables are restricted)
     'leave_group_chat',            -- the caller's own group membership (as the client)
     'log_planned_item',            -- the caller logging a meal from their own plan assignment (as the client)
     'my_access',                   -- the caller's own pause status as a client (active / paused / none)
     'my_group_ids',                -- the caller's own current group memberships (as the client); used by policies
+    'my_group_people',             -- people in the caller's own current groups (as the client; my_group_ids); avatars policy
     'my_locked_workspaces',        -- the caller's own locked-out workspaces (billing step 4); used by the set helpers
     'my_pending_invite',           -- the invite to the caller's own email (read only); nothing for coaches
     'my_removal',                  -- the caller's own removal (a past client)
