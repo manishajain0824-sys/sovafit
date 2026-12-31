@@ -1,0 +1,165 @@
+package expo.modules.labelreader
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.media.ExifInterface
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import expo.modules.labelreader.LabelReaderGeometry.Line
+import expo.modules.labelreader.LabelReaderGeometry.Point
+import expo.modules.labelreader.LabelReaderGeometry.Word
+import java.io.File
+import java.io.IOException
+import kotlin.math.max
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Reads the text of a nutrition label photo with Google ML Kit, on the phone: the picture and its text are not sent
+ * anywhere. The steps and the JSON are those of ios/LabelReaderCore.swift (which the label rules were tested with):
+ *   1. read the whole photo; with few nutrient words, try it turned and enlarged;
+ *   2. straighten by the angle of the nutrient lines, crop the table, and read it again at three text sizes.
+ * iOS also reads with two older Apple models for a lone digit in a cell; ML Kit has no such second model.
+ * No Expo import here, so the same file also runs in a bare test app to score it against the test photos.
+ */
+internal object LabelReaderCore {
+  /** Call off the main thread: it waits for each reading. */
+  fun read(file: File, languages: List<String>): JSONObject {
+    val options = if (languages.any { it.startsWith("hi") }) {
+      DevanagariTextRecognizerOptions.Builder().build()
+    } else {
+      TextRecognizerOptions.DEFAULT_OPTIONS
+    }
+    val recognizer = TextRecognition.getClient(options)
+    try {
+      return read(recognizer, upright(file))
+    } finally {
+      recognizer.close()
+    }
+  }
+
+  private fun read(recognizer: TextRecognizer, img0: Bitmap): JSONObject {
+    var img = img0
+    var first = lines(recognizer, img)
+    var turned = 0
+    var best = LabelReaderGeometry.keyCount(first)
+    if (best < 4) {
+      // Few nutrient words: maybe the pack is sideways or the label is small. Try turned and enlarged copies.
+      for ((quarters, big) in listOf(1 to 1f, 3 to 1f, 2 to 1f, 0 to 2f, 1 to 2f, 3 to 2f)) {
+        if (best >= 4) break
+        val t = turn(img0, quarters, big) ?: continue
+        val r = lines(recognizer, t)
+        if (LabelReaderGeometry.keyCount(r) > best) {
+          best = LabelReaderGeometry.keyCount(r)
+          first = r
+          img = t
+          turned = quarters
+        }
+      }
+    }
+    val width = img.width.toDouble()
+    val height = img.height.toDouble()
+    val keys = first.filter { LabelReaderGeometry.isKey(it.t) }
+    val angle = LabelReaderGeometry.angle(if (keys.size >= 2) keys else first)
+    fun straight(p: Point) = LabelReaderGeometry.straighten(p, angle, width, height)
+    val passes = JSONArray().put(pass(0.0, first, ::straight))
+    if (keys.size >= 2) {
+      val box = LabelReaderGeometry.table(keys, angle, width, height)
+      val lineHeight = max(4.0, LabelReaderGeometry.median(keys.map { LabelReaderGeometry.height(it) }))
+      for (target in listOf(26.0, 40.0, 60.0)) {
+        val s = LabelReaderGeometry.scale(target, lineHeight, box)
+        val w = ((box.x1 - box.x0) * s).toInt()
+        val h = ((box.y1 - box.y0) * s).toInt()
+        if (w < 40 || h < 40) continue
+        val crop = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(crop).apply {
+          drawColor(Color.rgb(153, 153, 153))
+          scale(s.toFloat(), s.toFloat())
+          translate(-box.x0.toFloat(), -box.y0.toFloat())
+          rotate(-Math.toDegrees(angle).toFloat())
+          translate((-width / 2).toFloat(), (-height / 2).toFloat())
+          drawBitmap(img, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        passes.put(pass(target, lines(recognizer, crop)) { Point(it.x / s + box.x0, it.y / s + box.y0) })
+        crop.recycle()
+      }
+    }
+    return JSONObject()
+      .put("deg", Math.toDegrees(angle))
+      .put("keys", keys.size)
+      .put("turned", turned)
+      .put("passes", passes)
+  }
+
+  /** One ML Kit reading of an image: lines with their corners and each word's corners, in the image's pixels. */
+  private fun lines(recognizer: TextRecognizer, img: Bitmap): List<Line> {
+    val text = Tasks.await(recognizer.process(InputImage.fromBitmap(img, 0)))
+    return text.textBlocks.flatMap { it.lines }.mapNotNull { line ->
+      val q = corners(line.cornerPoints) ?: return@mapNotNull null
+      val words = line.elements.mapNotNull { e -> corners(e.cornerPoints)?.let { Word(e.text, it) } }
+      Line(line.text, line.confidence, q, words)
+    }
+  }
+
+  private fun corners(points: Array<android.graphics.Point>?): List<Point>? =
+    points?.takeIf { it.size == 4 }?.map { Point(it.x.toDouble(), it.y.toDouble()) }
+
+  private fun pass(px: Double, lines: List<Line>, frame: (Point) -> Point): JSONObject {
+    fun quad(q: List<Point>) = JSONArray(q.map { p -> frame(p).let { JSONArray().put(it.x).put(it.y) } })
+    val out = lines.map { l ->
+      JSONObject()
+        .put("t", l.t)
+        .put("c", l.c.toDouble())
+        .put("q", quad(l.q))
+        .put("w", JSONArray(l.w.map { JSONObject().put("t", it.t).put("q", quad(it.q)) }))
+    }
+    return JSONObject().put("px", px).put("lines", JSONArray(out))
+  }
+
+  /** The photo the right way up (applies the camera's rotation tag), at most 6000 px on its long side. */
+  private fun upright(file: File): Bitmap {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.path, bounds)
+    var sample = 1
+    while (max(bounds.outWidth, bounds.outHeight) / sample > 6000) sample *= 2
+    val options = BitmapFactory.Options().apply {
+      inSampleSize = sample
+      inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    val img = BitmapFactory.decodeFile(file.path, options) ?: throw IOException("cannot open")
+    val m = Matrix()
+    when (ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+      ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.setScale(-1f, 1f)
+      ExifInterface.ORIENTATION_ROTATE_180 -> m.setRotate(180f)
+      ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.setScale(1f, -1f)
+      ExifInterface.ORIENTATION_TRANSPOSE -> { m.setRotate(90f); m.postScale(-1f, 1f) }
+      ExifInterface.ORIENTATION_ROTATE_90 -> m.setRotate(90f)
+      ExifInterface.ORIENTATION_TRANSVERSE -> { m.setRotate(270f); m.postScale(-1f, 1f) }
+      ExifInterface.ORIENTATION_ROTATE_270 -> m.setRotate(270f)
+      else -> return img
+    }
+    return Bitmap.createBitmap(img, 0, 0, img.width, img.height, m, true)
+  }
+
+  /** A copy turned by `quarters` quarter turns anticlockwise and enlarged `k` times (null when it would be too large). */
+  private fun turn(img: Bitmap, quarters: Int, k: Float): Bitmap? {
+    if (max(img.width, img.height) * k > 7000) return null
+    val m = Matrix().apply {
+      setScale(k, k)
+      postRotate(-90f * quarters)
+    }
+    return try {
+      Bitmap.createBitmap(img, 0, 0, img.width, img.height, m, true)
+    } catch (e: OutOfMemoryError) {
+      null
+    }
+  }
+}

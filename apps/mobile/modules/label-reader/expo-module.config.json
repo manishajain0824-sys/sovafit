@@ -1,6 +1,9 @@
 {
-  "platforms": ["apple"],
+  "platforms": ["apple", "android"],
   "apple": {
     "modules": ["LabelReaderModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.labelreader.LabelReaderModule"]
   }
 }

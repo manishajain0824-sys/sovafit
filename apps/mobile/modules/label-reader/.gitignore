@@ -1,0 +1,4 @@
+# This module's Android sources: the repository ignores folders called "android" (the app's generated one). Kept here,
+# not in apps/mobile/.gitignore, which is part of the iPhone fingerprint.
+!android/
+android/build/

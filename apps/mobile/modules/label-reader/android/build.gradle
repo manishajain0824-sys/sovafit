@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.labelreader'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.labelreader"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // ML Kit text recognition with the models inside the app: reading is on the phone and works with no signal. Not the
+  // Google Play services variant, which downloads its models. Devanagari is for labels in India (it reads Latin too).
+  implementation 'com.google.mlkit:text-recognition:16.0.1'
+  implementation 'com.google.mlkit:text-recognition-devanagari:16.0.1'
+  testImplementation 'junit:junit:4.13.2'
+}
