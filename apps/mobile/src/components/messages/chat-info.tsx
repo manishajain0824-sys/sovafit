@@ -8,6 +8,7 @@ import { PhotoIcon } from '@/components/community/icons';
 import { SearchIcon } from '@/components/food/icons';
 import { font } from '@/components/food/food-type';
 import { Card } from '@/components/ui';
+import { KitAccentEdge } from '@/components/ui/accent-edge';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { isLargeText } from '@/lib/chat-format';
 import { palette, pressedOpacity, space, TITLE_MAX_SCALE } from '@/theme/theme';
@@ -67,6 +68,7 @@ export function InfoHero({ avatar, title, sub, onSearch, titleTestID, onChangePh
   const badge = { backgroundColor: colors.card, borderColor: colors.selectedEdge };
   return (
     <Card variant="hero" style={styles.hero} testID="info-hero">
+      <KitAccentEdge />
       <View>
         <AccentRing width={2}>{avatar}</AccentRing>
         {/* The group's admin (or coach): a small camera badge on the picture (drawing 2026-12-30, group admin). */}

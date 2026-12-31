@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { DELETE_ASK_BUTTON, DELETE_ASK_TITLE, type ReactedPerson } from '@caltracker/shared';
 import { Modal } from '@/components/ui/app-modal';
+import { KitAccentEdge } from '@/components/ui/accent-edge';
 import { BottomSheet, SheetScrollView } from '@/components/ui/bottom-sheet';
 import { bigButtonStyle } from '@/components/ui/painter-coach';
 import { floatingTrayStyle } from '@/components/ui/painter-community';
@@ -72,6 +73,7 @@ export function DeleteAsk({ line, busy, onDelete, onClose, title = DELETE_ASK_TI
       <View style={styles.center}>
         <Pressable style={[StyleSheet.absoluteFill, styles.scrim]} onPress={busy ? undefined : onClose} accessibilityElementsHidden importantForAccessibility="no" />
         <View style={[styles.box, floatingTrayStyle(scheme)]} testID="delete-ask" accessibilityViewIsModal>
+          <KitAccentEdge />
           <Text style={styles.title} accessibilityRole="header">{title}</Text>
           <Text style={text('body')}>{line ?? ''}</Text>
           <Pressable
@@ -115,6 +117,7 @@ export function GroupNameAsk({ initial, busy, onSave, onClose }: { initial: stri
       <View style={[styles.center, styles.top]}>
         <Pressable style={[StyleSheet.absoluteFill, styles.scrim]} onPress={busy ? undefined : onClose} accessibilityElementsHidden importantForAccessibility="no" />
         <View style={[styles.box, floatingTrayStyle(scheme)]} testID="group-name-ask" accessibilityViewIsModal>
+          <KitAccentEdge />
           <Text style={styles.title} accessibilityRole="header">Group name</Text>
           <TextInput
             testID="group-name-input"
@@ -154,7 +157,7 @@ const styles = StyleSheet.create({
   divider: { height: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space[6] },
   scrim: { backgroundColor: palette.scrim },
-  box: { width: '100%', maxWidth: 420, gap: space[3], padding: space[6], borderRadius: radius.card, borderWidth: 1 },
+  box: { width: '100%', maxWidth: 420, overflow: 'hidden', gap: space[3], padding: space[6], borderRadius: radius.card, borderWidth: 1 },
   button: { minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space[4], paddingVertical: space[2.5] },
   red: { backgroundColor: palette.error },
   redLabel: { color: white },
