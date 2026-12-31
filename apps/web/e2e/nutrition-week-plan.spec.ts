@@ -320,6 +320,7 @@ test('daily calories: the whole week moves, alerts on both sides never block, an
   // On a phone nothing runs out of the choices or the card.
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.locator('[data-level-card] [data-group]').evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).length)).toBe(0);
+  await expect(page.locator('[data-bar]').first()).toHaveCSS('border-radius', '6px 6px 3px 3px');
   // Large text on a phone (150% zoom): one-letter days with their full name for screen readers, and the pill ends before the level.
   await page.setViewportSize({ width: 260, height: 844 });
   await expect(page.locator('[data-level-bars]').getByText('1,578').first()).toBeHidden();
@@ -377,7 +378,13 @@ test('daily calories in Linear: only this choice, no higher days, and the plan s
   // Phone: seven equal numbers would run together, so only the pill says it.
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('[data-level-bars]').getByText('1,650').first()).toBeHidden();
+  // Almost square bars, with the pill just above them.
+  const bar = page.locator('[data-bar]').first();
+  await expect(bar).toHaveCSS('border-radius', '6px 6px 3px 3px');
+  const linearPill = (await page.locator('[data-pill-words]').locator('..').boundingBox())!;
+  expect(linearPill.y + linearPill.height).toBeLessThan((await bar.boundingBox())!.y);
   await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(bar).toHaveCSS('border-radius', '12px 12px 8px 8px');
   await expect(page.locator('[data-level-bars]').getByText('1,650').first()).toBeVisible();
   await look(page, 'linear');
   await page.getByRole('button', { name: 'Save plan' }).click();

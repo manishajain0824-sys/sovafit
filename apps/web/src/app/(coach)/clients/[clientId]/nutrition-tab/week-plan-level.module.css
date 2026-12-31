@@ -1,4 +1,4 @@
-/* Weekly plan level card (drawing v4). Colours only via var(--ct-*): the under state uses the warning tokens in both themes. */
+/* Weekly plan level card (drawing v5). Colours only via var(--ct-*): the under state uses the warning tokens in both themes. */
 .card {
   container-type: inline-size;
   border: 1px solid var(--ct-border);
@@ -169,8 +169,10 @@
   .chips { margin-right: 72px; }
   .barNumber { left: -4px; right: -4px; font-size: 10px; letter-spacing: -0.03em; }
   .barNumberOn { font-size: 10px; }
-  /* Linear: seven equal numbers would run together, and the pill says it. */
+  .bar { border-radius: 6px 6px 3px 3px; }
+  /* Linear: seven equal numbers would run together, so only the pill says it, just above the bars. */
   .card[data-linear] .barNumber { display: none; }
+  .card[data-linear] .goalPill { margin-top: -25px; }
   .chip { border-radius: 11px; font-size: 12px; }
   .dayName { font-size: 12px; }
   .track, .reach, .fill, .stripes { left: 29px; }
