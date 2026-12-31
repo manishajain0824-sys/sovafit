@@ -25,6 +25,10 @@ import {
   type MessageReactionRow,
   type PhotoExt,
   type ReactionKey,
+  catchUpHistory,
+  earlierHistory,
+  startHistory,
+  type History,
 } from '@caltracker/shared';
 import type { ErrorCode, Message, OutboxItem } from '@caltracker/shared';
 import { ErrorText, errorFromText, type FieldError } from '@/components/ui';
@@ -450,8 +454,14 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
   const supabase = useBrowserSupabase();
   const timeZone = useTimeZone();
   const [now, refreshNow] = useNow();
-  const [messages, setMessages] = useState<ThreadMessage[]>(() => mergeFresh([], initial));
-  const [hasMore, setHasMore] = useState(initial.length >= pageSize);
+  // The messages held, as one run back from the latest (history.ts): "Show earlier" continues from the oldest.
+  const [history, setHistory] = useState<History<ThreadMessage>>(() => startHistory(initial, pageSize));
+  const { messages, hasMore } = history;
+  const setMessages = useCallback((to: (prev: ThreadMessage[]) => ThreadMessage[]) => setHistory((h) => ({ ...h, messages: to(h.messages) })), []);
+  const resets = useRef(history.resets);
+  useEffect(() => {
+    resets.current = history.resets;
+  });
   const [theirReadAt, setTheirReadAt] = useState(initialReadAt);
   const [pending, setPending] = useState<Pending[]>([]);
   const [tick, setTick] = useState(0);
@@ -498,7 +508,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
   const [shownRows, setShownRows] = useState(initial);
   if (shownRows !== initial) {
     setShownRows(initial);
-    setMessages((prev) => mergeFresh(prev, initial));
+    setHistory((h) => catchUpHistory(h, initial, pageSize));
     setTheirReadAt((prev) => (initialReadAt && (!prev || Date.parse(initialReadAt) > Date.parse(prev)) ? initialReadAt : prev));
   }
 
@@ -550,7 +560,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
     syncClock();
     Promise.all([s.load(), s.loadReadAt?.() ?? Promise.resolve(null)]).then(
       ([latest, read]) => {
-        setMessages((prev) => mergeFresh(prev, latest));
+        setHistory((h) => catchUpHistory(h, latest, pageSize));
         // Older messages on screen are not in that page: read them again, so an edit or delete made meanwhile shows.
         const newest = new Set(latest.map((m) => m.id));
         const older = messagesRef.current.filter((m) => !m.deletedAt && !newest.has(m.id)).map((m) => m.id);
@@ -571,7 +581,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
         // Offline for now: the next focus or reconnect tries again.
       },
     );
-  }, [id, markIfVisible, syncClock]);
+  }, [id, markIfVisible, syncClock, pageSize]);
 
   useChanges(supabase, `thread-${id ?? 'none'}`, source.changes, {
     onChange: (table, row) => {
@@ -668,12 +678,14 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
   async function loadEarlier() {
     if (!id || messages.length === 0) return;
     setLoadingEarlier(true);
+    const asked = history.resets;
     try {
       const older = await source.load(messages[0]!.createdAt);
+      // Started again meanwhile: this page no longer continues what is held.
+      if (resets.current !== asked) return;
       heightBefore.current = listRef.current?.scrollHeight ?? null;
       stick.current = false;
-      setMessages((prev) => mergeFresh(prev, older));
-      if (older.length < pageSize) setHasMore(false);
+      setHistory((h) => earlierHistory(h, older, pageSize, asked));
     } catch {
       // Stays as it was; the button is still there to try again.
     } finally {

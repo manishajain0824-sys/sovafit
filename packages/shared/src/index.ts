@@ -898,6 +898,8 @@ export {
   reportCardParts,
   whoReactedList,
 } from './messages/chat-view';
+export { catchUpHistory, earlierHistory, startHistory } from './messages/history';
+export type { History } from './messages/history';
 export { isBadReply, quoteFromRow, quoteLine, quoteOfMessage, quoteToShow, quoteWho, staleQuotes } from './messages/reply';
 export type { QuoteChange, QuotedMessage, ReplyQuote, ReplyQuoteRow } from './messages/reply';
 export {

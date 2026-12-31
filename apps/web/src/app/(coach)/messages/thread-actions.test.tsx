@@ -1061,3 +1061,23 @@ describe('"Seen" and a deleted message', () => {
     expect(item('a').textContent).toContain('Seen');
   });
 });
+
+describe('thread history', () => {
+  const at = (n: number) => msg({ id: `m${n}`, createdAt: ago(100 - n) });
+  /** Newest first, as the server answers. */
+  const page = (...ns: number[]) => ns.map(at).reverse();
+  const shown = () => [...host.querySelectorAll('[data-message-id]')].map((e) => e.getAttribute('data-message-id'));
+  const earlier = () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Show earlier'))!;
+
+  it('after a reconnect with more new messages than a page, earlier messages continue from the latest page', async () => {
+    const load = vi.fn(async (before?: string) => (before ? page(5, 6) : page(7, 8)));
+    await mount([at(1), at(2)], actions(), undefined, { load }, { pageSize: 2 });
+    await act(async () => live.onReady?.());
+    expect(shown()).toEqual(['m7', 'm8']);
+    click(earlier());
+    await act(async () => {});
+    expect(load).toHaveBeenLastCalledWith(at(7).createdAt);
+  });
+
+
+});
