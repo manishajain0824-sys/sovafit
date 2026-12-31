@@ -18,3 +18,20 @@ export const TAB_LENS_TINT = {
   light: `${lensFill(colors.light.card, colors.light.brand)}E6`,
   dark: `${lensFill(REFRESH_EXTRA_DARK.tabBar, colors.dark.brand)}E6`,
 } as const;
+
+/**
+ * The glass edge the drawing puts over the lens (build.mjs `.glass`): a thin light rim, inner light along the top and
+ * sides, and a soft drop shadow, so the bubble lifts off the bar and reads on a white bar (Luis look, 31 Dec).
+ */
+export const TAB_LENS_RIM = {
+  light: {
+    borderColor: 'rgba(78,98,117,0.28)',
+    boxShadow:
+      'inset 0 1.5px 1px #FFFFFF, inset 0 -2px 3px rgba(255,255,255,0.9), inset 9px 0 12px -8px rgba(104,125,145,0.45), inset -9px 0 12px -8px rgba(104,125,145,0.45), 0 10px 22px -6px rgba(41,45,50,0.32)',
+  },
+  dark: {
+    borderColor: 'rgba(243,233,222,0.24)',
+    boxShadow:
+      'inset 0 1.5px 1px rgba(255,255,255,0.45), inset 0 -1.5px 2px rgba(255,255,255,0.2), inset 9px 0 12px -8px rgba(255,255,255,0.3), inset -9px 0 12px -8px rgba(255,255,255,0.3), 0 10px 24px -6px rgba(0,0,0,0.75)',
+  },
+} as const;

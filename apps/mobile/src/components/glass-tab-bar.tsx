@@ -1,11 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Easing, PanResponder, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { BottomTabBar, type BottomTabBarProps } from 'expo-router/js-tabs';
-import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { useReduceMotion, useReduceTransparencySetting } from '@/components/ui/button';
 import { BUBBLE_PRESS, bubbleKind, bubblePose, claimsTabDrag, releaseTab, type BubbleKind, type TabStrip } from '@/lib/tab-drag';
 import { fontFamilyFor } from '@/theme/fonts';
-import { TAB_LENS_TINT } from '@/theme/tab-lens';
+import { TAB_LENS_RIM, TAB_LENS_TINT } from '@/theme/tab-lens';
 import { useTheme } from '@/theme/use-theme';
 
 /**
@@ -52,7 +52,7 @@ export function GlassTabBar(props: BottomTabBarProps) {
   const dark = scheme === 'dark';
   const reduceMotion = useReduceMotion();
   const reduceTransparency = useReduceTransparencySetting() ?? false;
-  const kind = bubbleKind({ liquidGlass: isLiquidGlassAvailable(), reduceTransparency });
+  const kind = bubbleKind({ liquidGlass: isLiquidGlassAvailable() && isGlassEffectAPIAvailable(), reduceTransparency });
 
   // The tabs with a button (Your week has none and takes no room), and which of them is open (-1: a buttonless one).
   const routes = state.routes.filter((r) => StyleSheet.flatten(descriptors[r.key]?.options.tabBarItemStyle)?.display !== 'none');
@@ -127,6 +127,12 @@ export function GlassTabBar(props: BottomTabBarProps) {
     setDrag({ active: false, lit: null });
   }, [currentIndex]);
   useEffect(() => () => void (clearSoon.current && clearTimeout(clearSoon.current)), []);
+  /** A new drag drops the last release's hold, so its timer cannot switch the new drag's lighting off. */
+  const cancelOpening = () => {
+    if (clearSoon.current) clearTimeout(clearSoon.current);
+    clearSoon.current = null;
+    opening.current = false;
+  };
   const settle = (opened: number | null = null) => {
     if (clearSoon.current) clearTimeout(clearSoon.current);
     opening.current = opened !== null;
@@ -151,6 +157,7 @@ export function GlassTabBar(props: BottomTabBarProps) {
       onMoveShouldSetPanResponderCapture: (_e, g) => claimsTabDrag(g.dx, g.dy),
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (_e, g) => {
+        cancelOpening();
         measure();
         const rm = live.current.reduceMotion;
         anim.opacity.stopAnimation();
@@ -193,7 +200,11 @@ export function GlassTabBar(props: BottomTabBarProps) {
         </TabDragContext.Provider>
       </BubbleContext.Provider>
       {kind === 'glass' ? (
-        <Animated.View pointerEvents="none" style={[styles.lens, { left: bubble.left, top: bubble.top, width: bubble.width, height: bubble.height, opacity: anim.opacity }]}>
+        <Animated.View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[styles.lens, { left: bubble.left, top: bubble.top, width: bubble.width, height: bubble.height, opacity: anim.opacity }]}>
           <GlassView style={StyleSheet.absoluteFill} glassEffectStyle="regular" tintColor={TAB_LENS_TINT[dark ? 'dark' : 'light']} colorScheme={dark ? 'dark' : 'light'} />
           {/* What is under the lens, inked in the accent and magnified a little (the drawing's lens). */}
           <Animated.View
@@ -216,6 +227,12 @@ export function GlassTabBar(props: BottomTabBarProps) {
             </TabDragContext.Provider>
           </Animated.View>
         </Animated.View>
+      ) : null}
+      {kind === 'glass' ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.rim, TAB_LENS_RIM[dark ? 'dark' : 'light'], { left: bubble.left, top: bubble.top, width: bubble.width, height: bubble.height, opacity: anim.opacity }]}
+        />
       ) : null}
     </View>
   );
@@ -266,6 +283,7 @@ export function TabBubbleBackdrop(): ReactNode {
 
 const styles = StyleSheet.create({
   lens: { position: 'absolute', borderRadius: 999, overflow: 'hidden' },
+  rim: { position: 'absolute', borderRadius: 999, borderWidth: 1 },
   copy: { position: 'absolute', transformOrigin: '0 0' },
   copyRow: { flexDirection: 'row' },
   copyTab: { alignItems: 'center', padding: ITEM_PAD },

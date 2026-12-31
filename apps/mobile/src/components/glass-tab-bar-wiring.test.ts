@@ -38,13 +38,31 @@ describe('the glass bar', () => {
     expect(bar).toContain('onPanResponderTerminate');
   });
   it("uses Apple's glass only where the system has it, and follows Reduce Motion and Reduce Transparency", () => {
-    expect(bar).toContain('isLiquidGlassAvailable()');
+    expect(bar).toMatch(/liquidGlass: isLiquidGlassAvailable\(\) && isGlassEffectAPIAvailable\(\)/);
     expect(bar).toContain('useReduceTransparencySetting()');
     expect(bar).toContain('useReduceMotion()');
     expect(bar).toMatch(/kind === 'glass'/);
   });
+  it('a new drag cancels the pending "opening" hold from the last release, so it cannot clear the new drag', () => {
+    const grant = bar.slice(bar.indexOf('onPanResponderGrant'), bar.indexOf('onPanResponderMove'));
+    expect(grant).toMatch(/cancelOpening\(\);\s*measure\(\)/);
+    const cancel = bar.slice(bar.indexOf('const cancelOpening'), bar.indexOf('const settle'));
+    expect(cancel).toContain('clearTimeout(clearSoon.current)');
+    expect(cancel).toContain('clearSoon.current = null');
+    expect(cancel).toContain('opening.current = false');
+  });
+  it('hides the lens copy of the tabs from screen readers and UI tests (the real tabs stay the only ones)', () => {
+    const lens = bar.slice(bar.indexOf("kind === 'glass' ?"), bar.indexOf('<GlassView'));
+    expect(lens).toContain('accessibilityElementsHidden');
+    expect(lens).toContain('importantForAccessibility="no-hide-descendants"');
+  });
   it('never lets the bubble catch a touch', () => {
-    expect(bar.match(/pointerEvents="none"/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(bar.match(/pointerEvents="none"/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
+  });
+  it("draws the drawing's glass rim and drop shadow over the lens, outside its clip so the shadow shows", () => {
+    expect(bar).toMatch(/style=\{\[styles\.rim, TAB_LENS_RIM\[dark \? 'dark' : 'light'\]/);
+    expect(bar).toMatch(/rim: \{[^}]*borderWidth: 1/);
+    expect(bar).not.toMatch(/rim: \{[^}]*overflow/);
   });
 });
 
