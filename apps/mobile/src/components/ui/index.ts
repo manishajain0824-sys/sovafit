@@ -1,5 +1,5 @@
 export { Button, TextButton, useReduceMotion, useReduceMotionSetting, useScreenReaderSetting, type ButtonVariant } from './button';
-export { BottomSheet } from './bottom-sheet';
+export { BottomSheet, SheetScrollView } from './bottom-sheet';
 export { Card } from './card';
 export { HandNote } from './hand-note';
 export { Hero, HERO_RADIUS } from './hero';

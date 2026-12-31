@@ -201,31 +201,31 @@ describe('phoneMessageMenu (press and hold on the phone)', () => {
   const base = { mine: true, deleted: false, pending: false, archived: false, editable: true, hasWords: true, canReport: false, canBlock: false };
 
   it('my own words: the reactions, then Copy, Edit and Delete', () => {
-    expect(phoneMessageMenu(base)).toEqual({ reactions: true, items: ['copy', 'edit', 'delete'] });
+    expect(phoneMessageMenu(base)).toEqual({ reactions: true, items: ['reply', 'copy', 'edit', 'delete'] });
   });
 
   it('after the 15 minutes there is no Edit', () => {
-    expect(phoneMessageMenu({ ...base, editable: false })?.items).toEqual(['copy', 'delete']);
+    expect(phoneMessageMenu({ ...base, editable: false })?.items).toEqual(['reply', 'copy', 'delete']);
   });
 
   it('my photo without words: no Copy and no Edit, only Delete', () => {
-    expect(phoneMessageMenu({ ...base, hasWords: false })?.items).toEqual(['delete']);
+    expect(phoneMessageMenu({ ...base, hasWords: false })?.items).toEqual(['reply', 'delete']);
   });
 
   it('someone else in a group: Copy, Report and Block', () => {
-    expect(phoneMessageMenu({ ...base, mine: false, canReport: true, canBlock: true })).toEqual({ reactions: true, items: ['copy', 'report', 'block'] });
+    expect(phoneMessageMenu({ ...base, mine: false, canReport: true, canBlock: true })).toEqual({ reactions: true, items: ['reply', 'copy', 'report', 'block'] });
   });
 
   it('a coach in a group can be reported, not blocked', () => {
-    expect(phoneMessageMenu({ ...base, mine: false, canReport: true, canBlock: false })?.items).toEqual(['copy', 'report']);
+    expect(phoneMessageMenu({ ...base, mine: false, canReport: true, canBlock: false })?.items).toEqual(['reply', 'copy', 'report']);
   });
 
   it('a photo without words from someone else has no Copy', () => {
-    expect(phoneMessageMenu({ ...base, mine: false, hasWords: false, canReport: true, canBlock: true })?.items).toEqual(['report', 'block']);
+    expect(phoneMessageMenu({ ...base, mine: false, hasWords: false, canReport: true, canBlock: true })?.items).toEqual(['reply', 'report', 'block']);
   });
 
   it('my coach in the private chat: reactions and Copy only', () => {
-    expect(phoneMessageMenu({ ...base, mine: false })).toEqual({ reactions: true, items: ['copy'] });
+    expect(phoneMessageMenu({ ...base, mine: false })).toEqual({ reactions: true, items: ['reply', 'copy'] });
   });
 
   it('an archived group: no reactions and no Edit; Copy and Delete stay', () => {

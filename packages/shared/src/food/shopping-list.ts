@@ -7,8 +7,8 @@ import { smartFilter } from '../search/smart-search';
 import { foodNorm } from './food-norm';
 import { formatMeasureQty } from './household-units';
 
-/** The database limits (migration 20261221000000_shopping_lists.sql). */
-export const SHOPPING_LIMITS = { listName: 40, itemName: 80, amount: 20, planKey: 140, items: 200, lists: 20 } as const;
+/** The database limits (migrations 20261221000000_shopping_lists.sql and 20261230200000_shopping_list_recipes.sql). */
+export const SHOPPING_LIMITS = { listName: 40, itemName: 80, amount: 20, planKey: 140, items: 200, lists: 20, recipes: 50, minServings: 0.5, maxServings: 100 } as const;
 
 /** The fixed "Common items" chips of the Add items sheet (no purchase history). */
 export const COMMON_SHOPPING_ITEMS = ['Bananas', 'Milk', 'Eggs', 'Bread', 'Onions', 'Tomatoes', 'Spinach', 'Rice', 'Coffee'] as const;
@@ -21,8 +21,8 @@ export type ShoppingUnit = 'g' | 'ml' | 'count' | 'none';
 export type ShoppingMeal =
   /** `servingLabel` tells a liquid from a weighed food (see shoppingIsLiquid). */
   | { kind: 'food'; name: string; grams: number | null; servingLabel?: string | null }
-  /** A planned recipe (`grams` of it) or a recipe-book pick (`servings` of it). */
-  | { kind: 'recipe'; name: string; versionId: string | null; grams?: number | null; servings?: number | null }
+  /** A planned recipe (`grams` of it) or a recipe-book pick (`servings` of it). `entryRecipeId`: the client put it on the list. */
+  | { kind: 'recipe'; name: string; versionId: string | null; grams?: number | null; servings?: number | null; entryRecipeId?: string }
   | { kind: 'coach_meal'; name: string; coachMealId: string | null }
   /** Quick entries and picks with nothing chosen: nothing to buy. */
   | { kind: 'skip' };
@@ -66,10 +66,15 @@ export function shoppingRecipeServings(m: { grams?: number | null; servings?: nu
   return m.servings ?? 1;
 }
 
+/** A recipe the client put on the list, as it feeds a line. */
+export type AddedRecipe = { recipeId: string; name: string; servings: number };
 /** One ingredient of one meal on one day. `occ` names that meal (day:index), so a meal counts once per line. */
-export type ShoppingRawLine = { name: string; unit: ShoppingUnit; qty: number | null; meal: string; occ: string; unavailable: boolean };
-/** Raw lines with the same food and unit, summed. */
-export type ShoppingLine = { key: string; name: string; unit: ShoppingUnit; qty: number | null; meals: string[]; mealCount: number; unavailable: boolean };
+export type ShoppingRawLine = { name: string; unit: ShoppingUnit; qty: number | null; meal: string; occ: string; unavailable: boolean; added?: AddedRecipe };
+/**
+ * Raw lines with the same food and unit, summed. `mealCount` counts plan meals; `added` (only when there are some) the
+ * recipes the client put on the list, so the line's sheet can remove each.
+ */
+export type ShoppingLine = { key: string; name: string; unit: ShoppingUnit; qty: number | null; meals: string[]; mealCount: number; unavailable: boolean; added?: AddedRecipe[] };
 
 const LIQUID_WORDS = new Set(['oil', 'milk', 'juice', 'water', 'stock', 'broth', 'vinegar', 'drink', 'wine', 'kefir', 'buttermilk', 'lassi', 'syrup', 'smoothie']);
 
@@ -111,7 +116,8 @@ export function planShoppingLines(
       if (m.kind === 'skip') return;
       const occ = `${d}:${i}`;
       const meal = cap(m.name);
-      const whole = (unavailable: boolean) => out.push({ name: meal, unit: 'none', qty: null, meal, occ, unavailable });
+      const added = m.kind === 'recipe' && m.entryRecipeId ? { added: { recipeId: m.entryRecipeId, name: meal, servings: m.servings ?? 1 } } : {};
+      const whole = (unavailable: boolean) => out.push({ name: meal, unit: 'none', qty: null, meal, occ, unavailable, ...added });
       if (m.kind === 'food') {
         const unit = shoppingIsLiquid(m.name, m.servingLabel) ? 'ml' : 'g';
         out.push(m.grams && m.grams > 0 ? { name: meal, unit, qty: m.grams, meal, occ, unavailable: false } : { name: meal, unit: 'none', qty: null, meal, occ, unavailable: false });
@@ -127,7 +133,7 @@ export function planShoppingLines(
       const r = m.versionId ? recipes[m.versionId] : undefined;
       if (!r || r.ingredients.length === 0) return whole(true);
       const scale = shoppingRecipeServings(m, r) / shoppingServingsDivisor(r);
-      for (const ing of r.ingredients) out.push({ name: cap(ing.name), unit: shoppingIsLiquid(ing.name, ing.servingLabel) ? 'ml' : 'g', qty: ing.grams * scale, meal, occ, unavailable: false });
+      for (const ing of r.ingredients) out.push({ name: cap(ing.name), unit: shoppingIsLiquid(ing.name, ing.servingLabel) ? 'ml' : 'g', qty: ing.grams * scale, meal, occ, unavailable: false, ...added });
     }),
   );
   return out;
@@ -140,21 +146,22 @@ export function shoppingLineKey(name: string, unit: ShoppingUnit): string {
 
 /** Sums lines with the same food and unit; keeps the meals they come from and how many meals. Sorted by name. */
 export function mergeShoppingLines(lines: readonly ShoppingRawLine[]): ShoppingLine[] {
-  const byKey = new Map<string, ShoppingLine & { occs: Set<string> }>();
+  const byKey = new Map<string, Omit<ShoppingLine, 'added' | 'mealCount'> & { occs: Set<string>; added: Map<string, AddedRecipe> }>();
   for (const l of lines) {
     const key = shoppingLineKey(l.name, l.unit);
     let m = byKey.get(key);
     if (!m) {
-      m = { key, name: l.name, unit: l.unit, qty: null, meals: [], mealCount: 0, unavailable: false, occs: new Set() };
+      m = { key, name: l.name, unit: l.unit, qty: null, meals: [], unavailable: false, occs: new Set(), added: new Map() };
       byKey.set(key, m);
     }
     if (l.qty != null) m.qty = (m.qty ?? 0) + l.qty;
     if (!m.meals.includes(l.meal)) m.meals.push(l.meal);
-    m.occs.add(l.occ);
+    if (l.added) m.added.set(l.occ, l.added);
+    else m.occs.add(l.occ);
     m.unavailable ||= l.unavailable;
   }
   return [...byKey.values()]
-    .map(({ occs, ...m }) => ({ ...m, mealCount: occs.size }))
+    .map(({ occs, added, ...m }): ShoppingLine => ({ ...m, mealCount: occs.size, ...(added.size ? { added: [...added.values()] } : {}) }))
     .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
 }
 
@@ -169,11 +176,17 @@ export function formatShoppingAmount(qty: number | null, unit: ShoppingUnit): st
   return `${qty >= 50 ? ceilTo(qty, 10) : Math.ceil(qty - 1e-9)} ${small}`;
 }
 
-/** Where a line comes from: "Salmon tray bake, rice bowl · 5 meals" (two names at most). */
-export function shoppingFromText(l: Pick<ShoppingLine, 'meals' | 'mealCount' | 'unavailable'>): string {
+/**
+ * Where a line comes from (two names at most): "Salmon tray bake, rice bowl · 5 meals" from the plan, "Breakfast
+ * Sandwich · 6 servings" for an added recipe, "Breakfast Sandwich · 2 meals + 6 servings" for both.
+ */
+export function shoppingFromText(l: Pick<ShoppingLine, 'meals' | 'mealCount' | 'unavailable' | 'added'>): string {
   if (l.unavailable) return 'Ingredients not available';
   const names = l.meals.slice(0, 2).join(', ') + (l.meals.length > 2 ? ` +${l.meals.length - 2} more` : '');
-  return `${names} · ${l.mealCount} ${l.mealCount === 1 ? 'meal' : 'meals'}`;
+  const servings = (l.added ?? []).reduce((sum, a) => sum + a.servings, 0);
+  const meals = l.mealCount > 0 ? `${l.mealCount} ${l.mealCount === 1 ? 'meal' : 'meals'}` : '';
+  const added = servings > 0 ? `${formatMeasureQty(servings)} ${servings <= 1 ? 'serving' : 'servings'}` : '';
+  return `${names} · ${[meals, added].filter(Boolean).join(' + ')}`;
 }
 
 /** The week the list is for (its Monday): this week, or next week from Friday on. */

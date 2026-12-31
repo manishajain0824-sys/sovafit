@@ -13,7 +13,10 @@ export function summaryPictureLine(log: WorkoutLogDoc, timeZone?: string): strin
   const { done, total } = logSetCount(withoutUntouchedAdded(log));
   return [
     formatPlainDayMonthFirst(localDateOf(log.finishedAt ?? log.startedAt, timeZone)),
-    `${done} of ${total.min} ${total.min === 1 ? 'set' : 'sets'}`,
+    // No count for an AMRAP-only workout (an AMRAP is not a set), as on the screen.
+    total.min > 0 ? `${done} of ${total.min} ${total.min === 1 ? 'set' : 'sets'}` : null,
     formatLogDuration(logDurationS(log)),
-  ].join(' · ');
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }

@@ -52,4 +52,7 @@ describe('the line under the name on the saved summary picture', () => {
   it('dates the workout in the phone’s time zone', () => {
     expect(summaryPictureLine(doc(1, 0, 5), 'Asia/Kolkata').startsWith('Wed, Dec 30')).toBe(true);
   });
+  it('has no set count when there are no sets to count (an AMRAP-only workout), as the screen', () => {
+    expect(summaryPictureLine(doc(0, 0, 1), 'America/New_York')).toBe('Tue, Dec 29 · 1 min');
+  });
 });

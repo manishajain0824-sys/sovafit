@@ -1,7 +1,7 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { DELETE_ASK_BUTTON, DELETE_ASK_TITLE, type ReactedPerson } from '@caltracker/shared';
 import { Modal } from '@/components/ui/app-modal';
-import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { BottomSheet, SheetScrollView } from '@/components/ui/bottom-sheet';
 import { bigButtonStyle } from '@/components/ui/painter-coach';
 import { floatingTrayStyle } from '@/components/ui/painter-community';
 import { grabBar, sheetDivider, sheetHeading, sheetNote, sheetSurface } from '@/components/ui/painter-sheet';
@@ -19,7 +19,7 @@ export function WhoReactedSheet({ list, onTakeOff, onClose }: { list: { title: s
     <BottomSheet visible={list !== null} onClose={onClose} dragToDismiss scrimLabel="Close" sheetStyle={[sheetSurface(scheme), styles.sheet]} sheetTestID="who-reacted">
       <View style={[grabBar(scheme), styles.grab]} />
       <Text style={styles.title} accessibilityRole="header">{list?.title ?? ''}</Text>
-      <ScrollView style={styles.people} alwaysBounceVertical={false}>
+      <SheetScrollView style={styles.people} alwaysBounceVertical={false}>
         {(list?.people ?? []).map((p, i) => {
           const tappable = p.mine && p.note !== null;
           const row = (
@@ -53,7 +53,7 @@ export function WhoReactedSheet({ list, onTakeOff, onClose }: { list: { title: s
             </View>
           );
         })}
-      </ScrollView>
+      </SheetScrollView>
     </BottomSheet>
   );
 }

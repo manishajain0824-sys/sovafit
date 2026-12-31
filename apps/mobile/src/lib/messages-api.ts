@@ -13,15 +13,16 @@ import { hasSession } from './has-session';
 import { requireMyId } from './me';
 import { loadReactionRows } from './reactions-api';
 import { supabase } from './supabase';
+import { insertWithReply } from './reply-logic';
 
 type MessageInsert = Database['public']['Tables']['messages']['Insert'];
 /** The only columns a client may set when sending (the database gives the others no privilege). */
-export type NewMessage = Pick<MessageInsert, 'conversation_id' | 'body' | 'image_paths' | 'client_msg_id'>;
+export type NewMessage = Pick<MessageInsert, 'conversation_id' | 'body' | 'image_paths' | 'client_msg_id'> & { reply_to_id?: string };
 export type MessageRowLite = CoachMessageRow;
 
 // edited_at and deleted_at came with the chat actions migration (private_reactions): it is live before this code ships
 // (hard gate), or the thread would not load.
-export const MESSAGE_COLUMNS = 'id, sender_id, body, image_paths, client_msg_id, created_at, edited_at, deleted_at';
+export const MESSAGE_COLUMNS = 'id, sender_id, body, image_paths, client_msg_id, created_at, edited_at, deleted_at, reply_to_id';
 export const BUCKET = 'message-images';
 /** Latest messages loaded for the thread and the unread badge. */
 export const PAGE_SIZE = 100;
@@ -133,7 +134,7 @@ async function uploadPhoto(path: string, uri: string, contentType: string): Prom
 export async function insertMessage(row: NewMessage, me: string): Promise<MessageRowLite> {
   // workspace_id is required by the generated Insert type, but a trigger copies it from the conversation (no client
   // has the privilege to set it), so the narrow row is cast.
-  const { data, error, status } = await supabase.from('messages').insert(row as MessageInsert).select(MESSAGE_COLUMNS).single();
+  const { data, error, status } = await insertWithReply(row, (r) => supabase.from('messages').insert(r as MessageInsert).select(MESSAGE_COLUMNS).single());
   if (!error) return data;
   if (error.code === '23505') {
     const again = await supabase
@@ -188,7 +189,7 @@ export async function sendEntry(entry: OutboxEntry, workspaceId: string, writerH
   // someone else who signed in meanwhile, e.g. a coach of the same workspace. It waits for its writer.
   if (!writerHere()) throw waitForWriter();
   return insertMessage(
-    { conversation_id: entry.conversationId, body: entry.body, image_paths: imagePaths, client_msg_id: entry.clientMsgId },
+    { conversation_id: entry.conversationId, body: entry.body, image_paths: imagePaths, client_msg_id: entry.clientMsgId, ...(entry.replyToId ? { reply_to_id: entry.replyToId } : null) },
     me,
   );
 }

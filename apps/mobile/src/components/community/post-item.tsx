@@ -132,11 +132,11 @@ export function useContentMenu(ctx: PostContext) {
 }
 
 /** The black "Coach" label next to a coach's name. */
-export function CoachBadge() {
+export function CoachBadge({ maxScale }: { maxScale?: number } = {}) {
   const { text, radius } = useTheme();
   return (
     <View style={[styles.coachBadge, { borderRadius: radius.pill }]} testID="coach-badge">
-      <Text style={[text('caption'), styles.coachBadgeText]}>Coach</Text>
+      <Text style={[text('caption'), styles.coachBadgeText]} maxFontSizeMultiplier={maxScale}>Coach</Text>
     </View>
   );
 }

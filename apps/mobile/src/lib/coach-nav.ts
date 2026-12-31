@@ -38,3 +38,13 @@ export function openChatFrom(currentPath: string, hasChat = true): 'navigate' | 
 export function coachProfileHint(firstName: string | null): string {
   return firstName ? `Opens ${firstName}’s profile` : 'Opens your coach’s profile';
 }
+
+/** Chat info (drawing 2026-12-30): Search, Media and the Coach screen, pushed from the chat header. */
+export const COACH_INFO_HREF = '/coach/info';
+export const COACH_SEARCH_HREF = '/coach/search';
+export const COACH_MEDIA_HREF = '/coach/media';
+
+/** The chat header's hint for the tappable coach photo and name, which open Chat info. */
+export function chatInfoHint(firstName: string | null): string {
+  return `Opens chat info: search, photos and ${firstName ? `${firstName}’s` : 'your coach’s'} profile`;
+}
