@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { barcodeLookupChain, foodLoadErrorMessage, type LoggableFood } from '@caltracker/shared';
-import { AccentCard, IconBox } from '@/components/food/community-ui';
+import { AccentCard, IconBox, LinkLine } from '@/components/food/community-ui';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { CameraIcon } from '@/components/food/icons';
 import { ScanViewfinder } from '@/components/food/scan-viewfinder';
@@ -101,7 +101,8 @@ export default function ScanFoodScreen() {
       <CloseButton testID="scan-close" onPress={() => router.back()} />
     </View>
   );
-  const byName = <TextButton title="Search by name" testID="scan-by-name" onPress={() => router.replace({ pathname: '/food/search', params: params.day ? { day: params.day } : {} })} />;
+  const searchByName = () => router.replace({ pathname: '/food/search', params: params.day ? { day: params.day } : {} });
+  const byName = <TextButton title="Search by name" testID="scan-by-name" onPress={searchByName} />;
 
   let body;
   if (!permission) {
@@ -122,6 +123,7 @@ export default function ScanFoodScreen() {
     );
   } else if (phase.kind === 'not_found') {
     const create = () => router.replace({ pathname: '/food/custom', params: { barcode: phase.code, ...(params.day ? { day: params.day } : {}) } });
+    const byNameLink = <LinkLine title="Search by name" testID="scan-by-name" onPress={searchByName} />;
     const top = (words: string) => (
       <>
         <Card variant="hero" style={styles.panel}>
@@ -144,7 +146,7 @@ export default function ScanFoodScreen() {
           <Button title="Photograph the label" icon={<CameraIcon size={20} color={palette.onPrimary} />} iconFirst testID="scan-label" onPress={() => router.replace({ pathname: '/food/label', params: { barcode: phase.code, ...(params.day ? { day: params.day } : {}) } })} />
           <Button title="Type it in" variant="secondary" testID="scan-create" onPress={create} />
           <Button title="Scan again" variant="secondary" testID="scan-again" onPress={again} />
-          {byName}
+          {byNameLink}
         </View>
       </ScrollView>
     ) : (
@@ -153,7 +155,7 @@ export default function ScanFoodScreen() {
         <View style={styles.bottom}>
           <Button title="Type it in" testID="scan-create" onPress={create} />
           <Button title="Scan again" variant="secondary" testID="scan-again" onPress={again} />
-          {byName}
+          {byNameLink}
         </View>
       </ScrollView>
     );
