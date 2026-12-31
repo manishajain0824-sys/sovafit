@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NO_RECIPE_FILTERS } from '@caltracker/shared';
-import { memberRecipes, recipeTabs, saveFooter, sharedListState } from './shared-recipes-logic';
+import { feedFilterChips, feedFilterEmpty, memberRecipes, recipeTabs, saveFooter, sharedListState } from './shared-recipes-logic';
 import type { SharedRecipe } from './shared-recipes-api';
 
 const share = (id: string, over: Partial<SharedRecipe> = {}) =>
@@ -10,6 +10,18 @@ describe('the tabs', () => {
   it('are From coach, Mine, Favorites until sharing is on, then Shared first', () => {
     expect(recipeTabs(false).map((t) => t.label)).toEqual(['From coach', 'Mine', 'Favorites']);
     expect(recipeTabs(true).map((t) => [t.key, t.label])).toEqual([['coach', 'Shared'], ['mine', 'Mine'], ['favourites', 'Favorites']]);
+  });
+});
+
+describe('the feed filters', () => {
+  it('swap Wins for Recipes once recipes can be shared', () => {
+    expect(feedFilterChips(false, 'From Sam').map((f) => f.label)).toEqual(['All', 'From Sam', 'Wins']);
+    expect(feedFilterChips(true, 'From Sam').map((f) => f.label)).toEqual(['All', 'From Sam', 'Recipes']);
+  });
+  it('say what an empty filter means', () => {
+    expect(feedFilterEmpty('recipes')).toBe('No recipes shared yet. To share one, open it in Recipes and tap Share to community.');
+    expect(feedFilterEmpty('wins')).toBe('No wins shared yet. Share a workout or a sticker!');
+    expect(feedFilterEmpty('coach')).toBe('Nothing here yet.');
   });
 });
 

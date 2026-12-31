@@ -1,12 +1,24 @@
 // The Shared tab and another member's recipe (approved drawing v3 0-shared, with share-recipe drawing v2 10-16 and
 // 27-31). Pure, so it is unit tested.
-import { SHARED_RECIPES_TAB, communityRecipeTag, filterRecipes, type RecipeFilters } from '@caltracker/shared';
+import { SHARED_RECIPES_TAB, communityRecipeTag, filterRecipes, type FeedFilter, type RecipeFilters } from '@caltracker/shared';
 import { RECIPE_TABS, type RecipeTab } from './recipes-logic';
 import type { SavedCopies, SharedRecipe } from './shared-recipes-api';
 
 /** The Recipes tabs; once recipes can be shared, "From coach" is the Shared list. */
 export const recipeTabs = (sharing: boolean): readonly { key: RecipeTab; label: string }[] =>
   sharing ? RECIPE_TABS.map((t) => (t.key === 'coach' ? { ...t, label: SHARED_RECIPES_TAB } : t)) : RECIPE_TABS;
+
+/** The community feed's filters. "Recipes" takes the place of "Wins" (wins still show under All). */
+export const feedFilterChips = (sharing: boolean, coachLabel: string): { key: FeedFilter; label: string }[] => [
+  { key: 'all', label: 'All' },
+  { key: 'coach', label: coachLabel },
+  sharing ? { key: 'recipes', label: 'Recipes' } : { key: 'wins', label: 'Wins' },
+];
+
+export function feedFilterEmpty(filter: FeedFilter): string {
+  if (filter === 'recipes') return 'No recipes shared yet. To share one, open it in Recipes and tap Share to community.';
+  return filter === 'wins' ? 'No wins shared yet. Share a workout or a sticker!' : 'Nothing here yet.';
+}
 
 export type MemberEntry = { share: SharedRecipe; tag: ReturnType<typeof communityRecipeTag>; saved: boolean };
 

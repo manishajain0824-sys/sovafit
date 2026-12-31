@@ -32,8 +32,8 @@ export const feedQuery = (client: SupabaseClient<Database>, communityId: string)
 /** Where a page ends: the time and id of its last post. The next page is everything after it, so a post is never read twice or skipped when new ones arrive or several share a time. */
 export type FeedCursor = { createdAt: string; id: string };
 
-/** A page of one filter only: posts with a card ("wins") or written by these people (the coaches). */
-export type FeedOnly = { filter: 'wins' } | { filter: 'coach'; coachIds: readonly string[] };
+/** A page of one filter only: posts with a card ("wins"), shared recipes, or written by these people (the coaches). */
+export type FeedOnly = { filter: 'wins' } | { filter: 'recipes' } | { filter: 'coach'; coachIds: readonly string[] };
 
 const STAMP = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d(:?\d\d)?)$/;
 
@@ -55,6 +55,7 @@ export function feedPageQuery(client: SupabaseClient<Database>, communityId: str
     q = q.lte('created_at', page.before.createdAt).or(`created_at.lt.${c.at},and(created_at.eq.${c.at},id.lt.${c.id})`);
   }
   if (page.only?.filter === 'wins') q = q.not('card', 'is', null);
+  if (page.only?.filter === 'recipes') q = q.eq('card->>kind', 'recipe');
   if (page.only?.filter === 'coach') q = q.in('author_id', [...page.only.coachIds]);
   return q
     .order('created_at', { ascending: false })

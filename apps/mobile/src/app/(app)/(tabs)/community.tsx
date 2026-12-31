@@ -21,6 +21,8 @@ import { hideBlocked } from '@/lib/community-pages';
 import { useCommunity } from '@/lib/use-community';
 import { useCommunityFeed } from '@/lib/use-community-feed';
 import { useSession } from '@/lib/session';
+import { feedFilterChips, feedFilterEmpty } from '@/lib/shared-recipes-logic';
+import { useCommunityRecipes } from '@/lib/use-new-stickers';
 import { COMMUNITY_OFFLINE_EMPTY, communityOfflineState, offlinePillA11y, UPDATING_A11Y } from '@/lib/offline-pill';
 import { useSavedCopyStatus } from '@/lib/use-saved-copy-status';
 import { useUnits } from '@/lib/use-units';
@@ -29,7 +31,8 @@ import { useTheme } from '@/theme/use-theme';
 import type { ShownError } from '@/lib/error-shown';
 
 /**
- * The community feed, a tab of its own (TH3; no Back): a box to share, filters (all, the coach's posts, wins), pinned posts
+ * The community feed, a tab of its own (TH3; no Back): a box to share, filters (all, the coach's posts, and wins or, once
+ * recipes can be shared, recipes), pinned posts
  * first, then newest, each with its newest comments. New posts, comments and reactions arrive live.
  *
  * The feed loads as you scroll: 20 posts first, the next page before the bottom is reached, and only the posts near the
@@ -42,6 +45,7 @@ export default function CommunityScreen() {
   const { session, workspace } = useSession();
   const me = session?.user.id ?? '';
   const units = useUnits() ?? 'lb';
+  const sharing = useCommunityRecipes();
   const { community, ready, removed, offline, coaches, blocked, setBlocked, unread, refresh, reported, hideReported } = useCommunity();
   const [refreshing, setRefreshing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -60,9 +64,9 @@ export default function CommunityScreen() {
   }, [community]);
 
   const coachKey = [...coaches].sort().join(',');
-  // Wins and the coach's posts read their own older pages (a filter never pages through every post).
+  // Wins, recipes and the coach's posts read their own older pages (a filter never pages through every post).
   const only = useMemo<FeedOnly | null>(
-    () => (filter === 'wins' ? { filter: 'wins' } : filter === 'coach' ? { filter: 'coach', coachIds: coachKey ? coachKey.split(',') : [] } : null),
+    () => (filter === 'all' ? null : filter === 'coach' ? { filter, coachIds: coachKey ? coachKey.split(',') : [] } : { filter }),
     [filter, coachKey],
   );
   // Build 18 ("stale-while-revalidate"): the feed saved at the last read shows at once, then the server's replaces it.
@@ -176,11 +180,7 @@ export default function CommunityScreen() {
 
   const badge = badgeLabel(unread);
   const subtitle = communitySubtitle(workspace?.workspaceName ?? null);
-  const filters: { key: FeedFilter; label: string }[] = [
-    { key: 'all', label: 'All' },
-    { key: 'coach', label: coachFilterLabel([...coaches].map((id) => coachNames[id] ?? '')) },
-    { key: 'wins', label: 'Wins' },
-  ];
+  const filters = feedFilterChips(sharing, coachFilterLabel([...coaches].map((id) => coachNames[id] ?? '')));
   const bellButton = iconButtonStyle(scheme);
   const offlineState = communityOfflineState({ ready, offline, hasCommunity: community !== null });
   // "Updating…" / Offline beside the title, with the 15 s cap (useSavedCopyStatus).
@@ -302,7 +302,7 @@ export default function CommunityScreen() {
           ) : null}
           {posts !== null && visible.length > 0 && shown.length === 0 && older === 'end' ? (
             <Text style={text('body')} testID="community-filter-empty">
-              {filter === 'wins' ? 'No wins shared yet. Share a workout or a sticker!' : 'Nothing here yet.'}
+              {feedFilterEmpty(filter)}
             </Text>
           ) : null}
           {shown.length > 0 ? (
