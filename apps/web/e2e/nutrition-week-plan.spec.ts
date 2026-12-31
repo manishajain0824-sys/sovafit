@@ -92,7 +92,7 @@ test('edit a saved plan: change the higher days and save again', async ({ page }
   await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
   await page.reload();
   const group = page.getByRole('group', { name: 'Higher days' });
-  await expect(group.getByRole('checkbox', { name: /^Sat, higher/ })).toBeVisible();
+  await expect(group.getByRole('checkbox', { name: /^Saturday, higher/ })).toBeVisible();
   await group.getByRole('checkbox', { name: /^Fri/ }).click();
   await group.getByRole('checkbox', { name: /^Sun/ }).click();
   await page.getByRole('button', { name: 'Save plan' }).click();
@@ -320,6 +320,13 @@ test('daily calories: the whole week moves, alerts on both sides never block, an
   // On a phone nothing runs out of the choices or the card.
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.locator('[data-level-card] [data-group]').evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).length)).toBe(0);
+  // Large text on a phone (150% zoom): one-letter days with their full name for screen readers, and the pill ends before the level.
+  await page.setViewportSize({ width: 260, height: 844 });
+  await expect(page.locator('[data-level-bars]').getByText('1,578').first()).toBeHidden();
+  await expect(page.locator('[data-level-card] [data-day-rest]').first()).toBeHidden();
+  await expect(page.getByRole('checkbox', { name: 'Saturday, higher day' })).toBeVisible();
+  const pill = (await page.locator('[data-pill-words]').locator('..').boundingBox())!;
+  expect(pill.x + pill.width).toBeLessThan((await level.boundingBox())!.x);
   await page.setViewportSize({ width: 1280, height: 720 });
   await look(page, 'too-low');
   const save = page.getByRole('button', { name: 'Save plan' });
@@ -367,6 +374,11 @@ test('daily calories in Linear: only this choice, no higher days, and the plan s
   await expect(card.getByRole('checkbox')).toHaveCount(0);
   await dailyLevel(page).press('PageUp');
   await expect(page.locator('[data-daily-calories]')).toContainText('Every day uses the daily calories.');
+  // Phone: seven equal numbers would run together, so only the pill says it.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('[data-level-bars]').getByText('1,650').first()).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(page.locator('[data-level-bars]').getByText('1,650').first()).toBeVisible();
   await look(page, 'linear');
   await page.getByRole('button', { name: 'Save plan' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
@@ -385,6 +397,7 @@ test('a save that fails changes neither, says so, and keeps what was typed', asy
   const gone = await admin.from('workspace_members').delete().eq('workspace_id', workspaceId).eq('user_id', id);
   if (gone.error) throw gone.error;
   await page.getByRole('button', { name: 'Save plan' }).click();
+  await expect(page.getByText("This client was removed, so their plan can't be changed.")).toBeVisible();
   await expect(page.getByText('The daily calories and the weekly plan are both as they were.')).toBeVisible();
   await expect(dailyLevel(page)).toHaveAttribute('aria-valuenow', '1650');
   await look(page, 'failed-save');

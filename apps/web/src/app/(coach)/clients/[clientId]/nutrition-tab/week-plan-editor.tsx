@@ -47,6 +47,8 @@ const FROM_MODES: { key: HighDaysFrom; label: string; hint: string }[] = [
   { key: 'manual', label: 'I pick each week', hint: 'Choose the higher dates for a week. Weeks without a pick follow the scheduled workouts.' },
 ];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+/** Said by screen readers for the day buttons, which show "Mon" or, with large text on a phone, "M". */
+const DAYS_FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 const dayLabel = (iso: IsoDate, i: number) => `${DAYS[i]} ${Number(iso.slice(8))}`;
 const kcalText = (n: number) => `${groupNumber(Math.round(n))} kcal`;
@@ -235,7 +237,7 @@ export function WeekPlanEditor({
     else edit({ ...draft, manualHighDates: toggleManualDate(draft.manualHighDates, addDays(shownMonday, i), shownMonday, week.today, high) });
   };
   const chip = (i: number): ChipState => {
-    const name = DAYS[i]!;
+    const name = DAYS_FULL[i]!;
     const on = high.includes(i + 1);
     const date = addDays(shownMonday, i);
     if (draft.highDaysFrom === 'manual') {

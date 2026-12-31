@@ -169,6 +169,8 @@
   .chips { margin-right: 72px; }
   .barNumber { left: -4px; right: -4px; font-size: 10px; letter-spacing: -0.03em; }
   .barNumberOn { font-size: 10px; }
+  /* Linear: seven equal numbers would run together, and the pill says it. */
+  .card[data-linear] .barNumber { display: none; }
   .chip { border-radius: 11px; font-size: 12px; }
   .dayName { font-size: 12px; }
   .track, .reach, .fill, .stripes { left: 29px; }
@@ -188,11 +190,11 @@
   .foot { column-gap: 6px; }
 }
 
-/* A phone with the page zoomed in for large text: one choice a row, and the numbers of the narrow bars turn on their side. */
+/* A phone with the page zoomed in for large text: one choice a row, no numbers in the narrow bars (the pill and the
+   choices have them), days as one letter, and only the number on the pill, so it ends before the level. */
 @container (max-width: 250px) {
   .picks { grid-template-columns: minmax(0, 1fr); }
   .underTag { white-space: normal; }
-  .barNumber, .dayName { writing-mode: vertical-rl; }
-  .barNumber { display: flex; align-items: center; }
-  .chip { flex-direction: row; height: 58px; writing-mode: vertical-rl; }
+  .barNumber, .chip [data-day-rest], .dayName [data-day-rest], .goalPill [data-pill-words] { display: none; }
+  .goalPill { padding: 2px 6px; }
 }

@@ -154,6 +154,13 @@ describe('the daily calories', () => {
     expect(host.querySelector('[data-over-highest]')).toBeNull();
   });
 
+  it('large text on a phone: the pill can shorten to the number and the day names to one letter', () => {
+    show({ group: 'daily' });
+    expect(host.querySelector('[data-pill-words]')?.textContent).toBe('Daily calories ');
+    expect([...host.querySelectorAll('[role="checkbox"]')].map((c) => c.textContent)).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+    expect([...host.querySelectorAll('[data-day-rest]')].map((c) => c.textContent)).toEqual(['on', 'ue', 'ed', 'hu', 'ri', 'at', 'un']);
+  });
+
   it('Linear: only this choice, plain day names, nothing about higher days', () => {
     show({ linear: true, group: 'daily', highDays: [], onDay: null });
     expect(host.querySelectorAll('[data-group]')).toHaveLength(1);

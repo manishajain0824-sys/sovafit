@@ -255,6 +255,7 @@ export const ERROR_CODES = {
   goal_review_failed: "Couldn't update the goal. Please try again.",
   week_plan_invalid: 'Check the highlighted numbers.',
   week_plan_below_floor: 'A day in this plan is under the minimum. Use a fix above, then save again.',
+  week_plan_client_removed: "This client was removed, so their plan can't be changed.",
   week_plan_no_goal: "Set this client's daily calories first (Open calculator).",
   week_plan_save_failed: "Couldn't save the weekly plan. Please try again.",
   daily_calories_save_failed: "Couldn't save. The daily calories and the weekly plan are both as they were. Please try again.",

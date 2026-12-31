@@ -29,6 +29,13 @@ import styles from './week-plan-level.module.css';
 // moves the whole week; higher / lower days keep the week total. Outside the recommended range is shown, never blocked.
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+/** One letter where large text leaves no room for three (week-plan-level.module.css). */
+const DayName = ({ name }: { name: string }) => (
+  <span>
+    {name[0]}
+    <span data-day-rest>{name.slice(1)}</span>
+  </span>
+);
 export type LevelChoice = 'daily' | LevelGroup;
 const CHOICES: { key: LevelChoice; label: string; line: string }[] = [
   { key: 'daily', label: 'Daily calories', line: 'Every day moves up or down together.' },
@@ -229,7 +236,7 @@ export function LevelCard({
   const lowerDaysToo = !linear && under ? `Lower days are ${groupNumber(floor - days.low)} under. ` : '';
 
   return (
-    <div className={styles.card} data-level-card>
+    <div className={styles.card} data-level-card data-linear={linear || undefined}>
       <div className={styles.inner}>
         <div className={styles.head}>
           <h3 className={styles.title}>Calories by day</h3>
@@ -321,7 +328,8 @@ export function LevelCard({
           {daily ? null : <div className={styles.goalLine} style={{ top: y(base.calories) }} aria-hidden="true" />}
           <div className={cx(styles.valueLine, warn && styles.valueLineUnder)} style={{ top: valueY }} aria-hidden="true" />
           <span className={styles.goalPill} style={{ top: y(base.calories) }}>
-            Daily calories {groupNumber(base.calories)}
+            <span data-pill-words>Daily calories </span>
+            {groupNumber(base.calories)}
           </span>
 
           <div className={styles.ruler}>
@@ -373,7 +381,7 @@ export function LevelCard({
           <div className={styles.chips} aria-hidden="true">
             {DAYS.map((name) => (
               <span key={name} className={styles.dayName}>
-                {name}
+                <DayName name={name} />
               </span>
             ))}
           </div>
@@ -394,7 +402,7 @@ export function LevelCard({
                   onClick={() => onDay?.(i)}
                 >
                   <Icon name={high ? 'up' : 'down'} />
-                  {name}
+                  <DayName name={name} />
                 </button>
               );
             })}

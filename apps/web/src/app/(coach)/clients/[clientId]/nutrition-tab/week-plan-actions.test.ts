@@ -8,6 +8,7 @@ vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve({ rpc }) }));
 vi.mock('@/lib/analytics/server', () => ({ reportServerError: () => {} }));
 
+import { errorMessage } from '@caltracker/shared';
 import { saveWeekPlan, type SaveWeekPlanInput } from './week-plan-actions';
 
 const CLIENT = '11111111-1111-4111-8111-111111111111';
@@ -16,6 +17,12 @@ const input = (over: Partial<SaveWeekPlanInput> = {}): SaveWeekPlanInput => ({ c
 
 beforeEach(() => {
   rpc.mockReset().mockResolvedValue({ data: { id: CLIENT }, error: null });
+});
+
+describe('the words of a refused save', () => {
+  it('a removed client: the plan, never "targets"', () => {
+    expect(errorMessage('week_plan_client_removed')).toBe("This client was removed, so their plan can't be changed.");
+  });
 });
 
 describe('saveWeekPlan and the daily calories', () => {
@@ -37,6 +44,8 @@ describe('saveWeekPlan and the daily calories', () => {
     [goal, '', 'week_plan_save_failed'],
     [goal, '08006', 'week_plan_save_failed'],
     [null, 'XX000', 'week_plan_save_failed'],
+    [goal, '42501', 'week_plan_client_removed'],
+    [null, '42501', 'week_plan_client_removed'],
   ])('a failure says both are as they were only when the database refused (%j, %s)', async (g, code, message) => {
     rpc.mockResolvedValue({ data: null, error: { message: 'x', code } });
     expect(await saveWeekPlan(input({ goal: g }))).toMatchObject({ ok: false, code: message });

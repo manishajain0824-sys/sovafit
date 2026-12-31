@@ -74,7 +74,7 @@ export async function saveWeekPlan(input: SaveWeekPlanInput): Promise<SaveWeekPl
     const code =
       error?.hint === 'macro_below_zero' ? 'week_plan_invalid'
       : error?.hint === 'no_base_goal' ? 'week_plan_no_goal'
-      : error?.code === '42501' ? 'targets_client_removed'
+      : error?.code === '42501' ? 'week_plan_client_removed'
       : error?.code === '22023' ? 'week_plan_invalid'
       : goal && rolledBack(error?.code) ? 'daily_calories_save_failed'
       : 'week_plan_save_failed';
