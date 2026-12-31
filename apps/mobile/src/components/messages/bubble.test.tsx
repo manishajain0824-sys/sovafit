@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 // Called as a function (no renderer): React Native's primitives are plain tags, and the one piece of state (the
 // held message's full height, measured on layout) is set from here.
-const measured = vi.hoisted(() => ({ height: 0, wrappedFor: null as string | null, fontScale: 1 }));
+const measured = vi.hoisted(() => ({ height: 0, wrappedFor: null as string | null, fontScale: 1, os: 'ios' }));
 vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), useState: (initial: unknown) => [initial === null ? measured.wrappedFor : measured.height, () => undefined] }));
 vi.mock('react-native', () => ({
+  Platform: { get OS() { return measured.os; } },
   Image: 'Image',
   Linking: { openURL: () => undefined },
   StyleSheet: { create: (s: unknown) => s },
@@ -342,5 +343,25 @@ describe('Bubble: an answer to another message', () => {
 
   it('lights up like the edited one after a jump', () => {
     expect(JSON.stringify(byId(draw({ flash: true }), 'message-bubble')?.props.style)).toContain('"lit":true');
+  });
+});
+
+describe('Bubble: the room kept for the time is never seen', () => {
+  const roomColor = async (os: string) => {
+    measured.os = os;
+    vi.resetModules();
+    const fresh = await import('./bubble');
+    const els = walk(fresh.Bubble({ item: message, mine: false, seen: false, timeZone: 'UTC', urls: {}, onRetry: () => undefined, onDelete: () => undefined, onOpenPhoto: () => undefined }));
+    measured.os = 'ios';
+    const style = [byId(els, 'message-time-room')?.props.style].flat(3) as ({ color?: string } | undefined)[];
+    return style.reduce<string | undefined>((color, s) => s?.color ?? color, undefined);
+  };
+
+  it('iPhone: transparent', async () => {
+    expect(await roomColor('ios')).toBe('transparent');
+  });
+
+  it('Android: not "transparent" (a zero colour there is painted as the words are), but too faint to see', async () => {
+    expect(await roomColor('android')).toBe('#00000001');
   });
 });

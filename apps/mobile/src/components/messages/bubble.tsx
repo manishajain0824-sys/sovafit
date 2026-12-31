@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Image, Linking, Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
+import { Image, Linking, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { deletedLine, editedLabel, messageYoutubeIds, thumbPathOf, type DeletedBy, type Message, type OutboxItem, type ReactionPillFace } from '@caltracker/shared';
 import { QuoteBox } from '@/components/messages/quote-box';
@@ -357,7 +357,8 @@ const styles = StyleSheet.create({
   wordsPhoto: { paddingTop: 5, paddingHorizontal: 7, paddingBottom: 2 },
   gone: { color: palette.text2 },
   time: { fontSize: 11, lineHeight: 13, color: palette.text2 },
-  timeRoom: { color: 'transparent' },
+  // Android paints a nested 'transparent' (colour 0) as if no colour were given, so the time showed twice: alpha 1 of 255.
+  timeRoom: { color: Platform.OS === 'android' ? '#00000001' : 'transparent' },
   meta: { flexDirection: 'row' },
   metaCorner: { position: 'absolute', right: -3, bottom: -1 },
   metaCornerPhoto: { right: 5, bottom: 1 },
