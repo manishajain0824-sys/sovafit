@@ -3,7 +3,7 @@ import { BackHandler, Platform, StyleSheet, View, type GestureResponderEvent } f
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { FullWindowOverlay } from 'react-native-screens';
 import { PageAboveSheets } from '@/components/ui/app-modal';
-import { openSheets } from '@/lib/open-sheets';
+import { openSheets } from '../../lib/open-sheets';
 import { palette } from '@/theme/theme';
 
 /**
