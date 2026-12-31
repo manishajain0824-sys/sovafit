@@ -272,8 +272,7 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
             name={recipe.name}
             count={forAll ? recipe.clients.length : sharedWith.length}
             onConfirm={async () => {
-              const ids = sharedWith.map((c) => c.id);
-              const out = forAll ? await unshareEveryone('recipe', recipe.id, ids) : await unshareRecipe(recipe.id, ids);
+              const out = forAll ? await unshareEveryone('recipe', recipe.id) : await unshareRecipe(recipe.id, sharedWith.map((c) => c.id));
               if (!out.ok) return out.code;
               router.refresh();
               return null;
