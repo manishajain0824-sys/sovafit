@@ -63,6 +63,7 @@ select is(
     'has_progress_photos',         -- client-only yes/no on the caller's own consent/photos (auth.uid()); not coach-callable, reads nobody else's
     'is_coach_anywhere',           -- yes/no about the caller
     'is_member_of',                -- yes/no about the caller's membership (policies; tables are restricted)
+    'join_confirmed_coach',        -- a client joining the coach they confirmed, by an invite to their own email; refuses coaches
     'leave_group_chat',            -- the caller's own group membership (as the client)
     'log_planned_item',            -- the caller logging a meal from their own plan assignment (as the client)
     'my_access',                   -- the caller's own pause status as a client (active / paused / none)

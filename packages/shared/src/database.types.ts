@@ -10643,6 +10643,14 @@ export type Database = {
       is_member_of: { Args: { ws: string }; Returns: boolean }
       is_system_write: { Args: never; Returns: boolean }
       is_visible_in_community: { Args: { p_user: string }; Returns: boolean }
+      join_confirmed_coach: {
+        Args: { p_token?: string; p_workspace_id?: string }
+        Returns: {
+          outcome: string
+          workspace_id: string
+          workspace_name: string
+        }[]
+      }
       json_number_ok: {
         Args: {
           hi: number

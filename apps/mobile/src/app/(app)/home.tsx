@@ -5,11 +5,12 @@ import { authCardStyle, authLeadStyle, authTitleStyle } from '@/components/ui/pa
 import { Button, Card, ErrorText, Logo, Screen, TextButton } from '@/components/ui';
 import { OpenInNewIcon } from '@/components/ui/icons';
 import { CloseButton } from '@/components/ui/nav-buttons';
-import { joinQuestion, type ClaimedWorkspace } from '@/lib/claim';
+import { joinQuestion, refusedMessage, type ClaimedWorkspace, type JoinAnswer, type JoinRefusal, type JoinTarget } from '@/lib/claim';
 import type { CoachAccount } from '@/lib/coach-account';
 import { coachSiteUrl, signedInAs, siteHost } from '@/lib/coach-account-logic';
 import { tickNow } from '@/lib/join-consent';
 import { agreementQueue, askOnJoin } from '@/lib/join-consent-api';
+import { joinCode } from '@/lib/join-invite';
 import { useSession } from '@/lib/session';
 import { useActiveLog } from '@/lib/use-active-log';
 import { askToSignOut } from '@/lib/sign-out-prompt';
@@ -45,7 +46,7 @@ type AskProps = {
   pendingInvite: ClaimedWorkspace | null;
   claimError: string | null;
   recheck: () => Promise<void>;
-  join: () => Promise<boolean>;
+  join: (target: JoinTarget) => Promise<JoinAnswer>;
 };
 
 function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck, join }: AskProps) {
@@ -57,7 +58,11 @@ function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck
   const [checking, setChecking] = useState(false);
   const [joining, setJoining] = useState(false);
 
+  /** The last Join that was refused, and which coach it was for. */
+  const [refused, setRefused] = useState<{ asked: ClaimedWorkspace; reason: JoinRefusal } | null>(null);
+
   async function checkAgain() {
+    setRefused(null);
     setChecking(true);
     await recheck();
     setChecking(false);
@@ -79,20 +84,33 @@ function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck
     };
   }, [invited, userId]);
 
-  async function joinCoach() {
+  // A tick given for one coach's question never counts for another's.
+  const invitedBy = pendingInvite?.workspaceId;
+  useEffect(() => setHealth(false), [invitedBy]);
+
+  async function joinCoach(asked: ClaimedWorkspace) {
     if (joining) return;
     if (ask && !health) {
       setMissing((n) => n + 1);
       return;
     }
     setJoining(true);
+    setRefused(null);
     const tick = ask ? tickNow('join') : null;
+    // The coach named on the screen when they tapped, whatever has arrived since.
+    const answer = await join({ workspaceId: asked.workspaceId });
     // Agreed "by joining": only when a coach really was linked.
-    if ((await join()) && tick && userId) void agreementQueue.add(userId, tick);
+    if (answer.ok && tick && userId) void agreementQueue.add(userId, tick);
+    if (!answer.ok) setRefused({ asked, reason: answer.reason });
     setJoining(false);
   }
 
-  const question = pendingInvite ? joinQuestion(pendingInvite.workspaceName) : null;
+  const question = pendingInvite ? { ...joinQuestion(pendingInvite.workspaceName), join: () => void joinCoach(pendingInvite) } : null;
+  const problem = claimError ? (
+    <ErrorText code="claim_failed">{claimError}</ErrorText>
+  ) : refused ? (
+    <ErrorText testID="join-refused" code={joinCode(refused.reason)}>{refusedMessage(refused, pendingInvite)}</ErrorText>
+  ) : null;
 
   return (
     <Screen>
@@ -122,8 +140,8 @@ function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck
             }}
             missing={missing}
           />
-          {claimError ? <ErrorText code="claim_failed">{claimError}</ErrorText> : null}
-          <Button testID="join-invite" title={question.button} onPress={() => void joinCoach()} busy={joining} />
+          {problem}
+          <Button testID="join-invite" title={question.button} onPress={question.join} busy={joining} />
         </Card>
       ) : question ? (
         <Card variant="l1" testID="join-invite-question">
@@ -131,8 +149,8 @@ function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck
             {question.title}
           </Text>
           <Text style={text('body')}>{question.body}</Text>
-          {claimError ? <ErrorText code="claim_failed">{claimError}</ErrorText> : null}
-          <Button testID="join-invite" title={question.button} onPress={() => void joinCoach()} busy={joining} />
+          {problem}
+          <Button testID="join-invite" title={question.button} onPress={question.join} busy={joining} />
         </Card>
       ) : (
         <Card variant="l1">
@@ -144,7 +162,7 @@ function AskForInvite({ removedFromWorkspace, pendingInvite, claimError, recheck
               ? `You're no longer connected to ${removedFromWorkspace}. If that's a mistake, ask your coach to invite you again.`
               : 'Your coach needs to invite this email before you can join their workspace.'}
           </Text>
-          {claimError ? <ErrorText code="claim_failed">{claimError}</ErrorText> : null}
+          {problem}
           <Button testID="check-again" title="Check again" onPress={() => void checkAgain()} busy={checking} />
         </Card>
       )}

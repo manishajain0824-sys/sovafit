@@ -2,7 +2,7 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { sendWorkoutLevel, syncTimeZone } from './awards';
-import { claimWorkspace, currentWorkspace, pendingInvite, removedFrom, type ClaimedWorkspace } from './claim';
+import { currentWorkspace, joinConfirmedCoach, pendingInvite, removedFrom, type ClaimedWorkspace, type JoinAnswer, type JoinTarget } from './claim';
 import { coachAccountOf, type CoachAccount } from './coach-account';
 import { claimedAfterFailure, claimedFromSaved, forgetsSavedClaim, sessionAfterLoad, type Claimed } from './claim-state';
 import { cacheClaim, parseStoredSession, readCachedClaim } from './launch-cache';
@@ -28,8 +28,8 @@ type SessionState = {
   claimError: string | null;
   /** "Check again": re-reads the coach link and any waiting invite. Read only: it never joins a coach. */
   recheck: () => Promise<void>;
-  /** Joins the invited coach (claimWorkspace). Only on the client's say-so: "Join" or opening an invite link. True: a coach is linked. */
-  join: () => Promise<boolean>;
+  /** Joins the coach the client said yes to, and no other (joinConfirmedCoach). Only on a tap on "Join <business>". Never throws. */
+  join: (target: JoinTarget) => Promise<JoinAnswer>;
 };
 
 const SessionContext = createContext<SessionState | null>(null);
@@ -77,36 +77,40 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const latest = useRef(0);
 
   /**
-   * claim: join the invited coach (only when the client tapped Join or opened an invite link). read: only read the
+   * With a target: join that coach (only when the client tapped Join), and answer how it went. Without: only read the
    * current link and any waiting invite. Opening the app, signing in and "Check again" are all read only, so no coach
    * is ever linked without the client agreeing (security review 2026-11-28, L3).
    */
-  const runCheck = useCallback(async (id: string, mode: 'claim' | 'read'): Promise<boolean> => {
+  const runCheck = useCallback(async (id: string, target?: JoinTarget): Promise<JoinAnswer | null> => {
+    const mode = target ? 'claim' : 'read';
     const ticket = ++latest.current;
     try {
-      const workspace = mode === 'claim' ? await claimWorkspace() : await currentWorkspace();
+      const joined = target ? await joinConfirmedCoach(target) : null;
+      // Not joined: they may have a coach already, so the current link is read rather than assumed gone.
+      const workspace = joined?.ok ? joined.workspace : await currentWorkspace();
       const [removed, coachAccount, pending] = workspace
         ? [null, null, null]
         : await Promise.all([removedFrom(), coachAccountOf(id), pendingInvite()]);
-      if (ticket !== latest.current) return workspace !== null;
+      if (ticket !== latest.current) return joined;
       setClaimError(null);
       setClaimed({ userId: id, workspace, removedFrom: removed, coachAccount, pendingInvite: coachAccount ? null : pending });
       // The next launch draws the app from this answer at once (and none when there is no coach).
       void cacheClaim(id, workspace);
-      return workspace !== null;
+      return joined;
     } catch (e) {
       const forget = forgetsSavedClaim(mode, e);
       if (!isNetworkFailure(e)) reportError('auth', e, { step: `claim_${mode}` });
       // Only for now (no signal, an outage): the saved link is read here too, because an offline check can fail
       // before the launch's own read of it has finished, and it must still keep the client in.
       const saved = forget ? null : await readCachedClaim(id);
-      if (ticket !== latest.current) return false;
+      const failed = target ? { ok: false as const, reason: isNetworkFailure(e) ? ('offline' as const) : ('server' as const) } : null;
+      if (ticket !== latest.current) return failed;
       setClaimError('Could not check your invite. Try again.');
       // Transient failures never disconnect a client who was connected; a definitive refusal of the read-only check
       // moves them out and forgets the saved link (claimedAfterFailure).
       setClaimed((prev) => claimedAfterFailure(prev, id, mode, e, saved).claimed);
       if (forget) void cacheClaim(id, null);
-      return false;
+      return failed;
     }
   }, []);
 
@@ -117,7 +121,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // waiting for the check below. The check's answer replaces it (a removed client is moved out as before).
       const id = userId;
       void readCachedClaim(id).then((cached) => setClaimed((prev) => claimedFromSaved(prev, id, cached)));
-      void runCheck(userId, 'read');
+      void runCheck(userId);
       // The server counts weeks in the client's own time zone: keep the profile's equal to the phone's.
       void syncTimeZone(userId);
       void sendWorkoutLevel(userId);
@@ -125,10 +129,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [userId, runCheck]);
 
   const recheck = useCallback(async () => {
-    if (userId) await runCheck(userId, 'read');
+    if (userId) await runCheck(userId);
   }, [userId, runCheck]);
 
-  const join = useCallback(async () => (userId ? runCheck(userId, 'claim') : false), [userId, runCheck]);
+  const join = useCallback(
+    async (target: JoinTarget): Promise<JoinAnswer> => (userId ? await runCheck(userId, target) : null) ?? { ok: false, reason: 'server' },
+    [userId, runCheck],
+  );
 
   // Re-read the coach link (and the phone's time zone) whenever the app comes back to the foreground, so a client
   // the coach removed sees it without signing out. Read only: it never joins a coach. Access itself is enforced by the database either way.
@@ -136,7 +143,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!userId) return;
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        void runCheck(userId, 'read');
+        void runCheck(userId);
         // The phone may have travelled to another time zone while it was in the background.
         void syncTimeZone(userId);
         void sendWorkoutLevel(userId);
