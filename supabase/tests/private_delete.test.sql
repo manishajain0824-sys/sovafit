@@ -78,8 +78,8 @@ insert into storage.objects (bucket_id, name, owner_id) values
   ('message-images', :'dir' || 'unsent.webp', :'coach'),
   ('message-images', :'dir' || 'mine.webp', :'sam'),
   ('message-images', :'dir' || 'twice.jpg', :'sam');
-select tests.pd_msg(:'c_sam', :'sam', 'Sam secret words', '3 days', array[:'dir' || 'sam.webp']) as m_sam \gset
-select tests.pd_msg(:'c_sam', :'coach', 'Coach photo words', '2 days', array[:'dir' || 'coach.webp']) as m_photo \gset
+select tests.pd_msg(:'c_sam', :'sam', 'Sam secret words', '47 hours', array[:'dir' || 'sam.webp']) as m_sam \gset
+select tests.pd_msg(:'c_sam', :'coach', 'Coach photo words', '47 hours', array[:'dir' || 'coach.webp']) as m_photo \gset
 select tests.pd_msg(:'c_sam', :'coach', 'First of a burst', '9 minutes') as m_b1 \gset
 select tests.pd_msg(:'c_sam', :'coach', 'Second of a burst', '8 minutes') as m_b2 \gset
 select tests.pd_msg(:'c_sam', :'staff', 'Staff words', '7 minutes') as m_staff \gset
@@ -140,7 +140,7 @@ select is(tests.pd_files(array[:'dir' || 'sam.webp', :'dir' || 'sam-thumb.webp']
 reset role;
 select client_msg_id as sam_cmid, created_at as sam_at from public.messages where id = :'m_sam' \gset
 select tests.act_as(:'sam');
-select is(tests.pd_delete(:'m_sam'), 'ok', 'Sam deletes their own message, days later');
+select is(tests.pd_delete(:'m_sam'), 'ok', 'Sam deletes their own message, nearly two days later');
 select is(tests.pd_sees(:'m_sam'), 'line', 'and sees the deleted line');
 select is(tests.pd_files(array[:'dir' || 'sam.webp', :'dir' || 'sam-thumb.webp']), 0, 'the photo and its thumbnail are unreadable at once');
 select is(tests.pd_files(array[:'dir' || 'coach.webp', :'dir' || 'coach-thumb.webp']), 2, 'other photos in the chat still open');
