@@ -10,6 +10,7 @@
 .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .title { margin: 0; font-size: 17px; font-weight: 800; }
 .tag { font-size: 12.5px; font-weight: 700; color: var(--ct-text2); border: 1px solid var(--ct-border); background: var(--ct-card); border-radius: 999px; padding: 4px 11px; white-space: nowrap; }
+.which { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 14px; font-size: 14px; font-weight: 700; color: var(--ct-text2); }
 .question { margin: 16px 0 0; font-size: 14px; font-weight: 700; color: var(--ct-text2); }
 
 .picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
@@ -27,6 +28,7 @@
   text-align: left;
   cursor: pointer;
 }
+.pickDaily { grid-column: 1 / -1; }
 .pickOn { border-color: var(--ct-primary); box-shadow: inset 0 0 0 1px var(--ct-primary); background: color-mix(in srgb, var(--ct-primary) 14%, var(--ct-card)); }
 .pickHead { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; width: 100%; font-size: 15px; font-weight: 800; }
 .dot { display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; border: 1.5px solid var(--ct-control-edge); }
@@ -35,15 +37,22 @@
 .pickKcal { margin-left: auto; font-size: 17px; font-variant-numeric: tabular-nums; }
 .pickKcal small { margin-left: 3px; font-size: 12.5px; color: var(--ct-text2); }
 .pickMacros { margin: 3px 0 0 27px; font-size: 13px; font-weight: 600; color: var(--ct-text2); font-variant-numeric: tabular-nums; }
+.pickLine { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; width: 100%; min-height: 24px; }
+.pickLine .underTag { margin: 0; }
+.pickNote { margin: 9px 0 0; font-size: 13.5px; font-weight: 600; color: var(--ct-text2); }
 .pickOn .pickMacros, .pickOn .pickKcal small { color: var(--ct-text); }
 .underTag { display: inline-flex; align-items: center; gap: 4px; margin: 5px 0 0 27px; padding: 1px 8px; border: 1px solid var(--ct-warning); border-radius: 999px; background: var(--ct-warning-bg); font-size: 12px; font-weight: 800; white-space: nowrap; }
 /* The row stays when no day is under, so the chart below never moves. */
 .underTagEmpty { visibility: hidden; }
+.underTagEmpty::before { content: ''; width: 12px; }
+.underTagEmpty::after { content: attr(data-room); }
 .underTag svg { width: 12px; height: 12px; color: var(--ct-warning); }
 
 /* Bars and the level share one grid: seven columns, then the ruler. */
 .chart { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 12px; margin-top: 18px; height: 260px; }
 .plot { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+/* Daily calories: one solid line behind the bars. */
+.plotFront { position: relative; z-index: 1; }
 .column { position: relative; height: 100%; }
 .tappable { cursor: pointer; }
 .bar {
@@ -122,15 +131,19 @@
 }
 .chip:disabled { cursor: default; }
 .chip svg { width: 13px; height: 13px; stroke-width: 2.6; opacity: 0.55; }
+.dayName { min-width: 0; text-align: center; font-size: 14px; font-weight: 700; color: var(--ct-text2); }
+.tapNote { margin: 9px 0 0; font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.tapNote svg { width: 13px; height: 13px; margin-right: 3px; stroke-width: 2.8; vertical-align: -2px; }
+.tapNote .tapUp { color: var(--ct-accent-text); }
 .chipHigh { color: var(--ct-text); font-weight: 800; }
 .chipHigh svg { color: var(--ct-accent-text); stroke-width: 3; opacity: 1; }
 
-.key { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.key { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--ct-text2); }
 .swatch { flex: none; width: 22px; height: 10px; border: 1px solid var(--ct-warning); border-radius: 4px; background: repeating-linear-gradient(135deg, var(--ct-warning) 0 3px, transparent 3px 6px); }
 .warning { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; padding: 11px 13px; border: 1px solid var(--ct-warning); border-radius: 14px; background: var(--ct-warning-bg); font-size: 14px; font-weight: 600; }
 .warning > svg { color: var(--ct-warning); }
 .warning p { margin: 0; }
-.backLink { min-height: 24px; padding: 0; border: 0; background: none; color: var(--ct-accent-text); font: inherit; font-weight: 800; text-decoration: underline; white-space: nowrap; cursor: pointer; }
+.backLink { min-height: 24px; padding: 0; border: 0; background: none; color: var(--ct-accent-text); font: inherit; font-weight: 800; white-space: nowrap; cursor: pointer; }
 .large { margin: 10px 0 0; font-size: 13px; font-weight: 700; color: var(--ct-text2); }
 .grams { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--ct-border); }
@@ -144,9 +157,8 @@
   .inner { padding: 16px 13px; }
   .picks { gap: 7px; }
   .pick { padding: 10px; }
-  .pickKcal { flex-basis: 100%; }
+  .pick:not(.pickDaily) .pickKcal { flex-basis: 100%; margin-left: 27px; }
   .pickMacros { font-size: 11.5px; }
-  .pickKcal, .pickMacros, .underTag { margin-left: 0; }
   .underTag { font-size: 11px; }
   .chart { grid-template-columns: minmax(0, 1fr) 66px; gap: 6px; }
   .goalLine, .valueLine { right: 33px; }
@@ -155,6 +167,7 @@
   .barNumber { left: -4px; right: -4px; font-size: 10px; letter-spacing: -0.03em; }
   .barNumberOn { font-size: 10px; }
   .chip { border-radius: 11px; font-size: 12px; }
+  .dayName { font-size: 12px; }
   .track, .reach, .fill, .stripes { left: 29px; }
   .floorTick { left: 21px; }
   .knob { left: 5px; width: 56px; font-size: 14px; }

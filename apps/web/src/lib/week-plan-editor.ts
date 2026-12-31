@@ -19,6 +19,7 @@ import {
   type WeekPattern,
   type WeekPlan,
 } from '@caltracker/shared';
+import type { GoalDraft } from './daily-calories-draft';
 
 // N3 coach web: the weekly plan editor's pure logic. A draft (what the coach typed) becomes a WeekPlan for the
 // shared validateWeekPlan / weekTargets and for save_nutrition_week_plan; the level works on the typed grams.
@@ -52,6 +53,8 @@ export type WeekPlanRow = {
 
 export type Draft = {
   pattern: WeekPattern;
+  /** Changed daily calories, saved with the plan. null = the client's saved numbers. */
+  goal: GoalDraft | null;
   highDays: number[];
   highDaysFrom: HighDaysFrom;
   manualHighDates: IsoDate[];
@@ -78,6 +81,7 @@ export const dayKcal = (base: NutritionGoal, g: { protein: number; carbs: number
 export function newDraft(base: NutritionGoal): Draft {
   return {
     pattern: 'zigzag',
+    goal: null,
     highDays: [6, 7],
     highDaysFrom: 'weekdays',
     manualHighDates: [],
@@ -164,7 +168,7 @@ export function draftToPlan(d: Draft, base: NutritionGoal, today?: IsoDate): Pla
       const v = parseGrams(d[kind][m]);
       const lo = Math.max(0, round1(base[m] - WEEK_PLAN_MAX_GRAMS));
       const hi = round1(base[m] + WEEK_PLAN_MAX_GRAMS);
-      if (v === null || v < lo || v > hi) errors[`${kind}_${m}`] = `${MACRO_LABEL[m]} can be ${groupNumber(lo)} to ${groupNumber(hi)} g (within ${WEEK_PLAN_MAX_GRAMS} g of the daily goal).`;
+      if (v === null || v < lo || v > hi) errors[`${kind}_${m}`] = `${MACRO_LABEL[m]} can be ${groupNumber(lo)} to ${groupNumber(hi)} g (within ${WEEK_PLAN_MAX_GRAMS} g of the daily calories).`;
       else {
         delta[m] = round1(v - base[m]);
       }
@@ -194,7 +198,7 @@ export function previewOf(base: NutritionGoal, plan: WeekPlan, monday: IsoDate, 
   };
 }
 
-const KIND_NAME: Partial<Record<DayKind, string>> = { lower: 'Lower days', higher: 'Higher days', training: 'Training day', rest: 'Rest day', standard: 'The daily goal' };
+const KIND_NAME: Partial<Record<DayKind, string>> = { lower: 'Lower days', higher: 'Higher days', training: 'Training day', rest: 'Rest day', standard: 'The daily calories' };
 
 /** Roving-tabindex arrow keys for a radio group: the index to move to, or null when the key is not an arrow/Home/End. */
 export function nextRadioIndex(key: string, index: number, count: number): number | null {

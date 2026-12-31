@@ -1658,6 +1658,7 @@ export {
   suggestionNotes,
   roundCalories,
   safeRateLb,
+  SAFE_GAIN_PCT_PER_WEEK,
   setGoalCalories,
   typeIntoGoal,
   typedGoal,
