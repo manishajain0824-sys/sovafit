@@ -5,7 +5,7 @@ import { Button } from '@/components/ui';
 import { Card } from '@/components/ui/card';
 import { softCornerImage } from '@/components/ui/painter-style';
 import { Skeleton } from '@/components/ui/skeleton';
-import { palette } from '@/theme/theme';
+import { palette, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 
@@ -17,7 +17,7 @@ export function StateCard({ icon, title, body, button, onPress, testID }: { icon
       <View style={styles.tile} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {icon}
       </View>
-      <Text style={[foodText.title, styles.title]} accessibilityRole="header">
+      <Text style={[foodText.title, styles.title]} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
         {title}
       </Text>
       <Text style={[font(500, 14), styles.body]}>{body}</Text>

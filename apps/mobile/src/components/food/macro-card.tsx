@@ -3,7 +3,7 @@ import { percentsFromGrams } from '@caltracker/shared';
 import { Card } from '@/components/ui/card';
 import { softCornerImage } from '@/components/ui/painter-style';
 import { useLargeText } from '@/lib/use-large-text';
-import { macroColor, palette } from '@/theme/theme';
+import { macroColor, palette, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
 
@@ -24,7 +24,7 @@ export function MacroCard({ kcal, protein, carbs, fat }: { kcal: number; protein
   return (
     <Card variant="l1" accent testID="recipe-kcal" style={[styles.card, { backgroundImage: softCornerImage(scheme) }]}>
       <View style={styles.top}>
-        <Text style={[foodText.title, styles.kcal]}>
+        <Text style={[foodText.title, styles.kcal]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={TITLE_MAX_SCALE}>
           {Math.round(kcal)}
           <Text style={font(800, 17)}> kcal</Text>
         </Text>

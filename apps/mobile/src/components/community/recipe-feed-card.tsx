@@ -12,6 +12,9 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
+/** The serif name stops growing earlier, so a long word such as "Mediterranean" still fits the card on one line. */
+const NAME_MAX_SCALE = 1.8;
+
 /**
  * A shared recipe on its feed post (share-recipe drawing v2, 6): the accent card with "New recipe", the name, the
  * numbers, the time and servings, and "View recipe". The whole card opens the recipe. The drawing has no photo.
@@ -36,7 +39,7 @@ export function RecipeFeedCard({ card, units, authorName }: { card: Extract<Comm
             {c.badge}
           </Text>
         </View>
-        <Text style={styles.name} maxFontSizeMultiplier={RECIPE_CARD_TEXT_MAX} testID="community-card-headline">
+        <Text style={styles.name} maxFontSizeMultiplier={NAME_MAX_SCALE} testID="community-card-headline">
           {c.title}
         </Text>
         {c.lines.map((l) => (
