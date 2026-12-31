@@ -7,6 +7,17 @@ import type { RecipeDetail } from '@/lib/recipes';
 // The approved top of the coach's recipe page (Luis, 29 Dec, option B): one segmented tab bar, then a 44 px action row
 // (round back, filled Edit, outlined Share / Unshare, round ⋯), and the shared tag under the name. The browser spec
 // measures the sizes and colours on the screen.
+// The ⋯ menu only draws its items once opened, so the test keeps what the page hands it.
+const menu = vi.hoisted(() => ({ props: null as null | { items: { label: string; hint?: string; danger?: boolean; icon?: unknown }[]; sheetRows?: boolean } }));
+vi.mock('@/components/more-menu', async () => {
+  const { createElement: h } = await import('react');
+  return {
+    MoreMenu: (props: { label: string; items: never[]; sheetRows?: boolean }) => {
+      menu.props = props;
+      return h('button', { 'aria-label': props.label });
+    },
+  };
+});
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }) }));
 vi.mock('./actions', () => ({ deleteRecipe: vi.fn(), unshareEveryone: vi.fn(), unshareRecipe: vi.fn() }));
 vi.mock('./recipe-editor', () => ({ RemoveDialog: () => null }));
@@ -61,21 +72,39 @@ describe('the top of the coach recipe page as drawn', () => {
     expect(html(true)).not.toContain('‹ Recipes');
   });
 
-  it('orders the row: back, Edit with a pencil, Unshare, ⋯', () => {
-    const page = html(true);
-    const order = ['data-testid="recipe-back"', 'data-testid="recipe-edit"', 'data-testid="recipe-unshare"', 'aria-label="More for this recipe"'];
-    const found = order.map((needle) => at(page, needle));
-    expect(found).toEqual([...found].sort((a, b) => a - b));
-    expect(page.slice(found[1], found[2])).toContain('<svg');
-    expect(tag(page, 'recipe-edit')).toContain('href="/nutrition/recipes/r1/edit"');
-    expect(page).not.toContain('data-testid="recipe-share"');
+  // Drawing v3 (Luis, 31 Dec): Share is always a button; ⋯ holds only what is not one.
+  it('orders the row: back, Edit with a pencil, Share with its icon, ⋯, shared or not', () => {
+    for (const shared of [true, false]) {
+      const page = html(shared);
+      const order = ['data-testid="recipe-back"', 'data-testid="recipe-edit"', 'data-testid="recipe-share"', 'aria-label="More for this recipe"'];
+      const found = order.map((needle) => at(page, needle));
+      expect(found).toEqual([...found].sort((a, b) => a - b));
+      expect(page.slice(found[1], found[2])).toContain('<svg');
+      expect(page.slice(found[2], found[3])).toContain('<svg');
+      expect(tag(page, 'recipe-edit')).toContain('href="/nutrition/recipes/r1/edit"');
+      expect(tag(page, 'recipe-share')).toContain('aria-label="Share with clients"');
+      expect(page).not.toContain('data-testid="recipe-unshare"');
+    }
   });
 
-  it('offers Share with its icon when the recipe is not shared', () => {
-    const page = html(false);
-    expect(tag(page, 'recipe-share')).toContain('aria-label="Share with clients"');
-    expect(page.slice(at(page, 'data-testid="recipe-share"'), at(page, 'aria-label="More for this recipe"'))).toContain('<svg');
-    expect(page).not.toContain('data-testid="recipe-unshare"');
+  it('puts only Unshare (when shared) and Remove recipe in the ⋯ menu, each with an icon', () => {
+    html(true);
+    expect(menu.props!.items.map((i) => [i.label, i.hint ?? null, i.danger ?? false])).toEqual([
+      ['Unshare…', 'Shared with 1 client now', false],
+      ['Remove recipe…', null, true],
+    ]);
+    expect(menu.props!.items.every((i) => i.icon)).toBe(true);
+    expect(menu.props!.sheetRows).toBe(true);
+    html(false);
+    expect(menu.props!.items.map((i) => i.label)).toEqual(['Remove recipe…']);
+  });
+
+  it('gives each tab a small icon', () => {
+    const nav = html(true).match(/<nav aria-label="Nutrition"[\s\S]*?<\/nav>/)?.[0] ?? '';
+    const links = nav.match(/<a [\s\S]*?<\/a>/g) ?? [];
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toContain('<svg');
+    expect(css).toMatch(/\.segCurrent svg \{[^}]*color: var\(--ct-primary\)/);
   });
 
   it('puts the shared tag under the name, above the category chips', () => {

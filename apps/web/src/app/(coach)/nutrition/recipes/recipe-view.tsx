@@ -40,13 +40,16 @@ const BACK_ICON = icon('M15 5l-7 7 7 7', 20, 2.2);
 const PENCIL_ICON = icon('M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4', 17, 2);
 const SHARE_ICON = icon('M12 15V4M8 8l4-4 4 4M5 13v6h14v-6', 17, 2.1);
 
+const UNSHARE_ICON = icon('M9 11.7a3.2 3.2 0 100-6.4 3.2 3.2 0 000 6.4zM3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6M16 8.5l5 5M21 8.5l-5 5', 20, 2);
+const REMOVE_ICON = icon('M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.5 11v5M13.5 11v5', 20, 2);
+
 const group = (n: number) => n.toLocaleString('en-GB');
 const quantityText = (n: number) => String(Math.round(n * 100) / 100);
 
 /**
  * The coach's recipe page (Log meal and recipe page mockups, B): photo, name, times, per-serving numbers and the
- * Ingredients / Instructions / Nutrition tabs. The top is the one segmented tab bar, then back, Edit, Share / Unshare
- * and ⋯ in one 44 px row (approved 29 Dec); whether it is shared is a tag under the name.
+ * Ingredients / Instructions / Nutrition tabs. The top is the one segmented tab bar, then back, Edit, Share and ⋯
+ * in one 44 px row (approved 29 and 31 Dec); whether it is shared is a tag under the name.
  * Everything on the Nutrition tab is worked out from the ingredients, never typed.
  */
 export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail; openShare?: boolean }) {
@@ -66,6 +69,7 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
   const sharedWith = recipe.clients.filter((c) => c.hasIt);
   const forAll = recipe.audience === 'all';
   const shared = forAll || sharedWith.length > 0;
+  const unshareCount = forAll ? recipe.clients.length : sharedWith.length;
   const editHref = `/nutrition/recipes/${recipe.id}/edit`;
 
   async function confirmRemove() {
@@ -76,10 +80,12 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
     return null;
   }
 
+  // Only what is not already a button: Edit and Share are in the row.
   const menu = [
-    { label: 'Edit recipe', onSelect: () => router.push(editHref) },
-    { label: 'Share with clients', onSelect: () => setSharing(true) },
-    { label: 'Remove recipe…', onSelect: () => setRemoving(true), danger: true },
+    ...(shared
+      ? [{ label: 'Unshare…', hint: `Shared with ${unshareCount} ${unshareCount === 1 ? 'client' : 'clients'} now`, icon: UNSHARE_ICON, onSelect: () => setUnsharing(true) }]
+      : []),
+    { label: 'Remove recipe…', icon: REMOVE_ICON, onSelect: () => setRemoving(true), danger: true },
   ];
 
   return (
@@ -95,17 +101,11 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
             {PENCIL_ICON}
             Edit
           </ButtonLink>
-          {shared ? (
-            <Button variant="secondary" size="compact" className={cx(styles.topButton, styles.topOutline)} onClick={() => setUnsharing(true)} data-testid="recipe-unshare" phSafe>
-              Unshare
-            </Button>
-          ) : (
-            <Button variant="secondary" size="compact" className={cx(styles.topButton, styles.topOutline)} onClick={() => setSharing(true)} aria-label="Share with clients" data-testid="recipe-share" phSafe>
-              {SHARE_ICON}
-              Share
-            </Button>
-          )}
-          <MoreMenu label="More for this recipe" items={menu} sheetOnPhone className={styles.viewMore} />
+          <Button variant="secondary" size="compact" className={cx(styles.topButton, styles.topOutline)} onClick={() => setSharing(true)} aria-label="Share with clients" data-testid="recipe-share" phSafe>
+            {SHARE_ICON}
+            Share
+          </Button>
+          <MoreMenu label="More for this recipe" items={menu} sheetOnPhone sheetRows className={styles.viewMore} />
         </div>
 
         <div className={styles.viewHero}>
@@ -284,7 +284,7 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
         {unsharing ? (
           <UnshareDialog
             name={recipe.name}
-            count={forAll ? recipe.clients.length : sharedWith.length}
+            count={unshareCount}
             onConfirm={async () => {
               const out = forAll ? await unshareEveryone('recipe', recipe.id) : await unshareRecipe(recipe.id, sharedWith.map((c) => c.id));
               if (!out.ok) return out.code;

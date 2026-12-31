@@ -161,10 +161,8 @@ test('a coach builds a recipe and shares it; a client who already has it is lock
   // Open it again: Ana is locked, Select all skips her, only Ben is picked.
   await page.goto(`/nutrition/recipes/${saved.data.id}`);
   await expect(page.getByTestId('recipe-shared-label')).toHaveText('Shared with 1');
-  // Shared: the bar offers Unshare; sharing with more clients is in the ⋯ menu.
-  await expect(page.getByTestId('recipe-unshare')).toBeVisible();
-  await page.getByRole('button', { name: 'More for this recipe' }).click();
-  await page.getByRole('menuitem', { name: 'Share with clients' }).click();
+  // Share stays a button once shared; it is how more clients are added.
+  await page.getByRole('button', { name: 'Share with clients' }).click();
   const again = page.getByRole('dialog', { name: 'Share recipe' });
   await expect(again.getByRole('checkbox', { name: /Rita Ana/ })).toBeDisabled();
   await again.getByRole('button', { name: 'Select all' }).click();
@@ -192,7 +190,8 @@ test('a coach builds a recipe and shares it; a client who already has it is lock
   await expect(page.getByTestId('recipe-nutrition-total')).toContainText('260');
 
   // Unshare stops sharing with everyone who has it.
-  await page.getByTestId('recipe-unshare').click();
+  await page.getByRole('button', { name: 'More for this recipe' }).click();
+  await page.getByRole('menuitem', { name: /Unshare…/ }).click();
   await page.getByTestId('unshare-confirm').click();
   await expect(page.getByTestId('recipe-shared-label')).toHaveText('Not shared');
   const none = await admin.from('recipe_shares').select('client_id').eq('recipe_id', saved.data.id);
@@ -497,17 +496,35 @@ test('the top of the recipe page: one segmented tab bar, a 44 px action row and 
   }
   expect(cards[0]).not.toBe(cards[1]);
 
-  // The same actions behind ⋯ as before, and the round back button goes to the list.
+  // ⋯ holds only what is not a button. On a phone it is a sheet of filled rows with a Cancel under them.
   await more.click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Edit recipe', 'Share with clients', 'Remove recipe…']);
-  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menuitem')).toHaveText(['Remove recipe…', 'Cancel']);
+  await page.getByRole('menuitem', { name: 'Cancel' }).click();
+  await expect(page.getByRole('menu')).toBeHidden();
   await share.click();
   const dialog = page.getByRole('dialog', { name: 'Share recipe' });
   await dialog.getByRole('checkbox', { name: new RegExp(`Rita Top${tag}`) }).check();
   await dialog.getByTestId('share-confirm').click();
   await expect(dialog).toBeHidden();
   await expect(label).toHaveText('Shared with 1');
-  await row([back, edit, page.getByTestId('recipe-unshare'), more]);
+  await row([back, edit, share, more]);
+  await more.click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Unshare…Shared with 1 client now', 'Remove recipe…', 'Cancel']);
+  const unshare = page.getByRole('menuitem', { name: /Unshare…/ });
+  expect((await box(unshare)).height).toBeGreaterThanOrEqual(56);
+  await expect(unshare).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  // The icon box is filled with the plain card colour.
+  const iconBox = unshare.locator('span').first();
+  expect(Math.round((await box(iconBox)).width)).toBe(38);
+  await expect(iconBox).toHaveCSS('background-color', await back.evaluate((el) => getComputedStyle(el).backgroundColor));
+  expect((await box(page.getByRole('menuitem', { name: 'Cancel' }))).height).toBe(48);
+  await page.keyboard.press('Escape');
+  // A wide screen keeps the small menu under the button, with no Cancel.
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await more.click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Unshare…Shared with 1 client now', 'Remove recipe…']);
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 390, height: 844 });
   await back.click();
   await expect(page).toHaveURL(/\/nutrition\/recipes$/);
 });

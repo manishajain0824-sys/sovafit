@@ -23,7 +23,7 @@ describe('the one-bar Nutrition tabs', () => {
   ] as const)('is one bar on every page, with %s raised', (current, label) => {
     const bar = renderToStaticMarkup(createElement(NutritionTabs, { current }));
     expect(bar.match(/<nav aria-label="Nutrition"[^>]*>/)?.[0]).toContain('segTabs');
-    const links = bar.match(/<a [^>]*>[^<]*<\/a>/g) ?? [];
+    const links = bar.match(/<a [\s\S]*?<\/a>/g) ?? [];
     expect(links).toHaveLength(2);
     for (const link of links) expect(link).toContain('segTab');
     const raised = links.filter((l) => l.includes('segCurrent'));
