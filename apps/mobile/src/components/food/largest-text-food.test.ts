@@ -48,3 +48,13 @@ describe('Another member’s recipe at the largest text', () => {
     expect(src).toContain('{canSave && large && footer.note ? note : null}');
   });
 });
+
+describe('The share sheet with the keyboard up', () => {
+  const src = readFileSync(join(__dirname, 'recipe-share-sheet.tsx'), 'utf8');
+
+  it('scrolls to the words box when the keyboard shrinks the sheet, so what you type is in view', () => {
+    expect(src).toContain('const scroll = useRef<ScrollView>(null);');
+    expect(src).toMatch(/<ScrollView ref=\{scroll\} onLayout=\{showWords\}/);
+    expect(src).toContain('if (keyboard > 0) scroll.current?.scrollToEnd({ animated: false });');
+  });
+});
