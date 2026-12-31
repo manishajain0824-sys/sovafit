@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DELETE_WINDOW_MS,
   EDIT_WINDOW_MS,
   MESSAGE_BODY_MAX,
   applyMessageReaction,
+  canDeleteMessage,
   canEditMessage,
   editWindowLeftMs,
   editedLabel,
@@ -33,6 +35,23 @@ describe('canEditMessage', () => {
   });
   it('refuses a bad time instead of guessing', () => {
     expect(canEditMessage({ ...base, createdAt: 'nope' }, NOW)).toBe(false);
+  });
+});
+
+describe('canDeleteMessage', () => {
+  it('lets the sender delete for 2 days', () => {
+    expect(DELETE_WINDOW_MS).toBe(2 * 24 * 60 * 60_000);
+    expect(canDeleteMessage(base, NOW)).toBe(true);
+    expect(canDeleteMessage({ ...base, createdAt: ago(DELETE_WINDOW_MS - 1000) }, NOW)).toBe(true);
+  });
+  it('refuses at and after 2 days', () => {
+    expect(canDeleteMessage({ ...base, createdAt: ago(DELETE_WINDOW_MS) }, NOW)).toBe(false);
+    expect(canDeleteMessage({ ...base, createdAt: ago(DELETE_WINDOW_MS + 1000) }, NOW)).toBe(false);
+  });
+  it('refuses anyone but the sender, deleted messages and a bad time', () => {
+    expect(canDeleteMessage({ ...base, viewerId: 'coach' }, NOW)).toBe(false);
+    expect(canDeleteMessage({ ...base, deletedAt: ago(1000) }, NOW)).toBe(false);
+    expect(canDeleteMessage({ ...base, createdAt: 'nope' }, NOW)).toBe(false);
   });
 });
 
@@ -108,6 +127,7 @@ describe('applyMessageReaction', () => {
 describe('groupRefusal for message actions', () => {
   it('names the new hints', () => {
     expect(groupRefusal({ hint: 'edit_too_late' })).toBe('message_edit_too_late');
+    expect(groupRefusal({ hint: 'delete_too_late' })).toBe('message_delete_too_late');
     expect(groupRefusal({ hint: 'message_gone' })).toBe('message_gone');
     expect(groupRefusal({ hint: 'group_archived' })).toBe('group_archived');
   });

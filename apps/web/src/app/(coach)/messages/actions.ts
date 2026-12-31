@@ -118,14 +118,15 @@ export async function editMessage(messageId: string, body: string): Promise<Outc
   return message ? { ok: true, message } : fail('message_edit_failed', where);
 }
 
-/** Deletes your own message (any time, and in a paused or past client's chat too). Returns the stored row. */
+/** Deletes your own message (for 2 days, and in a paused or past client's chat too). Returns the stored row. */
 export async function deleteOwnMessage(messageId: string): Promise<Outcome<{ message?: MessageRow }>> {
   const where = 'action:messages.deleteOwnMessage';
   await requireCoach();
   if (typeof messageId !== 'string' || !UUID.test(messageId)) return fail('request_invalid', where);
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc('delete_own_message', { p_message_id: messageId });
-  if (error) return failFor(error, 'message_delete_failed', where);
+  // Only the 2 days are named: any other refusal is the plain delete failure (see the test).
+  if (error) return groupRefusal(error) === 'message_delete_too_late' ? fail('message_delete_too_late', where) : failFor(error, 'message_delete_failed', where);
   const message = await messageAfter(messageId);
   if (message === undefined) return { ok: true };
   return message ? { ok: true, message } : fail('message_delete_failed', where);

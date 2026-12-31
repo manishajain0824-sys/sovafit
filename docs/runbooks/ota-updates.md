@@ -163,11 +163,12 @@ pnpm --filter mobile update:production "Fix the rest timer label" --platform and
 ```
 - Android has its own fingerprints: the `android` section of `apps/mobile/release/live-fingerprints.json`, per
   channel (`production`, `staging`). It starts empty, so every Android publish is refused until a Play build's
-  fingerprint is listed. The Android Play build workflow prints the fingerprint in its run summary; add it when that
+  fingerprint is listed (staging has the local emulator Release build; production has none until a Play build ships). The Android Play build workflow prints the fingerprint in its run summary; add it when that
   bundle ships on Play, remove it when nobody runs it.
-- Until the committed `app.json` uses the Play package (`app.sovafit.client`, PR #254), the fingerprint a publish
-  computes from `main` differs from the Play build's (the workflow sets the package in its CI copy only), so the guard
-  refuses: that is expected, not a bug.
+- `google-services.json` (Android push) is left out of the fingerprint (`fingerprint.config.js`): only the Play build
+  has the file, so hashing it gave that build a runtime version no publish could match. Changing it needs a new build.
+  Before the first production publish, check the workflow summary's fingerprint equals the one inside the `.aab`
+  (`unzip -p app-release.aab base/assets/fingerprint`); it has not been compared on a CI build yet.
 - The script bundles with `expo export --platform android`, checks `_expo/static/js/android` (same database checks
   as iOS) and uploads with `eas update --platform android`.
 - Rolling back: the same commands as above with `--platform android`.

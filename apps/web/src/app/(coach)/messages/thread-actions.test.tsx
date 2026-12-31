@@ -144,6 +144,25 @@ describe('group thread actions', () => {
     expect(names('[role="menuitem"]')).toEqual(['Copy', 'Delete message']);
   });
 
+  it('drops Delete message after the 2 days to delete; Copy stays', async () => {
+    await mount([msg({ id: 'a', senderId: ME, createdAt: ago(2 * 24 * 60 - 5) }), msg({ id: 'b', senderId: ME, createdAt: ago(2 * 24 * 60 + 1) })], actions());
+    click(tool('a', 'more'));
+    expect(names('[role="menuitem"]')).toEqual(['Copy', 'Delete message']);
+    act(() => void document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    click(tool('b', 'more'));
+    expect(names('[role="menuitem"]')).toEqual(['Copy']);
+  });
+
+  it('a server refusal of a late delete keeps the question open with the plain 2-days line', async () => {
+    const late = actions({ delete: vi.fn(async () => ({ ok: false as const, code: 'message_delete_too_late' as const })) });
+    await mount([msg({ id: 'm1', senderId: ME })], late);
+    click(tool('m1', 'more'));
+    click([...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent?.includes('Delete message'))!);
+    const q = ask.mock.calls[0]![0] as { onConfirm: () => Promise<{ ok: boolean; code?: string }> };
+    expect(await q.onConfirm()).toEqual({ ok: false, code: 'message_delete_too_late' });
+    expect(item('m1').textContent).not.toContain('You deleted this message');
+  });
+
   it('leaves a private thread exactly as it was: no buttons, no wrapper, no extra attributes', async () => {
     await mount([msg({ id: 'm1', senderId: ME, body: 'Mine' }), msg({ id: 'm2', body: 'Theirs' })], undefined);
     expect(host.querySelector('[data-tool], [data-reaction-pill], [data-bubble], [data-message-id], [data-mine], [data-lifted]')).toBeNull();

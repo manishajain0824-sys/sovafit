@@ -10,6 +10,7 @@ import {
   REPORT_REASON_LABELS,
   GROUP_MAX_PHOTOS,
   groupMemberLine, groupSenderLabel,
+  canDeleteMessage,
   canEditMessage,
   deleteAskLine,
   mergeOutbox,
@@ -164,6 +165,7 @@ export default function GroupThread() {
       pending: false,
       archived,
       editable: canEditMessage({ senderId: m.senderId, viewerId: me, createdAt: m.createdAt, deletedAt: m.deletedAt ?? null }, new Date().toISOString()),
+      deletable: canDeleteMessage({ senderId: m.senderId, viewerId: me, createdAt: m.createdAt, deletedAt: m.deletedAt ?? null }, new Date().toISOString()),
       hasWords: m.body.trim() !== '',
       canReport: can.report,
       canBlock: can.block && workspace !== null,
@@ -174,8 +176,10 @@ export default function GroupThread() {
   const held = actions.held ? (byId.get(actions.held.id) ?? null) : null;
   const heldMenu = held ? menuOf(held) : null;
   // A row's key is its message's client id (buildChatRows).
-  const heldKey = held && heldMenu ? held.clientMsgId : null;
-  const hold = useHoldList<ChatRow>(heldKey, actions.close, { actions: heldMenu?.items.length ?? 0, tray: heldMenu?.reactions ?? false }, { top: headerHeight, bottom: footerHeight });
+  const wantedKey = held && heldMenu ? held.clientMsgId : null;
+  const hold = useHoldList<ChatRow>(wantedKey, actions.close, { actions: heldMenu?.items.length ?? 0, tray: heldMenu?.reactions ?? false }, { top: headerHeight, bottom: footerHeight });
+  // Also while the menu closes, so it can animate out.
+  const heldKey = hold.shownKey;
 
   const replies = useChatReplies<ChatRow>({ kind: 'group_message', messages, rows, listRef: hold.list.ref, hasMore: thread.hasMore, loadEarlier: thread.loadEarlier, rereadOn: thread.offPage });
 
@@ -371,6 +375,8 @@ export default function GroupThread() {
                     onLayout={hold.onHeldLayout}
                     onClose={actions.close}
                     mine={mine}
+                    first={runs.get(r.key)?.first ?? true}
+                    initials={!mine}
                     tray={menu.reactions ? <ReactionTray mine={myReaction} onPick={(key) => actions.pickReaction(stored.id, key)} /> : null}
                     menu={<ActionMenu actions={heldActions(stored, menu.items)} />}
                   >

@@ -99,6 +99,7 @@ export const ERROR_CODES = {
   group_not_client: 'Only your current clients can be added. Reload the page and try again.',
   group_archived: 'This group is archived, so it can’t change.',
   message_edit_too_late: "The 15 minutes to edit are over, so this can't be saved.",
+  message_delete_too_late: 'Messages can only be deleted for 2 days after sending, so this one stays.',
   message_react_failed: "Couldn't add your reaction. Check your connection and try again.",
   message_edit_failed: "Couldn't save your change. Check your connection and try again.",
   message_delete_failed: "Couldn't delete the message. Check your connection and try again.",

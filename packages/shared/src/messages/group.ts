@@ -50,6 +50,7 @@ const BY_HINT: Record<string, ErrorCode> = {
   archived: 'group_archived',
   group_archived: 'group_archived',
   edit_too_late: 'message_edit_too_late',
+  delete_too_late: 'message_delete_too_late',
   message_gone: 'message_gone',
   no_recipients: 'broadcast_no_recipients',
   too_many_recipients: 'broadcast_too_many',

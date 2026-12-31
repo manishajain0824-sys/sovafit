@@ -1,9 +1,10 @@
 import { Fragment, type ReactNode, type Ref } from 'react';
-import { Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { REACTIONS, type PhoneMenuItem, type ReactionKey } from '@caltracker/shared';
 import { MenuIcon, type MenuIconName } from '@/components/ui/menu-sheet';
 import { ListDim } from './hold-list';
+import { holdProgress, useHeldMotion } from './hold-motion';
 import { floatingTrayStyle } from '@/components/ui/painter-community';
 import { reactionPillStyle } from '@/components/ui/painter-coach';
 import { sheetDivider, sheetIconColor, sheetLabel } from '@/components/ui/painter-sheet';
@@ -24,6 +25,8 @@ import { useTheme } from '@/theme/use-theme';
 export function HoldScrim({ edge, onClose }: { edge: 'top' | 'part' | 'bottom'; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const top = edge === 'top';
+  // The colour fades with the menu; the touch area is there at once.
+  const dim = <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.scrim, { opacity: holdProgress }]} />;
   return (
     <>
       <Pressable
@@ -34,12 +37,18 @@ export function HoldScrim({ edge, onClose }: { edge: 'top' | 'part' | 'bottom'; 
         accessibilityLabel="Close menu"
         accessibilityElementsHidden={!top}
         importantForAccessibility={top ? 'yes' : 'no'}
-        style={[StyleSheet.absoluteFill, styles.scrim, top ? { top: -insets.top } : edge === 'bottom' ? { bottom: -insets.bottom } : null]}
-      />
+        style={[StyleSheet.absoluteFill, top ? { top: -insets.top } : edge === 'bottom' ? { bottom: -insets.bottom } : null]}
+      >
+        {dim}
+      </Pressable>
       {top ? (
         <>
-          <Pressable onPress={onClose} accessible={false} importantForAccessibility="no" style={[styles.scrim, styles.side, styles.sideLeft, { top: -insets.top }]} />
-          <Pressable onPress={onClose} accessible={false} importantForAccessibility="no" style={[styles.scrim, styles.side, styles.sideRight, { top: -insets.top }]} />
+          <Pressable onPress={onClose} accessible={false} importantForAccessibility="no" style={[styles.side, styles.sideLeft, { top: -insets.top }]}>
+            {dim}
+          </Pressable>
+          <Pressable onPress={onClose} accessible={false} importantForAccessibility="no" style={[styles.side, styles.sideRight, { top: -insets.top }]}>
+            {dim}
+          </Pressable>
         </>
       ) : null}
     </>
@@ -98,15 +107,32 @@ export function ActionMenu({ actions }: { actions: readonly HoldAction[] }) {
   );
 }
 
-/** The held message in its own list row: the reactions, the bare bubble, the actions, all on the sender's side. */
-export function HeldMessage({ mine, tray, menu, children, onClose, onLayout, ref }: { mine: boolean; tray: ReactNode; menu: ReactNode; children: ReactNode; onClose: () => void; onLayout: () => void; ref: Ref<HostInstance> }) {
+/**
+ * The held message in its own list row: the reactions, the bare bubble, the actions, all on the sender's side. While
+ * the menu closes it can't be touched or read out.
+ */
+export function HeldMessage({ mine, first = true, initials = false, tray, menu, children, onClose, onLayout, ref }: { mine: boolean; first?: boolean; initials?: boolean; tray: ReactNode; menu: ReactNode; children: ReactNode; onClose: () => void; onLayout: () => void; ref: Ref<HostInstance> }) {
+  const motion = useHeldMotion({ mine, first, initials });
+  const side = mine ? styles.partMine : styles.partTheirs;
   return (
-    <View>
+    <View ref={motion.rootRef} collapsable={false}>
       <ListDim />
-      <View ref={ref} onLayout={onLayout} style={[styles.held, mine ? styles.heldMine : styles.heldTheirs]} testID="held-message" accessibilityViewIsModal onAccessibilityEscape={onClose}>
-        {tray}
-        {children}
-        {menu}
+      <View
+        ref={ref}
+        onLayout={onLayout}
+        style={[styles.held, mine ? styles.heldMine : styles.heldTheirs]}
+        testID="held-message"
+        pointerEvents={motion.closing ? 'none' : 'auto'}
+        accessibilityElementsHidden={motion.closing}
+        importantForAccessibility={motion.closing ? 'no-hide-descendants' : 'auto'}
+        accessibilityViewIsModal={!motion.closing}
+        onAccessibilityEscape={onClose}
+      >
+        {tray ? <Animated.View style={[side, motion.tray]}>{tray}</Animated.View> : null}
+        <View ref={motion.bubbleRef} collapsable={false} style={side}>
+          <Animated.View style={[side, motion.bubble]}>{children}</Animated.View>
+        </View>
+        {menu ? <Animated.View style={[side, motion.menu]}>{menu}</Animated.View> : null}
       </View>
     </View>
   );
@@ -128,4 +154,7 @@ const styles = StyleSheet.create({
   held: { gap: space[2] },
   heldMine: { alignItems: 'flex-end' },
   heldTheirs: { alignItems: 'flex-start' },
+  // The full width, so the bubble's and the menu's own widths stay as they are.
+  partMine: { alignSelf: 'stretch', alignItems: 'flex-end' },
+  partTheirs: { alignSelf: 'stretch', alignItems: 'flex-start' },
 });

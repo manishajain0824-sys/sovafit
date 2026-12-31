@@ -22,15 +22,16 @@ export type MenuItem = 'copy' | 'edit' | 'delete' | 'remove';
 /**
  * The actions under a message, for the coach's website: own words get Copy, Edit (while `editable`) and Delete; a
  * client's get Copy and Remove. Copy needs words; a deleted line has no menu. There is no Report for the coach.
- * `canRemove: false` is a private chat: only the sender can take a message away there.
+ * `canRemove: false` is a private chat: only the sender can take a message away there. `deletable: false` (past the 2
+ * days, canDeleteMessage) drops Delete.
  */
-export function messageMenuItems(m: { mine: boolean; deleted: boolean; archived: boolean; editable: boolean; hasWords: boolean; canRemove?: boolean }): MenuItem[] {
+export function messageMenuItems(m: { mine: boolean; deleted: boolean; archived: boolean; editable: boolean; hasWords: boolean; canRemove?: boolean; deletable?: boolean }): MenuItem[] {
   if (m.deleted) return [];
   const out: MenuItem[] = [];
   if (m.hasWords) out.push('copy');
   if (m.mine) {
     if (m.editable && m.hasWords && !m.archived) out.push('edit');
-    out.push('delete');
+    if (m.deletable !== false) out.push('delete');
   } else if (m.canRemove !== false) {
     out.push('remove');
   }
@@ -43,7 +44,7 @@ export type PhoneMenuItem = 'reply' | 'copy' | 'edit' | 'delete' | 'report' | 'b
  * What press and hold offers on the phone (pictures hold-1, private-1, rare-1): the six reactions, unless the chat is
  * archived, and the actions. Reply comes first (not in an archived group). Own words get Copy, Edit (while `editable`) and Delete; someone else's get Copy, then
  * Report and Block where the chat has them (a group; never the private chat, never blocking a coach). Copy and Edit
- * need words. Null: nothing to hold (a deleted line, or a message still on its way or not sent).
+ * need words; `deletable: false` (past the 2 days, canDeleteMessage) drops Delete. Null: nothing to hold (a deleted line, or a message still on its way or not sent).
  */
 export function phoneMessageMenu(m: {
   mine: boolean;
@@ -51,6 +52,7 @@ export function phoneMessageMenu(m: {
   pending: boolean;
   archived: boolean;
   editable: boolean;
+  deletable?: boolean;
   hasWords: boolean;
   canReport: boolean;
   canBlock: boolean;
@@ -61,7 +63,7 @@ export function phoneMessageMenu(m: {
   if (m.hasWords) items.push('copy');
   if (m.mine) {
     if (m.editable && m.hasWords && !m.archived) items.push('edit');
-    items.push('delete');
+    if (m.deletable !== false) items.push('delete');
   } else {
     if (m.canReport) items.push('report');
     if (m.canBlock) items.push('block');

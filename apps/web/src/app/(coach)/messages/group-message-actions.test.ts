@@ -74,6 +74,8 @@ describe('deleteOwnGroupMessage', () => {
   it('maps a coach-removed message to message_gone and other failures to the delete failure', async () => {
     rpc.mockResolvedValue({ error: { code: '22023', hint: 'message_gone' } });
     await expect(deleteOwnGroupMessage(M)).resolves.toEqual({ ok: false, code: 'message_gone' });
+    rpc.mockResolvedValue({ error: { code: '22023', hint: 'delete_too_late' } });
+    await expect(deleteOwnGroupMessage(M)).resolves.toEqual({ ok: false, code: 'message_delete_too_late' });
     rpc.mockResolvedValue({ error: { code: 'XX000' } });
     await expect(deleteOwnGroupMessage(M)).resolves.toEqual({ ok: false, code: 'message_delete_failed' });
   });
