@@ -15,7 +15,7 @@ const failed = (e: { message: string; code?: string }) => new RecipeShareError(e
 async function savedCopies(me: string): Promise<SavedCopies> {
   const { data, error } = await supabase.from('recipes').select('id, saved_from_share_id').eq('owner_id', me).is('deleted_at', null).not('saved_from_share_id', 'is', null);
   if (error) throw failed(error);
-  return Object.fromEntries((data ?? []).map((r) => [r.saved_from_share_id as string, r.id]));
+  return Object.fromEntries((data ?? []).map((r) => [r.saved_from_share_id, r.id]));
 }
 
 async function named(rows: unknown[]): Promise<SharedRecipe[]> {

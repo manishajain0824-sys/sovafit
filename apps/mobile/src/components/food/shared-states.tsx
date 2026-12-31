@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, type ReactNode } from 'react';
+import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { Button } from '@/components/ui';
 import { Card } from '@/components/ui/card';
 import { softCornerImage } from '@/components/ui/painter-style';
 import { Skeleton } from '@/components/ui/skeleton';
+import { reportErrorShown } from '@/lib/error-shown';
 import { palette, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
@@ -36,11 +37,18 @@ export function NoSignalIcon({ size = 30 }: { size?: number }) {
   );
 }
 
+const NO_SIGNAL = 'No signal. Check your connection and try again.';
+
 /** The amber line while there is no signal. */
 export function NoSignalLine() {
+  // Counted and read out like ErrorText, which only draws the red kind (VoiceOver has no live regions).
+  useEffect(() => {
+    reportErrorShown('food_list_failed');
+    AccessibilityInfo.announceForAccessibility(NO_SIGNAL);
+  }, []);
   return (
-    <View style={styles.warning} accessibilityRole="alert" testID="recipes-offline">
-      <Text style={[font(700, 14), styles.warningText]}>No signal. Check your connection and try again.</Text>
+    <View style={styles.warning} accessible testID="recipes-offline">
+      <Text style={[font(700, 14), styles.warningText]}>{NO_SIGNAL}</Text>
     </View>
   );
 }

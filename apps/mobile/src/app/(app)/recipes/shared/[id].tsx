@@ -125,7 +125,9 @@ export default function SharedRecipeScreen() {
     }
   }
 
-  const footer = saveFooter({ saved: copyId !== null, saving, offline, error });
+  const footer = saveFooter({ saved: copyId !== null, saving, offline: offline || status === 'offline', error });
+  // The coach reads it here too, but a copy is only for members.
+  const canSave = !!share && !mineId && !coaches.has(me);
   const viewer = { userId: me, isCoach: coaches.has(me) };
   const steps = share ? recipeStepRuns(share.howTo, share.howToMarks) : [];
   const minutes = share ? recipeTotalMinutes(share) : null;
@@ -134,7 +136,7 @@ export default function SharedRecipeScreen() {
     <Screen
       toast={<Toast message={toast} onHide={() => setToast(null)} testID="shared-recipe-toast" />}
       footer={
-        share && !mineId ? (
+        canSave ? (
           <View style={styles.footer}>
             {footer.error ? (
               <ErrorText testID="shared-recipe-save-error" code="food_add_failed" icon={<InfoIcon size={20} color={palette.error} />}>
