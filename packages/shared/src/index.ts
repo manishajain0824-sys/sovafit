@@ -2184,3 +2184,4 @@ export {
 export type { ReportVersionFacts, ReportVersionKind, ReportVersionLine, ReportVersionRow } from './messages/report-versions';
 export * from './nutrition/recipe-batch';
 export { LEVEL_STEP_KCAL, levelDays, levelExtra, levelExtraForLowest, levelLimits, levelRatio, levelStep, levelTarget, type LevelGroup } from './food/week-level';
+export * from './assistant/index';
