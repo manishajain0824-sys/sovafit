@@ -14,7 +14,7 @@ import { BackButton } from '@/components/ui/nav-buttons';
 import { accentLine, painterCardStyle } from '@/components/ui/painter-style';
 import { fetchRecipeBook } from '@/lib/meal-plan-api';
 import { beginPicks, setPicks, usePicks } from '@/lib/meal-plan-picks';
-import { dayGoal, filterBook, pickItems, pickLeft, recipeMediaOf, scaled, searchBook, setServings, stepServings, togglePick, type BookRecipe, type MobilePlanItem } from '@/lib/meal-plan-logic';
+import { dayGoal, filterBook, pickItems, pickLeft, pickDayLabel, recipeMediaOf, scaled, searchBook, setServings, stepServings, togglePick, type BookRecipe, type MobilePlanItem } from '@/lib/meal-plan-logic';
 import { useFood } from '@/lib/use-food';
 import { useMealPlan } from '@/lib/use-meal-plan';
 import { withPressed } from '@/theme/pressed';
@@ -68,7 +68,7 @@ export default function PickMealsScreen() {
   const total = items.reduce((n, i) => n + (picks[i.id]?.length ?? 0), 0);
   const mine = item ? (picks[item.id] ?? []) : [];
   // Not until the book is read: without it the picks would count as nothing.
-  const room = plan.view && book ? pickLeft(plan.view.plan, book, picks, dayGoal(food?.dayTarget(day).targets ?? null), shortDayLabel(day, plan.today)) : null;
+  const room = plan.view && book ? pickLeft(plan.view.plan, book, picks, dayGoal(food?.dayTarget(day).targets ?? null), pickDayLabel(day, plan.today)) : null;
   const accent = accentLine('l1', scheme, true);
 
   return (

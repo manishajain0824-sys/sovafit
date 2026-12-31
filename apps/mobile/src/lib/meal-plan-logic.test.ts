@@ -16,6 +16,7 @@ import {
   pickCalls,
   planErrorText,
   reviewPicks,
+  pickDayLabel,
   pickLeft,
   dayGoal,
   searchBook,
@@ -461,5 +462,12 @@ describe('foodNamesByPosition', () => {
     const { foodNamesByPosition } = await import('./meal-plan-logic');
     expect(foodNamesByPosition([{ name: 'Eggs', position: 2 }, { name: 'Oats', position: 0 }, { name: 'Milk', position: 1 }])).toEqual(['Oats', 'Milk', 'Eggs']);
     expect(foodNamesByPosition([])).toEqual([]);
+  });
+});
+
+describe('pickDayLabel', () => {
+  it('says Today for today, else the short date', () => {
+    expect(pickDayLabel('2026-12-30', '2026-12-30')).toBe('Today');
+    expect(pickDayLabel('2026-12-28', '2026-12-30')).toBe('Mon 28 Dec');
   });
 });

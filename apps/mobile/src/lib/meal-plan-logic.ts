@@ -28,6 +28,7 @@ import {
   type PlanMacros,
   type PlanOverride,
   type PlanSlotState,
+  shortDayLabel,
 } from '@caltracker/shared';
 
 export type ItemKind = 'food' | 'recipe' | 'coach_meal' | 'quick' | 'pick';
@@ -474,6 +475,11 @@ function pickedMeals(day: PlanDay, book: readonly BookRecipe[], state: PickState
 const fixedItems = (day: PlanDay) => day.slots.map((s) => ({ slot: s.slot, items: countedItems(s.items.filter((i) => (i as MobilePlanItem).kind !== 'pick')) }));
 
 const andList = (parts: string[]): string => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : (parts[0] ?? ''));
+
+/** The day's name on the "left today" card (drawing v4). */
+export function pickDayLabel(day: IsoDate, today: IsoDate): string {
+  return day === today ? 'Today' : shortDayLabel(day, today);
+}
 
 /**
  * The "left today" card of Pick your meals: day goal minus planned meals minus picks, with the line above the number
