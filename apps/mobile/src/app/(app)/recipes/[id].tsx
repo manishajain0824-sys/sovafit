@@ -27,6 +27,8 @@ import { recipeStepRuns, recipeTimesLine } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { StarIcon } from '@/components/food/icons';
+import { PeopleIcon } from '@/components/coach/icons';
+import { RecipeTag } from '@/components/food/recipe-tag';
 import { FitName, IngredientList, RecipeSteps } from '@/components/food/recipe-parts';
 import { useRecipeSharing } from '@/components/food/recipe-sharing';
 import { Button, Card, ErrorText, Screen, TextButton } from '@/components/ui';
@@ -59,6 +61,8 @@ import {
 } from '@/lib/recipes-logic';
 import { isLargeText, STEP_NUMBER_MAX_SCALE, stepDotSize, stepLayout, TITLE_MAX_SCALE } from '@/lib/large-text';
 import { useRecipes } from '@/lib/use-recipes';
+import { useCommunityRecipes } from '@/lib/use-new-stickers';
+import { useSourceLine } from '@/lib/use-source-line';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
 import { palette, pressedOpacity, radius } from '@/theme/theme';
@@ -190,6 +194,10 @@ export default function RecipeDetailScreen() {
   const sharing = useRecipeSharing(recipe, me);
 
   const mine = recipe?.ownerRole === 'client';
+  // Once recipes can be shared (drawing v3): the coach's carry the "Coach" tag, and a copy I saved says whose it was.
+  const shareOn = useCommunityRecipes();
+  const coachTag = shareOn && !mine;
+  const sourceLine = useSourceLine(shareOn && mine && recipe ? recipe.id : null);
   const steps = recipe ? recipeStepRuns(recipe.howTo, recipe.howToMarks) : [];
   const canLog = !!recipe && servings !== null && !busy;
   return (
@@ -270,6 +278,7 @@ export default function RecipeDetailScreen() {
             </View>
           ) : null}
           <Card variant="hero" testID="recipe-hero" style={styles.gap4}>
+            {coachTag ? <RecipeTag kind="coach" label="Coach" /> : null}
             <FitName name={recipe.name} />
             {recipe.description ? (
               <View style={styles.gap4}>
@@ -298,11 +307,13 @@ export default function RecipeDetailScreen() {
               </View>
             ) : null}
             <View style={styles.sub}>
-              <View style={[styles.chip, styles.chipEdge]}>
-                <Text style={font(800, 12)}>
-                  {mine ? 'Mine' : 'From coach'}
-                </Text>
-              </View>
+              {coachTag ? null : (
+                <View style={[styles.chip, styles.chipEdge]}>
+                  <Text style={font(800, 12)}>
+                    {mine ? 'Mine' : 'From coach'}
+                  </Text>
+                </View>
+              )}
               <Text style={[font(500, 14), foodText.muted]}>
                 {makesLine(recipe.yieldServings)}
               </Text>
@@ -312,6 +323,12 @@ export default function RecipeDetailScreen() {
               <Text style={[font(500, 14), foodText.muted]} testID="recipe-times">
                 {recipeTimesLine(recipe.prepMinutes, recipe.cookMinutes)}
               </Text>
+            ) : null}
+            {sourceLine ? (
+              <View style={styles.source} testID="recipe-source">
+                <PeopleIcon size={16} color={palette.text2} />
+                <Text style={[font(700, 13), foodText.muted, styles.flexShrink]}>{sourceLine}</Text>
+              </View>
             ) : null}
             {sharing.row}
           </Card>
@@ -504,6 +521,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   // The page's pills carry a hairline (approved drawing, 24 Dec 2026).
+  source: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  flexShrink: { flexShrink: 1 },
   chipEdge: { borderWidth: 1, borderColor: palette.divider },
   // The drawing's link: bold accent words, no underline; 44 pt tall to tap.
   // Its 20 pt line sits 18 under the card above and 20 over the button bar (drawn), so the 44 pt box reaches into both gaps.
