@@ -315,9 +315,9 @@ export function WeekPlanEditor({
                 ) : null}
                   {fieldErrors.highDays ? <ErrorText code="week_plan_invalid">{fieldErrors.highDays}</ErrorText> : null}
                   {fieldErrors.manualDates ? <ErrorText code="week_plan_invalid">{fieldErrors.manualDates}</ErrorText> : null}
-                  {fieldErrors.extra ? <ErrorText code="week_plan_invalid">{fieldErrors.extra}</ErrorText> : null}
                 </>
               }
+              error={fieldErrors.extra ? <ErrorText code="week_plan_invalid">{fieldErrors.extra}</ErrorText> : null}
               grams={
                 <>
                   {grid('extra')}

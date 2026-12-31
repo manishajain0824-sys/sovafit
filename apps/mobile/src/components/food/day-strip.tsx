@@ -54,6 +54,8 @@ export function DayStrip({
   const swipe = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+      // Keeps a swipe that began near the screen edge: it is a week swipe, not "back" (components/edge-back).
+      onPanResponderTerminationRequest: () => false,
       onPanResponderRelease: (_e, g) => {
         if (g.dx <= -SWIPE) steps.current.onLater?.();
         else if (g.dx >= SWIPE) steps.current.onEarlier?.();

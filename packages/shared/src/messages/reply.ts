@@ -24,6 +24,23 @@ export type ReplyQuoteRow = {
 
 const bare = (replyToId: string, state: 'deleted' | 'hidden', senderId: string | null): ReplyQuote => ({ replyToId, state, senderId, snippet: '', hasPhoto: false, thumbPath: null });
 
+/** A change that makes cached quotes out of date: one message edited or deleted, or a sender I no longer see. */
+export type QuoteChange = { id: string; deleted: boolean } | { senderId: string };
+
+/** The cached quotes with nothing kept of what changed, until the server answers for them again. */
+export function staleQuotes(cached: Record<string, ReplyQuote>, changes: readonly QuoteChange[]): Record<string, ReplyQuote> {
+  return Object.fromEntries(
+    Object.entries(cached).map(([key, quote]) => [
+      key,
+      changes.reduce((q, c) => {
+        if ('senderId' in c) return q.senderId === c.senderId ? bare(q.replyToId, 'hidden', null) : q;
+        if (q.replyToId !== c.id || q.state !== 'shown') return q;
+        return c.deleted ? bare(q.replyToId, 'deleted', q.senderId) : bare(q.replyToId, 'hidden', null);
+      }, quote),
+    ]),
+  );
+}
+
 export function quoteFromRow(r: ReplyQuoteRow): ReplyQuote {
   if (r.state === 'deleted') return bare(r.reply_to_id, 'deleted', r.sender_id);
   if (r.state !== 'shown') return bare(r.reply_to_id, 'hidden', null);

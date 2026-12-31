@@ -157,6 +157,91 @@ test('under the recommended lowest: a warning, never a block; Back to 1,200; Sav
   expect(row.data).toMatchObject({ extra_carbs_g: 120, extra_fat_g: 40 });
 });
 
+// The level once jumped by hundreds of kcal at the recommended lowest: the "under" tag moved the chart under the finger.
+for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844 }, ipad: { width: 820, height: 1180 } })) {
+  for (const group of ['low', 'high'] as const) {
+    test(`dragging ${group}er days slowly across the lowest and the goal never jumps, and the chart stays put (${size})`, async ({ page }) => {
+      test.setTimeout(120_000);
+      const id = await newClient();
+      await open(page, id);
+      await page.setViewportSize(viewport);
+      await page.getByRole('radio', { name: 'Zigzag' }).click();
+      await page.getByRole('radio', { name: group === 'low' ? /^Lower days/ : /^Higher days/ }).click();
+      const slider = page.getByRole('slider', { name: `Kcal on ${group}er days` });
+      const bars = page.locator('[data-level-bars]');
+      await expect(slider).toHaveCSS('touch-action', 'none');
+      await bars.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      let top = (await bars.boundingBox())!.y;
+      const value = async () => Number(await slider.getAttribute('aria-valuenow'));
+      const under = page.locator('[data-group="low"]').getByText(/under 1,200/);
+
+      const box = (await slider.boundingBox())!;
+      const x = box.x + box.width / 2;
+      // Not the middle of the handle: taking it anywhere must not move the number.
+      let y = Math.round(box.y + box.height / 2) + 12;
+      const first = await value();
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 3, y);
+      expect(await value()).toBe(first);
+
+      /** One pixel at a time until `done`; every step goes the same way, by a little, and the chart does not move. */
+      const slide = async (dir: 1 | -1, done: (kcal: number) => boolean | Promise<boolean>) => {
+        let last = await value();
+        for (let i = 0; i < 260; i++) {
+          if (await done(last)) return last;
+          y += dir;
+          await page.mouse.move(x, y);
+          const now = await value();
+          expect((last - now) * dir).toBeGreaterThanOrEqual(0);
+          expect(Math.abs(last - now)).toBeLessThan(40);
+          expect((await bars.boundingBox())!.y).toBeCloseTo(top, 1);
+          last = now;
+        }
+        throw new Error('the level never got there');
+      };
+      const away = group === 'low' ? 1 : -1;
+      const back = group === 'low' ? -1 : 1;
+      const isUnder = async () => (await under.count()) > 0;
+      const letGo = async (name: string) => {
+        const kcal = await value();
+        await page.mouse.up();
+        await page.waitForTimeout(150);
+        expect(await value()).toBe(kcal);
+        const dir = process.env.N3_SHOTS_DIR;
+        if (dir) {
+          // Tall enough that the page's fixed bars are not over the card.
+          await page.setViewportSize({ width: viewport.width, height: 1800 });
+          for (const scheme of ['light', 'dark'] as const) {
+            await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), scheme);
+            await page.locator('[data-level-card]').screenshot({ path: `${dir}/${name}-${group}-${size}-${scheme}.png` });
+          }
+          await page.setViewportSize(viewport);
+          await bars.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+          top = (await bars.boundingBox())!.y;
+        }
+        const at = (await slider.boundingBox())!;
+        y = Math.round(at.y + at.height / 2);
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+      };
+
+      await slide(away, isUnder);
+      await letGo('just-under');
+      await slide(back, async () => !(await isUnder()));
+      await letGo('just-above');
+      // All the way to the end, where the grams are longest, then back.
+      const end = Number(await slider.getAttribute(group === 'low' ? 'aria-valuemin' : 'aria-valuemax'));
+      await slide(away, (kcal) => kcal === end);
+      // Through the goal, where "add some extra" shows, and away again.
+      await slide(back, (kcal) => kcal === 1500);
+      await expect(page.getByText('Add some extra to at least one macro.')).toBeVisible();
+      await slide(away, (kcal) => Math.abs(kcal - 1500) > 60);
+      await page.mouse.up();
+    });
+  }
+}
+
 test('Training / rest: a rest day under the recommended lowest warns and still saves', async ({ page }) => {
   const id = await newClient();
   await open(page, id);

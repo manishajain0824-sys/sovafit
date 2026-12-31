@@ -898,8 +898,10 @@ export {
   reportCardParts,
   whoReactedList,
 } from './messages/chat-view';
-export { isBadReply, quoteFromRow, quoteLine, quoteOfMessage, quoteToShow, quoteWho } from './messages/reply';
-export type { QuotedMessage, ReplyQuote, ReplyQuoteRow } from './messages/reply';
+export { catchUpHistory, earlierHistory, liveHistory, startHistory } from './messages/history';
+export type { History } from './messages/history';
+export { isBadReply, quoteFromRow, quoteLine, quoteOfMessage, quoteToShow, quoteWho, staleQuotes } from './messages/reply';
+export type { QuoteChange, QuotedMessage, ReplyQuote, ReplyQuoteRow } from './messages/reply';
 export {
   SEARCH_MIN_LETTERS,
   highlightParts,

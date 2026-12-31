@@ -161,6 +161,54 @@ describe('food queue', () => {
     expect(q.items()).toEqual([]);
   });
 
+  const editOf = (opId: string, mealId: string): FoodOp => ({ ...save(opId, mealId), edit: true }) as FoodOp;
+  const marks = (ops: FoodOp[]) => ops.map((o) => [o.opId, o.kind === 'save' && o.edit === true]);
+
+  it('keeps an edit of a saved meal as an edit, also after a restart', async () => {
+    const storage = memoryStorage();
+    const send = vi.fn().mockRejectedValue(new OutboxSendError('network', 'x'));
+    await createFoodQueue({ storage, userId: 'u', workspaceId: 'ws', send }).enqueue(editOf('e', 'A'));
+    const again = createFoodQueue({ storage, userId: 'u', workspaceId: 'ws', send });
+    expect(marks(await again.load())).toEqual([['e', true]]);
+  });
+
+  it('lets an edit create the meal while its first save is unsent, and only update once that save is in', async () => {
+    const sent: (readonly [string, boolean])[] = [];
+    let offline = 'e1';
+    const send = vi.fn((op: FoodOp) => {
+      if (op.opId === offline) return Promise.reject(new OutboxSendError('network', 'x'));
+      sent.push([op.opId, op.kind === 'save' && op.edit === true]);
+      return Promise.resolve();
+    });
+    const q = createFoodQueue({ storage: memoryStorage(), userId: 'u', workspaceId: 'ws', send });
+    await q.enqueue(save('new', 'A'));
+    await q.enqueue(editOf('e1', 'A'));
+    await q.enqueue(editOf('other', 'B'));
+    expect(marks(q.items())).toEqual([['new', false], ['e1', false], ['other', true]]);
+    await q.flush();
+    expect(marks(q.items())).toEqual([['e1', true], ['other', true]]);
+    offline = '';
+    await q.flush();
+    expect(sent).toEqual([['new', false], ['e1', true], ['other', true]]);
+  });
+
+  it('lets the next edit create the meal when its first save was discarded', async () => {
+    const sent: (readonly [string, boolean])[] = [];
+    const send = vi.fn((op: FoodOp) => {
+      if (op.opId === 'new') return Promise.reject(new OutboxSendError('refused', 'No'));
+      sent.push([op.opId, op.kind === 'save' && op.edit === true]);
+      return Promise.resolve();
+    });
+    const q = createFoodQueue({ storage: memoryStorage(), userId: 'u', workspaceId: 'ws', send });
+    await q.enqueue(save('new', 'A'));
+    await q.enqueue(editOf('e1', 'A'));
+    await q.enqueue(editOf('e2', 'A'));
+    await q.flush();
+    await q.remove('new');
+    await q.flush();
+    expect(sent).toEqual([['e1', false], ['e2', true]]);
+  });
+
   it('discards a failed operation, and only a failed one', async () => {
     const onRemoved = vi.fn();
     const q = createFoodQueue({
