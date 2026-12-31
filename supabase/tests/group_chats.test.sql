@@ -366,7 +366,7 @@ select results_eq(format('select body, cardinality(image_paths), deleted_by from
 reset role;
 select tests.act_as(:'sam');
 select is((select coalesce(string_agg(body || '/' || cardinality(image_paths), ','), 'none') from public.group_messages
-  where id = :'kim_photo_msg'), '/0', 'members keep only its empty row (20261231100000)');
+  where id = :'kim_photo_msg'), '/0', 'members keep only its empty row (20261231100300)');
 select is(tests.gc_files(), 0, 'nor its photos');
 reset role;
 select tests.act_as(:'kim');

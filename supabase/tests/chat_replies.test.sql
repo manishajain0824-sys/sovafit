@@ -256,7 +256,7 @@ select is(tests.cr_gquote(:'gr_kim'), 'shown|' || :'kim' || '|Kim in the group|t
   'a member reads the quote with its photo');
 select is(tests.cr_gquote(:'gr_kdel'), 'deleted|' || :'kim' || '|-|false|-', 'deleted by its sender: no words, no photo');
 select is(tests.cr_gquote(:'gr_removed'), 'deleted|' || :'sam' || '|-|false|-',
-  'removed by the coach: quoted as removed, no words, no photo (20261231100000)');
+  'removed by the coach: quoted as removed, no words, no photo (20261231100300)');
 reset role;
 select tests.act_as(:'kim');
 select is(tests.cr_gquote(:'gr_zed'), 'hidden|-|-|false|-', 'someone the reader blocked: nothing, not even who');
