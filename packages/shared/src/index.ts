@@ -974,11 +974,30 @@ export {
   REPORT_NOTE_MAX,
   REPORT_REASONS,
   REPORT_REASON_LABELS,
+  REPORT_TARGETS,
   ReportInput,
   parseCard,
   parseCardRequest,
 } from './community/schema';
-export type { ReportReason } from './community/schema';
+export type { ReportReason, ReportTarget } from './community/schema';
+export {
+  COACH_RECIPES_TAB,
+  COMMUNITY_RECIPES_TAB,
+  RECIPE_SHARE_DAILY_CAP,
+  communityRecipeByLine,
+  communityRecipeProblem,
+  parseCommunityRecipe,
+  recipeShareState,
+  recipeSourceLine,
+} from './community/recipes';
+export type {
+  CommunityRecipe,
+  CommunityRecipeAction,
+  CommunityRecipeProblem,
+  LiveCommunityRecipe,
+  RecipeShareState,
+  StoppedCommunityRecipe,
+} from './community/recipes';
 export { cardRequestLabel, cardText, posterFirstName, prLine, workoutCardSentence } from './community/cards';
 export type { CardText } from './community/cards';
 export {

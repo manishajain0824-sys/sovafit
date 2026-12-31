@@ -1,6 +1,7 @@
 import { STICKERS } from '../awards/catalogue';
 import { earnedSentence } from '../awards/card-wording';
 import { animalAmount } from '../awards/ladder';
+import { recipeTotalMinutes } from '../nutrition/recipe-filters';
 import { formatTotalWeight, formatWeight, type Units } from '../units/units';
 import type { CardPr, CardRequest, CommunityCard } from './schema';
 
@@ -162,6 +163,20 @@ export function cardText(card: CommunityCard, units: Units, posterName: string):
         shiny: false,
       };
     }
+    case 'recipe': {
+      const total = recipeTotalMinutes(card);
+      const makes = `Makes ${card.servings} ${card.servings === 1 ? 'serving' : 'servings'}`;
+      return {
+        badge: 'New recipe',
+        title: card.name,
+        lines: [
+          `${Math.round(card.kcal)} kcal · ${Math.round(card.proteinG)} g protein per serving`,
+          total === null ? makes : `${total} min · ${makes}`,
+        ],
+        stickerKey: null,
+        shiny: false,
+      };
+    }
   }
 }
 
@@ -174,5 +189,7 @@ export function cardRequestLabel(req: CardRequest): string {
       return 'Your workout card';
     case 'pr':
       return 'Your personal bests';
+    case 'recipe':
+      return 'Your recipe';
   }
 }
