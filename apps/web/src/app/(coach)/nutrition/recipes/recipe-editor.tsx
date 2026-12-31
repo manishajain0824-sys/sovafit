@@ -380,7 +380,7 @@ export function RecipeEditor({
           {!isNew ? (
             <PainterCard variant="l1" className={styles.block} aria-label="Sharing">
               <SectionLabel>Sharing</SectionLabel>
-              <p className={styles.hint} data-testid="recipe-shared-label">{recipeSharedLabel(sharedCount)}</p>
+              <p className={styles.hint} data-testid="recipe-shared-label">{recipeSharedLabel(sharedCount, initial?.audience)}</p>
               <div className={styles.footerRow} style={{ justifyContent: 'flex-start' }}>
                 <Button variant="secondary" onClick={() => setSharing(true)} disabled={dirty} disabledReason="Save your changes first" phSafe>
                   Share with clients
@@ -427,9 +427,8 @@ export function RecipeEditor({
         ) : null}
         {sharing && initial ? (
           <ShareDialog
-            recipeId={recipeId}
-            recipeName={initial.name}
-            kcalPerServing={initial.ingredients.length > 0 ? totals?.perServing.kcal ?? null : null}
+            mode="one"
+            items={[{ kind: 'recipe', id: recipeId, name: initial.name, kcal: initial.ingredients.length > 0 ? totals?.perServing.kcal ?? null : null, audience: initial.audience, sharedWith: clients.filter((c) => c.hasIt).map((c) => c.id) }]}
             clients={clients}
             sharedAt={sharedAt}
             onClose={() => {

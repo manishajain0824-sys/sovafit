@@ -162,6 +162,7 @@ export type Database = {
           billing_lock_min_build: number | null
           billing_usd_checkout: boolean
           coach_db_two_step: boolean
+          community_recipes_min_build: number | null
           id: boolean
           ios_latest_build: number
           ios_min_build: number
@@ -191,6 +192,7 @@ export type Database = {
           billing_lock_min_build?: number | null
           billing_usd_checkout?: boolean
           coach_db_two_step?: boolean
+          community_recipes_min_build?: number | null
           id?: boolean
           ios_latest_build?: number
           ios_min_build?: number
@@ -220,6 +222,7 @@ export type Database = {
           billing_lock_min_build?: number | null
           billing_usd_checkout?: boolean
           coach_db_two_step?: boolean
+          community_recipes_min_build?: number | null
           id?: boolean
           ios_latest_build?: number
           ios_min_build?: number
@@ -4409,6 +4412,128 @@ export type Database = {
           },
         ]
       }
+      community_recipes: {
+        Row: {
+          author_id: string
+          categories: string[] | null
+          community_id: string
+          cook_minutes: number | null
+          cooked_weight_g: number | null
+          description: string | null
+          fingerprint: string
+          how_to: string | null
+          how_to_marks: Json | null
+          id: string
+          ingredients: Json | null
+          name: string | null
+          numbers: Json | null
+          photo_height: number | null
+          photo_path: string | null
+          photo_thumb_path: string | null
+          photo_width: number | null
+          post_id: string
+          prep_minutes: number | null
+          recipe_id: string
+          shared_at: string
+          source_updated_at: string
+          stop_reason: string | null
+          stopped_at: string | null
+          stopped_by: string | null
+          updated_at: string
+          workspace_id: string
+          yield_servings: number | null
+        }
+        Insert: {
+          author_id: string
+          categories?: string[] | null
+          community_id: string
+          cook_minutes?: number | null
+          cooked_weight_g?: number | null
+          description?: string | null
+          fingerprint: string
+          how_to?: string | null
+          how_to_marks?: Json | null
+          id?: string
+          ingredients?: Json | null
+          name?: string | null
+          numbers?: Json | null
+          photo_height?: number | null
+          photo_path?: string | null
+          photo_thumb_path?: string | null
+          photo_width?: number | null
+          post_id: string
+          prep_minutes?: number | null
+          recipe_id: string
+          shared_at?: string
+          source_updated_at: string
+          stop_reason?: string | null
+          stopped_at?: string | null
+          stopped_by?: string | null
+          updated_at?: string
+          workspace_id: string
+          yield_servings?: number | null
+        }
+        Update: {
+          author_id?: string
+          categories?: string[] | null
+          community_id?: string
+          cook_minutes?: number | null
+          cooked_weight_g?: number | null
+          description?: string | null
+          fingerprint?: string
+          how_to?: string | null
+          how_to_marks?: Json | null
+          id?: string
+          ingredients?: Json | null
+          name?: string | null
+          numbers?: Json | null
+          photo_height?: number | null
+          photo_path?: string | null
+          photo_thumb_path?: string | null
+          photo_width?: number | null
+          post_id?: string
+          prep_minutes?: number | null
+          recipe_id?: string
+          shared_at?: string
+          source_updated_at?: string
+          stop_reason?: string | null
+          stopped_at?: string | null
+          stopped_by?: string | null
+          updated_at?: string
+          workspace_id?: string
+          yield_servings?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "community_recipes_community_id_author_id_fkey"
+            columns: ["community_id", "author_id"]
+            isOneToOne: false
+            referencedRelation: "community_members"
+            referencedColumns: ["community_id", "user_id"]
+          },
+          {
+            foreignKeyName: "community_recipes_community_id_workspace_id_fkey"
+            columns: ["community_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "communities"
+            referencedColumns: ["id", "workspace_id"]
+          },
+          {
+            foreignKeyName: "community_recipes_recipe_id_fkey"
+            columns: ["recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_recipes_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       community_reports: {
         Row: {
           comment_id: string | null
@@ -7996,6 +8121,7 @@ export type Database = {
           how_to: string
           how_to_marks: Json
           id: string
+          is_saved_copy: boolean
           name: string
           notes: string | null
           owner_id: string | null
@@ -8022,6 +8148,7 @@ export type Database = {
           how_to?: string
           how_to_marks?: Json
           id?: string
+          is_saved_copy?: boolean
           name: string
           notes?: string | null
           owner_id?: string | null
@@ -8048,6 +8175,7 @@ export type Database = {
           how_to?: string
           how_to_marks?: Json
           id?: string
+          is_saved_copy?: boolean
           name?: string
           notes?: string | null
           owner_id?: string | null
@@ -10222,6 +10350,10 @@ export type Database = {
         Args: { p_community_id: string }
         Returns: number
       }
+      community_recipe_reshare_blocked: {
+        Args: { p_recipe: string }
+        Returns: boolean
+      }
       copy_client_workout: {
         Args: {
           p_client_id: string
@@ -10694,6 +10826,7 @@ export type Database = {
       my_client_today: { Args: { p_workspace: string }; Returns: string }
       my_client_workspaces: { Args: never; Returns: string[] }
       my_coach_workspaces: { Args: never; Returns: string[] }
+      my_community_recipes: { Args: never; Returns: string[] }
       my_group_ids: { Args: never; Returns: string[] }
       my_i1_card_switches: { Args: never; Returns: Json }
       my_locked_workspaces: { Args: never; Returns: string[] }
@@ -10861,6 +10994,7 @@ export type Database = {
         Args: { p_community_id: string; p_user_id: string }
         Returns: undefined
       }
+      remove_community_recipe: { Args: { p_id: string }; Returns: undefined }
       remove_group_member: {
         Args: { p_group_id: string; p_user_id: string }
         Returns: undefined
@@ -11369,6 +11503,45 @@ export type Database = {
         Args: { p_client_ids: string[]; p_meal_id: string }
         Returns: number
       }
+      share_community_recipe: {
+        Args: { p_body?: string; p_post_id: string; p_recipe: string }
+        Returns: {
+          author_id: string
+          categories: string[] | null
+          community_id: string
+          cook_minutes: number | null
+          cooked_weight_g: number | null
+          description: string | null
+          fingerprint: string
+          how_to: string | null
+          how_to_marks: Json | null
+          id: string
+          ingredients: Json | null
+          name: string | null
+          numbers: Json | null
+          photo_height: number | null
+          photo_path: string | null
+          photo_thumb_path: string | null
+          photo_width: number | null
+          post_id: string
+          prep_minutes: number | null
+          recipe_id: string
+          shared_at: string
+          source_updated_at: string
+          stop_reason: string | null
+          stopped_at: string | null
+          stopped_by: string | null
+          updated_at: string
+          workspace_id: string
+          yield_servings: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "community_recipes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       share_new_workout_any_time: {
         Args: { p_client_id: string; p_doc: Json; p_workspace_id: string }
         Returns: string
@@ -11456,6 +11629,7 @@ export type Database = {
         Returns: string
       }
       sticker_set2_on: { Args: never; Returns: boolean }
+      stop_community_recipe: { Args: { p_id: string }; Returns: undefined }
       storage_objects_for_user: {
         Args: { p_user: string }
         Returns: {
@@ -11550,6 +11724,45 @@ export type Database = {
         Returns: number
       }
       untouched_library_copies: { Args: { p_ids: string[] }; Returns: string[] }
+      update_community_recipe: {
+        Args: { p_id: string }
+        Returns: {
+          author_id: string
+          categories: string[] | null
+          community_id: string
+          cook_minutes: number | null
+          cooked_weight_g: number | null
+          description: string | null
+          fingerprint: string
+          how_to: string | null
+          how_to_marks: Json | null
+          id: string
+          ingredients: Json | null
+          name: string | null
+          numbers: Json | null
+          photo_height: number | null
+          photo_path: string | null
+          photo_thumb_path: string | null
+          photo_width: number | null
+          post_id: string
+          prep_minutes: number | null
+          recipe_id: string
+          shared_at: string
+          source_updated_at: string
+          stop_reason: string | null
+          stopped_at: string | null
+          stopped_by: string | null
+          updated_at: string
+          workspace_id: string
+          yield_servings: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "community_recipes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       update_meal_item: {
         Args: {
           p_item_id: string

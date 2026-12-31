@@ -35,13 +35,13 @@ describe('mealInitial', () => {
 
 describe('mealsListHref', () => {
   it('keeps the search text', () => {
-    expect(mealsListHref('lentil soup')).toBe('/meals?q=lentil%20soup');
-    expect(mealsListHref('  oats & milk ')).toBe('/meals?q=oats%20%26%20milk');
+    expect(mealsListHref('lentil soup')).toBe('/nutrition/recipes?q=lentil%20soup');
+    expect(mealsListHref('  oats & milk ')).toBe('/nutrition/recipes?q=oats%20%26%20milk');
   });
   it('is the plain list with no search', () => {
-    expect(mealsListHref('')).toBe('/meals');
-    expect(mealsListHref('   ')).toBe('/meals');
-    expect(mealsListHref(null)).toBe('/meals');
+    expect(mealsListHref('')).toBe('/nutrition/recipes');
+    expect(mealsListHref('   ')).toBe('/nutrition/recipes');
+    expect(mealsListHref(null)).toBe('/nutrition/recipes');
   });
 });
 

@@ -202,7 +202,7 @@ describe('labels', () => {
     expect(recipeMetaLine({ kcal: 1828, protein: 12.5 })).toBe('1,828 kcal · 12.5 g protein per serving');
     expect(recipeWholeLine({ kcal: 1828, grams: 1397, servings: 4 })).toBe('Whole recipe: 1,828 kcal, 1,397 g, 4 servings');
     expect(recipeWholeLine({ kcal: 300, grams: 250, servings: 1 })).toBe('Whole recipe: 300 kcal, 250 g, 1 serving');
-    expect([0, 1, 2].map(recipeSharedLabel)).toEqual(['Not shared yet', 'Shared with 1 client', 'Shared with 2 clients']);
+    expect([0, 1, 2].map((n) => recipeSharedLabel(n))).toEqual(['Not shared', 'Shared with 1', 'Shared with 2']);
   });
 });
 

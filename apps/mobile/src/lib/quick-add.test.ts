@@ -36,6 +36,15 @@ describe('quickAddFoods (Recent: + on a food, Add all on a meal)', () => {
       { ...banana, key: 'k2' },
     ]);
   });
+  it('sends a recipe as a recipe (Assigned: + on a recipe), a food as before', async () => {
+    const { deps, keys, sent } = setup();
+    const soup = { versionId: 'rv-soup', servingLabel: '1 serving', quantity: 1, recipe: true };
+    await quickAddFoods(deps, target, ['recipe:r1'], [soup, oats], keys);
+    expect(sent(0)).toEqual([
+      { ...soup, key: 'k1' },
+      { ...oats, key: 'k2' },
+    ]);
+  });
   it('hands over the keys once the foods are in, never after a failure: Undo removes exactly those', async () => {
     const { deps, keys, sent } = setup([refused]);
     const onAdded = vi.fn();

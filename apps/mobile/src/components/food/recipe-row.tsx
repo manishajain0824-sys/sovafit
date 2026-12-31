@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { RECIPE_CATEGORY_LABELS, recipeMetaLine, recipeTimesLine } from '@caltracker/shared';
+import { RECIPE_CATEGORY_LABELS, libraryNumbersLine, recipeMetaLine, recipeTimesLine, type CoachMeal } from '@caltracker/shared';
 import { ClockIcon } from '@/components/forms/form-icons';
 import { Card } from '@/components/ui/card';
 import { softCornerImage } from '@/components/ui/painter-style';
@@ -82,13 +82,45 @@ export function RecipeRow({
           <CategoryChips categories={recipe.categories} outlined maxScale={RECIPE_CARD_TEXT_MAX} />
         </>
       ) : null}
-      {fresh ? (
-        <View style={styles.chip}>
-          <Text style={[font(800, 12), styles.chipText]} maxFontSizeMultiplier={RECIPE_CARD_TEXT_MAX}>
-            Just shared
-          </Text>
-        </View>
+      {fresh ? <JustShared /> : null}
+    </ListCard>
+  );
+}
+
+function JustShared() {
+  return (
+    <View style={styles.chip}>
+      <Text style={[font(800, 12), styles.chipText]} maxFontSizeMultiplier={RECIPE_CARD_TEXT_MAX}>
+        Just shared
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * A quick recipe (coach Meal) in the same list, on the same card: photo, name and only the numbers the coach typed
+ * (never "0 kcal"). No star: favorites are for recipes. The card opens the Meal's own page.
+ */
+export function MealRecipeRow({ meal, photoUrl, fresh, onOpen }: { meal: CoachMeal; photoUrl: string | undefined; fresh: boolean; onOpen: () => void }) {
+  const large = useLargeText();
+  const meta = libraryNumbersLine(meal.macros.calories, meal.macros.protein);
+  return (
+    <ListCard
+      id={meal.id}
+      name={meal.name}
+      label={[meal.name, meta, fresh ? 'just shared' : null].filter(Boolean).join(', ')}
+      testID={`coach-meal-${meal.name}`}
+      photoUrl={photoUrl}
+      hasPhoto={meal.photo !== null}
+      large={large}
+      onOpen={onOpen}
+    >
+      {meta ? (
+        <Text style={[font(700, 14), styles.numbers]} maxFontSizeMultiplier={RECIPE_CARD_TEXT_MAX}>
+          {meta}
+        </Text>
       ) : null}
+      {fresh ? <JustShared /> : null}
     </ListCard>
   );
 }

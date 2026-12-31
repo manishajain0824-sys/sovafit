@@ -296,7 +296,7 @@ for (const [label, viewport] of [
         await context.clearCookies();
         await passwordSignIn(page, coach.email);
         await expect(page).toHaveURL(/\/security\/verify$/);
-        for (const path of ['/home', '/clients', '/profile', '/messages', '/help', '/workouts', '/meals']) {
+        for (const path of ['/home', '/clients', '/profile', '/messages', '/help', '/workouts', '/nutrition/recipes']) {
           await page.goto(path);
           await expect(page, path).toHaveURL(/\/security\/verify(\?next=%2F|$)/);
         }

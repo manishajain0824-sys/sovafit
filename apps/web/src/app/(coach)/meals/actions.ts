@@ -6,6 +6,12 @@ import { fail, type ActionFailure } from '@/lib/action-result';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
 
+/** A quick recipe's own pages, and the one recipe list they show in. */
+function revalidateMeals() {
+  revalidatePath('/meals', 'layout');
+  revalidatePath('/nutrition/recipes', 'layout');
+}
+
 export type CoachMealInput = {
   /** Made in the browser (the photo's file names include it). */
   id: string;
@@ -92,7 +98,7 @@ export async function saveCoachMeal(input: CoachMealInput): Promise<CoachMealOut
       // best effort: a file left behind is private and harmless
     }
   }
-  revalidatePath('/meals');
+  revalidateMeals();
   return { ok: true };
 }
 
@@ -110,6 +116,6 @@ export async function removeCoachMeal(id: string): Promise<CoachMealOutcome> {
     .select('id');
   if (error) return fail('meal_remove_failed', 'action:meals.removeCoachMeal');
   if (data.length === 0) return fail('meal_not_found', 'action:meals.removeCoachMeal');
-  revalidatePath('/meals');
+  revalidateMeals();
   return { ok: true };
 }

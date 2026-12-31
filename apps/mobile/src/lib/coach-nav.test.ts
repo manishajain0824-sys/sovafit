@@ -24,6 +24,14 @@ describe('coach navigation (build 13: chat first)', () => {
     expect(openChatFrom('/coach-meals/0b0f6a1e-2c55-4f7e-9d4e-3a1b2c3d4e5f', false)).toBe('push');
   });
 
+  it('treats the one recipe list, which the Coach screen opens, the same way (no second chat)', () => {
+    for (const path of ['/recipes', '/recipes/0b0f6a1e-2c55-4f7e-9d4e-3a1b2c3d4e5f', '/recipes/edit']) {
+      expect(openChatFrom(path)).toBe('dismissTo');
+      expect(openChatFrom(path, false)).toBe('push');
+    }
+    expect(openChatFrom('/recipes-archive')).toBe('navigate');
+  });
+
   it('finds the chat in the open stacks', () => {
     const tabs = { name: '(tabs)' };
     const meals = { name: 'coach-meals' };

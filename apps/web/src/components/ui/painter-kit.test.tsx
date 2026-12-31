@@ -34,6 +34,19 @@ describe('painter kit (P3)', () => {
     expect(renderToStaticMarkup(<FilterChip onClick={() => {}}>Same</FilterChip>)).toContain('aria-pressed="false"');
   });
 
+  it('tap: the button is its own box around the capsule, so a finger (and the UI audit) gets 44 px', () => {
+    expect(renderToStaticMarkup(<PillAction tap aria-label="Share Oats">Share</PillAction>)).toBe(
+      '<button type="button" aria-label="Share Oats" class="tap-box"><span class="pill-action">Share</span></button>',
+    );
+    expect(renderToStaticMarkup(<FilterChip tap selected onClick={() => {}} data-testid="f">Soup</FilterChip>)).toBe(
+      '<button type="button" data-testid="f" aria-pressed="true" class="tap-box"><span class="chip">Soup</span></button>',
+    );
+    expect(css).toMatch(/\(max-width: 899\.98px\), \(hover: none\) and \(pointer: coarse\) \{\s*\.tap-box \{ min-height: var\(--ct-tap-min\); min-width: var\(--ct-tap-min\); \}/);
+    // The capsule still shows the selected tint and the focus ring, though the button around it carries both states.
+    expect(css).toMatch(/\.tap-box\[aria-pressed='true'\] > \.chip \{/);
+    expect(css).toMatch(/\.tap-box:focus-visible > \* \{[^}]*outline:/);
+  });
+
   it('segment marks the selected tab', () => {
     const out = renderToStaticMarkup(<Segment options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} value="b" onChange={() => {}} aria-label="View" />);
     expect(out).toContain('role="tablist"');

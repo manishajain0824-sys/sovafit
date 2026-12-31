@@ -253,10 +253,11 @@ export function MealForm({
       <PageHeader
         className={styles.panelHeader}
         titleId="meal-form-title"
-        title={isNew ? 'New meal' : 'Edit meal'}
+        title={isNew ? 'Quick recipe' : 'Edit meal'}
+        subtitle={isNew ? 'Shared with all your clients.' : undefined}
         back={{
           href: backTo(query),
-          label: isNew ? 'Meals' : initial.name,
+          label: isNew ? 'Recipes' : initial.name,
         }}
       />
 
@@ -350,7 +351,7 @@ export function MealForm({
         )}
         {isNew ? (
           <Button type="submit" pending={pending} disabled={!named} disabledReason="Give the meal a name first" phSafe>
-            {pending ? 'Saving…' : 'Save meal'}
+            {pending ? 'Saving…' : 'Save recipe'}
           </Button>
         ) : dirty || pending ? (
           <Button type="submit" pending={pending} phSafe>
