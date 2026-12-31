@@ -80,7 +80,7 @@ describe('Add food tabs as one bar (approved 30 Dec)', () => {
 
   it('turns the badge round on the picked tab so it stays readable', () => {
     expect(style(badge(draw('search'))!)).toMatchObject({ backgroundColor: colors.light.primary, color: colors.light.onPrimary });
-    expect(style(badge(draw('assigned'))!)).toMatchObject({ backgroundColor: colors.light.onPrimary, color: colors.light.primary });
+    expect(style(badge(draw('assigned'))!)).toMatchObject({ backgroundColor: colors.light.onPrimary, color: colors.light.copperText });
   });
 
   it('says which tab was tapped', () => {

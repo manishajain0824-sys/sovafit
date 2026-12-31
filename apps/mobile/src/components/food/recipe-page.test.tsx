@@ -86,7 +86,7 @@ describe('the recipe page', () => {
     recipe = full;
   });
 
-  it('at the largest text the servings words get the card width, the stepper under them, and its signs stay whole', () => {
+  it('at the largest text the servings words take a whole line, the stepper wraps under them, and its signs stay whole', () => {
     const at = (scale: number) => {
       fontScale = scale;
       slots = [];
@@ -94,13 +94,12 @@ describe('the recipe page', () => {
       fontScale = 1;
       const card = els.find((e) => e.props.testID === 'recipe-servings-card')!;
       const glyphs = walk(card.props.children).filter((e) => e.type === 'Text' && ['−', '+'].includes(text(e)));
-      return { row: flat(card.props.style), words: flat(walk(card.props.children)[0].props.style), caps: glyphs.map((g) => (g.props as { maxFontSizeMultiplier?: number }).maxFontSizeMultiplier) };
+      return { words: flat(walk(card.props.children)[0].props.style), caps: glyphs.map((g) => (g.props as { maxFontSizeMultiplier?: number }).maxFontSizeMultiplier) };
     };
-    expect(at(1).row.flexDirection).toBeUndefined();
     expect(at(1).words).toMatchObject({ flex: 1 });
+    expect(at(1).words.flexBasis).toBeUndefined();
     const large = at(3.1);
-    expect(large.row).toMatchObject({ flexDirection: 'column', alignItems: 'flex-start' });
-    expect(large.words).toMatchObject({ flex: 0, alignSelf: 'stretch' });
+    expect(large.words).toMatchObject({ flexBasis: '100%' });
     expect(large.caps).toEqual([1.35, 1.35]);
   });
 

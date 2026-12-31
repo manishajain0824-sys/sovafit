@@ -58,11 +58,12 @@ export function FoodTabBar({ value, assigned, onPick }: { value: LogTab; assigne
             <View>
               <TabIcon tab={key} color={ink} />
               {count > 0 ? (
-                // The ring is the colour behind the icon, so the badge reads as cut out of it.
+                // The ring is the colour behind the icon, so the badge reads as cut out of it. The number on the picked tab
+                // is copperText: primary is never a text colour (same slate in Light, near the same orange in Dark).
                 <Text
                   testID="add-tab-assigned-badge"
                   maxFontSizeMultiplier={1}
-                  style={[font(800, 11), styles.badge, { backgroundColor: on ? c.onPrimary : c.primary, color: on ? c.primary : c.onPrimary, borderColor: on ? c.primary : c.fill }]}
+                  style={[font(800, 11), styles.badge, { backgroundColor: on ? c.onPrimary : c.primary, color: on ? c.copperText : c.onPrimary, borderColor: on ? c.primary : c.fill }]}
                 >
                   {count > 9 ? '9+' : String(count)}
                 </Text>

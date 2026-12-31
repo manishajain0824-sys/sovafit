@@ -57,7 +57,7 @@ import {
   nameFit,
   nameWords,
 } from '@/lib/recipes-logic';
-import { isLargeText, STEP_NUMBER_MAX_SCALE, stackedFill, stackWhenLarge, stepDotSize, stepLayout, TITLE_MAX_SCALE } from '@/lib/large-text';
+import { isLargeText, STEP_NUMBER_MAX_SCALE, stepDotSize, stepLayout, TITLE_MAX_SCALE } from '@/lib/large-text';
 import { useRecipes } from '@/lib/use-recipes';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
@@ -347,8 +347,8 @@ export default function RecipeDetailScreen() {
             </View>
           ) : null}
 
-          <Card variant="row" testID="recipe-servings-card" style={[styles.servRow, { backgroundImage: accentWashImage(scheme) }, stackWhenLarge(large)]}>
-              <View style={[styles.flex, stackedFill(large)]}>
+          <Card variant="row" testID="recipe-servings-card" style={[styles.servRow, { backgroundImage: accentWashImage(scheme) }]}>
+              <View style={[styles.flex, large && styles.servWordsLarge]}>
                 <Text style={font(800, 16)}>How many servings?</Text>
                 <Text
                   style={[font(500, 13), foodText.muted]}
@@ -567,7 +567,9 @@ const styles = StyleSheet.create({
   kcal: { gap: 4 },
   kcalNum: { lineHeight: 36, fontVariant: ['lining-nums', 'tabular-nums'] },
   // The accent line sits in the first 16 px: the words start clear of it.
-  servRow: { gap: 12, padding: 14, paddingLeft: 18 },
+  servRow: { flexWrap: 'wrap', gap: 12, padding: 14, paddingLeft: 18 },
+  // At the largest text the words take the whole line and the stepper goes under them (beside it they broke mid-word).
+  servWordsLarge: { flexBasis: '100%' },
   // A label sits 18 after what is above it (14 + 4) and 8 over its own card.
   group: { gap: 8, marginTop: 4 },
   label: { marginHorizontal: 4 },
