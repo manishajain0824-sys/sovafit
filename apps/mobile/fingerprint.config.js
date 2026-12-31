@@ -42,9 +42,26 @@ function skipAndroidOnlyPlugins(source, chunk) {
 }
 const HEALTH_CONNECT_PLUGIN = './plugins/with-health-connect';
 
-/** Both Android-only exclusions, in turn. */
+/**
+ * `google-services.json` (Firebase, Android push) is not in git: only the Play build workflow has it, written from a
+ * secret. Hashed, it gave the Play build a runtime version that neither the workflow's summary (resolved before the
+ * file is written) nor publish-update.sh on the Mac (no file) could compute, so no update could reach it. It is left
+ * out of the config's hash, and the file out of the sources (ignorePaths below). No JavaScript depends on its
+ * contents; changing or adding it still needs a new Android build to take effect.
+ * @param {{ type: string; id?: string }} source
+ * @param {Buffer | string | null} chunk
+ */
+function skipGoogleServicesFile(source, chunk) {
+  if (source.type !== 'contents' || source.id !== 'expoConfig' || typeof chunk !== 'string') return chunk;
+  const expoConfig = JSON.parse(chunk);
+  if (!expoConfig.android || !('googleServicesFile' in expoConfig.android)) return chunk;
+  delete expoConfig.android.googleServicesFile;
+  return JSON.stringify(expoConfig);
+}
+
+/** The Android-only exclusions, in turn. */
 function skipAndroidOnly(source, chunk) {
-  return skipAndroidOnlyPlugins(source, skipAndroidIntentFilters(source, chunk));
+  return skipGoogleServicesFile(source, skipAndroidOnlyPlugins(source, skipAndroidIntentFilters(source, chunk)));
 }
 
 /** @type {import('expo/fingerprint').Config} */
@@ -62,10 +79,11 @@ const config = {
   // Written by prebuild (git-ignored) from images the app config already names, so they are hashed there. Hashing
   // the generated copies would give a fresh checkout and a prebuilt one different fingerprints.
   // with-health-connect.js: Android only, see skipAndroidOnlyPlugins.
-  ignorePaths: ['targets/*/Assets.xcassets/**', 'plugins/with-health-connect.js'],
+  ignorePaths: ['targets/*/Assets.xcassets/**', 'plugins/with-health-connect.js', 'google-services.json'],
   fileHookTransform: skipAndroidOnly,
 };
 
 module.exports = config;
 module.exports.skipAndroidIntentFilters = skipAndroidIntentFilters;
 module.exports.skipAndroidOnlyPlugins = skipAndroidOnlyPlugins;
+module.exports.skipGoogleServicesFile = skipGoogleServicesFile;
