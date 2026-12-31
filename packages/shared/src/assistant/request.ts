@@ -97,8 +97,8 @@ function schemaFor(L: AssistantLimits) {
     }),
     z.object({ role: z.literal('assistant'), content: z.array(block).min(1).max(L.maxBlocksPerTurn) }),
   ]);
+  // No workspace id: the proxy derives the caller's workspace on the server. One sent anyway is dropped.
   return z.object({
-    workspaceId: z.string().uuid(),
     model: z.string().optional(),
     today: IsoDateSchema,
     messages: z.array(turn).min(1).max(L.maxMessages),

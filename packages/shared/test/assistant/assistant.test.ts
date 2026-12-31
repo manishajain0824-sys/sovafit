@@ -4,6 +4,8 @@ import {
   ASSISTANT_LIMITS,
   ASSISTANT_MODEL,
   ASSISTANT_PAGES,
+  assistantOnFor,
+  parseAssistantWorkspaces,
   ASSISTANT_REFUSAL,
   ASSISTANT_SYSTEM_PROMPT,
   ASSISTANT_TOOLS,
@@ -24,7 +26,7 @@ const MSG = 'd0000000-0000-4000-8000-000000000001';
 const NOW = new Date('2027-01-05T10:00:00Z');
 const TODAY = '2027-01-05';
 
-const question = (q = 'Who missed workouts this week?') => ({ workspaceId: WS, today: TODAY, messages: [{ role: 'user', content: q }] });
+const question = (q = 'Who missed workouts this week?') => ({ today: TODAY, messages: [{ role: 'user', content: q }] });
 
 function okBody(raw: unknown, limits: AssistantLimits = ASSISTANT_LIMITS) {
   const r = buildAssistantRequest(raw, { now: NOW, limits });
@@ -133,6 +135,11 @@ describe('buildAssistantRequest', () => {
     });
   });
 
+  it('ignores a browser-supplied workspace id (the proxy derives it)', () => {
+    const body = okBody({ ...question(), workspaceId: WS });
+    expect(JSON.stringify(body)).not.toContain(WS);
+  });
+
   it('drops browser-supplied system prompts, tools, server tools, extra fields and higher output caps', () => {
     const body = okBody({
       ...question(),
@@ -160,7 +167,6 @@ describe('buildAssistantRequest', () => {
     const bad = [{ role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'run_sql', input: {} }] }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: '{}' }] }];
     expect(failCode({ ...question(), messages: [question().messages[0], ...bad] })).toBe('bad_request');
     expect(failCode({ ...question(), messages: [] })).toBe('bad_request');
-    expect(failCode({ ...question(), workspaceId: 'nope' })).toBe('bad_request');
     expect(failCode({ ...question(), messages: [{ role: 'assistant', content: [{ type: 'text', text: 'hi' }] }] })).toBe('bad_request');
     expect(failCode('not an object')).toBe('bad_request');
   });
@@ -258,6 +264,30 @@ describe('assistantReply', () => {
   it('passes a refusal through as a stop reason with no content to act on', () => {
     const r = assistantReply(response([], 'refusal'));
     expect(r.ok && r.reply.stop).toBe('refusal');
+  });
+});
+
+describe('assistant workspace switch', () => {
+  const A = '0a000000-0000-4000-8000-00000000000a';
+  const B = '0b000000-0000-4000-8000-00000000000b';
+
+  it('is off for everyone when the secret is missing, empty, malformed or a wildcard', () => {
+    for (const raw of [undefined, '', '   ', ',', '*', 'all', `${A},*`, `${A},not-a-uuid`, `${A};${B}`, `${A},,${B}x`]) {
+      expect(parseAssistantWorkspaces(raw).size, String(raw)).toBe(0);
+    }
+  });
+
+  it('reads a comma-separated list of workspace ids, any case and spacing', () => {
+    expect([...parseAssistantWorkspaces(` ${A} , ${B.toUpperCase()} `)]).toEqual([A, B]);
+  });
+
+  it("is on only when one of the caller's own coach workspaces is on the list", () => {
+    const list = parseAssistantWorkspaces(A);
+    expect(assistantOnFor(list, [A])).toBe(true);
+    expect(assistantOnFor(list, [B])).toBe(false);
+    expect(assistantOnFor(list, [])).toBe(false);
+    expect(assistantOnFor(parseAssistantWorkspaces(''), [A])).toBe(false);
+    expect(assistantOnFor(list, [A.toUpperCase()])).toBe(true);
   });
 });
 
