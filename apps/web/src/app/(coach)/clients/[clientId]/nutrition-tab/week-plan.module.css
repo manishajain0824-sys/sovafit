@@ -81,7 +81,7 @@
 /* Room for the longest number line, so the chart below stays where it is when the level moves. */
 .goalNumbers { display: grid; margin-top: 2px; }
 .goalNumbers > span, .goalNumbers::after { grid-area: 1 / 1; }
-.goalNumbers::after { content: attr(data-room); visibility: hidden; }
+.goalNumbers::after { content: attr(data-room); visibility: hidden; white-space: pre-wrap; }
 .goalNumbers s { margin-right: 6px; font-weight: 600; color: var(--ct-text2); }
 .goalNote { text-wrap: balance; margin: 4px 0 0; font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--ct-text2); }
 .goalNote + .goalNote { margin-top: 2px; }

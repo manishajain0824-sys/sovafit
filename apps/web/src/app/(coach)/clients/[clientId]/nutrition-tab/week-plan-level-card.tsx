@@ -215,16 +215,23 @@ export function LevelCard({
     if (g === 'daily') return dailyUnder ? `${groupNumber(floor - base.calories)} under lowest` : dailyOver ? `${groupNumber(base.calories - range.highest!)} over highest` : null;
     return g === 'low' && under ? `${groupNumber(floor - days.low)} under lowest` : null;
   };
-  // The row keeps its room when there is no tag, so the chart below never moves.
+  // The widest tags this choice can get, always laid out: the row never wraps or unwraps, so the chart below never moves.
+  const room = (kcal: number) => groupNumber(Math.max(100, Math.round(kcal))).replace(/\d/g, '0');
+  const tagRooms = (g: LevelChoice) => [`${room(floor - lowest)} under lowest`, ...(g === 'daily' && range.highest !== null ? [`${room(dailyEnds.max - range.highest)} over highest`] : [])];
   const tagRow = (g: LevelChoice) => {
     const text = tagOf(g);
-    return text ? (
-      <span className={styles.underTag} data-under-row>
-        <Icon name="alert" />
-        {text}
+    return (
+      <span className={styles.tagRow} data-under-row>
+        {tagRooms(g).map((words) => (
+          <span key={words} className={cx(styles.underTag, styles.underTagRoom)} data-room={words} aria-hidden="true" />
+        ))}
+        {text ? (
+          <span className={styles.underTag}>
+            <Icon name="alert" />
+            <span>{text}</span>
+          </span>
+        ) : null}
       </span>
-    ) : (
-      <span className={cx(styles.underTag, styles.underTagEmpty)} data-under-row data-room="000 under lowest" aria-hidden="true" />
     );
   };
   const alertLink = (kcal: number, onClick: () => void) => (

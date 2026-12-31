@@ -456,6 +456,38 @@ for (const [size, viewport] of Object.entries({ phone: { width: 390, height: 844
   });
 }
 
+test('phone: with wider letters nothing runs out of the choices and the chart stays put', async ({ page }) => {
+  test.setTimeout(120_000);
+  const id = await dailyClient();
+  await open(page, id);
+  await page.getByRole('radio', { name: 'Zigzag' }).click();
+  await page.getByRole('radio', { name: /^Daily calories/ }).click();
+  const level = dailyLevel(page);
+  const wrong: string[] = [];
+  // Fonts draw a little wider on some systems (Linux), so try the widths around the point where a row wraps.
+  for (const width of [390, 360, 260]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const spacing of [0, 0.005, 0.01, 0.015, 0.02, 0.025, 0.03, 0.035, 0.04, 0.05, 0.06]) {
+      await page.addStyleTag({ content: `[data-daily-calories] *, [data-level-card] * { letter-spacing: ${spacing || 'normal'}${spacing ? 'em' : ''} !important; }` });
+      const tops = new Set<number>();
+      // From the least to the most, so both tags come and go.
+      for (const keys of [['Home'], Array(3).fill('PageUp'), Array(3).fill('PageUp'), Array(6).fill('PageUp'), ['End']]) {
+        for (const key of keys) await level.press(key);
+        const now = await page.locator('[data-level-card]').evaluate((card) => ({
+          top: Math.round((card.querySelector('[data-level-bars]')!.getBoundingClientRect().top + window.scrollY) * 10) / 10,
+          tallest: Math.max(...[...card.querySelectorAll('[data-group] [data-under-row]')].map((el) => el.getBoundingClientRect().height)),
+          out: [...card.querySelectorAll('[data-group]')].filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.getAttribute('data-group')),
+        }));
+        tops.add(now.top);
+        if (width === 390 && spacing <= 0.02 && now.tallest > 24) wrong.push(`${spacing}em: a tag takes two lines`);
+        if (now.out.length) wrong.push(`${width}px ${spacing}em ${await level.getAttribute('aria-valuenow')}: ${now.out.join(', ')} runs out`);
+      }
+      if (tops.size > 1) wrong.push(`${width}px ${spacing}em: the chart moved (${[...tops].join(', ')})`);
+    }
+  }
+  expect(wrong).toEqual([]);
+});
+
 test('Training / rest: a rest day under the recommended lowest warns and still saves', async ({ page }) => {
   const id = await newClient();
   await open(page, id);
