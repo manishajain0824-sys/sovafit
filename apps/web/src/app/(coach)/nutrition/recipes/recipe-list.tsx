@@ -18,7 +18,7 @@ import {
 import { Button, PhoneActionBar, PillAction, SearchBox, SearchEmpty, useSearchQuery } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import type { LibraryClient, LibraryRow } from '@/lib/recipe-library';
-import { mealHref } from '../../meals/meal-labels';
+import { mealHref } from '@/lib/meal-href';
 import styles from '../nutrition.module.css';
 import { ActiveRecipeFilters, RecipeFilterButton, RecipeFilterSheet } from './recipe-filters';
 import { ShareDialog } from './share-dialog';
