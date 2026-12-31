@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@caltracker/shared';
-import { applyChanged, applyReactionRow, canActOn, ownReactionRow, undoOwnReaction, photoStillShown, withoutReactionsOf, createIconUrlCache, isNewLostSet, reactionsByMessage, replaceReactions, replaceThread, groupPreview, memberCountLabel, memberRows, senderName, toGroupMessage, type GroupMember } from './group-logic';
+import { applyChanged, applyReactionRow, canActOn, ownReactionRow, undoOwnReaction, photoStillShown, withoutReactionsOf, createIconUrlCache, isNewLostSet, reactionsByMessage, replaceReactions, replaceThread, groupPreview, memberCountLabel, memberRows, senderName, toGroupMessage, isGroupAdmin, canRemoveOthers, senderPicturePath, type GroupMember } from './group-logic';
 
 const msg = (id: string, at: string, over: Partial<Message> = {}): Message => ({
   id, senderId: 'a', body: id, imagePaths: [], clientMsgId: `c-${id}`, createdAt: at, ...over,
@@ -290,5 +290,34 @@ describe('my own reaction, shown before the server answers', () => {
     const tap = ownReactionRow(held, 'm1', 'me', 'fire');
     const newer = applyReactionRow(applyReactionRow(held, tap), { message_id: 'm1', user_id: 'me', reaction: 'party', updated_at: '2026-12-26T10:10:00Z' });
     expect(undoOwnReaction(newer, tap, null)).toBe(newer);
+  });
+});
+
+describe('group admin rules', () => {
+  const crew: GroupMember[] = [
+    { userId: 'coach', name: 'Sam', role: 'coach' },
+    { userId: 'adm', name: 'Priya', role: 'admin', avatarPath: 'adm/avatar.webp' },
+    { userId: 'm1', name: 'Marco', role: 'client', avatarPath: 'm1/avatar.webp' },
+    { userId: 'm2', name: 'Nina', role: 'client' },
+  ];
+  it('only an admin removes, and never a coach\'s or their own message', () => {
+    expect(isGroupAdmin(crew, 'adm')).toBe(true);
+    expect(isGroupAdmin(crew, 'm1')).toBe(false);
+    expect(isGroupAdmin(crew, 'coach')).toBe(false);
+    expect(canRemoveOthers(crew, 'm1', 'adm')).toBe(true);
+    expect(canRemoveOthers(crew, 'coach', 'adm')).toBe(false);
+    expect(canRemoveOthers(crew, 'adm', 'adm')).toBe(false);
+    expect(canRemoveOthers(crew, 'm2', 'm1')).toBe(false);
+  });
+  it('marks admins in the member list', () => {
+    const rows = memberRows(crew, 'm1', new Set(), true);
+    expect(rows.filter((r) => r.isAdmin).map((r) => r.userId)).toEqual(['adm']);
+  });
+  it('sender pictures: the path, or initials when none, blocked, former, or at the largest text', () => {
+    expect(senderPicturePath(crew, 'm1', 'adm', new Set(), false)).toBe('m1/avatar.webp');
+    expect(senderPicturePath(crew, 'm2', 'adm', new Set(), false)).toBeNull();
+    expect(senderPicturePath(crew, 'm1', 'adm', new Set(['m1']), false)).toBeNull();
+    expect(senderPicturePath(crew, 'gone', 'adm', new Set(), false)).toBeNull();
+    expect(senderPicturePath(crew, 'm1', 'adm', new Set(), true)).toBeNull();
   });
 });

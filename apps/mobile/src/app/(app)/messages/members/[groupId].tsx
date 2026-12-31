@@ -6,9 +6,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { isMuted, muteUntil, type MuteChoice } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { useSignedUrls } from '@/components/community/parts';
-import { CoachBadge } from '@/components/community/post-item';
+import { AdminBadge, CoachBadge } from '@/components/community/post-item';
 import { ProfileCardSheet, type CardPerson } from '@/components/community/profile-card-sheet';
 import { ChoiceSheet } from '@/components/community/sheets';
+import { DeleteAsk, GroupNameAsk } from '@/components/messages/chat-action-sheets';
+import { chooseGroupIcon, removeGroupIcon, renameGroup } from '@/lib/group-icon';
+import { useSession } from '@/lib/session';
 import { AccentRing, InfoHeader, InfoHero, MediaCard } from '@/components/messages/chat-info';
 import { ChatBackdrop } from '@/components/messages/chat-look';
 import { GroupIcon } from '@/components/messages/group-icon';
@@ -18,7 +21,7 @@ import { SettingsGroup } from '@/components/settings/settings-list';
 import { Button } from '@/components/ui';
 import { Divider } from '@/components/ui/divider';
 import { avatarThumb } from '@/lib/community-media';
-import { memberCountLabel, memberRows, type MemberRow } from '@/lib/group-logic';
+import { isGroupAdmin, memberCountLabel, memberRows, type MemberRow } from '@/lib/group-logic';
 import { leaveGroup, loadGroup, setGroupMute, signGroupPhotos, type GroupInfo } from '@/lib/groups-api';
 import { useChatMedia } from '@/lib/use-chat-media';
 import { useCommunity } from '@/lib/use-community';
@@ -42,6 +45,11 @@ export default function GroupMembers() {
   const [info, setInfo] = useState<GroupInfo | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'gone' | 'failed'>('loading');
   const [muting, setMuting] = useState(false);
+  const { workspace } = useSession();
+  const [photoMenu, setPhotoMenu] = useState(false);
+  const [removingPhoto, setRemovingPhoto] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [busy, setBusy] = useState(false);
   const { community, blocked } = useCommunity();
   const [cardFor, setCardFor] = useState<CardPerson | null>(null);
   const rows = useMemo(() => memberRows(info?.members ?? [], me ?? '', blocked, community !== null), [info, me, blocked, community]);
@@ -69,6 +77,34 @@ export default function GroupMembers() {
 
   const failed = (e: unknown) => Alert.alert(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
   const muted = info ? isMuted(info.mutedUntil, new Date()) : false;
+
+  // An admin of this group (the coach changes these on the website): picture and name (drawing 2026-12-30, 1 and 3).
+  const admin = info ? !info.archived && isGroupAdmin(info.members, me ?? '') : false;
+
+  function choosePhoto() {
+    setPhotoMenu(false);
+    if (!workspace) return;
+    setBusy(true);
+    chooseGroupIcon(workspace.workspaceId, groupId).then(() => load()).catch(failed).finally(() => setBusy(false));
+  }
+  function removePhoto() {
+    setBusy(true);
+    removeGroupIcon(groupId).then(() => load()).catch(failed).finally(() => {
+      setBusy(false);
+      setRemovingPhoto(false);
+    });
+  }
+  function saveName(name: string) {
+    setBusy(true);
+    renameGroup(groupId, name).then(() => {
+      setRenaming(false);
+      void groups?.refresh();
+      load();
+    }).catch((e) => {
+      setRenaming(false);
+      failed(e);
+    }).finally(() => setBusy(false));
+  }
 
   function mute(choice: MuteChoice) {
     setMuting(false);
@@ -112,6 +148,7 @@ export default function GroupMembers() {
               titleTestID="group-name"
               sub={memberCountLabel(rows.length)}
               onSearch={() => router.push(`/messages/search/${groupId}`)}
+              {...(admin ? { onChangePhoto: () => setPhotoMenu(true), onRename: () => setRenaming(true) } : null)}
             />
             <MediaCard
               count={media.count?.count ?? 0}
@@ -127,7 +164,7 @@ export default function GroupMembers() {
                   testID="group-member"
                   disabled={!r.opensCard}
                   accessibilityRole={r.opensCard ? 'button' : 'text'}
-                  accessibilityLabel={r.isCoach ? `${r.label}, Coach` : r.label}
+                  accessibilityLabel={r.isCoach ? `${r.label}, Coach` : r.isAdmin ? `${r.label}, Admin` : r.label}
                   accessibilityHint={r.opensCard ? 'Opens the profile' : undefined}
                   onPress={() => setCardFor({ id: r.userId, name: r.name, avatarUrl: avatarOf(r) })}
                   style={({ pressed }) => [styles.member, pressed && styles.pressed]}
@@ -137,7 +174,7 @@ export default function GroupMembers() {
                   </AccentRing>
                   <View style={styles.memberText}>
                     <Text style={[text('body'), styles.memberName]} numberOfLines={1} maxFontSizeMultiplier={TITLE_MAX_SCALE}>{r.label}</Text>
-                    {r.isCoach ? <CoachBadge maxScale={TITLE_MAX_SCALE} /> : null}
+                    {r.isCoach ? <CoachBadge maxScale={TITLE_MAX_SCALE} /> : r.isAdmin ? <AdminBadge maxScale={TITLE_MAX_SCALE} /> : null}
                   </View>
                   {i < rows.length - 1 ? <Divider inset={space[3]} /> : null}
                 </Pressable>
@@ -169,6 +206,16 @@ export default function GroupMembers() {
           </ScrollView>
         )}
         {community && me ? <ProfileCardSheet person={cardFor} communityId={community.id} me={me} onClose={() => setCardFor(null)} /> : null}
+        <ChoiceSheet
+          title={photoMenu ? 'Group picture' : null}
+          choices={[
+            { label: info?.iconPath ? 'Choose a new photo' : 'Choose a photo', testID: 'group-photo-choose', icon: 'image', onPress: choosePhoto },
+            ...(info?.iconPath ? [{ label: 'Remove picture', testID: 'group-photo-remove', icon: 'bin' as const, destructive: true, onPress: () => { setPhotoMenu(false); setRemovingPhoto(true); } }] : []),
+          ]}
+          onClose={() => setPhotoMenu(false)}
+        />
+        <DeleteAsk title="Remove the group picture?" button="Remove picture" line={removingPhoto ? 'The group shows its initials instead.' : null} busy={busy} onDelete={removePhoto} onClose={() => setRemovingPhoto(false)} />
+        <GroupNameAsk initial={renaming ? (info?.name ?? '') : null} busy={busy} onSave={saveName} onClose={() => setRenaming(false)} />
         {/* Always mounted: the chosen mute runs once the menu has gone (iOS), which an unmounted menu never reports. */}
         <ChoiceSheet
           title={muting ? 'Mute notifications' : null}
