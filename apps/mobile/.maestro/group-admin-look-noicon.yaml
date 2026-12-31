@@ -1,0 +1,36 @@
+# Group admin look round 2: group without a picture. NAME=admin-noicon
+appId: app.sovafit.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-group-admin, EMAIL: "${EMAIL}", NAME: "${NAME}" }
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: "${EMAIL}", PASSWORD: "${PASSWORD}" }
+- tapOn:
+    id: today-coach-bubble
+- extendedWaitUntil:
+    visible:
+      id: group-row
+    timeout: 20000
+- tapOn:
+    id: group-row
+- extendedWaitUntil:
+    visible: "Good work this week, everyone"
+    timeout: 20000
+
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-member
+    timeout: 20000
+- takeScreenshot: 5b-no-picture-hero
+- tapOn:
+    id: group-photo-edit
+- takeScreenshot: 5c-sheet-choose-a-photo

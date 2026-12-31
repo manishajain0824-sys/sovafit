@@ -10646,6 +10646,7 @@ export type Database = {
       is_client_in: { Args: { uid: string; ws: string }; Returns: boolean }
       is_coach_anywhere: { Args: never; Returns: boolean }
       is_coach_of: { Args: { ws: string }; Returns: boolean }
+      is_group_admin: { Args: { p_group_id: string }; Returns: boolean }
       is_library_workout_of: {
         Args: { w: string; ws: string }
         Returns: boolean
@@ -10850,7 +10851,9 @@ export type Database = {
       my_client_workspaces: { Args: never; Returns: string[] }
       my_coach_workspaces: { Args: never; Returns: string[] }
       my_community_recipes: { Args: never; Returns: string[] }
+      my_group_avatar_files: { Args: never; Returns: string[] }
       my_group_ids: { Args: never; Returns: string[] }
+      my_group_people: { Args: never; Returns: string[] }
       my_i1_card_switches: { Args: never; Returns: Json }
       my_locked_workspaces: { Args: never; Returns: string[] }
       my_metric_layout: { Args: { p_workspace: string }; Returns: Json }
@@ -11405,6 +11408,10 @@ export type Database = {
       }
       set_form_pin_order: {
         Args: { p_ids: string[]; p_workspace: string }
+        Returns: undefined
+      }
+      set_group_admin: {
+        Args: { p_admin: boolean; p_group_id: string; p_user_id: string }
         Returns: undefined
       }
       set_group_chat_icon: {

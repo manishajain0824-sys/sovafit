@@ -24,6 +24,8 @@ export type BubbleProps = {
   sender?: string | undefined;
   /** The name the initials come from, when `sender` has a title in front ("Coach Sam"). */
   initialsOf?: string | undefined;
+  /** The sender's profile picture (signed link); initials show when it is missing or cannot load. */
+  avatarUrl?: string | undefined;
   /** Whose message a screen reader says the options are for, when there is no `sender` (the coach in the private chat). */
   from?: string | undefined;
   /** A group chat: others' messages carry the name (first of a run) and keep room for initials (shown by the last). */
@@ -122,11 +124,12 @@ const roomFor = (words: string) => `\u2003${words.replace(/ /g, '\u00a0')}`;
  * Tap to retry and Delete under it. A deleted message is one grey line; reactions are a pill over the bubble's bottom
  * edge, on the sender's side. The menu opens by press and hold, or a screen reader's action.
  */
-export function Bubble({ item, sender, initialsOf, from, group, first = true, last = true, onLongPress: hold, mine, seen, timeZone, urls, error, onRetry, onDelete, onOpenPhoto, pill, onOpenReactions, heldMaxHeight, lit: editing, flash, quote, onOpenQuote }: BubbleProps) {
+export function Bubble({ item, sender, initialsOf, avatarUrl, from, group, first = true, last = true, onLongPress: hold, mine, seen, timeZone, urls, error, onRetry, onDelete, onOpenPhoto, pill, onOpenReactions, heldMaxHeight, lit: editing, flash, quote, onOpenQuote }: BubbleProps) {
   const { text, scheme } = useTheme();
   const lit = editing || flash;
   // How tall the held message would be unclipped, to know whether it fades out.
   const [fullHeight, setFullHeight] = useState(0);
+  const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
   // Which words, time and text size the time did not fit after (it then has a short row of its own).
   const [wrappedFor, setWrappedFor] = useState<string | null>(null);
   const { fontScale } = useWindowDimensions();
@@ -284,7 +287,11 @@ export function Bubble({ item, sender, initialsOf, from, group, first = true, la
           importantForAccessibility="no-hide-descendants"
           style={[styles.initials, chatAvatarStyle(scheme), !last && styles.hidden, face && styles.initialsWithPill]}
         >
-          {last ? <Text style={[text('caption'), styles.initialsText]} maxFontSizeMultiplier={1}>{initials(initialsOf ?? sender ?? '')}</Text> : null}
+          {last && avatarUrl && failedAvatar !== avatarUrl ? (
+            <Image source={{ uri: avatarUrl }} style={styles.senderPhoto} onError={() => setFailedAvatar(avatarUrl)} accessible={false} testID="message-sender-photo" />
+          ) : last ? (
+            <Text style={[text('caption'), styles.initialsText]} maxFontSizeMultiplier={1}>{initials(initialsOf ?? sender ?? '')}</Text>
+          ) : null}
         </View>
       ) : null}
       <View style={[styles.column, mine ? styles.columnMine : styles.columnTheirs]}>
@@ -329,7 +336,8 @@ const styles = StyleSheet.create({
   column: { flexShrink: 1 },
   columnMine: { alignItems: 'flex-end' },
   columnTheirs: { alignItems: 'flex-start' },
-  initials: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  initials: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  senderPhoto: { width: 25, height: 25, borderRadius: 13 },
   initialsWithPill: { marginBottom: 18 },
   initialsText: { fontSize: 11, fontFamily: fontFamilyFor('sans', 700), color: palette.text },
   hidden: { opacity: 0 },

@@ -39,7 +39,11 @@ import { chatRuns } from '@/lib/chat-runs';
 import { buildChatRows, type ChatRow } from '@/lib/coach-tab';
 import { block } from '@/lib/community-api';
 import { compressProgressPhoto } from '@/lib/compress-photo';
-import { canActOn, photoStillShown, senderName, type GroupMessage } from '@/lib/group-logic';
+import { canActOn, canRemoveOthers, photoStillShown, senderName, senderPicturePath, type GroupMessage } from '@/lib/group-logic';
+import { avatarThumb } from '@/lib/community-media';
+import { useCommunity } from '@/lib/use-community';
+import { useSignedUrls as useAvatarUrls } from '@/components/community/parts';
+import { removeGroupMessage } from '@/lib/group-icon';
 import { reportGroupMessage, signGroupPhotos } from '@/lib/groups-api';
 import { photoUri } from '@/lib/outbox-files';
 import { useSession } from '@/lib/session';
@@ -58,7 +62,7 @@ const RESIGN_AFTER_MS = 8 * 60 * 1000;
 /** The message being reported: the list of reasons is open. */
 type Sheet = { messageId: string };
 
-const ACTION_LABELS: Record<Exclude<PhoneMenuItem, 'block'>, string> = { copy: 'Copy', edit: 'Edit', delete: 'Delete message', report: 'Report', reply: 'Reply' };
+const ACTION_LABELS: Record<Exclude<PhoneMenuItem, 'block'>, string> = { copy: 'Copy', edit: 'Edit', delete: 'Delete message', remove: 'Remove message', report: 'Report', reply: 'Reply' };
 const say = (message: string) => Alert.alert(message);
 
 /**
@@ -83,6 +87,7 @@ export default function GroupThread() {
   const round = useChatRoundStyle();
   const me = groups?.me ?? '';
   const members = info?.members ?? [];
+  const { blocked } = useCommunity();
 
   const entries = useMemo(() => (groups?.entries ?? []).filter((e) => e.conversationId === groupId), [groups?.entries, groupId]);
   const rows = useMemo(() => {
@@ -148,7 +153,17 @@ export default function GroupThread() {
   }
 
   const archived = info?.archived ?? false;
-  const actions = useMessageActions({ me, messages, reactions, react: thread.reactTo, edit: thread.editOwn, remove: thread.deleteOwn, reread: thread.refresh, say });
+  /** My own message is deleted; an admin removes someone else's (it then reads "Message removed", as for a coach). */
+  const removeOrDelete = async (id: string) => {
+    const m = messages.find((x) => x.id === id);
+    if (m && m.senderId !== me) {
+      await removeGroupMessage(id);
+      await thread.markRemoved(id);
+      return;
+    }
+    await thread.deleteOwn(id);
+  };
+  const actions = useMessageActions({ me, messages, reactions, react: thread.reactTo, edit: thread.editOwn, remove: removeOrDelete, reread: thread.refresh, say });
   // An archived group has no write box: an edit open when it was archived ends.
   const { cancelEdit } = actions;
   useEffect(() => {
@@ -169,6 +184,7 @@ export default function GroupThread() {
       hasWords: m.body.trim() !== '',
       canReport: can.report,
       canBlock: can.block && workspace !== null,
+      canRemove: canRemoveOthers(members, m.senderId, me),
     });
   }
 
@@ -220,6 +236,7 @@ export default function GroupThread() {
       },
       edit: () => actions.startEdit(m),
       delete: () => actions.askDelete(m.id),
+      remove: () => actions.askDelete(m.id),
       report: () => {
         actions.close();
         setSheet({ messageId: m.id });
@@ -245,7 +262,7 @@ export default function GroupThread() {
     const member = members.find((m) => m.userId === id);
     return groupSenderLabel({ name: member?.name ?? '', role: member?.role ?? 'client' }) || senderName(members, id);
   };
-  const count = members.filter((m) => m.role === 'client').length;
+  const count = members.filter((m) => m.role !== 'coach').length;
   const sub = `${count} ${count === 1 ? 'member' : 'members'}`;
 
   const banner = offline && thread.status !== 'loading' && thread.status !== 'gone' ? (
@@ -265,6 +282,22 @@ export default function GroupThread() {
       {heldKey ? <HoldScrim edge="part" onClose={actions.close} /> : null}
     </View>
   ) : null;
+  // Sender pictures (drawing 2026-12-30, 5): the Community avatar thumbnails, none at the largest text.
+  const picturePaths = useMemo(() => {
+    const out = new Set<string>();
+    for (const m of members) {
+      const p = senderPicturePath(members, m.userId, me, blocked, large);
+      if (p) out.add(avatarThumb(p));
+    }
+    return [...out];
+  }, [members, me, blocked, large]);
+  const pictures = useAvatarUrls('avatars', picturePaths);
+  const pictureOf = (id: string) => {
+    const p = senderPicturePath(members, id, me, blocked, large);
+    return p ? pictures[avatarThumb(p)] : undefined;
+  };
+  const askingMessage = actions.asking ? (byId.get(actions.asking) ?? null) : null;
+  const askingRemove = askingMessage !== null && askingMessage.senderId !== me;
   const names = groupMemberLine(members, me);
   const subLine = !info ? null : info.archived ? `Archived · ${names}` : names;
 
@@ -348,6 +381,7 @@ export default function GroupThread() {
                     {...runs.get(r.key)}
                     sender={stored && !mine ? bubbleName(stored.senderId) : undefined}
                     initialsOf={stored && !mine ? senderName(members, stored.senderId) : undefined}
+                    avatarUrl={stored && !mine ? pictureOf(stored.senderId) : undefined}
                     seen={false}
                     timeZone={timeZone}
                     urls={urls}
@@ -415,7 +449,12 @@ export default function GroupThread() {
         <PhotoViewer url={photoShown ? openPhoto.url : null} onClose={() => setOpenPhoto(null)} />
         <ChoiceSheet title={sheet ? 'Why are you reporting this?' : null} choices={sheet ? choices(sheet) : []} onClose={() => setSheet(null)} />
         <WhoReactedSheet list={who} onTakeOff={actions.takeOff} onClose={actions.closeWho} />
-        <DeleteAsk line={actions.asking ? deleteAskLine('group') : null} busy={actions.deleting} onDelete={actions.confirmDelete} onClose={actions.cancelDelete} />
+        <DeleteAsk
+          title={askingRemove ? 'Remove this message?' : undefined}
+          button={askingRemove ? 'Remove message' : undefined}
+          accent={askingRemove}
+          line={actions.asking ? (askingRemove ? 'It will be removed for everyone in the group.' : deleteAskLine('group')) : null}
+          busy={actions.deleting} onDelete={actions.confirmDelete} onClose={actions.cancelDelete} />
       </View>
     </SafeAreaView>
   );

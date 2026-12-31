@@ -104,6 +104,8 @@ export const ERROR_CODES = {
   message_edit_failed: "Couldn't save your change. Check your connection and try again.",
   message_delete_failed: "Couldn't delete the message. Check your connection and try again.",
   message_gone: 'That message was deleted, so it can’t be changed.',
+  group_not_member: 'They aren’t in this group any more. Reload the page.',
+  group_admin_failed: "Couldn't change the group admin. Please try again.",
   group_not_allowed: 'You can’t do that in this group any more. Reload the page.',
   group_save_failed: "Couldn't save the group. Please try again.",
   group_icon_invalid: 'That icon could not be used. Choose another picture.',

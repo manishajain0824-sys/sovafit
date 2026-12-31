@@ -140,3 +140,14 @@ describe('groupSenderLabel', () => {
     expect(groupSenderLabel({ name: '', role: 'coach' })).toBe('');
   });
 });
+
+describe('admins in a group', () => {
+  it('the header line counts an admin like a member', () => {
+    const members = [
+      { userId: 'a', name: 'Priya Shah', role: 'admin' as const },
+      { userId: 'b', name: 'Marco', role: 'client' as const },
+      { userId: 'c', name: 'Sam Lee', role: 'coach' as const },
+    ];
+    expect(groupMemberLine(members, 'b')).toBe('Priya, Coach Sam, You');
+  });
+});
