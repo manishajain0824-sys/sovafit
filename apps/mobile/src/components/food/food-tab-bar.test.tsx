@@ -33,7 +33,7 @@ const style = (el: El): Record<string, unknown> => {
 type Value = Parameters<typeof FoodTabBar>[0]['value'];
 const draw = (value: Value = 'search', assigned = 3, onPick: (k: string) => void = () => undefined) => all(FoodTabBar({ value, assigned, onPick }));
 const tabs = (els: El[]) => els.filter((e) => e.type === 'Pressable');
-const words = (els: El[]) => els.filter((e) => e.type === 'Text' && !String(e.props.testID ?? '').includes('badge'));
+const words = (els: El[]) => els.filter((e) => e.type === 'Text' && e.props.testID !== 'add-tab-assigned-badge');
 const badge = (els: El[]) => els.find((e) => e.props.testID === 'add-tab-assigned-badge');
 
 describe('Add food tabs as one bar (approved 30 Dec)', () => {
