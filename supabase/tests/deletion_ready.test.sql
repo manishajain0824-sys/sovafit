@@ -134,6 +134,7 @@ select is(
     -- own recipe is then hidden and emptied by recipes_owner_gone).
     'recipe_shares(client_id)>auth.users:c', 'recipe_shares(shared_by)>auth.users:n',
     'recipe_versions(created_by)>auth.users:n', 'recipes(owner_id)>auth.users:n',
+    'recipes(saved_from_user_id)>auth.users:n',
     'scan_field_settings(updated_by)>auth.users:n', 'scanned_foods(user_id)>auth.users:c',
     -- Shopping lists: the client's own; erased with the account (items go with their list).
     'shopping_lists(client_id)>auth.users:c',

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s, absoluteFill: {} }, Text: 'Text', View: 'View' }));
 vi.mock('react-native-svg', () => ({ default: 'Svg', Circle: 'Circle' }));
+vi.mock('@/lib/use-large-text', () => ({ useLargeText: () => false }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'sans' }));
 vi.mock('@/theme/theme', () => ({ featureFill: 'f', macroColor: { protein: 'p', carbs: 'c', fat: 'f' }, onFeature: 'o', onFeature2: 'o2', palette: { primary: 'p', fill: 'f' }, trackOnFeature: 't' }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ restyled: false, lift: () => ({}), scheme: 'dark' }) }));

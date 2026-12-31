@@ -1,4 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
+import { titleFit } from '@/lib/large-text';
+import { useLargeText } from '@/lib/use-large-text';
 import { useFocusEffect } from '@/lib/use-focus-effect';
 import { usePushOnce } from '@/lib/use-push-once';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -32,6 +34,7 @@ const TABS = RECIPE_TABS.map((t) => ({ ...t, icon: (color: ColorValue) => <Recip
  * the coach's quick recipes (Meals), which open their own page.
  */
 export default function RecipesScreen() {
+  const large = useLargeText();
   const push = usePushOnce();
   // The day the person was viewing on the Food tab; a recipe logged from here saves to it (the detail screen checks it).
   const { day } = useLocalSearchParams<{ day?: string }>();
@@ -102,14 +105,14 @@ export default function RecipesScreen() {
         <BackButton testID="recipes-back" accessibilityLabel="Back" fallback="/food" />
         <View style={styles.flex}>
           <Text style={[font(700, 13), foodText.muted]}>Food</Text>
-          <Text style={foodText.title} accessibilityRole="header" testID="recipes-title">
+          <Text style={foodText.title} accessibilityRole="header" testID="recipes-title" {...titleFit('Recipes', large)}>
             Recipes
           </Text>
         </View>
         <ShoppingListButton testID="recipes-shopping-list" accent count={shoppingCount} />
       </View>
 
-      <Segmented options={TABS} value={tab} onChange={setTab} label="Recipes" testIDPrefix="recipes-tab" kit />
+      <Segmented options={TABS} value={tab} onChange={setTab} label="Recipes" testIDPrefix="recipes-tab" kit fit />
 
       {fresh > 0 && tab === 'coach' ? (
         <View style={[styles.banner, lift()]} testID="recipes-new-banner" accessibilityRole="summary">

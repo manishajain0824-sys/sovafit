@@ -123,6 +123,22 @@ describe('the recipe page', () => {
     addToList.mockReset().mockResolvedValue({ ingredients: 8 });
   });
 
+  it('at the largest text the stepper goes under the servings words and its signs stay whole', () => {
+    const at = (scale: number) => {
+      fontScale = scale;
+      slots = [];
+      const els = page();
+      fontScale = 1;
+      const card = find(els, 'recipe-cook-servings')!;
+      const signs = walk(card.props.children).filter((e) => e.type === 'Text' && ['−', '+'].includes(text(e)));
+      return { card: flat(card.props.style), caps: signs.map((g) => (g.props as { maxFontSizeMultiplier?: number }).maxFontSizeMultiplier) };
+    };
+    expect(at(1).card.flexDirection).not.toBe('column');
+    const large = at(3.1);
+    expect(large.card).toMatchObject({ flexDirection: 'column', alignItems: 'flex-start' });
+    expect(large.caps).toEqual([1.4, 1.4]);
+  });
+
   it('a full recipe of mine: hero with tags and time, one nutrition card, the servings card, steps, notes and Edit recipe', () => {
     const els = page();
     expect(ids(els)).toEqual(expect.arrayContaining(['recipe-hero', 'recipe-name', 'recipe-category-breakfast', 'recipe-times', 'recipe-kcal-card', 'recipe-macro-protein', 'recipe-macro-carbs', 'recipe-macro-fat', 'recipe-cook-servings', 'recipe-serving-line', 'recipe-how-to', 'recipe-notes', 'recipe-edit']));

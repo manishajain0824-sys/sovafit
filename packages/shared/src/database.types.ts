@@ -8131,6 +8131,8 @@ export type Database = {
           photo_thumb_path: string | null
           photo_width: number | null
           prep_minutes: number | null
+          saved_from_share_id: string | null
+          saved_from_user_id: string | null
           shared_all_at: string | null
           updated_at: string
           workspace_id: string
@@ -8158,6 +8160,8 @@ export type Database = {
           photo_thumb_path?: string | null
           photo_width?: number | null
           prep_minutes?: number | null
+          saved_from_share_id?: string | null
+          saved_from_user_id?: string | null
           shared_all_at?: string | null
           updated_at?: string
           workspace_id: string
@@ -8185,6 +8189,8 @@ export type Database = {
           photo_thumb_path?: string | null
           photo_width?: number | null
           prep_minutes?: number | null
+          saved_from_share_id?: string | null
+          saved_from_user_id?: string | null
           shared_all_at?: string | null
           updated_at?: string
           workspace_id?: string
@@ -8196,6 +8202,13 @@ export type Database = {
             columns: ["current_version_id"]
             isOneToOne: false
             referencedRelation: "recipe_versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recipes_saved_from_share_id_fkey"
+            columns: ["saved_from_share_id"]
+            isOneToOne: false
+            referencedRelation: "community_recipes"
             referencedColumns: ["id"]
           },
           {
@@ -10970,6 +10983,7 @@ export type Database = {
         Args: { p_limit?: number }
         Returns: string[]
       }
+      recipe_source_line: { Args: { p_recipe: string }; Returns: string }
       reclaim_workout_log: { Args: { p_log_id: string }; Returns: Json }
       record_agreements_for: {
         Args: { p_agreements: Json; p_source: string; p_user_id: string }
@@ -11151,6 +11165,10 @@ export type Database = {
         Args: { p_doc: Json; p_expected_revision: number; p_workspace: string }
         Returns: number
       }
+      save_community_recipe: {
+        Args: { p_new_id: string; p_photo?: Json; p_share_id: string }
+        Returns: Json
+      }
       save_corrective_exercise: {
         Args: {
           p_direction: string
@@ -11248,7 +11266,7 @@ export type Database = {
           p_positive_on?: boolean
           p_workspace_id: string
         }
-        Returns: string
+        Returns: Json
       }
       save_nutrition_week_plan_days: {
         Args: {

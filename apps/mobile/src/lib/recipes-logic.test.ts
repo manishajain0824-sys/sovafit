@@ -174,7 +174,7 @@ describe('servings', () => {
     expect(s).toEqual({ kcal: 686, protein: 65.4, carbs: 78, fat: 13.8, grams: 523.5 });
   });
   it('lines read as the mockup', () => {
-    expect(servingLine(349)).toBe('1 serving is 349 g');
+    expect(servingLine(349)).toBe('1 serving is 349\u00A0g');
     expect(kcalNumber(1197)).toBe('1,197');
     expect(makesLine(4)).toBe('Makes 4 servings');
     expect(makesLine(1)).toBe('Makes 1 serving');

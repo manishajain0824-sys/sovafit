@@ -20,7 +20,7 @@ const zig = (highDays: number[], extra = { protein: 0, carbs: 100, fat: 0 }): Zi
 describe('dayTargets: linear', () => {
   it('is the base on every day, unchanged', () => {
     const t = dayTargets(base, { pattern: 'linear' }, MON, true);
-    expect(t).toEqual({ ...base, kind: 'standard', floorApplied: false });
+    expect(t).toEqual({ ...base, kind: 'standard' });
   });
   it('does not lift a linear goal below the floor (N1 rules own that)', () => {
     expect(dayTargets({ ...base, calories: 1100 }, { pattern: 'linear' }, MON, false).calories).toBe(1100);
@@ -74,11 +74,10 @@ describe('zigzag', () => {
     expect(dayTargets(base, zig([]), MON, false)).toMatchObject({ kind: 'standard', calories: 2000 });
     expect(dayTargets(base, zig([1, 2, 3, 4, 5, 6, 7]), MON, false)).toMatchObject({ kind: 'standard', calories: 2000 });
   });
-  it('lifts a day under the floor and says so (week no longer balanced)', () => {
+  it('never lifts a day under the floor: what the coach set is what it is, and the week stays balanced', () => {
     const w = weekTargets({ ...base, calories: 1300 }, zig([1, 2, 3], { protein: 0, carbs: 100, fat: 0 }), MON, new Set());
-    expect(w.days.every((d) => d.calories >= DAY_FLOOR_KCAL)).toBe(true);
-    expect(w.days.some((d) => d.floorApplied)).toBe(true);
-    expect(w.balanced).toBe(false);
+    expect(w.days.some((d) => d.calories < DAY_FLOOR_KCAL)).toBe(true);
+    expect(w.balanced).toBe(true);
   });
 });
 
@@ -207,9 +206,9 @@ describe('validateWeekPlan', () => {
 
 describe('floor boundary', () => {
   const lin = { pattern: 'training_rest', train: { protein: 0, carbs: 0, fat: 0 }, rest: { protein: 0, carbs: 0, fat: 0 } } as const;
-  it('exactly 1,200 is not lifted; 1,199 is lifted and flagged', () => {
-    expect(dayTargets({ ...base, calories: 1200 }, lin, MON, false)).toMatchObject({ calories: 1200, floorApplied: false });
-    expect(dayTargets({ ...base, calories: 1199 }, lin, MON, false)).toMatchObject({ calories: 1200, floorApplied: true });
+  it('neither 1,200 nor 1,199 is lifted', () => {
+    expect(dayTargets({ ...base, calories: 1200 }, lin, MON, false)).toMatchObject({ calories: 1200 });
+    expect(dayTargets({ ...base, calories: 1199 }, lin, MON, false)).toMatchObject({ calories: 1199 });
   });
   it('validation: 1,200 passes, 1,199 fails', () => {
     expect(validateWeekPlan({ ...base, calories: 1200 }, lin).errors).toEqual([]);
@@ -219,7 +218,7 @@ describe('floor boundary', () => {
 
 describe('bad numbers', () => {
   const tr = (rest: number): TrainingRestPlan => ({ pattern: 'training_rest', train: { protein: 0, carbs: 0, fat: 0 }, rest: { protein: 0, carbs: rest, fat: 0 } });
-  it('dayTargets throws on NaN, Infinity and negative inputs instead of lifting to the floor', () => {
+  it('dayTargets throws on NaN, Infinity and negative inputs rather than guessing', () => {
     expect(() => dayTargets({ ...base, calories: NaN }, { pattern: 'linear' }, MON, false)).toThrow(RangeError);
     expect(() => dayTargets({ ...base, protein: -1 }, { pattern: 'linear' }, MON, false)).toThrow(RangeError);
     expect(() => dayTargets(base, tr(NaN), MON, false)).toThrow(RangeError);
@@ -227,7 +226,6 @@ describe('bad numbers', () => {
     expect(() => dayTargets(base, zig([6], { protein: -5, carbs: 0, fat: 0 }), MON, false)).toThrow(RangeError);
     expect(() => dayTargets(base, zig([NaN]), MON, false)).toThrow(RangeError);
     expect(() => dayTargets(base, { ...tr(0), overrides: { rest: { calories: -1, protein: 0, carbs: 0, fat: 0 } } }, MON, false)).toThrow(RangeError);
-    expect(() => dayTargets(base, { pattern: 'linear' }, MON, false, NaN)).toThrow(RangeError);
   });
   it('validateWeekPlan returns bad_number for the same inputs, and a negative rest delta stays valid', () => {
     expect(validateWeekPlan({ ...base, calories: Infinity }, zig([6])).errors[0]?.code).toBe('bad_number');

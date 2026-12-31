@@ -9,7 +9,6 @@ const rec = (highDaysFrom: 'scheduled' | 'manual', manualHighDates: string[] = [
   effectiveFrom: '2026-12-01',
   plan: { pattern: 'zigzag', highDays: [5], extra, highDaysFrom, manualHighDates },
 });
-const floor = 1200;
 const row = (over: Partial<WeekPlanDbRow>): WeekPlanDbRow => ({
   effective_from: '2026-12-01', pattern: 'zigzag', high_days: [5], extra_protein_g: 0, extra_carbs_g: 60, extra_fat_g: 10,
   train_protein_g: null, train_carbs_g: null, train_fat_g: null, rest_protein_g: null, rest_carbs_g: null, rest_fat_g: null,
@@ -31,41 +30,41 @@ describe('weekPlanRecordOf reads the scheduled / manual columns', () => {
 describe('dayTargetView follows scheduled and manual high days', () => {
   it('scheduled: the workout days are higher, the others lower', () => {
     const wk = new Set(['2026-12-08', '2026-12-10']);
-    const hi = dayTargetView(base, [rec('scheduled')], '2026-12-08', wk, floor);
+    const hi = dayTargetView(base, [rec('scheduled')], '2026-12-08', wk);
     expect(hi.kind).toBe('higher');
     expect(hi.highSource).toBe('scheduled');
     expect(hi.targets?.calories).toBeGreaterThan(2000);
-    const lo = dayTargetView(base, [rec('scheduled')], '2026-12-09', wk, floor);
+    const lo = dayTargetView(base, [rec('scheduled')], '2026-12-09', wk);
     expect(lo.kind).toBe('lower');
     expect(lo.highSource).toBeNull();
   });
   it('manual dates this week win over the workouts and say so', () => {
     const wk = new Set(['2026-12-08']);
     const r = rec('manual', ['2026-12-11']);
-    expect(dayTargetView(base, [r], '2026-12-11', wk, floor)).toMatchObject({ kind: 'higher', highSource: 'manual' });
-    expect(dayTargetView(base, [r], '2026-12-08', wk, floor).kind).toBe('lower');
+    expect(dayTargetView(base, [r], '2026-12-11', wk)).toMatchObject({ kind: 'higher', highSource: 'manual' });
+    expect(dayTargetView(base, [r], '2026-12-08', wk).kind).toBe('lower');
   });
   it('a week without manual dates falls back to the scheduled workouts', () => {
     const r = rec('manual', ['2026-12-11']);
     const next = new Set(['2026-12-15']);
-    expect(dayTargetView(base, [r], '2026-12-15', next, floor)).toMatchObject({ kind: 'higher', highSource: 'scheduled' });
+    expect(dayTargetView(base, [r], '2026-12-15', next)).toMatchObject({ kind: 'higher', highSource: 'scheduled' });
   });
   it('no workouts and no manual dates: the base targets (linear)', () => {
-    const v = dayTargetView(base, [rec('scheduled')], '2026-12-08', new Set(), floor);
+    const v = dayTargetView(base, [rec('scheduled')], '2026-12-08', new Set());
     expect(v.targets).toEqual(base);
     expect(v.highSource).toBeNull();
   });
   it('scheduled with the calendar unknown keeps the base targets; manual dates still apply', () => {
-    expect(dayTargetView(base, [rec('scheduled')], '2026-12-08', null, floor).targets).toBe(base);
-    expect(dayTargetView(base, [rec('manual', ['2026-12-11'])], '2026-12-11', null, floor).kind).toBe('higher');
+    expect(dayTargetView(base, [rec('scheduled')], '2026-12-08', null).targets).toBe(base);
+    expect(dayTargetView(base, [rec('manual', ['2026-12-11'])], '2026-12-11', null).kind).toBe('higher');
   });
   it('weekdays zigzag is unchanged', () => {
-    const v = dayTargetView(base, [{ effectiveFrom: '2026-12-01', plan: { pattern: 'zigzag', highDays: [5], extra } }], '2026-12-11', null, floor);
+    const v = dayTargetView(base, [{ effectiveFrom: '2026-12-01', plan: { pattern: 'zigzag', highDays: [5], extra } }], '2026-12-11', null);
     expect(v).toMatchObject({ kind: 'higher', highSource: null });
   });
   it('the week view uses the same resolver', () => {
     const wk = new Set(['2026-12-08']);
-    const w = weekView({ base, records: [rec('scheduled')], day: '2026-12-08', today: '2026-12-08', trainingDays: wk, kcalByDay: new Map(), knownFrom: '2026-12-01', floor });
+    const w = weekView({ base, records: [rec('scheduled')], day: '2026-12-08', today: '2026-12-08', trainingDays: wk, kcalByDay: new Map(), knownFrom: '2026-12-01', floor: 1200 });
     expect(w?.rows.find((r) => r.date === '2026-12-08')?.kind).toBe('higher');
   });
 });

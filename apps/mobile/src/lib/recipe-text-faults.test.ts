@@ -22,12 +22,12 @@ describe('printed numbers carry their thousands comma', () => {
     expect(macroTileText(undefined)).toBe('—');
     expect(macroTileText(42.6)).toBe('42.6 g');
     expect(gramsText(150.4)).toBe('150 g');
-    expect(servingLine(349)).toBe('1 serving is 349 g');
+    expect(servingLine(349)).toBe('1 serving is 349\u00A0g');
   });
   it('a tile, an ingredient and the serving line', () => {
     expect(macroTileText(19949.8)).toBe('19,949.8 g');
     expect(gramsText(1500)).toBe('1,500 g');
-    expect(servingLine(1250)).toBe('1 serving is 1,250 g');
+    expect(servingLine(1250)).toBe('1 serving is 1,250\u00A0g');
   });
   it('the recipe page prints through these, and the box someone types in keeps exactly what was typed', () => {
     const card = src('components', 'food', 'recipe-nutrition-card.tsx');

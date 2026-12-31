@@ -166,7 +166,7 @@ export const gramsText = (grams: number): string => `${printed(Math.round(grams)
 export const kcalNumber = (kcal: number | undefined): string => (kcal === undefined ? '—' : printed(kcal));
 /** A macro tile's number: "42.6 g", "19,949.8 g", or a dash. */
 export const macroTileText = (grams: number | undefined): string => (grams === undefined ? '—' : `${printed(grams)} g`);
-export const servingLine = (gramsPerServing: number): string => `1 serving is ${gramsText(gramsPerServing)}`;
+export const servingLine = (gramsPerServing: number): string => `1 serving is ${printed(Math.round(gramsPerServing))}\u00A0g`;
 export const makesLine = (yieldServings: number): string => `Makes ${trim(yieldServings)} ${plural(yieldServings, 'serving', 'servings')}`;
 export const logLabel = (servings: number): string => `Log ${trim(servings)} ${plural(servings, 'serving', 'servings')}`;
 
