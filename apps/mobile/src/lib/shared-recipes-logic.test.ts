@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NO_RECIPE_FILTERS } from '@caltracker/shared';
-import { feedFilterChips, feedFilterEmpty, memberRecipes, recipeTabs, saveFooter, sharedListState } from './shared-recipes-logic';
+import { feedFilterChips, feedFilterEmpty, memberRecipes, recipeTabs, recipeThumbCategory, saveFooter, sharedListState } from './shared-recipes-logic';
 import type { SharedRecipe } from './shared-recipes-api';
 
 const share = (id: string, over: Partial<SharedRecipe> = {}) =>
@@ -25,12 +25,26 @@ describe('the feed filters', () => {
   });
 });
 
+describe('the small card’s picture without a photo', () => {
+  it('is the meat or fish first, then the dish, the meal and the diet', () => {
+    expect(recipeThumbCategory(['lunch', 'keto', 'chicken'])).toBe('chicken');
+    expect(recipeThumbCategory(['dinner', 'soup'])).toBe('soup');
+    expect(recipeThumbCategory(['vegetarian', 'breakfast'])).toBe('breakfast');
+    expect(recipeThumbCategory(['vegan'])).toBe('vegan');
+    expect(recipeThumbCategory([])).toBeNull();
+  });
+});
+
 describe('members’ recipes in the Shared list', () => {
   const opts = { me: 'me', query: '', filters: NO_RECIPE_FILTERS, copies: {}, hidden: new Set<string>() };
 
   it('tags each with who shared it, "You" for mine, and marks the ones I saved', () => {
     const got = memberRecipes([share('a'), share('b', { authorId: 'me' })], { ...opts, copies: { a: 'copy' } });
     expect(got.map((e) => [e.share.id, e.tag.label, e.saved])).toEqual([['a', 'Alex P.', true], ['b', 'You', false]]);
+  });
+
+  it('leaves out someone I have just blocked', () => {
+    expect(memberRecipes([share('a'), share('b', { authorId: 'sam' })], { ...opts, hidden: new Set(['alex']) }).map((e) => e.share.id)).toEqual(['b']);
   });
 
   it('leaves out what I reported, by the share or by its post', () => {

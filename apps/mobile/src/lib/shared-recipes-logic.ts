@@ -1,6 +1,6 @@
 // The Shared tab and another member's recipe (approved drawing v3 0-shared, with share-recipe drawing v2 10-16 and
 // 27-31). Pure, so it is unit tested.
-import { SHARED_RECIPES_TAB, communityRecipeTag, filterRecipes, type FeedFilter, type RecipeFilters } from '@caltracker/shared';
+import { RECIPE_CATEGORY_GROUPS, SHARED_RECIPES_TAB, communityRecipeTag, filterRecipes, type FeedFilter, type RecipeCategory, type RecipeFilters } from '@caltracker/shared';
 import { RECIPE_TABS, type RecipeTab } from './recipes-logic';
 import type { SavedCopies, SharedRecipe } from './shared-recipes-api';
 
@@ -20,16 +20,26 @@ export function feedFilterEmpty(filter: FeedFilter): string {
   return filter === 'wins' ? 'No wins shared yet. Share a workout or a sticker!' : 'Nothing here yet.';
 }
 
+/** The category whose line icon stands in for a missing photo on the small card (drawing v3). */
+export function recipeThumbCategory(categories: readonly RecipeCategory[]): RecipeCategory | null {
+  for (const key of ['protein', 'dish', 'meal', 'diet'] as const) {
+    const group = RECIPE_CATEGORY_GROUPS.find((g) => g.key === key);
+    const found = categories.find((c) => group?.categories.includes(c));
+    if (found) return found;
+  }
+  return null;
+}
+
 export type MemberEntry = { share: SharedRecipe; tag: ReturnType<typeof communityRecipeTag>; saved: boolean };
 
-/** Members' recipes under the coach's, in the order given (newest share first), without the ones I reported. */
+/** Members' recipes under the coach's, in the order given (newest share first), without what I reported or blocked. */
 export function memberRecipes(
   shares: readonly SharedRecipe[],
   { me, query, filters, copies, hidden }: { me: string; query: string; filters: RecipeFilters; copies: SavedCopies; hidden: ReadonlySet<string> },
 ): MemberEntry[] {
   const q = query.trim().toLowerCase();
   return filterRecipes(shares, filters)
-    .filter((s) => !hidden.has(s.id) && !hidden.has(s.postId) && (!q || s.name.toLowerCase().includes(q)))
+    .filter((s) => !hidden.has(s.id) && !hidden.has(s.postId) && !hidden.has(s.authorId) && (!q || s.name.toLowerCase().includes(q)))
     .map((share) => ({ share, tag: communityRecipeTag({ authorId: share.authorId, me, name: share.authorName }), saved: copies[share.id] !== undefined }));
 }
 

@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { colors } from '@caltracker/design-tokens';
 import { cardText, type CommunityCard, type Units } from '@caltracker/shared';
 import { ChefHatIcon } from '@/components/food/icons';
 import { font } from '@/components/food/food-type';
@@ -8,7 +9,7 @@ import { softCornerImage } from '@/components/ui/painter-style';
 import { ChevronIcon } from '@/components/ui/icons';
 import { usePushOnce } from '@/lib/use-push-once';
 import { fontFamilyFor } from '@/theme/fonts';
-import { colors, palette, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /**

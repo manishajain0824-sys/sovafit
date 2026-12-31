@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -25,8 +25,9 @@ import { AddToCard } from '@/components/food/add-to-card';
 import { CategoryChips } from '@/components/food/category-chips';
 import { recipeStepRuns, recipeTimesLine } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
-import { font, foodText, runFont } from '@/components/food/food-type';
+import { font, foodText } from '@/components/food/food-type';
 import { StarIcon } from '@/components/food/icons';
+import { FitName, IngredientList, RecipeSteps } from '@/components/food/recipe-parts';
 import { useRecipeSharing } from '@/components/food/recipe-sharing';
 import { Button, Card, ErrorText, Screen, TextButton } from '@/components/ui';
 import { accentWashImage } from '@/components/ui/painter-style';
@@ -55,8 +56,6 @@ import {
   totalLine,
   DESCRIPTION_LINES,
   descriptionIsLong,
-  nameFit,
-  nameWords,
 } from '@/lib/recipes-logic';
 import { isLargeText, STEP_NUMBER_MAX_SCALE, stepDotSize, stepLayout, TITLE_MAX_SCALE } from '@/lib/large-text';
 import { useRecipes } from '@/lib/use-recipes';
@@ -135,10 +134,6 @@ export default function RecipeDetailScreen() {
   const [cardOpen, setCardOpen] = useState(false);
   const [descOpen, setDescOpen] = useState(false);
   const [descLong, setDescLong] = useState(false);
-  // The name's widest word and the width the name has in its card: the name shrinks until that word fits (nameFit).
-  const [nameWord, setNameWord] = useState<number | null>(null);
-  const [nameWidth, setNameWidth] = useState<number | null>(null);
-  const fit = nameFit(nameWord, nameWidth);
   const [busy, setBusy] = useState(false);
   const adding = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -275,24 +270,7 @@ export default function RecipeDetailScreen() {
             </View>
           ) : null}
           <Card variant="hero" testID="recipe-hero" style={styles.gap4}>
-            {/* Measures the name's words, one to a line on a line wide enough for any word. Never shown, read out or tapped. */}
-            <View style={styles.nameMeasure} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
-              <Text
-                style={[foodText.title, styles.nameMeasureText]}
-                onTextLayout={(e) => setNameWord(e.nativeEvent.lines.reduce((w, l) => Math.max(w, l.width), 0))}
-                testID="recipe-name-measure"
-              >
-                {nameWords(recipe.name).join('\n')}
-              </Text>
-            </View>
-            <Text
-              style={[foodText.title, fit < 1 && { fontSize: foodText.title.fontSize * fit, lineHeight: foodText.title.lineHeight * fit }]}
-              onLayout={(e) => setNameWidth(e.nativeEvent.layout.width)}
-              accessibilityRole="header"
-              testID="recipe-name"
-            >
-              {recipe.name}
-            </Text>
+            <FitName name={recipe.name} />
             {recipe.description ? (
               <View style={styles.gap4}>
                 {/* Counts the description's lines. The one below is cut to two lines, and iOS reports only the lines it draws. */}
@@ -453,47 +431,10 @@ export default function RecipeDetailScreen() {
           ) : null}
 
           {ingredients && ingredients.length > 0 ? (
-            <View style={styles.group} testID="recipe-ingredients">
-              <Text style={[foodText.overline, styles.label]} accessibilityRole="header">
-                Ingredients
-              </Text>
-              <Card variant="l1" style={styles.list}>
-              {ingredients.map((i, k) => (
-                <Fragment key={i.id}>
-                  {k > 0 ? <View style={styles.divider} /> : null}
-                  <View style={styles.ingRow}>
-                    <Text style={[font(500, 16), styles.flex]}>
-                      {i.brand ? `${i.name} (${i.brand})` : i.name}
-                    </Text>
-                    <Text style={[font(800, 16), styles.num]}>
-                      {Math.round(i.grams)} g
-                    </Text>
-                  </View>
-                </Fragment>
-              ))}
-              </Card>
-            </View>
+            <IngredientList title="Ingredients" rows={ingredients.map((i) => ({ key: i.id, name: i.name, brand: i.brand, grams: i.grams }))} />
           ) : null}
 
-          {steps.length > 0 ? (
-            <View style={styles.group} testID="recipe-how-to">
-              <Text style={[foodText.overline, styles.label]} accessibilityRole="header">
-                How to make it
-              </Text>
-              <Card variant="l1" style={[styles.steps, stacked?.list]}>
-              {steps.map((s, i) => (
-                <View key={i} style={[styles.stepRow, stacked?.row]}>
-                  <View style={[styles.stepDot, stepDotSize(fontScale)]}>
-                    <Text style={[font(800, 13), styles.num]} maxFontSizeMultiplier={STEP_NUMBER_MAX_SCALE}>{i + 1}</Text>
-                  </View>
-                  <Text style={[font(500, 16), styles.stepText, stacked?.text]}>
-                    {s.map((r, k) => (r.bold || r.italic ? <Text key={k} style={runFont(r, 16)}>{r.text}</Text> : r.text))}
-                  </Text>
-                </View>
-              ))}
-              </Card>
-            </View>
-          ) : null}
+          {steps.length > 0 ? <RecipeSteps steps={steps} /> : null}
 
           {recipe.notes ? (
             <Card variant="l1" accent style={[styles.notes, { backgroundImage: accentWashImage(scheme) }]} testID="recipe-notes">
@@ -547,8 +488,6 @@ const styles = StyleSheet.create({
   },
   gap4: { gap: 6 },
   measure: { position: 'absolute', left: 0, right: 0, opacity: 0 },
-  nameMeasure: { position: 'absolute', left: 0, top: 0, width: 4000, opacity: 0 },
-  nameMeasureText: { alignSelf: 'flex-start' },
   notes: { gap: 6 },
   notesText: { lineHeight: 22 },
   sub: {
@@ -582,8 +521,6 @@ const styles = StyleSheet.create({
   // 10 under the tiles.
   total: { marginTop: -4 },
   page: { gap: 14 },
-  list: { gap: 0, paddingVertical: 4 },
-  steps: { gap: 10 },
   // No gap: the servings box itself keeps the number 14 px from each button (servingsBoxWidth).
   stepper: { flexDirection: 'row', alignItems: 'center' },
   step: {
@@ -601,23 +538,4 @@ const styles = StyleSheet.create({
   num: { fontVariant: ['lining-nums', 'tabular-nums'] },
   macros: { flexDirection: 'row', gap: 10 },
   macro: { flex: 1, gap: 2, paddingBottom: 16 },
-  ingRow: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  divider: { height: 1, backgroundColor: palette.divider },
-  stepRow: { flexDirection: 'row', gap: 12 },
-  stepDot: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: palette.fill,
-    borderWidth: 1,
-    borderColor: palette.divider,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepText: { flex: 1, lineHeight: 22, paddingTop: 2 },
 });
