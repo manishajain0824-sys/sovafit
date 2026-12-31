@@ -25,6 +25,7 @@ import { opensInCard } from '@/lib/post-gallery';
 import { galleryIsCarousel } from '@/lib/photo-carousel';
 import { PhotoCarousel } from './photo-carousel';
 import { CardView, LinkedText, WorkoutGallery, cardFill } from './parts';
+import { POST_KEEPS_RECIPE } from '@/lib/recipe-share-logic';
 import { useReactions } from './reactions';
 import { ChoiceSheet, PhotoViewer, type Choice } from './sheets';
 import type { CardPerson } from './profile-card-sheet';
@@ -93,7 +94,7 @@ export function useContentMenu(ctx: PostContext) {
       })),
     });
 
-  const open = (opts: { kind: 'post' | 'comment'; id: string; authorId: string; authorName: string; onDelete: () => Promise<void>; onEdit?: () => void }) => {
+  const open = (opts: { kind: 'post' | 'comment'; id: string; authorId: string; authorName: string; onDelete: () => Promise<void>; onEdit?: () => void; keepsRecipe?: boolean }) => {
     const viewer = { userId: ctx.me, isCoach: ctx.coaches.has(ctx.me) };
     const choices: Choice[] = [];
     if (canReport(viewer, opts.authorId)) {
@@ -112,13 +113,16 @@ export function useContentMenu(ctx: PostContext) {
       choices.push({ label: 'Edit comment', testID: 'menu-edit', icon: 'pencil', onPress: opts.onEdit });
     }
     if (canDelete(viewer, opts.authorId)) {
+      // My own recipe post: deleting it leaves the recipe shared.
+      const kept = opts.keepsRecipe && opts.authorId === ctx.me ? POST_KEEPS_RECIPE : undefined;
       choices.push({
         label: `Delete ${opts.kind}`,
         testID: 'menu-delete',
         icon: 'bin',
         destructive: true,
+        ...(kept ? { detail: kept } : {}),
         onPress: () =>
-          Alert.alert(`Delete this ${opts.kind}?`, undefined, [
+          Alert.alert(`Delete this ${opts.kind}?`, kept ? `${kept}.` : undefined, [
             { text: 'Cancel', style: 'cancel' },
             { text: 'Delete', style: 'destructive', onPress: () => void opts.onDelete().then(ctx.onChanged).catch((e: unknown) => Alert.alert(errorText(e))) },
           ]),
@@ -376,7 +380,7 @@ export function PostItem({
 
 /** The post's "…" menu (report, block, delete), as the feed and the post page both open it. */
 export function openPostMenu(menu: ReturnType<typeof useContentMenu>, post: FeedPost) {
-  menu.open({ kind: 'post', id: post.id, authorId: post.authorId, authorName: post.authorName, onDelete: () => deletePost(post) });
+  menu.open({ kind: 'post', id: post.id, authorId: post.authorId, authorName: post.authorName, onDelete: () => deletePost(post), keepsRecipe: post.card?.kind === 'recipe' });
 }
 
 const styles = StyleSheet.create({

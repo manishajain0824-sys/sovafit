@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // Called as a function (no renderer): React Native's primitives are plain tags, and the parts it draws are empty.
-vi.mock('react', async (original) => ({ ...(await original<typeof import('react')>()), useState: (v: unknown) => [v, () => undefined] }));
+const set = vi.fn();
+const alert = vi.fn();
+vi.mock('react', async (original) => ({ ...(await original<object>()), useState: (v: unknown) => [v, set] }));
 vi.mock('react-native', () => ({
-  Alert: { alert: () => undefined },
+  Alert: { alert: (...a: unknown[]) => void alert(...a) },
   StyleSheet: { create: (s: unknown) => s, hairlineWidth: 1 },
   Pressable: 'Pressable',
   Text: 'Text',
@@ -18,6 +20,7 @@ vi.mock('@/components/coach-avatar', () => ({ CoachAvatar: 'CoachAvatar' }));
 vi.mock('@/components/photo/sharp-photo', () => ({ SharpPhoto: 'SharpPhoto' }));
 vi.mock('@/components/ui/painter-community', () => ({ postCardStyle: () => ({}) }));
 vi.mock('@/lib/post-gallery', () => import('../../lib/post-gallery'));
+vi.mock('@/lib/recipe-share-logic', () => import('../../lib/recipe-share-logic'));
 vi.mock('@/lib/photo-carousel', () => import('../../lib/photo-carousel'));
 vi.mock('./icons', () => ({ PinIcon: 'PinIcon' }));
 vi.mock('./photo-carousel', () => ({ PhotoCarousel: 'PhotoCarousel' }));
@@ -26,7 +29,8 @@ vi.mock('./sheets', () => ({ ChoiceSheet: 'ChoiceSheet', PhotoViewer: 'PhotoView
 const row = vi.fn();
 vi.mock('./reactions', () => ({ useReactions: () => ({ row }) }));
 
-const { PostItem } = await import('./post-item');
+// Not hooks here: React's useState is mocked, so they are called as functions.
+const { PostItem, openPostMenu, useContentMenu: contentMenu } = await import('./post-item');
 
 type Props = Parameters<typeof PostItem>[0];
 type El = { type: unknown; props: { testID?: string; disabled?: boolean; onPress?: () => void; children?: unknown } };
@@ -66,5 +70,29 @@ describe('a shared workout post', () => {
     expect(row).toHaveBeenCalledWith({ count: 0, onOpen: open, toWriteBox: true });
     card('feed');
     expect(row).toHaveBeenCalledWith({ count: 0, onOpen: open, toWriteBox: false });
+  });
+});
+
+describe('deleting a post (share-recipe drawings 19, 20)', () => {
+  type Choice = { testID: string; label: string; detail?: string; onPress: () => void };
+  const deleteChoice = (authorId: string, kind: 'recipe' | 'workout') => {
+    set.mockClear();
+    alert.mockClear();
+    openPostMenu(contentMenu(ctx), { ...post, authorId, card: { kind } } as unknown as Props['post']);
+    return (set.mock.calls[0][0] as { choices: Choice[] }).choices.find((c) => c.testID === 'menu-delete');
+  };
+
+  it('my recipe post says the recipe stays shared, in the menu and in the question', () => {
+    const choice = deleteChoice('me', 'recipe')!;
+    expect([choice.label, choice.detail]).toEqual(['Delete post', 'The recipe stays in Recipes › Shared']);
+    choice.onPress();
+    expect(alert.mock.calls[0].slice(0, 2)).toEqual(['Delete this post?', 'The recipe stays in Recipes › Shared.']);
+  });
+
+  it('any other post asks as before', () => {
+    const choice = deleteChoice('me', 'workout')!;
+    expect(choice.detail).toBeUndefined();
+    choice.onPress();
+    expect(alert.mock.calls[0].slice(0, 2)).toEqual(['Delete this post?', undefined]);
   });
 });
