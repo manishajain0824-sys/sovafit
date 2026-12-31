@@ -79,7 +79,7 @@ insert into storage.objects (bucket_id, name, owner_id) values
   ('message-images', :'dir' || 'mine.webp', :'sam'),
   ('message-images', :'dir' || 'twice.jpg', :'sam');
 select tests.pd_msg(:'c_sam', :'sam', 'Sam secret words', '47 hours', array[:'dir' || 'sam.webp']) as m_sam \gset
-select tests.pd_msg(:'c_sam', :'coach', 'Coach photo words', '47 hours', array[:'dir' || 'coach.webp']) as m_photo \gset
+select tests.pd_msg(:'c_sam', :'coach', 'Coach photo words', '2 days', array[:'dir' || 'coach.webp']) as m_photo \gset
 select tests.pd_msg(:'c_sam', :'coach', 'First of a burst', '9 minutes') as m_b1 \gset
 select tests.pd_msg(:'c_sam', :'coach', 'Second of a burst', '8 minutes') as m_b2 \gset
 select tests.pd_msg(:'c_sam', :'staff', 'Staff words', '7 minutes') as m_staff \gset
@@ -225,6 +225,8 @@ values (:'ws', :'sam', date '2026-12-14', '{}', 'Coach photo words', 'sent', :'m
 insert into public.broadcasts (workspace_id, sender_id, body, show_label, audience, recipient_count, skipped_count, client_req_id)
 values (:'ws', :'coach', 'Coach photo words', false, '{"all": true}', 1, 0, gen_random_uuid()) returning id as bc \gset
 insert into public.broadcast_messages (message_id, broadcast_id, workspace_id, client_id) values (:'m_photo', :'bc', :'ws', :'sam');
+-- Deleting is allowed for 2 days only (20261230920000): this check-in was sent an hour ago.
+update public.messages set created_at = now() - interval '1 hour' where id = :'m_photo';
 select tests.act_as(:'coach');
 select is(tests.pd_delete(:'m_photo'), 'ok', 'the coach deletes a sent check-in');
 reset role;
