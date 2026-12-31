@@ -19,3 +19,6 @@ export { stickerSet2On } from '@caltracker/shared';
 
 /** The last set-2 answer this phone saw. */
 export const STICKER_SET2_KEY = 'caltracker.stickerSet2';
+
+/** The last answer about sharing recipes this phone saw (community_recipes_min_build). */
+export const COMMUNITY_RECIPES_KEY = 'caltracker.communityRecipes';

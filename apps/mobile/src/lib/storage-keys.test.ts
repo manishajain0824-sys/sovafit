@@ -97,6 +97,7 @@ const KNOWN_NAMES = new Set([
   'caltracker.appearance',
   'caltracker.newStickers',
   'caltracker.stickerSet2',
+  'caltracker.communityRecipes',
   // Android's theme at start (theme/android-start.ts): in SecureStore, which Sign out doesn't sweep. Phone-wide like
   // the Appearance; the dark refresh answer is asked again for the next account (it applies from the next start).
   'caltracker.android.appearance',
