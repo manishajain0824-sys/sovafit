@@ -142,6 +142,15 @@ export function StarIcon({ size = 22, filled = false }: { size?: number; filled?
   );
 }
 
+/** The dumbbell on the coach's recipe tag. */
+export function TagDumbbellIcon({ size = 12, color = palette.text }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.2} {...hidden}>
+      <Path d="M7 12h10M7 5v14M17 5v14M2.5 8.5v7M21.5 8.5v7" />
+    </Svg>
+  );
+}
+
 /** A chef's hat (the Recipes row). */
 export function ChefHatIcon({ size = 24, color = palette.text2 }: { size?: number; color?: ColorValue }) {
   return (

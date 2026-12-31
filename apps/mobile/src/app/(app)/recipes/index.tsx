@@ -207,6 +207,7 @@ export default function RecipesScreen() {
                   hasPhoto={e.item.photo !== null}
                   tag={{ kind: 'coach', label: 'Coach' }}
                   fresh={e.sharedAt !== null && (seenAt === null || e.sharedAt > seenAt)}
+                  star={e.kind === 'recipe' ? { on: favourites.has(e.item.id), onToggle: () => toggleStar(e.item.id), testID: `recipe-star-${e.item.id}` } : undefined}
                   onOpen={() => (e.kind === 'recipe' ? openRecipe(e.item.id) : openMeal(e.item.id))}
                 />
               ))}
