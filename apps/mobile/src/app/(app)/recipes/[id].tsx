@@ -27,6 +27,7 @@ import { recipeStepRuns, recipeTimesLine } from '@caltracker/shared';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText, runFont } from '@/components/food/food-type';
 import { StarIcon } from '@/components/food/icons';
+import { useRecipeSharing } from '@/components/food/recipe-sharing';
 import { Button, Card, ErrorText, Screen, TextButton } from '@/components/ui';
 import { accentWashImage } from '@/components/ui/painter-style';
 import { BackButton, RoundButton } from '@/components/ui/nav-buttons';
@@ -191,11 +192,14 @@ export default function RecipeDetailScreen() {
     }
   }
 
+  const sharing = useRecipeSharing(recipe, me);
+
   const mine = recipe?.ownerRole === 'client';
   const steps = recipe ? recipeStepRuns(recipe.howTo, recipe.howToMarks) : [];
   const canLog = !!recipe && servings !== null && !busy;
   return (
     <Screen
+      toast={sharing.toast}
       footer={
         recipe ? (
           <Button
@@ -318,7 +322,7 @@ export default function RecipeDetailScreen() {
             <View style={styles.sub}>
               <View style={[styles.chip, styles.chipEdge]}>
                 <Text style={font(800, 12)}>
-                  {mine ? 'Mine' : 'From your coach'}
+                  {mine ? 'Mine' : 'From coach'}
                 </Text>
               </View>
               <Text style={[font(500, 14), foodText.muted]}>
@@ -331,6 +335,7 @@ export default function RecipeDetailScreen() {
                 {recipeTimesLine(recipe.prepMinutes, recipe.cookMinutes)}
               </Text>
             ) : null}
+            {sharing.row}
           </Card>
 
           {error ? (
@@ -525,6 +530,7 @@ export default function RecipeDetailScreen() {
         onPick={(m) => void add(m)}
         onClose={() => setCardOpen(false)}
       />
+      {sharing.sheet}
     </Screen>
   );
 }

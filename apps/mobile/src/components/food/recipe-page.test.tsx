@@ -32,6 +32,8 @@ vi.mock('@/components/food/food-input', () => ({ FoodInput: 'FoodInput' }));
 vi.mock('./food-type', () => ({ font: (w: number, size: number) => ({ w, size }), foodText: { title: {}, muted: {}, overline: {} }, runFont: (_r: unknown, size: number) => ({ size }) }));
 vi.mock('@/components/food/food-type', () => import('./food-type'));
 vi.mock('@/components/food/icons', () => ({ StarIcon: 'StarIcon' }));
+let sharing: { row: unknown; sheet: unknown; toast: unknown };
+vi.mock('@/components/food/recipe-sharing', () => ({ useRecipeSharing: () => sharing }));
 vi.mock('@/components/ui', () => ({ Button: 'Button', Card: 'Card', ErrorText: 'ErrorText', Screen: 'Screen', TextButton: 'TextButton' }));
 vi.mock('@/components/ui/painter-style', () => ({ accentWashImage: () => 'wash' }));
 vi.mock('@/components/ui/nav-buttons', () => ({ BackButton: 'BackButton', RoundButton: 'RoundButton' }));
@@ -84,6 +86,7 @@ describe('the recipe page', () => {
   beforeEach(() => {
     slots = [];
     recipe = full;
+    sharing = { row: null, sheet: null, toast: null };
   });
 
   it('at the largest text the servings words take a whole line, the stepper wraps under them, and its signs stay whole', () => {
@@ -178,11 +181,20 @@ describe('the recipe page', () => {
     expect(got).toEqual(expect.arrayContaining(['recipe-hero', 'recipe-name', 'recipe-servings-card', 'recipe-kcal-card', 'recipe-macro-fat', 'recipe-edit']));
   });
 
-  it('a coach recipe: "From your coach", no Mine and no Edit recipe', () => {
+  it('sharing: the row is the last thing in the top card, the sheet and the toast are the screen’s', () => {
+    sharing = { row: { type: 'View', props: { testID: 'share-row' } }, sheet: { type: 'View', props: { testID: 'share-sheet' } }, toast: 'toast' };
+    const els = page();
+    const hero = els.find((e) => e.props.testID === 'recipe-hero')!;
+    expect(ids(walk(hero.props.children)).at(-1)).toBe('share-row');
+    expect(ids(els)).toContain('share-sheet');
+    expect((els.find((e) => e.type === 'Screen')!.props as { toast?: unknown }).toast).toBe('toast');
+  });
+
+  it('a coach recipe: "From coach", no Mine and no Edit recipe', () => {
     recipe = { ...full, ownerRole: 'coach', ownerId: 'coach', sharedAt: '2026-12-20T00:00:00Z' };
     const els = page();
     const hero = text(els.find((e) => e.props.testID === 'recipe-hero'));
-    expect(hero).toContain('From your coach');
+    expect(hero).toContain('From coach');
     expect(hero).not.toContain('Mine');
     expect(ids(els)).not.toContain('recipe-edit');
   });

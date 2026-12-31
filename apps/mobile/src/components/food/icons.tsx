@@ -168,6 +168,24 @@ export function AddMark({ size = 16, color = palette.ink }: { size?: number; col
   );
 }
 
+/** Sharing a recipe: two arrows round (the group sees the earlier version, Update). */
+export function RefreshIcon({ size = 20, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.2} {...hidden}>
+      <Path d="M20 11a8 8 0 0 0-14.3-4.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.3 4.5L20 15M20 20v-5h-5" />
+    </Svg>
+  );
+}
+
+/** An "i" in a circle (removed by the coach, and a failed share). */
+export function InfoIcon({ size = 20, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2} {...hidden}>
+      <Path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5.5M12 7.5h.01" />
+    </Svg>
+  );
+}
+
 /** A list: three lines with a dot each (the Shopping list button on My meal plan). */
 export function ListIcon({ size = 20, color = palette.ink }: { size?: number; color?: ColorValue }) {
   return (
