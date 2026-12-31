@@ -1,5 +1,5 @@
 import { useCameraPermissions } from 'expo-camera';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Linking, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { calorieWarning, canEditCustomFood, customFoodFormFrom, customFoodPayload, emptyCustomFoodForm, foodErrorMessage, foodLoadErrorMessage, isUuid, naturalSugar, switchFoodMode, type CustomFoodField, type CustomFoodForm, type FoodMode, type LoggableFood } from '@caltracker/shared';
@@ -19,6 +19,7 @@ import { formFromDraft, labelNote, marksAfterChange, type LabelMarks } from '@/l
 import { useLabelPhoto } from '@/lib/label-photo-flag';
 import { FoodCallError, fetchCustomFood, fetchCustomFoodByVersion, saveCustomFood } from '@/lib/food-items-api';
 import { useSession } from '@/lib/session';
+import { useFocusEffect } from '@/lib/use-focus-effect';
 import { useDiscardGuard } from '@/lib/use-discard-guard';
 import { inputFill, palette, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
