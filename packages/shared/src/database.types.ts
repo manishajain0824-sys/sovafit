@@ -8141,6 +8141,7 @@ export type Database = {
           photo_thumb_path: string | null
           photo_width: number | null
           prep_minutes: number | null
+          saved_from_recipe_id: string | null
           saved_from_share_id: string | null
           saved_from_user_id: string | null
           shared_all_at: string | null
@@ -8170,6 +8171,7 @@ export type Database = {
           photo_thumb_path?: string | null
           photo_width?: number | null
           prep_minutes?: number | null
+          saved_from_recipe_id?: string | null
           saved_from_share_id?: string | null
           saved_from_user_id?: string | null
           shared_all_at?: string | null
@@ -8199,6 +8201,7 @@ export type Database = {
           photo_thumb_path?: string | null
           photo_width?: number | null
           prep_minutes?: number | null
+          saved_from_recipe_id?: string | null
           saved_from_share_id?: string | null
           saved_from_user_id?: string | null
           shared_all_at?: string | null
@@ -8212,6 +8215,13 @@ export type Database = {
             columns: ["current_version_id"]
             isOneToOne: false
             referencedRelation: "recipe_versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recipes_saved_from_recipe_id_fkey"
+            columns: ["saved_from_recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
             referencedColumns: ["id"]
           },
           {
@@ -10373,6 +10383,7 @@ export type Database = {
         Args: { p_community_id: string }
         Returns: number
       }
+      community_recipe_lines: { Args: { p_share_id: string }; Returns: Json }
       community_recipe_reshare_blocked: {
         Args: { p_recipe: string }
         Returns: boolean
@@ -11146,6 +11157,15 @@ export type Database = {
         Returns: undefined
       }
       save_body_measurement: { Args: { p: Json }; Returns: string }
+      save_changed_recipe: {
+        Args: {
+          p_ingredients: Json
+          p_recipe: Json
+          p_share_id?: string
+          p_source_recipe?: string
+        }
+        Returns: Json
+      }
       save_checkin_schedule: {
         Args: {
           p_client_id: string
