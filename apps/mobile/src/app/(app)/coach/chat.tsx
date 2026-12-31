@@ -146,8 +146,10 @@ export default function CoachChat() {
   const held = actions.held ? (byId.get(actions.held.id) ?? null) : null;
   const heldMenu = held ? menuOf(held) : null;
   // A row's key is its message's client id (buildChatRows).
-  const heldKey = held && heldMenu ? held.clientMsgId : null;
-  const hold = useHoldList<ChatRow>(heldKey, actions.close, { actions: heldMenu?.items.length ?? 0, tray: heldMenu?.reactions ?? false }, { top: headerHeight, bottom: footerHeight });
+  const wantedKey = held && heldMenu ? held.clientMsgId : null;
+  const hold = useHoldList<ChatRow>(wantedKey, actions.close, { actions: heldMenu?.items.length ?? 0, tray: heldMenu?.reactions ?? false }, { top: headerHeight, bottom: footerHeight });
+  // Also while the menu closes, so it can animate out.
+  const heldKey = hold.shownKey;
 
   const loadEarlier = chat?.loadEarlier ?? never;
   const replies = useChatReplies<ChatRow>({ kind: 'message', messages: sent, rows, listRef: hold.list.ref, hasMore, loadEarlier, rereadOn: chat?.offPage ?? 0 });
@@ -364,6 +366,7 @@ export default function CoachChat() {
                   onLayout={hold.onHeldLayout}
                   onClose={actions.close}
                   mine={mine}
+                  first={runs.get(r.key)?.first ?? true}
                   tray={menu.reactions ? <ReactionTray mine={myReaction} onPick={(key) => actions.pickReaction(stored.id, key)} /> : null}
                   menu={<ActionMenu actions={heldActions(stored, menu.items)} />}
                 >
