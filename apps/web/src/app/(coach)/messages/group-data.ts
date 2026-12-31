@@ -163,7 +163,7 @@ export type GroupDetail = {
   /** Stored path of the group's icon in group-chat-icons, or null. */
   iconPath: string | null;
   /** Current clients in the group. */
-  members: { id: string; name: string }[];
+  members: { id: string; name: string; admin: boolean }[];
   /** Current clients who are not in it (to add). */
   others: { id: string; name: string }[];
   /** Display names of everyone whose messages may show (coaches, members, past members), by user id. */
@@ -183,7 +183,8 @@ export async function loadGroupDetail(supabase: Db, workspaceId: string, groupId
   ]);
   if (profiles.error) throw new Error(`Could not load members: ${profiles.error.message}`);
   const fullName = new Map(clients.map((c) => [c.id, c.name]));
-  const inGroup = new Set(profiles.data.filter((p) => p.role === 'client').map((p) => p.user_id));
+  const admins = new Set(profiles.data.filter((p) => p.role === 'admin').map((p) => p.user_id));
+  const inGroup = new Set(profiles.data.filter((p) => p.role === 'client' || p.role === 'admin').map((p) => p.user_id));
   const senderNames: Record<string, string> = {};
   for (const p of profiles.data) if (p.display_name) senderNames[p.user_id] = p.display_name;
   for (const c of clients) senderNames[c.id] = c.name;
@@ -193,7 +194,7 @@ export async function loadGroupDetail(supabase: Db, workspaceId: string, groupId
     name: group.data.name,
     archived: group.data.archived_at !== null,
     iconPath: group.data.icon_path,
-    members: [...inGroup].map((id) => ({ id, name: fullName.get(id) ?? senderNames[id] ?? 'Client' })).sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })),
+    members: [...inGroup].map((id) => ({ id, name: fullName.get(id) ?? senderNames[id] ?? 'Client', admin: admins.has(id) })).sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })),
     others: clients.filter((c) => !inGroup.has(c.id)),
     senderNames,
     rows,
