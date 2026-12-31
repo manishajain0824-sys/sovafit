@@ -1,7 +1,7 @@
 begin;
 select plan(55);
 
--- The recipe post card and recipe reports (20261230800100_community_recipe_posts.sql). Workspace A: coach A, clients
+-- The recipe post card and recipe reports (20261230930000_community_recipe_posts.sql). Workspace A: coach A, clients
 -- A1 (sharer), A2 (reporter), A3. Workspace B: coach B, client B1.
 select tests.create_user('rp-coach-a@t.local', 'Coach A') as coach_a \gset
 select tests.create_user('rp-a1@t.local', 'Client A1') as a1 \gset
