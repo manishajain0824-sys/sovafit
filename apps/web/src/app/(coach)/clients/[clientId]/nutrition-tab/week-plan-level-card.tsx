@@ -228,7 +228,6 @@ export function LevelCard({
   const lowestWords = `${who} recommended lowest (${groupNumber(floor)}, from the calculator)`;
   const lowerDaysToo = !linear && under ? `Lower days are ${groupNumber(floor - days.low)} under. ` : '';
 
-
   return (
     <div className={styles.card} data-level-card>
       <div className={styles.inner}>
@@ -279,12 +278,16 @@ export function LevelCard({
                 </span>
                 {g.key === 'daily' ? (
                   <span className={styles.pickLine}>
-                    <span className={styles.pickMacros}>{macrosOf(g.key)}</span>
+                    <span className={styles.pickMacros} data-room="P 000 · C 000 · F 000 g">
+                      <span>{macrosOf(g.key)}</span>
+                    </span>
                     {tagRow(g.key)}
                   </span>
                 ) : (
                   <>
-                    <span className={styles.pickMacros}>{macrosOf(g.key)}</span>
+                    <span className={styles.pickMacros} data-room="P 000 · C 000 · F 000 g">
+                      <span>{macrosOf(g.key)}</span>
+                    </span>
                     {tagRow(g.key)}
                   </>
                 )}

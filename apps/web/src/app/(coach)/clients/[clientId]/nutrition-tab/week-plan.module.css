@@ -83,7 +83,7 @@
 .goalNumbers > span, .goalNumbers::after { grid-area: 1 / 1; }
 .goalNumbers::after { content: attr(data-room); visibility: hidden; }
 .goalNumbers s { margin-right: 6px; font-weight: 600; color: var(--ct-text2); }
-.goalNote { margin: 4px 0 0; font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--ct-text2); }
+.goalNote { text-wrap: balance; margin: 4px 0 0; font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--ct-text2); }
 .goalNote + .goalNote { margin-top: 2px; }
 .cols4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--ct-space-2); }
 .cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ct-space-2); }

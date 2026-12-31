@@ -274,19 +274,13 @@ async function look(page: Page, name: string) {
   const sizes = { computer: { width: 1440, height: 2600 }, ipad: { width: 820, height: 3400 }, phone: { width: 390, height: 4600 } };
   for (const big of name === 'too-low' || name === 'normal' ? [false, true] : [false]) {
     for (const [size, viewport] of Object.entries(sizes)) {
-      await page.setViewportSize(viewport);
-      if (big) {
-        await page.evaluate(() => {
-          const all = [...document.querySelectorAll<HTMLElement>('[data-week-plan] *')].filter((el) => !el.closest('svg')).map((el) => [el, parseFloat(getComputedStyle(el).fontSize)] as const);
-          for (const [el, font] of all) el.style.fontSize = `${font * 1.6}px`;
-        });
-      }
+      // Largest text: the browser's page zoom at 150% leaves two thirds of the width.
+      await page.setViewportSize(big ? { width: Math.round(viewport.width / 1.5), height: viewport.height + 1200 } : viewport);
       for (const scheme of ['light', 'dark'] as const) {
         await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), scheme);
         await page.waitForTimeout(200);
         await page.locator('[data-week-plan]').screenshot({ path: `${dir}/${name}-${size}${big ? '-largest-text' : ''}-${scheme}.png` });
       }
-      if (big) await page.evaluate(() => document.querySelectorAll<HTMLElement>('[data-week-plan] *').forEach((el) => { el.style.fontSize = ''; }));
     }
   }
   await page.setViewportSize(before);
@@ -323,6 +317,10 @@ test('daily calories: the whole week moves, alerts on both sides never block, an
   const low = page.locator('[data-under-minimum]');
   await expect(low).toContainText('Daily calories are 85 kcal under Wen’s recommended lowest (1,333, from the calculator).');
   await page.getByRole('button', { name: 'Type exact numbers' }).click();
+  // On a phone nothing runs out of the choices or the card.
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.locator('[data-level-card] [data-group]').evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).length)).toBe(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await look(page, 'too-low');
   const save = page.getByRole('button', { name: 'Save plan' });
   await expect(save).not.toHaveAttribute('aria-disabled', 'true');
