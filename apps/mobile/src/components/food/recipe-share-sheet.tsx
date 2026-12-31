@@ -13,6 +13,8 @@ import { useKeyboardHeight } from './shopping-parts';
 
 /** The post's words: share_community_recipe refuses more. */
 const WORDS_MAX = 2000;
+/** The keyboard's slide takes about a quarter of a second. */
+const KEYBOARD_SETTLE_MS = 350;
 
 /**
  * Who sees it and what they see, before anything is shared (drawings 2, 32, 41, 43). The words scroll and Share stays
@@ -26,18 +28,20 @@ export function RecipeShareSheet({ visible, hasPhoto, busy, error, onShare, onCl
   useEffect(() => {
     if (visible) setWords('');
   }, [visible]);
-  // The words box is last in the scroll: when the keyboard shrinks the sheet, bring it back into view.
+  // The words box is last in the scroll: once the keyboard has shrunk the sheet, bring it back into view.
   const scroll = useRef<ScrollViewInstance>(null);
-  const showWords = () => {
-    if (keyboard > 0) scroll.current?.scrollToEnd({ animated: false });
-  };
+  useEffect(() => {
+    if (keyboard === 0) return;
+    const t = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), KEYBOARD_SETTLE_MS);
+    return () => clearTimeout(t);
+  }, [keyboard]);
 
   const card = (
     <>
       <View style={styles.head}>
         <SheetHeader title={SHARE_TITLE} onClose={onClose} closeTestID="share-sheet-close" />
       </View>
-      <ScrollView ref={scroll} onLayout={showWords} style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" testID="share-sheet-scroll">
+      <ScrollView ref={scroll} style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" testID="share-sheet-scroll">
         <Text style={foodText.overline} accessibilityRole="header">
           {SHARE_SHEET.whoLabel}
         </Text>

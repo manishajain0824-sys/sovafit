@@ -54,7 +54,10 @@ describe('The share sheet with the keyboard up', () => {
 
   it('scrolls to the words box when the keyboard shrinks the sheet, so what you type is in view', () => {
     expect(src).toContain('const scroll = useRef<ScrollViewInstance>(null);');
-    expect(src).toMatch(/<ScrollView ref=\{scroll\} onLayout=\{showWords\}/);
-    expect(src).toContain('if (keyboard > 0) scroll.current?.scrollToEnd({ animated: false });');
+    expect(src).toContain('<ScrollView ref={scroll}');
+    // Scrolled once the keyboard has finished moving: a scroll during the layout itself does nothing on the phone.
+    expect(src).toContain('const t = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), KEYBOARD_SETTLE_MS);');
+    expect(src).toContain('return () => clearTimeout(t);');
+    expect(src).toContain('}, [keyboard]);');
   });
 });
