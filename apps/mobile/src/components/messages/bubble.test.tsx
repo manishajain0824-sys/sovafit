@@ -2,10 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 // Called as a function (no renderer): React Native's primitives are plain tags, and the one piece of state (the
 // held message's full height, measured on layout) is set from here.
-const measured = vi.hoisted(() => ({ height: 0, wrappedFor: null as string | null, fontScale: 1, os: 'ios' }));
+const measured = vi.hoisted(() => ({ height: 0, wrappedFor: null as string | null, fontScale: 1 }));
 vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), useState: (initial: unknown) => [initial === null ? measured.wrappedFor : measured.height, () => undefined] }));
 vi.mock('react-native', () => ({
-  Platform: { get OS() { return measured.os; } },
   Image: 'Image',
   Linking: { openURL: () => undefined },
   StyleSheet: { create: (s: unknown) => s },
@@ -19,6 +18,7 @@ vi.mock('@caltracker/design-tokens', () => ({ cardLevels: { light: { edge: 'edge
 vi.mock('@/theme/pressed', () => ({ withPressed: (s: unknown) => s }));
 vi.mock('@/theme/italic', () => ({ italicFont: () => ({ fontStyle: 'italic' }) }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'sans' }));
+vi.mock('@/theme/unseen-ink', () => ({ unseenInk: 'unseen-ink' }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ text: () => ({}), scheme: 'light' }) }));
 vi.mock('@/components/messages/quote-box', () => ({ QuoteBox: 'QuoteBox' }));
 vi.mock('@/components/photo/sharp-photo', () => ({ SharpPhoto: 'SharpPhoto', }));
@@ -347,21 +347,8 @@ describe('Bubble: an answer to another message', () => {
 });
 
 describe('Bubble: the room kept for the time is never seen', () => {
-  const roomColor = async (os: string) => {
-    measured.os = os;
-    vi.resetModules();
-    const fresh = await import('./bubble');
-    const els = walk(fresh.Bubble({ item: message, mine: false, seen: false, timeZone: 'UTC', urls: {}, onRetry: () => undefined, onDelete: () => undefined, onOpenPhoto: () => undefined }));
-    measured.os = 'ios';
-    const style = [byId(els, 'message-time-room')?.props.style].flat(3) as ({ color?: string } | undefined)[];
-    return style.reduce<string | undefined>((color, s) => s?.color ?? color, undefined);
-  };
-
-  it('iPhone: transparent', async () => {
-    expect(await roomColor('ios')).toBe('transparent');
-  });
-
-  it('Android: not "transparent" (a zero colour there is painted as the words are), but too faint to see', async () => {
-    expect(await roomColor('android')).toBe('#00000001');
+  it('is drawn in the unseen ink, which differs on Android (theme/unseen-ink)', () => {
+    const room = byId(draw({}), 'message-time-room');
+    expect([room?.props.style].flat(3).some((s) => (s as { color?: string } | undefined)?.color === 'unseen-ink')).toBe(true);
   });
 });
