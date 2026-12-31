@@ -108,6 +108,62 @@ export function addToCell(
   return { items: next.sort(byPlace), problem: null };
 }
 
+type Added = { items: BuilderItem[]; keys: string[]; problem: string | null };
+
+/** One add to several days of the tapped day's week. All days or none: the first day that refuses is named. */
+export function addToDays(
+  items: readonly BuilderItem[],
+  cell: Cell,
+  item: NewItem,
+  days: readonly number[],
+  opts: { asChoice?: boolean; makeKey?: () => string } = {},
+): Added {
+  const makeKey = opts.makeKey ?? (() => crypto.randomUUID());
+  let next = [...items];
+  const keys: string[] = [];
+  for (const day of [...days].sort((a, b) => a - b)) {
+    const target = { ...cell, day };
+    const first = opts.asChoice ? cellItems(next, target)[0] : undefined;
+    const key = makeKey();
+    const out = addToCell(next, target, item, { makeKey: () => key, ...(first ? { choiceWith: first.key } : {}) });
+    if (out.problem) return { items: [...items], keys: [], problem: days.length > 1 ? `${dayName(day)}: ${out.problem}` : out.problem };
+    next = out.items;
+    keys.push(key);
+  }
+  return { items: next, keys, problem: null };
+}
+
+/** "Copy to N days": the whole meal, choices kept, next to whatever each day already has. All days or none. */
+export function copyMealToDays(items: readonly BuilderItem[], from: Cell, days: readonly number[], makeKey: () => string = () => crypto.randomUUID()): Added {
+  const source = cellItems(items, from);
+  let next = [...items];
+  const keys: string[] = [];
+  for (const day of [...days].sort((a, b) => a - b)) {
+    if (day === from.day) continue;
+    const groups = new Map<number, string>();
+    for (const i of source) {
+      const { altGroup, kind, refId, servingLabel, quantity, name, kcal, protein, carbs, fat } = i;
+      const item: NewItem = { kind, refId, servingLabel, quantity, name, kcal, protein, carbs, fat };
+      const mate = altGroup === null ? undefined : groups.get(altGroup);
+      const key = makeKey();
+      const out = addToCell(next, { ...from, day }, item, { makeKey: () => key, ...(mate ? { choiceWith: mate } : {}) });
+      if (out.problem) return { items: [...items], keys: [], problem: `${dayName(day)}: ${out.problem}` };
+      if (altGroup !== null && !mate) groups.set(altGroup, key);
+      next = out.items;
+      keys.push(key);
+    }
+  }
+  return { items: next, keys, problem: null };
+}
+
+/** "Mon to Fri", "Mon, Wed", "every day": the days named in the message after an add. */
+export function daysText(days: readonly number[]): string {
+  const d = [...days].sort((a, b) => a - b);
+  if (d.length === 7) return 'every day';
+  if (d.length >= 3 && d[d.length - 1]! - d[0]! === d.length - 1) return `${dayName(d[0]!)} to ${dayName(d[d.length - 1]!)}`;
+  return d.map(dayName).join(', ');
+}
+
 /** Removes an item; a choice left with one option becomes a plain item. */
 export function removeItem(items: readonly BuilderItem[], key: string): BuilderItem[] {
   const gone = items.find((i) => i.key === key);
