@@ -264,10 +264,10 @@ reset role;
 select is((select count(*)::int from private.group_message_edits where message_id = :'m_zed'), 0,
   'nobody reported it, so nothing of its words is left');
 select tests.act_as(:'kim');
-select is(tests.gd_sees(:'m_zed'), null, 'members see no row of a message the coach removed');
+select is(tests.gd_sees(:'m_zed'), 'line', 'members keep the empty row of a message the coach removed (20261231100000)');
 reset role;
 select tests.act_as(:'zed');
-select is(tests.gd_sees(:'m_zed'), null, 'nor does its sender');
+select is(tests.gd_sees(:'m_zed'), 'line', 'so does its sender');
 select is(tests.gd_delete(:'m_zed'), '22023:message_gone', 'who cannot delete it');
 select is(tests.gd_edit(:'m_zed', 'Again'), '22023:message_gone', 'nor edit it');
 reset role;
