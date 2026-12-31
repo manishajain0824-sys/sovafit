@@ -331,31 +331,77 @@ Deno.test('delete-account: without PostHog configured it is skipped', async () =
   }
 });
 
-Deno.test('delete-account: a coach upload that races in during the delete is swept up afterwards', async () => {
+/** The service client, with `before` run just before the account is deleted (after the first file sweep). */
+function adminWithDelete(before: () => Promise<void>): SupabaseClient {
+  const c = createClient(URL_, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
+  const real = c.auth.admin.deleteUser.bind(c.auth.admin);
+  c.auth.admin.deleteUser = async (...args: Parameters<typeof real>) => {
+    await before();
+    return real(...args);
+  };
+  return c;
+}
+async function upload(bucket: string, path: string, type: string) {
+  const { error } = await admin.storage
+    .from(bucket)
+    .upload(path, new Blob([new Uint8Array([1])], { type }), { contentType: type });
+  if (error) throw error;
+}
+
+Deno.test('delete-account: files added while the account is being deleted go too; another client keeps theirs', async () => {
+  const other: { bucket: string; path: string }[] = [];
   try {
     const s = await seed();
+    const kay = await makeUser('da-other', 'Kay', 'Fox');
+    const m = await admin.from('workspace_members').insert({ workspace_id: s.ws, user_id: kay.id, role: 'client' });
+    if (m.error) throw m.error;
+    const convs = await admin.from('conversations').upsert(
+      [{ workspace_id: s.ws, client_id: kay.id }],
+      { onConflict: 'workspace_id,client_id' },
+    ).select('id').single();
+    if (convs.error) throw convs.error;
+    other.push(
+      { bucket: 'avatars', path: `${kay.id}/avatar.webp` },
+      { bucket: 'meal-photos', path: `${s.ws}/${kay.id}/${crypto.randomUUID()}.webp` },
+      { bucket: 'message-images', path: `${s.ws}/${convs.data.id}/${crypto.randomUUID()}.webp` },
+    );
+    for (const f of other) await upload(f.bucket, f.path, 'image/webp');
+
+    const convFolder = s.files.find((f) => f.bucket === 'message-images')!.path.split('/').slice(0, 2).join('/');
+    const late = [
+      { bucket: 'scan-attachments', path: `${s.ws}/${s.client.id}/${crypto.randomUUID()}.pdf`, type: 'application/pdf' },
+      { bucket: 'message-images', path: `${convFolder}/${crypto.randomUUID()}.webp`, type: 'image/webp' },
+    ];
     const token = await jwtFor(s.client.email);
-    const late = `${s.ws}/${s.client.id}/${crypto.randomUUID()}.pdf`;
-    let calls = 0;
     const { handler } = handlerWith({
-      purgeStorage: async (a, objects) => {
-        calls++;
-        const out = await purgeStorage(a, objects);
-        if (calls === 1) {
-          // The coach uploads an InBody PDF into the client's folder just after the first sweep.
-          const up = await admin.storage
-            .from('scan-attachments')
-            .upload(late, new Blob([new Uint8Array([1])], { type: 'application/pdf' }), { contentType: 'application/pdf' });
-          if (up.error) throw up.error;
-        }
-        return out;
-      },
+      supabaseAdmin: adminWithDelete(async () => {
+        for (const f of late) await upload(f.bucket, f.path, f.type);
+      }),
     });
     const res = await handler(post(token));
     assertEquals(res.status, 200);
     await res.body?.cancel();
-    assertEquals(calls, 2, 'a second sweep runs after the account is deleted');
-    assertEquals(await fileExists('scan-attachments', late), false, 'the late upload is gone');
+    assertEquals(await userExists(s.client.id), false);
+    for (const f of [...s.files, ...late]) assertEquals(await fileExists(f.bucket, f.path), false, `${f.bucket} file is gone`);
+    assertEquals(await userExists(kay.id), true);
+    for (const f of other) assertEquals(await fileExists(f.bucket, f.path), true, `the other client's ${f.bucket} file stays`);
+    assertEquals(await fileExists('avatars', s.coachAvatar), true, 'the coach avatar stays');
+  } finally {
+    for (const f of other) await admin.storage.from(f.bucket).remove([f.path]);
+    await cleanup();
+  }
+});
+
+Deno.test('delete-account: a file that will not go keeps the account, so a retry can finish', async () => {
+  try {
+    const s = await seed();
+    const token = await jwtFor(s.client.email);
+    const { handler, sent } = handlerWith({ purgeStorage: (_a, objects) => Promise.resolve({ removed: objects.length }) });
+    const res = await handler(post(token));
+    assertEquals(res.status, 500);
+    assertEquals(await res.json(), { error: 'retry' });
+    assertEquals(await userExists(s.client.id), true);
+    assertEquals(sent.length, 0);
   } finally {
     await cleanup();
   }
@@ -365,16 +411,27 @@ Deno.test('delete-account: a failed second sweep is logged, never a failed delet
   try {
     const s = await seed();
     const token = await jwtFor(s.client.email);
-    let calls = 0;
+    const late = `${s.ws}/${s.client.id}/${crypto.randomUUID()}.pdf`;
+    let deleting = false;
+    let failed = 0;
     const { handler, sent } = handlerWith({
-      purgeStorage: (a, objects) => (++calls === 1 ? purgeStorage(a, objects) : Promise.reject(new Error('storage down'))),
+      supabaseAdmin: adminWithDelete(async () => {
+        await upload('scan-attachments', late, 'application/pdf');
+        deleting = true;
+      }),
+      purgeStorage: (a, objects) => {
+        if (!deleting) return purgeStorage(a, objects);
+        failed++;
+        return Promise.reject(new Error('storage down'));
+      },
     });
     const res = await handler(post(token));
     assertEquals(res.status, 200);
     assertEquals(await res.json(), { deleted: true });
-    assertEquals(calls, 2);
+    assert(failed > 0, 'the second sweep was tried');
     assertEquals(await userExists(s.client.id), false);
     assertEquals(sent.length, 1, 'the coach is still told');
+    await admin.storage.from('scan-attachments').remove([late]);
   } finally {
     await cleanup();
   }

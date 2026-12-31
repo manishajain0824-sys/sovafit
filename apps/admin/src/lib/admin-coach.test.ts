@@ -25,4 +25,10 @@ describe('deletedMessage', () => {
       "W deleted · 2 clients emailed · 1 email couldn't be sent (see the function logs) · 1 coach account couldn't be removed: ask a developer",
     );
   });
+
+  it('says when files are left', () => {
+    expect(
+      deletedMessage({ workspaceName: 'W', clientsEmailed: 0, emailsFailed: 0, accountsNotDeleted: 0, filesLeft: true }),
+    ).toBe("W deleted · some files couldn't be removed: ask a developer");
+  });
 });
