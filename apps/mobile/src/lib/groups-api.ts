@@ -23,11 +23,12 @@ import { OutboxSendError, type OutboxEntry } from './outbox';
 import { loadReactionRows } from './reactions-api';
 import { waitForWriter } from './writer-name';
 import { supabase } from './supabase';
+import { insertWithReply } from './reply-logic';
 
 type Insert = Database['public']['Tables']['group_messages']['Insert'];
 
 // edited_at and deleted_by came with the chat actions migrations: those are live before this code ships (hard gate).
-const COLUMNS = 'id, sender_id, body, image_paths, client_msg_id, created_at, edited_at, deleted_at, deleted_by, images_expired_at';
+export const GROUP_COLUMNS = 'id, sender_id, body, image_paths, client_msg_id, created_at, edited_at, deleted_at, deleted_by, images_expired_at, reply_to_id';
 const BUCKET = 'group-chat-images';
 export const GROUP_PAGE_SIZE = 100;
 /** Short, so a removed member's links stop working soon. */
@@ -93,7 +94,7 @@ export async function loadGroup(groupId: string, me: string): Promise<GroupInfo 
 export async function loadGroupMessages(groupId: string, before?: string): Promise<GroupMessageRow[]> {
   let q = supabase
     .from('group_messages')
-    .select(COLUMNS)
+    .select(GROUP_COLUMNS)
     .eq('group_id', groupId)
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
@@ -106,7 +107,7 @@ export async function loadGroupMessages(groupId: string, before?: string): Promi
 
 /** One message as stored now (after my own edit or delete); null when it can't be read or I can no longer see it. */
 export async function loadGroupMessage(messageId: string): Promise<GroupMessageRow | null> {
-  const { data, error } = await supabase.from('group_messages').select(COLUMNS).eq('id', messageId).maybeSingle();
+  const { data, error } = await supabase.from('group_messages').select(GROUP_COLUMNS).eq('id', messageId).maybeSingle();
   return error ? null : data;
 }
 
@@ -146,15 +147,15 @@ export async function sendGroupEntry(entry: OutboxEntry, workspaceId: string, me
     await uploadPhoto(target.thumb, photoUri(p.thumbUri), type);
     imagePaths.push(target.full);
   }
-  const row = { group_id: groupId, body: entry.body, image_paths: imagePaths, client_msg_id: entry.clientMsgId };
+  const row = { group_id: groupId, body: entry.body, image_paths: imagePaths, client_msg_id: entry.clientMsgId, ...(entry.replyToId ? { reply_to_id: entry.replyToId } : null) };
   // The message row names no sender (the database fills in the caller): after a slow upload it must not go out as
   // someone else who signed in meanwhile. It waits for its writer.
   if (!writerHere()) throw waitForWriter();
   // workspace_id is copied by a trigger (no privilege to set it), so the narrow row is cast.
-  const { data, error, status } = await supabase.from('group_messages').insert(row as Insert).select(COLUMNS).single();
+  const { data, error, status } = await insertWithReply(row, (r) => supabase.from('group_messages').insert(r as Insert).select(GROUP_COLUMNS).single());
   if (!error) return data;
   if (error.code === '23505') {
-    const again = await supabase.from('group_messages').select(COLUMNS).eq('sender_id', me).eq('client_msg_id', entry.clientMsgId).single();
+    const again = await supabase.from('group_messages').select(GROUP_COLUMNS).eq('sender_id', me).eq('client_msg_id', entry.clientMsgId).single();
     if (!again.error) return again.data;
     if (isNetworkFailure(again.error) || isSignedOutAnswer(again.status)) throw new OutboxSendError('network', again.error.message);
     throw new OutboxSendError('refused', errorMessage('message_send_failed'));

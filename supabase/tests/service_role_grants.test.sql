@@ -1,5 +1,5 @@
 begin;
-select plan(22);
+select plan(24);
 
 select table_privs_are('public', 'profiles', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
   'service_role has exactly select/insert/update/delete on profiles');
@@ -43,6 +43,11 @@ select table_privs_are('public', 'workout_log_comments', 'service_role', array['
 
 select table_privs_are('public', 'coach_meals', 'service_role', array['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
   'service_role has exactly select/insert/update/delete on coach_meals');
+-- One recipe list: Meal shares are written only by the sharing functions (security definer).
+select table_privs_are('public', 'coach_meal_shares', 'service_role', array['SELECT'],
+  'service_role only reads coach_meal_shares');
+select table_privs_are('public', 'coach_meal_shares', 'authenticated', array['SELECT'],
+  'authenticated only reads coach_meal_shares');
 
 select table_privs_are('public', 'community_recipes', 'service_role', array['SELECT'],
   'service_role only reads community_recipes');

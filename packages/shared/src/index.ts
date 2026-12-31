@@ -896,6 +896,23 @@ export {
   reportCardParts,
   whoReactedList,
 } from './messages/chat-view';
+export { isBadReply, quoteFromRow, quoteLine, quoteOfMessage, quoteToShow, quoteWho } from './messages/reply';
+export type { QuotedMessage, ReplyQuote, ReplyQuoteRow } from './messages/reply';
+export {
+  SEARCH_MIN_LETTERS,
+  highlightParts,
+  likePattern,
+  mediaCountLabel,
+  mediaPhotos,
+  mediaSections,
+  photoTimeLabel,
+  resultCountLabel,
+  resultDateLabel,
+  searchSnippet,
+  searchTerm,
+  shownInSearch,
+} from './messages/search';
+export type { HighlightPart, MediaPhoto, MediaRow, MediaSection } from './messages/search';
 export type { DeletedBy, EditSaveState, MenuItem, PhoneMenuItem, ReactedPerson, ReactionPillFace, ReactionPillModel, ReportCardParts } from './messages/chat-view';
 export { FULL_MAX_EDGE, THUMB_MAX_EDGE, MAX_PHOTOS, fitWithin, photoPaths, thumbPathOf, isAlreadyUploaded, mergeById } from './messages/photos';
 export type { PhotoExt } from './messages/photos';
@@ -1962,6 +1979,8 @@ export {
   broadcastAudienceProblem,
   broadcastSummary,
   groupIconPaths,
+  groupMemberLine,
+  groupSenderLabel,
   groupNameProblem,
   groupPhotoPaths,
   groupRefusal,
@@ -2078,7 +2097,9 @@ export {
   shoppingWeek,
   shoppingWeekLabel,
 } from './food/shopping-list';
-export type { AddItemChip, AddItemsSuggestions, NewOwnItem, ShoppingIngredient, ShoppingLine, ShoppingMeal, ShoppingRawLine, ShoppingRecipe, ShoppingTextRow, ShoppingUnit } from './food/shopping-list';
+export { addedToast, entryButtonState, openCount, recipeEntryKeys, recipeEntryMeals, recipeListTarget } from './food/shopping-recipes';
+export type { EntryBookRef, RecipeEntry, RecipeListTarget } from './food/shopping-recipes';
+export type { AddedRecipe, AddItemChip, AddItemsSuggestions, NewOwnItem, ShoppingIngredient, ShoppingLine, ShoppingMeal, ShoppingRawLine, ShoppingRecipe, ShoppingTextRow, ShoppingUnit } from './food/shopping-list';
 export { MY_PLAN_TEXT, futureLogReason, itemFacts, longDayLabel, mealCardText, planMadeForLine, planRunsLine, plannedDayLine, sheetDayLabel, stripDayNote } from './food/my-meal-plan';
 export type { CardItem, MealCardText } from './food/my-meal-plan';
 export { WEEK_MACRO_KCAL_MAX_SHARE, WEEK_MACRO_KCAL_MIN_SHARE, WEEK_MAX_HIGHER_DAYS, WEEK_TOTAL_TOLERANCE_KCAL, checkWeekDays, giveBackEvenly } from './food/week-plan-days';

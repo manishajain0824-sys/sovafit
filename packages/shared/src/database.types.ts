@@ -3205,8 +3205,48 @@ export type Database = {
           },
         ]
       }
+      coach_meal_shares: {
+        Row: {
+          client_id: string
+          coach_meal_id: string
+          created_at: string
+          shared_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          coach_meal_id: string
+          created_at?: string
+          shared_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          coach_meal_id?: string
+          created_at?: string
+          shared_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coach_meal_shares_workspace_id_coach_meal_id_fkey"
+            columns: ["workspace_id", "coach_meal_id"]
+            isOneToOne: false
+            referencedRelation: "coach_meals"
+            referencedColumns: ["workspace_id", "id"]
+          },
+          {
+            foreignKeyName: "coach_meal_shares_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       coach_meals: {
         Row: {
+          audience: string
           calories: number | null
           carbs_g: number | null
           created_at: string
@@ -3222,10 +3262,12 @@ export type Database = {
           photo_thumb_path: string | null
           photo_width: number | null
           protein_g: number | null
+          shared_all_at: string | null
           updated_at: string
           workspace_id: string
         }
         Insert: {
+          audience?: string
           calories?: number | null
           carbs_g?: number | null
           created_at?: string
@@ -3241,10 +3283,12 @@ export type Database = {
           photo_thumb_path?: string | null
           photo_width?: number | null
           protein_g?: number | null
+          shared_all_at?: string | null
           updated_at?: string
           workspace_id: string
         }
         Update: {
+          audience?: string
           calories?: number | null
           carbs_g?: number | null
           created_at?: string
@@ -3260,6 +3304,7 @@ export type Database = {
           photo_thumb_path?: string | null
           photo_width?: number | null
           protein_g?: number | null
+          shared_all_at?: string | null
           updated_at?: string
           workspace_id?: string
         }
@@ -6396,6 +6441,7 @@ export type Database = {
           edited_at: string | null
           id: string
           image_paths: string[]
+          reply_to_id: string | null
           sender_id: string
           workspace_id: string
         }
@@ -6409,6 +6455,7 @@ export type Database = {
           edited_at?: string | null
           id?: string
           image_paths?: string[]
+          reply_to_id?: string | null
           sender_id?: string
           workspace_id: string
         }
@@ -6422,6 +6469,7 @@ export type Database = {
           edited_at?: string | null
           id?: string
           image_paths?: string[]
+          reply_to_id?: string | null
           sender_id?: string
           workspace_id?: string
         }
@@ -6431,6 +6479,13 @@ export type Database = {
             columns: ["conversation_id"]
             isOneToOne: false
             referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_reply_to_id_fkey"
+            columns: ["reply_to_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
             referencedColumns: ["id"]
           },
           {
@@ -8055,6 +8110,7 @@ export type Database = {
       }
       recipes: {
         Row: {
+          audience: string
           categories: string[]
           cook_minutes: number | null
           cooked_weight_g: number | null
@@ -8077,11 +8133,13 @@ export type Database = {
           prep_minutes: number | null
           saved_from_share_id: string | null
           saved_from_user_id: string | null
+          shared_all_at: string | null
           updated_at: string
           workspace_id: string
           yield_servings: number
         }
         Insert: {
+          audience?: string
           categories?: string[]
           cook_minutes?: number | null
           cooked_weight_g?: number | null
@@ -8104,11 +8162,13 @@ export type Database = {
           prep_minutes?: number | null
           saved_from_share_id?: string | null
           saved_from_user_id?: string | null
+          shared_all_at?: string | null
           updated_at?: string
           workspace_id: string
           yield_servings: number
         }
         Update: {
+          audience?: string
           categories?: string[]
           cook_minutes?: number | null
           cooked_weight_g?: number | null
@@ -8131,6 +8191,7 @@ export type Database = {
           prep_minutes?: number | null
           saved_from_share_id?: string | null
           saved_from_user_id?: string | null
+          shared_all_at?: string | null
           updated_at?: string
           workspace_id?: string
           yield_servings?: number
@@ -8451,6 +8512,45 @@ export type Database = {
             columns: ["list_id"]
             isOneToOne: false
             referencedRelation: "shopping_lists"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shopping_list_recipes: {
+        Row: {
+          created_at: string
+          list_id: string
+          recipe_id: string
+          servings: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          list_id: string
+          recipe_id: string
+          servings: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          list_id?: string
+          recipe_id?: string
+          servings?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shopping_list_recipes_list_id_fkey"
+            columns: ["list_id"]
+            isOneToOne: false
+            referencedRelation: "shopping_lists"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shopping_list_recipes_recipe_id_fkey"
+            columns: ["recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
             referencedColumns: ["id"]
           },
         ]
@@ -10033,6 +10133,8 @@ export type Database = {
       can_upload_group_image: { Args: { p_name: string }; Returns: boolean }
       can_upload_progress_photo: { Args: { p_name: string }; Returns: boolean }
       can_view_community: { Args: { p_community_id: string }; Returns: boolean }
+      chat_quote_snippet: { Args: { p_body: string }; Returns: string }
+      chat_quote_thumb: { Args: { p_path: string }; Returns: string }
       chat_report_earlier_words: {
         Args: { p_report_id: string }
         Returns: {
@@ -10467,6 +10569,18 @@ export type Database = {
           user_id: string
         }[]
       }
+      group_message_reply_quotes: {
+        Args: { p_message_ids: string[] }
+        Returns: {
+          has_photo: boolean
+          message_id: string
+          reply_to_id: string
+          sender_id: string
+          snippet: string
+          state: string
+          thumb_path: string
+        }[]
+      }
       group_photo_files_to_prune: {
         Args: { p_limit?: number }
         Returns: string[]
@@ -10635,6 +10749,18 @@ export type Database = {
       message_photo_files_to_prune: {
         Args: { p_limit?: number }
         Returns: string[]
+      }
+      message_reply_quotes: {
+        Args: { p_message_ids: string[] }
+        Returns: {
+          has_photo: boolean
+          message_id: string
+          reply_to_id: string
+          sender_id: string
+          snippet: string
+          state: string
+          thumb_path: string
+        }[]
       }
       metric_layout_keys_valid: { Args: { p_keys: string[] }; Returns: boolean }
       move_added_workout: {
@@ -11255,6 +11381,10 @@ export type Database = {
         Args: { p_client: string; p_required: string[]; p_workspace: string }
         Returns: undefined
       }
+      set_coach_meal_audience: {
+        Args: { p_audience: string; p_meal_id: string }
+        Returns: undefined
+      }
       set_community_post_pinned: {
         Args: { p_pinned: boolean; p_post_id: string }
         Returns: undefined
@@ -11365,13 +11495,30 @@ export type Database = {
         Args: { p_program_id: string; p_weeks: number }
         Returns: number
       }
+      set_recipe_audience: {
+        Args: { p_audience: string; p_recipe_id: string }
+        Returns: undefined
+      }
       set_required_metrics_for_all: {
         Args: { p_required: string[]; p_workspace: string }
         Returns: number
       }
       set_share_usage: { Args: { p_on: boolean }; Returns: undefined }
+      set_shopping_recipe: {
+        Args: {
+          p_list: string
+          p_recipe: string
+          p_servings: number
+          p_untick: string[]
+        }
+        Returns: undefined
+      }
       set_workout_swap_for_all: {
         Args: { p_new_clients?: boolean; p_on: boolean; p_workspace: string }
+        Returns: number
+      }
+      share_coach_meal: {
+        Args: { p_client_ids: string[]; p_meal_id: string }
         Returns: number
       }
       share_community_recipe: {
@@ -11430,6 +11577,15 @@ export type Database = {
       share_recipe: {
         Args: { p_client_ids: string[]; p_recipe_id: string }
         Returns: number
+      }
+      share_recipes_and_meals: {
+        Args: {
+          p_all: boolean
+          p_client_ids: string[]
+          p_meal_ids: string[]
+          p_recipe_ids: string[]
+        }
+        Returns: Json
       }
       share_workout_any_time: {
         Args: { p_client_id: string; p_new_id: string; p_workout_id: string }
@@ -11577,6 +11733,10 @@ export type Database = {
         Returns: string[]
       }
       unregister_push_device: { Args: { p_token: string }; Returns: undefined }
+      unshare_coach_meal: {
+        Args: { p_client_ids: string[]; p_meal_id: string }
+        Returns: number
+      }
       unshare_recipe: {
         Args: { p_client_ids: string[]; p_recipe_id: string }
         Returns: number

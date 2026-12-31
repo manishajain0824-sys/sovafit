@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { dryRunProblem, lintMigration, mustFail, pendingFromDryRun, splitStatements, summaryMarkdown, tablesBefore, tablesCreated } from './migration-lint';
+import { dryRunProblem, extensionGucSets, HOSTED_GUC_RULE_AFTER, lintMigration, mustFail, pendingFromDryRun, splitStatements, summaryMarkdown, tablesBefore, tablesCreated } from './migration-lint';
 
 const rules = (sql: string) => lintMigration(sql).map((f) => f.rule);
 
@@ -185,5 +186,39 @@ Finished supabase db push.`;
     const [f] = finding;
     const md = summaryMarkdown('staging', false, ['a.sql'], [{ ...f!, message: String.raw`a\|b|c` }]);
     expect(md).toContain(String.raw`a\\\|b\|c`);
+  });
+});
+
+describe('hosted Postgres: function SET of an extension setting', () => {
+  it('flags a dotted (extension or placeholder) setting in CREATE / ALTER FUNCTION SET', () => {
+    const sql = [
+      "create or replace function public.f(p text) returns int language plpgsql security definer set search_path = ''",
+      "set pg_trgm.similarity_threshold = '0.29'",
+      'set enable_seqscan = off',
+      'as $$ begin return 1; end; $$;',
+      "alter function public.g() set pg_trgm.word_similarity_threshold to '0.4';",
+    ].join('\n');
+    expect(extensionGucSets(sql)).toEqual([
+      { line: 1, guc: 'pg_trgm.similarity_threshold' },
+      { line: 5, guc: 'pg_trgm.word_similarity_threshold' },
+    ]);
+  });
+
+  it('allows core settings in SET clauses, set_config in the body and top-level SET LOCAL', () => {
+    const sql = [
+      "set local lock_timeout = '5s';",
+      "create function public.f() returns void language plpgsql set search_path = '' set plan_cache_mode = 'force_custom_plan'",
+      "as $$ begin perform set_config('pg_trgm.similarity_threshold', '0.29', true); set local pg_trgm.x = 1; end; $$;",
+      "-- set pg_trgm.similarity_threshold = '0.3' in a comment",
+    ].join('\n');
+    expect(extensionGucSets(sql)).toEqual([]);
+  });
+
+  it('no migration after the applied ones sets an extension setting on a function (hosted Supabase refuses it)', () => {
+    const dir = join(__dirname, '..', 'supabase', 'migrations');
+    const found = readdirSync(dir)
+      .filter((f) => f.endsWith('.sql') && f.split('_')[0]! > HOSTED_GUC_RULE_AFTER)
+      .flatMap((f) => extensionGucSets(readFileSync(join(dir, f), 'utf8')).map((x) => `${f}:${x.line} ${x.guc}`));
+    expect(found).toEqual([]);
   });
 });

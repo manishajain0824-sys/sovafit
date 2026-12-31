@@ -1,5 +1,5 @@
 begin;
-select plan(71);
+select plan(72);
 
 -- Account deletion (Apple requires it in the app). The delete-account Edge Function removes the client's files
 -- through the Storage API, then deletes the auth user; this file proves the database half: deleting the auth user
@@ -61,6 +61,8 @@ select is(
     'client_weekly_drafts(sent_by)>auth.users:n',
     'closed_workspace_clients(user_id)>auth.users:c',
     'coach_home_prefs(coach_id)>auth.users:c',
+    -- One recipe list: a Meal shared with picked clients; the share goes with the client, who shared it is cleared.
+    'coach_meal_shares(client_id)>auth.users:c', 'coach_meal_shares(shared_by)>auth.users:n',
     'coach_meals(created_by)>auth.users:n',
     'coach_notifications(client_id)>auth.users:c', 'coach_notifications(recipient_id)>auth.users:c',
     -- Coach sign-in security: a coach's own rows; erased with the account (coach_signin_security.test.sql checks).
@@ -247,6 +249,7 @@ insert into public.billing_renewal_consents (user_id, user_name, workspace_id, w
 values (:'vic', 'Vic Leaves', :'ws', 'DR', 'test-1', 'solo', 'month', 2900, 'USD', 'dr_sub_vic');
 insert into public.coach_meals (workspace_id, name, calories, created_by)
 values (:'ws', 'DR Oats', 400, :'coach') returning id as coach_meal \gset
+insert into public.coach_meal_shares (coach_meal_id, workspace_id, client_id, shared_by) values (:'coach_meal', :'ws', :'vic', :'coach');
 insert into public.client_invite_plan_items (invite_id, workspace_id, program_id, start_on)
 values (:'inv', :'ws', :'prog', current_date);
 
@@ -557,6 +560,8 @@ select is((select row(p.created_by is null, v.created_by is null)::text from pub
   '(t,t)', 'the meal plan and its version stay, Vic''s id cleared (the version''s immutability allows only that)');
 select is((select count(*)::int from public.recipes where id = :'dr_cr' and deleted_at is null)
   + (select count(*)::int from public.recipe_shares where recipe_id = :'dr_cr'), 1, 'the coach recipe stays; Vic''s share goes');
+select is((select count(*)::int from public.coach_meals where id = :'coach_meal')
+  + (select count(*)::int from public.coach_meal_shares where coach_meal_id = :'coach_meal'), 1, 'the coach Meal stays; Vic''s Meal share goes');
 
 -- Every user column in public (with or without a foreign key), counted for Vic. Zero everywhere.
 create function pg_temp.rows_for(p_user uuid) returns table (col text, n bigint)

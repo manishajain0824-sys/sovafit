@@ -89,7 +89,14 @@ export function filterCounts(rows: readonly ChatRow[]): { unread: number; groups
   return { unread: rows.filter((r) => r.unread > 0).length, groups: rows.filter((r) => r.kind === 'group').length };
 }
 
-export function emptyCopy(filter: ChatFilter): string {
+/** Chats and groups whose name holds the typed words (case and outer spaces aside). Names only, on the phone. */
+export function searchRows(rows: readonly ChatRow[], query: string): ChatRow[] {
+  const wanted = query.trim().toLocaleLowerCase();
+  return wanted ? rows.filter((r) => r.name.toLocaleLowerCase().includes(wanted)) : [...rows];
+}
+
+export function emptyCopy(filter: ChatFilter, query = ''): string {
+  if (query.trim()) return 'No matches';
   if (filter === 'unread') return 'You’re all caught up.';
   if (filter === 'groups') return 'No group chats yet.';
   return 'No chats yet.';
