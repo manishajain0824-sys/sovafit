@@ -9,7 +9,7 @@ import { MenuSheet } from '@/components/ui/menu-sheet';
 import { BackButton } from '@/components/ui/nav-buttons';
 import type { ShoppingRow } from '@/lib/shopping-logic';
 import { useShoppingList } from '@/lib/use-shopping-list';
-import { palette, radius } from '@/theme/theme';
+import { palette, radius, TITLE_MAX_SCALE } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const FOOTNOTE = 'Plan items come from your recipes, for one person. Your own items stay until you remove them.';
@@ -75,7 +75,7 @@ export default function ShoppingListScreen() {
       <View style={styles.page}>
         <View style={styles.header}>
           <BackButton testID="shopping-back" accessibilityLabel="Back" fallback="/meal-plan" />
-          <Text style={[foodText.title, styles.title]} accessibilityRole="header" testID="shopping-title">
+          <Text style={[foodText.title, styles.title]} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE} testID="shopping-title">
             Shopping list
           </Text>
         </View>
