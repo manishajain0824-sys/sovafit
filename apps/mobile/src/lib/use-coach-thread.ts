@@ -2,7 +2,7 @@
 // earlier pages asked for, and what a send or Realtime adds. A fresh read replaces what is held, so an edit or delete missed while the phone
 // slept or had no signal still arrives (the hook is tested in use-coach-thread.test.ts).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { mergeFresh } from '@caltracker/shared';
+import { mergeFresh, type QuoteChange } from '@caltracker/shared';
 import { applyIfHeld, applyLive, replaceCoachThread, type CoachMessage, type CoachMessageRow } from './coach-chat-logic';
 import { loadAround, loadNewer as fetchNewer } from './chat-search-api';
 import { MESSAGE_COLUMNS, PAGE_SIZE, loadEarlier as fetchEarlier, loadMessages, loadReads, toMessage } from './messages-api';
@@ -58,6 +58,7 @@ export function useCoachThread(me: string) {
   const [messages, setMessages] = useState<CoachMessage[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [offPage, setOffPage] = useState(0);
+  const [quoteChanges, setQuoteChanges] = useState<QuoteChange[]>([]);
   // How far each side has read. Never moves back.
   const [myReadAt, setMyReadAt] = useState<string | null>(null);
   const [theirReadAt, setTheirReadAt] = useState<string | null>(null);
@@ -91,7 +92,11 @@ export function useCoachThread(me: string) {
   /** A message from a send or from Realtime (new, edited or deleted). */
   const live = useCallback((message: CoachMessage) => {
     // Not held: new, or an edit or delete off the page, which a quote may be showing.
-    if (!held.current.some((m) => m.id === message.id)) setOffPage((n) => n + 1);
+    if (!held.current.some((m) => m.id === message.id)) {
+      setOffPage((n) => n + 1);
+      // A new message has no cached quote, so naming it changes nothing.
+      setQuoteChanges((prev) => [...prev, { id: message.id, deleted: message.removed === true }]);
+    }
     arrived.current = [...arrived.current.slice(-199), { n: ++arrivedCount.current, message }];
     setMessages((prev) => (newer.current ? applyIfHeld(prev, message) : applyLive(prev, message, more.current)));
   }, []);
@@ -190,5 +195,5 @@ export function useCoachThread(me: string) {
     [setMore],
   );
 
-  return { messages, offPage, hasMore, hasNewer, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier, jumpTo, leaveAway, loadNewer };
+  return { messages, offPage, quoteChanges, hasMore, hasNewer, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier, jumpTo, leaveAway, loadNewer };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isBadReply, quoteFromRow, quoteLine, quoteOfMessage, quoteToShow, quoteWho } from '../../src/messages/reply';
+import { isBadReply, quoteFromRow, quoteLine, quoteOfMessage, quoteToShow, staleQuotes, quoteWho } from '../../src/messages/reply';
 
 const msg = { id: 'm1', senderId: 'u2', body: '  New deadlift\n PR  ', imagePaths: ['a/b/c.webp'] };
 
@@ -49,5 +49,20 @@ describe('reply quotes', () => {
     expect(isBadReply({ code: '23514', hint: null })).toBe(false);
     expect(isBadReply({ code: '42501', hint: 'bad_reply' })).toBe(false);
     expect(isBadReply(null)).toBe(false);
+  });
+});
+
+describe('staleQuotes', () => {
+  const q = (replyToId: string, senderId: string) => ({ replyToId, state: 'shown' as const, senderId, snippet: 'words', hasPhoto: true, thumbPath: 't.jpg' });
+  const cached = { a: q('o1', 'ben'), b: q('o2', 'cat') };
+  const bare = { senderId: 'ben', snippet: '', hasPhoto: false, thumbPath: null };
+
+  it('keeps no words of a changed original until it is read again', () => {
+    expect(staleQuotes(cached, [{ id: 'o1', deleted: false }])).toEqual({ a: { ...bare, replyToId: 'o1', state: 'hidden', senderId: null }, b: cached.b });
+    expect(staleQuotes(cached, [{ id: 'o1', deleted: true }]).a).toEqual({ ...bare, replyToId: 'o1', state: 'deleted' });
+  });
+
+  it("covers every quote of one sender's messages", () => {
+    expect(staleQuotes(cached, [{ senderId: 'cat' }])).toEqual({ a: cached.a, b: { ...bare, replyToId: 'o2', state: 'hidden', senderId: null } });
   });
 });

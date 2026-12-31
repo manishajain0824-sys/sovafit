@@ -4,7 +4,7 @@
 import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { mergeFresh, type ReactionKey } from '@caltracker/shared';
+import { mergeFresh, type QuoteChange, type ReactionKey } from '@caltracker/shared';
 import { deleteOwnMessage, editMessage, setReaction } from './chat-actions';
 import { applyChanged, isNewLostSet, replaceThread, toGroupMessage, type GroupMessage, type GroupMessageRow, type GroupReactionRow } from './group-logic';
 import { loadAround, loadNewer as readNewer } from './chat-search-api';
@@ -55,13 +55,18 @@ export function useGroupThread(groupId: string) {
 
   // Edits and deletes of messages not held: a quote of one must be read again.
   const [offPage, setOffPage] = useState(0);
+  const [quoteChanges, setQuoteChanges] = useState<QuoteChange[]>([]);
+  const staleQuote = useCallback((change: QuoteChange) => {
+    setOffPage((n) => n + 1);
+    setQuoteChanges((prev) => [...prev, change]);
+  }, []);
 
   const change = useCallback((message: GroupMessage) => {
-    if (!heldNow.current.some((m) => m.id === message.id)) setOffPage((n) => n + 1);
+    if (!heldNow.current.some((m) => m.id === message.id)) staleQuote({ id: message.id, deleted: message.removed === true });
     // Kept until the next fresh read: an earlier page that arrives later must not undo it (see loadEarlier).
     changed.current.push(message);
     setMessages((prev) => applyChanged(prev, message));
-  }, []);
+  }, [staleQuote]);
 
   const refetch = useCallback(async () => {
     if (!me) return;
@@ -270,5 +275,5 @@ export function useGroupThread(groupId: string) {
     [showStored],
   );
 
-  return { status, info, messages, offPage, reactions, dropReactionsOf, hasMore, hasNewer, landed, jumpTo, loadNewer, refreshing, refresh, loadEarlier, lostPhotos, reactTo, editOwn, deleteOwn, markRemoved };
+  return { status, info, messages, offPage, quoteChanges, reactions, dropReactionsOf, hasMore, hasNewer, landed, jumpTo, loadNewer, refreshing, refresh, loadEarlier, lostPhotos, reactTo, editOwn, deleteOwn, markRemoved };
 }

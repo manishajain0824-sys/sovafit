@@ -184,6 +184,14 @@ describe('useGroupThread: reactions of someone I block', () => {
   });
 });
 
+describe('useGroupThread: a change to a message that is not held', () => {
+  it('says which message and whether it was deleted', async () => {
+    await open([row('3'), row('2')]);
+    live.handlers?.onChange('group_messages', row('1', { body: '', deleted_at: '2026-12-26T10:08:00Z', deleted_by: 'a' }), 'UPDATE');
+    expect(state().quoteChanges).toEqual([{ id: '1', deleted: true }]);
+  });
+});
+
 describe('useGroupThread: my own actions (chat actions PR 9)', () => {
   it('a reaction shows at once, is sent for this group, and goes back when it is refused', async () => {
     api.loadGroupReactions.mockResolvedValue([]);

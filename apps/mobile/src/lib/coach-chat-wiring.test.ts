@@ -21,7 +21,7 @@ describe('private chat display: wiring', () => {
   it('the provider holds its messages in useCoachThread: a fresh read replaces them, nothing merges by id', () => {
     expect(hook).not.toContain('mergeById');
     expect(hook).not.toContain('setMessages');
-    expect(hook).toContain('const { messages, offPage, hasMore, hasNewer, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier: readEarlier, jumpTo: readAround, leaveAway, loadNewer: readNewer } = useCoachThread(me);');
+    expect(hook).toContain('const { messages, offPage, quoteChanges, hasMore, hasNewer, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier: readEarlier, jumpTo: readAround, leaveAway, loadNewer: readNewer } = useCoachThread(me);');
     // The read marks come with the thread (one read, shown together): the provider never reads or sets them itself.
     expect(hook).not.toContain('loadReads');
     expect(hook).not.toMatch(/setMyReadAt|setTheirReadAt/);
