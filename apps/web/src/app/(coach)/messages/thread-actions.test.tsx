@@ -1079,5 +1079,14 @@ describe('thread history', () => {
     expect(load).toHaveBeenLastCalledWith(at(7).createdAt);
   });
 
-
+  it('a change to an older message not on screen leaves the place to continue from alone', async () => {
+    const load = vi.fn(async () => page(2, 3));
+    fromChange = () => ({ message: { ...at(1), body: '', selfDeleted: true, deletedAt: new Date().toISOString() } });
+    await mount([at(3), at(4)], actions(), undefined, { load }, { pageSize: 2 });
+    await act(async () => live.onChange?.('group_messages', {}));
+    expect(shown()).toEqual(['m3', 'm4']);
+    click(earlier());
+    await act(async () => {});
+    expect(load).toHaveBeenLastCalledWith(at(3).createdAt);
+  });
 });

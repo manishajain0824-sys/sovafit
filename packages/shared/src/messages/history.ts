@@ -39,3 +39,11 @@ export function earlierHistory<T extends Held>(h: History<T>, older: T[], pageSi
     hasMore: h.hasMore && older.length >= pageSize,
   };
 }
+
+/** One message from a send, an action or Realtime. */
+export function liveHistory<T extends Held>(h: History<T>, message: T): History<T> {
+  const oldest = h.messages[0];
+  const before = h.hasMore && oldest !== undefined && Date.parse(message.createdAt) < Date.parse(oldest.createdAt);
+  if (before && !h.messages.some((m) => m.id === message.id)) return h;
+  return { ...h, messages: mergeFresh(h.messages, [message]) };
+}

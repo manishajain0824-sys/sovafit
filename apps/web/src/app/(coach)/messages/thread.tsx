@@ -27,6 +27,7 @@ import {
   type ReactionKey,
   catchUpHistory,
   earlierHistory,
+  liveHistory,
   startHistory,
   type History,
 } from '@caltracker/shared';
@@ -458,6 +459,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
   const [history, setHistory] = useState<History<ThreadMessage>>(() => startHistory(initial, pageSize));
   const { messages, hasMore } = history;
   const setMessages = useCallback((to: (prev: ThreadMessage[]) => ThreadMessage[]) => setHistory((h) => ({ ...h, messages: to(h.messages) })), []);
+  const hear = useCallback((rows: ThreadMessage[]) => setHistory((h) => rows.reduce(liveHistory, h)), []);
   const resets = useRef(history.resets);
   useEffect(() => {
     resets.current = history.resets;
@@ -567,7 +569,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
         if (s.loadMany) {
           for (let i = 0; i < older.length; i += 100) {
             s.loadMany(older.slice(i, i + 100)).then(
-              (rows) => setMessages((prev) => mergeFresh(prev, rows)),
+              hear,
               () => undefined,
             );
           }
@@ -581,14 +583,14 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
         // Offline for now: the next focus or reconnect tries again.
       },
     );
-  }, [id, markIfVisible, syncClock, pageSize]);
+  }, [id, markIfVisible, syncClock, hear, pageSize]);
 
   useChanges(supabase, `thread-${id ?? 'none'}`, source.changes, {
     onChange: (table, row) => {
       const change = sourceRef.current.fromChange(table, row);
       if (change.message) {
         const m = change.message;
-        setMessages((prev) => mergeFresh(prev, [m]));
+        hear([m]);
         if (m.senderId !== me) markIfVisible([m]);
       }
       if (change.reaction) {
@@ -932,7 +934,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
       const r = await actions.edit(messageId, body);
       if (r.ok) {
         const row = r.message;
-        if (row) setMessages((prev) => mergeFresh(prev, [row]));
+        if (row) hear([row]);
         else {
           // Saved, but the row could not be read back: show the new words with Edited, then read it again.
           setMessages((prev) => prev.map((m) => (m.id === messageId && !m.deletedAt ? { ...m, body, editedAt: LOCAL_STAMP } : m)));
@@ -952,7 +954,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
   /** Reads one message again from the server (after a save whose read-back failed, or a coach's Remove). */
   function readAgain(messageId: string) {
     sourceRef.current.loadMany?.([messageId]).then(
-      (rows) => setMessages((prev) => mergeFresh(prev, rows)),
+      hear,
       () => undefined,
     );
   }
@@ -970,7 +972,7 @@ export function Thread({ source, me, initial, pageSize, initialReadAt = null, re
           const r = await actions.delete(messageId);
           if (r.ok) {
             const row = r.message;
-            if (row) setMessages((prev) => mergeFresh(prev, [row]));
+            if (row) hear([row]);
             else {
               // Deleted, but the row could not be read back: draw the deleted line, then read it again.
               setMessages((prev) => prev.map((m) => (m.id === messageId && !m.deletedAt ? { ...m, selfDeleted: true, body: '', imagePaths: [], deletedAt: LOCAL_STAMP } : m)));
