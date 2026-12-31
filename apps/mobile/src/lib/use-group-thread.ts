@@ -186,7 +186,8 @@ export function useGroupThread(groupId: string) {
   const lastReadAt = info?.lastReadAt ?? null;
   const marking = useRef(false);
   useEffect(() => {
-    if (marking.current || latestOther === null) return;
+    // Not while a jump loads or newer messages are still to come: the server marks everything up to now as read.
+    if (marking.current || latestOther === null || anchor.current !== null) return;
     if (!shouldMarkRead({ viewing, appActive, conversationId: groupId, latestFromCoach: latestOther, myReadAt: lastReadAt })) return;
     marking.current = true;
     markGroupRead(groupId)
@@ -198,7 +199,7 @@ export function useGroupThread(groupId: string) {
       .finally(() => {
         marking.current = false;
       });
-  }, [groupId, viewing, appActive, latestOther, lastReadAt, refreshList]);
+  }, [groupId, viewing, appActive, latestOther, lastReadAt, hasNewer, landed, refreshList]);
 
   const refresh = useCallback(() => {
     setRefreshing(true);

@@ -17,8 +17,6 @@ const api = vi.hoisted(() => ({
   markGroupRead: vi.fn(() => Promise.resolve()),
 }));
 vi.mock('./groups-api', () => ({ ...api, GROUP_COLUMNS: 'cols' }));
-const search = vi.hoisted(() => ({ loadAround: vi.fn(), loadNewer: vi.fn() }));
-vi.mock('./chat-search-api', () => search);
 const act = vi.hoisted(() => ({ setReaction: vi.fn(), editMessage: vi.fn(), deleteOwnMessage: vi.fn() }));
 vi.mock('./chat-actions', () => act);
 type Live = { onChange: (table: string, row: Record<string, unknown>, event: string) => void };
@@ -29,7 +27,10 @@ vi.mock('./realtime', () => ({
     return () => undefined;
   },
 }));
-vi.mock('./read-rules', () => ({ shouldMarkRead: () => false }));
+const rules = vi.hoisted(() => ({ shouldMarkRead: vi.fn(() => false) }));
+vi.mock('./read-rules', () => rules);
+const search = vi.hoisted(() => ({ loadAround: vi.fn(), loadNewer: vi.fn() }));
+vi.mock('./chat-search-api', () => search);
 type Sent = (id: string, message: unknown) => void;
 const sent = vi.hoisted(() => ({ listener: null as Sent | null }));
 const groups = vi.hoisted(() => ({ me: 'me', onSent: (l: Sent) => ((sent.listener = l), () => undefined), refresh: () => Promise.resolve() }));
@@ -205,6 +206,30 @@ describe('useGroupThread: a change to a message that is not held', () => {
     live.handlers?.onChange('group_messages', row('1', { body: '', deleted_at: '2026-12-26T10:08:00Z', deleted_by: 'a' }), 'UPDATE');
     expect(state().quoteChanges).toEqual([{ id: '1', deleted: true }]);
   });
+});
+
+describe('useGroupThread: opened at one message', () => {
+  beforeEach(async () => {
+    search.loadAround.mockReset().mockResolvedValue({ rows: [row('3'), row('2')], olderMore: true, newerMore: true });
+    search.loadNewer.mockReset();
+    api.markGroupRead.mockClear();
+    rules.shouldMarkRead.mockReturnValue(true);
+    await open([row('3'), row('2')]);
+    api.markGroupRead.mockClear();
+  });
+  afterEach(() => void rules.shouldMarkRead.mockReturnValue(false));
+
+  it('marks nothing read until the newest messages are on screen', async () => {
+    search.loadAround.mockResolvedValue({ rows: [row('6'), row('5')], olderMore: true, newerMore: true });
+    await state().jumpTo('5');
+    await flush();
+    expect(api.markGroupRead).not.toHaveBeenCalled();
+    search.loadNewer.mockResolvedValueOnce({ rows: [row('7')], more: false });
+    await state().loadNewer();
+    await flush();
+    expect(api.markGroupRead).toHaveBeenCalledTimes(1);
+  });
+
 });
 
 describe('useGroupThread: my own actions (chat actions PR 9)', () => {

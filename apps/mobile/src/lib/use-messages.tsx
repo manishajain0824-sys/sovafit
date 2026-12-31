@@ -117,7 +117,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
 
   // The messages held, with both read marks (use-coach-thread): a fresh read replaces them, so a missed edit or delete
   // still arrives, and of two copies of one message the newer edit or delete stays.
-  const { messages, offPage, quoteChanges, hasMore, hasNewer, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier: readEarlier, jumpTo: readAround, leaveAway, loadNewer: readNewer } = useCoachThread(me);
+  const { messages, offPage, quoteChanges, hasMore, hasNewer, awayFromLatest, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier: readEarlier, jumpTo: readAround, leaveAway, loadNewer: readNewer } = useCoachThread(me);
 
   // Reactions: read and heard only while the chat is on screen (use-coach-reactions).
   const { reactions, reactMine, syncReactions } = useCoachReactions(conversationId, viewing, messages);
@@ -283,7 +283,8 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
 
   // Mark read only while the Coach tab is on screen AND the app is in the foreground (never from a locked phone).
   useEffect(() => {
-    if (markingRef.current) return;
+    // Not while a jump loads or newer messages are still to come: the server marks everything up to now as read.
+    if (markingRef.current || awayFromLatest) return;
     if (!shouldMarkRead({ viewing, appActive, conversationId, latestFromCoach, myReadAt }) || !conversationId || latestFromCoach === null) return;
     markingRef.current = true;
     serverMarkRead(conversationId)
@@ -292,7 +293,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       .finally(() => {
         markingRef.current = false;
       });
-  }, [viewing, appActive, conversationId, latestFromCoach, myReadAt, me, heardRead]);
+  }, [viewing, appActive, conversationId, latestFromCoach, myReadAt, me, heardRead, awayFromLatest]);
 
   const send = useCallback(
     (draft: Draft) => {

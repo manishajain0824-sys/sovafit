@@ -386,6 +386,26 @@ describe('useCoachThread: opened at one message (search, Show in chat)', () => {
     expect(ids()).toEqual([3, 4, 5, 6, 7, 8, 9]);
   });
 
+  it('is not at the latest while the jump loads or newer messages are still to come', async () => {
+    await state().readAgain('c');
+    expect(state().awayFromLatest).toBe(false);
+    const jumping = state().jumpTo('c', row(4).id);
+    expect(state().awayFromLatest).toBe(true);
+    await jumping;
+    expect(state().awayFromLatest).toBe(true);
+    await state().leaveAway('c');
+    expect(state().awayFromLatest).toBe(false);
+  });
+
+  it('stays away when going back to the latest fails', async () => {
+    await state().jumpTo('c', row(4).id);
+    api.loadMessages.mockRejectedValueOnce(new Error('offline'));
+    await expect(state().leaveAway('c')).rejects.toThrow('offline');
+    expect(state().awayFromLatest).toBe(true);
+    state().live(toCoachMessage(row(9)));
+    expect(ids()).toEqual([3, 4, 5]);
+  });
+
   it('a message gone since the search answers false and shows the latest', async () => {
     change(4, deleted);
     expect((await state().jumpTo('c', row(4).id)).found).toBe(false);

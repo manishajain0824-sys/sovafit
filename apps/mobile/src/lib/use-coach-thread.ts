@@ -72,6 +72,7 @@ export function useCoachThread(me: string) {
   const anchor = useRef<string | null>(null);
   const [hasNewer, setHasNewerState] = useState(false);
   const newer = useRef(false);
+  const [jumping, setJumping] = useState(false);
   const setNewer = useCallback((value: boolean) => {
     newer.current = value;
     setHasNewerState(value);
@@ -145,7 +146,8 @@ export function useCoachThread(me: string) {
   const jumpTo = useCallback(
     (conversationId: string, messageId: string) => {
       anchor.current = messageId;
-      return read(conversationId);
+      setJumping(true);
+      return read(conversationId).finally(() => setJumping(false));
     },
     [read],
   );
@@ -154,10 +156,17 @@ export function useCoachThread(me: string) {
   const leaveAway = useCallback(
     async (conversationId: string): Promise<string[]> => {
       if (anchor.current === null && !newer.current) return [];
-      setNewer(false);
-      return (await read(conversationId, true)).ids;
+      const was = anchor.current;
+      // Still away until the latest are read: that read clears it, and a failed one leaves the chat where it was.
+      anchor.current = null;
+      try {
+        return (await read(conversationId, true)).ids;
+      } catch (e) {
+        anchor.current = was;
+        throw e;
+      }
     },
-    [read, setNewer],
+    [read],
   );
 
   /** "Show newer messages": the next page after the newest held. Answers the ids read. Throws when it fails. */
@@ -195,5 +204,5 @@ export function useCoachThread(me: string) {
     [setMore],
   );
 
-  return { messages, offPage, quoteChanges, hasMore, hasNewer, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier, jumpTo, leaveAway, loadNewer };
+  return { messages, offPage, quoteChanges, hasMore, hasNewer, awayFromLatest: hasNewer || jumping, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier, jumpTo, leaveAway, loadNewer };
 }
