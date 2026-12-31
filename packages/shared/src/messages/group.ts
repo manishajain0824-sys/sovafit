@@ -47,6 +47,7 @@ const BY_HINT: Record<string, ErrorCode> = {
   bad_icon: 'group_icon_invalid',
   too_many_files: 'group_icon_limit',
   not_a_client: 'group_not_client',
+  not_a_member: 'group_not_member',
   archived: 'group_archived',
   group_archived: 'group_archived',
   edit_too_late: 'message_edit_too_late',

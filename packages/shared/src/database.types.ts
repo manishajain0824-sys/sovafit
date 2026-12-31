@@ -11375,6 +11375,10 @@ export type Database = {
         Args: { p_ids: string[]; p_workspace: string }
         Returns: undefined
       }
+      set_group_admin: {
+        Args: { p_admin: boolean; p_group_id: string; p_user_id: string }
+        Returns: undefined
+      }
       set_group_chat_icon: {
         Args: { p_group_id: string; p_path: string }
         Returns: undefined
