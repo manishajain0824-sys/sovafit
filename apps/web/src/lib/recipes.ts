@@ -98,6 +98,8 @@ export async function getRecipe(workspaceId: string, id: string): Promise<Recipe
   if (recipe.error) throw new Error(`Could not load the recipe: ${recipe.error.message}`);
   if (!recipe.data) return null;
   if (lines.error) throw new Error(`Could not load the ingredients: ${lines.error.message}`);
+  if (shares.error) throw new Error(`Could not load who has the recipe: ${shares.error.message}`);
+  if (members.error) throw new Error(`Could not load who has the recipe: ${members.error.message}`);
 
   const r = recipe.data;
   const ingredients: RecipeFormIngredient[] = [];
@@ -113,10 +115,11 @@ export async function getRecipe(workspaceId: string, id: string): Promise<Recipe
   const names = versionIds.length > 0 ? await supabase.rpc('recipe_food_names', { p_workspace_id: workspaceId, p_version_ids: versionIds }) : null;
 
   const sharedAt: Record<string, string> = {};
-  for (const s of shares.data ?? []) sharedAt[s.client_id] = s.created_at;
-  const ids = (members.data ?? []).map((m) => m.user_id);
+  for (const s of shares.data) sharedAt[s.client_id] = s.created_at;
+  const ids = members.data.map((m) => m.user_id);
   const profiles = ids.length > 0 ? await supabase.from('profiles').select('id, full_name').in('id', ids) : { data: [], error: null };
-  const clients = (profiles.data ?? [])
+  if (profiles.error) throw new Error(`Could not load who has the recipe: ${profiles.error.message}`);
+  const clients = profiles.data
     .map((p) => ({ id: p.id, name: p.full_name || 'Client', hasIt: p.id in sharedAt }))
     .sort((a, b) => a.name.localeCompare(b.name));
 

@@ -209,20 +209,43 @@ export async function turnAllOff(kind: LibraryKind, id: string, keepClientIds: s
   return { ok: true };
 }
 
-/** Unshare for an item all clients have: all clients off, then every client share removed. */
-export async function unshareEveryone(kind: LibraryKind, id: string, sharedClientIds: string[]): Promise<DoneOutcome> {
-  await requireCoach();
+const MAX_SHARE_PASSES = 5; // each pass reads up to 1,000 rows (the API's row limit)
+
+/** The clients with their own share of this item right now, or null when that cannot be read. */
+async function readShareClientIds(workspaceId: string, kind: LibraryKind, id: string): Promise<string[] | null> {
+  const supabase = await createServerSupabase();
+  const query =
+    kind === 'recipe'
+      ? supabase.from('recipe_shares').select('client_id').eq('workspace_id', workspaceId).eq('recipe_id', id)
+      : supabase.from('coach_meal_shares').select('client_id').eq('workspace_id', workspaceId).eq('coach_meal_id', id);
+  const { data, error } = await query.order('client_id').limit(1000);
+  return error || !data ? null : data.map((row) => row.client_id);
+}
+
+/**
+ * Unshare for an item all clients have: all clients off, then every client share removed.
+ * The shares are read here, after the switch, and read again until none are left.
+ */
+export async function unshareEveryone(kind: LibraryKind, id: string): Promise<DoneOutcome> {
+  const { workspaceId } = await requireCoach();
   const where = 'action:recipes.unshareEveryone';
-  const ids = uniqueUuids(sharedClientIds, MAX_SHARE_IDS);
-  if (!isUuid(id) || !ids) return fail('request_invalid', where);
+  if (!isUuid(id)) return fail('request_invalid', where);
   const { error } = await setPicked(kind, id);
   if (error) return fail(isRateLimited(error) ? 'rate_limited' : 'recipe_unshare_failed', where);
-  if (ids.length > 0) {
-    const gone = kind === 'recipe' ? await unshareRecipe(id, ids) : await unshareMeal(id, ids);
-    if (!gone.ok) return gone;
+  for (let pass = 0; pass < MAX_SHARE_PASSES; pass++) {
+    const ids = await readShareClientIds(workspaceId, kind, id);
+    if (!ids) break;
+    if (ids.length === 0) {
+      revalidatePath('/nutrition/recipes', 'layout');
+      return { ok: true };
+    }
+    for (let from = 0; from < ids.length; from += MAX_SHARE_IDS) {
+      const chunk = ids.slice(from, from + MAX_SHARE_IDS);
+      const gone = kind === 'recipe' ? await unshareRecipe(id, chunk) : await unshareMeal(id, chunk);
+      if (!gone.ok) return gone;
+    }
   }
-  revalidatePath('/nutrition/recipes', 'layout');
-  return { ok: true };
+  return fail('recipe_unshare_failed', where);
 }
 
 /** Stops sharing a coach Meal with the picked clients. Meals they already logged keep their numbers. */
