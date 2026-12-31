@@ -11,9 +11,9 @@ describe('lensFill', () => {
 });
 
 describe('TAB_LENS_TINT', () => {
-  it("is the drawing's lens colour over the real bar, at 55 %", () => {
+  it("is the drawing's lens colour over the real bar, at 90 %", () => {
     expect(colors.light.card).toBe('#FFFFFF');
     expect(REFRESH_EXTRA_DARK.tabBar).toBe('#1D1F21');
-    expect(TAB_LENS_TINT).toEqual({ light: '#F4F6F78C', dark: '#2B26238C' });
+    expect(TAB_LENS_TINT).toEqual({ light: '#F4F6F7E6', dark: '#2B2623E6' });
   });
 });

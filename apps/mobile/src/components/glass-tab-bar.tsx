@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, Easing, PanResponder, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { BottomTabBar, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
@@ -117,8 +117,25 @@ export function GlassTabBar(props: BottomTabBarProps) {
       setDrag({ active: true, lit: pose.litIndex });
     }
   };
-  const settle = () => {
+  // After a release that opens a tab, that tab stays lit (no mark) while the bubble shrinks, until the bar shows it
+  // open: otherwise the old tab flashes lit for a frame (drawing frame 6). A refused tabPress clears it after a moment.
+  const opening = useRef(false);
+  const clearSoon = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!opening.current) return;
+    opening.current = false;
     setDrag({ active: false, lit: null });
+  }, [currentIndex]);
+  useEffect(() => () => void (clearSoon.current && clearTimeout(clearSoon.current)), []);
+  const settle = (opened: number | null = null) => {
+    if (clearSoon.current) clearTimeout(clearSoon.current);
+    opening.current = opened !== null;
+    setDrag(opened === null ? { active: false, lit: null } : { active: true, lit: opened });
+    if (opened !== null)
+      clearSoon.current = setTimeout(() => {
+        opening.current = false;
+        setDrag({ active: false, lit: null });
+      }, 600);
     litRef.current = 'none';
     const rm = live.current.reduceMotion;
     Animated.parallel([
@@ -160,7 +177,7 @@ export function GlassTabBar(props: BottomTabBarProps) {
           const event = em.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
           if (!event.defaultPrevented) go(route.key);
         }
-        settle();
+        settle(route ? index : null);
       },
       onPanResponderTerminate: () => settle(),
     }),

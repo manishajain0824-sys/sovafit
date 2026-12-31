@@ -9,11 +9,12 @@ export function lensFill(bar: string, mark: string): string {
 }
 
 /**
- * The tint of Apple's glass in the tab bar's drag bubble (components/glass-tab-bar.tsx): the lens fill at 55 %, so the
- * glass still shows (the drawing's lens is opaque; Apple's material is judged on a phone). Light bar: the card colour;
+ * The tint of Apple's glass in the tab bar's drag bubble (components/glass-tab-bar.tsx): the lens fill at 90 %: the drawing's
+ * lens is opaque (the grey tabs under it must not show through next to its inked copy), and at 90 % Apple's glass edge
+ * and light still show (simulator check, 31 Dec). Light bar: the card colour;
  * Dark: the bar's tonal step.
  */
 export const TAB_LENS_TINT = {
-  light: `${lensFill(colors.light.card, colors.light.brand)}8C`,
-  dark: `${lensFill(REFRESH_EXTRA_DARK.tabBar, colors.dark.brand)}8C`,
+  light: `${lensFill(colors.light.card, colors.light.brand)}E6`,
+  dark: `${lensFill(REFRESH_EXTRA_DARK.tabBar, colors.dark.brand)}E6`,
 } as const;
