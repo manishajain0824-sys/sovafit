@@ -178,7 +178,10 @@ export function useCoachThread(me: string) {
       const from = arrivedCount.current;
       const page = await fetchNewer<CoachMessageRow>({ kind: 'coach', id: conversationId }, newest.createdAt, MESSAGE_COLUMNS);
       if (shown !== applied.current) return [];
-      setMessages((prev) => since(arrived.current, from).reduce(applyIfHeld, mergeFresh(prev, page.rows.map(toMessage))));
+      // What arrived while the last page was on its way is newer than the page, so it is added too.
+      const late = since(arrived.current, from);
+      const put = page.more ? applyIfHeld : (list: CoachMessage[], m: CoachMessage) => applyLive(list, m, more.current);
+      setMessages((prev) => late.reduce(put, mergeFresh(prev, page.rows.map(toMessage))));
       if (!page.more) setNewer(false);
       return page.rows.map((r) => r.id);
     },

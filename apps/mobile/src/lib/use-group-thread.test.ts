@@ -230,6 +230,32 @@ describe('useGroupThread: opened at one message', () => {
     expect(api.markGroupRead).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a message that arrives while the last newer page loads', async () => {
+    await state().jumpTo('2');
+    const page = later<{ rows: object[]; more: boolean }>();
+    search.loadNewer.mockReturnValueOnce(page.promise);
+    const going = state().loadNewer();
+    live.handlers?.onChange('group_messages', row('5'), 'INSERT');
+    expect(ids()).toEqual(['2', '3']);
+    page.finish({ rows: [row('4')], more: false });
+    await going;
+    await flush();
+    expect(ids()).toEqual(['2', '3', '4', '5']);
+  });
+
+  it('keeps it when a block trims what arrived while that page loads', async () => {
+    await state().jumpTo('2');
+    live.handlers?.onChange('group_messages', row('5', { sender_id: 'b' }), 'INSERT');
+    const page = later<{ rows: object[]; more: boolean }>();
+    search.loadNewer.mockReturnValueOnce(page.promise);
+    const going = state().loadNewer();
+    state().dropMessagesOf('b');
+    live.handlers?.onChange('group_messages', row('6'), 'INSERT');
+    page.finish({ rows: [row('4')], more: false });
+    await going;
+    await flush();
+    expect(ids()).toEqual(['2', '3', '4', '6']);
+  });
 });
 
 describe('useGroupThread: my own actions (chat actions PR 9)', () => {

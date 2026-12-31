@@ -386,6 +386,18 @@ describe('useCoachThread: opened at one message (search, Show in chat)', () => {
     expect(ids()).toEqual([3, 4, 5, 6, 7, 8, 9]);
   });
 
+  it('keeps a message that arrives while the last newer page loads', async () => {
+    await state().jumpTo('c', row(4).id);
+    await state().loadNewer('c');
+    const page = later<{ rows: CoachMessageRow[]; more: boolean }>();
+    search.loadNewer.mockReturnValueOnce(page.promise);
+    const going = state().loadNewer('c');
+    state().live(toCoachMessage(row(9)));
+    page.finish({ rows: [row(8)], more: false });
+    await going;
+    expect(ids()).toEqual([3, 4, 5, 6, 7, 8, 9]);
+  });
+
   it('is not at the latest while the jump loads or newer messages are still to come', async () => {
     await state().readAgain('c');
     expect(state().awayFromLatest).toBe(false);

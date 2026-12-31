@@ -41,9 +41,9 @@ export function useGroupThread(groupId: string) {
   const changed = useRef<GroupMessage[]>([]);
 
   const add = useCallback((message: GroupMessage) => {
-    // Away from the latest: a new message would sit below a gap. "Show newer messages" reads it in order.
-    if (anchor.current !== null) return;
     arrived.current.push(message);
+    // Away from the latest: a new message would sit below a gap. It waits for the last page of "Show newer messages".
+    if (anchor.current !== null) return;
     setMessages((prev) => mergeFresh(prev, [message]));
   }, []);
 
@@ -106,7 +106,10 @@ export function useGroupThread(groupId: string) {
         return;
       }
       setInfo(group);
-      setMessages(replaceThread(rows.map(toGroupMessage), arrived.current, changed.current));
+      // Still below a gap: of what arrived, only the messages just read are put back.
+      const read = new Set(rows.map((r) => r.id));
+      const back = around?.newerMore ? arrived.current.filter((m) => read.has(m.id)) : arrived.current;
+      setMessages(replaceThread(rows.map(toGroupMessage), back, changed.current));
       setHasMore(around ? around.olderMore : rows.length >= GROUP_PAGE_SIZE);
       setStatus('ready');
       void readReactions(rows.map((r) => r.id), () => mine === run.current);
@@ -226,9 +229,12 @@ export function useGroupThread(groupId: string) {
     const newest = messages[messages.length - 1];
     if (!newest || anchor.current === null) return;
     const mine = run.current;
+    const before = new Set(arrived.current);
     const page = await readNewer<GroupMessageRow>({ kind: 'group', id: groupId }, newest.createdAt, GROUP_COLUMNS);
     if (mine !== run.current) return;
-    setMessages((prev) => changed.current.reduce(applyChanged, mergeFresh(prev, page.rows.map(toGroupMessage))));
+    // What arrived while the last page was on its way is newer than the page.
+    const late = page.more ? [] : arrived.current.filter((m) => !before.has(m));
+    setMessages((prev) => changed.current.reduce(applyChanged, mergeFresh(prev, [...page.rows.map(toGroupMessage), ...late])));
     if (!page.more) {
       anchor.current = null;
       setHasNewer(false);
