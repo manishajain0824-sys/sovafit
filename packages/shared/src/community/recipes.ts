@@ -8,6 +8,8 @@ import { marksFromDb } from '../nutrition/recipe-marks';
 
 export const COACH_RECIPES_TAB = 'From coach';
 export const COMMUNITY_RECIPES_TAB = 'Community';
+/** The one list of the coach's recipes and members' shares (drawing v3; it replaces both tabs above on the phone). */
+export const SHARED_RECIPES_TAB = 'Shared';
 /** Shares per member in 24 hours; share_community_recipe enforces the same number. */
 export const RECIPE_SHARE_DAILY_CAP = 10;
 
@@ -217,6 +219,11 @@ export function recipeSourceLine(name: string | null | undefined): string {
 /** The name line on a card in the Community tab. */
 export function communityRecipeByLine({ authorId, me, name }: { authorId: string; me: string; name: string | null | undefined }): string {
   return authorId === me ? 'Your recipe' : recipeSourceLine(name);
+}
+
+/** The tag on a member's recipe in the Shared list and on its page (drawing v3). */
+export function communityRecipeTag({ authorId, me, name }: { authorId: string; me: string; name: string | null | undefined }): { kind: 'you' | 'member'; label: string } {
+  return authorId === me ? { kind: 'you', label: 'You' } : { kind: 'member', label: name?.trim() || 'Former member' };
 }
 
 export type CommunityRecipeAction = 'share' | 'update' | 'stop' | 'save';
