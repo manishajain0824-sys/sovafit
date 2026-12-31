@@ -1,0 +1,79 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+// Guardrail G1 (plan 3.3): model output reaches a write only through the coach's click on our Confirm card. The loop
+// never imports the send, an action or a write; the only importer of the send is the Confirm card, and the only caller
+// there is the Confirm button's click handler. Shell pages can't hold server actions, so nothing here imports one.
+
+const SRC = join(__dirname, '..', '..');
+const LIB = join(SRC, 'lib', 'sova');
+const UI = join(SRC, 'components', 'sova');
+const own = (dir: string) => readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f)).map((f) => join(dir, f));
+const FILES = [...own(LIB), ...own(UI)];
+
+function importsOf(file: string): string[] {
+  const text = readFileSync(file, 'utf8');
+  return [...text.matchAll(/(?:from\s+|import\s*\(\s*)['"]([^'"]+)['"]/g)].map((m) => m[1]!);
+}
+
+function resolveImport(from: string, spec: string): string | null {
+  const base = spec.startsWith('@/') ? join(SRC, spec.slice(2)) : spec.startsWith('.') ? resolve(dirname(from), spec) : null;
+  if (!base) return null;
+  for (const c of [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx')]) if (existsSync(c) && /\.tsx?$/.test(c)) return c;
+  return null;
+}
+
+function graph(entry: string): Set<string> {
+  const seen = new Set<string>();
+  const stack = [entry];
+  while (stack.length) {
+    const f = stack.pop()!;
+    if (seen.has(f)) continue;
+    seen.add(f);
+    for (const spec of importsOf(f)) {
+      const r = resolveImport(f, spec);
+      if (r) stack.push(r);
+    }
+  }
+  return seen;
+}
+
+const isServerAction = (f: string) => /^\s*['"]use server['"]/m.test(readFileSync(f, 'utf8'));
+const SEND = join(LIB, 'send.ts');
+
+describe('Sova: sending is reachable only from the Confirm button', () => {
+  it('the loop, the read tools and the proxy call never reach the send, an action or a server module', () => {
+    for (const entry of ['loop.ts', 'tools.ts', 'proxy.ts', 'reads.ts', 'render.ts', 'routes.ts']) {
+      const g = graph(join(LIB, entry));
+      expect([...g].filter((f) => f === SEND || isServerAction(f) || /actions\.tsx?$/.test(f)), entry).toEqual([]);
+    }
+  });
+
+  it('only the Confirm card imports the send', () => {
+    const importers = FILES.filter((f) => importsOf(f).some((s) => resolveImport(f, s) === SEND));
+    expect(importers).toEqual([join(UI, 'confirm-card.tsx')]);
+  });
+
+  it('the Confirm card calls the send once, in the Confirm button’s click handler only', () => {
+    const text = readFileSync(join(UI, 'confirm-card.tsx'), 'utf8');
+    expect(text.match(/sendSovaCard\(/g)).toHaveLength(1);
+    expect(text).toMatch(/async function onConfirm\(\) \{[^}]*sendSovaCard\(/s);
+    expect(text.match(/onConfirm\b/g)).toHaveLength(2); // its definition and the Confirm button's onClick
+    expect(text).toMatch(/onClick=\{\(\) => void onConfirm\(\)\}>\s*Confirm\s*</);
+    expect(text).not.toMatch(/autoFocus|onKeyDown|<form/);
+  });
+
+  it('no Sova file holds a server action, and only the send writes', () => {
+    for (const f of FILES) {
+      expect(isServerAction(f), f).toBe(false);
+      if (f === SEND) continue;
+      const text = readFileSync(f, 'utf8');
+      expect(text, f).not.toMatch(/\.(insert|update|upsert|delete)\(/);
+      // Read-only database functions only, called as GET.
+      for (const m of text.matchAll(/\.rpc\(\s*'([a-z_]+)'[^)]*\)/g)) expect([m[1], m[0].includes('{ get: true }')], f).toEqual(['coach_inbox', true]);
+    }
+    // The drawer reaches no server action either (shell pages are served without Next.js).
+    for (const f of graph(join(UI, 'sova-launcher.tsx'))) expect(isServerAction(f), f).toBe(false);
+  });
+});

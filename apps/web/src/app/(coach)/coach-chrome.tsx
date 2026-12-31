@@ -6,6 +6,7 @@ import { DiscardToast } from '@/components/forms/discard-toast';
 import { LegalLinks } from '@/components/legal-links';
 import { LightRefreshSync } from '@/components/light-refresh-sync';
 import { NavProgress } from '@/components/nav-progress';
+import { SovaLauncher } from '@/components/sova/sova-launcher';
 import { TrialBanner } from '@/components/trial-banner';
 import { Logo } from '@/components/ui';
 import { AnalyticsProvider } from '@/lib/analytics/provider';
@@ -128,6 +129,8 @@ export function CoachChrome({ userId, workspaceId, workspaceName, unread, notifi
       {/* "Form discarded · Undo" outlives the form page it was started on. */}
       <DiscardToast />
       <AddedToast />
+      {/* Sova, the coach assistant: nothing unless switched on for this coach's workspace. */}
+      <SovaLauncher userId={userId} workspaceId={workspaceId} />
     </div>
     </UnreadTotalProvider>
     </NotificationProvider>
