@@ -448,6 +448,7 @@ export default function GroupThread() {
         <DeleteAsk
           title={askingRemove ? 'Remove this message?' : undefined}
           button={askingRemove ? 'Remove message' : undefined}
+          accent={askingRemove}
           line={actions.asking ? (askingRemove ? 'It will be removed for everyone in the group.' : deleteAskLine('group')) : null}
           busy={actions.deleting} onDelete={actions.confirmDelete} onClose={actions.cancelDelete} />
       </View>

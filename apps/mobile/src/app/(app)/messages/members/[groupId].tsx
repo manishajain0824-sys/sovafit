@@ -214,7 +214,7 @@ export default function GroupMembers() {
           ]}
           onClose={() => setPhotoMenu(false)}
         />
-        <DeleteAsk title="Remove the group picture?" button="Remove picture" line={removingPhoto ? 'The group shows its initials instead.' : null} busy={busy} onDelete={removePhoto} onClose={() => setRemovingPhoto(false)} />
+        <DeleteAsk accent title="Remove the group picture?" button="Remove picture" line={removingPhoto ? 'The group shows its initials instead.' : null} busy={busy} onDelete={removePhoto} onClose={() => setRemovingPhoto(false)} />
         <GroupNameAsk initial={renaming ? (info?.name ?? '') : null} busy={busy} onSave={saveName} onClose={() => setRenaming(false)} />
         {/* Always mounted: the chosen mute runs once the menu has gone (iOS), which an unmounted menu never reports. */}
         <ChoiceSheet

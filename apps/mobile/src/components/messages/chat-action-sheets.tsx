@@ -64,7 +64,7 @@ export function WhoReactedSheet({ list, onTakeOff, onClose }: { list: { title: s
  * "Delete this message?" (pictures delete-1, private-1): the buttons are full width, the red one on top. Null `line`
  * closes it. While the delete is on its way both buttons are off.
  */
-export function DeleteAsk({ line, busy, onDelete, onClose, title = DELETE_ASK_TITLE, button = DELETE_ASK_BUTTON }: { line: string | null; busy: boolean; onDelete: () => void; onClose: () => void; title?: string; button?: string }) {
+export function DeleteAsk({ line, busy, onDelete, onClose, title = DELETE_ASK_TITLE, button = DELETE_ASK_BUTTON, accent = false }: { line: string | null; busy: boolean; onDelete: () => void; onClose: () => void; title?: string; button?: string; accent?: boolean }) {
   const { text, scheme } = useTheme();
   const cancel = bigButtonStyle('secondary', scheme);
   return (
@@ -72,8 +72,9 @@ export function DeleteAsk({ line, busy, onDelete, onClose, title = DELETE_ASK_TI
     <Modal visible={line !== null} transparent animationType="fade" onRequestClose={busy ? () => undefined : onClose}>
       <View style={styles.center}>
         <Pressable style={[StyleSheet.absoluteFill, styles.scrim]} onPress={busy ? undefined : onClose} accessibilityElementsHidden importantForAccessibility="no" />
-        <View style={[styles.box, floatingTrayStyle(scheme)]} testID="delete-ask" accessibilityViewIsModal>
-          <KitAccentEdge />
+        <View style={[styles.box, accent && styles.clip, floatingTrayStyle(scheme)]} testID="delete-ask" accessibilityViewIsModal>
+          {/* The curved line only on the group admin asks (drawn); Delete message keeps its approved look. */}
+          {accent ? <KitAccentEdge /> : null}
           <Text style={styles.title} accessibilityRole="header">{title}</Text>
           <Text style={text('body')}>{line ?? ''}</Text>
           <Pressable
@@ -116,7 +117,7 @@ export function GroupNameAsk({ initial, busy, onSave, onClose }: { initial: stri
     <Modal visible={initial !== null} transparent animationType="fade" onRequestClose={busy ? () => undefined : onClose}>
       <View style={[styles.center, styles.top]}>
         <Pressable style={[StyleSheet.absoluteFill, styles.scrim]} onPress={busy ? undefined : onClose} accessibilityElementsHidden importantForAccessibility="no" />
-        <View style={[styles.box, floatingTrayStyle(scheme)]} testID="group-name-ask" accessibilityViewIsModal>
+        <View style={[styles.box, styles.clip, floatingTrayStyle(scheme)]} testID="group-name-ask" accessibilityViewIsModal>
           <KitAccentEdge />
           <Text style={styles.title} accessibilityRole="header">Group name</Text>
           <TextInput
@@ -157,7 +158,8 @@ const styles = StyleSheet.create({
   divider: { height: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space[6] },
   scrim: { backgroundColor: palette.scrim },
-  box: { width: '100%', maxWidth: 420, overflow: 'hidden', gap: space[3], padding: space[6], borderRadius: radius.card, borderWidth: 1 },
+  clip: { overflow: 'hidden' },
+  box: { width: '100%', maxWidth: 420, gap: space[3], padding: space[6], borderRadius: radius.card, borderWidth: 1 },
   button: { minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space[4], paddingVertical: space[2.5] },
   red: { backgroundColor: palette.error },
   redLabel: { color: white },
