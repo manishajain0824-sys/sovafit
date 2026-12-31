@@ -199,4 +199,6 @@
   .underTag { white-space: normal; }
   .barNumber, .chip [data-day-rest], .dayName [data-day-rest], .goalPill [data-pill-words] { display: none; }
   .goalPill { padding: 2px 6px; }
+  /* The bars are only about 9px wide here: a larger corner would round the whole top. */
+  .bar { border-radius: 2px; }
 }

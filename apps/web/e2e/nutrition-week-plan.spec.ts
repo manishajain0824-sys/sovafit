@@ -325,6 +325,7 @@ test('daily calories: the whole week moves, alerts on both sides never block, an
   await page.setViewportSize({ width: 260, height: 844 });
   await expect(page.locator('[data-level-bars]').getByText('1,578').first()).toBeHidden();
   await expect(page.locator('[data-level-card] [data-day-rest]').first()).toBeHidden();
+  await expect(page.locator('[data-bar]').first()).toHaveCSS('border-radius', '2px');
   await expect(page.getByRole('checkbox', { name: 'Saturday, higher day' })).toBeVisible();
   const pill = (await page.locator('[data-pill-words]').locator('..').boundingBox())!;
   expect(pill.x + pill.width).toBeLessThan((await level.boundingBox())!.x);
