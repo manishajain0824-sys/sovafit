@@ -3,7 +3,9 @@
 // Rules and numbers live in packages/shared (nutrition/food-client.ts); this file only talks to the server.
 import { randomUUID } from 'expo-crypto';
 import {
+  communityBarcodeKey,
   foodFromVersionRow,
+  parseShareResult,
   isValidBarcode,
   pickWorkspaceBarcodeFood,
   parseOpenedFood,
@@ -12,7 +14,9 @@ import {
   withLabelNumbers,
   type StoredVersion,
   parseSearchHits,
+  type CommunityReportReason,
   type FoodHit,
+  type FoodRowKind,
   type FoodVersionRow,
   type HiddenItem,
   type HiddenKind,
@@ -21,9 +25,10 @@ import {
   type LoggedItem,
   type MealRef,
   type RefFood,
+  type ShareResult,
   isEmptyMeal,
 } from '@caltracker/shared';
-import { BARCODE_FOODS_SELECT, FAVOURITE_FOODS_SELECT, LABEL_NUMBERS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, NEWEST_VERSIONS_SELECT, RECENT_FOODS_SELECT, SCANNED_FOODS_SELECT, VERSIONS_BY_ID_SELECT } from './food-queries';
+import { BARCODE_FOODS_SELECT, COMMUNITY_FOOD_SELECT, FAVOURITE_FOODS_SELECT, LABEL_NUMBERS_SELECT, LOGGED_ITEMS_SELECT, MY_FOODS_SELECT, NEWEST_VERSIONS_SELECT, RECENT_FOODS_SELECT, SCANNED_FOODS_SELECT, VERSIONS_BY_ID_SELECT } from './food-queries';
 import { functionAnswer } from './function-answer';
 import { isNetworkFailure, isNoSignal } from './network-failure';
 import { supabase } from './supabase';
@@ -38,6 +43,8 @@ export class FoodCallError extends Error {
     readonly code: string | null,
     readonly offline: boolean,
     readonly noSignal: boolean = offline,
+    /** The server's own sentence for a daily limit; null for everything else. */
+    readonly hint: string | null = null,
   ) {
     super(code ?? (offline ? 'offline' : 'failed'));
   }
@@ -49,8 +56,8 @@ export const isRefused = (e: unknown): boolean => e instanceof FoodCallError && 
 /** The meal a food was sent to is not there any more (or not this person's): nothing was saved. */
 export const isMealGone = (e: unknown): boolean => e instanceof FoodCallError && e.code === '42501';
 
-function toError(e: { code?: string | undefined; message?: string } | null | undefined): FoodCallError {
-  return new FoodCallError(e?.code ?? null, isNetworkFailure(e), isNoSignal(e));
+function toError(e: { code?: string | undefined; message?: string; hint?: string | null } | null | undefined): FoodCallError {
+  return new FoodCallError(e?.code ?? null, isNetworkFailure(e), isNoSignal(e), e?.code === 'PT429' ? (e.hint ?? null) : null);
 }
 
 /** The function's own error code (its body is `{ error: 'food_search_busy' }`), else the HTTP status. */
@@ -160,6 +167,16 @@ export async function lookupWorkspaceBarcode(workspaceId: string, me: string | n
   return pickWorkspaceBarcodeFood(data, me);
 }
 
+/** A food someone chose to share for this barcode (RLS: everyone signed in reads those, minus hidden ones); null when nobody did. */
+export async function lookupCommunityBarcode(code: string): Promise<LoggableFood | null> {
+  const key = communityBarcodeKey(code);
+  if (key === null) return null;
+  const { data, error } = await supabase.from('foods').select(COMMUNITY_FOOD_SELECT).eq('kind', 'community').eq('source_id', key).is('deleted_at', null).maybeSingle();
+  if (error) throw toError(error);
+  const v = data?.food_versions as unknown as FoodVersionRow | null | undefined;
+  return v ? foodFromVersionRow(v, 'community', undefined, key) : null;
+}
+
 /** One custom food (current version) for editing; null when it is gone or not visible to me. */
 export async function fetchCustomFood(foodId: string): Promise<LoggableFood | null> {
   const { data, error } = await supabase.from('foods').select(MY_FOODS_SELECT).eq('id', foodId).eq('kind', 'custom').is('deleted_at', null).maybeSingle();
@@ -194,7 +211,7 @@ export async function fetchMyFoods(workspaceId: string): Promise<(LoggableFood &
   return out;
 }
 
-type RecentFoodRef = { kind: 'usda' | 'off' | 'custom' | 'ref'; source_id: string | null; deleted_at: string | null; food_versions: FoodVersionRow | null };
+type RecentFoodRef = { kind: FoodRowKind; source_id: string | null; deleted_at: string | null; food_versions: FoodVersionRow | null };
 export type RecentRow = { serving_label: string; quantity: number | string; food_versions: (FoodVersionRow & { foods: RecentFoodRef | null }) | null };
 
 /**
@@ -295,7 +312,7 @@ export async function fetchLoggedFoods(userId: string, workspaceId: string, sinc
   return loggedFoodsFrom(data);
 }
 
-type VersionByIdRow = FoodVersionRow & { foods: { kind: 'usda' | 'off' | 'custom' | 'ref'; source_id: string | null } | null };
+type VersionByIdRow = FoodVersionRow & { foods: { kind: FoodRowKind; source_id: string | null } | null };
 
 /** One food version (the one a Recent food was logged at), opened at `last`, for its amount step. */
 export async function fetchFoodVersion(versionId: string, last: { servingLabel: string; quantity: number }): Promise<ListedFood> {
@@ -329,7 +346,7 @@ export async function fetchFoodToLog(versionId: string, last: { servingLabel: st
 type FavouriteRow = {
   serving_label: string;
   quantity: number | string;
-  foods: { kind: 'usda' | 'off' | 'custom' | 'ref'; source_id: string | null; deleted_at: string | null; food_versions: FoodVersionRow | null } | null;
+  foods: { kind: FoodRowKind; source_id: string | null; deleted_at: string | null; food_versions: FoodVersionRow | null } | null;
 };
 
 /** A listed food plus its database food id (to tell the same food apart across lists, whatever its version). */
@@ -581,4 +598,19 @@ export async function saveCustomFood(food: Record<string, unknown>): Promise<str
   const { data, error } = await supabase.rpc('save_custom_food', { p_food: food as never });
   if (error) throw toError(error);
   return data;
+}
+
+/** Saves my own food and, with `share`, offers it to everyone who scans its barcode; the server checks it and says what happened. */
+export async function saveSharedFood(food: Record<string, unknown>, share: boolean): Promise<ShareResult> {
+  const { data, error } = await supabase.rpc('save_shared_food', { p_food: food as never, p_share: share });
+  if (error) throw toError(error);
+  const r = parseShareResult(data);
+  if (!r) throw new FoodCallError(null, false);
+  return r;
+}
+
+/** Says a shared food is wrong. One per person per food: a second one changes nothing. */
+export async function reportCommunityFood(versionId: string, reason: CommunityReportReason): Promise<void> {
+  const { error } = await supabase.rpc('report_community_food', { p_version_id: versionId, p_reason: reason });
+  if (error) throw toError(error);
 }

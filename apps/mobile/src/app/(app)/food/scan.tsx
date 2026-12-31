@@ -1,10 +1,12 @@
 import { PermissionStatus, useCameraPermissions } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { barcodeLookupChain, foodLoadErrorMessage, type LoggableFood } from '@caltracker/shared';
+import { AccentCard, IconBox } from '@/components/food/community-ui';
 import { FoodSkeleton } from '@/components/food/food-ui';
+import { CameraIcon } from '@/components/food/icons';
 import { ScanViewfinder } from '@/components/food/scan-viewfinder';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { shadow } from '@caltracker/design-tokens';
@@ -13,7 +15,7 @@ import { font, foodText } from '@/components/food/food-type';
 import { Button, Card, ErrorText, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { resolveScan, type ScanResult } from '@/lib/barcode-scan';
-import { FoodCallError, keepScannedQuietly, lookupBarcode, lookupWorkspaceBarcode } from '@/lib/food-items-api';
+import { FoodCallError, keepScannedQuietly, lookupBarcode, lookupCommunityBarcode, lookupWorkspaceBarcode } from '@/lib/food-items-api';
 import { setPickedFood, setScannedNote } from '@/lib/food-pick';
 import { useLabelPhoto } from '@/lib/label-photo-flag';
 import { tapHaptic } from '@/lib/log-notifications';
@@ -25,8 +27,9 @@ type Phase = { kind: 'scanning' } | { kind: 'looking' } | { kind: 'not_found'; c
 /**
  * Scan a barcode to log a food. The camera asks for permission only when this screen opens (the person tapped Scan);
  * the picture never leaves the phone, only the digits go to the existing food lookup. Lookup order: a food someone in
- * this workspace saved for the barcode (one database read), then Open Food Facts (only on a workspace miss). A hit opens
- * the food detail (serving picker, then add as usual); a miss offers Create a food with the digits kept, and the saved
+ * this workspace saved for the barcode (one database read), then Open Food Facts (only on a workspace miss), then a food
+ * someone chose to share ("Added by the community"). A hit opens the food detail (serving picker, then add as usual); a
+ * miss offers Create a food with the digits kept, and the saved
  * food is found by the next scan. Where the label photo is on (label-photo-flag.ts), a miss first offers "Photograph the label"
  * (food/label), which fills Create a food from the pack's nutrition table.
  */
@@ -64,7 +67,7 @@ export default function ScanFoodScreen() {
       setPhase({ kind: 'looking' });
       setTorch(false);
       try {
-        const lookup = barcodeLookupChain<LoggableFood>((code) => (workspaceId ? lookupWorkspaceBarcode(workspaceId, me, code) : Promise.resolve(null)), lookupBarcode);
+        const lookup = barcodeLookupChain<LoggableFood>((code) => (workspaceId ? lookupWorkspaceBarcode(workspaceId, me, code) : Promise.resolve(null)), lookupBarcode, lookupCommunityBarcode);
         const r: ScanResult<LoggableFood> = await resolveScan(data, lookup);
         if (!alive.current) return;
         if (r.kind === 'found') {
@@ -118,31 +121,41 @@ export default function ScanFoodScreen() {
       </View>
     );
   } else if (phase.kind === 'not_found') {
-    const create = () => router.replace({ pathname: '/food/custom', params: { barcode: phase.code } });
-    const words = (
+    const create = () => router.replace({ pathname: '/food/custom', params: { barcode: phase.code, ...(params.day ? { day: params.day } : {}) } });
+    const top = (words: string) => (
       <>
-        <Text style={font(800, 18)} accessibilityRole="header">
-          Not found
-        </Text>
-        <Text style={[font(500, 15), foodText.muted]}>We don't have barcode {phase.code} yet. Add it as your own food and the next scan will find it.</Text>
+        <Card variant="hero" style={styles.panel}>
+          <IconBox scheme={scheme} icon="barcode" />
+          <Text style={font(800, 18)} accessibilityRole="header">
+            We don&apos;t know this one yet
+          </Text>
+          <Text style={[font(500, 15), foodText.muted]}>
+            Barcode {phase.code}. {words}
+          </Text>
+        </Card>
+        <AccentCard scheme={scheme} icon="people" title="You can help others" line="Sharing is your choice. It is off unless you turn it on." testID="scan-share-note" />
       </>
     );
-    // Label photo on (internal accounts for now): the photo is the main button and the card takes the hero look. Off: as before.
+    // Where the label photo is on (label-photo-flag.ts) the photo is the main button; otherwise typing it in is.
     body = labelPhoto ? (
-      <Card variant="hero" style={styles.panel} testID="scan-not-found">
-        {words}
-        <Button title="Photograph the label" testID="scan-label" onPress={() => router.replace({ pathname: '/food/label', params: { barcode: phase.code, ...(params.day ? { day: params.day } : {}) } })} />
-        <Button title="Create a food" variant="secondary" testID="scan-create" onPress={create} />
-        <Button title="Scan again" variant="secondary" testID="scan-again" onPress={again} />
-        {byName}
-      </Card>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollBody} alwaysBounceVertical={false} testID="scan-not-found">
+        {top('Photograph the nutrition table and we fill in the numbers. The photo is read on your phone. It is never uploaded or saved.')}
+        <View style={styles.bottom}>
+          <Button title="Photograph the label" icon={<CameraIcon size={20} color={palette.onPrimary} />} iconFirst testID="scan-label" onPress={() => router.replace({ pathname: '/food/label', params: { barcode: phase.code, ...(params.day ? { day: params.day } : {}) } })} />
+          <Button title="Type it in" variant="secondary" testID="scan-create" onPress={create} />
+          <Button title="Scan again" variant="secondary" testID="scan-again" onPress={again} />
+          {byName}
+        </View>
+      </ScrollView>
     ) : (
-      <View style={[styles.panel, panelCard]} testID="scan-not-found">
-        {words}
-        <Button title="Create a food" testID="scan-create" onPress={create} />
-        <Button title="Scan again" variant="secondary" testID="scan-again" onPress={again} />
-        {byName}
-      </View>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollBody} alwaysBounceVertical={false} testID="scan-not-found">
+        {top('Type it in from the pack. Next time, one scan finds it.')}
+        <View style={styles.bottom}>
+          <Button title="Type it in" testID="scan-create" onPress={create} />
+          <Button title="Scan again" variant="secondary" testID="scan-again" onPress={again} />
+          {byName}
+        </View>
+      </ScrollView>
     );
   } else if (phase.kind === 'invalid' || phase.kind === 'error') {
     body = (
@@ -190,6 +203,10 @@ const styles = StyleSheet.create({
   column: { padding: 16, gap: 16 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   panel: { gap: 12 },
+  // The cards' shadows need the gutter inside the scroll's clip.
+  scroll: { flex: 1, marginHorizontal: -16 },
+  scrollBody: { flexGrow: 1, gap: 12, paddingHorizontal: 16 },
+  bottom: { marginTop: 'auto', gap: 10 },
   hint: { textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   flash: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: palette.divider, backgroundColor: palette.card, alignItems: 'center', justifyContent: 'center' },

@@ -12,6 +12,8 @@ export const MY_FOODS_SELECT = `id, kind, created_at, owner_id, barcode, food_ve
 
 /** foods saved for a barcode in the workspace -> current version (same key as My foods). */
 export const BARCODE_FOODS_SELECT = `id, owner_id, owner_role, barcode, created_at, food_versions!foods_current_version_fk(${VERSION_COLUMNS})`;
+/** A food someone shared for a barcode: the food and its current numbers. Nothing in the row says who shared it. */
+export const COMMUNITY_FOOD_SELECT = `id, source_id, food_versions!foods_current_version_fk(${VERSION_COLUMNS})`;
 
 /**
  * meal_items -> the version used -> its food (kind, deleted_at) -> that food's CURRENT version, so Recents re-log an edited

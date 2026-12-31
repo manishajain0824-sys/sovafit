@@ -1,5 +1,5 @@
 // The food chosen on Add food, handed to its detail screen (route params carry only small strings, not a food).
-import type { LoggableFood } from '@caltracker/shared';
+import type { CommunityHoldReason, LoggableFood } from '@caltracker/shared';
 
 let picked: LoggableFood | null = null;
 
@@ -30,3 +30,12 @@ export const takeCreatedNote = (): string | null => {
   createdNote = null;
   return n;
 };
+
+// Set by Create a food after a food was saved with "Share with everyone" on; the Saved screen shows it. `waiting`: why the
+// Sovafit team looks first, or null when the food is shared.
+export type SharedSave = { food: LoggableFood; waiting: CommunityHoldReason[] | null };
+let sharedSave: SharedSave | null = null;
+export const setSharedSave = (s: SharedSave): void => {
+  sharedSave = s;
+};
+export const getSharedSave = (): SharedSave | null => sharedSave;

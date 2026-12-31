@@ -8,6 +8,7 @@ export const POP_UP_PAGES = [
   'food/detail',
   'food/logged-meal',
   'food/custom',
+  'food/saved',
   'food/scan',
   'food/label',
   'food/goals',

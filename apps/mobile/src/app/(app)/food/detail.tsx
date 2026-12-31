@@ -4,6 +4,7 @@ import { useFocusEffect } from '@/lib/use-focus-effect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
+  DEFAULT_MEALS,
   IsoDateSchema,
   foodErrorMessage,
   foodLoadErrorMessage,
@@ -19,8 +20,10 @@ import {
   suggestedMealForDate,
   amountText,
   startingAmount,
+  type CommunityReportReason,
   type DefaultMeal,
   type LoggableFood,
+  type ServingOption,
   foodSourceLine,
   creditParts,
   canEditCustomFood,
@@ -30,6 +33,7 @@ import {
 import { FoodGroup, FoodHero, FoodSectionLabel, FoodSkeleton } from '@/components/food/food-ui';
 import { fontFamilyFor } from '@/theme/fonts';
 import { AddToCard } from '@/components/food/add-to-card';
+import { AccentCard, ChoiceRow, CommunityHero, FlagIcon, LinkLine, ReportSheet } from '@/components/food/community-ui';
 import { AmountPicker } from '@/components/food/amount-picker';
 import { PacketServingField } from '@/components/food/packet-serving-field';
 import { listWrites } from '@/lib/list-writes';
@@ -39,9 +43,10 @@ import { font, foodText } from '@/components/food/food-type';
 import { HeartIcon } from '@/components/food/icons';
 import { Button, ErrorText, Screen, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
+import { painterCardStyle } from '@/components/ui/painter-style';
 import { sendFoodAdd, type FoodAdd } from '@/lib/add-food-flow';
 import type { AddedFood } from '@/lib/added-food';
-import { FoodCallError, addFoodToMeal, fetchCustomFood, fetchFavouriteOf, fetchMealRefs, isMealGone, openFood, removeFavourite, saveFavourite } from '@/lib/food-items-api';
+import { FoodCallError, addFoodToMeal, fetchCustomFood, fetchFavouriteOf, fetchMealRefs, isMealGone, openFood, removeFavourite, reportCommunityFood, saveFavourite } from '@/lib/food-items-api';
 import { landsOnFood, leaveAddedLine, leaveFailedLine, lineTicket } from '@/lib/food-added-line';
 import { getPickedFood, takeScannedNote } from '@/lib/food-pick';
 import { tapHaptic } from '@/lib/log-notifications';
@@ -50,6 +55,7 @@ import { editMealFor, getFoodTarget } from '@/lib/food-target';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
 import { palette, pressedOpacity } from '@/theme/theme';
+import { useTheme } from '@/theme/use-theme';
 
 /**
  * One food: serving chips, amount (half steps; 10 for g and ml) and the numbers for that amount as they change. Opened from Add a meal, the
@@ -57,17 +63,23 @@ import { palette, pressedOpacity } from '@/theme/theme';
  * Dinner / Snack card (time of day preselected). Recents start at the serving and amount last used. A failed add says so
  * and offers Try again; a repeat can't add the food twice (the add carries a key).
  * Opened with a picked food (My foods, Recents) or `?fdcId=` (a USDA hit, opened and saved on the server first).
+ * A food someone shared ("Added by the community") has its own page: the calories, Amount and Meal, a reminder to check the
+ * pack, and "Report wrong".
  */
 export default function FoodDetailScreen() {
+  const { scheme } = useTheme();
   const router = useRouter();
   const navigation = useNavigation();
   const screenKey = useRoute().key;
   const food = useFood();
   const { session, workspace } = useSession();
-  const params = useLocalSearchParams<{ fdcId?: string; day?: string; pick?: string }>();
+  const params = useLocalSearchParams<{ fdcId?: string; day?: string; pick?: string; meal?: string }>();
   const [today] = useState(() => localToday());
   // The meal and day picked on Add a meal (null when opened from anywhere else).
   const [target] = useState(() => getFoodTarget());
+  // The meal this food goes to: the one tapped here, the one it was opened for, or (a shared food) the time of day's.
+  const [byTime] = useState(() => suggestedMealForDate(new Date()));
+  const [chosenMeal, setChosenMeal] = useState<DefaultMeal | null>(() => DEFAULT_MEALS.find((m) => m === params.meal) ?? null);
   const dayParam = IsoDateSchema.safeParse(params.day).success && params.day ? params.day : target?.day;
   const day = dayParam && dayParam <= today ? dayParam : today;
 
@@ -283,6 +295,23 @@ export default function FoodDetailScreen() {
   }
 
   const title = item?.snapshot.name ?? 'Food';
+  const community = item?.source === 'community';
+  const goesTo = chosenMeal ?? target?.meal ?? (community ? byTime : null);
+  const [amountOpen, setAmountOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [reported, setReported] = useState(false);
+  async function report(reason: CommunityReportReason): Promise<string | null> {
+    if (!item) return null;
+    try {
+      await reportCommunityFood(item.versionId, reason);
+      setReporting(false);
+      setReported(true);
+      return null;
+    } catch (e) {
+      const known = e instanceof FoodCallError ? e : null;
+      return known?.hint ?? (known?.noSignal ? foodErrorMessage(null, true) : "Couldn't send the report. Try again.");
+    }
+  }
   // The database refuses an item over 10,000 kcal (about 1.1 kg of oil), though the amount box allows 5,000 g.
   const tooLarge = !!shown && itemTooLarge(shown.kcal);
   const canAdd = !!item && !!serving && quantity !== null && !busy && !tooLarge;
@@ -301,6 +330,9 @@ export default function FoodDetailScreen() {
     });
     router.dismiss(2);
   }
+  const amountPicker = (serving: ServingOption) => (
+    <AmountPicker choices={choices} serving={serving} onServing={(s) => { setServingLabel(s.label); setQuantityText(amountText(defaultAmountFor(s.label))); }} quantityText={quantityText} onQuantityText={setQuantityText} quantity={quantity} />
+  );
   return (
     <Screen
       inSheet
@@ -309,7 +341,7 @@ export default function FoodDetailScreen() {
           <Text style={[foodText.title, styles.flex]} accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>
             {title}
           </Text>
-          {item && serving ? (
+          {item && serving && !community ? (
             <Pressable
               onPress={() => void toggleFav()}
               disabled={favBusy || quantity === null}
@@ -342,15 +374,15 @@ export default function FoodDetailScreen() {
             </View>
           ) : null}
           <Button
-            title={picking ? 'Add to recipe' : busy ? 'Adding…' : target ? `Add to ${target.meal}` : 'Add to'}
-            onPress={() => (picking ? addToRecipe() : target ? void add(target.meal) : setCardOpen(true))}
+            title={picking ? 'Add to recipe' : busy ? 'Adding…' : goesTo ? `Add to ${goesTo}` : 'Add to'}
+            onPress={() => (picking ? addToRecipe() : goesTo ? void add(goesTo) : setCardOpen(true))}
             disabled={!canAdd}
             testID="food-add-to"
           />
         </View>
       }
     >
-      {scannedSaved !== false && item ? (
+      {scannedSaved !== false && item && !community ? (
         <Text
           style={[font(700, 13), { color: palette.copperText }, !scannedSaved && styles.unseen]}
           accessibilityElementsHidden={!scannedSaved}
@@ -374,6 +406,37 @@ export default function FoodDetailScreen() {
           </View>
           <Text style={[font(500, 14), foodText.muted]}>Opening food…</Text>
         </View>
+      ) : community ? (
+        <>
+          <CommunityHero
+            scheme={scheme}
+            kcal={shown ? String(shown.kcal) : '—'}
+            grams={quantity !== null ? `${Math.round(serving.grams * quantity * 10) / 10} g` : null}
+            macros={[
+              ['Protein', shown ? `${shown.protein} g` : '—'],
+              ['Carbs', shown ? `${shown.carbs} g` : '—'],
+              ['Fat', shown ? `${shown.fat} g` : '—'],
+            ]}
+          />
+          <View style={painterCardStyle('l1', scheme)}>
+            <ChoiceRow label="Amount" value={quantity !== null ? `${Math.round(serving.grams * quantity * 10) / 10} g` : 'Choose'} expanded={amountOpen} onPress={() => setAmountOpen((o) => !o)} testID="food-amount-row" line={false} />
+            {picking ? null : <ChoiceRow label="Meal" value={goesTo ?? byTime} onPress={() => setCardOpen(true)} testID="food-meal-row" line />}
+          </View>
+          {amountOpen ? (
+            <>
+              {noOwnServing && !packet ? <PacketServingField onSave={(g) => void savePacket(g)} /> : null}
+              {amountPicker(serving)}
+            </>
+          ) : null}
+          <AccentCard scheme={scheme} title="Check it against your pack" line="Someone typed this in. It can be wrong." testID="food-community-note" />
+          {reported ? (
+            <Text style={[font(700, 15), foodText.muted, styles.reported]} accessibilityLiveRegion="polite" testID="food-reported">
+              Report sent. Thank you.
+            </Text>
+          ) : (
+            <LinkLine title="Report wrong" icon={<FlagIcon />} onPress={() => setReporting(true)} testID="food-report" />
+          )}
+        </>
       ) : (
         <>
           {favError ? (
@@ -407,7 +470,7 @@ export default function FoodDetailScreen() {
             </View>
           </FoodHero>
           {noOwnServing && !packet ? <PacketServingField onSave={(g) => void savePacket(g)} /> : null}
-          <AmountPicker choices={choices} serving={serving} onServing={(s) => { setServingLabel(s.label); setQuantityText(amountText(defaultAmountFor(s.label))); }} quantityText={quantityText} onQuantityText={setQuantityText} quantity={quantity} />
+          {amountPicker(serving)}
           {shown ? (
             <View style={styles.micros} testID="food-micros">
               <FoodSectionLabel>Nutrition</FoodSectionLabel>
@@ -433,7 +496,19 @@ export default function FoodDetailScreen() {
           ) : null}
         </>
       )}
-      <AddToCard visible={cardOpen} suggested={target?.meal ?? suggestedMealForDate(new Date())} disabled={busy} onPick={(m) => void add(m)} onClose={() => setCardOpen(false)} />
+      <AddToCard
+        visible={cardOpen}
+        suggested={goesTo ?? byTime}
+        disabled={busy}
+        // A shared food's Meal row only chooses; everywhere else a tap on a meal adds.
+        onPick={(m) => {
+          if (!community) return void add(m);
+          setChosenMeal(m);
+          setCardOpen(false);
+        }}
+        onClose={() => setCardOpen(false)}
+      />
+      {community ? <ReportSheet visible={reporting} scheme={scheme} onClose={() => setReporting(false)} onSend={report} /> : null}
     </Screen>
   );
 }
@@ -447,6 +522,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   heart: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider, alignItems: 'center', justifyContent: 'center' },
   errorRow: { gap: 8 },
+  reported: { textAlign: 'center', paddingVertical: 12 },
   footer: { gap: 8 },
   center: { alignItems: 'center', gap: 12, paddingVertical: 40 },
   card: { gap: 12 },

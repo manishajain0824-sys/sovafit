@@ -21,17 +21,15 @@ describe('Not found (after a barcode scan)', () => {
     expect(scan).toContain('body = labelPhoto ? (');
     const withReader = scan.slice(scan.indexOf('labelPhoto ? ('), scan.indexOf(') : ('));
     expect(withReader.indexOf('title="Photograph the label"')).toBeGreaterThan(0);
-    expect(withReader.indexOf('title="Photograph the label"')).toBeLessThan(withReader.indexOf('title="Create a food" variant="secondary"'));
-    expect(withReader.indexOf('title="Create a food" variant="secondary"')).toBeLessThan(withReader.indexOf('title="Scan again" variant="secondary"'));
-    expect(withReader).toContain('<Card variant="hero" style={styles.panel} testID="scan-not-found">');
+    expect(withReader.indexOf('title="Photograph the label"')).toBeLessThan(withReader.indexOf('title="Type it in" variant="secondary"'));
+    expect(withReader.indexOf('title="Type it in" variant="secondary"')).toBeLessThan(withReader.indexOf('title="Scan again" variant="secondary"'));
     expect(scan.split('title="Photograph the label"').length).toBe(2);
   });
 
-  it("with the switch off (every other client, Android, a build without the reader) the card is today's: Create a food is the main button", () => {
+  it("with the switch off (every other client, Android, a build without the reader) typing it in is the main button", () => {
     const without = scan.slice(scan.indexOf(') : ('), scan.indexOf("phase.kind === 'invalid'"));
-    expect(without).toContain('<Button title="Create a food" testID="scan-create" onPress={create} />');
+    expect(without).toContain('<Button title="Type it in" testID="scan-create" onPress={create} />');
     expect(without).not.toContain('Photograph');
-    expect(without).not.toContain('variant="hero"');
   });
 
   it('Android has no reader yet, so it never shows the button', () => {

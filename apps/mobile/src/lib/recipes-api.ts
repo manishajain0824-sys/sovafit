@@ -4,6 +4,7 @@
 import { randomUUID } from 'expo-crypto';
 import {
   foodFromVersionRow,
+  type FoodRowKind,
   type FoodVersionRow,
   type LoggableFood,
   RECIPE_PHOTO_BUCKET,
@@ -164,7 +165,7 @@ export async function fetchIngredientFoods(versionIds: string[]): Promise<Map<st
   const { data, error } = await supabase.from('food_versions').select(VERSIONS_BY_ID_SELECT).in('id', versionIds);
   if (error) throw toError(error);
   for (const row of data) {
-    const v = row as unknown as FoodVersionRow & { foods: { kind: 'usda' | 'off' | 'custom' | 'ref'; source_id: string | null } | null };
+    const v = row as unknown as FoodVersionRow & { foods: { kind: FoodRowKind; source_id: string | null } | null };
     out.set(v.id, foodFromVersionRow(v, v.foods?.kind ?? 'usda', undefined, v.foods?.source_id));
   }
   return out;
