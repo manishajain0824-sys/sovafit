@@ -487,3 +487,10 @@ import_map = "./functions/deno.json"
 [functions.food-search]
 verify_jwt = true
 import_map = "./functions/deno.json"
+
+# Coach assistant (Sova): the signed-in coach's JWT (checked again with auth.getUser, then my_coach_workspaces() with
+# the caller's own token). Switched off unless the SOVA_WORKSPACE_ALLOWLIST secret lists workspace ids and the
+# SOVA_ANTHROPIC_API_KEY secret is set; neither is set in production until the product owner turns it on.
+[functions.assistant-proxy]
+verify_jwt = true
+import_map = "./functions/deno.json"

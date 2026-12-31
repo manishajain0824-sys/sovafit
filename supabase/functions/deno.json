@@ -2,6 +2,7 @@
   "lock": false,
   "imports": {
     "@caltracker/shared": "./_shared/caltracker/index.ts",
+    "@anthropic-ai/sdk": "npm:@anthropic-ai/sdk@1.25.0",
     "zod": "npm:zod@4.6.7",
     "papaparse": "./_shared/papaparse.ts",
     "@supabase/supabase-js": "npm:@supabase/supabase-js@2.118.0",
