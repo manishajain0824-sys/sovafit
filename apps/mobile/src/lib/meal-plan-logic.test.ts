@@ -16,6 +16,7 @@ import {
   pickCalls,
   planErrorText,
   reviewPicks,
+  dayWhen,
   pickDayLabel,
   pickLeft,
   dayGoal,
@@ -343,6 +344,17 @@ describe('picks', () => {
     expect(protein.fit?.kind).toBe('under');
     expect(reviewPicks(day, book, {}, goal).any).toBe(false);
   });
+  it('says over on Review whenever Pick says over, with no tick', () => {
+    const picks = togglePick({}, 'p1', 'r1');
+    // 400 planned + 580 picked = 980: 30 over a 950 goal, which the old 10 % rule ticked as "fits".
+    const tight = { kcal: 950, protein: 100, carbs: 150, fat: 60 };
+    const pick = pickLeft(day, book, picks, tight, 'Today')!;
+    const review = reviewPicks(day, book, picks, tight);
+    expect(review.left).toEqual(pick.left);
+    expect(pick.left.over.map((i) => i.key)).toContain('kcal');
+    expect(review.rows.find((r) => r.key === 'kcal')!.fit).toEqual({ kind: 'over', pct: 4 });
+    for (const i of pick.left.over) expect(review.rows.find((r) => r.key === i.key)!.fit?.kind).toBe('over');
+  });
   it('reviews without a goal: your numbers only', () => {
     const r = reviewPicks(day, book, togglePick({}, 'p1', 'r1'), null);
     expect(r.rows.every((x) => x.goal === null && x.fit === null && x.goalPct === 0 && x.minePct === 100)).toBe(true);
@@ -466,8 +478,10 @@ describe('foodNamesByPosition', () => {
 });
 
 describe('pickDayLabel', () => {
-  it('says Today for today, else the short date', () => {
+  it('says Today for today, else the weekday', () => {
     expect(pickDayLabel('2026-12-30', '2026-12-30')).toBe('Today');
-    expect(pickDayLabel('2026-12-28', '2026-12-30')).toBe('Mon 28 Dec');
+    expect(pickDayLabel('2027-01-04', '2026-12-30')).toBe('Monday');
+    expect(dayWhen('Today')).toBe('today');
+    expect(dayWhen('Monday')).toBe('on Monday');
   });
 });

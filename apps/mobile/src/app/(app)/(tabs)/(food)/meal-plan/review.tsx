@@ -3,13 +3,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { fitChip, localToday, shortDayLabel } from '@caltracker/shared';
 import { font, foodText } from '@/components/food/food-type';
+import { LimitAlerts } from '@/components/food/pick-left';
 import { FitChipView, SwapIcon } from '@/components/food/plan-parts';
 import { Button, ErrorText, Screen, Toast } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { FoodCallError } from '@/lib/food-items-api';
 import { fetchRecipeBook, pickFromBook } from '@/lib/meal-plan-api';
 import { clearPicks, isDone, markDone, usePicks } from '@/lib/meal-plan-picks';
-import { MACRO_LABEL, dayGoal, macroText, pickCalls, planErrorText, reviewPicks, type BookRecipe, type MacroKey } from '@/lib/meal-plan-logic';
+import { MACRO_LABEL, dayGoal, dayWhen, macroText, pickCalls, pickDayLabel, planErrorText, reviewPicks, type BookRecipe, type MacroKey } from '@/lib/meal-plan-logic';
 import { useFood } from '@/lib/use-food';
 import { useMealPlan } from '@/lib/use-meal-plan';
 import { macroColor, palette, radius, trackFill } from '@/theme/theme';
@@ -125,6 +126,7 @@ export default function ReviewPicksScreen() {
               </View>
             ))}
           </View>
+          {review.left ? <LimitAlerts left={{ ...review.left, close: [] }} when={dayWhen(pickDayLabel(day, plan.today))} /> : null}
 
           {review.meals.map((m) => {
             const swap = (

@@ -14,7 +14,7 @@ import { BackButton } from '@/components/ui/nav-buttons';
 import { accentLine, painterCardStyle } from '@/components/ui/painter-style';
 import { fetchRecipeBook } from '@/lib/meal-plan-api';
 import { beginPicks, setPicks, usePicks } from '@/lib/meal-plan-picks';
-import { dayGoal, filterBook, pickItems, pickLeft, pickDayLabel, recipeMediaOf, scaled, searchBook, setServings, stepServings, togglePick, type BookRecipe, type MobilePlanItem } from '@/lib/meal-plan-logic';
+import { dayGoal, filterBook, pickItems, pickLeft, dayWhen, pickDayLabel, recipeMediaOf, scaled, searchBook, setServings, stepServings, togglePick, type BookRecipe, type MobilePlanItem } from '@/lib/meal-plan-logic';
 import { useFood } from '@/lib/use-food';
 import { useMealPlan } from '@/lib/use-meal-plan';
 import { withPressed } from '@/theme/pressed';
@@ -122,7 +122,7 @@ export default function PickMealsScreen() {
           {room ? (
             <>
               <LeftTodayCard line={room.line} left={room.left} />
-              <LimitAlerts left={room.left} />
+              <LimitAlerts left={room.left} when={dayWhen(pickDayLabel(day, plan.today))} />
             </>
           ) : null}
 

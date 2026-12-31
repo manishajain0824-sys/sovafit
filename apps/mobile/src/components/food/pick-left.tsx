@@ -66,11 +66,11 @@ function Alert({ kind, title, body }: { kind: 'close' | 'over'; title: string; b
 }
 
 /** Red for what is over, yellow for what is nearly used up; nothing while there is room. */
-export function LimitAlerts({ left }: { left: DayLeft }) {
+export function LimitAlerts({ left, when }: { left: DayLeft; /** "today" or "on Monday". */ when: string }) {
   return (
     <>
-      {left.over.length > 0 ? Alert({ kind: 'over', title: 'Over your limit', body: `${leftList(left.over)} over today. You can still keep it.` }) : null}
-      {left.close.length > 0 ? Alert({ kind: 'close', title: 'Close to your limit', body: `${leftList(left.close)} left today.` }) : null}
+      {left.over.length > 0 ? Alert({ kind: 'over', title: 'Over your limit', body: `${leftList(left.over)} over ${when}. You can still keep it.` }) : null}
+      {left.close.length > 0 ? Alert({ kind: 'close', title: 'Close to your limit', body: `${leftList(left.close)} left ${when}.` }) : null}
     </>
   );
 }

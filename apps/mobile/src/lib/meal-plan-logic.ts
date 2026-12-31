@@ -28,7 +28,6 @@ import {
   type PlanMacros,
   type PlanOverride,
   type PlanSlotState,
-  shortDayLabel,
 } from '@caltracker/shared';
 
 export type ItemKind = 'food' | 'recipe' | 'coach_meal' | 'quick' | 'pick';
@@ -454,7 +453,7 @@ export type MealReview = {
 };
 /** goal and fit are null without a day goal: only the client's own numbers are shown. */
 export type DayRow = { key: MacroKey; goal: number | null; mine: number; fit: Fit | null; goalPct: number; minePct: number };
-export type Review = { meals: MealReview[]; rows: DayRow[]; any: boolean };
+export type Review = { meals: MealReview[]; rows: DayRow[]; any: boolean; left: DayLeft | null };
 
 /** The client's day targets in the shape the limit maths reads. */
 export function dayGoal(t: MacroTargets | null): DayLeftGoal | null {
@@ -476,10 +475,15 @@ const fixedItems = (day: PlanDay) => day.slots.map((s) => ({ slot: s.slot, items
 
 const andList = (parts: string[]): string => (parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : (parts[0] ?? ''));
 
-/** The day's name on the "left today" card (drawing v4). */
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
+
+/** The day's name on the "left today" card (drawing v4): "Today", or the weekday when picking for another day. */
 export function pickDayLabel(day: IsoDate, today: IsoDate): string {
-  return day === today ? 'Today' : shortDayLabel(day, today);
+  return day === today ? 'Today' : (WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()] ?? day);
 }
+
+/** The same day inside an alert sentence. */
+export const dayWhen = (label: string): string => (label === 'Today' ? 'today' : `on ${label}`);
 
 /**
  * The "left today" card of Pick your meals: day goal minus planned meals minus picks, with the line above the number
@@ -499,14 +503,17 @@ export function pickLeft(day: PlanDay, book: readonly BookRecipe[], state: PickS
 export function reviewPicks(day: PlanDay, book: readonly BookRecipe[], state: PickState, goal: DayLeftGoal | null): Review {
   const meals = pickedMeals(day, book, state);
   const allPicks = meals.flatMap((m) => m.picks.map((p) => p.macros));
+  const planned = sumMacros(fixedItems(day).flatMap((s) => s.items));
   const mine = sumMacros([...fixedItems(day).flatMap((s) => s.items), ...allPicks]);
+  // The same maths as Pick your meals: what it calls over is over here too, never a tick.
+  const left = dayLeft(goal, planned, sumMacros(allPicks));
   const rows = MACRO_KEYS.map((key): DayRow => {
     const g = goal?.[key] ?? null;
     const target = g !== null && g > 0 ? g : null;
     const top = Math.max(target ?? 0, mine[key], 1);
-    return { key, goal: target, mine: mine[key], fit: target === null ? null : fitCheck(mine[key], target), goalPct: Math.round(((target ?? 0) / top) * 100), minePct: Math.round((mine[key] / top) * 100) };
+    return { key, goal: target, mine: mine[key], fit: target === null ? null : left?.over.some((i) => i.key === key) ? { kind: 'over', pct: Math.max(1, Math.ceil(((mine[key] - target) / target) * 100 - 1e-9)) } : fitCheck(mine[key], target), goalPct: Math.round(((target ?? 0) / top) * 100), minePct: Math.round((mine[key] / top) * 100) };
   });
-  return { meals, rows, any: allPicks.length > 0 };
+  return { meals, rows, any: allPicks.length > 0, left };
 }
 
 export type PickCall = { itemId: string; slot: MealPlanSlot; picks: { recipe_id: string; servings: number }[] };

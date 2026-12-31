@@ -48,7 +48,11 @@ describe('LeftTodayCard', () => {
 });
 
 describe('LimitAlerts', () => {
-  const tree = (picks: typeof none) => walk(LimitAlerts({ left: dayLeft(goal, planned, picks)! }));
+  it('names the weekday when picking for another day', () => {
+    const t = walk(LimitAlerts({ left: dayLeft(goal, planned, two)!, when: 'on Monday' }));
+    expect(textOf(byId(t, 'pick-alert-over'))).toBe('Over your limit88 kcal, 28 g carbs and 15 g fat over on Monday. You can still keep it.');
+  });
+  const tree = (picks: typeof none) => walk(LimitAlerts({ left: dayLeft(goal, planned, picks)!, when: 'today' }));
 
   it('is silent with room left', () => {
     expect(tree(none).filter((e) => e.props.testID)).toEqual([]);
