@@ -1,4 +1,6 @@
 import { View, type ColorValue } from 'react-native';
+import { accentSmall, radius } from '@caltracker/design-tokens';
+import { useTheme } from '@/theme/use-theme';
 import { leftEdgeLine } from './painter-style';
 
 /**
@@ -13,4 +15,10 @@ export function AccentEdge({ radius, width, tint, testID }: { radius: number; wi
       <View pointerEvents="none" style={line} />
     </View>
   );
+}
+
+/** The same line in the kit's accent colour and width (hero cards, dialogs): first child of a card with `overflow: 'hidden'`. */
+export function KitAccentEdge({ testID }: { testID?: string }) {
+  const { scheme } = useTheme();
+  return <AccentEdge radius={radius.card - 1} width={accentSmall[scheme].lineWidth} tint={accentSmall[scheme].line} {...(testID ? { testID } : null)} />;
 }

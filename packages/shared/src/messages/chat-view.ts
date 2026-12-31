@@ -38,7 +38,7 @@ export function messageMenuItems(m: { mine: boolean; deleted: boolean; archived:
   return out;
 }
 
-export type PhoneMenuItem = 'reply' | 'copy' | 'edit' | 'delete' | 'report' | 'block';
+export type PhoneMenuItem = 'reply' | 'copy' | 'edit' | 'delete' | 'remove' | 'report' | 'block';
 
 /**
  * What press and hold offers on the phone (pictures hold-1, private-1, rare-1): the six reactions, unless the chat is
@@ -56,6 +56,8 @@ export function phoneMessageMenu(m: {
   hasWords: boolean;
   canReport: boolean;
   canBlock: boolean;
+  /** A group admin takes down someone else's (non-coach) message: "Remove message", after Copy. */
+  canRemove?: boolean;
 }): { reactions: boolean; items: PhoneMenuItem[] } | null {
   if (m.deleted || m.pending) return null;
   // An archived group takes no new messages, so nothing there can be answered.
@@ -65,6 +67,7 @@ export function phoneMessageMenu(m: {
     if (m.editable && m.hasWords && !m.archived) items.push('edit');
     if (m.deletable !== false) items.push('delete');
   } else {
+    if (m.canRemove === true && !m.archived) items.push('remove');
     if (m.canReport) items.push('report');
     if (m.canBlock) items.push('block');
   }

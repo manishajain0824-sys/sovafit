@@ -178,7 +178,7 @@ export function formatShoppingAmount(qty: number | null, unit: ShoppingUnit): st
 
 /**
  * Where a line comes from (two names at most): "Salmon tray bake, rice bowl · 5 meals" from the plan, "Breakfast
- * Sandwich · 6 servings" for an added recipe, "Breakfast Sandwich · 2 meals + 6 servings" for both.
+ * Sandwich · 6 servings" for an added recipe, "Breakfast Sandwich · 2 meals in your plan + 6 servings added" for both.
  */
 export function shoppingFromText(l: Pick<ShoppingLine, 'meals' | 'mealCount' | 'unavailable' | 'added'>): string {
   if (l.unavailable) return 'Ingredients not available';
@@ -186,7 +186,9 @@ export function shoppingFromText(l: Pick<ShoppingLine, 'meals' | 'mealCount' | '
   const servings = (l.added ?? []).reduce((sum, a) => sum + a.servings, 0);
   const meals = l.mealCount > 0 ? `${l.mealCount} ${l.mealCount === 1 ? 'meal' : 'meals'}` : '';
   const added = servings > 0 ? `${formatMeasureQty(servings)} ${servings <= 1 ? 'serving' : 'servings'}` : '';
-  return `${names} · ${[meals, added].filter(Boolean).join(' + ')}`;
+  // With both, say which is which: meals are the plan's, servings are what the client added.
+  const both = meals && added ? `${meals} in your plan + ${added} added` : meals || added;
+  return `${names} · ${both}`;
 }
 
 /** The week the list is for (its Monday): this week, or next week from Friday on. */

@@ -1,0 +1,89 @@
+# The client recipe page (drawing-v10, 29 Dec 2026): "Servings to prepare" and the ingredients under it.
+# The seed coach recipe "E2E Rice bowl" makes 4 servings with 200 g of rice. It opens at 4 ("Ingredients for 4", amounts as
+# saved); + makes it 5 ("Ingredients for 5", rice 250 g); Log 1 serving still logs 1,
+# and "Log a different amount" opens the amount picker.
+# Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
+appId: app.sovafit.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-food-targets, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-coach-recipe, EMAIL: '-' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-coach-recipe, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- extendedWaitUntil:
+    visible:
+      id: tab-food
+    timeout: 20000
+- tapOn:
+    id: tab-food
+- tapOn:
+    id: food-add-recipes
+- tapOn: 'E2E Rice bowl.*'
+- extendedWaitUntil:
+    visible:
+      id: recipe-name
+    timeout: 15000
+# The row is below the fold.
+- scrollUntilVisible:
+    element:
+      id: recipe-cook-servings
+    direction: DOWN
+    visibilityPercentage: 100
+# Picture 1: starts at what the recipe makes.
+- assertVisible: 'Servings to prepare'
+- assertVisible:
+    id: recipe-cook-number
+    text: '4.*'
+- scrollUntilVisible:
+    element:
+      text: '200 g'
+    direction: DOWN
+- assertVisible: 'Ingredients for 4'
+- assertVisible: '200 g'
+- takeScreenshot: recipe-servings-1
+# Back up to the stepper.
+- scrollUntilVisible:
+    element:
+      id: recipe-cook-more
+    direction: UP
+    visibilityPercentage: 100
+# Picture 2: + prepares 5; every amount changes.
+- tapOn:
+    id: recipe-cook-more
+- assertVisible: 'Ingredients for 5'
+- assertVisible: '250 g'
+- takeScreenshot: recipe-servings-2
+# Logging is separate: still 1 serving.
+- assertVisible: 'Log 1 serving'
+# A different amount: the picker starts at 1 serving, + makes it 1.5; closing it logs nothing.
+- tapOn:
+    id: recipe-log-other
+- extendedWaitUntil:
+    visible:
+      id: recipe-log-amount
+    timeout: 10000
+- assertVisible: 'Log 1 serving'
+- tapOn:
+    id: recipe-more
+- assertVisible: 'Log 1.5 servings'
+- takeScreenshot: recipe-servings-3-amount
+# A tap on the dimmed page above the sheet closes it.
+- tapOn:
+    point: '50%,8%'
+- assertNotVisible:
+    id: recipe-log-amount
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-coach-recipe, EMAIL: '-' }

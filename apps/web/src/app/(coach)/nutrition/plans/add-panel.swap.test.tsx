@@ -41,18 +41,24 @@ async function mount(onAdd: (i: unknown, c: boolean) => string | null, suggestio
   });
   await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
 }
+/** Ticks or unticks "Offer a choice", opening "Let the client choose" first. */
+const offerChoice = async () => {
+  if (!q('offer-choice')) await act(async () => { q('let-choose')!.click(); });
+  await act(async () => { q('offer-choice')!.click(); });
+};
 const rowButtons = () => [...document.querySelectorAll<HTMLElement>('ul[aria-label="Recipes found"] button')].map((b) => b.textContent);
 
 describe('Swap panel with Offer a choice (Addendum 4 v3)', () => {
   it('shows the Offer a choice box and hint but not the recipe book box; off = Swap, on = Add with the new line', async () => {
     const onAdd = vi.fn(() => null);
     await mount(onAdd);
+    await act(async () => { q('let-choose')!.click(); });
     expect(q('offer-choice')).not.toBeNull();
     expect(q('book-toggle')).toBeNull();
-    expect(document.body.textContent).toContain('The client picks one of up to 3 options for this meal.');
+    expect(document.body.textContent).toContain('Up to 3 options for this meal');
     expect(document.body.textContent).toContain('Pick what replaces Oats.');
     expect(rowButtons().some((t) => t?.includes('Swap'))).toBe(true);
-    await act(async () => { q('offer-choice')!.click(); });
+    await offerChoice();
     expect(document.body.textContent).toContain('Pick an option to offer next to Oats.');
     expect(rowButtons().some((t) => t?.includes('Add'))).toBe(true);
     expect(rowButtons().some((t) => t?.includes('Swap'))).toBe(false);
@@ -63,10 +69,10 @@ describe('Swap panel with Offer a choice (Addendum 4 v3)', () => {
     await mount(onAdd);
     const pickRow = () => document.querySelector<HTMLElement>('ul[aria-label="Recipes found"] button')!;
     await act(async () => { pickRow().click(); });
-    expect(onAdd).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Masala oats' }), false);
-    await act(async () => { q('offer-choice')!.click(); });
+    expect(onAdd).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Masala oats' }), false, [1]);
+    await offerChoice();
     await act(async () => { pickRow().click(); });
-    expect(onAdd).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Masala oats' }), true);
+    expect(onAdd).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Masala oats' }), true, [1]);
   });
 
   it('review 2: a cell with one meal opens with focus on the search field, never on Remove', async () => {
@@ -129,7 +135,7 @@ describe('Swap suggestions in the drawer (Addendum 5 g6)', () => {
     expect(rows.map((r) => r.textContent)).toEqual(['Veg poha310 kcal · −110Swap', 'Veg upma380 kcal · −40Swap', 'Chia pudding460 kcal · +40Swap']);
     expect(document.querySelector('ul[aria-label="Recipes found"]')).toBeNull();
     await act(async () => { rows[0]!.click(); });
-    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ name: 'Veg poha' }), false);
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ name: 'Veg poha' }), false, [1]);
   });
 
   it('typing in the search field replaces the suggestions with the normal results; clearing it brings them back', async () => {
@@ -149,9 +155,9 @@ describe('Swap suggestions in the drawer (Addendum 5 g6)', () => {
 
   it('suggestions show on the Recipes tab only, and not while Offer a choice is on', async () => {
     await mount(vi.fn(() => null), three);
-    await act(async () => { q('offer-choice')!.click(); });
+    await offerChoice();
     expect(q('swap-suggestions-title')).toBeNull();
-    await act(async () => { q('offer-choice')!.click(); });
+    await offerChoice();
     expect(q('swap-suggestions-title')).not.toBeNull();
     const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === 'Foods')!;
     await act(async () => { tab.click(); });

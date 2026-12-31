@@ -261,6 +261,14 @@ export function useGroupThread(groupId: string) {
     },
     [showStored],
   );
+  /** After an admin removed someone else's message: it reads "Message removed" (as for a coach). */
+  const markRemoved = useCallback(
+    (messageId: string) => {
+      const at = new Date().toISOString();
+      return showStored(messageId, (m) => ({ ...m, body: '', imagePaths: [], removed: true, deletedAt: at, deleted: 'coach' }));
+    },
+    [showStored],
+  );
 
-  return { status, info, messages, offPage, reactions, dropReactionsOf, hasMore, hasNewer, landed, jumpTo, loadNewer, refreshing, refresh, loadEarlier, lostPhotos, reactTo, editOwn, deleteOwn };
+  return { status, info, messages, offPage, reactions, dropReactionsOf, hasMore, hasNewer, landed, jumpTo, loadNewer, refreshing, refresh, loadEarlier, lostPhotos, reactTo, editOwn, deleteOwn, markRemoved };
 }

@@ -275,10 +275,11 @@ describe('New meal plan page flows', () => {
     expect(q('plan-footer-line')).toBeNull();
   });
 
-  it('g6: tapping a one-meal cell opens the drawer in Swap with up to 3 same-slot suggestions; one tap swaps; the round badge and pop-over are gone', async () => {
+  it('g6: Swap on a filled meal shows up to 3 same-slot suggestions; one tap swaps; the round badge and pop-over are gone', async () => {
     const mk = (key: string, day: number, name: string, kcal: number) => ({ ...item, key, day, name, kcal });
     await mount(base({ items: [mk('a', 1, 'Soup', 400), mk('b', 2, 'Dal', 350), mk('c', 3, 'Rajma', 500), mk('d', 4, 'Khichdi', 380), mk('e', 5, 'Salad', 200)] }), []);
     await click(q('cell-1-Lunch')!);
+    await click(q('swap-item-in-panel')!);
     expect(q('swap-open')).toBeNull();
     expect(q('cell-pop')).toBeNull();
     expect(document.body.textContent).toContain('Suggestions for Soup');
@@ -292,6 +293,7 @@ describe('New meal plan page flows', () => {
   it('g4: a one-meal cell with no other meal in that slot shows no suggestions and no heading', async () => {
     await mount(base(), []);
     await click(q('cell-1-Lunch')!);
+    await click(q('swap-item-in-panel')!);
     expect(document.body.textContent).not.toContain('Suggestions for');
     expect(document.body.textContent).toContain('Pick what replaces Soup.');
   });
