@@ -1,5 +1,5 @@
 begin;
-select plan(55);
+select plan(67);
 
 -- The recipe post card and recipe reports (20261230930000_community_recipe_posts.sql). Workspace A: coach A, clients
 -- A1 (sharer), A2 (reporter), A3. Workspace B: coach B, client B1.
@@ -251,6 +251,93 @@ select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'r2'
 reset role;
 select is((select array_agg(body order by body) from public.community_posts where community_id = :'comm_a'),
   array['just words'], 'deleting the recipe removes its post; plain posts stay');
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- A card is there for members only while its share is live and theirs to see
+-- ---------------------------------------------------------------------------------------------------------------
+select tests.act_as(:'a1');
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'name', 'RP dal', 'yield_servings', 1)::jsonb,
+  current_setting('app.ings')::jsonb) ->> 'recipe_id' as r4 \gset
+select gen_random_uuid() as post5, gen_random_uuid() as post6, gen_random_uuid() as post7, gen_random_uuid() as post8,
+  gen_random_uuid() as post9, gen_random_uuid() as post10 \gset
+select (public.share_community_recipe(:'r4', :'post5')).id as s5 \gset
+reset role;
+update public.community_members set removed_at = now() where community_id = :'comm_a' and user_id = :'a1';
+select tests.act_as(:'a2');
+select is((select count(*)::int from public.community_posts where id = :'post5'), 0,
+  'members see no card once the author is removed from the community');
+select tests.act_as(:'coach_a');
+select is((select count(*)::int from public.community_posts where id = :'post5'), 1, 'the coach still sees it, to delete it');
+reset role;
+update public.community_members set removed_at = null where community_id = :'comm_a' and user_id = :'a1';
+select tests.act_as(:'a2');
+select is((select count(*)::int from public.community_posts where id = :'post5'), 1, 'and it is back when the author is');
+
+select tests.act_as(:'a3');
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'name', 'RP idli', 'yield_servings', 1)::jsonb,
+  current_setting('app.ings')::jsonb) ->> 'recipe_id' as r5 \gset
+select public.share_community_recipe(:'r5', :'post6');
+select tests.act_as(:'coach_a');
+select public.remove_client(:'ws_a', :'a3');
+select tests.act_as(:'a2');
+select is((select count(*)::int from public.community_posts where id = :'post6'), 0,
+  'members see no card once the author has left the coach');
+select tests.act_as(:'coach_a');
+select is((select count(*)::int from public.community_posts where id = :'post6'), 1, 'the coach can still find and delete it');
+
+-- A post written late, after the share stopped, is refused; a card is always read from the share as it is now.
+reset role;
+select throws_ok(format($$insert into public.community_posts (community_id, workspace_id, author_id, card)
+  values (%L, %L, %L, '{"kind":"recipe","shareId":"%s"}')$$, :'comm_a', :'ws_a', :'a1', :'s3'), '42501', null,
+  'no post can be written for a stopped share');
+insert into public.community_posts (id, community_id, workspace_id, author_id, card)
+values (:'post10', :'comm_a', :'ws_a', :'a1', jsonb_build_object('kind', 'recipe', 'shareId', :'s5', 'name', 'Old words'));
+select is((select card ->> 'name' from public.community_posts where id = :'post10'), 'RP dal',
+  'a new card is built from the share when it is written');
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Update cannot bring back what the coach removed
+-- ---------------------------------------------------------------------------------------------------------------
+select tests.act_as(:'a2');
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'name', 'RP soup', 'yield_servings', 1)::jsonb,
+  current_setting('app.ings')::jsonb) ->> 'recipe_id' as r6 \gset
+select (public.share_community_recipe(:'r6', :'post7')).id as s7 \gset
+select tests.act_as(:'coach_a');
+select public.remove_community_recipe(:'s7');
+select tests.act_as(:'a2');
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'r6', 'name', 'RP soup changed',
+  'yield_servings', 1)::jsonb, current_setting('app.ings')::jsonb);
+select (public.share_community_recipe(:'r6', :'post8')).id as s8 \gset
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'id', :'r6', 'name', 'RP soup', 'yield_servings', 1)::jsonb,
+  current_setting('app.ings')::jsonb);
+select throws_ok(format('select public.update_community_recipe(%L)', :'s8'), '42501', 'removed_by_coach',
+  'Update cannot publish what the coach removed');
+reset role;
+select is((select row(s.name, p.card ->> 'name')::text from public.community_recipes s, public.community_posts p
+    where s.id = :'s8' and p.id = :'post8'),
+  row('RP soup changed'::text, 'RP soup changed'::text)::text, 'the share and its card are as they were');
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- An answered report cannot remove a later share
+-- ---------------------------------------------------------------------------------------------------------------
+select tests.act_as(:'a1');
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'name', 'RP poha', 'yield_servings', 1)::jsonb,
+  current_setting('app.ings')::jsonb) ->> 'recipe_id' as r7 \gset
+select (public.share_community_recipe(:'r7', :'post9')).id as s9 \gset
+select tests.act_as(:'a2');
+select public.report_community_recipe(:'s9', 'spam') as rep9 \gset
+select tests.act_as(:'coach_a');
+select public.resolve_community_report(:'rep9', 'kept');
+select tests.act_as(:'a1');
+select public.stop_community_recipe(:'s9');
+select (public.share_community_recipe(:'r7', gen_random_uuid())).id as s10 \gset
+select tests.act_as(:'coach_a');
+select throws_ok(format($$select public.resolve_community_report(%L, 'removed')$$, :'rep9'), '22023', 'already_resolved',
+  'a report answered "kept" cannot remove anything later');
+select lives_ok(format($$select public.resolve_community_report(%L, 'kept')$$, :'rep9'), 'the same answer again changes nothing');
+reset role;
+select is((select count(*)::int from public.community_recipes where id = :'s10' and stopped_at is null), 1,
+  'the later share is still live');
 
 -- A paused client reports nothing.
 select tests.act_as(:'a1');

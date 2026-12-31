@@ -9,8 +9,9 @@
 -- Additive: the card and report kind checks are widened (every existing row passes), one nullable column and its index,
 -- one new function. build_community_card (from 20261221700000) and resolve_community_report (from 20261106013000) are
 -- replaced with the same signatures and only a recipe branch added; share/update_community_recipe and
--- private.community_recipe_stop (20261230700000) get the post. No policy changes. Sharing is still off
--- (app_config.community_recipes_min_build is null). Deploy before any web or app change that reads it.
+-- private.community_recipe_stop (20261230700000) get the post. One new restrictive read policy on community_posts: it
+-- only narrows who sees a recipe card. Sharing is still off (app_config.community_recipes_min_build is null). Deploy
+-- before any web or app change that reads it.
 -- Free tier ($0): a post is one row of under 1 KB; no new bucket, cron or function.
 
 set local lock_timeout = '5s';
@@ -226,6 +227,29 @@ $$;
 
 revoke execute on function public.build_community_card(uuid, uuid, jsonb) from public, anon, authenticated;
 
+-- A recipe card is read only while its share is live and the reader may see the share (community_recipes' own policy:
+-- the author still in the community and not blocked). The coach also keeps the post, to be able to delete it.
+create policy community_recipe_post_live on public.community_posts as restrictive for select to authenticated
+  using (card ->> 'kind' is distinct from 'recipe'
+    or workspace_id = any ((select public.my_coach_workspaces())::uuid[])
+    or exists (select 1 from public.community_recipes s
+      where s.id = (community_posts.card ->> 'shareId')::uuid and s.stopped_at is null));
+
+-- Writing a recipe post waits for a stop or update of its share that is in progress (the share's row lock), then reads
+-- the card again: no card is left behind for a stopped share, and none carries the words from before an update.
+create function private.community_recipe_post_card() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform 1 from public.community_recipes s where s.id = (new.card ->> 'shareId')::uuid for share;
+  new.card := public.build_community_card(new.workspace_id, new.author_id,
+    jsonb_build_object('kind', 'recipe', 'shareId', new.card ->> 'shareId'));
+  return new;
+end;
+$$;
+revoke execute on function private.community_recipe_post_card() from public, anon, authenticated, service_role;
+create trigger community_recipe_post_card before insert on public.community_posts
+  for each row when (new.card ->> 'kind' = 'recipe') execute function private.community_recipe_post_card();
+
 -- ---------------------------------------------------------------------------------------------------------------
 -- Share, update, stop
 -- ---------------------------------------------------------------------------------------------------------------
@@ -347,6 +371,11 @@ begin
     raise exception 'not_allowed' using errcode = '42501';
   end if;
   n := private.community_recipe_snapshot(v_recipe);
+  -- What the coach removed stays removed, however the share got here.
+  if exists (select 1 from public.community_recipes s where s.recipe_id = v_share.recipe_id and s.stop_reason = 'coach'
+      and s.fingerprint = n.fingerprint) then
+    raise exception 'removed_by_coach' using errcode = '42501';
+  end if;
   update public.community_recipes set
     (name, description, how_to, how_to_marks, categories, yield_servings, cooked_weight_g, prep_minutes, cook_minutes,
      photo_path, photo_thumb_path, photo_width, photo_height, ingredients, numbers, source_updated_at, fingerprint, updated_at)
@@ -407,7 +436,8 @@ revoke execute on function public.report_community_recipe(uuid, text, text) from
 grant execute on function public.report_community_recipe(uuid, text, text) to authenticated;
 
 -- As 20261106013000, plus recipe reports: 'removed' is the coach removing the shared recipe (the client keeps theirs),
--- including the same recipe if it was stopped and shared again since the report.
+-- including the same recipe if it was stopped and shared again since the report. An answered recipe report does nothing
+-- more: the same answer again is a no-op, a different one raises already_resolved.
 create or replace function public.resolve_community_report(p_report_id uuid, p_resolution text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -421,6 +451,12 @@ begin
   end if;
   if p_resolution is null or p_resolution not in ('removed', 'kept') then
     raise exception 'Resolution must be removed or kept' using errcode = '22023';
+  end if;
+  if r.target_kind = 'recipe' and r.resolved_at is not null then
+    if r.resolution = p_resolution then
+      return;
+    end if;
+    raise exception 'already_resolved' using errcode = '22023';
   end if;
   if r.target_kind = 'recipe' and r.share_id is not null then
     v_shares := array[r.share_id];

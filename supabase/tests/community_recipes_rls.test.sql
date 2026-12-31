@@ -327,11 +327,14 @@ reset role;
 update public.recipes set updated_at = now() - interval '1 day' where id = :'r1';
 select tests.act_as(:'a1');
 select count(public.update_community_recipe(:'s3'));
+-- Another live share with its own post, and a second post naming this share, to prove Remove takes only its own. (A post
+-- can only name a live share.)
+select public.save_recipe(json_build_object('workspace_id', :'ws_a', 'name', 'A1 other', 'yield_servings', 1)::jsonb,
+  current_setting('app.ings')::jsonb) ->> 'recipe_id' as r_other \gset
+select public.share_community_recipe(:'r_other', gen_random_uuid(), 'other recipe post');
 reset role;
--- Posts added by hand, one naming this share and one naming another, to prove Remove takes only its own.
 insert into public.community_posts (community_id, workspace_id, author_id, body, card)
 values (:'comm_a', :'ws_a', :'a1', 'recipe post', jsonb_build_object('kind', 'recipe', 'shareId', :'s3')),
-  (:'comm_a', :'ws_a', :'a1', 'other recipe post', jsonb_build_object('kind', 'recipe', 'shareId', :'s1')),
   (:'comm_a', :'ws_a', :'a1', 'plain post', null);
 select tests.act_as(:'coach_a');
 select lives_ok(format('select public.remove_community_recipe(%L)', :'s3'), 'the coach removes a shared recipe');
@@ -341,6 +344,10 @@ select is((select row(stop_reason, stopped_by, name, ingredients)::text from pub
 reset role;
 select is((select array_agg(body order by body) from public.community_posts where community_id = :'comm_a'),
   array['other recipe post', 'plain post'], 'only the posts naming this share are deleted');
+-- Stop the other one again: the assertions below are about the removed share alone.
+select tests.act_as(:'a1');
+select public.stop_community_recipe(s.id) from public.community_recipes s where s.recipe_id = :'r_other';
+reset role;
 select is((select row(name, deleted_at, photo_path, notes)::text from public.recipes where id = :'r1'),
   row('A1 oats v2'::text, null::timestamptz, :'new_photo' || '.webp', 'PRIVATE NOTE'::text)::text,
   'the client''s recipe is untouched');
