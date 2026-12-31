@@ -24,6 +24,7 @@ import { fetchSharedRecipe, saveSharedRecipe, type SharedRecipe } from '@/lib/sh
 import { SAVED_TOAST, SHARED_GONE, SHARED_OFFLINE, saveFooter, type ReadStatus } from '@/lib/shared-recipes-logic';
 import { useCommunity } from '@/lib/use-community';
 import { useFocusEffect } from '@/lib/use-focus-effect';
+import { useLargeText } from '@/lib/use-large-text';
 import { palette, pressedOpacity, radius } from '@/theme/theme';
 
 /**
@@ -125,12 +126,15 @@ export default function SharedRecipeScreen() {
     }
   }
 
+  const large = useLargeText();
   const footer = saveFooter({ saved: copyId !== null, saving, offline: offline || status === 'offline', error });
   // The coach reads it here too, but a copy is only for members.
   const canSave = !!share && !mineId && !coaches.has(me);
   const viewer = { userId: me, isCoach: coaches.has(me) };
   const steps = share ? recipeStepRuns(share.howTo, share.howToMarks) : [];
   const minutes = share ? recipeTotalMinutes(share) : null;
+  // Pinned above the button at normal sizes; at large text it ends the page instead, or it would fill the screen.
+  const note = <Text style={[font(700, 13), styles.note]}>{footer.note}</Text>;
 
   return (
     <Screen
@@ -143,7 +147,7 @@ export default function SharedRecipeScreen() {
                 {footer.error}
               </ErrorText>
             ) : null}
-            {footer.note ? <Text style={[font(700, 13), styles.note]}>{footer.note}</Text> : null}
+            {footer.note && !large ? note : null}
             {footer.kind === 'save' ? (
               <Button title={footer.title} testID="shared-recipe-save" disabled={footer.disabled} busy={saving} onPress={() => void save()} />
             ) : (
@@ -234,6 +238,7 @@ export default function SharedRecipeScreen() {
             <ActivityIndicator color={palette.text2} />
           </View>
         )}
+        {canSave && large && footer.note ? note : null}
       </View>
       {menu.element}
     </Screen>

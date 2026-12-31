@@ -38,3 +38,13 @@ describe("The coach's meal page at the largest text", () => {
     expect(src).toContain("<Text style={text('caption')} {...numberFit(large)}>{t.unit}</Text>");
   });
 });
+
+describe('Another member’s recipe at the largest text', () => {
+  const src = read('recipes/shared/[id].tsx');
+
+  it('the line about your own copy scrolls with the page, so the pinned part leaves room to read', () => {
+    expect(src).toContain('const large = useLargeText();');
+    expect(src).toContain('{footer.note && !large ? note : null}');
+    expect(src).toContain('{canSave && large && footer.note ? note : null}');
+  });
+});
