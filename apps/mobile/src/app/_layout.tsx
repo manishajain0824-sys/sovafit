@@ -4,6 +4,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
+import { EdgeBack } from '@/components/edge-back';
 import { PausedGate } from '@/components/paused-gate';
 import { UpdateGate } from '@/components/update-gate';
 import { WelcomeOverlay } from '@/components/welcome-overlay';
@@ -143,7 +144,10 @@ export default function RootLayout() {
           <UpdateGate>
             {/* Coach billing: a client their coach paused sees only the paused screen (server-gated, off by default). */}
             <PausedGate>
-              <RootStack />
+              {/* Android, 3-button navigation: swipe from the left edge to go back. */}
+              <EdgeBack>
+                <RootStack />
+              </EdgeBack>
             </PausedGate>
           </UpdateGate>
           <WelcomeOverlay />
