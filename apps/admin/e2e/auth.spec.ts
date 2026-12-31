@@ -35,7 +35,7 @@ test('password only lands on /mfa', async ({ page }) => {
   await expect(page).toHaveURL(/\/mfa$/);
   await expect(page.getByRole('heading', { name: 'Two-step sign-in' })).toBeVisible();
   // Skipping the code gets nothing: every admin page sends them back to /mfa.
-  for (const path of ['/overview', '/coaches', '/clients', '/logs', '/audit', '/admins']) {
+  for (const path of ['/overview', '/coaches', '/clients', '/logs', '/audit', '/admins', '/shared-foods']) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/mfa$/);
   }

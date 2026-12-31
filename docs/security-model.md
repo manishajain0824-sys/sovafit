@@ -26,9 +26,9 @@ A *workspace* is one coach's business. It is the main wall in the system.
 | Client as community member | Community posts, comments and reactions; authors' names and photos | Other members' health data, email, or the full member list |
 | Client paused by billing (when that lock is switched on) | Their own access status | Workspace data |
 | Coach (owner or staff) | Their own workspace, **only after the second sign-in step**; progress photos only while the client consents | Any other workspace; workspace data after a password alone, except their own membership row and the workspace's name, which sign-in needs |
-| Another workspace | Only the shared built-in exercises and foods | Everything else |
+| Another workspace | Only the shared built-in exercises and foods, and foods someone chose to share by barcode (name, numbers, barcode; never who shared or reported it) | Everything else |
 | Admin, `readonly` | Overview, coaches, clients (email masked), send logs | Unmasked client email, client "view as" |
-| Admin, `support` | Also their own audit entries and a client "view as" snapshot (each view is recorded); may move or remove a client, send a password-reset email or a test push, and resend or cancel invites | Other admins' audit entries, billing, admin management |
+| Admin, `support` | Also their own audit entries and a client "view as" snapshot (each view is recorded); may move or remove a client, send a password-reset email or a test push, and resend or cancel invites; reviews shared foods that wait or were reported (never sees who wrote or reported them) | Other admins' audit entries, billing, admin management |
 | Admin, `owner` | Also every audit entry, billing, admins, adding and deleting coaches | |
 
 Removing a client ends the client's access. The coach keeps the training history, but the progress photo records go.
