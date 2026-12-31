@@ -6,7 +6,7 @@ import { Alert, FlatList, Image, Platform, Pressable, StyleSheet, Text, View, us
 import { Modal } from '@/components/ui/app-modal';
 import { KeyboardAvoid } from '@/components/ui/keyboard-avoid';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { canEditMessage, deleteAskLine, messageReactionSummary, phoneMessageMenu, reactionPillFace, thumbPathOf, whoReactedList, type MessageReactionRow, type PhoneMenuItem } from '@caltracker/shared';
+import { canDeleteMessage, canEditMessage, deleteAskLine, messageReactionSummary, phoneMessageMenu, reactionPillFace, thumbPathOf, whoReactedList, type MessageReactionRow, type PhoneMenuItem } from '@caltracker/shared';
 import { CoachAvatar } from '@/components/coach-avatar';
 import { Bubble } from '@/components/messages/bubble';
 import { DeleteAsk, WhoReactedSheet } from '@/components/messages/chat-action-sheets';
@@ -136,6 +136,7 @@ export default function CoachChat() {
       pending: false,
       archived: false,
       editable: canEditMessage({ senderId: m.senderId, viewerId: me, createdAt: m.createdAt, deletedAt: m.deletedAt ?? null }, new Date().toISOString()),
+      deletable: canDeleteMessage({ senderId: m.senderId, viewerId: me, createdAt: m.createdAt, deletedAt: m.deletedAt ?? null }, new Date().toISOString()),
       hasWords: m.body.trim() !== '',
       canReport: false,
       canBlock: false,
