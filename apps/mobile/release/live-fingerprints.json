@@ -43,7 +43,12 @@
     ]
   },
   "android": {
-    "production": [],
+    "production": [
+      {
+        "fingerprint": "762393f46659ac1463bd5ad8b1e2d9ae58267026",
+        "build": "21 (Play build, app.sovafit.client)"
+      }
+    ],
     "staging": [
       {
         "fingerprint": "762393f46659ac1463bd5ad8b1e2d9ae58267026",
