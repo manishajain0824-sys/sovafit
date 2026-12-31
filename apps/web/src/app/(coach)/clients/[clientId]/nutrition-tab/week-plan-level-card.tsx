@@ -52,6 +52,7 @@ export function LevelCard({
   chipsLabel,
   tag,
   modes,
+  error = null,
   editing,
   onEditing,
   grams,
@@ -76,12 +77,15 @@ export function LevelCard({
   tag: string | null;
   /** The "which days are higher" controls, and the week picker. */
   modes: ReactNode;
+  /** Problem with the level itself. Below the chart: nothing above it may change height during a drag. */
+  error?: ReactNode;
   editing: boolean;
   onEditing: (open: boolean) => void;
   /** The three gram boxes. */
   grams: ReactNode;
 }) {
-  const track = useRef<HTMLDivElement>(null);
+  // The drag in progress: where the finger and the level started. Never the chart's place on the screen, which can move.
+  const drag = useRef<{ pointerId: number; clientY: number; value: number; extra: MacroGrams; kcalPerPx: number } | null>(null);
   const days = levelDays(base, higherCount, extra);
   const ends = levelLimits(base, ratio, higherCount, limitDays);
   const split = highDays.length ? zigzagSplit(base, highDays, extra) : null;
@@ -114,12 +118,27 @@ export function LevelCard({
   };
   const to = (kcal: number) => set(levelTarget(base, ratio, higherCount, group, kcal, limitDays));
 
-  function fromPointer(e: PointerEvent<HTMLElement>) {
-    const box = track.current?.getBoundingClientRect();
-    if (!box) return;
-    const kcal = max - ((e.clientY - box.top - TOP) * (max - foot)) / (PLOT - TOP);
+  function onDragStart(e: PointerEvent<HTMLElement>) {
+    e.preventDefault();
+    if (drag.current) return;
+    e.currentTarget.focus();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { pointerId: e.pointerId, clientY: e.clientY, value, extra, kcalPerPx: (max - foot) / (PLOT - TOP) };
+  }
+
+  function onDragMove(e: PointerEvent<HTMLElement>) {
+    const from = drag.current;
+    if (!from || from.pointerId !== e.pointerId) return;
+    const moved = e.clientY - from.clientY;
+    // Back where it started (or never moved): exactly the grams it had.
+    if (moved === 0) return set(from.extra);
+    const kcal = from.value - moved * from.kcalPerPx;
     const [low, high] = group === 'high' ? [base.calories, ends.max] : [ends.lowest, base.calories];
     to(Math.min(high, Math.max(low, kcal)));
+  }
+
+  function onDragEnd(e: PointerEvent<HTMLElement>) {
+    if (drag.current?.pointerId === e.pointerId) drag.current = null;
   }
 
   function onKey(e: KeyboardEvent) {
@@ -187,11 +206,15 @@ export function LevelCard({
                 </span>
                 <span className={styles.pickMacros}>{macrosOf(g.key)}</span>
                 {g.key === 'low' && under ? (
-                  <span className={styles.underTag}>
+                  <span className={styles.underTag} data-under-row>
                     <Icon name="alert" />
                     {groupNumber(floor - days.low)} under {groupNumber(floor)}
                   </span>
-                ) : null}
+                ) : (
+                  <span className={cx(styles.underTag, styles.underTagEmpty)} data-under-row aria-hidden="true">
+                    &nbsp;
+                  </span>
+                )}
               </button>
             );
           })}
@@ -222,7 +245,7 @@ export function LevelCard({
             Daily goal {groupNumber(base.calories)}
           </span>
 
-          <div className={styles.ruler} ref={track}>
+          <div className={styles.ruler}>
             <span className={styles.end} style={{ top: 0 }}>
               {groupNumber(ends.max)} max
             </span>
@@ -251,14 +274,11 @@ export function LevelCard({
               aria-valuenow={value}
               aria-valuetext={valueText}
               onKeyDown={onKey}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                e.currentTarget.focus();
-                e.currentTarget.setPointerCapture(e.pointerId);
-              }}
-              onPointerMove={(e) => {
-                if (e.currentTarget.hasPointerCapture(e.pointerId)) fromPointer(e);
-              }}
+              onPointerDown={onDragStart}
+              onPointerMove={onDragMove}
+              onPointerUp={onDragEnd}
+              onPointerCancel={onDragEnd}
+              onLostPointerCapture={onDragEnd}
             >
               <Icon name="chevronUp" className={styles.knobChevron} />
               <b>
@@ -291,6 +311,8 @@ export function LevelCard({
             );
           })}
         </div>
+
+        {error}
 
         {stripes.length > 0 ? (
           <p className={styles.key}>
