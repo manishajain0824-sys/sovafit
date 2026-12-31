@@ -1,10 +1,11 @@
 import { useCameraPermissions, type CameraView } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { readLabel, type LabelPass, type LabelReading } from '@caltracker/shared';
 import { shadow } from '@caltracker/design-tokens';
+import { sheetEdges } from '@/components/ui/sheet-edges';
 import { font, foodText } from '@/components/food/food-type';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { ColumnOption, LABEL_CAMERA_MAX_SCALE, LabelViewfinder, PhotoButton } from '@/components/food/label-ui';
@@ -207,7 +208,7 @@ export default function LabelPhotoScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.fill} edges={['left', 'right', 'bottom']}>
+    <SafeAreaView style={styles.fill} edges={sheetEdges(Platform.OS)}>
       <View style={[styles.fill, styles.column]}>
         <View style={styles.head}>
           <Text style={[foodText.title, styles.flex]} accessibilityRole="header" maxFontSizeMultiplier={LABEL_CAMERA_MAX_SCALE}>
