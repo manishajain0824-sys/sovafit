@@ -128,21 +128,21 @@ export function createHandler(deps: HandlerDeps) {
     const info = (Array.isArray(infoRows) ? infoRows[0] : infoRows) as DeletionInfo | undefined;
     if (info?.is_coach) return json({ error: 'coach_account', message: COACH_ACCOUNT_MESSAGE }, 409);
 
-    // Files first: once the auth user is gone this JWT no longer works, so a retry could not find them.
-    try {
-      await purgeUntilEmpty(admin, () => userFiles(userId), purge);
-    } catch (err) {
-      logFailure('remove files', err);
-      return retry();
-    }
-
-    // The conversations go with the account, so note their folders now for the second sweep.
+    // The conversations go with the account, so note their folders for the second sweep before any file goes.
     const { data: conversations, error: conversationsError } = await admin
       .from('conversations')
       .select('id, workspace_id')
       .eq('client_id', userId);
     if (conversationsError) {
       logFailure('read conversations', conversationsError);
+      return retry();
+    }
+
+    // Files first: once the auth user is gone this JWT no longer works, so a retry could not find them.
+    try {
+      await purgeUntilEmpty(admin, () => userFiles(userId), purge);
+    } catch (err) {
+      logFailure('remove files', err);
       return retry();
     }
 
