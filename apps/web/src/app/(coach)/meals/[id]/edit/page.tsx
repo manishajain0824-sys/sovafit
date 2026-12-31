@@ -21,7 +21,7 @@ export default async function EditMealPage({
   if (!meal) notFound();
   const query = queryFrom(sp);
   return (
-    <MealsShell meals={meals} selectedId={meal.id} query={query} open>
+    <MealsShell>
       {/* Keyed by the meal only: a save refreshes the page without remounting the form, so its "Saved" message and
           anything typed since the save are kept. */}
       <MealForm

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hiddenKey, mealSignature, mealsYouLogged, type HistoryMeal, type LoggedItem, type MealSearchItem } from '@caltracker/shared';
-import { addButtonTitle, isWholeMeal, loggedMealBox, mealBoxAt, mealNumbersAt, pastMealBox, servingsText, stepServings } from './serving-sheet';
+import { addButtonTitle, isWholeMeal, loggedMealBox, mealBoxAt, mealNumbersAt, pastMealBox, recipeBox, servingsText, stepServings } from './serving-sheet';
 
 const today = '2026-12-24';
 const food = (o: Partial<LoggedItem>): LoggedItem => ({ id: 'i', versionId: 'v', mealId: 'm1', position: 0, foodId: 'f', name: 'Rice', servingLabel: 'g', quantity: 200, kcal: 243, protein: 4.8, carbs: 53.3, fat: 0.4, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', mealType: 'lunch', ...o });
@@ -191,5 +191,27 @@ describe('the names a row is known by', () => {
     expect(loggedMealBox(meal({ key: 'new', lastMealId: 'm2' }), 'x', [], today, { servings: 2, keys: ['new', 'old'] }).keys).toEqual(['logged:new', 'logged:old']);
     const card = { hideKey: 'k1', lastLoggedAt: '2026-12-23T13:05:00Z', mealId: 'm2', mealIds: ['m2', 'm1'], slot: 'Lunch' as const, eatenOn: '2026-12-23', eatenAt: '2026-12-23T13:00:00Z', items: [rice], contents: 'Rice', kcal: 243 };
     expect(pastMealBox(card, today, { id: 'm2', name: null, macros: { calories: 243, protein: 0, carbs: 0, fat: 0 } } as HistoryMeal)?.keys).toEqual(['meal:m2', 'meal:m1']);
+  });
+});
+
+describe('recipeBox (+ on a recipe in Assigned)', () => {
+  const box = recipeBox({ id: 'r1', name: 'Turkey Tacos', versionId: 'rv1', perServing: { kcal: 420.4, protein: 30, carbs: 40, fat: 12, fiber: 6 } });
+
+  it('opens at one serving, under the recipe name', () => {
+    expect(box).toMatchObject({ key: 'recipe:r1', source: 'recipe:r1', title: 'Turkey Tacos', sub: '', servings: 1, items: [], meal: null });
+    expect(mealBoxAt(box, '1')).toEqual({ servings: 1, kcal: 420, problem: null, foods: [{ versionId: 'rv1', servingLabel: '1 serving', quantity: 1, recipe: true }] });
+  });
+
+  it('follows the servings typed', () => {
+    expect(mealBoxAt(box, '2')).toMatchObject({ kcal: 841, foods: [{ quantity: 2 }] });
+  });
+
+  it('adds nothing while the servings are not a number above 0', () => {
+    expect(mealBoxAt(box, '0').foods).toEqual([]);
+    expect(mealBoxAt(box, '0').problem).not.toBeNull();
+  });
+
+  it('has no numbers of its own to keep on the phone without signal', () => {
+    expect(mealNumbersAt(box, 1)).toBeNull();
   });
 });

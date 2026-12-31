@@ -7,8 +7,8 @@ import { editMealFor, type FoodTarget } from './food-target';
 import type { NewItem } from './food-items-api';
 import type { MealBoxAt, MealNumbers } from './serving-sheet';
 
-/** `rowFoodId`: the food of the row that was tapped (the same at every version of it), when the row has one. */
-export type QuickItem = Omit<NewItem, 'key' | 'recipe'> & { rowFoodId?: string };
+/** `recipe`: `versionId` is a recipe version. `rowFoodId`: the food of the row that was tapped (the same at every version of it), when the row has one. */
+export type QuickItem = Omit<NewItem, 'key'> & { rowFoodId?: string };
 /** A food from the serving box, with the food id of the row it was opened from. */
 export const fromRow = (item: QuickItem, rowFoodId: string | undefined): QuickItem => (rowFoodId ? { ...item, rowFoodId } : item);
 /**
@@ -61,7 +61,7 @@ export async function quickAddFoods(deps: QuickAddDeps, target: FoodTarget, sour
     const own = unsureIds(deps.workspaceId, target, sources).map((s) => `${s}|${food}|${nth}`);
     const key = own.map((id) => keys[id]).find((k) => k !== undefined) ?? deps.newKey();
     for (const id of own) keys[id] = key;
-    return { versionId: versions[n] ?? i.versionId, servingLabel: i.servingLabel, quantity: i.quantity, key };
+    return { versionId: versions[n] ?? i.versionId, servingLabel: i.servingLabel, quantity: i.quantity, key, ...(i.recipe ? { recipe: true } : {}) };
   });
   const { unsure } = deps;
   // The notes this call makes. They go again when every try was refused by the server; an earlier add's notes stay.

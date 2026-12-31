@@ -139,10 +139,10 @@ for (const [width, height] of [
   test(`search pages have no sideways scroll at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await signInAsCoach(page);
-    for (const path of ['/workouts', '/programs', '/clients', '/meals', '/messages']) {
+    for (const path of ['/workouts', '/programs', '/clients', '/nutrition/recipes', '/messages']) {
       await page.goto(path);
-      // Meals shows its box only once there's a meal to search.
-      if (path !== '/meals') await expect(page.getByRole('searchbox').first()).toBeVisible();
+      // The recipe list shows its box only once there's a recipe to search.
+      if (path !== '/nutrition/recipes') await expect(page.getByRole('searchbox').first()).toBeVisible();
       else await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
       expect(await noHorizontalScroll(page), `${path} at ${width}`).toBe(true);
     }

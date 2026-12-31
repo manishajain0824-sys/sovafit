@@ -243,7 +243,7 @@ describe('recipesEmptyText (never says "nothing shared" about a list that did no
 
 describe('the recipe pages spell "Favorites" like the rest of the app', () => {
   it('the third tab is "Favorites"', () => {
-    expect(RECIPE_TABS.map((t) => t.label)).toEqual(['From your coach', 'Mine', 'Favorites']);
+    expect(RECIPE_TABS.map((t) => t.label)).toEqual(['From coach', 'Mine', 'Favorites']);
   });
   it('the star\'s spoken label', () => {
     expect(recipeStarLabel(false)).toBe('Add to favorites');

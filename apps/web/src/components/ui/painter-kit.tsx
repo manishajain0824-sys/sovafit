@@ -14,17 +14,24 @@ export function SectionLabel({ as: Tag = 'h2', className, ...rest }: HTMLAttribu
   return <Tag {...rest} className={cx('lbl', className)} />;
 }
 
-/** Action pill (rule 21): colour emphasis, 34 px visual / 44 px hit. */
-export function PillAction({ type = 'button', className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button type={type} {...rest} className={cx('pill-action', className)} />;
+/**
+ * Action pill (rule 21): colour emphasis, 34 px visual / 44 px hit. `tap` makes the button box itself 44 on phones and
+ * touch tablets (what the UI audit measures), with the pill drawn at its own size inside.
+ */
+export function PillAction({ type = 'button', tap = false, className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { tap?: boolean }) {
+  return (
+    <button type={type} {...rest} className={cx(tap ? 'tap-box' : 'pill-action', className)}>
+      {tap ? <span className="pill-action">{children}</span> : children}
+    </button>
+  );
 }
 
-/** A capsule label; with `onClick` it is a toggle button (`selected` = aria-pressed). */
-export function FilterChip({ selected = false, onClick, className, children, ...rest }: Omit<HTMLAttributes<HTMLElement>, 'onClick'> & { selected?: boolean; onClick?: () => void }) {
+/** A capsule label; with `onClick` it is a toggle button (`selected` = aria-pressed). `tap` as on PillAction. */
+export function FilterChip({ selected = false, onClick, tap = false, className, children, ...rest }: Omit<HTMLAttributes<HTMLElement>, 'onClick'> & { selected?: boolean; onClick?: () => void; tap?: boolean }) {
   if (!onClick) return <span {...rest} className={cx('chip', className)}>{children}</span>;
   return (
-    <button type="button" {...rest} aria-pressed={selected} onClick={onClick} className={cx('chip', className)}>
-      {children}
+    <button type="button" {...rest} aria-pressed={selected} onClick={onClick} className={cx(tap ? 'tap-box' : 'chip', className)}>
+      {tap ? <span className="chip">{children}</span> : children}
     </button>
   );
 }

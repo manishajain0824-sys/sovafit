@@ -5,6 +5,7 @@ import { copyItem } from './food-logic';
 import { mealSlot } from './log-meal-logic';
 import type { PickedMeal } from './logged-meal-pick';
 import type { QuickItem } from './quick-add';
+import type { RecipeItem } from './recipes-logic';
 
 export type MealBox = {
   /** The row's key: the "Added" tick and the add's own keys belong to it. */
@@ -18,6 +19,8 @@ export type MealBox = {
   items: LoggedItem[];
   /** Set when "Choose foods one by one" can open. */
   card: PickedMeal | null;
+  /** A recipe (Assigned): logged as servings of this version. It has no foods and no meal of its own. */
+  recipe?: { versionId: string; kcal: number };
   /** The logged or assigned meal, logged again by its numbers when it has no foods, or when there is no signal. */
   meal: MealSearchItem | null;
   /** What the add and its tick are kept under: every size the row holds, `key` first (the row takes another key when a new size is logged). */
@@ -95,6 +98,12 @@ export function loggedMealBox(meal: MealSearchItem, title: string, foods: readon
   return { key: `logged:${meal.key}`, keys: loggedMealKeys(size.keys ?? [meal.key]), source: meal.lastMealId ?? meal.key, title, sub: [slot, meal.lastEatenOn ? dayWord(meal.lastEatenOn, today) : null].filter(Boolean).join(' · '), items, card, meal, ...servingCount(size) };
 }
 
+/** + on a recipe in Assigned: the same box, in servings of the recipe. It needs signal, as on the recipe page. */
+export function recipeBox(r: Pick<RecipeItem, 'id' | 'name' | 'versionId' | 'perServing'>): MealBox {
+  const key = `recipe:${r.id}`;
+  return { key, keys: [key], source: key, title: r.name, sub: '', items: [], card: null, meal: null, recipe: { versionId: r.versionId, kcal: r.perServing.kcal }, servings: 1 };
+}
+
 export type MealNumbers = { macros: MealMacros; label?: LabelFields };
 export type MealBoxAt = { servings: number | null; kcal: number | null; problem: string | null; foods: QuickItem[] } & Partial<MealNumbers>;
 
@@ -113,6 +122,11 @@ export function mealNumbersAt(box: MealBox, servings: number): MealNumbers | nul
 export function mealBoxAt(box: MealBox, text: string): MealBoxAt {
   const servings = parseAmount(text);
   if (servings === null) return { servings, kcal: null, problem: tooManyServings(text) ? 'Enter 10,000 servings or fewer.' : 'Enter servings above 0.', foods: [] };
+  if (box.recipe) {
+    const kcal = box.recipe.kcal * servings;
+    if (itemTooLarge(kcal)) return { servings, kcal: null, problem: TOO_MUCH, foods: [] };
+    return { servings, kcal: Math.round(kcal), problem: null, foods: [{ versionId: box.recipe.versionId, servingLabel: '1 serving', quantity: servings, recipe: true }] };
+  }
   if (box.items.length === 0) {
     if (!box.meal) return { servings, kcal: null, problem: null, foods: [] };
     const numbers = mealNumbersAt(box, servings);

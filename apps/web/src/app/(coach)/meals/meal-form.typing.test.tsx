@@ -155,3 +155,19 @@ describe('quick recipe form, typing around a save', () => {
     expect(shows('All changes saved')).toBe(true);
   });
 });
+
+describe('quick recipe form, who sees it', () => {
+  const hint = 'Shared with all your clients.';
+
+  it('says a new one is shared with all clients', async () => {
+    await act(async () => {
+      root.render(<MealForm workspaceId="w1" initial={{ ...meal, name: '' }} isNew version="v1" logged={0} query="" />);
+    });
+    expect(shows(hint)).toBe(true);
+  });
+
+  it('does not say so on a saved meal, whose sharing the coach may have changed', async () => {
+    await draw('v1', meal);
+    expect(shows(hint)).toBe(false);
+  });
+});

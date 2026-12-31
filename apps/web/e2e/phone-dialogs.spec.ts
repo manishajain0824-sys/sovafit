@@ -169,7 +169,7 @@ test.describe('iPhone SE (375 x 667)', () => {
   test('the meal form has 48 px fields and its Save bar stays on screen, with the tab bar out of the way', async ({ page }) => {
     await signInAsCoach(page);
     await page.goto('/meals/new');
-    const form = page.getByRole('form', { name: 'New meal' });
+    const form = page.getByRole('form', { name: 'Quick recipe' });
     await form.getByLabel('Name').scrollIntoViewIfNeeded();
     await expect(tabBar(page)).toBeHidden();
     for (const label of ['Name', 'Calories (kcal)', 'Protein (g)', 'Carbs (g)', 'Fat (g)']) {

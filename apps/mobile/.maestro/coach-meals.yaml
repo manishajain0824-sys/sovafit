@@ -1,7 +1,7 @@
 # Recipes from <coach> (renamed from "Meals from" in build 13): the seed coach shares "Protein oats" (450 kcal, 35 g
-# protein, 52 g carbs, 11 g fat). Open the grid from the Coach screen (chat bubble -> chat -> the coach's name in the
-# header), search with a partial word, combine chips, open the
-# recipe, log it (prefilled with its name and numbers), and see it on Food.
+# protein, 52 g carbs, 11 g fat). Open Recipes from the Coach screen (chat bubble -> chat -> the coach's name in the
+# header): the coach's meals are in "From coach" with the recipes. Search with a partial word, a filter leaves the
+# meal out, open it, log it (prefilled with its name and numbers), and see it on Food.
 # Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
 appId: app.sovafit.client
 env:
@@ -40,38 +40,71 @@ env:
 - extendedWaitUntil:
     visible:
       id: open-coach-meals
-      text: 'Recipes from .*, 1 recipe'
+      text: 'Recipes from .*, [0-9]+ recipes?'
     timeout: 10000
 - tapOn:
     id: open-coach-meals
 - extendedWaitUntil:
     visible:
-      id: coach-meals-title
-      text: 'Recipes from .*'
+      id: recipes-title
     timeout: 10000
-- extendedWaitUntil:
-    visible:
+# At the largest text size the search box and Filters are on two lines, and the card starts under the fold.
+- scrollUntilVisible:
+    element:
       id: 'coach-meal-Protein oats'
-    timeout: 10000
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 15
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: recipes-search
+    direction: UP
+    speed: 15
 - tapOn:
-    id: coach-meals-search
+    id: recipes-search
 - inputText: 'oat'
-- assertVisible:
+# Return puts the keyboard away. (hideKeyboard swipes, which at large text can open a card.)
+- pressKey: Enter
+# At the largest text size the card starts under the fold.
+- scrollUntilVisible:
+    element:
+      id: 'coach-meal-Protein oats'
+    direction: DOWN
+    visibilityPercentage: 20
+    timeout: 20000
+# A meal has no categories: with a filter on it drops out, and comes back when the filter is cleared.
+- tapOn:
+    id: recipes-filter-open
+- scrollUntilVisible:
+    element:
+      id: recipes-filter-sheet-chicken
+    direction: DOWN
+    # Slow swipes: a fast one carries the tile past the sheet's title at large text.
+    speed: 15
+    # At large text a tile can sit partly under the sheet's pinned buttons: bring it to the middle first.
+    centerElement: true
+- tapOn:
+    id: recipes-filter-sheet-chicken
+- takeScreenshot: n2-filter-sheet
+- tapOn:
+    id: recipes-filter-sheet-show
+- assertNotVisible:
     id: 'coach-meal-Protein oats'
-- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: recipes-filter-clear
+    direction: DOWN
+    speed: 15
 - tapOn:
-    id: coach-meals-chip-highProtein
-- assertVisible:
-    id: 'coach-meal-Protein oats'
-- tapOn:
-    id: coach-meals-chip-under500
-- assertVisible:
-    id: 'coach-meal-Protein oats'
-- tapOn:
-    id: coach-meals-chip-lowCarb
-- assertVisible: 'No recipes match. Try fewer filters.'
-- tapOn:
-    id: coach-meals-chip-lowCarb
+    id: recipes-filter-clear
+# At the largest text size the card is back under the fold.
+- scrollUntilVisible:
+    element:
+      id: 'coach-meal-Protein oats'
+    direction: DOWN
+    visibilityPercentage: 20
+    timeout: 20000
 
 # The recipe.
 - tapOn:
@@ -80,9 +113,30 @@ env:
 - assertVisible:
     id: coach-meal-name
     text: 'Protein oats'
+- scrollUntilVisible:
+    element:
+      text: 'Ingredients'
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - assertVisible: 'Ingredients'
+- scrollUntilVisible:
+    element:
+      text: 'How to make it'
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - assertVisible: 'How to make it'
 - takeScreenshot: b13-recipe-detail
+- scrollUntilVisible:
+    element:
+      id: coach-meal-calories
+    direction: UP
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - assertVisible:
     id: coach-meal-calories
     text: '450.*'
@@ -93,9 +147,23 @@ env:
 - assertVisible:
     id: meal-name
     text: 'Protein oats'
+- scrollUntilVisible:
+    element:
+      id: meal-calories
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - assertVisible:
     id: meal-calories
     text: '450'
+- scrollUntilVisible:
+    element:
+      id: meal-save
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - tapOn:
     id: meal-save
 # Food shows one row per meal (the time of day picks which): open it, then the logged entry, and check all its numbers.
@@ -120,15 +188,43 @@ env:
       id: meal-name
       text: 'Protein oats'
     timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: meal-calories
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - assertVisible:
     id: meal-calories
     text: '450'
+- scrollUntilVisible:
+    element:
+      id: meal-protein
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - assertVisible:
     id: meal-protein
     text: '35'
+- scrollUntilVisible:
+    element:
+      id: meal-carbs
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - assertVisible:
     id: meal-carbs
     text: '52'
+- scrollUntilVisible:
+    element:
+      id: meal-fat
+    direction: DOWN
+    visibilityPercentage: 20
+    speed: 20
+    timeout: 20000
 - assertVisible:
     id: meal-fat
     text: '11'

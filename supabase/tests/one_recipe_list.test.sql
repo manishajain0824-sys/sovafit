@@ -1,5 +1,5 @@
 begin;
-select plan(88);
+select plan(93);
 
 -- One recipe list, database part (20261230450000_one_recipe_list.sql). Recipes and coach Meals each get an audience
 -- ('picked' | 'all'); Meals can be shared with picked clients (coach_meal_shares). Defaults keep today's rule: every
@@ -306,6 +306,38 @@ select tests.act_as(:'a4');
 select is((select ingredients from public.coach_meals where id = :'cm_plan'), '1 kg beef', 'A4 reads the plan Meal''s ingredients');
 select tests.act_as(:'a2');
 select is((select count(*)::int from public.coach_meals where id = :'cm_plan'), 0, 'A2 (no plan) does not');
+
+-- Editing one day of an assigned plan to include a narrowed Meal shares it with that client.
+reset role;
+select id as asg_a4 from public.client_meal_plans where client_id = :'a4' \gset
+select gen_random_uuid() as cm_day \gset
+select tests.act_as(:'coach_a');
+insert into public.coach_meals (id, workspace_id, name, ingredients) values (:'cm_day', :'ws_a', 'Day curry', '200 g lentils');
+select public.set_coach_meal_audience(:'cm_day', 'picked');
+select tests.act_as(:'a4');
+select is((select count(*)::int from public.coach_meals where id = :'cm_day'), 0, 'A4 does not see the narrowed Meal yet');
+select tests.act_as(:'coach_a');
+select public.set_meal_plan_day(:'asg_a4', current_date + 1, 'Dinner',
+  jsonb_build_array(jsonb_build_object('kind', 'coach_meal', 'coach_meal_id', :'cm_day', 'position', 0)));
+select is((select shared_by from public.coach_meal_shares where coach_meal_id = :'cm_day' and client_id = :'a4'), :'coach_a'::uuid,
+  'putting it on a plan day shares it with A4');
+select tests.act_as(:'a4');
+select is((select ingredients from public.coach_meals where id = :'cm_day'), '200 g lentils', 'A4 reads that Meal''s ingredients');
+
+-- The recipe book shows an all-clients recipe as shared, with its photo; a recipe picked for others has neither.
+reset role;
+update public.recipes set photo_path = workspace_id || '/' || id || '-' || :'ph' || '.webp',
+  photo_thumb_path = workspace_id || '/' || id || '-' || :'ph' || '-thumb.webp', photo_width = 100, photo_height = 100
+  where id in (:'r_all', :'r_pick');
+select tests.act_as(:'coach_a');
+select public.set_meal_plan_day(:'asg_a4', current_date + 1, 'Snack',
+  jsonb_build_array(jsonb_build_object('kind', 'pick', 'position', 0, 'kcal', 300, 'protein', 20, 'carbs', 30, 'fat', 10)));
+select tests.act_as(:'a4');
+select is((select shared::text || ':' || coalesce(photo_thumb_path, '-') from public.meal_plan_recipe_book(:'asg_a4')
+  where recipe_id = :'r_all'), 'true:' || :'ws_a' || '/' || :'r_all' || '-' || :'ph' || '-thumb.webp',
+  'the book: an all-clients recipe is shared, with its photo, for a client with no share row');
+select is((select shared::text || ':' || coalesce(photo_thumb_path, '-') from public.meal_plan_recipe_book(:'asg_a4')
+  where recipe_id = :'r_pick'), 'false:-', 'the book: a recipe picked for another client is not shared, no photo');
 
 select * from finish();
 rollback;

@@ -107,7 +107,7 @@ const GROUPS: Group[] = [
       { name: 'VO2 max calculator', path: '/calculators/vo2-max' },
       { name: 'Corrective exercises', path: '/assessments/corrective/exercises' },
       { name: 'Forms', path: '/assessments/forms' },
-      { name: 'Meals', path: '/meals' },
+      { name: 'Recipes', path: '/nutrition/recipes' },
     ],
   },
   {

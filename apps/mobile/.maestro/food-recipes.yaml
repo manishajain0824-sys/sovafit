@@ -57,15 +57,33 @@ env:
 - assertVisible:
     id: recipes-new-banner
 - assertVisible: 'Your coach shared 1 new recipe.'
-- assertVisible: 'E2E Rice bowl.*'
-- assertVisible: 'Vegetarian'
-- assertVisible: 'Prep about 10 min.*'
+# The card is one element for VoiceOver: name, numbers, times, category and "just shared" in its label.
+- scrollUntilVisible:
+    element: 'E2E Rice bowl, .*Prep about 10 min.*, Vegetarian, just shared'
+    direction: DOWN
+    visibilityPercentage: 20
+    timeout: 20000
 - takeScreenshot: n2-recipes-list
 
-# The Vegetarian filter keeps it.
+# The Vegetarian filter (in the Filters sheet) keeps it.
 - tapOn:
-    id: recipes-filter-vegetarian
-- assertVisible: 'E2E Rice bowl.*'
+    id: recipes-filter-open
+- scrollUntilVisible:
+    element:
+      id: recipes-filter-sheet-vegetarian
+    direction: DOWN
+    # Slow swipes: a fast one carries the tile past the sheet's title at large text.
+    speed: 15
+    centerElement: true
+- tapOn:
+    id: recipes-filter-sheet-vegetarian
+- tapOn:
+    id: recipes-filter-sheet-show
+- scrollUntilVisible:
+    element: 'E2E Rice bowl.*'
+    direction: DOWN
+    visibilityPercentage: 20
+    timeout: 20000
 
 # Open the recipe and log 1 serving.
 - tapOn: 'E2E Rice bowl.*'
@@ -74,11 +92,22 @@ env:
       id: recipe-name
       text: 'E2E Rice bowl'
     timeout: 10000
+# At large text the name fills the first screen.
 - assertVisible:
-    id: recipe-kcal
-    text: '65.*'
-- assertVisible:
-    id: recipe-times
+    id: recipe-name
+- scrollUntilVisible:
+    element:
+      id: recipe-times
+    direction: DOWN
+    visibilityPercentage: 20
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: recipe-kcal
+      text: '65.*'
+    direction: DOWN
+    visibilityPercentage: 20
+    timeout: 20000
 - takeScreenshot: n2-recipe-detail
 - tapOn:
     id: recipe-log

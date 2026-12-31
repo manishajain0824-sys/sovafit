@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ColorValue, type StyleProp, type ViewStyle } from 'react-native';
 import { Button, Card, ErrorText, OfflineTitle } from '@/components/ui';
 import { PROGRESS_LOAD_FAILED } from '@/lib/body-api';
 import { stackedFill, titleFit } from '@/lib/large-text';
@@ -63,7 +63,8 @@ export function Segmented<K extends string>({
   kit = false,
   fit = false,
 }: {
-  options: readonly { key: K; label: string }[];
+  /** `icon` (painter look only) sits before the label, in the label's colour. */
+  options: readonly { key: K; label: string; icon?: (color: ColorValue) => ReactNode }[];
   value: K;
   onChange: (k: K) => void;
   label: string;
@@ -74,14 +75,18 @@ export function Segmented<K extends string>({
   fit?: boolean;
 }) {
   const { text, radius, space, refresh, lift, scheme } = useTheme();
+  const large = useLargeText();
   if (kit) {
     return (
       <View accessibilityRole="tablist" accessibilityLabel={label} style={segmentTrackStyle(scheme)}>
         {options.map((o) => {
           const on = o.key === value;
           const s = segmentStyle(on, scheme);
+          // At the largest text sizes the words need the whole segment: an icon beside them ends up on top of them.
+          const icon = large ? undefined : o.icon;
           return (
-            <Pressable key={o.key} testID={`${testIDPrefix}-${o.key}`} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o.key)} style={({ pressed }) => [s.box, pressed && { opacity: pressedOpacity }]}>
+            <Pressable key={o.key} testID={`${testIDPrefix}-${o.key}`} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o.key)} style={({ pressed }) => [s.box, icon && styles.iconed, pressed && { opacity: pressedOpacity }]}>
+              {icon?.(s.text.color!)}
               <Text style={s.text} {...(fit ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.75, maxFontSizeMultiplier: 1.3 } : {})}>{o.label}</Text>
             </Pressable>
           );
@@ -186,6 +191,7 @@ export function LoadState({ status, hasData, onRetry, busy }: { status: 'loading
 }
 
 const styles = StyleSheet.create({
+  iconed: { flexDirection: 'row', gap: 6 },
   header: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
   back: { width: tapTarget.min, height: tapTarget.min, borderRadius: tapTarget.min / 2, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },

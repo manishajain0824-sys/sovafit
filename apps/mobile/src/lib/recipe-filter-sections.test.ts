@@ -7,15 +7,17 @@ import { FILTER_ICONS } from '../components/food/recipe-filter-icons';
 vi.mock('react-native-svg', () => ({ Circle: 'Circle', G: 'G', Path: 'Path' }));
 
 describe('FILTER_SECTIONS', () => {
-  it('lists the sections of mockup v54 in order with their tiles', () => {
+  it('lists the sections in order with their tiles, Quick picks first', () => {
     expect(FILTER_SECTIONS.map((s) => [s.title, s.tiles.map((t) => t.label)])).toEqual([
+      ['Quick picks', ['High protein', 'Under 500 kcal', 'Low carb', '15 min or less', '30 min or less']],
       ['Meal', ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Brunch', 'Pre-workout', 'Post-workout']],
-      ['Quick picks', ['High protein', '15 min or less', '30 min or less']],
       ['Diet', ['Vegetarian', 'Vegan', 'Keto', 'Gluten-free', 'Dairy-free']],
       ['Protein source', ['Chicken', 'Turkey', 'Beef', 'Fish', 'Eggs', 'Pork', 'Lamb', 'Shrimp & seafood', 'Paneer', 'Tofu & soy', 'Lentils & beans', 'Yogurt & dairy', 'Protein powder', 'Nuts & seeds']],
       ['Dish type', ['Soups', 'Salads', 'Pastas', 'Bowls', 'Wraps', 'Tacos', 'Burgers', 'Pizzas', 'Shakes', 'Desserts', 'Sandwich', 'Curry', 'Stir-fry', 'Rice dishes', 'Oats & porridge', 'Eggs & omelettes', 'Smoothies', 'Baked goods']],
     ]);
-    expect(FILTER_SECTIONS[1].hint).toBe('by protein and time');
+    expect(FILTER_SECTIONS.map((s) => s.key)).toEqual(['quick', 'meal', 'diet', 'protein', 'dish']);
+    // Quick picks sit in the highlighted box, with no hint text.
+    expect(FILTER_SECTIONS.map((s) => [s.boxed ?? false, s.hint])).toEqual([[true, undefined], [false, undefined], [false, undefined], [false, undefined], [false, undefined]]);
   });
 
   it('has an icon for every tile and none twice', () => {
@@ -42,8 +44,8 @@ describe('FILTER_SECTIONS', () => {
 });
 
 describe('filterSectionsFor', () => {
-  it('starts with Meal, and leaves it out when the meal tab fixes the meal', () => {
-    expect(filterSectionsFor(false)[0].key).toBe('meal');
+  it('has Meal after Quick picks, and leaves it out when the meal tab fixes the meal', () => {
+    expect(filterSectionsFor(false)[1].key).toBe('meal');
     expect(filterSectionsFor(true).map((s) => s.key)).toEqual(['quick', 'diet', 'protein', 'dish']);
   });
 });

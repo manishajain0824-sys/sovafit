@@ -157,6 +157,16 @@ button.chip::before { content: ''; position: absolute; inset: -8px 0; }
 .icon-button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; background: var(--ct-card); color: var(--ct-text); border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-sm); cursor: pointer; }
 .icon-button::before { content: ''; position: absolute; inset: -4px; }
 
+/* A pill or chip in its own button box (`tap` on PillAction / FilterChip): the box is what a finger hits, 44 on phones
+   and touch tablets; the capsule inside keeps its own size and look. */
+.tap-box { display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+@media (max-width: 899.98px), (hover: none) and (pointer: coarse) {
+  .tap-box { min-height: var(--ct-tap-min); min-width: var(--ct-tap-min); }
+}
+.tap-box[aria-pressed='true'] > .chip { background: var(--ct-selected-tint); border: 1.5px solid var(--ct-selected-edge); }
+.tap-box:focus-visible { outline: none; }
+.tap-box:focus-visible > * { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); }
+
 /* Focus ring (UI rules §3): 2px / 2px on every kit control. */
 .pill-action:focus-visible, button.chip:focus-visible, .seg > button:focus-visible, .icon-button:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-text); outline-offset: var(--ct-focus-ring-offset); }
 

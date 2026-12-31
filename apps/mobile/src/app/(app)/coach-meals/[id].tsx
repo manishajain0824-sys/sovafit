@@ -32,7 +32,8 @@ export default function CoachMealScreen() {
   // From text scale 1.5 a step's number sits above its step, as on the recipe page (null below: as drawn).
   const stacked = stepLayout(fontScale);
   const food = useFood();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `day`: the day viewed on the Food tab when the list was opened from there; "Log this meal" saves to it.
+  const { id, day } = useLocalSearchParams<{ id: string; day?: string }>();
   const meal = food?.coachMeals.find((m) => m.id === id) ?? null;
   const [photoUrl, setPhotoUrl] = useState<string | undefined>(undefined);
 
@@ -53,20 +54,20 @@ export default function CoachMealScreen() {
         <Text style={text('body')} testID="coach-meal-gone">
           This recipe isn’t shared any more.
         </Text>
-        <Button title="Back to recipes" onPress={() => (router.canGoBack() ? router.back() : router.replace('/coach-meals'))} />
+        <Button title="Back to recipes" onPress={() => (router.canGoBack() ? router.back() : router.replace('/recipes'))} />
       </Screen>
     );
   }
 
   const ingredients = recipeLines(meal.ingredients);
   const steps = recipeSteps(meal.howTo);
-  const back = <BackButton testID="coach-meal-back" accessibilityLabel="Back to recipes" fallback="/coach-meals" style={[styles.back, { top: insets.top + space[2] }]} />;
+  const back = <BackButton testID="coach-meal-back" accessibilityLabel="Back to recipes" fallback="/recipes" style={[styles.back, { top: insets.top + space[2] }]} />;
 
   return (
     <Screen
       bleedTop
       footer={
-        <Button title="Log this meal" testID="coach-meal-log" onPress={() => router.push({ pathname: '/food/meal', params: { coachMealId: meal.id } })} />
+        <Button title="Log this meal" testID="coach-meal-log" onPress={() => router.push({ pathname: '/food/meal', params: day ? { coachMealId: meal.id, day } : { coachMealId: meal.id } })} />
       }
     >
       {meal.photo ? (

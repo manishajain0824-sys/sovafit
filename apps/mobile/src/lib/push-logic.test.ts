@@ -113,6 +113,10 @@ describe('openPushTarget', () => {
   });
   it('pushes the chat from Recipes opened on the Food tab (no chat under it)', () =>
     expect(openPushTarget('/coach/chat', '/coach-meals', false)).toBe('push'));
+  it('goes back to the chat under Recipes, and pushes one on Recipes opened from the Food tab', () => {
+    expect(openPushTarget('/coach/chat', '/recipes')).toBe('dismissTo');
+    expect(openPushTarget('/coach/chat', '/recipes', false)).toBe('push');
+  });
   it('does nothing when the chat is already open', () => expect(openPushTarget('/coach/chat', '/coach/chat')).toBeNull());
   it('pushes every other screen as before', () => {
     expect(openPushTarget(`/log/${L}/summary`, '/coach/chat')).toBe('push');
