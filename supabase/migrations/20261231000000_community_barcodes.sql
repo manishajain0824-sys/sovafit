@@ -42,16 +42,18 @@ create unique index foods_community_barcode_idx on public.foods (source_id) wher
 -- How a shared food stands. foods.deleted_at is what hides it; this says why.
 create table private.community_food_state (
   food_id uuid primary key references public.foods on delete cascade,
-  report_count integer not null default 0 check (report_count >= 0),
   hidden_at timestamptz,
   removed_at timestamptz
 );
 
+-- Counted from the rows each time, never stored: a deleted account takes its reports with it. dismissed_at: the team looked and
+-- approved the food as it is, so the report no longer counts or shows; the row stays so that person cannot report it again.
 create table private.community_food_reports (
   food_id uuid not null references public.foods on delete cascade,
   reporter_id uuid not null references auth.users on delete cascade,
   reason text not null check (reason in ('numbers', 'different_food', 'rude_spam', 'other')),
   created_at timestamptz not null default now(),
+  dismissed_at timestamptz,
   primary key (food_id, reporter_id)
 );
 create index community_food_reports_reporter_idx on private.community_food_reports (reporter_id);
@@ -239,8 +241,8 @@ begin
     (v_vals ->> 'sat_fat')::numeric, (v_vals ->> 'sodium')::numeric, v_vals -> 'micros', '[]'::jsonb, v_day)
   returning id into v_version;
   update public.foods set current_version_id = v_version, name = v_vals ->> 'name', deleted_at = null where id = v_food;
-  insert into private.community_food_state as s (food_id) values (v_food)
-  on conflict (food_id) do update set report_count = 0, hidden_at = null, removed_at = null;
+  insert into private.community_food_state (food_id) values (v_food)
+  on conflict (food_id) do update set hidden_at = null, removed_at = null;
   return v_food;
 end;
 $$;
@@ -332,7 +334,8 @@ begin
 end;
 $$;
 
--- One report per person per food; the third hides it. Always answers the same, so nobody learns what others did.
+-- One report per person per food; the third hides it. A report of an older version is dropped: its numbers are already
+-- replaced. Always answers the same, so nobody learns what others did.
 create function public.report_community_food(p_version_id uuid, p_reason text)
 returns void
 language plpgsql
@@ -342,7 +345,6 @@ as $$
 declare
   v_uid uuid := (select auth.uid());
   v_food uuid;
-  v_count integer;
 begin
   if v_uid is null or not exists (select 1 from public.workspace_members m where m.user_id = v_uid) then
     raise exception 'Sign in first.' using errcode = '42501';
@@ -355,7 +357,7 @@ begin
   end if;
   select f.id into v_food from public.foods f
   where f.id = (select v.food_id from public.food_versions v where v.id = p_version_id)
-    and f.kind = 'community' and f.deleted_at is null
+    and f.current_version_id = p_version_id and f.kind = 'community' and f.deleted_at is null
   for update;
   if not found then
     return;
@@ -365,9 +367,8 @@ begin
   if not found then
     return;
   end if;
-  update private.community_food_state s set report_count = s.report_count + 1 where s.food_id = v_food
-  returning s.report_count into v_count;
-  if v_count >= 3 then
+  -- The food's row lock above makes reports of one food count one after another.
+  if (select count(*) from private.community_food_reports r where r.food_id = v_food and r.dismissed_at is null) >= 3 then
     update private.community_food_state s set hidden_at = now() where s.food_id = v_food;
     update public.foods f set deleted_at = now() where f.id = v_food;
   end if;
@@ -420,7 +421,8 @@ begin
       union all
       select 'hidden', f.id, f.source_id, private.food_version_values(f.current_version_id), '[]'::jsonb,
         (select jsonb_object_agg(r.reason, r.n) from (select x.reason, count(*) as n
-          from private.community_food_reports x where x.food_id = f.id group by x.reason) r),
+          from private.community_food_reports x
+          where x.food_id = f.id and x.dismissed_at is null group by x.reason) r),
         t.hidden_at, null::jsonb
       from private.community_food_state t join public.foods f on f.id = t.food_id
       where t.hidden_at is not null and t.removed_at is null)
@@ -505,7 +507,8 @@ begin
     end if;
     if p_kind = 'hidden' and p_action = 'approve' then
       update public.foods f set deleted_at = null where f.id = p_id;
-      update private.community_food_state t set report_count = 0, hidden_at = null where t.food_id = p_id;
+      update private.community_food_state t set hidden_at = null where t.food_id = p_id;
+      update private.community_food_reports r set dismissed_at = now() where r.food_id = p_id and r.dismissed_at is null;
     else
       v_food := private.community_food_publish(v_code, v_vals);
       -- New numbers: people may report again.

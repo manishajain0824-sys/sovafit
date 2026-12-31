@@ -1,5 +1,5 @@
 begin;
-select plan(100);
+select plan(110);
 
 -- Shared barcodes (20261231000000_community_barcodes.sql).
 -- Workspace A: coach A, clients A1, A2. Workspace B: coach B, clients B1, B2. Nobody in B may learn who in A shared a food.
@@ -13,12 +13,19 @@ select tests.create_user('cf-none@t.local', 'No workspace') as nobody \gset
 select tests.create_user('cf-owner@t.local', 'Owner') as owner \gset
 select tests.create_user('cf-helper@t.local', 'Helper') as helper \gset
 select tests.create_user('cf-ro@t.local', 'Read only') as ro \gset
+select tests.create_user('cf-r1@t.local', 'Reporter 1') as r1 \gset
+select tests.create_user('cf-r2@t.local', 'Reporter 2') as r2 \gset
+select tests.create_user('cf-r3@t.local', 'Reporter 3') as r3 \gset
+select tests.create_user('cf-r4@t.local', 'Reporter 4') as r4 \gset
+select tests.create_user('cf-r5@t.local', 'Reporter 5') as r5 \gset
+select tests.create_user('cf-r6@t.local', 'Reporter 6') as r6 \gset
 select tests.create_workspace('CF A', :'coach_a') as ws_a \gset
 select tests.create_workspace('CF B', :'coach_b') as ws_b \gset
 select tests.add_client(:'ws_a', :'a1');
 select tests.add_client(:'ws_a', :'a2');
 select tests.add_client(:'ws_b', :'b1');
 select tests.add_client(:'ws_b', :'b2');
+select tests.add_client(:'ws_b', r) from unnest(array[:'r1', :'r2', :'r3', :'r4', :'r5', :'r6']::uuid[]) r;
 insert into public.admin_users (user_id, role) values (:'owner', 'owner'), (:'helper', 'support'), (:'ro', 'readonly');
 
 create function pg_temp.food(p_ws uuid, p_name text, p_barcode text, p_kcal numeric, p_protein numeric, p_carbs numeric, p_fat numeric)
@@ -305,7 +312,7 @@ select is((select name from public.foods where kind = 'custom' and barcode = '89
 -- Delete: a hidden one stays gone, and a new share of it waits.
 reset role;
 select set_config('app.f2', (select id::text from public.foods where kind = 'community' and source_id = '04006381333931'), true);
-update private.community_food_state set hidden_at = now(), report_count = 3 where food_id = current_setting('app.f2')::uuid;
+update private.community_food_state set hidden_at = now() where food_id = current_setting('app.f2')::uuid;
 update public.foods set deleted_at = now() where id = current_setting('app.f2')::uuid;
 select tests.act_as_aal(:'helper', 'aal2');
 select lives_ok(format($$select public.admin_decide_community_food('hidden', %L, 'delete')$$, current_setting('app.f2')), 'delete a hidden food');
@@ -320,6 +327,55 @@ select isnt(pg_temp.shared_version('4006381333931'), null, 'now it is found');
 reset role;
 select is((select array_agg(action order by action) from public.admin_audit_log where action like '%_shared_food'),
   array['approve_shared_food', 'approve_shared_food', 'delete_shared_food', 'fix_shared_food'], 'every decision is written down');
+
+-- ---- What a report counts for ----
+-- app.v is the version before 'Fixed bar': a screen opened before the correction still holds it.
+select tests.act_as(:'r1');
+select public.report_community_food(current_setting('app.v')::uuid, 'numbers');
+select tests.act_as(:'r2');
+select public.report_community_food(current_setting('app.v')::uuid, 'numbers');
+select tests.act_as(:'r3');
+select public.report_community_food(current_setting('app.v')::uuid, 'numbers');
+select isnt(pg_temp.shared_version('8901234567890'), null, 'reports of the numbers before a correction do not hide the corrected food');
+reset role;
+select is((select count(*)::int from private.community_food_reports r join public.foods f on f.id = r.food_id where f.source_id = '08901234567890'), 0,
+  'and are not kept, so the same people can report the new numbers');
+select set_config('app.v2', (select current_version_id::text from public.foods where kind = 'community' and source_id = '08901234567890'), true);
+-- Two reporters delete their accounts: only the reports that are left count.
+select tests.act_as(:'r1');
+select public.report_community_food(current_setting('app.v2')::uuid, 'numbers');
+select tests.act_as(:'r2');
+select public.report_community_food(current_setting('app.v2')::uuid, 'numbers');
+reset role;
+delete from auth.users where id in (:'r1', :'r2');
+select tests.act_as(:'r3');
+select public.report_community_food(current_setting('app.v2')::uuid, 'numbers');
+select isnt(pg_temp.shared_version('8901234567890'), null, 'a deleted account''s report no longer counts');
+select tests.act_as(:'r4');
+select public.report_community_food(current_setting('app.v2')::uuid, 'rude_spam');
+select isnt(pg_temp.shared_version('8901234567890'), null, 'two left do not hide it');
+select tests.act_as(:'r5');
+select public.report_community_food(current_setting('app.v2')::uuid, 'rude_spam');
+select is(pg_temp.shared_version('8901234567890'), null, 'three that are left do');
+select tests.act_as_aal(:'helper', 'aal2');
+select is((select i -> 'reports' from jsonb_array_elements(public.admin_community_food_queue() -> 'items') i where i ->> 'barcode' = '08901234567890'),
+  '{"numbers":1,"rude_spam":2}'::jsonb, 'the queue counts the reports that are left');
+-- Approved: those reports are answered. They do not count or show again, and the same people cannot report it again.
+select lives_ok($$select public.admin_decide_community_food('hidden', (select (i ->> 'id')::uuid from jsonb_array_elements(public.admin_community_food_queue() -> 'items') i where i ->> 'barcode' = '08901234567890'), 'approve')$$, 'approve it');
+select tests.act_as(:'r6');
+select public.report_community_food(current_setting('app.v2')::uuid, 'numbers');
+select tests.act_as(:'b1');
+select public.report_community_food(current_setting('app.v2')::uuid, 'numbers');
+select tests.act_as(:'r4');
+select public.report_community_food(current_setting('app.v2')::uuid, 'rude_spam');
+select isnt(pg_temp.shared_version('8901234567890'), null, 'answered reports do not count towards hiding it again');
+select tests.act_as(:'b2');
+select public.report_community_food(current_setting('app.v2')::uuid, 'other');
+select is(pg_temp.shared_version('8901234567890'), null, 'three new people do');
+select tests.act_as_aal(:'helper', 'aal2');
+select is((select i -> 'reports' from jsonb_array_elements(public.admin_community_food_queue() -> 'items') i where i ->> 'barcode' = '08901234567890'),
+  '{"numbers":2,"other":1}'::jsonb, 'and the queue shows only the new reports');
+reset role;
 
 -- ---- Limits ----
 select private.rate_take('share_food:' || :'a1', interval '1 day', 20) from generate_series(1, 20);
