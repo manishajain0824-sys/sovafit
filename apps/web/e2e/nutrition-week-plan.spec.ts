@@ -471,8 +471,8 @@ test('phone: with wider letters nothing runs out of the choices and the chart st
       await page.addStyleTag({ content: `[data-daily-calories] *, [data-level-card] * { letter-spacing: ${spacing || 'normal'}${spacing ? 'em' : ''} !important; }` });
       const tops = new Set<number>();
       // From the least to the most, so both tags come and go.
-      for (const keys of [['Home'], Array(3).fill('PageUp'), Array(3).fill('PageUp'), Array(6).fill('PageUp'), ['End']]) {
-        for (const key of keys) await level.press(key);
+      for (const key of ['Home', 'PageUp', 'PageUp', 'PageUp', 'PageUp', 'PageUp', 'PageUp', 'PageUp', 'PageUp', 'PageUp', 'PageUp', 'PageUp', 'PageUp', 'End']) {
+        await level.press(key);
         const now = await page.locator('[data-level-card]').evaluate((card) => ({
           top: Math.round((card.querySelector('[data-level-bars]')!.getBoundingClientRect().top + window.scrollY) * 10) / 10,
           tallest: Math.max(...[...card.querySelectorAll('[data-group] [data-under-row]')].map((el) => el.getBoundingClientRect().height)),
