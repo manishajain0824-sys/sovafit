@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { DAY_FLOOR_KCAL, ZIGZAG_MAX_HIGH_DAYS, addDays, MEAL_PLAN_SLOTS, PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEntry, groupNumber, localToday, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, validateMealPlan, weekTotalLine, gramsKcal, goalDifference, type ErrorCode, type IsoDate, type MealPlanSlot, type PlanBase, type WeekPlan } from '@caltracker/shared';
+import { DAY_FLOOR_KCAL, ZIGZAG_MAX_HIGH_DAYS, addDays, clientFloorKcal, MEAL_PLAN_SLOTS, PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEntry, groupNumber, localToday, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, validateMealPlan, weekTotalLine, gramsKcal, goalDifference, type ErrorCode, type IsoDate, type MealPlanSlot, type PlanBase, type WeekPlan } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, PageHeader, type AdaptiveDialogHandle, type FieldError } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import {
@@ -353,8 +353,8 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   // The card already says what is wrong and no number is marked red: "Check the highlighted numbers." would point at nothing.
   const unmarkedError = (issues?.errors.length ?? 0) > 0 && extraErrorPlan(issues!.errors, viewInputs.extra).fields.size === 0;
 
-  // "Make this ... weekly plan" with a day under max(1,200, her own minimum) saves; the coach is told, never blocked (Luis, 30 Dec).
-  const hersMinimum = Math.max(DAY_FLOOR_KCAL, first?.minCalories ?? 0);
+  // "Make this ... weekly plan" with a day under her recommended lowest saves; the coach is told, never blocked (Luis, 30 Dec).
+  const hersMinimum = clientFloorKcal(first?.minCalories ?? null);
   const hersUnder = willChangeHers && days !== null ? hersMinimum - Math.min(...days.map((d) => d.kcal)) : 0;
 
   async function saveAndLeave() {
