@@ -57,7 +57,7 @@ import {
   nameFit,
   nameWords,
 } from '@/lib/recipes-logic';
-import { STEP_NUMBER_MAX_SCALE, stepDotSize, stepLayout } from '@/lib/large-text';
+import { isLargeText, STEP_NUMBER_MAX_SCALE, stackedFill, stackWhenLarge, stepDotSize, stepLayout, TITLE_MAX_SCALE } from '@/lib/large-text';
 import { useRecipes } from '@/lib/use-recipes';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
@@ -76,6 +76,7 @@ export default function RecipeDetailScreen() {
   const { fontScale } = useWindowDimensions();
   // Large text: each step's number sits above its words (null at normal sizes, where the styles below stay as drawn).
   const stacked = stepLayout(fontScale);
+  const large = isLargeText(fontScale);
   const food = useFood();
   const { session, workspace } = useSession();
   const params = useLocalSearchParams<{ id?: string; day?: string }>();
@@ -346,8 +347,8 @@ export default function RecipeDetailScreen() {
             </View>
           ) : null}
 
-          <Card variant="row" testID="recipe-servings-card" style={[styles.servRow, { backgroundImage: accentWashImage(scheme) }]}>
-              <View style={styles.flex}>
+          <Card variant="row" testID="recipe-servings-card" style={[styles.servRow, { backgroundImage: accentWashImage(scheme) }, stackWhenLarge(large)]}>
+              <View style={[styles.flex, stackedFill(large)]}>
                 <Text style={font(800, 16)}>How many servings?</Text>
                 <Text
                   style={[font(500, 13), foodText.muted]}
@@ -369,7 +370,7 @@ export default function RecipeDetailScreen() {
                     pressed && { opacity: pressedOpacity },
                   ]}
                 >
-                  <Text style={font(800, 24)}>−</Text>
+                  <Text style={font(800, 24)} maxFontSizeMultiplier={TITLE_MAX_SCALE}>−</Text>
                 </Pressable>
                 <FoodInput
                   testID="recipe-servings"
@@ -395,7 +396,7 @@ export default function RecipeDetailScreen() {
                     pressed && { opacity: pressedOpacity },
                   ]}
                 >
-                  <Text style={font(800, 24)}>+</Text>
+                  <Text style={font(800, 24)} maxFontSizeMultiplier={TITLE_MAX_SCALE}>+</Text>
                 </Pressable>
               </View>
           </Card>

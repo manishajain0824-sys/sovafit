@@ -19,9 +19,10 @@ vi.mock('react', async (orig) => ({
   useEffect: () => undefined,
 }));
 let recipe: RecipeItem;
+let fontScale = 1;
 vi.mock('react-native', () => ({
   StyleSheet: { create: (s: unknown) => s, absoluteFill: {} }, Platform: { OS: 'ios', isPad: false },
-  useWindowDimensions: () => ({ fontScale: 1 }), ActivityIndicator: 'ActivityIndicator', Image: 'Image', Pressable: 'Pressable', Text: 'Text', View: 'View',
+  useWindowDimensions: () => ({ fontScale }), ActivityIndicator: 'ActivityIndicator', Image: 'Image', Pressable: 'Pressable', Text: 'Text', View: 'View',
 }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'k' }));
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: () => undefined, dismissAll: () => undefined }), useLocalSearchParams: () => ({ id: 'r1' }) }));
@@ -83,6 +84,24 @@ describe('the recipe page', () => {
   beforeEach(() => {
     slots = [];
     recipe = full;
+  });
+
+  it('at the largest text the servings words get the card width, the stepper under them, and its signs stay whole', () => {
+    const at = (scale: number) => {
+      fontScale = scale;
+      slots = [];
+      const els = page();
+      fontScale = 1;
+      const card = els.find((e) => e.props.testID === 'recipe-servings-card')!;
+      const glyphs = walk(card.props.children).filter((e) => e.type === 'Text' && ['−', '+'].includes(text(e)));
+      return { row: flat(card.props.style), words: flat(walk(card.props.children)[0].props.style), caps: glyphs.map((g) => (g.props as { maxFontSizeMultiplier?: number }).maxFontSizeMultiplier) };
+    };
+    expect(at(1).row.flexDirection).toBeUndefined();
+    expect(at(1).words).toMatchObject({ flex: 1 });
+    const large = at(3.1);
+    expect(large.row).toMatchObject({ flexDirection: 'column', alignItems: 'flex-start' });
+    expect(large.words).toMatchObject({ flex: 0, alignSelf: 'stretch' });
+    expect(large.caps).toEqual([1.35, 1.35]);
   });
 
   it('a full recipe of mine: hero with tags and times, servings row, tiles, steps, notes and Edit recipe', () => {

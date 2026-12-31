@@ -1,4 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { numberFit, TITLE_MAX_SCALE } from '@/lib/large-text';
+import { useLargeText } from '@/lib/use-large-text';
 import { useFocusEffect } from '@/lib/use-focus-effect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { setEditMeal, setFoodTarget } from '@/lib/food-target';
@@ -59,6 +61,7 @@ const toText = (n: number | null) => (n === null ? '' : String(n));
  * typing; when editing, ⋯ holds Delete meal. Saving queues the meal on the phone and closes at once.
  */
 export default function MealScreen() {
+  const large = useLargeText();
   const { text, bigLabel, scheme } = useTheme();
   const router = useRouter();
   const food = useFood();
@@ -375,7 +378,7 @@ export default function MealScreen() {
           {hasPhoto ? (
             thumb ? <Image source={{ uri: thumb }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors testID="meal-editor-photo" /> : null
           ) : (
-            <Text style={[font(700, 13), foodText.muted, styles.center]}>+ Photo</Text>
+            <Text style={[font(700, 13), foodText.muted, styles.center]} {...numberFit(large)} {...(large ? { maxFontSizeMultiplier: TITLE_MAX_SCALE } : {})}>+ Photo</Text>
           )}
         </Pressable>
         <View style={styles.flex}>
