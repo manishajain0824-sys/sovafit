@@ -1834,7 +1834,7 @@ export {
   toPer100Saved,
 } from './nutrition/food-client';
 export { AMOUNT_MAX_GRAMS, ITEM_KCAL_MAX, itemTooLarge, amountStepFor, defaultAmountFor, gramsPerServingOf, moreExceedsCap, parseFoodAmount, stepAmountFor } from './nutrition/amount';
-export type { CustomFoodField, CustomFoodForm, CustomFoodPayloadResult, FoodHit, FoodVersionRow, LoggableFood, MealRef, PerUnit } from './nutrition/food-client';
+export type { CustomFoodField, CustomFoodForm, CustomFoodPayloadResult, FoodHit, FoodRowKind, FoodVersionRow, LoggableFood, MealRef, PerUnit } from './nutrition/food-client';
 export {
   BARCODE_PATTERN,
   barcodeLookupChain,
@@ -1846,6 +1846,7 @@ export {
   pickWorkspaceBarcodeFood,
 } from './nutrition/barcode-foods';
 export type { BarcodeFoodRow } from './nutrition/barcode-foods';
+export * from './nutrition/community-food';
 export { certainZeros, partsOfZero } from './nutrition/certain-zeros';
 export { numbersFor, numbersHeading, pieceCheckLine, switchFoodMode } from './nutrition/piece-food';
 export { pieceWord } from './nutrition/piece-word';

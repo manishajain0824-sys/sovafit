@@ -105,6 +105,27 @@ describe('barcodeLookupChain', () => {
     await expect(barcodeLookupChain(() => Promise.reject(new Error('offline')), external)('12345678')).rejects.toThrow('offline');
     expect(external).not.toHaveBeenCalled();
   });
+  describe('with foods people shared', () => {
+    const shared = { versionId: 'shared' } as LoggableFood;
+    const none = () => Promise.resolve(null);
+    it('asks them last, only when neither of the others knows it', async () => {
+      const community = vi.fn(() => Promise.resolve(shared));
+      await expect(barcodeLookupChain(none, () => Promise.resolve(food), community)('12345678')).resolves.toBe(food);
+      await expect(barcodeLookupChain(() => Promise.resolve(food), none, community)('12345678')).resolves.toBe(food);
+      expect(community).not.toHaveBeenCalled();
+      await expect(barcodeLookupChain(none, none, community)('12345678')).resolves.toBe(shared);
+      expect(community).toHaveBeenCalledWith('12345678');
+    });
+    it('still finds a shared food while Open Food Facts is down, and otherwise says it is down', async () => {
+      const down = () => Promise.reject(new Error('off down'));
+      await expect(barcodeLookupChain(none, down, () => Promise.resolve(shared))('12345678')).resolves.toBe(shared);
+      await expect(barcodeLookupChain(none, down, none)('12345678')).rejects.toThrow('off down');
+      await expect(barcodeLookupChain(none, down, () => Promise.reject(new Error('x')))('12345678')).rejects.toThrow('off down');
+    });
+    it('is "not found" when only the shared foods could not be read', async () => {
+      await expect(barcodeLookupChain(none, none, () => Promise.reject(new Error('x')))('12345678')).resolves.toBeNull();
+    });
+  });
   it('never sends an invalid code anywhere', async () => {
     const ws = vi.fn(() => Promise.resolve(null));
     const external = vi.fn(() => Promise.resolve(null));

@@ -10,8 +10,8 @@ import { mealTypeForMinutes } from '../food/meal-type';
 export const GRAMS_PER_OZ = 28.349523125;
 export const GRAMS_PER_LB = KG_PER_LB * 1000;
 
-export type FoodSource = 'usda' | 'off' | 'custom' | 'recipe' | 'ref';
-export const FOOD_SOURCES: readonly FoodSource[] = ['usda', 'off', 'custom', 'recipe', 'ref'];
+export type FoodSource = 'usda' | 'off' | 'custom' | 'recipe' | 'ref' | 'community';
+export const FOOD_SOURCES: readonly FoodSource[] = ['usda', 'off', 'custom', 'recipe', 'ref', 'community'];
 
 /** The five numbers every logged item keeps (kcal, protein, carbs, fat, fiber). */
 export type CoreNutrients = { kcal: number; protein: number; carbs: number; fat: number; fiber: number };

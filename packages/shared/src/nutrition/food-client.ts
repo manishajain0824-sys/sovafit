@@ -118,6 +118,9 @@ export function parseOpenedFood(body: unknown): LoggableFood | null {
   };
 }
 
+/** foods.kind. `community`: shared by a person for everyone (see community-food.ts). */
+export type FoodRowKind = 'usda' | 'off' | 'custom' | 'ref' | 'community';
+
 /** A food_versions row (joined to its food) as a loggable food, for My foods and Recents. */
 export type FoodVersionRow = {
   id: string;
@@ -138,7 +141,7 @@ export type FoodVersionRow = {
 
 export function foodFromVersionRow(
   row: FoodVersionRow,
-  kind: 'usda' | 'off' | 'custom' | 'ref',
+  kind: FoodRowKind,
   last?: { servingLabel: string; quantity: number },
   sourceId?: string | null,
 ): LoggableFood {
