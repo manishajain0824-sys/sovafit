@@ -17,6 +17,7 @@ import { setCreatedNote, setPickedFood } from '@/lib/food-pick';
 import { takeLabelDraft } from '@/lib/label-draft-store';
 import { formFromDraft, labelNote, marksAfterChange, type LabelMarks } from '@/lib/label-flow';
 import { useLabelPhoto } from '@/lib/label-photo-flag';
+import { openLabelCamera } from '@/lib/open-label-camera';
 import { FoodCallError, fetchCustomFood, fetchCustomFoodByVersion, saveCustomFood } from '@/lib/food-items-api';
 import { useSession } from '@/lib/session';
 import { useFocusEffect } from '@/lib/use-focus-effect';
@@ -138,19 +139,17 @@ export default function CustomFoodScreen() {
       { text: 'Delete', style: 'destructive', onPress: () => void remove() },
     ]);
 
-  async function photograph() {
-    // Already allowed or refused: this answers at once, without asking again.
-    const { granted } = await requestCamera();
-    if (!granted) {
-      Alert.alert('Camera access is off', 'Turn on Camera for Sovafit in Settings to photograph the label.', [
-        { text: 'Not now', style: 'cancel' },
-        { text: 'Open Settings', onPress: () => void Linking.openSettings() },
-      ]);
-      return;
-    }
-    photoAsked.current = true;
-    router.push({ pathname: '/food/label', params: { from: 'form', ...(barcode ? { barcode } : {}), ...(params.day ? { day: params.day } : {}) } });
-  }
+  const photograph = () =>
+    openLabelCamera(photoAsked, {
+      // Already allowed or refused: this answers at once, without asking again.
+      ask: requestCamera,
+      open: () => router.push({ pathname: '/food/label', params: { from: 'form', ...(barcode ? { barcode } : {}), ...(params.day ? { day: params.day } : {}) } }),
+      refused: () =>
+        Alert.alert('Camera access is off', 'Turn on Camera for Sovafit in Settings to photograph the label.', [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+        ]),
+    });
 
   async function save() {
     if (!workspace || saving.current || loading || loadError) return;

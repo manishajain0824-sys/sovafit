@@ -129,8 +129,10 @@ describe('"Photograph the label" on Create a food (drawing-v2 2e)', () => {
   });
 
   it('asks for the camera first, then opens the label camera over the form with the barcode and the day', () => {
-    const go = custom.slice(custom.indexOf('async function photograph'), custom.indexOf('async function save'));
-    expect(go.indexOf('requestCamera()')).toBeLessThan(go.indexOf('router.push'));
+    // The order (ask, then open; once only) is tested in open-label-camera.test.ts.
+    const go = custom.slice(custom.indexOf('const photograph = () =>'), custom.indexOf('async function save'));
+    expect(go).toContain('openLabelCamera(photoAsked, {');
+    expect(go).toContain('ask: requestCamera,');
     expect(go).toContain("router.push({ pathname: '/food/label', params: { from: 'form', ...(barcode ? { barcode } : {}), ...(params.day ? { day: params.day } : {}) } })");
     expect(go).toContain('Linking.openSettings()');
   });
