@@ -960,7 +960,7 @@ export {
   validateNote,
 } from './clients/records';
 export type { TextCheck } from './clients/records';
-export { OVERVIEW_METRICS, OVERVIEW_PERIODS, OVERVIEW_PERIOD_LABELS, bodyOverview, formatMetricChange } from './body/overview';
+export { OVERVIEW_METRICS, OVERVIEW_PERIODS, OVERVIEW_PERIOD_LABELS, PERIOD_DAYS, bodyOverview, formatMetricChange } from './body/overview';
 export type { MetricOverview, OverviewMetric, OverviewPeriod, OverviewScan } from './body/overview';
 export {
   COMMENT_BODY_MAX,
@@ -1364,6 +1364,8 @@ export type {
 } from './progress/heaviest';
 export { CHART_MANY_SESSIONS, CHART_MAX_MONTHS, CHART_MAX_WEEKS, bestPerGroup, strengthChartView, strengthGrouping } from './progress/strength-chart';
 export type { StrengthChartDot, StrengthChartView, StrengthGrouping } from './progress/strength-chart';
+export { metricAxisNumber, metricChartView, metricDayNote } from './progress/metric-chart';
+export type { MetricChartDot, MetricChartGrouping, MetricChartView, MetricReading } from './progress/metric-chart';
 export { compareWithLast, sessionBestRows } from './progress/session-best';
 export type { SessionBestRow, SessionCompare } from './progress/session-best';
 export { SUMMARY_RULES, bestText, exerciseTallies, metricOf, metricValue, overallChange, previousComparableLog, progressRecap, recapBadge, totalOf, totalText, weightRecords } from './progress/recap';
