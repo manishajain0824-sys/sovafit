@@ -13,6 +13,7 @@ import { NoSignalIcon, NoSignalLine, SharedRecipeShapes, StateCard } from '@/com
 import { RecipeTabIcon } from '@/components/food/recipe-tab-icons';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
+import { ShoppingListButton } from '@/components/food/shopping-list-button';
 import { InfoIcon, SearchIcon } from '@/components/food/icons';
 import { Segmented } from '@/components/progress/parts';
 import { Button, ErrorText, Screen } from '@/components/ui';
@@ -28,6 +29,7 @@ import { useCommunity } from '@/lib/use-community';
 import { useCommunityRecipes } from '@/lib/use-new-stickers';
 import { useSharedRecipes } from '@/lib/use-shared-recipes';
 import { useSession } from '@/lib/session';
+import { useShoppingCount } from '@/lib/use-shopping-count';
 import { palette, radius } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
@@ -57,6 +59,7 @@ export default function RecipesScreen() {
     }, [loadMeals]),
   );
   const meals = useMemo(() => food?.coachMeals ?? [], [food?.coachMeals]);
+  const shoppingCount = useShoppingCount();
   const [tab, setTab] = useState<RecipeTab>('coach');
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<RecipeFilters>(NO_RECIPE_FILTERS);
@@ -143,6 +146,7 @@ export default function RecipesScreen() {
             Recipes
           </Text>
         </View>
+        <ShoppingListButton testID="recipes-shopping-list" accent count={shoppingCount} />
       </View>
 
       <Segmented options={tabsFor(sharing)} value={tab} onChange={setTab} label="Recipes" testIDPrefix="recipes-tab" kit fit />

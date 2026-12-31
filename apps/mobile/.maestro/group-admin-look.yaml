@@ -1,0 +1,68 @@
+# Group admin and sender pictures (drawing 2026-12-30): the group's admin sees the camera and pencil on Group info,
+# the "Admin" tag, sender pictures beside bubbles and "Remove message" in the press and hold menu. Screenshots only.
+# Pass -e NAME=admin | member (the demo client's role in "Morning crew"), optionally with -noicon.
+appId: app.sovafit.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-group-admin, EMAIL: '${EMAIL}', NAME: '${NAME}' }
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- tapOn:
+    id: today-coach-bubble
+- extendedWaitUntil:
+    visible:
+      id: group-row
+    timeout: 20000
+- tapOn:
+    id: group-row
+- extendedWaitUntil:
+    visible: 'Good work this week, everyone'
+    timeout: 20000
+- takeScreenshot: 4a-chat
+- longPressOn: 'Buy cheap supplements from my friend, DM me'
+- extendedWaitUntil:
+    visible:
+      id: hold-actions
+    timeout: 10000
+- takeScreenshot: 4b-hold-menu
+- tapOn:
+    id: hold-remove
+    optional: true
+- takeScreenshot: 4c-confirm
+- tapOn:
+    id: delete-ask-yes
+    optional: true
+- extendedWaitUntil:
+    visible: 'Message removed'
+    optional: true
+    timeout: 10000
+- takeScreenshot: 4d-removed
+# A member's menu has no Remove: close it.
+- tapOn:
+    id: hold-scrim-top
+    optional: true
+- tapOn:
+    id: group-info
+- extendedWaitUntil:
+    visible:
+      id: group-member
+    timeout: 20000
+- takeScreenshot: 1-group-info
+- tapOn:
+    id: group-photo-edit
+    optional: true
+- takeScreenshot: 3a-camera-sheet
+- tapOn:
+    id: sheet-cancel
+    optional: true
+- tapOn:
+    id: group-rename
+    optional: true
+- takeScreenshot: 3b-name-dialog

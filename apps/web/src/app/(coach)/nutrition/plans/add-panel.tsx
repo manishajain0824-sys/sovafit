@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { mealLeft, nutrientsForServings, servingChoices, type ErrorCode, type FoodHit, type LoggableFood, type MealLeftInput, type MealPlanSlot } from '@caltracker/shared';
 import { AdaptiveDialog, Button, ErrorText, Segment, notAContact } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
-import { newQuickItem, numOr0, type NewItem } from '@/lib/meal-plan-builder';
+import { UndoToast } from '@/components/forms/undo-toast';
+import { dayName, newQuickItem, numOr0, type NewItem } from '@/lib/meal-plan-builder';
 import { openUsdaIngredient, searchIngredients } from '../recipes/actions';
 import { searchPlanSources } from './actions';
 import { groupNumber } from '@caltracker/shared';
@@ -23,18 +24,50 @@ const EMPTY = { name: '', kcal: '', protein: '', carbs: '', fat: '' };
 const kcalText = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 const minus = (n: number) => (n < 0 ? `\u2212${groupNumber(-n)}` : groupNumber(n));
 const GRAMS = ['protein', 'carbs', 'fat'] as const;
+const WEEK = [1, 2, 3, 4, 5, 6, 7] as const;
+
+/** The message after an add or a copy, with Undo (all days at once). */
+export type AddedNotice = { id: number; text: string; undo: () => void; done: () => void };
+
+/** The Days row: a chip per day and "Every day". `own` is the meal's own day (tinted, can't be picked); a dot marks a day that already has this meal. */
+function DayRow({ days, onDays, own, dots }: { days: ReadonlySet<number>; onDays: (d: ReadonlySet<number>) => void; own?: number; dots?: ReadonlySet<number> }) {
+  const toggle = (d: number) => {
+    const next = new Set(days);
+    if (!next.delete(d)) next.add(d);
+    // An add always has at least one day; a copy (own day set) may have none.
+    if (next.size > 0 || own !== undefined) onDays(next);
+  };
+  return (
+    <div className={styles.days} role="group" aria-label="Days">
+      <b>Days</b>
+      <button type="button" className={cx(styles.quietLink, styles.everyDay)} onClick={() => onDays(new Set(WEEK.filter((d) => d !== own)))} data-testid="every-day">Every day</button>
+      <div className={styles.dayChips}>
+        {WEEK.map((d) => (
+          <button key={d} type="button" className={cx(styles.dayChipBtn, d === own && styles.dayOwn)} aria-pressed={d === own ? undefined : days.has(d)} disabled={d === own} aria-label={dots?.has(d) ? `${dayName(d)}, already has this meal` : undefined} onClick={() => toggle(d)} data-testid={`day-chip-${d}`}>
+            {dayName(d)}
+            {dots?.has(d) ? <span className={styles.dayDot} aria-hidden="true" /> : null}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const FORK = <svg viewBox="0 0 24 24"><path d="M8 3v6a2 2 0 0 0 2 2v10M6 3v5M10 3v5M16 21V3c-1.6 1-2.5 3-2.5 5.5S14.4 12 16 12" /></svg>;
 
 /** What the drawer's top box needs (drawing v7): the day's name and goal, and each meal of that day with its total. Null = no goal, no box. */
 export type AddPanelLeft = { day: string } & Omit<MealLeftInput, 'typed'>;
 
 /**
- * "Add to Tuesday lunch" (Addendum 4): the same solid right drawer as Edit calories on iPad, a full-screen sheet on phone,
+ * "Add lunch" / "Monday breakfast" (Addendum 4; drawing-v4 of 2026-12-30): the same solid right drawer as Edit calories on iPad, a full-screen sheet on phone,
  * opened by a tap on a cell. Recipes,
- * foods, coach meals or a quick line; "Offer a choice" makes the next one an "or" option next to the meal's first item
- * (up to 3); "Client picks from recipe book" adds a slot with a budget instead. It stays put so several can be added.
+ * foods, coach meals or a quick line, one tap for every day picked in the Days row. Under "Let the client choose":
+ * "Offer a choice" makes the next one an "or" option next to the meal's first item (up to 3); "Client picks from recipe
+ * book" adds a slot with a budget instead. A filled meal opens with Swap, Remove and copying to other days.
  */
 export function AddPanel({
-  title,
+  title: given,
+  dayTitle = '',
   slot,
   canChoose,
   swapping,
@@ -46,15 +79,28 @@ export function AddPanel({
   onRemoveItem,
   suggestions = [],
   left = null,
+  day = 1,
+  busyDays = [],
+  onCopy,
+  notice = null,
 }: {
-  title: string;
+  /** A fixed title ("Swap Monday lunch"), or null: "Add lunch" for an empty cell, `dayTitle` for a filled one. */
+  title?: string | null;
+  dayTitle?: string;
   slot: MealPlanSlot;
   /** The meal already has an item, so the next one can be offered as a choice. */
   canChoose: boolean;
   /** The name of the item being replaced: choice and several adds do not apply, and one pick ends it. Null when adding. */
   swapping: string | null;
   /** Returns the refusal (plain words) or null when added. */
-  onAdd: (item: NewItem, asChoice: boolean) => string | null;
+  onAdd: (item: NewItem, asChoice: boolean, days: readonly number[]) => string | null;
+  /** The tapped day (1 = Monday). */
+  day?: number;
+  /** Days of this week that already have something in this meal. */
+  busyDays?: readonly number[];
+  /** "Copy to N days" for the meal in the cell. */
+  onCopy?: (days: readonly number[]) => string | null;
+  notice?: AddedNotice | null;
   onCancelSwap: () => void;
   /** The drawer closed (×, Esc, Back). */
   onClose: () => void;
@@ -83,6 +129,15 @@ export function AddPanel({
   const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
   const [line, setLine] = useState(EMPTY);
   const [budget, setBudget] = useState(EMPTY);
+  // A tap on a filled cell opens on the meal itself (drawing-v4); it stays that way for as long as the drawer is open.
+  const [filled] = useState(() => current.length > 0 && swapping === null);
+  const [days, setDays] = useState<ReadonlySet<number>>(() => new Set([day]));
+  const [copyDays, setCopyDays] = useState<ReadonlySet<number>>(new Set());
+  const [choose, setChoose] = useState(false);
+  // A swap replaces one item on one day; a filled cell's adds go next to the meal on its own day (its Days row copies).
+  const addDays = swapping !== null || filled ? [day] : [...days];
+  const title = given ?? (filled ? dayTitle : `Add ${slot.toLowerCase()}`);
+  const addLabel = addDays.length > 1 ? `Add to ${addDays.length}` : 'Add';
   const seq = useRef(0);
 
   useEffect(() => {
@@ -127,7 +182,7 @@ export function AddPanel({
   }, [q, tab]);
 
   function add(item: NewItem, id: string, choice = asChoice) {
-    const refusal = onAdd(item, choice && canChoose);
+    const refusal = onAdd(item, choice && canChoose, addDays);
     setProblem(refusal);
     if (refusal) return false;
     setAdded((a) => new Set(a).add(id));
@@ -174,14 +229,12 @@ export function AddPanel({
   const row = (id: string, name: string, meta: string, onPick: () => void) => (
     <li key={id}>
       <button type="button" className={styles.irow} onClick={onPick} data-testid="plan-result" aria-label={swapping !== null && !asChoice ? `Swap ${swapping} for ${name}` : undefined}>
-        <span className={styles.thumb} aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M8 3v6a2 2 0 0 0 2 2v10M6 3v5M10 3v5M16 21V3c-1.6 1-2.5 3-2.5 5.5S14.4 12 16 12" /></svg>
-        </span>
+        <span className={styles.thumb} aria-hidden="true">{FORK}</span>
         <span className={styles.rowText}>
           <b>{name}</b>
           <span className={cx(styles.meta, styles.num)}>{meta}</span>
         </span>
-        <span className={cx(styles.chip, added.has(id) && styles.chipAdded)}>{added.has(id) ? 'Added' : swapping !== null && !asChoice ? 'Swap' : 'Add'}</span>
+        <span className={cx(styles.chip, added.has(id) && styles.chipAdded)}>{added.has(id) ? 'Added' : swapping !== null && !asChoice ? 'Swap' : addLabel}</span>
       </button>
     </li>
   );
@@ -212,7 +265,35 @@ export function AddPanel({
           ) : null}
         </div>
       ) : null}
-      {current.length > 0 ? (
+      {filled && swapping === null && current.length > 0 ? (
+        <div className={styles.mealCard} data-testid="meal-card">
+          <ul className={styles.mealItems} aria-label="Meal now in this cell">
+            {current.map((c) => (
+              <li key={c.key}>
+                <div className={styles.mealHead}>
+                  <span className={styles.thumb} aria-hidden="true">{FORK}</span>
+                  <span className={styles.rowText}><b>{c.name}</b><span className={cx(styles.meta, styles.num)}>{groupNumber(Math.round(c.kcal))} kcal</span></span>
+                </div>
+                <div className={styles.mealActions}>
+                  <button type="button" className={styles.mealBtn} onClick={() => onSwapItem(c.key)} aria-label={current.length > 1 ? `Swap ${c.name}` : undefined} data-testid="swap-item-in-panel">Swap</button>
+                  <button type="button" className={styles.mealBtn} onClick={() => onRemoveItem(c.key)} aria-label={`Remove ${c.name}`} data-testid="remove-item-in-panel">Remove</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {onCopy ? (
+            <>
+              <DayRow days={copyDays} onDays={(d) => { setCopyDays(d); setProblem(null); }} own={day} dots={new Set(busyDays.filter((d) => d !== day))} />
+              {busyDays.some((d) => d !== day && copyDays.has(d)) ? <span className={styles.meta} data-testid="copy-next-to">Added next to what is there.</span> : null}
+              {copyDays.size > 0 ? (
+                <Button onClick={() => { const refusal = onCopy([...copyDays]); setProblem(refusal); if (!refusal) setCopyDays(new Set()); }} data-testid="copy-days" phSafe>
+                  Copy to {copyDays.size} {copyDays.size === 1 ? 'day' : 'days'}
+                </Button>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      ) : current.length > 0 ? (
         <ul className={styles.currentMeal} aria-label="Meal now in this cell">
           {current.map((c) => (
             <li key={c.key} className={styles.currentRow}>
@@ -229,21 +310,25 @@ export function AddPanel({
           <button type="button" className={styles.quietLink} onClick={onCancelSwap} data-testid="swap-cancel">Cancel</button>
         </div>
       ) : null}
+      {!filled && swapping === null ? <DayRow days={days} onDays={(d) => { setDays(d); setProblem(null); }} /> : null}
       <Segment className={cx(styles.sources)} options={TABS} value={tab} onChange={(t) => { setTab(t); setQ(''); setProblem(null); setFood(null); }} aria-label={`Add to ${slot}`} />
       {problem ? <ErrorText code="meal_plan_invalid" safe>{problem}</ErrorText> : null}
+      {asChoice && tab !== 'recipes' ? <span className={styles.choosingTag} data-testid="choice-tag">Offering a choice</span> : null}
 
       {tab !== 'quick' ? (
         <>
-          <label className={styles.searchField}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
-            <input type="search" role="searchbox" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={q} onChange={(e) => setQ(e.target.value)} data-testid="plan-search" ref={(el) => el?.setAttribute('autofocus', '')} {...notAContact('plan-search')} autoCorrect="off" autoCapitalize="off" spellCheck={false} />
-          </label>
-          {tab === 'recipes' ? (
-            <label className={styles.servings}>
-              <span className={styles.meta}>Servings</span>
-              <input className={cx(styles.input, styles.num)} inputMode="decimal" value={servings} onChange={(e) => setServings(e.target.value)} aria-label="Servings" />
+          <div className={styles.searchRow}>
+            <label className={styles.searchField}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+              <input type="search" role="searchbox" enterKeyHint="search" aria-label={searchLabel} placeholder={searchLabel} value={q} onChange={(e) => setQ(e.target.value)} data-testid="plan-search" ref={(el) => el?.setAttribute('autofocus', '')} {...notAContact('plan-search')} autoCorrect="off" autoCapitalize="off" spellCheck={false} />
             </label>
-          ) : null}
+            {tab === 'recipes' ? (
+              <label className={styles.servings}>
+                <span className={styles.meta}>Servings</span>
+                <input className={cx(styles.input, styles.num)} inputMode="decimal" value={servings} onChange={(e) => setServings(e.target.value)} aria-label="Servings" />
+              </label>
+            ) : null}
+          </div>
           {error ? <ErrorText code={error} /> : null}
           {showSuggestions ? <span className={styles.meta} data-testid="swap-suggestions-title">Suggestions for {swapping}</span> : null}
           {showSuggestions ? (
@@ -253,9 +338,7 @@ export function AddPanel({
                 return (
                   <li key={id}>
                     <button type="button" className={styles.irow} onClick={() => add(sug.item, id)} data-testid="swap-suggestion" aria-label={`Swap ${swapping} for ${sug.item.name}`}>
-                      <span className={styles.thumb} aria-hidden="true">
-                        <svg viewBox="0 0 24 24"><path d="M8 3v6a2 2 0 0 0 2 2v10M6 3v5M10 3v5M16 21V3c-1.6 1-2.5 3-2.5 5.5S14.4 12 16 12" /></svg>
-                      </span>
+                      <span className={styles.thumb} aria-hidden="true">{FORK}</span>
                       <span className={styles.rowText}>
                         <b>{sug.item.name}</b>
                         <span className={cx(styles.meta, styles.num)}>{sug.meta}</span>
@@ -286,7 +369,7 @@ export function AddPanel({
               </div>
               <div className={styles.footerRow}>
                 <Button variant="secondary" size="compact" onClick={() => setFood(null)} phSafe>Back</Button>
-                <Button size="compact" disabled={foodItem() === null} onClick={() => { const it = foodItem(); if (it) { add(it, `food-${food.food.versionId}`); setFood(null); } }} data-testid="food-add" phSafe>{swapping !== null && !asChoice ? 'Swap' : 'Add'}</Button>
+                <Button size="compact" disabled={foodItem() === null} onClick={() => { const it = foodItem(); if (it) { add(it, `food-${food.food.versionId}`); setFood(null); } }} data-testid="food-add" phSafe>{swapping !== null && !asChoice ? 'Swap' : addLabel}</Button>
               </div>
             </div>
           ) : (
@@ -312,53 +395,64 @@ export function AddPanel({
           </div>
           <div className={styles.footerRow}>
             <Button size="compact" disabled={!(line.name.trim() !== '' && line.kcal.trim() !== '')} disabledReason="Add a name and calories" data-testid="line-add" onClick={() => { if (add(newQuickItem.quick(line.name, macros(line)), `line-${Date.now()}`)) setLine(EMPTY); }} phSafe>
-              {swapping !== null && !asChoice ? 'Swap' : 'Add'}
+              {swapping !== null && !asChoice ? 'Swap' : addLabel}
             </Button>
           </div>
         </div>
       )}
 
-      <>
-          <div className={styles.nest}>
-            <label className={styles.check}>
-              <input type="checkbox" checked={asChoice} onChange={(e) => setAsChoice(e.target.checked)} data-testid="offer-choice" />
-              <b>Offer a choice</b>
-            </label>
-            <span className={styles.meta}>The client picks one of up to 3 options for this meal.</span>
-          </div>
-          {swapping === null ? (
-          <>
-          <div className={styles.nest}>
-            <label className={styles.check}>
-              <input type="checkbox" checked={book} onChange={(e) => setBook(e.target.checked)} data-testid="book-toggle" />
-              <b>Client picks from recipe book</b>
-            </label>
-            <span className={styles.meta}>Set a budget for this meal. The client picks any recipe you shared and sees how it compares.</span>
-            {book ? (
+      {tab === 'recipes' ? (
+        <>
+          <div className={styles.choose}>
+            <button type="button" className={styles.chooseRow} aria-expanded={choose} onClick={() => setChoose(!choose)} data-testid="let-choose">
+              <b>Let the client choose</b>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={choose ? 'M6 9l6 6 6-6' : 'M9 6l6 6-6 6'} /></svg>
+            </button>
+            {choose ? (
               <>
-                <div className={styles.row4}>
-                  {MACROS.map((k) => (
-                    <label key={k} className={styles.field}>
-                      <span className={styles.meta}>{macroLabel(k)}</span>
-                      <input className={cx(styles.input, styles.num)} inputMode="decimal" value={budget[k]} onChange={(e) => setBudget({ ...budget, [k]: e.target.value })} aria-label={k === 'kcal' ? 'Budget kcal' : `Budget ${k} g`} data-testid={`book-${k}`} />
+                <div className={styles.chooseItem}>
+                  <label className={styles.check}>
+                    <input type="checkbox" checked={asChoice} onChange={(e) => setAsChoice(e.target.checked)} data-testid="offer-choice" />
+                    <b>Offer a choice</b>
+                  </label>
+                  <span className={styles.meta}>Up to 3 options for this meal</span>
+                </div>
+                {swapping === null ? (
+                  <div className={styles.chooseItem}>
+                    <label className={styles.check}>
+                      <input type="checkbox" checked={book} onChange={(e) => setBook(e.target.checked)} data-testid="book-toggle" />
+                      <b>Client picks from recipe book</b>
                     </label>
-                  ))}
-                </div>
-                {useEach !== null && budget.kcal.trim() === '' ? (
-                  <button type="button" className={styles.useChip} onClick={() => setBudget({ ...budget, kcal: String(useEach) })} data-testid="book-use">Use {groupNumber(useEach)}</button>
+                    <span className={styles.meta}>Set a budget for this meal. The client picks any recipe you shared and sees how it compares.</span>
+                    {book ? (
+                      <>
+                        <div className={styles.row4}>
+                          {MACROS.map((k) => (
+                            <label key={k} className={styles.field}>
+                              <span className={styles.meta}>{macroLabel(k)}</span>
+                              <input className={cx(styles.input, styles.num)} inputMode="decimal" value={budget[k]} onChange={(e) => setBudget({ ...budget, [k]: e.target.value })} aria-label={k === 'kcal' ? 'Budget kcal' : `Budget ${k} g`} data-testid={`book-${k}`} />
+                            </label>
+                          ))}
+                        </div>
+                        {useEach !== null && budget.kcal.trim() === '' ? (
+                          <button type="button" className={styles.useChip} onClick={() => setBudget({ ...budget, kcal: String(useEach) })} data-testid="book-use">Use {groupNumber(useEach)}</button>
+                        ) : null}
+                        <div className={styles.footerRow}>
+                          <Button size="compact" variant="secondary" disabled={!(macros(budget).kcal > 0)} disabledReason="Set a calorie budget" data-testid="book-add" onClick={() => { if (add(newQuickItem.pick('', macros(budget)), `book-${Date.now()}`, false)) { setBudget(EMPTY); setBook(false); } }} phSafe>
+                            {addDays.length > 1 ? `Add recipe-book slot to ${addDays.length}` : 'Add recipe-book slot'}
+                          </Button>
+                        </div>
+                      </>
+                    ) : null}
+                  </div>
                 ) : null}
-                <div className={styles.footerRow}>
-                  <Button size="compact" variant="secondary" disabled={!(macros(budget).kcal > 0)} disabledReason="Set a calorie budget" data-testid="book-add" onClick={() => { if (add(newQuickItem.pick('', macros(budget)), `book-${Date.now()}`, false)) { setBudget(EMPTY); setBook(false); } }} phSafe>
-                    Add recipe-book slot
-                  </Button>
-                </div>
               </>
             ) : null}
           </div>
-          </>
-          ) : null}
-      </>
-      <p className={styles.meta}>Recipes in this plan are shared with a client when you assign the plan to them.</p>
+          <p className={styles.meta}>Recipes in this plan are shared with a client when you assign the plan to them.</p>
+        </>
+      ) : null}
+      {notice ? <div className={styles.panelToast}><UndoToast key={notice.id} text={notice.text} inline onDone={notice.done} onUndo={notice.undo} /></div> : null}
     </section>
     </AdaptiveDialog>
   );

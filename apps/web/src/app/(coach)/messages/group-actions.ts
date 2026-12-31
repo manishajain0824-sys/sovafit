@@ -122,6 +122,16 @@ export async function removeMember(groupId: string, userId: string): Promise<Out
   return error ? refused(error, 'group_save_failed', where) : { ok: true };
 }
 
+/** A coach makes a member of the group an admin of it, or takes that off. The database refuses anyone who is not in the group. */
+export async function setGroupAdmin(groupId: string, userId: string, admin: boolean): Promise<Outcome> {
+  const where = 'action:messages.setGroupAdmin';
+  await requireCoach();
+  if (!isId(groupId) || !isId(userId) || typeof admin !== 'boolean') return fail('request_invalid', where);
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('set_group_admin', { p_group_id: groupId, p_user_id: userId, p_admin: admin });
+  return error ? refused(error, 'group_admin_failed', where) : { ok: true };
+}
+
 export async function archiveGroup(groupId: string): Promise<Outcome> {
   const where = 'action:messages.archiveGroup';
   await requireCoach();

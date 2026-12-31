@@ -209,6 +209,14 @@ describe('phoneMessageMenu (press and hold on the phone)', () => {
     expect(phoneMessageMenu(base)).toEqual({ reactions: true, items: ['reply', 'copy', 'edit', 'delete'] });
   });
 
+  it('a group admin gets Remove message on others\' messages, between Copy and Report', () => {
+    const others = { ...base, mine: false, canReport: true, canBlock: true };
+    expect(phoneMessageMenu({ ...others, canRemove: true })?.items).toEqual(['reply', 'copy', 'remove', 'report', 'block']);
+    expect(phoneMessageMenu(others)?.items).toEqual(['reply', 'copy', 'report', 'block']);
+    expect(phoneMessageMenu({ ...others, canRemove: true, archived: true })?.items).not.toContain('remove');
+    expect(phoneMessageMenu({ ...base, canRemove: true })?.items).not.toContain('remove');
+  });
+
   it('after the 15 minutes there is no Edit', () => {
     expect(phoneMessageMenu({ ...base, editable: false })?.items).toEqual(['reply', 'copy', 'delete']);
   });

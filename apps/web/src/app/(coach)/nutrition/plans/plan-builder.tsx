@@ -10,7 +10,10 @@ import {
   cellGroups,
   cellTotals,
   cellItems,
+  addToDays,
   copyDay,
+  copyMealToDays,
+  daysText,
   copyWeek,
   dayName,
   dayTotals,
@@ -29,6 +32,7 @@ import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import nutriStyles from '../nutrition.module.css';
 import { archiveMealPlan, assignMealPlan, loadClientCalories, loadFoodNotesFor, loadHersFor, saveMealPlan } from './actions';
 import { AddPanel, type AddPanelLeft } from './add-panel';
+import { UndoToast } from '@/components/forms/undo-toast';
 import { saveWeekPlan } from '../../clients/[clientId]/nutrition-tab/week-plan-actions';
 import { FoodNotesRow } from './food-notes-row';
 import type { FoodNotesData } from '@/lib/nutrition';
@@ -123,6 +127,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const [editingGoal, setEditingGoal] = useState(false);
   // The item the drawer is replacing (a tap on a one-meal cell opens the drawer in Swap with suggestions).
   const [swapKey, setSwapKey] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ id: number; text: string; keys: string[] } | null>(null);
   const [weekPending, setWeekPending] = useState<string | null>(null);
   // Running just after a key that can change the select's value (not Enter/Space/Tab/Esc): a change while it runs only moves the choice.
   const keyTimer = useRef<number | null>(null);
@@ -322,18 +327,35 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const swapping = swapKey !== null ? items.find((i) => i.key === swapKey) ?? null : null;
   const checked = validateMealPlan({ name, note, cycleWeeks: cycle, items: toPlanItems(items.filter((i) => i.week <= cycle)) });
 
-  function onAdd(item: NewItem, asChoice: boolean): string | null {
+  function onAdd(item: NewItem, asChoice: boolean, days: readonly number[]): string | null {
     if (swapping && !asChoice) {
       setItems((cur) => swapItem(cur, swapping.key, item));
       setSwapKey(null);
       setPanelOpen(false);
+      // The replacement keeps the old key: an earlier add's Undo would now delete it.
+      setNotice(null);
       return null;
     }
-    const first = cellItems(items, selected)[0];
-    const out = addToCell(items, selected, item, asChoice && first ? { choiceWith: swapping?.key ?? first.key } : {});
+    if (swapping) {
+      const out = addToCell(items, selected, item, { choiceWith: swapping.key });
+      if (out.problem) return out.problem;
+      setItems(out.items);
+      return null;
+    }
+    return added(addToDays(items, selected, item, days, { asChoice }), item.name, days);
+  }
+
+  /** An add or copy that worked: keep it, and say what went where with an Undo that takes all of it back. */
+  function added(out: ReturnType<typeof addToDays>, what: string, days: readonly number[]): string | null {
     if (out.problem) return out.problem;
     setItems(out.items);
+    setNotice((n) => ({ id: (n?.id ?? 0) + 1, text: `${what} added to ${slotWord(selected.slot)}, ${daysText(days)}`, keys: out.keys }));
     return null;
+  }
+
+  function onCopy(days: readonly number[]): string | null {
+    const here = cellItems(items, selected);
+    return added(copyMealToDays(items, selected, days), here.length === 1 ? here[0]!.name : slotWord(selected.slot), days);
   }
 
   // What Save sends as day_targets, worked out here so Save can stay off when the database would refuse it.
@@ -434,14 +456,13 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   const problems = [...checked.errors];
   const canSave = name.trim() !== '' && items.length > 0 && problems.length === 0 && !(issues?.blocksSave ?? false) && targetsOk;
   const saveReason = name.trim() === '' ? 'Give the plan a name' : items.length === 0 ? 'Add a meal first' : problems[0] ?? issues?.errors[0] ?? (targetsOk ? undefined : 'Check the highlighted numbers.');
+  const addedNotice = notice ? { id: notice.id, text: notice.text, done: () => setNotice(null), undo: () => { setItems((cur) => notice.keys.reduce(removeItem, cur)); setNotice(null); } } : null;
   const isPicked = (c: Cell) => c.week === selected.week && c.day === selected.day && c.slot === selected.slot;
   const showPanel = () => setPanelOpen(true);
 
   function pick(cell: Cell, toPanel: boolean) {
     setPicked(cell);
-    // A tap on a filled single-meal cell opens straight in "Swap ..." (drawn g4); a "choose one" cell keeps the add panel.
-    const filled = toPanel ? cellItems(items, cell) : [];
-    setSwapKey(filled.length === 1 && filled[0] ? filled[0].key : null);
+    setSwapKey(null);
     if (toPanel) showPanel();
   }
 
@@ -679,13 +700,19 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
               </div>
             </WeeklyPlanCard>
 
+            {!panelOpen && addedNotice ? <UndoToast key={addedNotice.id} text={addedNotice.text} onDone={addedNotice.done} onUndo={addedNotice.undo} /> : null}
             {panelOpen ? <AddPanel
               key={`${selected.week}-${selected.day}-${selected.slot}`}
               onClose={() => { setPanelOpen(false); setSwapKey(null); }}
               current={cellItems(items, selected).map((i) => ({ key: i.key, name: i.name, kcal: i.kcal }))}
               onSwapItem={(k) => setSwapKey(k)}
               onRemoveItem={(k) => { setItems((cur) => removeItem(cur, k)); setSwapKey(null); }}
-              title={`${swapping ? 'Swap' : 'Add to'} ${fullDay(selected.day)} ${slotWord(selected.slot)}`}
+              title={swapping ? `Swap ${fullDay(selected.day)} ${slotWord(selected.slot)}` : null}
+              dayTitle={`${fullDay(selected.day)} ${slotWord(selected.slot)}`}
+              day={selected.day}
+              busyDays={DAYS.filter((day) => cellItems(items, { ...selected, day }).length > 0)}
+              onCopy={onCopy}
+              notice={addedNotice}
               left={leftFor(selected)}
               slot={selected.slot}
               canChoose={cellItems(items, selected).length > 0}

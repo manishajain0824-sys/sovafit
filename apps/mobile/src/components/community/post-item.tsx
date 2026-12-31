@@ -149,6 +149,16 @@ export function CoachBadge({ maxScale }: { maxScale?: number } = {}) {
   );
 }
 
+/** The "Admin" label of a group's admin (everyone in the group sees it): same look as the coach's. */
+export function AdminBadge({ maxScale }: { maxScale?: number } = {}) {
+  const { text, radius } = useTheme();
+  return (
+    <View style={[styles.coachBadge, { borderRadius: radius.pill }]} testID="admin-badge">
+      <Text style={[text('caption'), styles.coachBadgeText]} maxFontSizeMultiplier={maxScale}>Admin</Text>
+    </View>
+  );
+}
+
 /** A photo or initials that opens the member's profile card; just the avatar when there is no card to open. */
 export function ProfileTap({ name, onPress, children }: { name: string; onPress?: (() => void) | undefined; children: ReactNode }) {
   if (!onPress) return <>{children}</>;

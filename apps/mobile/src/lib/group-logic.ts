@@ -13,7 +13,7 @@ export type GroupMessage = Message & {
   deleted?: DeletedBy | null;
 };
 
-export type GroupMember = { userId: string; name: string; role: 'coach' | 'client'; avatarPath?: string | null };
+export type GroupMember = { userId: string; name: string; role: 'coach' | 'admin' | 'client'; avatarPath?: string | null };
 
 export type GroupMessageRow = {
   id: string;
@@ -141,7 +141,7 @@ export function senderName(members: readonly GroupMember[], userId: string): str
 
 export const memberCountLabel = (n: number): string => `${n} ${n === 1 ? 'member' : 'members'}`;
 
-export type MemberRow = { userId: string; label: string; name: string; avatarPath: string | null; isCoach: boolean; self: boolean; opensCard: boolean };
+export type MemberRow = { userId: string; label: string; name: string; avatarPath: string | null; isCoach: boolean; isAdmin: boolean; self: boolean; opensCard: boolean };
 
 /**
  * The group info list. A row opens the member's Community profile card only when I'm in the community, and never for
@@ -158,6 +158,7 @@ export function memberRows(members: readonly GroupMember[], me: string, blocked:
       // No photo for someone I blocked, so none is signed or shown.
       avatarPath: !self && blocked.has(m.userId) ? null : (m.avatarPath ?? null),
       isCoach: m.role === 'coach',
+      isAdmin: m.role === 'admin',
       self,
       opensCard: inCommunity && !blocked.has(m.userId),
     };
@@ -196,4 +197,23 @@ export function createIconUrlCache(ttlMs: number) {
     set: (path: string, url: string, now: number): void => void items.set(path, { url, at: now }),
     drop: (path: string): void => void items.delete(path),
   };
+}
+
+/** I am an admin of this group (a coach is not: the coach manages from the website). */
+export const isGroupAdmin = (members: readonly GroupMember[], me: string): boolean => members.some((m) => m.userId === me && m.role === 'admin');
+
+/** An admin removes someone else's message, never a coach's (the database refuses it too). */
+export function canRemoveOthers(members: readonly GroupMember[], senderId: string, me: string): boolean {
+  if (senderId === me || !isGroupAdmin(members, me)) return false;
+  const sender = members.find((m) => m.userId === senderId);
+  return sender?.role !== 'coach';
+}
+
+/**
+ * The picture beside a sender's bubble: their avatar thumbnail path, or null for initials: none set, someone I blocked,
+ * a former member, or the largest text size (the words need the width).
+ */
+export function senderPicturePath(members: readonly GroupMember[], senderId: string, me: string, blocked: ReadonlySet<string>, largeText: boolean): string | null {
+  if (largeText || senderId === me || blocked.has(senderId)) return null;
+  return members.find((m) => m.userId === senderId)?.avatarPath ?? null;
 }
