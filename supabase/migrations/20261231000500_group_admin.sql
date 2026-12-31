@@ -1,7 +1,8 @@
 -- Group admins and sender pictures (MJ approved 30 Dec 2026; drawing ~/sovafit-ops/feedback/2026-12-30-group-admin).
 --
 -- A coach makes a client member an admin of ONE group (on the website). An admin of that group can:
---   * rename it (rename_group_chat) and set or remove its picture (can_upload_group_icon, set_group_chat_icon);
+--   * rename it (rename_group_chat) and set or remove its picture (can_upload_group_icon, set_group_chat_icon; an admin
+--     uploads at most 6 files a day per group, inside the group's 20);
 --   * remove members' and other admins' messages (remove_group_message), never a coach's.
 -- Only a coach makes or removes admins and adds or removes people. Leaving or being removed ends the admin role; an
 -- archived group has no admins (read-only). Everyone in the group sees who is an admin (group_member_profiles).
@@ -90,25 +91,33 @@ begin
 end;
 $$;
 
--- Same as 20261216100000_group_chat_icon.sql, for a coach or an admin of the group (same 20-a-day limit per group).
+-- Same as 20261216100000_group_chat_icon.sql, for a coach or an admin of the group. The group keeps its 20 files a day;
+-- an admin also has their own 6 a day there (3 pictures and thumbnails), so one admin cannot use up the coach's uploads.
 create or replace function public.can_upload_group_icon(p_name text) returns boolean
 language plpgsql stable security definer set search_path = '' as $$
 declare
   v_group uuid;
+  v_ws uuid;
 begin
   if not private.group_icon_name_ok(p_name) then
     return false;
   end if;
   v_group := split_part(p_name, '/', 2)::uuid;
-  if not exists (select 1 from public.group_chats g
-                 where g.id = v_group and g.workspace_id::text = split_part(p_name, '/', 1)
-                   and (public.is_coach_of(g.workspace_id) or public.is_group_admin(g.id))) then
+  select g.workspace_id into v_ws from public.group_chats g
+  where g.id = v_group and g.workspace_id::text = split_part(p_name, '/', 1);
+  if v_ws is null or not (public.is_coach_of(v_ws) or public.is_group_admin(v_group)) then
     return false;
   end if;
   if (select count(*) from storage.objects o
       where o.bucket_id = 'group-chat-icons'
         and o.name like left(p_name, 73) || '%'
-        and o.created_at > now() - interval '1 day') >= 20 then
+        and o.created_at > now() - interval '1 day') >= 20
+     or (not public.is_coach_of(v_ws)
+       and (select count(*) from storage.objects o
+            where o.bucket_id = 'group-chat-icons'
+              and o.name like left(p_name, 73) || '%'
+              and o.owner_id = (select auth.uid())::text
+              and o.created_at > now() - interval '1 day') >= 6) then
     raise exception 'Too many icon uploads today. Try again tomorrow.' using errcode = '54000', hint = 'too_many_files';
   end if;
   return true;

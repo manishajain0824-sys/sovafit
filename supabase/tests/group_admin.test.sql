@@ -1,5 +1,5 @@
 begin;
-select plan(48);
+select plan(59);
 
 -- Group admins (migration 20261231000500): a coach makes a client member an admin of one group. An admin renames that
 -- group, sets or removes its picture and removes members' messages (never a coach's). Nobody else gains anything:
@@ -21,6 +21,10 @@ $$;
 create function tests.ga_put(p_bucket text, p_name text) returns text language sql as $$
   select tests.ga_err(format($q$insert into storage.objects (bucket_id, name) values (%L, %L)$q$, p_bucket, p_name));
 $$;
+create function tests.ga_put_owned(p_name text) returns text language sql as $$
+  select tests.ga_err(format($q$insert into storage.objects (bucket_id, name, owner_id) values ('group-chat-icons', %L, %L)$q$,
+    p_name, (select auth.uid())::text));
+$$;
 create function tests.ga_sees_file(p_bucket text, p_name text) returns boolean language sql as $$
   select exists (select 1 from storage.objects where bucket_id = p_bucket and name = p_name) $$;
 create function tests.ga_role(p_group uuid, p_user uuid) returns text language sql security definer as $$
@@ -29,7 +33,7 @@ create function tests.ga_name(p_group uuid) returns text language sql security d
   select name from public.group_chats where id = p_group $$;
 create function tests.ga_deleted_by(p_msg uuid) returns uuid language sql security definer as $$
   select deleted_by from public.group_messages where id = p_msg $$;
-grant execute on function tests.ga_err(text), tests.ga_put(text, text), tests.ga_sees_file(text, text),
+grant execute on function tests.ga_err(text), tests.ga_put(text, text), tests.ga_put_owned(text), tests.ga_sees_file(text, text),
   tests.ga_role(uuid, uuid), tests.ga_name(uuid), tests.ga_deleted_by(uuid) to anon, authenticated;
 
 select tests.create_user('ga-coach@t.local', 'Gail Coach') as coach \gset
@@ -50,6 +54,8 @@ select tests.add_client(:'ws2', :'lee');
 select tests.act_as(:'coach');
 select public.create_group_chat(:'ws', 'Morning crew', array[:'priya', :'marco', :'nina']::uuid[]) as grp \gset
 select public.create_group_chat(:'ws', 'Evening crew', array[:'priya', :'zed']::uuid[]) as grp_b \gset
+select public.create_group_chat(:'ws', 'Old crew', array[:'priya', :'marco']::uuid[]) as grp_c \gset
+select public.set_group_admin(:'grp_c', :'priya', true);
 reset role;
 select tests.act_as(:'coach2');
 select public.create_group_chat(:'ws2', 'Far group', array[:'lee']::uuid[]) as grp2 \gset
@@ -65,6 +71,8 @@ insert into public.group_messages (group_id, sender_id, body) values (:'grp_b', 
   returning id as m_other_group \gset
 insert into public.group_messages (group_id, sender_id, body) values (:'grp2', :'lee', 'Far hello')
   returning id as m_other_ws \gset
+insert into public.group_messages (group_id, sender_id, body) values (:'grp_c', :'marco', 'Old hello')
+  returning id as m_archived \gset
 
 -- Profile pictures in the avatars bucket ({user}/...), put there as the database owner.
 insert into storage.objects (bucket_id, name) values
@@ -156,6 +164,16 @@ select is(tests.ga_put('group-chat-icons', :'ws' || '/' || :'grp' || '/' || gen_
 select is(tests.ga_err(format('select public.set_group_chat_icon(%L, %L)', :'grp', :'icon')), '42501:',
   'nor set one');
 reset role;
+select tests.act_as(:'priya');
+select is((select array_agg(distinct tests.ga_put_owned(:'ws' || '/' || :'grp' || '/' || gen_random_uuid() || '.webp'))
+           from generate_series(1, 6)), array['ok'], 'an admin uploads up to 6 picture files a day');
+select is(tests.ga_put_owned(:'ws' || '/' || :'grp' || '/' || gen_random_uuid() || '.webp'), '54000:too_many_files',
+  'then her own daily limit stops her');
+reset role;
+select tests.act_as(:'coach');
+select is(tests.ga_put('group-chat-icons', :'ws' || '/' || :'grp' || '/' || gen_random_uuid() || '.webp'), 'ok',
+  'so the coach can still change the picture that day');
+reset role;
 
 -- ---------- Removing messages ----------
 select tests.act_as(:'marco');
@@ -189,6 +207,39 @@ reset role;
 select tests.act_as(:'coach2');
 select ok(not tests.ga_sees_file('avatars', :'marco' || '/face.webp'), 'nor does another workspace''s coach');
 reset role;
+
+-- ---------- An archived group has no admins ----------
+select tests.act_as(:'coach');
+select public.archive_group_chat(:'grp_c');
+reset role;
+select tests.act_as(:'priya');
+select is(tests.ga_err(format('select public.rename_group_chat(%L, %L)', :'grp_c', 'Revived')), '42501:',
+  'an admin cannot rename an archived group');
+select is(tests.ga_err(format('select public.set_group_chat_icon(%L, null)', :'grp_c')), '42501:',
+  'nor change its picture');
+select is(tests.ga_put('group-chat-icons', :'ws' || '/' || :'grp_c' || '/' || gen_random_uuid() || '.webp'), '42501:',
+  'nor upload one');
+select is(tests.ga_err(format('select public.remove_group_message(%L)', :'m_archived')), '42501:',
+  'nor remove its messages');
+reset role;
+
+-- ---------- An ex-admin, and an admin who leaves ----------
+select tests.act_as(:'coach');
+select public.set_group_admin(:'grp', :'marco', true);
+select public.set_group_admin(:'grp', :'marco', false);
+select public.set_group_admin(:'grp_b', :'zed', true);
+reset role;
+select is(tests.ga_role(:'grp', :'marco'), 'client', 'the coach takes the admin role back');
+select tests.act_as(:'marco');
+select is(tests.ga_err(format('select public.rename_group_chat(%L, %L)', :'grp', 'Marco crew')), '42501:',
+  'an ex-admin cannot rename');
+reset role;
+select tests.act_as(:'zed');
+select public.leave_group_chat(:'grp_b');
+select is(tests.ga_err(format('select public.rename_group_chat(%L, %L)', :'grp_b', 'Zed crew')), '42501:',
+  'an admin who left cannot rename');
+reset role;
+select is(tests.ga_role(:'grp_b', :'zed'), 'client', 'leaving ends the admin role');
 
 -- ---------- A removed member loses everything ----------
 select tests.act_as(:'coach');
