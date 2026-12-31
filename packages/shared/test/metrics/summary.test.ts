@@ -204,3 +204,43 @@ describe('canEditMetricEntry', () => {
     expect(canDeleteMetricEntry(entry({ origin: 'body_measurements', source: 'manual', enteredBy: 'client' }), 'client')).toBe(false);
   });
 });
+
+describe('a day both the iPhone and Android give (steps and sleep)', () => {
+  const day = (metricKey: MetricEntry['metricKey'], source: MetricEntry['source'], value: number, at: string) =>
+    entry({ metricKey, source, value, measuredAt: at });
+  const shown = (entries: MetricEntry[], key: MetricEntry['metricKey']) => metricDailyEntries(entries, key).map((e) => e.value);
+
+  it.each(['steps_count', 'sleep_hours'] as const)('shows the higher %s, whichever arrived last', (key) => {
+    const high = day(key, 'apple_health', 9, '2026-11-01T08:00:00Z');
+    const low = day(key, 'health_connect', 7, '2026-11-01T20:00:00Z');
+    expect(shown([high, low], key)).toEqual([9]);
+    expect(shown([low, high], key)).toEqual([9]);
+  });
+
+  it('keeps each side to its latest value first: a corrected lower total replaces the earlier one', () => {
+    const entries = [
+      day('steps_count', 'apple_health', 12000, '2026-11-01T08:00:00Z'),
+      day('steps_count', 'health_connect', 9000, '2026-11-01T09:00:00Z'),
+      day('steps_count', 'apple_health', 8000, '2026-11-01T20:00:00Z'),
+    ];
+    expect(shown(entries, 'steps_count')).toEqual([9000]);
+    expect(shown([...entries].reverse(), 'steps_count')).toEqual([9000]);
+  });
+
+  it('a typed value still beats both imports', () => {
+    const entries = [
+      day('steps_count', 'apple_health', 12000, '2026-11-01T08:00:00Z'),
+      day('steps_count', 'manual', 500, '2026-11-01T07:00:00Z'),
+      day('steps_count', 'health_connect', 9000, '2026-11-01T20:00:00Z'),
+    ];
+    expect(shown(entries, 'steps_count')).toEqual([500]);
+  });
+
+  it('other metrics keep the later value', () => {
+    const entries = [
+      day('weight_kg', 'apple_health', 82, '2026-11-01T08:00:00Z'),
+      day('weight_kg', 'health_connect', 81, '2026-11-01T20:00:00Z'),
+    ];
+    expect(shown(entries, 'weight_kg')).toEqual([81]);
+  });
+});

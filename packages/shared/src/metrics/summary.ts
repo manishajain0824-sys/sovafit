@@ -102,7 +102,7 @@ export function toMetricTileEntries(rows: readonly MetricEntryRow[]): MetricEntr
 /**
  * When one day has several values for a metric, which one the card shows. A value someone entered (by hand or from
  * an InBody scan) beats an Apple Health or Health Connect import of the same day; within the same rank the later one wins (measured
- * time, else when it was saved).
+ * time, else when it was saved). Steps and sleep given by both imports are the exception: see beatsForDay.
  */
 const SOURCE_RANK: Record<MetricSource, number> = { apple_health: 0, health_connect: 0, inbody_scan: 1, manual: 1 };
 
@@ -115,13 +115,30 @@ function beats(a: MetricEntry<string>, b: MetricEntry<string>): boolean {
   return ta >= tb;
 }
 
+/**
+ * Steps and sleep are totals for a day, so when the iPhone and an Android phone both give one day the higher total is
+ * the fuller one and wins. Only between those two: a typed value still beats both.
+ */
+function beatsForDay(a: MetricEntry<string>, b: MetricEntry<string>): boolean {
+  const twoImports = SOURCE_RANK[a.source] === 0 && SOURCE_RANK[b.source] === 0 && a.source !== b.source;
+  if (twoImports && isDailyTotalKey(a.metricKey) && a.value !== b.value) return a.value > b.value;
+  return beats(a, b);
+}
+
 /** One entry per day for one metric (the one the day shows), oldest first. Entries may come in any order. */
 export function metricDailyEntries<K extends string>(entries: readonly MetricEntry<K>[], key: K): MetricEntry<K>[] {
-  const byDate = new Map<IsoDate, MetricEntry<K>>();
+  // First the latest from each source (a corrected total replaces the earlier one), then the day picks among sources.
+  const bySource = new Map<string, MetricEntry<K>>();
   for (const e of entries) {
     if (e.metricKey !== key) continue;
+    const slot = `${e.measuredOn} ${e.source}`;
+    const have = bySource.get(slot);
+    if (!have || beats(e, have)) bySource.set(slot, e);
+  }
+  const byDate = new Map<IsoDate, MetricEntry<K>>();
+  for (const e of bySource.values()) {
     const have = byDate.get(e.measuredOn);
-    if (!have || beats(e, have)) byDate.set(e.measuredOn, e);
+    if (!have || beatsForDay(e, have)) byDate.set(e.measuredOn, e);
   }
   return [...byDate.values()].sort((a, b) => (a.measuredOn < b.measuredOn ? -1 : a.measuredOn > b.measuredOn ? 1 : 0));
 }
