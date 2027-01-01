@@ -214,7 +214,7 @@ function biggestJumps(
   return out
     .sort((a, b) => b.gain - a.gain || a.name.localeCompare(b.name))
     .slice(0, MAX_JUMPS)
-    .map(({ gain: _gain, ...j }) => j);
+    .map((j): RecapJump => ({ name: j.name, nowKg: j.nowKg, nowReps: j.nowReps, wasKg: j.wasKg, wasMonth: j.wasMonth }));
 }
 
 /**
