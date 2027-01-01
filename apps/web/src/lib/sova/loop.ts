@@ -1,5 +1,6 @@
-import { ASSISTANT_LIMITS, assistantTool, offClientNamed, type AssistantBlock, type AssistantReply, type AssistantTurn, type SendMessageToolArgs } from '@caltracker/shared';
+import { ASSISTANT_LIMITS, assistantTool, offClientNamed, wantsWorkout, type AssistantBlock, type AssistantReply, type AssistantTurn, type SendMessageToolArgs } from '@caltracker/shared';
 import { offView, runReadTool, type SovaClient, type SovaReads, type SovaView, type ToolScope } from './tools';
+import { coachWords, openerTurns, withoutOldDrafts, workoutSkill, type WorkoutInput, type WorkoutSkill, type WorkoutStep } from './workout';
 
 // Sova's loop runs in the coach's browser (plan 3.1 D): it sends the conversation to the proxy, runs read tools here
 // with the coach's own sign-in, and stops a `send_message` call at a card. This module never imports an action, a
@@ -10,7 +11,13 @@ export type ProxyAnswer = { ok: true; reply: AssistantReply } | { ok: false; cod
 export type ProxyCall = (body: { today: string; messages: AssistantTurn[] }) => Promise<ProxyAnswer>;
 
 /** The conversation so far, and which clients' data it holds (every read is tagged). */
-export type SovaThread = { turns: AssistantTurn[]; clients: string[]; clientText: boolean };
+export type SovaThread = {
+  turns: AssistantTurn[];
+  clients: string[];
+  /** The clients whose workouts or messages it holds, not only their names. */
+  details?: string[];
+  clientText: boolean;
+};
 export const emptyThread = (): SovaThread => ({ turns: [], clients: [], clientText: false });
 
 /** What the card shows and sends: built from checked arguments, the recipient fixed to one id. */
@@ -24,6 +31,8 @@ export type SovaAnswer = {
   /** Client messages and replies this answer sent to the model. */
   messages?: number;
   card: SovaCardSpec | null;
+  /** The workout skill's answer: a draft to check, or what it needs to know first. */
+  workout?: WorkoutStep;
   error: string | null;
 };
 
@@ -48,6 +57,8 @@ type RunResult = {
   texts: string[];
   views: SovaView[];
   read: Set<string>;
+  /** Of those, the clients whose workouts or messages were read. */
+  details: Set<string>;
   /** Messages sent to the model. */
   messages: number;
   clientText: boolean;
@@ -58,16 +69,23 @@ type RunResult = {
   code?: string;
 };
 
+/** Reads of more than a client's name. */
+const DETAIL_READS: readonly string[] = ['who_needs_me_today', 'get_client_week', 'get_client_messages'];
+/** The thread must end on an answer: the card's words are ours, so the model is not asked for any. */
+const CARD_ANSWER: AssistantTurn = { role: 'assistant', content: [{ type: 'text', text: 'Shown to the coach.' }] };
+/** A scope that reads no client at all. */
+const NOBODY = 'nobody';
+
 const uniq = (xs: Iterable<string>) => [...new Set(xs)];
 
 /**
  * Runs model calls until the model stops asking for tools, or the per-question cap. Read tools run here; a send_message
  * call never runs: its checked arguments come back as a proposal, and the model is told a card was drawn.
  */
-async function run(turns: AssistantTurn[], ctx: { today: string; proxy: ProxyCall; reads: SovaReads; scope: ToolScope; known: Set<string>; clientText: boolean }): Promise<RunResult> {
-  const out: RunResult = { turns: [...turns], texts: [], views: [], read: new Set(), messages: 0, clientText: ctx.clientText, proposal: null, error: null };
+async function run(turns: AssistantTurn[], ctx: { today: string; proxy: ProxyCall; reads: SovaReads; scope: ToolScope; known: Set<string>; clientText: boolean; skill?: WorkoutSkill | null; calls?: number }): Promise<RunResult> {
+  const out: RunResult = { turns: [...turns], texts: [], views: [], read: new Set(), details: new Set(), messages: 0, clientText: ctx.clientText, proposal: null, error: null };
   const contextClients = new Set(ctx.known);
-  for (let call = 0; call < ASSISTANT_LIMITS.maxCallsPerQuestion; call++) {
+  for (let call = 0; call < (ctx.calls ?? ASSISTANT_LIMITS.maxCallsPerQuestion); call++) {
     const answer = await ctx.proxy({ today: ctx.today, messages: out.turns });
     if (!answer.ok) return { ...out, error: errorText(answer.code), code: answer.code };
     const content: AssistantBlock[] = answer.reply.content;
@@ -79,11 +97,20 @@ async function run(turns: AssistantTurn[], ctx: { today: string; proxy: ProxyCal
     const results = [];
     for (const c of calls) {
       const tool = assistantTool(c.name);
+      if (ctx.skill && (tool?.skill === 'workout' || c.name === 'open_workout_builder')) {
+        const r = out.proposal ? { content: JSON.stringify({ error: 'one_card_at_a_time' }), isError: true, clientIds: [] } : await ctx.skill.run(c.name, c.input);
+        for (const id of r.clientIds) {
+          out.read.add(id);
+          contextClients.add(id);
+        }
+        results.push({ type: 'tool_result' as const, tool_use_id: c.id, content: r.content, ...(r.isError ? { is_error: true } : {}) });
+        continue;
+      }
       if (tool?.kind === 'confirm') {
         const parsed = tool.args.safeParse(c.input);
         const okFor = parsed.success && (!ctx.scope.onlyClient || (parsed.data as ProposedSend).client_id === ctx.scope.onlyClient);
-        if (!okFor || out.proposal) {
-          results.push({ type: 'tool_result' as const, tool_use_id: c.id, content: JSON.stringify({ error: out.proposal ? 'one_card_at_a_time' : 'bad_arguments' }), is_error: true });
+        if (!okFor || out.proposal || ctx.skill?.step) {
+          results.push({ type: 'tool_result' as const, tool_use_id: c.id, content: JSON.stringify({ error: out.proposal || ctx.skill?.step ? 'one_card_at_a_time' : 'bad_arguments' }), is_error: true });
           continue;
         }
         out.proposal = { args: parsed.data as ProposedSend, contextClients: new Set(contextClients), clientText: out.clientText };
@@ -94,6 +121,7 @@ async function run(turns: AssistantTurn[], ctx: { today: string; proxy: ProxyCal
       for (const id of r.clientIds) {
         out.read.add(id);
         contextClients.add(id);
+        if (DETAIL_READS.includes(c.name)) out.details.add(id);
       }
       if (r.clientText) out.clientText = true;
       out.messages += r.messages ?? 0;
@@ -101,6 +129,11 @@ async function run(turns: AssistantTurn[], ctx: { today: string; proxy: ProxyCal
       results.push({ type: 'tool_result' as const, tool_use_id: c.id, content: r.content, ...(r.isError ? { is_error: true } : {}) });
     }
     out.turns.push({ role: 'user', content: results });
+    // A draft to check or a question for the coach ends here: no more model calls.
+    if (ctx.skill?.step || ctx.skill?.view) {
+      out.turns.push(CARD_ANSWER);
+      return out;
+    }
   }
   // Still asking for tools after the cap: this question's turns are dropped (the thread must end on an answer).
   return { ...out, error: errorText('call_cap') };
@@ -117,7 +150,7 @@ function trimmed(turns: AssistantTurn[]): AssistantTurn[] {
   return t;
 }
 
-export async function askSova(input: { thread: SovaThread; question: string; today: string; proxy: ProxyCall; reads: SovaReads }): Promise<{ thread: SovaThread; answer: SovaAnswer }> {
+export async function askSova(input: { thread: SovaThread; question: string; today: string; proxy: ProxyCall; reads: SovaReads; workout?: WorkoutInput }): Promise<{ thread: SovaThread; answer: SovaAnswer }> {
   const { question, today, proxy, reads } = input;
   // Clients may switch the assistant off at any time, so this is asked afresh for every question, before anything is
   // sent. A question that names one of them is answered here, without the model; a chat that already read one of them
@@ -132,12 +165,68 @@ export async function askSova(input: { thread: SovaThread; question: string; tod
   const thread = input.thread.clients.some((id) => off.some((c) => c.id === id)) ? emptyThread() : input.thread;
   const named = offClientNamed(question, off, readable);
   if (named) return { thread, answer: { texts: [], views: [offView(named)], read: [], card: null, error: null } };
-  const start: AssistantTurn[] = [...trimmed(thread.turns), { role: 'user', content: question }];
-  const main = await run(start, { today, proxy, reads, scope: {}, known: new Set(thread.clients), clientText: thread.clientText });
+  // A draft for a client who switched the assistant off, or left, is not sent either.
+  const kept = input.workout?.draft;
+  const workout = input.workout && { ...input.workout, draft: kept && kept.clients.every((c) => readable.some((x) => x.id === c.id)) ? kept : null };
+  const asked: AssistantTurn[] = [...trimmed(withoutOldDrafts(thread.turns)), { role: 'user', content: question }];
+  // The coach's own words open the workout tools, so no model call is spent on finding that out.
+  const opened = workout && (workout.draft || wantsWorkout(question)) ? openerTurns(asked, workout.draft, workout.units) : [];
+  const people = { today, readable, off, words: coachWords(asked, 20_000) };
+  const skill = workout ? workoutSkill(workout, people) : null;
+  const main = await run([...asked, ...opened], {
+    today,
+    proxy,
+    reads,
+    scope: {},
+    known: new Set(thread.clients),
+    clientText: thread.clientText,
+    skill,
+    calls: ASSISTANT_LIMITS.maxCallsPerQuestion - (opened.length ? 1 : 0),
+  });
   const answer: SovaAnswer = { texts: main.texts, views: main.views, read: uniq(main.read), ...(main.messages ? { messages: main.messages } : {}), card: null, error: main.error };
   // Someone in this chat switched it off while it was open: the chat is dropped, so the next question starts clean.
   if (main.code === 'client_off') return { thread: emptyThread(), answer: { ...answer, texts: [], views: [], read: [], messages: 0 } };
   if (main.error) return { thread, answer };
+
+  const details = uniq([...(thread.details ?? []), ...main.details]);
+  if (workout && skill && (skill.step || skill.view)) {
+    let step = skill.step;
+    let clientText = main.clientText;
+    answer.texts = [];
+    answer.views = skill.view ? [skill.view] : [];
+    answer.read = uniq(main.details);
+    const written = (x: WorkoutStep | null) => (x && (x.kind === 'draft' || x.kind === 'which') && x.draft && x.draft.doc !== workout.draft?.doc ? x.draft : null);
+    const made = written(step);
+    if (made) {
+      const ids = made.clients.map((c) => c.id);
+      if (details.some((id) => ids.length > 1 || id !== ids[0])) {
+        // The chat holds other clients' workouts or messages: the draft is written again from the coach's own words
+        // and, for one client, that client's data only.
+        const only = workoutSkill(workout, { ...people, only: ids });
+        const words: AssistantTurn[] = [{ role: 'user', content: coachWords(asked, ASSISTANT_LIMITS.maxQuestionChars) }];
+        const again = await run([...words, ...openerTurns(words, workout.draft, workout.units)], {
+          today,
+          proxy,
+          reads,
+          scope: { onlyClient: ids.length === 1 ? ids[0]! : NOBODY },
+          known: new Set(),
+          clientText: false,
+          skill: only,
+          calls: ASSISTANT_LIMITS.maxCallsPerQuestion - 1,
+        });
+        const which = step?.kind === 'which' ? step : null;
+        step = again.error ? null : only.step;
+        if (which && step?.kind === 'draft') step = { ...which, draft: step.draft };
+        clientText = again.clientText;
+        answer.read = uniq([...answer.read, ...again.details]);
+      }
+    }
+    const last = written(step);
+    if (last && clientText) step = { ...step, draft: { ...last, tainted: true } } as WorkoutStep;
+    if (step) answer.workout = step;
+    else if (!skill.view) answer.texts = ['I couldn’t prepare that card. Try asking again.'];
+    return { thread: { turns: main.turns, clients: uniq([...thread.clients, ...main.read]), details, clientText: main.clientText }, answer };
+  }
 
   const p = main.proposal;
   if (p) {
@@ -161,7 +250,7 @@ export async function askSova(input: { thread: SovaThread; question: string; tod
     if (!answer.card) answer.texts = [...answer.texts.filter((t) => t.trim()), 'I couldn’t prepare that card. Try asking again.'];
   }
   return {
-    thread: { turns: main.turns, clients: uniq([...thread.clients, ...main.read]), clientText: thread.clientText || main.clientText },
+    thread: { turns: main.turns, clients: uniq([...thread.clients, ...main.read]), details, clientText: thread.clientText || main.clientText },
     answer,
   };
 }
