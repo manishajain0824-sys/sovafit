@@ -10131,6 +10131,10 @@ export type Database = {
         Args: { p_client: string; p_workspace: string }
         Returns: boolean
       }
+      assistant_client_swaps: {
+        Args: { p_client: string; p_workspace: string }
+        Returns: Json
+      }
       assistant_clients_off: {
         Args: { p_workspace: string }
         Returns: {
@@ -10227,6 +10231,10 @@ export type Database = {
           version_id: string
         }[]
       }
+      assistant_my_units: {
+        Args: { p_workspace: string }
+        Returns: Json
+      }
       assistant_quota: {
         Args: { p_coach: string; p_workspace: string }
         Returns: Json
@@ -10292,6 +10300,19 @@ export type Database = {
         }
         Returns: Json
       }
+      assistant_set_client_swaps: {
+        Args: { p_client: string; p_on: boolean; p_workspace: string }
+        Returns: Json
+      }
+      assistant_set_my_units: {
+        Args: {
+          p_distance: string | null
+          p_mark: string
+          p_weight: string | null
+          p_workspace: string
+        }
+        Returns: Json
+      }
       assistant_set_temporary_goal: {
         Args: {
           p_calories: number
@@ -10330,6 +10351,14 @@ export type Database = {
           p_reserve_micro_usd: number
           p_workspace: string
         }
+        Returns: Json
+      }
+      assistant_swaps_on_for_all: {
+        Args: { p_mark: string; p_new_clients: boolean; p_workspace: string }
+        Returns: Json
+      }
+      assistant_swaps_overview: {
+        Args: { p_workspace: string }
         Returns: Json
       }
       assistant_take_call: {
