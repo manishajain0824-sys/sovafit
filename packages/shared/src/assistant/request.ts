@@ -159,13 +159,13 @@ const SKILLS = [
   { skill: 'meal', prompt: ASSISTANT_MEAL_PROMPT },
   { skill: 'settings', prompt: ASSISTANT_SETTINGS_PROMPT },
 ] as const;
-/** The skill a tool opens or belongs to; null for the tools every chat has and the ones skills share. */
-export function skillOf(tool: string): AssistantSkill | null {
+/** The chat skill a tool opens or belongs to; null for the tools every chat has, the ones skills share, and pasted notes. */
+export function skillOf(tool: string): Exclude<AssistantSkill, 'notes'> | null {
   if (tool === 'open_workout_builder') return 'workout';
   if (tool === 'open_meal_planner') return 'meal';
   if (tool === 'open_settings') return 'settings';
   const skill = assistantTool(tool)?.skill;
-  return !skill || skill === 'any' ? null : skill;
+  return !skill || skill === 'any' || skill === 'notes' ? null : skill;
 }
 
 /** The turn that opened a skill, or -1. */

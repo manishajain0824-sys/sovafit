@@ -132,4 +132,4 @@ export {
 export { NOTES_MAX_CHARS, NOTES_WORKOUTS_MAX, isInstruction, isSetsLine, looksLikeNotes, noteLines, noteWorkoutLabel, noteWorkoutName, readExerciseLine, readNotes, type LeftLine, type NoteRow, type NoteSpec, type NoteWeek, type NoteWorkout, type NotesRead } from './notes-read';
 export { NOTES_SEVERAL, NOTES_SHORTHAND, matchNoteName, noteNameKey, noteOtherNames, type NoteMatch } from './notes-names';
 export { NOTES_AI_MAX_CHARS, ReadNoteLinesArgs, noteLinesToSend, withReadLines, type NoteLinesSent } from './notes-ai';
-export { draftFromNotes, noteMeasure, noteMisfit, noteQuestions, noteRowNames, noteSetsLine, noteSpecWords, type LeftOut, type NoteChoice, type NoteChoices, type NoteQuestion, type NoteSaid, type NotesDraft } from './notes-draft';
+export { draftFromNotes, noteMeasure, noteMisfit, noteQuestions, noteRowNames, noteSetsLine, noteSpecOf, noteSpecWords, swapInDraft, type LeftOut, type NoteChoice, type NoteChoices, type NoteQuestion, type NoteSaid, type NotesDraft } from './notes-draft';

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   EXERCISE_OTHER_NAMES, NOTES_AI_MAX_CHARS, NOTES_SEVERAL, NOTES_SHORTHAND, ReadNoteLinesArgs, clientsSaid, draftFromNotes, draftRows, exerciseLibrary, isInstruction, looksLikeNotes, matchNoteName,
-  noteLinesToSend, noteMisfit, noteNameKey, noteQuestions, noteSetsLine, noteSpecWords, noteWorkoutLabel, readExerciseLine, readNotes, withReadLines, withoutClientNames, type ExerciseIndexRow,
+  noteLinesToSend, noteMisfit, noteNameKey, noteQuestions, noteSetsLine, noteSpecOf, noteSpecWords, noteWorkoutLabel, readExerciseLine, readNotes, swapInDraft, withReadLines, withoutClientNames, type ExerciseIndexRow,
 } from '../../src';
 
 const TIMED = new Set(['Plank', 'Side Bridge', 'Bicycling, Stationary']);
@@ -206,4 +206,15 @@ describe('the draft', () => {
     expect(noteMisfit(row('Side Bridge'), spec('x 3x20s'))).toBeNull();
   });
   it('makes no draft when nothing is left', () => expect(make('Copenhagens 3x20s\nFrobnicate 3x10', {}).draft).toBeNull());
+});
+
+describe('the coach swaps an exercise by hand', () => {
+  it('the sets, weight, rest and id stay, and only the exercise changes', () => {
+    const made = draftFromNotes(only('Dumbbell Bench Press 4x8 @ 60kg, 90s rest'), {}, lib, 'kg', ids()).draft!;
+    const ex = made.doc.blocks[0]!.exercises[0]!;
+    const other = { ...ROWS[1]!, id: '9', name: 'Something else', equipment: null, trackingType: 'weight_reps' as const };
+    const after = swapInDraft(made.doc, ex.id, other).blocks[0]!.exercises[0]!;
+    expect(after).toMatchObject({ id: ex.id, exerciseId: '9', exerciseName: 'Something else', sets: ex.sets });
+    expect(noteMisfit({ ...other, trackingType: 'time' }, noteSpecOf(ex))).toMatch(/your notes say/);
+  });
 });

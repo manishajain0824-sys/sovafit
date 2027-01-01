@@ -1,10 +1,11 @@
 import type { ExerciseIndexRow } from '../exercises/search';
 import { formatDuration, type UnitsLike } from '../units/units';
-import { targetFieldsFor, trackingTypeLabel } from '../workouts/targets';
+import { fitSetTargets, targetFieldsFor, trackingTypeLabel } from '../workouts/targets';
+import { weightIsEach } from '../workouts/weight-basis';
 import type { WorkoutDoc, WorkoutExerciseDoc } from '../workouts/schema';
 import { matchNoteName, noteNameKey } from './notes-names';
 import { noteWorkoutName, type NoteRow, type NoteSpec, type NoteWorkout } from './notes-read';
-import { draftFromArgs, draftRows, draftSetsLine, type ExerciseLibrary } from './workout-draft';
+import { draftFromArgs, draftSetsLine, type ExerciseLibrary } from './workout-draft';
 import type { WorkoutRowArgs } from './workout-args';
 
 // From read notes to the app's own workout documents: which names the coach must settle, what an exercise can't hold,
@@ -152,4 +153,45 @@ export function noteSetsLine(ex: WorkoutExerciseDoc, units: UnitsLike, rest: boo
 
 /** Every exercise of a draft, for the small line under a workout's name ("Bench, Rope pushdown…"). */
 export const noteRowNames = (w: NoteWorkout): string[] => w.rows.map((r) => r.name);
-export const notesDraftCount = (doc: WorkoutDoc): number => draftRows(doc).length;
+
+/** The sets of a drafted exercise as the notes would say them, to tell which exercises could hold them. */
+export function noteSpecOf(ex: WorkoutExerciseDoc): NoteSpec {
+  const s = ex.sets.find((x) => x.setType === 'normal') ?? ex.sets[0]!;
+  const min = s.targetRepsMin ?? s.targetRepsMax;
+  return {
+    sets: ex.sets.length,
+    reps: s.toFailure ? 'max' : min === null ? null : { min, max: s.targetRepsMax ?? min },
+    seconds: s.targetDurationS,
+    distanceM: s.targetDistanceM,
+    weight: null,
+    weightEach: false,
+    eachSide: false,
+    restS: null,
+    lastMax: false,
+  };
+}
+
+/** Another exercise in the same place, with the same sets, weight and rest: the coach's pick from the library. */
+export function swapInDraft(doc: WorkoutDoc, exId: string, row: ExerciseIndexRow): WorkoutDoc {
+  return {
+    ...doc,
+    blocks: doc.blocks.map((b) => ({
+      ...b,
+      exercises: b.exercises.map((ex): WorkoutExerciseDoc => {
+        if (ex.id !== exId) return ex;
+        const saidEach = !!ex.weightPerSide && !weightIsEach(ex.equipment, ex.exerciseName);
+        return {
+          ...ex,
+          exerciseId: row.id,
+          exerciseName: row.name,
+          trackingType: row.trackingType,
+          equipment: row.equipment,
+          perSide: row.perSide ?? null,
+          weightPerSide: saidEach || weightIsEach(row.equipment, row.name),
+          substitutes: [],
+          sets: ex.sets.map((s) => fitSetTargets(row.trackingType, s)),
+        };
+      }),
+    })),
+  };
+}
