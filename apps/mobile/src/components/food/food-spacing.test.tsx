@@ -91,3 +91,10 @@ describe('the food page at large text', () => {
     expect(page).toContain('maxFontSizeMultiplier={TITLE_MAX_SCALE}');
   });
 });
+
+describe('the food name at large text', () => {
+  const page = readFileSync(join(__dirname, '../../app/(app)/food/detail.tsx'), 'utf8');
+  it('drops the fixed line height, so a name shrunk to fit has no gap between its two lines', () => {
+    expect(page).toContain('largeText && { lineHeight: undefined }');
+  });
+});

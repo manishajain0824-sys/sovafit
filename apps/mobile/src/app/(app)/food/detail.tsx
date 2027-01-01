@@ -287,9 +287,9 @@ export default function FoodDetailScreen() {
   const title = item?.snapshot.name ?? 'Food';
   // How far the title's first line starts below the 44 pt buttons' top (negative once large text makes the line taller than them).
   const { fontScale } = useWindowDimensions();
-  const titleOffset = (44 - foodText.title.lineHeight * Math.min(fontScale, TITLE_MAX_SCALE)) / 2;
   // At large text the line under the name scrolls with the page: in the fixed header it filled a small phone (1 Jan pictures).
   const largeText = isLargeText(fontScale);
+  const titleOffset = largeText ? 0 : (44 - foodText.title.lineHeight * fontScale) / 2;
   const byline = item ? <FoodByline brand={item.snapshot.brand || null} saved={scannedSaved} /> : null;
   // The database refuses an item over 10,000 kcal (about 1.1 kg of oil), though the amount box allows 5,000 g.
   const tooLarge = !!shown && itemTooLarge(shown.kcal);
@@ -316,7 +316,7 @@ export default function FoodDetailScreen() {
         // 24 pt above the title; the buttons sit level with its first line, whether the name takes one line or two.
         <View style={[styles.header, { paddingTop: 14 - Math.max(titleOffset, 0) }]}>
           <View style={[styles.flex, styles.titleColumn, { marginTop: Math.max(titleOffset, 0) }]}>
-            <Text style={foodText.title} accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+            <Text style={[foodText.title, largeText && { lineHeight: undefined }]} accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
               {title}
             </Text>
             {largeText ? null : byline}
