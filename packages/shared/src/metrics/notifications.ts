@@ -58,7 +58,7 @@ export const HIGH_DAY_MISSED = 'high_day_missed';
 /** The bell's meal kind: the client swapped or picked a meal in their plan (n4_meal_plans migration). */
 export const MEAL_PLAN_SWAPPED = 'meal_plan_swapped';
 
-/** The bell's food notes kinds (20270101010000_food_notes_alert.sql): a client sent their food notes, or changed them. */
+/** The bell's food notes kinds (20270101020100_food_notes_alert.sql): a client sent their food notes, or changed them. */
 export const FOOD_NOTES_SENT = 'food_notes_sent';
 export const FOOD_NOTES_CHANGED = 'food_notes_changed';
 
