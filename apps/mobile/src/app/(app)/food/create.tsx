@@ -10,6 +10,7 @@ import {
   MEAL_NAME_MAX,
   MEAL_NOTE_MAX,
   foodErrorMessage,
+  labelNaturalSugar,
   labelProblems,
   localToday,
   mealFoodPayload,
@@ -17,6 +18,7 @@ import {
   parseLabelInput,
   parseMacroInput,
   saveFoodCheck,
+  typedLabel,
   type LabelFields,
   type LabelKey,
   type MacroKey,
@@ -419,7 +421,7 @@ export default function CreateScreen() {
           }}
           open={labelOpen}
           onToggle={() => setLabelOpen((o) => !o)}
-          natural={parsed.label.sugar !== undefined && parsed.label.addedSugar !== undefined && parsed.label.addedSugar <= parsed.label.sugar ? Math.round((parsed.label.sugar - parsed.label.addedSugar) * 10) / 10 : null}
+          natural={labelNaturalSugar(typedLabel(labelText))}
         />
       </View>
       {/* Under the numbers it is (almost always) about: "Add a photo or at least one of …". */}

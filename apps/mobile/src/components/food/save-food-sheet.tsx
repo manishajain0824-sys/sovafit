@@ -70,10 +70,12 @@ export function SaveFoodSheet({ visible, amount, unit, error, busy, onAmount, on
         {/* Plain words, not underlined (picture v9). */}
         <Pressable
           onPress={onClose}
+          disabled={busy}
           accessibilityRole="button"
+          accessibilityState={{ disabled: busy }}
           hitSlop={4}
           testID="save-food-cancel"
-          style={({ pressed }) => [styles.cancel, pressed && { opacity: pressedOpacity }]}
+          style={({ pressed }) => [styles.cancel, (pressed || busy) && { opacity: pressedOpacity }]}
         >
           <Text style={font(800, 15.5)}>Cancel</Text>
         </Pressable>

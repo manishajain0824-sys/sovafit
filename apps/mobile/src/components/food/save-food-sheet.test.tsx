@@ -110,4 +110,10 @@ describe('SaveFoodSheet', () => {
     expect(byId(els, 'save-food-row')?.props.onLayout).toBe(keep.onBoxLayout);
     expect(byId(els, 'save-food-amount')?.props.onFocus).toBe(keep.reveal);
   });
+
+  it('keeps Cancel from closing the sheet while the food is saving', () => {
+    expect(byId(tree({ busy: true }), 'save-food-cancel')?.props.disabled).toBe(true);
+    expect(byId(tree({ busy: true }), 'save-food-cancel')?.props.accessibilityState).toEqual({ disabled: true });
+    expect(byId(tree(), 'save-food-cancel')?.props.disabled).toBe(false);
+  });
 });

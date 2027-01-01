@@ -10,6 +10,7 @@ const custom = read('app/(app)/food/custom.tsx');
 const search = read('app/(app)/food/search.tsx');
 const foodTab = read('app/(app)/(tabs)/(food)/food.tsx');
 const when = read('components/food/when-picker.tsx');
+const mealPlan = read('app/(app)/(tabs)/(food)/meal-plan/index.tsx');
 
 describe('the one Create form screen', () => {
   it('is titled "New meal" and pins the line and both pills above the keyboard, with no divider over them', () => {
@@ -71,6 +72,10 @@ describe('the one Create form screen', () => {
     expect(when).toMatch(/line: \{[^}]*maxWidth: '100%'/);
   });
 
+  it('shows the natural sugar note from the shared rule, as soon as both sugar boxes read as numbers', () => {
+    expect(create).toContain('natural={labelNaturalSugar(typedLabel(labelText))}');
+  });
+
   it('"Log once" stays as lenient as New meal: a photo or one number', () => {
     const fn = create.slice(create.indexOf('function formProblems()'), create.indexOf('function clearSaveMarks()'));
     expect(fn).toContain('mealProblems({ macros: parsed.macros, hasPhoto, name, note })');
@@ -90,6 +95,11 @@ describe('every other door opens the one form', () => {
   // The routes themselves are checked in create-form.test.ts and meal-plan-logic.test.ts (both go to /food/create).
   it('the Food tab\'s Type icon', () => {
     expect(foodTab).toContain("onType={() => router.push(addMealRoute('manual', day))}");
+  });
+
+  it('the meal plan\'s Type button (Add food no longer has a Manual step to start on)', () => {
+    expect(mealPlan).toContain("onType={() => router.push(addMealRoute('manual', day))}");
+    expect(mealPlan).not.toContain("start: 'manual'");
   });
 
   it('search\'s "+ Create a food" (a recipe\'s ingredient picker keeps the food form)', () => {
