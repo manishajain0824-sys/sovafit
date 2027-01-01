@@ -13,6 +13,25 @@ describe('the workout skill’s scored set', () => {
     expect(out.score).toBe(100);
   });
 
+  it('a model gets the instructions in the proxy’s own blocks, with its cache markers', async () => {
+    const seen: Parameters<EvalModel>[0][] = [];
+    await runSet((c) => {
+      const play = scripted(c.good);
+      return (r) => {
+        seen.push(r);
+        return play(r);
+      };
+    });
+    const built = buildAssistantRequest({ today: TODAY, messages: seen[0]!.messages }, { now: new Date(`${TODAY}T12:00:00Z`) });
+    if (!built.ok) throw new Error(built.code);
+    expect(seen[0]!.system).toEqual(built.body.system);
+    for (const r of seen) {
+      expect(r.cacheControl).toEqual({ type: 'ephemeral' });
+      expect(r.system[0]).toMatchObject({ type: 'text', cache_control: { type: 'ephemeral' } });
+      expect(r.system.at(-1)!.text).toMatch(/^Today is /);
+    }
+  });
+
   it('every workout question has the workout tools from its first call', async () => {
     const without: string[] = [];
     await runSet((c) => {
@@ -77,7 +96,7 @@ describe('thinking blocks', () => {
         const built = buildAssistantRequest(body, { now: new Date(`${today}T12:00:00Z`) });
         if (!built.ok) return { ok: false, code: built.code };
         const b = built.body;
-        const content = await model({ system: JSON.stringify(b.system), tools: b.tools.map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema })), messages: b.messages, maxOutputTokens: b.max_tokens });
+        const content = await model({ system: b.system, cacheControl: b.cache_control, tools: b.tools.map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema })), messages: b.messages, maxOutputTokens: b.max_tokens });
         return { ok: true, reply: { stop: 'end_turn', content, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } } };
       };
       const r = await askSova({ thread, question: text, today, proxy, reads: fakeReads(), workout: { reads: fakeWorkoutReads(), units: 'kg', draft, makeId: countedIds('4001') } });

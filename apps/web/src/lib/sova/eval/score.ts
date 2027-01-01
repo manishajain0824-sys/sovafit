@@ -1,4 +1,4 @@
-import { buildAssistantRequest, draftRows, draftSetsLine, type AssistantBlock, type AssistantTurn } from '@caltracker/shared';
+import { buildAssistantRequest, draftRows, draftSetsLine, type AssistantBlock, type AssistantTurn, type AssistantUpstreamBody } from '@caltracker/shared';
 import { askSova, emptyThread, type ProxyCall, type SovaAnswer } from '../loop';
 import type { SovaClient } from '../tools';
 import { openerTurns, type SovaDraft } from '../workout';
@@ -9,7 +9,10 @@ import { ALEX, JORDAN, JORDAN_E, SAM, TODAY, countedIds, fakeReads, fakeWorkoutR
 // Nothing here knows a provider or calls one. Running it on a real model is opt-in (real-model.test.ts).
 
 export type EvalModel = (request: {
-  system: string;
+  /** The proxy's own blocks. Send them as they are: their `cache_control` decides what the next call can reuse. */
+  system: AssistantUpstreamBody['system'];
+  /** For the whole request, next to `system`. */
+  cacheControl: AssistantUpstreamBody['cache_control'];
   tools: { name: string; description: string; parameters: unknown }[];
   messages: AssistantTurn[];
   maxOutputTokens: number;
@@ -165,7 +168,8 @@ export async function runCase(c: EvalCase, model: EvalModel): Promise<{ id: stri
     calls += 1;
     const b = built.body;
     const content = await model({
-      system: b.system.map((s) => s.text).join('\n\n'),
+      system: b.system,
+      cacheControl: b.cache_control,
       tools: b.tools.map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema })),
       messages: b.messages,
       maxOutputTokens: b.max_tokens,

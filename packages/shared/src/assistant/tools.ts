@@ -135,7 +135,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
   {
     name: 'find_page',
     kind: 'read',
-    description: 'Where a feature is in the coach website.',
+    description: 'Show a link to where a feature is in the coach website. Your answer ends with the link: write any steps before you call this.',
     inputSchema: flat({ topic: str('Topic', { enum: PAGE_TOPICS }) }, ['topic']),
     args: z.strictObject({ topic: z.enum(PAGE_TOPICS) }),
   },
