@@ -13,15 +13,15 @@ export function queryFrom(sp: SearchParams): string {
 
 /**
  * The frame of a quick recipe's pages (a coach Meal, its form, a new one). The list they come from is the one recipe
- * list under Nutrition. On a narrow page (phone, iPad portrait) the panel fills the screen with its own "‹ Recipes"; the
- * Nutrition title and tabs show when there is room. The panel has the page's h1.
+ * list under Nutrition. The Nutrition title and tabs sit above the panel at every width, as on New recipe; the panel has
+ * its own "‹ Recipes" and the page's h1. The header bell stays on wide pages only (narrow ones use the rail's).
  */
 export function MealsShell({ children }: { children: ReactNode }) {
   return (
     <div className={styles.page}>
       <div className={styles.inner}>
         <div className={styles.header}>
-          <PageHeader title="Nutrition" titleAs="p" action={<NotificationBell placement="phone" />} />
+          <PageHeader title="Nutrition" titleAs="p" action={<span className={styles.wideBell}><NotificationBell placement="phone" /></span>} />
           <NutritionTabs current="recipes" />
         </div>
         {children}
