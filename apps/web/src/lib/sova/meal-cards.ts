@@ -35,11 +35,12 @@ export type ShortMeal = { slot: MealPlanSlot; only: MealSource | null };
 
 export type MealCard =
   | Exclude<MealStep, { kind: 'draft' }>
-  | { kind: 'draft'; draft: SovaMealDraft; lead: string }
+  /** `at`: the week and day it opens on. */
+  | { kind: 'draft'; draft: SovaMealDraft; lead: string; at?: { week: number; day: number } }
   | { kind: 'clients'; people: PersonRow[]; then: MealThen }
   | { kind: 'check'; draft: SovaMealDraft; flags: MealFlag[] }
-  /** `draft` is the plan as it was; `next` has the flagged dishes out wherever something fits. */
-  | { kind: 'short'; draft: SovaMealDraft; next: SovaMealDraft; short: ShortMeal[] }
+  /** Leaving dishes out left too little for these meals. `draft` still has them. */
+  | { kind: 'short'; draft: SovaMealDraft; short: ShortMeal[] }
   | { kind: 'start'; draft: SovaMealDraft }
   | { kind: 'low'; draft: SovaMealDraft; low: LowCalories }
   | { kind: 'confirm'; draft: SovaMealDraft; start: IsoDate; weeks: number; low: LowCalories | null; notice: string }
@@ -92,7 +93,7 @@ export function leaveThemOut(d: SovaMealDraft, library: readonly MealSource[]): 
   const flags = draftFlags(d);
   const { draft, short } = dropFlagged(d.plan, library, savedOuts(d.info));
   const next: SovaMealDraft = { ...d, plan: draft, revised: true };
-  if (short.length > 0) return { kind: 'short', draft: d, next, short };
+  if (short.length > 0) return { kind: 'short', draft: d, short };
   return { kind: 'draft', draft: next, lead: `Done. Left out ${list(flags.map((f) => f.source.name))}.` };
 }
 /** One dish in every place of a meal that is still flagged. */
@@ -100,6 +101,12 @@ export function useEverywhere(d: SovaMealDraft, slot: MealPlanSlot, source: Meal
   const bad = new Set(draftFlags(d).map((f) => `${f.source.kind}${f.source.id}`));
   const plan = d.plan.items.filter((i) => i.slot === slot && bad.has(`${i.source.kind}${i.source.id}`)).reduce<MealDraft>((p, i) => swapMeal(p, i, mealSwapChoice(p, i, source)), d.plan);
   return { ...d, plan, revised: true };
+}
+
+/** The coach's pick for a meal where too little fits; then whatever is still flagged. */
+export function useInstead(d: SovaMealDraft, slot: MealPlanSlot, source: MealSource, library: readonly MealSource[]): MealCard {
+  const next = useEverywhere(d, slot, source);
+  return draftFlags(next).length > 0 ? leaveThemOut(next, library) : { kind: 'draft', draft: next, lead: `Done. ${source.name} is in.` };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -113,6 +120,7 @@ export const ticked = (d: SovaMealDraft, low: LowCalories): SovaMealDraft => ({ 
 /** What the coach must see next on the way to Confirm. `from` start: the start and length were just chosen. */
 export function nextCard(d: SovaMealDraft, today: IsoDate, from: 'draft' | 'start', makeId: () => string, notice = ''): MealCard {
   if (d.pending[0]) return pickStep(d.pending[0], { to: 'draft', draft: d }) as MealCard;
+  if (d.clients.length === 0) return { kind: 'nobody', typed: '', then: { to: 'draft', draft: d } };
   const flags = draftFlags(d);
   if (flags.length > 0) return { kind: 'check', draft: d, flags };
   if (from === 'draft' || !d.start || !d.weeks || d.start < today) return { kind: 'start', draft: d };
