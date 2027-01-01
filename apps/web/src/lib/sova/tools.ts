@@ -65,6 +65,27 @@ const WEEK_MESSAGES_CAP = 20;
 
 const daysWord = (days: number | null) => (days === null ? '30+ days' : days <= 0 ? 'Today' : days === 1 ? '1 day' : `${days} days`);
 
+/** Message text sent per read. A longer message is cut and says so; the newest messages win when they don't all fit. */
+const MESSAGE_CHARS = 1500;
+const MESSAGES_CHARS = 9000;
+
+/** Messages for the model, oldest first as read. The field name says who wrote it; times are to the minute, in UTC. */
+function messageRows(msgs: SovaMessage[]) {
+  const messages: Record<string, string>[] = [];
+  let room = MESSAGES_CHARS;
+  for (const m of [...msgs].reverse()) {
+    const text = clean(m.text);
+    const row = {
+      at: `${new Date(m.at).toISOString().slice(0, 16)}Z`,
+      [m.from === 'client' ? 'client_text' : 'coach_text']: text.length > MESSAGE_CHARS ? `${text.slice(0, MESSAGE_CHARS)}… (cut)` : text,
+    };
+    room -= JSON.stringify(row).length;
+    if (room < 0) break;
+    messages.unshift(row);
+  }
+  return { messages, older: msgs.length - messages.length };
+}
+
 export async function runReadTool(name: string, input: unknown, reads: SovaReads, scope: ToolScope): Promise<ToolOutcome> {
   const tool = assistantTool(name);
   if (!tool || tool.kind !== 'read') return refuse('unknown_tool');
@@ -82,7 +103,7 @@ export async function runReadTool(name: string, input: unknown, reads: SovaReads
         // Current clients only; there is no paused list yet.
         if (args.status === 'paused') return result({ clients: [] }, []);
         const all = (await reads.clients()).filter((c) => !scope.onlyClient || c.id === scope.onlyClient);
-        return result({ clients: all.map((c) => ({ id: c.id, client_name: clean(c.name), status: 'active' })) }, all.map((c) => c.id));
+        return result({ clients: all.map((c) => ({ id: c.id, client_name: clean(c.name) })) }, all.map((c) => c.id));
       }
       case 'who_needs_me_today': {
         if (scope.onlyClient) return refuse('only_this_client');
@@ -116,8 +137,8 @@ export async function runReadTool(name: string, input: unknown, reads: SovaReads
         const [msgs, clients] = await Promise.all([reads.messages(id), reads.clients()]);
         const nm = clients.find((c) => c.id === id)?.name;
         const href = messagesLink(id);
-        const messages = msgs.map((m) => (m.from === 'client' ? { from: 'client', at: m.at, client_text: clean(m.text) } : { from: 'coach', at: m.at, coach_text: clean(m.text) }));
-        return result({ client_id: id, messages }, [id], {
+        const { messages, older } = messageRows(msgs);
+        return result({ client_id: id, messages, ...(older ? { older_not_shown: older } : {}) }, [id], {
           clientText: msgs.some((m) => m.from === 'client'),
           messages: messages.length,
           view: href && nm ? { kind: 'link', href, title: clean(nm), sub: 'Open messages', person: true } : null,

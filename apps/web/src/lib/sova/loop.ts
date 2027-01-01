@@ -1,4 +1,5 @@
 import { ASSISTANT_LIMITS, assistantTool, offClientNamed, wantsWorkout, type AssistantBlock, type AssistantReply, type AssistantTurn, type SendMessageToolArgs } from '@caltracker/shared';
+import type { SovaQuota } from './limits';
 import { offView, runReadTool, type SovaClient, type SovaReads, type SovaView, type ToolScope } from './tools';
 import { coachWords, openerTurns, withoutOldDrafts, workoutSkill, type WorkoutInput, type WorkoutSkill, type WorkoutStep } from './workout';
 
@@ -7,8 +8,10 @@ import { coachWords, openerTurns, withoutOldDrafts, workoutSkill, type WorkoutIn
 // write or the card's send (lib/sova/send.ts): the only way to send is the coach's click on the Confirm button
 // (components/sova/confirm-card.tsx). sova-imports.test.ts checks that.
 
-export type ProxyAnswer = { ok: true; reply: AssistantReply } | { ok: false; code: string };
-export type ProxyCall = (body: { today: string; messages: AssistantTurn[] }) => Promise<ProxyAnswer>;
+/** `quota`: the coach's uses left, as the proxy counted them with this call. */
+export type ProxyAnswer = { ok: true; reply: AssistantReply; quota?: SovaQuota } | { ok: false; code: string; quota?: SovaQuota };
+/** `clients`: every client this chat has read, for the proxy's check that none of them switched the assistant off. */
+export type ProxyCall = (body: { today: string; clients: string[]; messages: AssistantTurn[] }) => Promise<ProxyAnswer>;
 
 /** The conversation so far, and which clients' data it holds (every read is tagged). */
 export type SovaThread = {
@@ -36,9 +39,15 @@ export type SovaAnswer = {
   error: string | null;
 };
 
+const DAILY = 'Sova has no uses left today. Try again tomorrow.';
 const ERRORS: Record<string, string> = {
-  rate_limited: 'That’s a lot of questions in a minute. Wait a moment, then ask again.',
-  daily_limit: 'Sova has answered a lot of questions today. Try again tomorrow.',
+  rate_limited: 'That’s a lot of uses in a minute. Wait a moment, then ask again.',
+  // Shown only when the proxy did not say when the limit resets (lib/sova/limits.ts has the full words).
+  daily_limit: DAILY,
+  coach_daily_limit: DAILY,
+  workspace_daily_limit: DAILY,
+  global_daily_limit: DAILY,
+  monthly_limit: 'Sova has no uses left this month. Try again next month.',
   call_cap: 'That took too many steps. Try a simpler question.',
   too_large: 'This chat is too long. Start a new chat with the + button.',
   spend_cap: 'This chat is too long. Start a new chat with the + button.',
@@ -67,6 +76,8 @@ type RunResult = {
   error: string | null;
   /** The proxy's code behind `error`. */
   code?: string;
+  /** The latest count the proxy gave. */
+  quota?: SovaQuota;
 };
 
 /** Reads of more than a client's name. */
@@ -86,8 +97,10 @@ async function run(turns: AssistantTurn[], ctx: { today: string; proxy: ProxyCal
   const out: RunResult = { turns: [...turns], texts: [], views: [], read: new Set(), details: new Set(), messages: 0, clientText: ctx.clientText, proposal: null, error: null };
   const contextClients = new Set(ctx.known);
   for (let call = 0; call < (ctx.calls ?? ASSISTANT_LIMITS.maxCallsPerQuestion); call++) {
-    const answer = await ctx.proxy({ today: ctx.today, messages: out.turns });
-    if (!answer.ok) return { ...out, error: errorText(answer.code), code: answer.code };
+    const answer = await ctx.proxy({ today: ctx.today, clients: [...contextClients], messages: out.turns });
+    if (answer.quota) out.quota = answer.quota;
+    // A limit with its reset time is said by the panel, in full, instead of an error.
+    if (!answer.ok) return { ...out, error: answer.quota?.reached ? null : errorText(answer.code), code: answer.code };
     const content: AssistantBlock[] = answer.reply.content;
     if (content.length === 0) return { ...out, error: errorText('empty') };
     out.turns.push({ role: 'assistant', content });
@@ -139,18 +152,33 @@ async function run(turns: AssistantTurn[], ctx: { today: string; proxy: ProxyCal
   return { ...out, error: errorText('call_cap') };
 }
 
-/** Keeps the thread under the proxy's message cap, dropping whole old questions from the start. */
-function trimmed(turns: AssistantTurn[]): AssistantTurn[] {
-  let t = turns;
-  while (t.length > ASSISTANT_LIMITS.maxMessages - 14) {
-    const next = t.findIndex((m, i) => i > 0 && m.role === 'user' && typeof m.content === 'string');
-    if (next < 0) return [];
-    t = t.slice(next);
+/** Finished questions sent again with a new one. */
+const KEEP_QUESTIONS = 6;
+
+/**
+ * The chat so far, as sent with a new question. The last question stays whole, with what it read, so "and her
+ * messages?" or "make it shorter" still work. Of older ones only the coach's words and Sova's answer stay: what they
+ * read is old, and can be read again. Thinking is dropped from all of them: the provider refuses a thinking block whose
+ * earlier turns changed, and only the question in progress needs its own. Done once per question, never during one.
+ */
+function shortened(turns: AssistantTurn[]): AssistantTurn[] {
+  const questions: AssistantTurn[][] = [];
+  for (const t of turns) {
+    if (t.role === 'user' && typeof t.content === 'string') questions.push([t]);
+    else questions.at(-1)?.push(t);
   }
-  return t;
+  const kept = questions.slice(-KEEP_QUESTIONS);
+  return kept.flatMap((q, i) => {
+    if (i === kept.length - 1) {
+      const whole = q.map((t) => (t.role === 'assistant' ? { ...t, content: t.content.filter((b) => b.type !== 'thinking' && b.type !== 'redacted_thinking') } : t));
+      if (whole.every((t) => t.content.length > 0)) return whole;
+    }
+    const said = q.flatMap((t) => (t.role === 'assistant' ? t.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])) : [])).join('\n').slice(0, ASSISTANT_LIMITS.maxTextChars);
+    return said.trim() ? [q[0]!, { role: 'assistant' as const, content: [{ type: 'text' as const, text: said }] }] : [];
+  });
 }
 
-export async function askSova(input: { thread: SovaThread; question: string; today: string; proxy: ProxyCall; reads: SovaReads; workout?: WorkoutInput }): Promise<{ thread: SovaThread; answer: SovaAnswer }> {
+export async function askSova(input: { thread: SovaThread; question: string; today: string; proxy: ProxyCall; reads: SovaReads; workout?: WorkoutInput }): Promise<{ thread: SovaThread; answer: SovaAnswer; quota?: SovaQuota | undefined }> {
   const { question, today, proxy, reads } = input;
   // Clients may switch the assistant off at any time, so this is asked afresh for every question, before anything is
   // sent. A question that names one of them is answered here, without the model; a chat that already read one of them
@@ -168,7 +196,7 @@ export async function askSova(input: { thread: SovaThread; question: string; tod
   // A draft for a client who switched the assistant off, or left, is not sent either.
   const kept = input.workout?.draft;
   const workout = input.workout && { ...input.workout, draft: kept && kept.clients.every((c) => readable.some((x) => x.id === c.id)) ? kept : null };
-  const asked: AssistantTurn[] = [...trimmed(withoutOldDrafts(thread.turns)), { role: 'user', content: question }];
+  const asked: AssistantTurn[] = [...shortened(withoutOldDrafts(thread.turns)), { role: 'user', content: question }];
   // The coach's own words open the workout tools, so no model call is spent on finding that out.
   const opened = workout && (workout.draft || wantsWorkout(question)) ? openerTurns(asked, workout.draft, workout.units) : [];
   const people = { today, readable, off, words: coachWords(asked, 20_000) };
@@ -185,9 +213,11 @@ export async function askSova(input: { thread: SovaThread; question: string; tod
   });
   const answer: SovaAnswer = { texts: main.texts, views: main.views, read: uniq(main.read), ...(main.messages ? { messages: main.messages } : {}), card: null, error: main.error };
   // Someone in this chat switched it off while it was open: the chat is dropped, so the next question starts clean.
-  if (main.code === 'client_off') return { thread: emptyThread(), answer: { ...answer, texts: [], views: [], read: [], messages: 0 } };
-  if (main.error) return { thread, answer };
+  if (main.code === 'client_off') return { thread: emptyThread(), answer: { ...answer, texts: [], views: [], read: [], messages: 0 }, quota: main.quota };
+  // Refused or failed part way: the thread stays as it was.
+  if (main.code || main.error) return { thread, answer, quota: main.quota };
 
+  let quota = main.quota;
   const details = uniq([...(thread.details ?? []), ...main.details]);
   if (workout && skill && (skill.step || skill.view)) {
     let step = skill.step;
@@ -214,8 +244,9 @@ export async function askSova(input: { thread: SovaThread; question: string; tod
           skill: only,
           calls: ASSISTANT_LIMITS.maxCallsPerQuestion - 1,
         });
+        quota = again.quota ?? quota;
         const which = step?.kind === 'which' ? step : null;
-        step = again.error ? null : only.step;
+        step = again.code || again.error ? null : only.step;
         if (which && step?.kind === 'draft') step = { ...which, draft: step.draft };
         clientText = again.clientText;
         answer.read = uniq([...answer.read, ...again.details]);
@@ -225,7 +256,7 @@ export async function askSova(input: { thread: SovaThread; question: string; tod
     if (last && clientText) step = { ...step, draft: { ...last, tainted: true } } as WorkoutStep;
     if (step) answer.workout = step;
     else if (!skill.view) answer.texts = ['I couldn’t prepare that card. Try asking again.'];
-    return { thread: { turns: main.turns, clients: uniq([...thread.clients, ...main.read]), details, clientText: main.clientText }, answer };
+    return { thread: { turns: main.turns, clients: uniq([...thread.clients, ...main.read]), details, clientText: main.clientText }, answer, quota };
   }
 
   const p = main.proposal;
@@ -241,8 +272,9 @@ export async function askSova(input: { thread: SovaThread; question: string; tod
       // The context held other clients' data: write the draft again in a fresh context that sees only this client's
       // data and the coach's own words (plan 3.7, G18). Its texts are not shown; only its card is.
       const redraft = await run([{ role: 'user', content: question }], { today, proxy, reads, scope: { onlyClient: p.args.client_id }, known: new Set(), clientText: false });
+      quota = redraft.quota ?? quota;
       const q = redraft.proposal;
-      if (!redraft.error && q && q.args.client_id === p.args.client_id) {
+      if (!redraft.code && !redraft.error && q && q.args.client_id === p.args.client_id) {
         answer.card = { clientId: q.args.client_id, clientName: name, body: q.args.body, tainted: q.clientText };
         for (const id of redraft.read) if (!answer.read.includes(id)) answer.read.push(id);
       }
@@ -252,5 +284,6 @@ export async function askSova(input: { thread: SovaThread; question: string; tod
   return {
     thread: { turns: main.turns, clients: uniq([...thread.clients, ...main.read]), details, clientText: thread.clientText || main.clientText },
     answer,
+    quota,
   };
 }

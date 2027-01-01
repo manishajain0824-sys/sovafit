@@ -8,9 +8,11 @@ import {
   ASSISTANT_SYSTEM_PROMPT,
   ASSISTANT_TOOLS,
   ASSISTANT_WORKOUT_PROMPT,
+  assistantCostMicroUsd,
   assistantReply,
   assistantTool,
   assistantToolDefinitions,
+  assistantWorstCaseMicroUsd,
   buildAssistantRequest,
   sendMessageActionInput,
   stripInvisible,
@@ -249,14 +251,35 @@ describe('buildAssistantRequest', () => {
   it('refuses a request whose worst-case cost is over the per-call spend bound', () => {
     expect(failCode(question(), { ...ASSISTANT_LIMITS, maxCostPerCallUsd: 0.0001 })).toBe('spend_cap');
     const r = buildAssistantRequest(question(), { now: NOW });
-    expect(r.ok && r.worstCaseUsd).toBeLessThanOrEqual(ASSISTANT_LIMITS.maxCostPerCallUsd);
+    expect(r.ok && r.worstCaseMicroUsd).toBeLessThanOrEqual(ASSISTANT_LIMITS.maxCostPerCallUsd * 1e6);
   });
 
   it('keeps the worst case under the per-call bound at the size cap (limits are consistent)', () => {
     const L = ASSISTANT_LIMITS;
-    const worst = (L.maxUpstreamBytes * 0.125 + L.maxOutputTokens * 0.5) / 1e6;
-    expect(worst).toBeLessThanOrEqual(L.maxCostPerCallUsd);
-    expect(L.maxUpstreamBytes).toBeLessThan(100_000); // under the long-prompt price step
+    const worst = assistantWorstCaseMicroUsd(L.maxUpstreamBytes, L.maxOutputTokens);
+    expect(worst).toBe(Math.ceil((91_000 * 0.125 + 4096 * 0.5) * 1.1));
+    expect(worst).toBeLessThanOrEqual(L.maxCostPerCallUsd * 1e6);
+    expect(L.maxUpstreamBytes + 1000).toBeLessThan(100_000); // under the long-prompt price step
+  });
+
+  it('prices a call from the reported tokens, each kind at its own price, rounded up', () => {
+    const cost = (usage: Record<string, unknown>) => assistantCostMicroUsd({ usage: { input_tokens: 0, output_tokens: 0, ...usage } });
+    expect(cost({ input_tokens: 1000 })).toBe(100);
+    expect(cost({ cache_creation_input_tokens: 1000 })).toBe(125);
+    expect(cost({ cache_creation_input_tokens: 1000, cache_creation: { ephemeral_1h_input_tokens: 1000 } })).toBe(200);
+    expect(cost({ cache_read_input_tokens: 1000 })).toBe(10);
+    expect(cost({ output_tokens: 1000 })).toBe(500);
+    expect(cost({ input_tokens: 1000, output_tokens: 1000, inference_geo: 'us' })).toBe(660);
+    expect(cost({ input_tokens: 1 })).toBe(1);
+    expect(cost({})).toBe(0);
+    // The long-prompt step counts cached tokens too, and changes every price.
+    expect(cost({ input_tokens: 1000, cache_read_input_tokens: 99_000 })).toBe(1090);
+    expect(cost({ input_tokens: 1001, cache_read_input_tokens: 99_000, output_tokens: 1000 })).toBe(Math.ceil(500.5 + 4950 + 2500));
+  });
+
+  it('gives no price when the tokens can’t be read, so the worst case stays', () => {
+    for (const bad of [null, 'x', {}, { usage: {} }, { usage: { input_tokens: 5 } }, { usage: { input_tokens: -1, output_tokens: 1 } }, { usage: { input_tokens: '5', output_tokens: 1 } }])
+      expect(assistantCostMicroUsd(bad)).toBeNull();
   });
 
   // A thinking block is only valid after the exact instructions, tools and messages it was made with.

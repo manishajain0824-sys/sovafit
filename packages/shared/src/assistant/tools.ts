@@ -106,7 +106,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
   {
     name: 'list_clients',
     kind: 'read',
-    description: "List the coach's clients with their ids, names and status.",
+    description: "List the coach's current clients with their ids and names.",
     inputSchema: flat({ status: str('Which clients', { enum: CLIENT_STATUS }) }, []),
     args: z.strictObject({ status: z.enum(CLIENT_STATUS).optional() }),
   },

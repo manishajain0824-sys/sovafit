@@ -729,6 +729,53 @@ export type Database = {
           },
         ]
       }
+      assistant_calls: {
+        Row: {
+          coach_id: string
+          id: string
+          reserved_micro_usd: number
+          started_at: string
+          workspace_id: string
+        }
+        Insert: {
+          coach_id: string
+          id?: string
+          reserved_micro_usd: number
+          started_at?: string
+          workspace_id: string
+        }
+        Update: {
+          coach_id?: string
+          id?: string
+          reserved_micro_usd?: number
+          started_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_calls_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assistant_spend: {
+        Row: {
+          micro_usd: number
+          month: string
+        }
+        Insert: {
+          micro_usd: number
+          month: string
+        }
+        Update: {
+          micro_usd?: number
+          month?: string
+        }
+        Relationships: []
+      }
       assistant_usage: {
         Row: {
           bucket: string
@@ -10112,6 +10159,22 @@ export type Database = {
           name: string
           scheduled_on: string
         }[]
+      }
+      assistant_quota: {
+        Args: { p_coach: string; p_workspace: string }
+        Returns: Json
+      }
+      assistant_refund_call: {
+        Args: { p_call: string }
+        Returns: boolean
+      }
+      assistant_settle_call: {
+        Args: { p_call: string; p_micro_usd: number }
+        Returns: boolean
+      }
+      assistant_start_call: {
+        Args: { p_coach: string; p_reserve_micro_usd: number; p_workspace: string }
+        Returns: Json
       }
       assistant_take_call: {
         Args: { p_coach: string; p_workspace: string }

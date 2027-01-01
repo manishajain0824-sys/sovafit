@@ -56,6 +56,7 @@
 .me { align-self: flex-end; max-width: 82%; background: var(--ct-primary); color: var(--ct-on-primary); border-radius: 20px 20px 6px 20px; padding: 10px 14px; font-weight: 700; font-size: 14.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bot { display: flex; gap: 9px; align-items: flex-start; }
 .say { flex: 1; display: flex; flex-direction: column; gap: 9px; font-size: 14.5px; min-width: 0; }
+.say b { font-weight: 800; }
 .say p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .thinking { color: var(--ct-text3); }
 .error { color: var(--ct-text2); }
@@ -119,6 +120,11 @@
 .go { width: 40px; height: 40px; border-radius: 50%; background: var(--ct-primary); color: var(--ct-on-primary); display: flex; flex: none; align-items: center; justify-content: center; border: 0; padding: 0; cursor: pointer; }
 .go:disabled { cursor: default; } /* stays solid primary as drawn; inert until there is a question */
 
+.left { margin: 0; font-weight: 700; font-size: 12px; color: var(--ct-text3); text-align: center; }
+.low { color: var(--ct-text); background: var(--ct-selected-tint); border-radius: 12px; padding: 7px 11px; font-weight: 800; display: flex; gap: 7px; justify-content: center; align-items: center; }
+.low svg { flex: none; width: 15px; height: 15px; }
+.inOff { opacity: 0.45; }
+
 .wel { align-items: center; text-align: center; justify-content: center; gap: 14px; }
 .wel h2 { margin: 0; font: 700 30px var(--ct-font-serif), Georgia, serif; }
 .wel > p { margin: 0; font-size: 14.5px; color: var(--ct-text2); max-width: 320px; }
@@ -126,6 +132,9 @@
 .halo img { width: 150px; height: 150px; }
 .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; width: 100%; margin-top: 6px; text-align: left; }
 .chip { font: 800 13px var(--ct-font-sans), system-ui, sans-serif; min-height: 58px; border: 0; cursor: pointer; text-align: left; }
+
+.chip:disabled { cursor: default; opacity: 0.4; }
+.wel > .chipsOff { font-size: 12.5px; color: var(--ct-text3); }
 
 /* Phone width: the drawer is the whole screen (drawing v3, phone). */
 @media (max-width: 599.98px) {
