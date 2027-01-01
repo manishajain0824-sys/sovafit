@@ -10053,6 +10053,15 @@ export type Database = {
           last_name: string
         }[]
       }
+      assistant_create_workout: {
+        Args: {
+          p_date: string
+          p_doc: Json
+          p_targets: Json
+          p_workspace: string
+        }
+        Returns: Json
+      }
       assistant_ids_off: {
         Args: { p_ids: string[]; p_workspace: string }
         Returns: string[]
