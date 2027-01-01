@@ -198,3 +198,9 @@ button.chip::before { content: ''; position: absolute; inset: -8px 0; }
 :root { --mt: url('/art/mountain-light.webp'); }
 :root[data-theme='dark'] { --mt: url('/art/mountain-dark.webp'); }
 @media (prefers-color-scheme: dark) { :root[data-theme='system'] { --mt: url('/art/mountain-dark.webp'); } }
+
+/* Sova's drawer (components/sova) docks on wide screens: while it is open the page narrows beside it, as drawn
+   (drawing v3, desk); narrower screens keep it over the page. */
+@media (min-width: 1024px) {
+  html[data-sova-dock] body { padding-right: 470px; }
+}

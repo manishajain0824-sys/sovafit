@@ -14,6 +14,14 @@ export function SovaLauncher({ userId, workspaceId }: { userId: string; workspac
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
 
+  // Wide screens dock the open drawer beside the page (globals.css narrows the body); removed on close and unmount.
+  useEffect(() => {
+    if (!open) return;
+    const html = document.documentElement;
+    html.setAttribute('data-sova-dock', '');
+    return () => html.removeAttribute('data-sova-dock');
+  }, [open]);
+
   useEffect(() => {
     let live = true;
     void sovaStatus(createBrowserSupabase(), workspaceId).then((s) => live && setStatus(s));

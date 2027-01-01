@@ -90,7 +90,7 @@
 .in input::placeholder { color: var(--ct-text3); }
 .in:focus-within { border-color: var(--ct-accent-text); }
 .go { width: 40px; height: 40px; border-radius: 50%; background: var(--ct-primary); color: var(--ct-on-primary); display: flex; flex: none; align-items: center; justify-content: center; border: 0; padding: 0; cursor: pointer; }
-.go:disabled { opacity: 0.6; cursor: default; }
+.go:disabled { cursor: default; } /* stays solid primary as drawn; inert until there is a question */
 
 .wel { align-items: center; text-align: center; justify-content: center; gap: 14px; }
 .wel h2 { margin: 0; font: 700 30px var(--ct-font-serif), Georgia, serif; }

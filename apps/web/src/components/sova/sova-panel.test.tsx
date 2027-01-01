@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { SovaAnswer } from '@/lib/sova/loop';
@@ -46,5 +48,12 @@ describe('Sova answer: plain text, links only from our table', () => {
     expect(html).toContain('Great work this week, Sam.');
     expect(html).toContain('What Sova read: 1 client');
     expect(html).toContain('title="Sam Lee"');
+  });
+
+  it('the send button stays solid primary as drawn, even while there is nothing to send', () => {
+    const css = readFileSync(join(__dirname, 'sova.module.css'), 'utf8');
+    const disabled = /\.go:disabled \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(disabled).not.toMatch(/opacity/);
+    expect(css).toMatch(/\.go \{[^}]*background: var\(--ct-primary\)/);
   });
 });
