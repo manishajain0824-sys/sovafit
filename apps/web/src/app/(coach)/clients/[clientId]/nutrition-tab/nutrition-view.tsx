@@ -56,6 +56,7 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
   // The Energy card's Edit: the temporary calorie weeks the Edit calories drawer opens on.
   const [stretchId, setStretchId] = useState<string | null>(null);
   const { active, coach, history, pendingChangeId } = data;
+  const figures = data.energy ? calorieFigures(data.energy) : null;
   const activeBase = active && active.calories !== null && active.protein !== null && active.carbs !== null && active.fat !== null ? { calories: active.calories, protein: active.protein, carbs: active.carbs, fat: active.fat } : null;
   const latestCoachId = history.find((h) => h.byRole === 'coach')?.id ?? null;
   const pendingRow = history.find((h) => h.id === pendingChangeId) ?? null;
@@ -180,6 +181,8 @@ export function NutritionView({ clientId, firstName, data, readOnly }: { clientI
           firstName={firstName}
           base={{ calories: active.calories, protein: active.protein, carbs: active.carbs, fat: active.fat }}
           minCalories={active.minCalories}
+          maintenance={figures?.maintenance ?? null}
+          weightKg={figures?.weightKg ?? null}
           plans={data.plans}
           week={data.week}
           reminder={data.reminder}
