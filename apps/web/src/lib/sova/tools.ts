@@ -60,8 +60,8 @@ const firstName = (name: string) => name.split(' ')[0] || name;
 export const offView = (c: SovaClient): SovaView => ({ kind: 'off', clientId: c.id, firstName: stripInvisible(firstName(c.name)), href: messagesLink(c.id) });
 const clean = (s: string) => stripInvisible(s);
 
-/** The message read returns at most this many, so a full page means "this many or more". */
-const WEEK_MESSAGES_CAP = 20;
+/** A message read asks for at most this many (reads.ts), so a full page means "this many or more". */
+export const MESSAGES_READ = 20;
 
 const daysWord = (days: number | null) => (days === null ? '30+ days' : days <= 0 ? 'Today' : days === 1 ? '1 day' : `${days} days`);
 
@@ -128,7 +128,7 @@ export async function runReadTool(name: string, input: unknown, reads: SovaReads
         const tiles = [
           ...(week.planned ? [{ label: 'Workouts', value: `${week.done} / ${week.planned}` }] : []),
           ...(lastTrained === undefined ? [] : [{ label: 'Last trained', value: daysWord(lastTrained) }]),
-          ...(messages === undefined ? [] : [{ label: 'Messages', value: messages >= WEEK_MESSAGES_CAP ? `${WEEK_MESSAGES_CAP}+` : String(messages) }]),
+          ...(messages === undefined ? [] : [{ label: 'Messages', value: messages >= MESSAGES_READ ? `${MESSAGES_READ}+` : String(messages) }]),
         ];
         return result({ client_id: id, week }, [id], { view: href && nm ? { kind: 'week', clientId: id, name: clean(nm), href, tiles, stats: { done: week.done, planned: week.planned, lastTrained: lastTrained ?? null } } : null });
       }

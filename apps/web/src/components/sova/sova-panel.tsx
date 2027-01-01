@@ -16,7 +16,7 @@ import { sovaPieces } from '@/lib/sova/render';
 import { messagesLink } from '@/lib/sova/routes';
 import { openSettings, typedSettingsCancel, type SettingsChatCard } from '@/lib/sova/settings-cards';
 import { supabaseSettingsReads } from '@/lib/sova/settings-reads';
-import { peopleRows } from '@/lib/sova/skill-base';
+import { firstName, peopleRows } from '@/lib/sova/skill-base';
 import { cardFor, confirmCard, currentDraft, draftToLose, isGiven, typedStep, type WorkoutCard } from '@/lib/sova/workout-cards';
 import { supabaseWorkoutReads } from '@/lib/sova/workout-reads';
 import { createBrowserSupabase } from '@/lib/supabase/client';
@@ -113,7 +113,7 @@ export function sovaChips(answer: SovaAnswer): string[] {
   if (answer.card) return [];
   const chips = answer.views.flatMap((v) => {
     if (v.kind === 'week') return ['Draft the check-in'];
-    const first = v.kind === 'clients' ? v.rows[0]?.name.split(' ')[0]?.slice(0, NAME_CHARS) : undefined;
+    const first = v.kind === 'clients' ? firstName(v.rows[0]?.name ?? '').slice(0, NAME_CHARS) : '';
     return first ? [`Draft a message to ${first}`] : [];
   });
   return [...new Set(chips)].slice(0, MAX_CHIPS);
@@ -660,9 +660,9 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
 
   const before = items.at(-2);
   const answering = busy && !!before && isSkill(before) && before.card.kind === 'ask' ? before.kind : null;
-  const first = (i: number) => [...names.values()][i]?.split(' ')[0];
+  const first = (i: number) => firstName([...names.values()][i] ?? '');
   const a = first(0);
-  const b = first(1) ?? a;
+  const b = first(1) || a;
   const chips = ['Who needs me today?', a ? `Summarise ${a}’s week` : 'Summarise a client’s week', b ? `Draft a reply to ${b}` : 'Draft a reply to a client', NOTES_CHIP];
 
   return (

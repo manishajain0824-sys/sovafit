@@ -63,7 +63,12 @@ describe('Sova never shows a raw page address', () => {
     expect(shown('Go to `/workouts`.')).toBe('Go to Workouts.');
     expect(shown('See https://sovafit.app/messages.')).toBe('See Messages.');
     expect(shown(`Open Sam (/clients/${SAM}).`)).toBe('Open Sam.');
-    expect(shown(`> Look at Exercises (/exercises/new?x=1)`)).toBe('Look at Exercises');
+  });
+  it('leaves quoted words exactly as written: a client’s message or a draft is never changed', () => {
+    for (const t of ['Look at Exercises (/exercises/new?x=1)', 'See https://sovafit.app/messages.', '[Workouts](/workouts) and `/profile`', 'www.example.com/workouts?a=1']) {
+      expect(pieceWords(`> ${t}`)).toEqual([{ kind: 'quote', text: t }]);
+    }
+    expect(shown('> Open /workouts\nThen go to /profile.')).toBe('Open /workouts\n\nThen go to Profile.');
   });
   it('leaves other slashes alone', () => {
     for (const t of ['10 reps (/side) and/or 3/4 depth', 'push/pull 2/3', 'clients/messages', 'w/workouts', '/notapage']) expect(shown(t)).toBe(t);

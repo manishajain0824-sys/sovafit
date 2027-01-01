@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addDays, diffDays, type Database, type IsoDate } from '@caltracker/shared';
-import type { SovaClient, SovaMessage, SovaReads, SovaWeek } from './tools';
+import { MESSAGES_READ, type SovaClient, type SovaMessage, type SovaReads, type SovaWeek } from './tools';
 
 // Sova's reads in the browser, with the coach's own token (RLS and the two-step rule apply), every query scoped to the
 // workspace the proxy's status named. Only names, dates, counts and message text: never photos, documents, phone
@@ -12,7 +12,6 @@ type Db = SupabaseClient<Database>;
 
 const NO_WORKOUT_DAYS = 5;
 const MAX_NEEDS = 5;
-const MESSAGES_READ = 20;
 
 const dayOf = (instant: string): IsoDate => instant.slice(0, 10);
 const whenWord = (days: number) => (days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`);

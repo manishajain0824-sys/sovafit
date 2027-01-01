@@ -22,7 +22,7 @@ export type SkillContext = {
 };
 export type PersonRow = { client: SovaClient; line: string };
 
-export const firstName = (name: string) => name.split(' ')[0] || name;
+export const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 /** "Last trained Monday", for the rows that tell two clients apart. */
 export function lastTrainedLine(days: number | undefined, today: IsoDate): string {

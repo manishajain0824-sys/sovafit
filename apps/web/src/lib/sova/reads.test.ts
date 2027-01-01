@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { supabaseReads } from './reads';
+import { MESSAGES_READ, runReadTool } from './tools';
 
 // The database leaves out clients who switched the assistant off (supabase/tests/assistant_client_switch.test.sql).
 // Here: every read goes through those functions, for the Sova workspace, and nothing is kept between reads.
@@ -67,6 +68,16 @@ describe('Sova reads', () => {
   it('a refusal from the database is a failed read, never an empty one', async () => {
     const all = setup(Object.keys(DATA)).reads;
     for (const p of [all.clients(), all.off(), all.needs(), all.week(MAYA), all.messages(MAYA)]) await expect(p).rejects.toThrow();
+  });
+  it('a full page of messages reads as "this many or more"; one fewer is an exact count', async () => {
+    const tile = async (count: number) => {
+      const { rpc } = setup();
+      const db = { rpc: (fn: string, args: Record<string, unknown>, opts: unknown) => (fn === 'assistant_read_messages' ? Promise.resolve({ data: Array.from({ length: Math.min(count, args.p_limit as number) }, () => ({ from_client: true, sent_at: `${TODAY}T09:00:00Z`, body: 'Hi' })), error: null }) : rpc(fn, args, opts)) };
+      const { view } = await runReadTool('get_client_week', { client_id: SAM }, supabaseReads(db as never, WS, TODAY), {});
+      return view?.kind === 'week' ? view.tiles.find((x) => x.label === 'Messages')?.value : undefined;
+    };
+    expect(await tile(MESSAGES_READ + 5)).toBe(`${MESSAGES_READ}+`);
+    expect(await tile(MESSAGES_READ - 1)).toBe(String(MESSAGES_READ - 1));
   });
   it('no table is read directly', () => {
     expect(readFileSync(join(__dirname, 'reads.ts'), 'utf8')).not.toMatch(/\.from\(/);

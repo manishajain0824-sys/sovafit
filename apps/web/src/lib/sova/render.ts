@@ -70,9 +70,10 @@ export function sovaPieces(raw: string): SovaPiece[] {
       text.push(original.trimEnd());
       continue;
     }
-    if (/^\s*>/.test(original)) {
+    // A client's words or a draft: exactly as written, page addresses too.
+    if (/^\s*>/.test(source)) {
       if (text.length) flush();
-      quote.push(original.replace(/^\s*>\s?/, '').trimEnd());
+      quote.push(source.replace(/^\s*>\s?/, '').trimEnd());
       continue;
     }
     if (quote.length) flush();

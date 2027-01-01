@@ -96,6 +96,7 @@ describe('rule 4: a chip sends exactly the words on it', () => {
   it('offers the next step from the rows, capped in number and length', () => {
     expect(sovaChips(answer({ views: [needs] }))).toEqual(['Draft a message to Alex']);
     expect(sovaChips(answer({ views: [week] }))).toEqual(['Draft the check-in']);
+    for (const name of ['Alex\u00a0Reed', 'Alex\tReed', '  Alex  Reed']) expect(sovaChips(answer({ views: [{ kind: 'clients', rows: [{ ...needs.rows[0]!, name }] }] }))).toEqual(['Draft a message to Alex']);
     const long = sovaChips(answer({ views: [{ kind: 'clients', rows: [{ ...needs.rows[0]!, name: 'X'.repeat(200) }] }, week, week, week] }));
     expect(long.length).toBeLessThanOrEqual(3);
     for (const c of long) expect(c.length).toBeLessThanOrEqual(60);
