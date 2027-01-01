@@ -169,7 +169,11 @@
 /* The Nutrition tab (approved 31 Dec): one bar for the sections, one the same width for serving / whole recipe, and the
    calories card. Each part of a bar keeps its word whole: at large text a part moves to a second line. */
 .sectionBar { width: 100%; max-width: 420px; gap: 0; flex-wrap: wrap; background: var(--ct-fill); border-color: var(--ct-border); flex: none; }
-.sectionBar.sectionBar > button { flex: 1 1 5rem; min-height: 44px; padding-inline: var(--ct-space-1); white-space: nowrap; font-size: var(--ct-size-body); }
+.sectionBar.sectionBar > button { flex: 1 1 0; min-width: max-content; min-height: 44px; padding-inline: var(--ct-space-1); white-space: nowrap; font-size: var(--ct-size-body); }
+/* The narrowest phones: smaller words, with room to spare, so a few pixels of font difference never wrap the row. */
+@media (max-width: 359.98px) {
+  .sectionBar.sectionBar > button { font-size: var(--ct-size-caption); }
+}
 .sectionTabs.sectionTabs > button[aria-selected='true'] { background: var(--ct-card); color: var(--ct-text); box-shadow: inset 0 0 0 1px var(--ct-card-edge), var(--ct-shadow-sm); }
 .split { --p1: var(--ct-primary-pressed); --p2: var(--ct-photo-primary); --p3: var(--ct-shadow-edge); --fat-edge: var(--ct-control-edge); background-image: linear-gradient(90deg, var(--ct-accent-small-from), var(--ct-accent-small-to) 58%); }
 :global(:root[data-theme='dark']) .split { --p1: var(--ct-primary); --p2: color-mix(in srgb, var(--ct-primary) 45%, var(--ct-text)); --p3: color-mix(in srgb, var(--ct-primary) 8%, var(--ct-text)); --fat-edge: transparent; }
