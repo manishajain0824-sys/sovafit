@@ -33,6 +33,8 @@ export function ShareToCommunity({ year, ink, preview }: { year: number; ink: Re
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const keyboard = useKeyboardHeight();
+  const keyboardNow = useRef(0);
+  keyboardNow.current = keyboard;
   const [open, setOpen] = useState(false);
   const [shared, setShared] = useState(false);
   const [caption, setCaption] = useState('');
@@ -50,10 +52,14 @@ export function ShareToCommunity({ year, ink, preview }: { year: number; ink: Re
   if (!community || !userId) return null;
 
   const post = async () => {
-    Keyboard.dismiss();
     setFailed(false);
     setPosting(true);
     try {
+      // The preview is hidden while the keyboard is up: close it and let the full-size card come back before the picture.
+      if (keyboardNow.current > 0) {
+        Keyboard.dismiss();
+        await settle(() => keyboardNow.current === 0 && cardRef.current !== null);
+      }
       const px = PixelRatio.get();
       const uri = await captureRef(cardRef, { format: 'png', quality: 1, result: 'tmpfile' });
       const photo = await preparePhoto({ uri, width: Math.round(size.current.width * px), height: Math.round(size.current.height * px) });
@@ -106,16 +112,19 @@ export function ShareToCommunity({ year, ink, preview }: { year: number; ink: Re
             keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
             showsVerticalScrollIndicator={false}
           >
-            <View
-              ref={cardRef}
-              collapsable={false}
-              style={styles.preview}
-              onLayout={(e) => {
-                size.current = { width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height };
-              }}
-            >
-              {preview(230)}
-            </View>
+            {/* Hidden while typing, so the caption, the note and Post all fit above the keyboard (small iPhones too). */}
+            {keyboard > 0 ? null : (
+              <View
+                ref={cardRef}
+                collapsable={false}
+                style={styles.preview}
+                onLayout={(e) => {
+                  size.current = { width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height };
+                }}
+              >
+                {preview(230)}
+              </View>
+            )}
             <TextInput
               value={caption}
               onChangeText={setCaption}
@@ -139,6 +148,12 @@ export function ShareToCommunity({ year, ink, preview }: { year: number; ink: Re
       </BottomSheet>
     </>
   );
+}
+
+/** Waits (up to a second) until `ready`, then two frames so the layout is drawn. */
+async function settle(ready: () => boolean): Promise<void> {
+  for (let waited = 0; waited < 1000 && !ready(); waited += 50) await new Promise((r) => setTimeout(r, 50));
+  for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => r(null)));
 }
 
 /** The outline person in front of "Share to community" (share-v2). */
