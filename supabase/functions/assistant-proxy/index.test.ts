@@ -16,8 +16,15 @@ const URL_ = 'https://proxy.test/functions/v1/assistant-proxy';
 
 type Seen = { url: string; init: RequestInit; body: Record<string, unknown> };
 
-/** The caller as the database sees them: my_coach_workspaces() with their own token (empty without a secure session). */
-function fakeCaller({ user = true, userId = 'u1', coachOf = [WS] as string[], rpcError = false } = {}) {
+type Take = 'ok' | 'no_access' | 'rate_limited' | 'coach_daily_limit' | 'workspace_daily_limit' | 'global_daily_limit' | 'error' | 'missing' | 'odd';
+
+/**
+ * The caller as the database sees them, with their own token: my_coach_workspaces() (empty without a secure session),
+ * my_assistant_workspace() (their coach workspace with a row in assistant_access, lowest id first, or null) and
+ * assistant_reaches_me() (a client whose coach has Sova); and assistant_take_call(workspace), the call counter.
+ * `access` is the workspaces where this caller (or, for a client, their coach) has a row.
+ */
+function fakeCaller({ user = true, userId = 'u1', coachOf = [WS] as string[], access = [WS] as string[], accessError = false, rpcError = false, take = 'ok' as Take, off = [] as string[], offError = false, clientOf = [] as string[] } = {}) {
   const calls: string[] = [];
   const asCaller = (token: string) =>
     ({
@@ -27,13 +34,29 @@ function fakeCaller({ user = true, userId = 'u1', coachOf = [WS] as string[], rp
           return user ? { data: { user: { id: userId } }, error: null } : { data: { user: null }, error: { message: 'bad jwt' } };
         },
       },
-      rpc: async (fn: string) => {
-        calls.push(`rpc:${fn}`);
+      rpc: async (fn: string, args?: Record<string, unknown>) => {
+        calls.push(args ? `rpc:${fn}:${JSON.stringify(args)}` : `rpc:${fn}`);
         if (rpcError) return { data: null, error: { code: '500', message: 'db down' } };
-        return { data: fn === 'my_coach_workspaces' ? coachOf : null, error: null };
+        if (fn === 'my_coach_workspaces') return { data: coachOf, error: null };
+        if (fn === 'assistant_ids_off') {
+          if (offError || args?.p_workspace !== WS) return { data: null, error: { code: '42501', message: 'not_coach' } };
+          return { data: off.filter((id) => (args.p_ids as string[]).includes(id)), error: null };
+        }
+        if (fn === 'my_assistant_workspace' || fn === 'assistant_reaches_me') {
+          if (accessError) return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
+          if (fn === 'assistant_reaches_me') return { data: clientOf.some((ws) => access.includes(ws)), error: null };
+          return { data: coachOf.filter((ws) => access.includes(ws)).sort()[0] ?? null, error: null };
+        }
+        if (fn !== 'assistant_take_call') return { data: null, error: null };
+        if (take === 'error') return { data: null, error: { code: '42501', message: 'not_coach' } };
+        if (take === 'missing') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
+        return { data: take === 'odd' ? null : take, error: null };
       },
     }) as unknown as SupabaseClient;
-  return { asCaller, calls };
+  // The same fake, marked, so a test can see which client counted the call.
+  const asService = () =>
+    ({ rpc: (fn: string, args?: Record<string, unknown>) => (calls.push('service'), asCaller('').rpc(fn, args)) }) as unknown as SupabaseClient;
+  return { asCaller, asService, calls };
 }
 
 const message = (content: unknown[], stop_reason = 'end_turn') => ({
@@ -60,9 +83,9 @@ const ok = () => Response.json(message([{ type: 'text', text: 'Ben has not logge
 
 function handler(over: Partial<HandlerDeps> = {}, provider = fakeProvider(ok), caller = fakeCaller()) {
   const deps: HandlerDeps = {
-    workspaceAllowlist: WS,
     apiKey: KEY,
     asCaller: caller.asCaller,
+    asService: caller.asService,
     fetch: provider.fetch,
     now: () => NOW,
     maxRetries: 0,
@@ -95,30 +118,58 @@ async function captureLogs(fn: () => Promise<void>): Promise<string> {
   return lines.join('\n');
 }
 
-Deno.test('off for everyone when the workspace list is missing, empty, malformed or a wildcard: nothing checked or called', async () => {
-  for (const workspaceAllowlist of [undefined, '', ' ', '*', 'all', 'true', `${WS},*`, `${WS},nope`, `${WS};${OTHER_WS}`]) {
-    const { handle, provider, caller } = handler({ workspaceAllowlist });
+Deno.test('off for everyone without the key: nothing checked or called, whatever access a coach has', async () => {
+  for (const apiKey of [undefined, '']) {
+    const { handle, provider, caller } = handler({ apiKey });
     const res = await handle(ask());
-    assertEquals([res.status, await errorOf(res)], [503, 'assistant_off'], String(workspaceAllowlist));
+    assertEquals([res.status, await errorOf(res)], [503, 'assistant_off'], String(apiKey));
     const st = await handle(status());
     assertEquals([st.status, await st.json()], [200, { on: false }]);
+    const phone = await handle(new Request(`${URL_}?for=client`, { method: 'GET', headers: AUTH }));
+    assertEquals(await phone.json(), { on: false });
     assertEquals(provider.seen.length, 0);
     assertEquals(caller.calls.length, 0);
   }
 });
 
-Deno.test('listed but without a key: unavailable, nothing called', async () => {
-  const { handle, provider } = handler({ apiKey: '' });
-  const res = await handle(ask());
-  assertEquals([res.status, await errorOf(res)], [503, 'assistant_unavailable']);
-  assertEquals(provider.seen.length, 0);
+Deno.test('a coach without access is refused, whatever workspace the request names', async () => {
+  // A coach of another workspace, and another coach of the workspace that has it (access is per coach).
+  for (const c of [{ coachOf: [OTHER_WS] }, { coachOf: [WS], access: [] as string[] }]) {
+    const { handle, provider, caller } = handler({}, fakeProvider(ok), fakeCaller(c));
+    const res = await handle(ask({ workspaceId: WS, today: TODAY, messages: [{ role: 'user', content: 'hi' }] }));
+    assertEquals([res.status, await errorOf(res)], [403, 'assistant_off']);
+    assertEquals(provider.seen.length, 0);
+    assertEquals(caller.calls.filter((x) => x.startsWith('rpc:assistant_take_call')).length, 0);
+  }
 });
 
-Deno.test('a coach whose workspace is not on the list is refused, whatever workspace the request names', async () => {
-  const { handle, provider } = handler({}, fakeProvider(ok), fakeCaller({ coachOf: [OTHER_WS] }));
-  const res = await handle(ask({ workspaceId: WS, today: TODAY, messages: [{ role: 'user', content: 'hi' }] }));
-  assertEquals([res.status, await errorOf(res)], [403, 'assistant_off']);
+Deno.test('fails closed when the access check errors or is missing: nothing sent, status off', async () => {
+  const { handle, provider, caller } = handler({}, fakeProvider(ok), fakeCaller({ accessError: true, clientOf: [WS] }));
+  const res = await handle(ask());
+  assertEquals([res.status, await errorOf(res)], [503, 'server_error']);
+  assertEquals(await (await handle(status())).json(), { on: false });
+  assertEquals(await (await handle(new Request(`${URL_}?for=client`, { method: 'GET', headers: AUTH }))).json(), { on: false });
   assertEquals(provider.seen.length, 0);
+  assertEquals(caller.calls.filter((x) => x.startsWith('rpc:assistant_take_call')).length, 0);
+});
+
+Deno.test('status and send agree for every answer the database can give', async () => {
+  const cases: Parameters<typeof fakeCaller>[0][] = [
+    {},
+    { coachOf: [OTHER_WS, WS] },
+    { coachOf: [OTHER_WS] },
+    { access: [] },
+    { coachOf: [] },
+    { accessError: true },
+    { rpcError: true },
+  ];
+  for (const c of cases) {
+    const h = handler({}, fakeProvider(ok), fakeCaller(c));
+    const st = (await (await h.handle(status())).json()) as { on: boolean; workspaceId?: string };
+    const sent = await h.handle(ask());
+    assertEquals(st.on, sent.status === 200, JSON.stringify(c));
+    if (st.on) assertEquals(st.workspaceId, WS);
+  }
 });
 
 Deno.test('the workspace comes from the database, not the request', async () => {
@@ -283,46 +334,114 @@ Deno.test('a successful call logs nothing about the question or the key', async 
   assertFalse(logs.includes(QUESTION));
 });
 
-Deno.test('in production a list of more than one workspace is off for everyone; one workspace stays on', async () => {
-  const two = `${WS},${OTHER_WS}`;
-  const prod = handler({ workspaceAllowlist: two, environment: 'production' });
-  const res = await prod.handle(ask());
-  assertEquals([res.status, await errorOf(res)], [503, 'assistant_off']);
-  assertEquals(await (await prod.handle(status())).json(), { on: false });
-  assertEquals(prod.provider.seen.length, 0);
-  assertEquals(prod.caller.calls.length, 0);
-  assertEquals((await handler({ workspaceAllowlist: WS, environment: 'production' }).handle(ask())).status, 200);
-  assertEquals((await handler({ workspaceAllowlist: two, environment: 'staging' }).handle(ask())).status, 200);
-  assertEquals((await handler({ workspaceAllowlist: two }).handle(ask())).status, 200);
-});
+// The cap of two workspaces with Sova is in the database now (assistant_access.test.sql).
 
 Deno.test('status names the workspace Sova is on for, from the database, never another one', async () => {
-  const both = handler({ workspaceAllowlist: WS }, fakeProvider(ok), fakeCaller({ coachOf: [OTHER_WS, WS] }));
+  const both = handler({}, fakeProvider(ok), fakeCaller({ coachOf: [OTHER_WS, WS] }));
   assertEquals(await (await both.handle(status())).json(), { on: true, workspaceId: WS });
+  const two = handler({}, fakeProvider(ok), fakeCaller({ coachOf: [WS, OTHER_WS], access: [OTHER_WS, WS] }));
+  assertEquals(await (await two.handle(status())).json(), { on: true, workspaceId: WS }, 'the same one every time');
 });
 
-Deno.test('limits each user to a number of model calls a minute (in memory, best effort), before the provider', async () => {
-  let now = NOW.getTime();
-  const provider = fakeProvider(ok);
-  const deps = { perMinute: 2, now: () => new Date(now) };
-  const u1 = handler(deps, provider, fakeCaller({ userId: 'u1' }));
-  assertEquals((await u1.handle(ask())).status, 200);
-  assertEquals((await u1.handle(ask())).status, 200);
-  const over = await u1.handle(ask());
-  assertEquals([over.status, await errorOf(over)], [429, 'rate_limited']);
-  assertEquals(provider.seen.length, 2);
-  // Status checks never count.
-  assertEquals((await u1.handle(status())).status, 200);
-  now += 61_000;
-  assertEquals((await u1.handle(ask())).status, 200);
+Deno.test('counts every model call in the database first, for the workspace from the database', async () => {
+  const { handle, provider, caller } = handler({}, fakeProvider(ok), fakeCaller({ coachOf: [OTHER_WS, WS] }));
+  assertEquals((await handle(ask({ workspaceId: OTHER_WS, today: TODAY, messages: [{ role: 'user', content: 'hi' }] }))).status, 200);
+  assertEquals(caller.calls, ['getUser:true', 'rpc:my_coach_workspaces', 'rpc:my_assistant_workspace', 'service', `rpc:assistant_take_call:{"p_workspace":"${WS}","p_coach":"u1"}`]);
+  assertEquals(provider.seen.length, 1);
+  // Status checks and refused requests never count.
+  assertEquals((await handle(status())).status, 200);
+  assertEquals((await handle(ask('not json'))).status, 400);
+  assertEquals(caller.calls.filter((c) => c.startsWith('rpc:assistant_take_call')).length, 1);
 });
 
-Deno.test('the limit is per user', async () => {
-  const provider = fakeProvider(ok);
-  const shared = new Map<string, number[]>();
-  const a = handler({ perMinute: 1, rateLog: shared }, provider, fakeCaller({ userId: 'a' }));
-  const b = handler({ perMinute: 1, rateLog: shared }, provider, fakeCaller({ userId: 'b' }));
-  assertEquals((await a.handle(ask())).status, 200);
-  assertEquals((await a.handle(ask())).status, 429);
-  assertEquals((await b.handle(ask())).status, 200);
+Deno.test('over a limit, or access removed since the check: refused before the provider, with a fixed code', async () => {
+  const cases: [Take, number, string][] = [
+    ['no_access', 403, 'assistant_off'],
+    ['rate_limited', 429, 'rate_limited'],
+    ['coach_daily_limit', 429, 'daily_limit'],
+    ['workspace_daily_limit', 429, 'daily_limit'],
+    ['global_daily_limit', 429, 'daily_limit'],
+  ];
+  for (const [take, code, error] of cases) {
+    const { handle, provider } = handler({}, fakeProvider(ok), fakeCaller({ take }));
+    const res = await handle(ask());
+    assertEquals([res.status, await errorOf(res)], [code, error], take);
+    assertEquals(provider.seen.length, 0, take);
+  }
+});
+
+Deno.test('fails closed when the counter errors, is missing or answers something unknown', async () => {
+  for (const take of ['error', 'missing', 'odd'] as Take[]) {
+    const { handle, provider } = handler({}, fakeProvider(ok), fakeCaller({ take }));
+    const res = await handle(ask());
+    assertEquals([res.status, await errorOf(res)], [503, 'server_error'], take);
+    assertEquals(provider.seen.length, 0, take);
+  }
+});
+
+// "My coach's AI assistant may read my data" off: the client's id anywhere in the conversation stops the whole call.
+const OFF = '1a000000-0000-4000-8000-0000000000aa';
+const ON = '1b000000-0000-4000-8000-0000000000bb';
+const withResult = (tool: string, input: Record<string, unknown>, result: unknown) => ({
+  today: TODAY,
+  messages: [
+    { role: 'user', content: QUESTION },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: tool, input }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: JSON.stringify(result) }] },
+  ],
+});
+
+Deno.test('a client who switched Sova off: refused from every read tool, a list, an aggregate, old turns and typed text', async () => {
+  const cases: Record<string, unknown> = {
+    list_clients: withResult('list_clients', {}, { clients: [{ id: ON, client_name: 'Ben' }, { id: OFF, client_name: 'Maya' }] }),
+    who_needs_me_today: withResult('who_needs_me_today', {}, { clients: [{ id: OFF, reason: 'No workout for 6 days' }] }),
+    get_client_week: withResult('get_client_week', { client_id: OFF }, { week: { planned: 3 } }),
+    get_client_messages: withResult('get_client_messages', { client_id: ON }, { client_id: OFF, messages: [] }),
+    upper_case: withResult('get_client_week', { client_id: OFF.toUpperCase() }, {}),
+    history: {
+      today: TODAY,
+      messages: [
+        ...withResult('get_client_week', { client_id: OFF }, { client_id: OFF }).messages,
+        { role: 'assistant', content: [{ type: 'text', text: 'Three planned.' }] },
+        { role: 'user', content: 'And what about Ben?' },
+      ],
+    },
+    send_message: withResult('send_message', { client_id: OFF, body: 'Hi' }, { result: 'card' }),
+    thinking: {
+      today: TODAY,
+      messages: [
+        { role: 'user', content: 'Hi' },
+        { role: 'assistant', content: [{ type: 'thinking', thinking: `look at ${OFF}`, signature: 's' }, { type: 'text', text: 'Hello' }] },
+        { role: 'user', content: 'Go on' },
+      ],
+    },
+    typed: { today: TODAY, messages: [{ role: 'user', content: `What did ${OFF} do?` }] },
+  };
+  for (const [name, body] of Object.entries(cases)) {
+    const { handle, provider, caller } = handler({}, fakeProvider(ok), fakeCaller({ off: [OFF] }));
+    const res = await handle(ask(body));
+    assertEquals([res.status, await errorOf(res)], [403, 'client_off'], name);
+    assertEquals(provider.seen.length, 0, name);
+    assertEquals(caller.calls.filter((c) => c.startsWith('rpc:assistant_take_call')).length, 0, name); // not counted
+  }
+});
+
+Deno.test('clients who are on still go through; a failed switch check sends nothing', async () => {
+  const body = withResult('get_client_week', { client_id: ON }, { client_id: ON, week: {} });
+  assertEquals((await handler({}, fakeProvider(ok), fakeCaller({ off: [OFF] })).handle(ask(body))).status, 200);
+  const down = handler({}, fakeProvider(ok), fakeCaller({ offError: true }));
+  const res = await down.handle(ask(body));
+  assertEquals([res.status, await errorOf(res)], [503, 'server_error']);
+  assertEquals(down.provider.seen.length, 0);
+});
+
+Deno.test('the phone app can ask whether Sova reaches the signed-in client: yes or no only, for their own coach', async () => {
+  const get = () => new Request(`${URL_}?for=client`, { method: 'GET', headers: AUTH });
+  const answer = async (over: Partial<HandlerDeps>, c: Parameters<typeof fakeCaller>[0]) => await (await handler(over, fakeProvider(ok), fakeCaller(c)).handle(get())).json();
+  assertEquals(await answer({}, { coachOf: [], clientOf: [WS] }), { on: true });
+  assertEquals(await answer({}, { coachOf: [], clientOf: [OTHER_WS] }), { on: false });
+  assertEquals(await answer({}, { coachOf: [], clientOf: [] }), { on: false });
+  assertEquals(await answer({ apiKey: undefined }, { coachOf: [], clientOf: [WS] }), { on: false });
+  assertEquals(await answer({}, { coachOf: [], clientOf: [WS], access: [] }), { on: false });
+  assertEquals(await answer({}, { rpcError: true }), { on: false });
 });

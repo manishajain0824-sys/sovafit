@@ -4,10 +4,6 @@ import {
   ASSISTANT_LIMITS,
   ASSISTANT_MODEL,
   ASSISTANT_PAGES,
-  assistantOnFor,
-  assistantWorkspaceFor,
-  parseAssistantWorkspaces,
-  takeAssistantRateSlot,
   ASSISTANT_REFUSAL,
   ASSISTANT_SYSTEM_PROMPT,
   ASSISTANT_TOOLS,
@@ -275,54 +271,9 @@ describe('assistantReply', () => {
   });
 });
 
-describe('assistant workspace switch', () => {
-  const A = '0a000000-0000-4000-8000-00000000000a';
-  const B = '0b000000-0000-4000-8000-00000000000b';
-
-  it('is off for everyone when the secret is missing, empty, malformed or a wildcard', () => {
-    for (const raw of [undefined, '', '   ', ',', '*', 'all', `${A},*`, `${A},not-a-uuid`, `${A};${B}`, `${A},,${B}x`]) {
-      expect(parseAssistantWorkspaces(raw).size, String(raw)).toBe(0);
-    }
-  });
-
-  it('reads a comma-separated list of workspace ids, any case and spacing', () => {
-    expect([...parseAssistantWorkspaces(` ${A} , ${B.toUpperCase()} `)]).toEqual([A, B]);
-  });
-
-  it('in production, a list of more than one workspace is off for everyone (one pilot workspace only)', () => {
-    expect([...parseAssistantWorkspaces(A, { production: true })]).toEqual([A]);
-    expect(parseAssistantWorkspaces(`${A},${B}`, { production: true }).size).toBe(0);
-    expect(parseAssistantWorkspaces(`${A},${B}`, { production: false }).size).toBe(2);
-    expect(parseAssistantWorkspaces(`${A},${B}`).size).toBe(2);
-  });
-
-  it("names the caller's workspace that is on the list, or null", () => {
-    const list = parseAssistantWorkspaces(A);
-    expect(assistantWorkspaceFor(list, [B, A.toUpperCase()])).toBe(A);
-    expect(assistantWorkspaceFor(list, [B])).toBeNull();
-    expect(assistantWorkspaceFor(parseAssistantWorkspaces(''), [A])).toBeNull();
-  });
-
-  it('allows a fixed number of calls per user in any 60 seconds', () => {
-    const log = new Map<string, number[]>();
-    const t0 = 1_000_000;
-    expect(takeAssistantRateSlot(log, 'u1', t0, 2)).toBe(true);
-    expect(takeAssistantRateSlot(log, 'u1', t0 + 1000, 2)).toBe(true);
-    expect(takeAssistantRateSlot(log, 'u1', t0 + 2000, 2)).toBe(false);
-    expect(takeAssistantRateSlot(log, 'u2', t0 + 2000, 2)).toBe(true);
-    expect(takeAssistantRateSlot(log, 'u1', t0 + 60_001, 2)).toBe(true);
-    expect(takeAssistantRateSlot(log, 'u1', t0 + 60_500, 2)).toBe(false);
-  });
-
-  it("is on only when one of the caller's own coach workspaces is on the list", () => {
-    const list = parseAssistantWorkspaces(A);
-    expect(assistantOnFor(list, [A])).toBe(true);
-    expect(assistantOnFor(list, [B])).toBe(false);
-    expect(assistantOnFor(list, [])).toBe(false);
-    expect(assistantOnFor(parseAssistantWorkspaces(''), [A])).toBe(false);
-    expect(assistantOnFor(list, [A.toUpperCase()])).toBe(true);
-  });
-});
+// Who has Sova is in the database now (assistant_access): supabase/tests/assistant_access.test.sql and the proxy's
+// Deno tests cover what the old workspace-list switch tests did (off by default, per caller, the same workspace every
+// time, at most two workspaces).
 
 describe('stripInvisible', () => {
   it('removes zero-width, bidi and Unicode Tag characters only', () => {

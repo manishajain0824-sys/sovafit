@@ -547,29 +547,30 @@ test('the top of the recipe page: one segmented tab bar, a 44 px action row and 
   await expect(page).toHaveURL(/\/nutrition\/recipes$/);
 });
 
-test('the same one-bar tabs on every Nutrition page: recipe list, Meal plans, recipe form and quick recipe', async ({ page }) => {
-  test.slow();
-  const name = `E2E Bar Bowl ${unique()}`;
-  created.recipeNames.push(name);
-  const id = await seedRecipe(name, `E2E bar rice ${unique()}`);
-  const meal = await admin.from('coach_meals').insert({ workspace_id: workspaceId, name: `E2E Bar Meal ${unique()}`, calories: 400, protein_g: 30, carbs_g: 40, fat_g: 10 }).select('id').single();
-  if (meal.error) throw meal.error;
-  try {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await signInAsCoach(page);
-    const everyWidth = [320, 390, 820, 1440];
-    // New recipe's bar, by width: a quick recipe's pages place theirs the same way (look review, 30 Dec).
-    const newRecipeTop = new Map<number, number>();
-    const pages = [
-      { path: '/nutrition/recipes', current: 'Recipes', widths: everyWidth },
-      { path: '/nutrition/plans', current: 'Meal plans', widths: everyWidth },
-      { path: '/nutrition/recipes/new', current: 'Recipes', widths: everyWidth },
-      { path: `/nutrition/recipes/${id}/edit`, current: 'Recipes', widths: everyWidth },
-      { path: '/meals/new', current: 'Recipes', widths: everyWidth },
-      { path: `/meals/${meal.data.id}`, current: 'Recipes', widths: everyWidth },
-      { path: `/meals/${meal.data.id}/edit`, current: 'Recipes', widths: everyWidth },
-    ];
-    for (const theme of ['light', 'dark'] as const) {
+// One test per theme: both together are 56 page loads, 1.4 minutes of the 90 s limit on a CI runner, and timed out.
+for (const theme of ['light', 'dark'] as const) {
+  test(`the same one-bar tabs on every Nutrition page: recipe list, Meal plans, recipe form and quick recipe (${theme})`, async ({ page }) => {
+    test.slow();
+    const name = `E2E Bar Bowl ${unique()}`;
+    created.recipeNames.push(name);
+    const id = await seedRecipe(name, `E2E bar rice ${unique()}`);
+    const meal = await admin.from('coach_meals').insert({ workspace_id: workspaceId, name: `E2E Bar Meal ${unique()}`, calories: 400, protein_g: 30, carbs_g: 40, fat_g: 10 }).select('id').single();
+    if (meal.error) throw meal.error;
+    try {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await signInAsCoach(page);
+      const everyWidth = [320, 390, 820, 1440];
+      // New recipe's bar, by width: a quick recipe's pages place theirs the same way (look review, 30 Dec).
+      const newRecipeTop = new Map<number, number>();
+      const pages = [
+        { path: '/nutrition/recipes', current: 'Recipes', widths: everyWidth },
+        { path: '/nutrition/plans', current: 'Meal plans', widths: everyWidth },
+        { path: '/nutrition/recipes/new', current: 'Recipes', widths: everyWidth },
+        { path: `/nutrition/recipes/${id}/edit`, current: 'Recipes', widths: everyWidth },
+        { path: '/meals/new', current: 'Recipes', widths: everyWidth },
+        { path: `/meals/${meal.data.id}`, current: 'Recipes', widths: everyWidth },
+        { path: `/meals/${meal.data.id}/edit`, current: 'Recipes', widths: everyWidth },
+      ];
       await page.context().addCookies([{ name: 'ct-theme', value: theme, url: new URL(page.url()).origin }]);
       for (const p of pages) {
         for (const width of p.widths) {
@@ -628,11 +629,11 @@ test('the same one-bar tabs on every Nutrition page: recipe list, Meal plans, re
           }
         }
       }
+    } finally {
+      await admin.from('coach_meals').delete().eq('id', meal.data.id);
     }
-  } finally {
-    await admin.from('coach_meals').delete().eq('id', meal.data.id);
-  }
-});
+  });
+}
 
 test('the tabs stay where they are between Recipes and Meal plans; the Meal plans line is under them', async ({ page }) => {
   test.slow();

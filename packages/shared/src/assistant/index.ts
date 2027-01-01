@@ -1,6 +1,6 @@
 export { ASSISTANT_NAME, ASSISTANT_REFUSAL, ASSISTANT_SYSTEM_PROMPT } from './prompt';
 export { stripInvisible } from './text';
-export { assistantOnFor, assistantWorkspaceFor, parseAssistantWorkspaces, takeAssistantRateSlot } from './switch';
+export { assistantSwitchWords, offClientNamed, type NamedClient } from './client-switch';
 export {
   ASSISTANT_PAGES,
   ASSISTANT_TOOLS,

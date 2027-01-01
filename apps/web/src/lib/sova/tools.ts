@@ -13,7 +13,10 @@ export type SovaMessage = { from: 'client' | 'coach'; at: string; text: string }
 
 /** The data reads, already scoped to the coach's Sova workspace. */
 export interface SovaReads {
+  /** Current clients Sova may read. */
   clients(): Promise<SovaClient[]>;
+  /** Current clients who switched the assistant off: for saying so to the coach, never for the model. */
+  off(): Promise<SovaClient[]>;
   needs(): Promise<{ clientId: string; reason: string }[]>;
   week(clientId: string): Promise<SovaWeek>;
   messages(clientId: string): Promise<SovaMessage[]>;
@@ -21,7 +24,9 @@ export interface SovaReads {
 
 export type SovaView =
   | { kind: 'clients'; rows: { clientId: string; name: string; line: string; href: string }[] }
-  | { kind: 'link'; href: string; label: string };
+  | { kind: 'link'; href: string; label: string }
+  /** This client switched the assistant off: our words and a link to Messages, nothing read. */
+  | { kind: 'off'; clientId: string; firstName: string; href: string | null };
 
 export type ToolOutcome = { content: string; isError: boolean; clientIds: string[]; clientText: boolean; view: SovaView | null };
 
@@ -38,6 +43,8 @@ const result = (data: unknown, clientIds: string[], extra: Partial<ToolOutcome> 
   ...extra,
 });
 const firstName = (name: string) => name.split(' ')[0] || name;
+/** What the coach sees for a client who switched the assistant off. */
+export const offView = (c: SovaClient): SovaView => ({ kind: 'off', clientId: c.id, firstName: stripInvisible(firstName(c.name)), href: messagesLink(c.id) });
 const clean = (s: string) => stripInvisible(s);
 /** A client types their own name, so the model gets it as client text too (plan 3.7). It does not raise the card's warning,
  *  which speaks of messages. */
@@ -51,6 +58,10 @@ export async function runReadTool(name: string, input: unknown, reads: SovaReads
   const args = parsed.data as { client_id?: string; status?: string; topic?: string };
   if (args.client_id && scope.onlyClient && args.client_id !== scope.onlyClient) return refuse('only_this_client');
   try {
+    if (args.client_id) {
+      const off = (await reads.off()).find((c) => c.id === args.client_id);
+      if (off) return { ...refuse('client_off'), view: offView(off) };
+    }
     switch (name) {
       case 'list_clients': {
         // Current clients only; there is no paused list yet.

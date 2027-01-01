@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { BackLink } from '@/components/back-link';
 import { useState, type ReactNode } from 'react';
+import { assistantSwitchWords } from '@caltracker/shared';
+import { OffIcon } from '@/components/sova/icons';
 import { MoreMenu } from '@/components/more-menu';
 import { StableImg } from '@/components/stable-img';
 import { Chip } from '@/components/ui';
@@ -33,6 +35,19 @@ function MessageIcon() {
   );
 }
 
+/** "Turned off AI": the client switched Sova off for their data. Pointing at it, or reaching it by key or tap, explains it. */
+function AiOffTag({ firstName }: { firstName: string }) {
+  return (
+    <span className={styles.aiOff}>
+      <Chip tone="neutral" tabIndex={0} aria-describedby="ai-off-tip" className={cx(styles.pastChip, styles.aiChip)} data-testid="ai-off">
+        <OffIcon />
+        {assistantSwitchWords.chip}
+      </Chip>
+      <span id="ai-off-tip" role="tooltip" className={cx('card-l1', styles.aiTip)}>{assistantSwitchWords.chipTip(firstName)}</span>
+    </span>
+  );
+}
+
 /**
  * The client page's bar: back to Clients, the client's photo (or initials) and name, Message (or a past client's message
  * history) and "⋯" with Client settings and, for a current client, Remove client (red; it asks first, with the same
@@ -44,7 +59,7 @@ export function ClientHeader({
 }: {
   /** The tabs: they sit inside the card, under a divider. */
   children?: ReactNode;
-  client: { id: string; name: string; firstName: string; removedAt: string | null; avatarUrl?: string | null; notificationsOff?: boolean };
+  client: { id: string; name: string; firstName: string; removedAt: string | null; avatarUrl?: string | null; notificationsOff?: boolean; aiOff?: boolean };
 }) {
   const past = client.removedAt !== null;
   const [removing, setRemoving] = useState(false);
@@ -85,6 +100,7 @@ export function ClientHeader({
         </h1>
         {past ? <Chip tone="neutral" phSafe className={styles.pastChip}>Past client</Chip> : null}
         {!past && client.notificationsOff ? <Chip tone="neutral" phSafe className={styles.pastChip} data-testid="notifications-off">Notifications off</Chip> : null}
+        {!past && client.aiOff ? <AiOffTag firstName={client.firstName || client.name} /> : null}
       </div>
       <div className={styles.barActions}>
         {/* iPhone and iPad: the bell, left of Message as on every page header (desktop has it in the menu). One separate

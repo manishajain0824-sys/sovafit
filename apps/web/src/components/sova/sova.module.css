@@ -70,6 +70,10 @@
 .link { color: var(--ct-accent-text); font-weight: 800; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; align-self: flex-start; }
 .read { font-weight: 700; font-size: 12px; color: var(--ct-text3); display: flex; align-items: center; gap: 6px; }
 
+/* A client who switched Sova off (drawing switch-v2, screen 5): the nested card, its icon in a small circle. */
+.off.off { flex-direction: row; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 16px; font-weight: 700; font-size: 14px; line-height: 1.45; }
+.offIcon { width: 30px; height: 30px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; background: var(--ct-fill); color: var(--ct-text2); border: 1px solid var(--ct-divider); }
+
 .quote, .msg { background: var(--ct-fill); border-radius: 14px; padding: 11px 13px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .hero { border-radius: 22px; border: 1px solid var(--ct-hero-border); background-color: var(--ct-card); background-image: radial-gradient(120% 70% at 0 0, var(--ct-hero-glow), transparent 65%); box-shadow: var(--ct-shadow-md); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
