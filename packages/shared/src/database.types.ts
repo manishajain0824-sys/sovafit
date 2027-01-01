@@ -733,18 +733,21 @@ export type Database = {
         Row: {
           coach_id: string
           id: string
+          reserved_micro_usd: number
           started_at: string
           workspace_id: string
         }
         Insert: {
           coach_id: string
           id?: string
+          reserved_micro_usd: number
           started_at?: string
           workspace_id: string
         }
         Update: {
           coach_id?: string
           id?: string
+          reserved_micro_usd?: number
           started_at?: string
           workspace_id?: string
         }
@@ -757,6 +760,21 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      assistant_spend: {
+        Row: {
+          micro_usd: number
+          month: string
+        }
+        Insert: {
+          micro_usd: number
+          month: string
+        }
+        Update: {
+          micro_usd?: number
+          month?: string
+        }
+        Relationships: []
       }
       assistant_usage: {
         Row: {
@@ -10138,11 +10156,15 @@ export type Database = {
         Returns: Json
       }
       assistant_refund_call: {
-        Args: { p_call: string; p_charged: boolean }
+        Args: { p_call: string }
+        Returns: boolean
+      }
+      assistant_settle_call: {
+        Args: { p_call: string; p_micro_usd: number }
         Returns: boolean
       }
       assistant_start_call: {
-        Args: { p_coach: string; p_workspace: string }
+        Args: { p_coach: string; p_reserve_micro_usd: number; p_workspace: string }
         Returns: Json
       }
       assistant_take_call: {
