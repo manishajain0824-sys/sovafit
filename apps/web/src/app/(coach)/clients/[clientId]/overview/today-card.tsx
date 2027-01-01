@@ -79,9 +79,11 @@ function TodayCardBody({
             started {formatTimeOfDay(t.log.startedAt)} · {t.minutes} min
           </p>
         </div>
-        <div className={styles.liveTrack} aria-hidden="true">
-          <span className={styles.liveFill} style={{ width: `${pct}%` }} />
-        </div>
+        {t.log.amrapText ? null : (
+          <div className={styles.liveTrack} aria-hidden="true">
+            <span className={styles.liveFill} style={{ width: `${pct}%` }} />
+          </div>
+        )}
         <ButtonLink href={t.action.href} variant="big" className={styles.todayAction}>
           {t.action.label}
         </ButtonLink>
