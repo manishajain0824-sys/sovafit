@@ -178,6 +178,19 @@ describe('loadNotifications', () => {
     expect(await loadNotificationCount(d, COACH, WS)).toBe(items.filter((i) => i.unread).length);
   });
 
+  it('shows food notes lines that open the Nutrition tab, and the badge counts them', async () => {
+    const d = db([
+      line({ id: 'f1', kind: 'food_notes_sent', metric_key: null, value: null, created_at: '2026-12-02T11:00:00Z' }),
+      line({ id: 'f2', kind: 'food_notes_changed', metric_key: null, value: null }),
+    ]);
+    const items = await loadNotifications(d, COACH, WS, 30, { now: NOW, timeZone: 'UTC' });
+    expect(items.map((i) => [i.id, i.line, i.href])).toEqual([
+      ['f1', 'Maya sent food notes', '/clients/client-maya/nutrition'],
+      ['f2', 'Maya changed their food notes', '/clients/client-maya/nutrition'],
+    ]);
+    expect(await loadNotificationCount(d, COACH, WS)).toBe(2);
+  });
+
   it("only reads the coach's own lines, in the workspace they are working in", async () => {
     expect(await loadNotifications(db([line({ recipient_id: 'someone-else' }), line({ workspace_id: 'ws-other' })]), COACH, WS)).toEqual([]);
   });
