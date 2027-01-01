@@ -71,6 +71,11 @@ describe('picking a recipe ingredient stays a pick through Create a food and Sca
   it('a food created while picking opens as an ingredient', () => {
     expect(afterSaveTarget(false, true, undefined, 'recipe')).toEqual({ to: 'detail', params: { pick: 'recipe' } });
   });
+  it('Scan > "Search by name" goes back to the picking search, so no second one is stacked', () => {
+    // "Add to recipe" closes two sheets (the food and one search); a second search would leave one open.
+    const scan = fs.readFileSync(path.join(__dirname, '../app/(app)/food/scan.tsx'), 'utf8');
+    expect(scan).toContain("onPress={() => (flow.pick ? router.back() : router.replace({ pathname: '/food/search', params: flow }))}");
+  });
   it('every step of the flow carries it', () => {
     const read = (p: string) => fs.readFileSync(path.join(__dirname, '../app/(app)/food', p), 'utf8');
     const search = read('search.tsx');

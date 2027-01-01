@@ -101,7 +101,7 @@ export default function ScanFoodScreen() {
       <CloseButton testID="scan-close" onPress={() => router.back()} />
     </View>
   );
-  const byName = <TextButton title="Search by name" testID="scan-by-name" onPress={() => router.replace({ pathname: '/food/search', params: flow })} />;
+  const byName = <TextButton title="Search by name" testID="scan-by-name" onPress={() => (flow.pick ? router.back() : router.replace({ pathname: '/food/search', params: flow }))} />;
 
   let body;
   if (!permission) {
