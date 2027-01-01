@@ -29,6 +29,8 @@ select is(
     'assistant_access(added_by)>auth.users:n', 'assistant_access(coach_id)>auth.users:c',
     -- A counted Sova call goes with the coach.
     'assistant_calls(coach_id)>auth.users:c',
+    -- A coach's Sova uses and cost per day go with the coach.
+    'assistant_coach_day(coach_id)>auth.users:c',
     -- A thumbs up or down on a Sova answer goes with the coach who gave it.
     'assistant_feedback(coach_id)>auth.users:c',
     'automation_runs(client_id)>auth.users:c', 'automation_settings(client_id)>auth.users:c', 'automation_settings(updated_by)>auth.users:n',

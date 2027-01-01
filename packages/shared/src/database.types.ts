@@ -800,6 +800,27 @@ export type Database = {
           },
         ]
       }
+      assistant_coach_day: {
+        Row: {
+          calls: number
+          coach_id: string
+          day: string
+          micro_usd: number
+        }
+        Insert: {
+          calls?: number
+          coach_id: string
+          day: string
+          micro_usd?: number
+        }
+        Update: {
+          calls?: number
+          coach_id?: string
+          day?: string
+          micro_usd?: number
+        }
+        Relationships: []
+      }
       assistant_feedback: {
         Row: {
           answer_kind: string
@@ -845,14 +866,17 @@ export type Database = {
         Row: {
           micro_usd: number
           month: string
+          stopped_at: string | null
         }
         Insert: {
           micro_usd: number
           month: string
+          stopped_at?: string | null
         }
         Update: {
           micro_usd?: number
           month?: string
+          stopped_at?: string | null
         }
         Relationships: []
       }
@@ -9806,6 +9830,7 @@ export type Database = {
         Returns: boolean
       }
       admin_assistant_client_switch_live: { Args: never; Returns: boolean }
+      admin_assistant_usage: { Args: never; Returns: Json }
       admin_assistant_feedback: {
         Args: { p_limit?: number }
         Returns: {
