@@ -37,7 +37,7 @@ const BASICS: { key: 'name' | 'brand'; label: string; placeholder?: string }[] =
  */
 export default function CustomFoodScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ barcode?: string; edit?: string; day?: string; label?: string }>();
+  const params = useLocalSearchParams<{ barcode?: string; edit?: string; day?: string; label?: string; pick?: string }>();
   const editId = isUuid(params.edit) ? params.edit : null;
   const { scheme } = useTheme();
   const { fontScale } = useWindowDimensions();
@@ -136,7 +136,7 @@ export default function CustomFoodScreen() {
       // A new food opens its detail page (this form is replaced, so Back lands on the add-food sheet); an edit goes back.
       let created: LoggableFood | null = null;
       if (!editId) created = await fetchCustomFoodByVersion(versionId).catch(() => null);
-      const next = afterSaveTarget(!!editId, !!created, params.day);
+      const next = afterSaveTarget(!!editId, !!created, params.day, params.pick);
       if (next.to === 'detail' && created) {
         setPickedFood(created);
         guard.leave(() => router.replace({ pathname: '/food/detail', params: next.params }));

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { customFoodPayload, emptyCustomFoodForm } from '@caltracker/shared';
-import { afterSaveTarget, customFormDirty, errorsAfterChange, errorsFromSave, fieldSummary, formNotes } from './custom-food-form';
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterSaveTarget, customFormDirty, errorsAfterChange, errorsFromSave, fieldSummary, foodFlowParams, formNotes } from './custom-food-form';
 
 describe('Create a food screen wiring', () => {
   it('Save puts field messages under the fields and the rest beside Save', () => {
@@ -57,5 +59,28 @@ describe('after Save food', () => {
   it('an edit, or a food that could not be reloaded, goes back as before', () => {
     expect(afterSaveTarget(true, true, '2026-12-22')).toEqual({ to: 'back' });
     expect(afterSaveTarget(false, false, '2026-12-22')).toEqual({ to: 'back' });
+  });
+});
+
+describe('picking a recipe ingredient stays a pick through Create a food and Scan', () => {
+  it('keeps the day and the recipe pick, and nothing else', () => {
+    expect(foodFlowParams({ day: '2026-12-31', pick: 'recipe' })).toEqual({ day: '2026-12-31', pick: 'recipe' });
+    expect(foodFlowParams({ pick: 'recipe' })).toEqual({ pick: 'recipe' });
+    expect(foodFlowParams({ pick: 'other' })).toEqual({});
+  });
+  it('a food created while picking opens as an ingredient', () => {
+    expect(afterSaveTarget(false, true, undefined, 'recipe')).toEqual({ to: 'detail', params: { pick: 'recipe' } });
+  });
+  it('every step of the flow carries it', () => {
+    const read = (p: string) => fs.readFileSync(path.join(__dirname, '../app/(app)/food', p), 'utf8');
+    const search = read('search.tsx');
+    expect(search).toContain("router.push({ pathname: '/food/custom', params: openParams })");
+    expect(search).toContain("router.push({ pathname: '/food/scan', params: openParams })");
+    expect(read('custom.tsx')).toContain('afterSaveTarget(!!editId, !!created, params.day, params.pick)');
+    for (const file of ['scan.tsx', 'label.tsx']) {
+      const src = read(file);
+      expect(src).toContain('const flow = foodFlowParams(params);');
+      expect(src).not.toMatch(/params\.day \?/);
+    }
   });
 });
