@@ -42,12 +42,14 @@ function graph(entry: string): Set<string> {
 const isServerAction = (f: string) => /^\s*['"]use server['"]/m.test(readFileSync(f, 'utf8'));
 const SEND = join(LIB, 'send.ts');
 const WORKOUT = join(LIB, 'workout-confirm.ts');
+/** Thumbs on an answer: the kind, the thumb, a reason, the question only when shared. Never a message or client data. */
+const FEEDBACK = join(LIB, 'feedback.ts');
 
 describe('Sova: sending is reachable only from the Confirm button', () => {
   it('the loop, the read tools and the proxy call never reach the send, an action or a server module', () => {
-    for (const entry of ['loop.ts', 'tools.ts', 'proxy.ts', 'reads.ts', 'render.ts', 'routes.ts', 'workout.ts', 'workout-reads.ts']) {
+    for (const entry of ['loop.ts', 'ready.ts', 'tools.ts', 'proxy.ts', 'reads.ts', 'render.ts', 'routes.ts', 'workout.ts', 'workout-reads.ts']) {
       const g = graph(join(LIB, entry));
-      expect([...g].filter((f) => f === SEND || f === WORKOUT || isServerAction(f) || /actions\.tsx?$/.test(f)), entry).toEqual([]);
+      expect([...g].filter((f) => f === SEND || f === WORKOUT || f === FEEDBACK || isServerAction(f) || /actions\.tsx?$/.test(f)), entry).toEqual([]);
     }
   });
 
@@ -79,10 +81,18 @@ describe('Sova: sending is reachable only from the Confirm button', () => {
     expect(write).not.toMatch(/\.(insert|update|upsert|delete)\(|\.from\(|functions\.invoke/);
   });
 
+  it('thumbs write one row through their own database function, and only from the drawer', () => {
+    const text = readFileSync(FEEDBACK, 'utf8');
+    expect([...text.matchAll(/\.rpc\(\s*'([a-z_]+)'/g)].map((m) => m[1])).toEqual(['assistant_send_feedback']);
+    expect(text).not.toMatch(/\.(insert|update|upsert|delete)\(|\.from\(|functions\.invoke/);
+    const importers = FILES.filter((f) => importsOf(f).some((s) => resolveImport(f, s) === FEEDBACK));
+    expect(importers.sort()).toEqual([join(UI, 'ready-answer.tsx'), join(UI, 'sova-panel.tsx')].sort());
+  });
+
   it('no Sova file holds a server action, and only the send writes', () => {
     for (const f of FILES) {
       expect(isServerAction(f), f).toBe(false);
-      if (f === SEND || f === WORKOUT) continue;
+      if (f === SEND || f === WORKOUT || f === FEEDBACK) continue;
       const text = readFileSync(f, 'utf8');
       expect(text, f).not.toMatch(/\.(insert|update|upsert|delete)\(/);
       // Read-only database functions only, called as GET.
