@@ -15,6 +15,11 @@
 --   assistant_reaches_me             the phone's question: does Sova reach the signed-in client's coach?
 --   assistant_take_call              as in 20261231220000, and now answers 'no_access' for a coach without access.
 --
+-- Until the clients' off switch is live in the app, only test accounts (workspaces.is_test) can be given Sova. When it
+-- is live, a new migration:
+--   create or replace function private.assistant_client_switch_live() returns boolean
+--     language sql stable set search_path = '' as $$ select true $$;
+--
 -- Losing the coach role (removed from the workspace, or made a client) deletes the row, so getting the role back does
 -- not bring Sova back. A deleted workspace or account deletes its rows (foreign keys).
 --
@@ -43,6 +48,11 @@ grant select, insert, delete on table public.assistant_access to service_role;
 
 create function private.assistant_access_max_workspaces() returns integer
 language sql immutable set search_path = '' as $$ select 2 $$;
+
+-- Whether clients can turn Sova off in the app they have (the website and the phone update are out). The database can't
+-- see that, so it is said here, by a migration. Not live: admin_assistant_access_add takes test accounts only.
+create function private.assistant_client_switch_live() returns boolean
+language sql stable set search_path = '' as $$ select false $$;
 
 -- One lock for every insert, so two adds at the same time can't both take the last place. Each query in a plpgsql
 -- function takes a new snapshot, so the count after the lock sees a concurrent add that has committed.
@@ -113,6 +123,15 @@ begin
 end;
 $$;
 
+-- What the Coaches page shows: a note and greyed switches while this is false.
+create function public.admin_assistant_client_switch_live() returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.admin_require('readonly');
+  return private.assistant_client_switch_live();
+end;
+$$;
+
 -- True when added, false when the coach already had it. The membership row is locked until this commits, so a role
 -- change at the same moment waits and its trigger then removes the new row.
 create function public.admin_assistant_access_add(p_workspace uuid, p_coach uuid) returns boolean
@@ -128,6 +147,10 @@ begin
   for share;
   if v_found is null then
     raise exception 'admin: not a coach of that workspace' using errcode = 'P0002';
+  end if;
+  if not private.assistant_client_switch_live()
+    and not exists (select 1 from public.workspaces w where w.id = p_workspace and w.is_test) then
+    raise exception 'admin: clients can''t turn Sova off yet, so only test accounts' using errcode = 'P0001';
   end if;
   insert into public.assistant_access (workspace_id, coach_id, added_by) values (p_workspace, p_coach, auth.uid())
   on conflict (workspace_id, coach_id) do nothing;
@@ -241,11 +264,13 @@ comment on function public.assistant_take_call(uuid, uuid) is
 -- Grants --------------------------------------------------------------------------------------------------------------------
 
 revoke execute on function private.assistant_access_max_workspaces(), private.assistant_access_cap(),
-  private.assistant_access_follow_role(), private.assistant_has_access(uuid, uuid)
+  private.assistant_access_follow_role(), private.assistant_has_access(uuid, uuid), private.assistant_client_switch_live()
   from public, anon, authenticated, service_role;
 revoke execute on function public.admin_assistant_access_list(), public.admin_assistant_access_add(uuid, uuid),
-  public.admin_assistant_access_remove(uuid, uuid), public.my_assistant_workspace(), public.assistant_reaches_me()
+  public.admin_assistant_access_remove(uuid, uuid), public.my_assistant_workspace(), public.assistant_reaches_me(),
+  public.admin_assistant_client_switch_live()
   from public, anon, service_role;
 grant execute on function public.admin_assistant_access_list(), public.admin_assistant_access_add(uuid, uuid),
-  public.admin_assistant_access_remove(uuid, uuid), public.my_assistant_workspace(), public.assistant_reaches_me()
+  public.admin_assistant_access_remove(uuid, uuid), public.my_assistant_workspace(), public.assistant_reaches_me(),
+  public.admin_assistant_client_switch_live()
   to authenticated;

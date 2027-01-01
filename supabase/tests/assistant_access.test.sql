@@ -1,5 +1,5 @@
 begin;
-select plan(76);
+select plan(83);
 
 -- 20261231240000_assistant_access.sql: which coaches have the coach assistant (Sova), per coach and workspace, set only
 -- from the admin dashboard (design spec, section 2 item 20). No row = off. Nobody signed in to the website or the app
@@ -12,11 +12,12 @@ select is((select count(*)::int from pg_policies where schemaname = 'public' and
   'no policies: functions only');
 select table_privs_are('public', 'assistant_access', 'authenticated', array[]::text[], 'signed-in users have no direct access');
 select table_privs_are('public', 'assistant_access', 'anon', array[]::text[], 'anon has no direct access');
-select ok((select count(*) = 5 and bool_and(p.prosecdef and p.proconfig = array['search_path=""']
+select ok((select count(*) = 6 and bool_and(p.prosecdef and p.proconfig = array['search_path=""']
     and has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute'))
   from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('admin_assistant_access_list',
-    'admin_assistant_access_add', 'admin_assistant_access_remove', 'my_assistant_workspace', 'assistant_reaches_me')),
-  'all five functions: security definer, fixed search path, signed-in callers only (each checks who is asking)');
+    'admin_assistant_access_add', 'admin_assistant_access_remove', 'my_assistant_workspace', 'assistant_reaches_me',
+    'admin_assistant_client_switch_live')),
+  'all six functions: security definer, fixed search path, signed-in callers only (each checks who is asking)');
 select ok(not has_function_privilege('authenticated', 'private.assistant_has_access(uuid,uuid)', 'execute')
   and not has_function_privilege('anon', 'private.assistant_has_access(uuid,uuid)', 'execute'), 'the inner rule is not callable');
 select ok(not has_function_privilege('authenticated', 'public.assistant_take_call(uuid,uuid)', 'execute')
@@ -99,6 +100,27 @@ update public.admin_secure_sessions set code_at = now() where user_id = :'adm';
 select is((select count(*)::int from public.assistant_access), 0, 'none of the refused calls added anything');
 select is((select count(*)::int from public.admin_audit_log where action like 'assistant_access%'), 0,
   'and none wrote the audit log');
+
+-- Until the clients' off switch is live, only test accounts can be given Sova (the database refuses, not just the page).
+select tests.act_as_aal(:'adm', 'aal2');
+select is(public.admin_assistant_client_switch_live(), false, 'the off switch is not live until a migration says so');
+select throws_ok(format('select public.admin_assistant_access_add(%L, %L)', :'ws_a', :'coach_a'), 'P0001',
+  'admin: clients can''t turn Sova off yet, so only test accounts', 'a real coach cannot get it yet');
+select tests.act_as_aal(:'ro', 'aal2');
+select is(public.admin_assistant_client_switch_live(), false, 'any admin role can read that');
+select tests.act_as(:'coach_a');
+select throws_ok('select public.admin_assistant_client_switch_live()', '42501', null, 'a coach cannot');
+reset role;
+update public.workspaces set is_test = true where id = :'ws_c';
+select tests.act_as_aal(:'adm', 'aal2');
+select is(public.admin_assistant_access_add(:'ws_c', :'coach_c'), true, 'a test account can get it');
+select is(public.admin_assistant_access_remove(:'ws_c', :'coach_c'), true, 'and lose it');
+reset role;
+update public.workspaces set is_test = false where id = :'ws_c';
+select is((select count(*)::int from public.assistant_access), 0, 'nothing is left');
+-- From here on the switch is live (as the later migration that flips it will say).
+create or replace function private.assistant_client_switch_live() returns boolean
+  language sql stable set search_path = '' as $$ select true $$;
 
 -- The owner admin with a fresh code adds a coach.
 select tests.act_as_aal(:'adm', 'aal2');
