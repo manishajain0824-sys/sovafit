@@ -700,6 +700,27 @@ export type Database = {
           },
         ]
       }
+      assistant_usage: {
+        Row: {
+          bucket: string
+          calls: number
+          scope: string
+          subject: string
+        }
+        Insert: {
+          bucket: string
+          calls: number
+          scope: string
+          subject: string
+        }
+        Update: {
+          bucket?: string
+          calls?: number
+          scope?: string
+          subject?: string
+        }
+        Relationships: []
+      }
       automation_runs: {
         Row: {
           body: string | null
@@ -10019,12 +10040,21 @@ export type Database = {
         }[]
       }
       assistant_read_week: {
-        Args: { p_client: string; p_from: string; p_to: string; p_workspace: string }
+        Args: {
+          p_client: string
+          p_from: string
+          p_to: string
+          p_workspace: string
+        }
         Returns: {
           done: boolean
           name: string
           scheduled_on: string
         }[]
+      }
+      assistant_take_call: {
+        Args: { p_coach: string; p_workspace: string }
+        Returns: string
       }
       attach_client_form: {
         Args: { p_client: string; p_form: string }
