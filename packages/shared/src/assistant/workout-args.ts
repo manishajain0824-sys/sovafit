@@ -13,13 +13,13 @@ const EDIT_ACTIONS = ['change', 'replace', 'add', 'remove'] as const;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** Small models fill unused fields with null or "": those count as not given. */
-const blankless = (v: unknown): unknown => (isRecord(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null && x !== '')) : v);
+export const blankless = (v: unknown): unknown => (isRecord(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null && x !== '')) : v);
 
-const num = (min: number, max: number, whole: boolean) => {
+export const num = (min: number, max: number, whole: boolean) => {
   const n = z.number('must be a number').min(min, `must be ${min} or more`).max(max, `must be ${max} or less`);
   return z.preprocess((v) => (typeof v === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(v) ? Number(v) : v), whole ? n.int('must be a whole number') : n);
 };
-const words = (max: number) =>
+export const words = (max: number) =>
   z
     .string('must be text')
     .transform((s) => stripInvisible(s).trim())
@@ -87,12 +87,12 @@ const ChangeShape = z
 export type WorkoutChangeArgs = z.infer<typeof ChangeShape>;
 
 export const WEEKDAY_WORDS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
-const Day = z
+export const Day = z
   .string('must be text')
   .transform((s) => s.trim().toLowerCase())
   .refine((s) => /^\d{4}-\d{2}-\d{2}$/.test(s) || ['any_day', 'today', 'tomorrow', ...WEEKDAY_WORDS].includes(s), 'must be today, tomorrow, a weekday, YYYY-MM-DD or any_day');
 
-const ClientIds = z
+export const ClientIds = z
   .array(z.string().uuid('must be an id from find_client'), 'must be a list of ids from find_client')
   .min(1, 'give at least one client id')
   .max(20, 'at most 20 clients')

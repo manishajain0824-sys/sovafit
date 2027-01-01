@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { assistantSwitchWords, draftClientNotes, draftDayName, draftRows, draftSetsLine, type UnitsLike } from '@caltracker/shared';
 import type { WorkoutReads } from '@/lib/sova/workout';
 import { afterConfirm, confirmPayload, givenKey, isSaved, whoWords, type ConfirmOutcome, type WorkoutCard } from '@/lib/sova/workout-cards';
 import { confirmSovaWorkout } from '@/lib/sova/workout-confirm';
 import type { SovaDraft } from '@/lib/sova/workout';
 import { createBrowserSupabase } from '@/lib/supabase/client';
+import { useOnline } from './chat-bits';
 import { WarnIcon } from './icons';
 import base from './sova.module.css';
 import styles from './workout.module.css';
@@ -14,16 +15,6 @@ import styles from './workout.module.css';
 // The workout's Confirm card (drawing workout-v2, screens 5 to 9 and 12). Like the message card, its Confirm button's
 // click handler is the only caller of the write (sova-imports.test.ts): no form, no key handler, and never a chat
 // "yes". A second press while it works does nothing, and a retry reuses the same ids, so nothing is added twice.
-
-const online = (cb: () => void) => {
-  window.addEventListener('online', cb);
-  window.addEventListener('offline', cb);
-  return () => {
-    window.removeEventListener('online', cb);
-    window.removeEventListener('offline', cb);
-  };
-};
-const useOnline = () => useSyncExternalStore(online, () => navigator.onLine, () => true);
 
 const first = (name: string) => name.split(' ')[0] || name;
 

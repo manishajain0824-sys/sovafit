@@ -2,7 +2,7 @@ import { localAnswer, localAnswerWords as W, stripInvisible, type AssistantTurn,
 import { emptyThread, type SovaAnswer, type SovaThread } from './loop';
 import { clientLink } from './routes';
 import { runReadTool, type SovaClient, type SovaReads, type SovaView } from './tools';
-import { askedCoach } from './workout';
+import { askedSkill } from './skill-base';
 
 // Ready answers (drawing free-v1; plan sova-cost.md 1b-1e): questions answered by our own code, with no AI call. The
 // strict matcher lives in packages/shared (localAnswer). Nothing here can reach the proxy: it is never passed in. The
@@ -73,7 +73,7 @@ async function picks(clients: readonly SovaClient[], reads: SovaReads): Promise<
 export async function readyAnswer(input: { thread: SovaThread; question: string; today: string; reads: SovaReads; pick?: string }): Promise<{ thread: SovaThread; answer: SovaAnswer } | null> {
   const { question, reads } = input;
   // What the coach types now answers Sova's own question about a workout: that is the AI's.
-  if (!input.pick && askedCoach(input.thread.turns)) return null;
+  if (!input.pick && askedSkill(input.thread.turns) !== null) return null;
   let off: SovaClient[];
   let readable: SovaClient[];
   try {

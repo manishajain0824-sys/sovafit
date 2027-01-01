@@ -1,13 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { draftDayName, type IsoDate, type UnitsLike } from '@caltracker/shared';
 import { calendarLink, workoutLink } from '@/lib/sova/routes';
 import type { SovaClient } from '@/lib/sova/tools';
 import type { SovaDraft, WorkoutReads } from '@/lib/sova/workout';
 import { cancelWords, cardFor, confirmCard, dayWords, staleLine, whoWords, type WorkoutCard } from '@/lib/sova/workout-cards';
-import { ChevronIcon } from './icons';
+import { AskRows, ChipButton, ChipRow, People, PickMore } from './chat-bits';
 import { Row } from './reply-blocks';
 import base from './sova.module.css';
 import { DraftName, WorkoutDayCard, WorkoutDraftCard } from './workout-draft-card';
@@ -37,77 +37,6 @@ export type WorkoutActions = {
 
 const first = (name: string) => name.split(' ')[0] || name;
 const COUNT = ['', '', 'Two', 'Three', 'Four', 'Five'];
-
-function ChipRow({ children }: { children: ReactNode }) {
-  return <div className={`${base.wrap} ${styles.chips}`}>{children}</div>;
-}
-function ChipButton({ label, on, onClick }: { label: string; on?: boolean; onClick: () => void }) {
-  return (
-    <button type="button" className={`${base.pill} ${styles.chip} ${on ? styles.chipOn : ''}`} aria-pressed={on} onClick={onClick}>
-      {label}
-    </button>
-  );
-}
-
-function People({ people, onPick }: { people: { client: SovaClient; line: string }[]; onPick: (c: SovaClient) => void }) {
-  return (
-    <>
-      {people.map(({ client, line }) => (
-        <button key={client.id} type="button" className={`${base.row} ${styles.rowButton}`} onClick={() => onPick(client)}>
-          <span className={base.grow}>
-            <b>{client.name}</b>
-            <small>{line}</small>
-          </span>
-          <span className={base.chev}>
-            <ChevronIcon />
-          </span>
-        </button>
-      ))}
-    </>
-  );
-}
-
-function Ask({ card, fill }: { card: Extract<WorkoutCard, { kind: 'ask' }>; fill: (text: string) => void }) {
-  const [picks, setPicks] = useState<(string | null)[]>(() => card.rows.map(() => null));
-  const pick = (row: number, label: string) => {
-    const next = picks.map((p, i) => (i === row ? (p === label ? null : label) : p));
-    setPicks(next);
-    fill(next.filter((p) => p !== null).join(', '));
-  };
-  return card.rows.map((labels, row) => (
-    <ChipRow key={row}>
-      {labels.map((label) => (
-        <ChipButton key={label} label={label} on={picks[row] === label} onClick={() => pick(row, label)} />
-      ))}
-    </ChipRow>
-  ));
-}
-
-function More({ card, onNext, onBack }: { card: Extract<WorkoutCard, { kind: 'more' }>; onNext: (clients: SovaClient[]) => void; onBack: () => void }) {
-  const [on, setOn] = useState<string[]>([]);
-  return (
-    <>
-      <p className={base.lab}>Give it to more clients</p>
-      {card.people.length === 0 ? <p className={base.fine}>There is no one else to give it to.</p> : null}
-      <div className={styles.list}>
-        {card.people.map((c) => (
-          <label key={c.id} className={styles.tick}>
-            <input type="checkbox" checked={on.includes(c.id)} onChange={() => setOn((x) => (x.includes(c.id) ? x.filter((id) => id !== c.id) : [...x, c.id]))} />
-            {c.name}
-          </label>
-        ))}
-      </div>
-      <div className={`${base.btns} ${styles.btns}`}>
-        <button type="button" className={`${base.btn} ${base.sec}`} onClick={onBack}>
-          Back
-        </button>
-        <button type="button" className={`${base.btn} ${base.pri}`} disabled={on.length === 0} onClick={() => onNext(card.people.filter((c) => on.includes(c.id)))}>
-          Pick a day
-        </button>
-      </div>
-    </>
-  );
-}
 
 /** Sova's line above a card, or null where the card says it all. */
 function lead(card: WorkoutCard): ReactNode {
@@ -244,7 +173,7 @@ export function WorkoutTurn({
       );
       break;
     case 'ask':
-      inside = <Ask card={card} fill={fill} />;
+      inside = <AskRows rows={card.rows} fill={fill} />;
       break;
     case 'which':
     case 'clients':
@@ -278,7 +207,7 @@ export function WorkoutTurn({
     case 'more':
       inside = (
         <div className={`${base.hero} ${styles.hero}`}>
-          <More card={card} onBack={back} onNext={(clients) => toDay(clients.map((c) => first(c.name)).join(', '), { ...card.draft, clients })} />
+          <PickMore people={card.people} next="Pick a day" onBack={back} onNext={(clients) => toDay(clients.map((c) => first(c.name)).join(', '), { ...card.draft, clients })} />
         </div>
       );
       break;

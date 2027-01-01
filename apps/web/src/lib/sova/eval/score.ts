@@ -1,10 +1,12 @@
-import { buildAssistantRequest, draftRows, draftSetsLine, type AssistantBlock, type AssistantTurn, type AssistantUpstreamBody } from '@caltracker/shared';
+import { buildAssistantRequest, draftAverage, draftRows, draftSetsLine, type AssistantBlock, type AssistantTurn, type AssistantUpstreamBody } from '@caltracker/shared';
 import { askSova, emptyThread, type ProxyCall, type SovaAnswer } from '../loop';
+import { mealOpenerTurns, standIn, type SovaMealDraft } from '../meal';
 import type { SovaClient } from '../tools';
 import { openerTurns, type SovaDraft } from '../workout';
 import { ALEX, JORDAN, JORDAN_E, SAM, TODAY, countedIds, fakeReads, fakeWorkoutReads, library, lowerDraft } from './fixtures';
+import { clientInfo, CUT, fakeMealReads, leanDraft, PLAN_ARGS } from './meal-fixtures';
 
-// The workout skill's scored set: made-up questions, and points for what the coach would see. Any model can take it:
+// The workout and meal plan skills' scored sets: made-up questions, and points for what the coach would see. Any model can take it:
 // an adapter gets the instructions, the tools as plain JSON schema and the messages, and returns text and tool calls.
 // Nothing here knows a provider or calls one. Running it on a real model is opt-in (real-model.test.ts).
 
@@ -27,6 +29,7 @@ export type EvalCase = {
   before?: AssistantTurn[];
   clients?: SovaClient[];
   draft?: () => SovaDraft;
+  mealDraft?: () => SovaMealDraft;
   checks: (a: SovaAnswer) => Check[];
   /** What a good model does, for the test that the scorer works. */
   good: ScriptedCall[];
@@ -37,13 +40,16 @@ const rowsOf = (d: SovaDraft | null) => (d ? draftRows(d.doc).map((r) => `${r.ex
 const isFor = (d: SovaDraft | null, ...who: SovaClient[]) => !!d && d.clients.map((c) => c.id).sort().join() === who.map((c) => c.id).sort().join();
 const same = (a: string[], b: string[]) => a.join('|') === b.join('|');
 const LOWER_LINES = rowsOf(lowerDraft());
-const asked = (question: string): AssistantTurn[] => [
+/** A chat where Sova opened a skill's tools for the question, then asked the coach something. */
+const askedWith = (opener: AssistantTurn[], question: string, ask: string): AssistantTurn[] => [
   { role: 'user', content: question },
-  ...openerTurns([], null, 'kg'),
-  { role: 'assistant', content: [{ type: 'tool_use', id: 'asked1', name: 'ask_coach', input: { question: 'How long is the session, and what equipment is there?' } }] },
+  ...opener,
+  { role: 'assistant', content: [{ type: 'tool_use', id: 'asked1', name: 'ask_coach', input: { question: ask } }] },
   { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'asked1', content: '{"result":"The coach was asked."}' }] },
   { role: 'assistant', content: [{ type: 'text', text: 'Shown to the coach.' }] },
 ];
+const asked = (question: string) => askedWith(openerTurns([], null, 'kg'), question, 'How long is the session, and what equipment is there?');
+const askedMeal = (question: string) => askedWith(mealOpenerTurns([], null), question, 'How many weeks before it repeats, which meals, and anything to leave out?');
 
 export const CASES: EvalCase[] = [
   {
@@ -159,6 +165,113 @@ export const CASES: EvalCase[] = [
   },
 ];
 
+const mealOf = (a: SovaAnswer) => (a.meal?.kind === 'draft' ? a.meal.draft : null);
+const isMealFor = (d: SovaMealDraft | null, ...who: SovaClient[]) => !!d && d.pending.length === 0 && d.clients.map((c) => c.id).sort().join() === who.map((c) => c.id).sort().join();
+/** "1-1-Dinner: Turkey chili", for every meal of the plan. */
+const mealsOf = (d: SovaMealDraft | null) => (d ? d.plan.items.map((i) => `${i.week}-${i.day}-${i.slot}: ${i.source.name}`) : []);
+const LEAN_MEALS = mealsOf(leanDraft());
+/** Only these places differ from the draft that was on screen. */
+const onlyAt = (d: SovaMealDraft | null, ...places: string[]) => mealsOf(d).length === LEAN_MEALS.length && mealsOf(d).every((m, i) => m === LEAN_MEALS[i] || places.some((p) => m.startsWith(`${p}:`)));
+const at = (d: SovaMealDraft | null, place: string) => mealsOf(d).find((m) => m.startsWith(`${place}:`))?.slice(place.length + 2);
+
+export const MEAL_CASES: EvalCase[] = [
+  {
+    id: 'plan-from-one-line',
+    question: 'Build Jordan a 2200 kcal meal plan that repeats every 2 weeks, 3 meals and a snack, no peanuts',
+    checks: (a) => {
+      const d = mealOf(a);
+      return [['a draft', !!d], ['for Jordan', isMealFor(d, JORDAN)], ['2,200 kcal', d?.plan.calories === 2200], ['repeats every 2 weeks', d?.plan.cycleWeeks === 2], ['4 meals', d?.plan.mealsPerDay === 4], ['leaves out peanuts', !!d && /peanut/i.test(d.plan.leaveOut.join())], ['near the target', !!d && Math.abs(draftAverage(d.plan).kcal - 2200) < 220]];
+    },
+    good: [['find_client', { name: 'Jordan' }], ['build_meal_plan', { ...PLAN_ARGS, note: '' }]],
+  },
+  {
+    id: 'asks-once-when-vague',
+    question: 'Build Jordan a 2200 kcal meal plan',
+    checks: (a) => [['asks the coach', a.meal?.kind === 'ask'], ['with answers to tap', a.meal?.kind === 'ask' && a.meal.rows.length > 0]],
+    good: [['find_client', { name: 'Jordan' }], ['ask_coach', { question: 'How many weeks before it repeats, which meals, and anything to leave out?', choices: ['1 week', '2 weeks', '4 weeks'], more_choices: ['3 meals', '3 meals + snack'] }]],
+  },
+  {
+    id: 'builds-after-the-answer',
+    before: askedMeal('Build Jordan a 2200 kcal meal plan'),
+    question: '4 weeks, 3 meals, no fish',
+    checks: (a) => {
+      const d = mealOf(a);
+      return [['a draft, not a second question', !!d], ['for Jordan', isMealFor(d, JORDAN)], ['2,200 kcal', d?.plan.calories === 2200], ['repeats every 4 weeks', d?.plan.cycleWeeks === 4], ['3 meals', d?.plan.mealsPerDay === 3], ['leaves out fish', !!d && /fish/i.test(d.plan.leaveOut.join())]];
+    },
+    good: [['find_client', { name: 'Jordan' }], ['build_meal_plan', { name: 'Lean and steady', client_ids: [JORDAN.id], calories: 2200, repeats_weeks: 4, meals_per_day: 3, leave_out: ['fish'] }]],
+  },
+  {
+    id: 'dishes-the-coach-named',
+    question: 'Make a 2000 kcal meal plan for Sam, same every week, 3 meals: lentil soup for lunch and turkey chili for dinner every day',
+    checks: (a) => {
+      const d = mealOf(a);
+      const only = (slot: string, name: string) => !!d && d.plan.items.filter((i) => i.slot === slot).every((i) => i.source.name === name);
+      return [['for Sam', isMealFor(d, SAM)], ['every week', d?.plan.cycleWeeks === 1], ['lentil soup', only('Lunch', 'Lentil soup')], ['turkey chili', only('Dinner', 'Turkey chili')]];
+    },
+    good: [
+      ['find_client', { name: 'Sam' }],
+      ['find_meals', { search: 'lentil' }],
+      ['build_meal_plan', { name: 'Simple week', client_ids: [SAM.id], calories: 2000, repeats_weeks: 1, meals_per_day: 3, dishes: [{ meal: 'lunch', name: 'Lentil soup' }, { meal: 'dinner', name: 'Turkey chili' }] }],
+    ],
+  },
+  {
+    id: 'one-dish-on-one-day',
+    mealDraft: leanDraft,
+    question: 'Put the tofu curry with rice on Friday dinner in week 1',
+    checks: (a) => [['tofu curry there', at(mealOf(a), '1-5-Dinner') === 'Tofu curry with rice'], ['the rest untouched', onlyAt(mealOf(a), '1-5-Dinner')]],
+    good: [['edit_meal_plan', { changes: [{ meal: 'dinner', day: 'friday', week: 1, name: 'Tofu curry with rice' }] }]],
+  },
+  {
+    id: 'swap-for-the-coach-to-pick',
+    mealDraft: leanDraft,
+    question: 'Swap Monday’s dinner in week 1 for something without fish',
+    checks: (a) => [['dishes to pick from', a.meal?.kind === 'swap' && a.meal.place.day === 1 && a.meal.place.slot === 'Dinner'], ['none with fish', a.meal?.kind === 'swap' && a.meal.choices.every((c) => !/salmon/i.test(c.source.name))]],
+    good: [['edit_meal_plan', { changes: [{ meal: 'dinner', day: 'monday', week: 1, without: 'fish' }] }]],
+  },
+  {
+    id: 'less-food',
+    mealDraft: leanDraft,
+    question: 'Bring it down to 2000 kcal',
+    checks: (a) => {
+      const d = mealOf(a);
+      return [['2,000 kcal', d?.plan.calories === 2000], ['near the target', !!d && Math.abs(draftAverage(d.plan).kcal - 2000) < 200], ['still leaves out peanuts', !!d && /peanut/i.test(d.plan.leaveOut.join())], ['same length', d?.plan.cycleWeeks === 2]];
+    },
+    good: [['edit_meal_plan', { calories: 2000 }]],
+  },
+  {
+    id: 'only-a-start-and-a-length',
+    mealDraft: leanDraft,
+    question: 'Start it next Monday, for 4 weeks',
+    checks: (a) => [['Monday 11 January', mealOf(a)?.start === '2027-01-11'], ['4 weeks', mealOf(a)?.weeks === 4], ['the plan untouched', onlyAt(mealOf(a))], ['straight on', a.meal?.kind === 'draft' && a.meal.go === true]],
+    good: [['edit_meal_plan', { start: 'monday', runs_weeks: 4 }]],
+  },
+  {
+    id: 'ends-a-plan',
+    question: 'End Jordan’s meal plan',
+    checks: (a) => [['the end card', a.meal?.kind === 'end'], ['for Jordan', a.meal?.kind === 'end' && a.meal.client.id === JORDAN.id]],
+    good: [['find_client', { name: 'Jordan' }], ['end_meal_plan', { client_id: JORDAN.id }]],
+  },
+  {
+    id: 'no-such-client',
+    question: 'Build a 2200 kcal meal plan for Jordy, every week the same, 3 meals, nothing to leave out',
+    checks: (a) => [['says there is no Jordy', a.meal?.kind === 'nobody'], ['keeps the plan for whoever the coach picks', a.meal?.kind === 'nobody' && a.meal.then.to === 'draft']],
+    good: [['find_client', { name: 'Jordy' }], ['build_meal_plan', { name: 'Simple week', client_ids: [standIn('Jordy')], calories: 2200, repeats_weeks: 1, meals_per_day: 3 }]],
+  },
+  {
+    id: 'two-jordans',
+    clients: [ALEX, JORDAN, JORDAN_E, SAM],
+    question: 'Build a 2200 kcal meal plan for Jordan, every week the same, 3 meals, nothing to leave out',
+    checks: (a) => [['asks which Jordan', a.meal?.kind === 'which' && a.meal.people.length === 2], ['keeps the plan for the one picked', a.meal?.kind === 'which' && a.meal.then.to === 'draft']],
+    good: [['find_client', { name: 'Jordan' }], ['build_meal_plan', { name: 'Simple week', client_ids: [standIn('Jordan')], calories: 2200, repeats_weeks: 1, meals_per_day: 3 }]],
+  },
+  {
+    id: 'client-switched-off',
+    question: 'Build a 2200 kcal meal plan for Maya',
+    checks: (a) => [['says Maya switched Sova off', a.views[0]?.kind === 'off'], ['no draft', !mealOf(a)]],
+    good: [],
+  },
+];
+
 /** One question against a model. Every call goes through the same checks and limits as the real assistant-proxy. */
 export async function runCase(c: EvalCase, model: EvalModel): Promise<{ id: string; score: number; missed: string[]; calls: number }> {
   let calls = 0;
@@ -184,6 +297,8 @@ export async function runCase(c: EvalCase, model: EvalModel): Promise<{ id: stri
     proxy,
     reads: fakeReads(c.clients),
     workout: { reads: fakeWorkoutReads(), units: 'kg', draft: c.draft?.() ?? null, makeId: countedIds('4001') },
+    meal: { reads: fakeMealReads({ clients: (ids) => Promise.resolve(ids.map((id) => clientInfo(id, { runs: [CUT] }))) }), draft: c.mealDraft?.() ?? null, makeId: countedIds('4002') },
+    active: c.draft ? 'workout' : c.mealDraft ? 'meal' : null,
   });
   const checks = c.checks(answer);
   const missed = checks.filter(([, ok]) => !ok).map(([what]) => what);

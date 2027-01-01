@@ -47,6 +47,7 @@ select is(
     'assistant_client_allowed',    -- yes/no for a client of a workspace in my_coach_workspaces (two-step built in)
     'assistant_clients_off',       -- refuses unless the workspace is in my_coach_workspaces (two-step built in)
     'assistant_ids_off',           -- refuses unless the workspace is in my_coach_workspaces (two-step built in)
+    'assistant_meal_foods',        -- shared foods and the workspace's own, only for my_assistant_workspace (two-step built in)
     'assistant_reaches_me',        -- yes/no about the caller as a client: does their coach have Sova; reads no rows back
     'assistant_read_clients',      -- names only for a workspace in my_coach_workspaces (two-step built in)
     'can_delete_progress_photo_file', -- storage policy: only files in the caller's own folder that no photo uses

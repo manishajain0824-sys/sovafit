@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { ALEX, JORDAN, JORDAN_E, LOWER_ROWS, MAYA, SAM, TODAY, countedIds, fakeReads, fakeWorkoutReads, lowerDraft } from './eval/fixtures';
 import { askSova, emptyThread, type ProxyCall, type SovaThread } from './loop';
 import type { SovaReads } from './tools';
-import { lastTrainedLine, type SovaDraft, type WorkoutReads } from './workout';
+import { lastTrainedLine } from './skill-base';
+import type { SovaDraft, WorkoutReads } from './workout';
 
 const call = (id: string, name: string, input: Record<string, unknown>): AssistantBlock => ({ type: 'tool_use', id, name, input });
 const text = (t: string): AssistantBlock => ({ type: 'text', text: t });

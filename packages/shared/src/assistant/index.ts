@@ -1,4 +1,4 @@
-export { ASSISTANT_NAME, ASSISTANT_REFUSAL, ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT } from './prompt';
+export { ASSISTANT_MEAL_PROMPT, ASSISTANT_NAME, ASSISTANT_REFUSAL, ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT } from './prompt';
 export { stripInvisible } from './text';
 export { assistantSwitchWords, offClientNamed, type NamedClient } from './client-switch';
 export {
@@ -27,6 +27,7 @@ export {
   assistantReply,
   assistantWorstCaseMicroUsd,
   buildAssistantRequest,
+  skillOf,
   type AssistantBlock,
   type AssistantLimits,
   type AssistantReply,
@@ -90,3 +91,40 @@ export {
   type LocalIntentKind,
   type LocalStep,
 } from './local-answer';
+export { BuildMealPlanArgs, EditMealPlanArgs, EndMealPlanArgs, FindFoodsArgs, FindMealsArgs, isOpenSwap, wantsMealPlan, type MealChangeArgs } from './meal-args';
+export { checkAll, foodIngredients, leaveOuts, savedLeaveOuts, type LeaveOut, type MealIngredient, type SavedFoodNotes } from './meal-leave-out';
+export {
+  buildMealDraft,
+  draftAverage,
+  draftDayItems,
+  draftDayList,
+  draftDayTotals,
+  dropFlagged,
+  editMealDraft,
+  findDish,
+  fittingRecipes,
+  itemMacros,
+  lowCalories,
+  mealDate,
+  mealDraftForModel,
+  mealSlots,
+  mealFlags,
+  mealPlanEffect,
+  mealPlanEnd,
+  mealPlanPayload,
+  mealRange,
+  runningPlan,
+  searchDishes,
+  mealSwapChoice,
+  mealSwapChoices,
+  swapMeal,
+  weeksUntil,
+  type LowCalories,
+  type MealDraft,
+  type MealFlag,
+  type MealItem,
+  type MealPlace,
+  type MealRun,
+  type MealSource,
+  type SwapChoice,
+} from './meal-draft';
