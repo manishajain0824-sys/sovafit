@@ -227,6 +227,13 @@ describe('Sova loop', () => {
     expect(told.content[0]!.content).toContain('nothing is sent until the coach presses Confirm');
   });
 
+  it('a page with Help steps asks the model once more, so the steps it gives are Help\u2019s', async () => {
+    const { proxy, sent } = fakeProxy([[call('t1', 'find_page', { topic: 'invite_client' })], [text('Open Clients, then Invite.')]]);
+    const { answer } = await askSova({ thread: emptyThread(), question: 'How do I invite a client?', today: TODAY, proxy, reads });
+    expect([answer.error, answer.texts, answer.views.length, sent.length]).toEqual([null, ['Open Clients, then Invite.'], 1, 2]);
+    expect(JSON.stringify(sent[1])).toContain('help_steps');
+  });
+
   it('a page link or the list of what Sova can do ends the question', async () => {
     for (const [name, input] of [['find_page', { topic: 'units' }], ['what_i_can_do', {}]] as const) {
       const { proxy, sent } = fakeProxy([[text('It’s in your profile.'), call('t1', name, input)]]);
