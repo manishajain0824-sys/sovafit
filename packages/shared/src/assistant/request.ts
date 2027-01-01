@@ -7,8 +7,8 @@ import { assistantTool, assistantToolDefinitions, type FlatObjectSchema } from '
 // The assistant-proxy Edge Function's pure half (design spec, section 2 item 20). The browser runs the tool loop and
 // sends only the conversation; this builds the whole Messages API body on the server: fixed model, our prompt and our
 // tools, an output cap, and nothing else the browser sent. Unknown fields are dropped by the schemas below. Replies
-// go back filtered the same way. No database here: what needs one (per-coach rates, daily totals, the kill switch
-// per coach) is listed in the spec item.
+// go back filtered the same way. No database here: call counts and daily limits live in the database
+// (assistant_take_call); what still needs one (the kill switch per coach) is listed in the spec item.
 
 export const ASSISTANT_MODEL = 'claude-haiku-5-5';
 export const ASSISTANT_MODELS: readonly string[] = [ASSISTANT_MODEL];

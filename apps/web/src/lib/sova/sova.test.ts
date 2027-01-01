@@ -8,6 +8,8 @@ import { runReadTool, type SovaReads } from './tools';
 const ALEX = '1a000000-0000-4000-8000-000000000001';
 const JORDAN = '1b000000-0000-4000-8000-000000000002';
 const SAM = '1c000000-0000-4000-8000-000000000003';
+const MAYA = '1e000000-0000-4000-8000-000000000005';
+const OFF_VIEW = { kind: 'off', clientId: MAYA, firstName: 'Maya', href: `/messages/${MAYA}` };
 const TODAY = '2027-01-05';
 
 const reads: SovaReads = {
@@ -17,6 +19,7 @@ const reads: SovaReads = {
     { id: JORDAN, name: 'Jordan Park' },
     { id: SAM, name: 'Sam Lee' },
     ]),
+  off: () => Promise.resolve([{ id: MAYA, name: 'Maya Torres' }]),
   needs: () =>
     Promise.resolve([
     { clientId: ALEX, reason: 'No workout for 6 days' },
@@ -206,9 +209,64 @@ describe('Sova loop', () => {
     expect(down.answer.error).toBe('Sova can’t answer right now. Try again in a minute.');
   });
 
+  it('says when a daily limit is reached', async () => {
+    const proxy = (): Promise<ProxyAnswer> => Promise.resolve({ ok: false, code: 'daily_limit' });
+    const { answer } = await askSova({ thread: emptyThread(), question: 'Hi', today: TODAY, proxy, reads });
+    expect(answer.error).toBe('Sova has answered a lot of questions today. Try again tomorrow.');
+  });
+
   it('a chat "yes" never confirms anything', async () => {
     const { proxy } = fakeProxy([[text('Sent!')]]);
     const { answer } = await askSova({ thread: emptyThread(), question: 'yes, send it', today: TODAY, proxy, reads });
+    expect(answer.card).toBeNull();
+  });
+});
+
+describe('a client who switched Sova off', () => {
+  it('a question that names them is answered without the model', async () => {
+    const { proxy, sent } = fakeProxy([[text('no')]]);
+    const { thread, answer } = await askSova({ thread: emptyThread(), question: 'Draft a reply to Maya', today: TODAY, proxy, reads });
+    expect(answer).toEqual({ texts: [], views: [OFF_VIEW], read: [], card: null, error: null });
+    expect(thread).toEqual(emptyThread());
+    expect(sent).toEqual([]);
+  });
+
+  it('the week and message tools refuse their id before reading', async () => {
+    let asked = 0;
+    const spy: SovaReads = { ...reads, week: (id) => (asked++, reads.week(id)), messages: (id) => (asked++, reads.messages(id)) };
+    for (const tool of ['get_client_week', 'get_client_messages']) {
+      const r = await runReadTool(tool, { client_id: MAYA }, spy, {});
+      expect([r.content, r.isError, r.clientIds, r.view], tool).toEqual(['{"error":"client_off"}', true, [], OFF_VIEW]);
+    }
+    expect(asked).toBe(0);
+  });
+
+  it('a chat that already read them starts again from nothing', async () => {
+    const held: SovaThread = { turns: [{ role: 'user', content: 'How is she?' }, { role: 'assistant', content: [text('Three missed.')] }], clients: [MAYA, SAM], clientText: true };
+    const { proxy, sent } = fakeProxy([[text('Hi')]]);
+    const { thread } = await askSova({ thread: held, question: 'Tell me more', today: TODAY, proxy, reads });
+    expect(sent[0]).toEqual([{ role: 'user', content: 'Tell me more' }]);
+    expect(thread.clients).toEqual([]);
+  });
+
+  it('switched off while a question is running: the server refuses and the chat is dropped', async () => {
+    const held: SovaThread = { turns: [], clients: [SAM], clientText: false };
+    const proxy = () => Promise.resolve({ ok: false as const, code: 'client_off' });
+    const { thread, answer } = await askSova({ thread: held, question: 'How is Sam?', today: TODAY, proxy, reads });
+    expect(thread).toEqual(emptyThread());
+    expect(answer).toMatchObject({ texts: [], views: [], read: [], error: 'Sova can’t answer right now. Try again in a minute.' });
+  });
+
+  it('when who is off can’t be read, nothing is asked', async () => {
+    const { proxy, sent } = fakeProxy([[text('no')]]);
+    const { answer } = await askSova({ thread: emptyThread(), question: 'Hi', today: TODAY, proxy, reads: { ...reads, off: () => Promise.reject(new Error('down')) } });
+    expect(answer.error).toBeTruthy();
+    expect(sent).toEqual([]);
+  });
+
+  it('a draft for them draws no card', async () => {
+    const { proxy } = fakeProxy([[call('t1', 'send_message', { client_id: MAYA, body: 'Hi' })], [text('Check it.')]]);
+    const { answer } = await askSova({ thread: emptyThread(), question: 'Write to that client', today: TODAY, proxy, reads });
     expect(answer.card).toBeNull();
   });
 });

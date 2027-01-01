@@ -130,7 +130,7 @@ export function CoachChrome({ userId, workspaceId, workspaceName, unread, notifi
       <DiscardToast />
       <AddedToast />
       {/* Sova, the coach assistant: nothing unless switched on for this coach's workspace. */}
-      <SovaLauncher userId={userId} workspaceId={workspaceId} />
+      <SovaLauncher workspaceId={workspaceId} />
     </div>
     </UnreadTotalProvider>
     </NotificationProvider>

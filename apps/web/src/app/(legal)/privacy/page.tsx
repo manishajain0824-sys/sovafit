@@ -53,6 +53,12 @@ export default function PrivacyPage() {
           Those messages stay in the chat after you leave it. Sovafit staff look at accounts only to fix problems, and we keep a log of key staff actions, such as opening an
           account in support view.
         </p>
+        <p>
+          <b>Turning Sova off for your data:</b> you can stop Sova looking up your data from then on, at any
+          time in the app: Profile, then “My coach’s AI assistant may read my data”. What your coach types to
+          Sova, or what is written in other people’s messages that Sova reads, can still reach Anthropic and may
+          mention you. Your coach can still see your data and help you as before.
+        </p>
       </LegalSection>
       <LegalSection title="Apple Health and Health Connect">
         <p>
@@ -84,6 +90,20 @@ export default function PrivacyPage() {
           Supabase (database and file storage), Cloudflare (website), Resend (emails), Apple (iPhone notifications), Google
           (Android notifications, through Firebase Cloud Messaging), Google Play (Android app downloads and updates) and
           PostHog (usage statistics). They only process data to run Sovafit.
+        </p>
+        <p>
+          <b>Sova, the AI assistant for coaches:</b> your coach can ask Sova, an AI assistant in Sovafit, about
+          their clients. To answer, Sovafit sends what your coach types and the data needed for the question to
+          Anthropic (the company behind Claude, in the United States): your name and whether you are active,
+          when you joined and last trained, your workouts from the last 7 days (names, done or missed) and
+          recent messages between you and your coach. Photos, documents, health app readings, body measurements,
+          email addresses and phone numbers are not looked up by Sova. Anthropic says it does not train its
+          models on this data by default and normally deletes it within 30 days; content it flags for misuse can
+          be kept longer.
+        </p>
+        <p>
+          Sovafit does not save your coach’s conversations with Sova. A message Sova drafts is sent to you only
+          when your coach confirms it.
         </p>
       </LegalSection>
       <LegalSection title="Deleting your data">

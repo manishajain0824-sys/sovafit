@@ -1,15 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ASSISTANT_LIMITS, localToday, stripInvisible } from '@caltracker/shared';
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { ASSISTANT_LIMITS, assistantSwitchWords, localToday, stripInvisible } from '@caltracker/shared';
 import { askSova, emptyThread, type SovaAnswer, type SovaThread } from '@/lib/sova/loop';
 import { proxyCaller } from '@/lib/sova/proxy';
 import { supabaseReads } from '@/lib/sova/reads';
 import { sovaPieces } from '@/lib/sova/render';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { ConfirmCard } from './confirm-card';
-import { ChevronIcon, CloseIcon, EyeIcon, PlusIcon, UpIcon } from './icons';
+import { ChevronIcon, CloseIcon, EyeIcon, LockIcon, OffIcon, PlusIcon, UpIcon } from './icons';
 import styles from './sova.module.css';
 
 // Sova's drawer (drawing v3, screens 1 to 3: welcome, a conversation, the Confirm card). The chat lives in this page
@@ -35,6 +35,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 /** One answer: the model's plain text, then what our code drew (client rows, links, the card), then what Sova read. */
 export function SovaAnswerView({ answer, workspaceId, names, onLeave }: { answer: SovaAnswer; workspaceId: string; names: ReadonlyMap<string, string>; onLeave?: () => void }) {
   const leave = () => onLeave?.();
+  const off = answer.views.find((v) => v.kind === 'off');
   const readNames = answer.read.map((id) => names.get(id)).filter((n): n is string => !!n);
   return (
     <div className={styles.bot}>
@@ -65,6 +66,21 @@ export function SovaAnswerView({ answer, workspaceId, names, onLeave }: { answer
                 </span>
               </Link>
             ))
+          ) : v.kind === 'off' ? (
+            <Fragment key={i}>
+              <div className={`card-nested ${styles.off}`}>
+                <span className={styles.offIcon}>
+                  <OffIcon size={16} />
+                </span>
+                <span>{assistantSwitchWords.answer(v.firstName)}</span>
+              </div>
+              {v.href ? (
+                <Link href={v.href} className={styles.link} onClick={leave}>
+                  Open {v.firstName}’s messages
+                  <ChevronIcon size={14} />
+                </Link>
+              ) : null}
+            </Fragment>
           ) : (
             <Link key={i} href={v.href} className={styles.link} onClick={leave}>
               {v.label}
@@ -74,6 +90,12 @@ export function SovaAnswerView({ answer, workspaceId, names, onLeave }: { answer
         )}
         {answer.card ? <ConfirmCard card={answer.card} workspaceId={workspaceId} /> : null}
         {answer.error ? <p className={styles.error}>{answer.error}</p> : null}
+        {off ? (
+          <p className={styles.read}>
+            <LockIcon />
+            {assistantSwitchWords.answerRead(off.firstName)}
+          </p>
+        ) : null}
         {answer.read.length > 0 ? (
           <p className={styles.read} title={readNames.join(', ')}>
             <EyeIcon />
@@ -85,7 +107,7 @@ export function SovaAnswerView({ answer, workspaceId, names, onLeave }: { answer
   );
 }
 
-export function SovaPanel({ open, userId, workspaceId, onClose }: { open: boolean; userId: string; workspaceId: string; onClose: () => void }) {
+export function SovaPanel({ open, workspaceId, onClose }: { open: boolean; workspaceId: string; onClose: () => void }) {
   const [items, setItems] = useState<Item[]>([]);
   const [thread, setThread] = useState<SovaThread>(emptyThread);
   const [busy, setBusy] = useState(false);
@@ -101,7 +123,7 @@ export function SovaPanel({ open, userId, workspaceId, onClose }: { open: boolea
   useEffect(() => {
     if (!open) return;
     let live = true;
-    supabaseReads(supabase, workspaceId, userId, localToday())
+    supabaseReads(supabase, workspaceId, localToday())
       .clients()
       .then((list) => live && setNames(new Map(list.map((c) => [c.id, c.name]))))
       .catch(() => {});
@@ -112,7 +134,7 @@ export function SovaPanel({ open, userId, workspaceId, onClose }: { open: boolea
       live = false;
       window.removeEventListener('keydown', onKey);
     };
-  }, [open, supabase, workspaceId, userId, onClose]);
+  }, [open, supabase, workspaceId, onClose]);
 
   useEffect(() => {
     body.current?.scrollTo({ top: body.current.scrollHeight });
@@ -126,7 +148,7 @@ export function SovaPanel({ open, userId, workspaceId, onClose }: { open: boolea
     setItems((xs) => [...xs, { id: nextId.current++, kind: 'me', text: question }]);
     setBusy(true);
     const today = localToday();
-    const out = await askSova({ thread, question, today, proxy: proxyCaller(supabase), reads: supabaseReads(supabase, workspaceId, userId, today) }).catch(() => ({
+    const out = await askSova({ thread, question, today, proxy: proxyCaller(supabase), reads: supabaseReads(supabase, workspaceId, today) }).catch(() => ({
       thread,
       answer: { texts: [], views: [], read: [], card: null, error: 'Sova can’t answer right now. Try again in a minute.' } satisfies SovaAnswer,
     }));

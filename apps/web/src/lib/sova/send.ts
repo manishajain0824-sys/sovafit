@@ -8,12 +8,16 @@ import { assistantTool, sendMessageActionInput, type Database, type SendMessageT
 // is drawn, so a double click or a retry stores one message.
 
 type Db = SupabaseClient<Database>;
-export type SendOutcome = 'sent' | 'not_client' | 'failed';
+export type SendOutcome = 'sent' | 'not_client' | 'off' | 'failed';
 
 export async function sendSovaCard(supabase: Db, workspaceId: string, card: { clientId: string; body: string; clientMsgId: string }): Promise<SendOutcome> {
   const parsed = assistantTool('send_message')!.args.safeParse({ client_id: card.clientId, body: card.body });
   if (!parsed.success) return 'failed';
   const args = parsed.data as SendMessageToolArgs;
+  // The client may have switched the assistant off after the card was drawn: its draft is then not sent.
+  const off = await supabase.rpc('assistant_ids_off', { p_workspace: workspaceId, p_ids: [args.client_id] });
+  if (off.error || !Array.isArray(off.data)) return 'failed';
+  if (off.data.length > 0) return 'off';
   const found = await supabase.from('conversations').select('id').eq('workspace_id', workspaceId).eq('client_id', args.client_id).maybeSingle();
   if (found.error) return 'failed';
   let conversationId = found.data?.id ?? null;
