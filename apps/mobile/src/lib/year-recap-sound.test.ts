@@ -6,7 +6,7 @@ const { player, createAudioPlayer, setAudioModeAsync } = vi.hoisted(() => {
   return { player, createAudioPlayer: vi.fn(() => player), setAudioModeAsync: vi.fn(() => Promise.resolve()) };
 });
 vi.mock('expo-audio', () => ({ createAudioPlayer, setAudioModeAsync }));
-vi.mock('../../assets/sounds/year-recap-loop.wav', () => ({ default: 1 }));
+vi.mock('../../assets/sounds/year-recap-tune.m4a', () => ({ default: 1 }));
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
