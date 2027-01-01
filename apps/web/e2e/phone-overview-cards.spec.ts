@@ -1,5 +1,5 @@
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
-import { browserToday, demoWorkspace, freshClient } from './assign-helpers';
+import { addDays, browserToday, demoWorkspace, freshClient } from './assign-helpers';
 import { seedLog, serviceClient, signInAsCoach } from './helpers';
 
 // Smaller Overview cards on a phone (approved 1 Jan 2027). Only under 600 px; from there the page is as before.
@@ -32,6 +32,13 @@ async function openOverview(page: Page, done = false): Promise<void> {
   await signInAsCoach(page);
   const workout = await admin.from('workouts').insert({ workspace_id: workspaceId, client_id: id, scheduled_on: await browserToday(page), name: 'Legs' }).select('id').single();
   if (workout.error) throw workout.error;
+  // Readings, so Body metrics has its chart and Period picker.
+  for (const [offset, kg] of [[-9, 65], [-1, 64.2]] as const) {
+    const m = await admin.from('body_measurements').insert({ workspace_id: workspaceId, client_id: id, measured_on: addDays(await browserToday(page), offset), source: 'coach' }).select('id').single();
+    if (m.error) throw m.error;
+    const v = await admin.from('body_measurement_values').insert({ measurement_id: m.data.id, metric_key: 'weight_kg', value: kg });
+    if (v.error) throw v.error;
+  }
   if (done) {
     const at = new Date().toISOString();
     await seedLog(admin, { workspaceId, clientId: id, name: 'Legs', plannedWorkoutId: workout.data.id, startedAt: at, finishedAt: at });
@@ -92,6 +99,26 @@ test('phone: tighter cards, smaller head and buttons with 44 px to tap, and the 
     expect(await button.evaluate((node) => parseFloat(getComputedStyle(node, '::before').height))).toBeLessThanOrEqual(36);
     expect((await hitSize(button)).height).toBeGreaterThanOrEqual(44);
   }
+
+  // The top bar lines up with the cards.
+  const bar = await page.getByRole('link', { name: 'Back to Clients' }).evaluate((header) => {
+    let node: Element | null = header;
+    while (node && getComputedStyle(node).borderTopWidth === '0px') node = node.parentElement;
+    const r = node!.getBoundingClientRect();
+    return { x: r.x, width: r.width };
+  });
+  expect(bar).toEqual({ x: box.x, width: box.width });
+
+  // The Period picker: drawn about 36 px high, 44 px to tap, 16 px text (no zoom on iPhone).
+  const period = body.getByRole('combobox');
+  const picker = await period.evaluate((node) => {
+    const s = getComputedStyle(node);
+    return { tap: node.getBoundingClientRect().height, drawn: node.getBoundingClientRect().height - parseFloat(s.borderTopWidth) - parseFloat(s.borderBottomWidth), clip: s.backgroundClip, font: s.fontSize };
+  });
+  expect(picker.tap).toBeGreaterThanOrEqual(44);
+  expect(picker.drawn).toBeLessThanOrEqual(36);
+  expect(picker.clip).toBe('padding-box');
+  expect(picker.font).toBe('16px');
 
   // The figures: about 150 px high, no repeated caption under them, and a smaller pin.
   const figure = (await flags.locator('[data-flag-maps] svg').first().boundingBox())!;

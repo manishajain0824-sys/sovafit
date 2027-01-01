@@ -675,7 +675,13 @@
 .headLogMetric.headLogMetric { display: none; }
 .bodyHead { display: contents; }
 @media (max-width: 599.98px) {
-  /* 12 px at the page's sides and 8 px between cards. The top bar above is untouched. */
+  /* 12 px at the page's sides and 8 px between cards. The top bar keeps its own size, moved out to the same edges. */
+  .sticky:has(~ .panel > .grid) { padding-inline: 12px; }
+  /* The Period picker: 44 px to tap, drawn 36 high (the see-through border is the rest). */
+  .grid .periodRow .periodSelect {
+    height: 44px; margin-block: -4px; border: 0 solid transparent; border-block-width: 4px; background-clip: padding-box;
+    box-shadow: inset 0 0 0 1.5px var(--ct-control-edge); font-size: 16px;
+  }
   .panel:has(> .grid) { gap: 8px; margin: 0 -4px; padding-top: 0; }
   .grid, .grid .column { gap: 8px; }
   .grid .column > * { gap: 8px; padding: 11px 12px 12px 15px; border-radius: 18px; }
