@@ -36,6 +36,15 @@ describe('privacy policy: Sova', () => {
     expect(words).toContain(NOT_KEPT);
   });
 
+  // Thumbs on Sova's answers (migration 20261231290000_assistant_feedback, drawing free-v1). Wording waits for the
+  // product owner's yes.
+  it('says what is kept when a coach rates an answer, who reads it and for how long', () => {
+    const FEEDBACK =
+      "When your coach rates an answer from Sova with a thumb up or down, we keep the kind of answer, the thumb and any reason they pick, linked to your coach's account. Your coach's question is kept only if they choose to share it with Sovafit; it may mention you, and only Sovafit staff can read it. We delete all of this after 30 days, and at once if your coach deletes their account.";
+    expect(words).toContain(`${NOT_KEPT} ${FEEDBACK}`);
+    expect(section('service-providers')).toContain('When your coach rates an answer from Sova');
+  });
+
   it('puts each part where it belongs', () => {
     expect(section('service-providers')).toContain('<b>Sova, the AI assistant for coaches:</b>');
     expect(section('who-can-see-it')).toContain('<b>Turning Sova off for your data:</b>');
