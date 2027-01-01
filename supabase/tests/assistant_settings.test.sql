@@ -1,5 +1,5 @@
 begin;
-select plan(69);
+select plan(75);
 
 -- 20261231300000_assistant_settings.sql: what Sova's settings cards read, and what their three Confirm presses write, as
 -- the coach. Never for another workspace's client, a client who turned Sova off, a card that no longer tells the truth,
@@ -26,13 +26,14 @@ select tests.create_user('as-coach-b@t.local', 'Bob Coach') as coach_b \gset
 select tests.create_user('as-plain@t.local', 'Cat Coach') as coach_c \gset
 select tests.create_user('as-jo@t.local', 'Jo One') as c_1 \gset
 select tests.create_user('as-kit@t.local', 'Kit Two') as c_2 \gset
+select tests.create_user('as-new@t.local', 'Noa New') as c_new \gset
 select tests.create_user('as-off@t.local', 'Fay Off') as c_off \gset
 select tests.create_user('as-pia@t.local', 'Pia Paused') as c_p \gset
 select tests.create_user('as-bea@t.local', 'Bea Other') as c_b \gset
 select tests.create_workspace('AS A', :'coach_a') as ws_a \gset
 select tests.create_workspace('AS B', :'coach_b') as ws_b \gset
 select tests.create_workspace('AS C', :'coach_c') as ws_c \gset
-select tests.add_client(:'ws_a', u::uuid) from unnest(array[:'c_1', :'c_2', :'c_off', :'c_p']) as u;
+select tests.add_client(:'ws_a', u::uuid) from unnest(array[:'c_1', :'c_2', :'c_new', :'c_off', :'c_p']) as u;
 select tests.add_client(:'ws_b', :'c_b');
 -- Coach A is also coach B's client, so row-level security alone shows A some of B's data.
 select tests.add_client(:'ws_b', :'coach_a');
@@ -116,6 +117,12 @@ select is(pg_temp.run(pg_temp.cal(:'ws_a', :'c_1', 2200, :'m1')), 'saved', 'sent
 select is(pg_temp.run(pg_temp.cal(:'ws_a', :'c_1', 2100, :'m1')), 'changed', 'the same card with another number is not');
 select is(pg_temp.run(pg_temp.cal(:'ws_a', :'c_2', 1900, pg_temp.mark(:'ws_a', :'c_2'))), 'saved', 'a first target');
 select is(pg_temp.run(pg_temp.cal(:'ws_a', :'c_2', 1100, pg_temp.mark(:'ws_a', :'c_2'), true)), 'saved', 'a low one, ticked');
+-- A first target has no usual number or lowest to compare with: 1,200 still asks for the tick.
+select pg_temp.mark(:'ws_a', :'c_new') as n1 \gset
+select throws_ok(pg_temp.cal(:'ws_a', :'c_new', 1199, :'n1'), '22023', 'Tick that this is safe for this client first.', 'a first target under 1,200: not without the tick');
+select is(public.assistant_settings_client(:'ws_a', :'c_new') -> 'target', 'null'::jsonb, 'and nothing was written');
+select is(pg_temp.run(pg_temp.cal(:'ws_a', :'c_new', 1199, :'n1', true)), 'saved', 'a first target under 1,200, ticked');
+select is((public.assistant_settings_client(:'ws_a', :'c_new') -> 'target' ->> 'calories')::int, 1199, 'saved as their target');
 
 -- Temporary goal.
 select pg_temp.mark(:'ws_a', :'c_1') as m2 \gset
@@ -138,6 +145,11 @@ select is(pg_temp.run(pg_temp.wk(:'ws_a', :'c_1', :'monday', '{4,1}', 50, :'m3')
 select is((select jsonb_agg(p ->> 'pattern') from jsonb_array_elements(public.assistant_settings_client(:'ws_a', :'c_1') -> 'plans') p), '["zigzag"]'::jsonb, 'one plan, and the card sees it');
 select throws_ok(pg_temp.wk(:'ws_a', :'c_2', :'monday', '{1}', 50, pg_temp.mark(:'ws_a', :'c_2')), null, null, 'a client without the grams has no week plan');
 
+-- A low temporary goal, ticked.
+select is(pg_temp.run(pg_temp.tmp(:'ws_a', :'c_1', 1000, :'today'::date + 10, :'today'::date + 11, pg_temp.mark(:'ws_a', :'c_1'), true)), 'saved', 'a low temporary goal, ticked');
+select is((select jsonb_agg(jsonb_build_array(t ->> 'starts_on', t -> 'calories')) from jsonb_array_elements(public.assistant_settings_client(:'ws_a', :'c_1') -> 'temps') t where (t ->> 'calories')::numeric < 1200),
+  jsonb_build_array(jsonb_build_array(:'today'::date + 10, 1000)), 'saved for its own days');
+
 -- Days under the lowest, and a paused client.
 reset role;
 update public.nutrition_targets set min_calories = 2190 where workspace_id = :'ws_a' and client_id = :'c_1';
@@ -153,7 +165,7 @@ select throws_ok(pg_temp.wk(:'ws_a', :'c_p', :'monday', '{1}', 10), 'PT429', 'cl
 reset role;
 select is((select count(*)::int from public.nutrition_targets where calories <> 2000 and client_id in (:'c_p', :'c_off', :'c_b') and workspace_id = :'ws_a')
   + (select count(*)::int from public.nutrition_temp_goals where workspace_id = :'ws_a') + (select count(*)::int from public.nutrition_week_plans where workspace_id = :'ws_a'),
-  2, 'nothing else was written');
+  3, 'nothing else was written');
 
 select * from finish();
 rollback;
