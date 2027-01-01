@@ -132,3 +132,4 @@
   .stepsSome .step { flex: none; width: 84px; }
   .stepsMany .step { width: 84px; }
 }
+:global(html[data-sova]) .bar { padding-right: var(--sova-gutter); }

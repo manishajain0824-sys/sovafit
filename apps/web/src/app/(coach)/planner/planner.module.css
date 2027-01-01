@@ -553,3 +553,4 @@
 }
 .toolbar .saveState { margin-right: auto; }
 @media (max-width: 359.98px) { .toolbar .saveState { flex-basis: 100%; } .toggles { margin-left: 0; } }
+:global(html[data-sova]) .saveBar { padding-right: var(--sova-gutter); }
