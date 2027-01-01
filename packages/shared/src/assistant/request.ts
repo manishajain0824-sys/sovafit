@@ -66,6 +66,7 @@ export interface AssistantUpstreamBody {
   system: Array<{ type: 'text'; text: string; cache_control?: { type: 'ephemeral' } }>;
   tools: Array<{ name: string; description: string; input_schema: FlatObjectSchema }>;
   tool_choice: { type: 'auto' };
+  output_config: { effort: 'low' };
   cache_control: { type: 'ephemeral' };
   messages: AssistantTurn[];
 }
@@ -208,6 +209,8 @@ export function buildAssistantRequest(
     ],
     tools: assistantToolDefinitions(skills),
     tool_choice: { type: 'auto' },
+    // Fixed for every call: changing it mid-question breaks the thinking blocks and the cache.
+    output_config: { effort: 'low' },
     cache_control: { type: 'ephemeral' },
     messages: withoutStaleThinking(messages),
   };

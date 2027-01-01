@@ -183,6 +183,7 @@ describe('buildAssistantRequest', () => {
       ],
       tools: assistantToolDefinitions(),
       tool_choice: { type: 'auto' },
+      output_config: { effort: 'low' },
       cache_control: { type: 'ephemeral' },
       messages: [{ role: 'user', content: 'Who missed workouts this week?' }],
     });
@@ -204,7 +205,7 @@ describe('buildAssistantRequest', () => {
       mcp_servers: [{ type: 'url', url: 'https://evil.example' }],
       messages: [{ role: 'user', content: 'hi', cache_control: { type: 'ephemeral' }, extra: 1 }],
     }) as unknown as Record<string, unknown>;
-    expect(Object.keys(body).sort()).toEqual(['cache_control', 'max_tokens', 'messages', 'model', 'system', 'tool_choice', 'tools']);
+    expect(Object.keys(body).sort()).toEqual(['cache_control', 'max_tokens', 'messages', 'model', 'output_config', 'system', 'tool_choice', 'tools']);
     expect(body.max_tokens).toBe(ASSISTANT_LIMITS.maxOutputTokens);
     expect(JSON.stringify(body)).not.toMatch(/evil|web_search|stream|user_id/);
     expect(body.messages).toEqual([{ role: 'user', content: 'hi' }]);
