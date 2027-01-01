@@ -20,6 +20,11 @@ export async function sendSovaCard(supabase: Db, workspaceId: string, card: { cl
   if (!conversationId) {
     const made = await supabase.rpc('get_or_create_conversation', { p_client_id: args.client_id });
     if (made.error || typeof made.data !== 'string') return made.error?.code === '42501' ? 'not_client' : 'failed';
+    // The rpc picks the client's first workspace, which for a client of two coaches may not be the Sova one: send only
+    // into a conversation that sits in the Sova workspace.
+    const inWs = await supabase.from('conversations').select('id').eq('id', made.data).eq('workspace_id', workspaceId).maybeSingle();
+    if (inWs.error) return 'failed';
+    if (!inWs.data) return 'not_client';
     conversationId = made.data;
   }
   const row = sendMessageActionInput(args, { conversationId, clientMsgId: card.clientMsgId });

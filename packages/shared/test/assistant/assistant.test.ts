@@ -47,6 +47,12 @@ const round = (n: number) => [
 ];
 
 describe('assistant tools', () => {
+  it('descriptions promise only what the tools return (no check-ins or food targets yet)', () => {
+    for (const t of ASSISTANT_TOOLS) expect(t.description, t.name).not.toMatch(/check-?in|food|target|nutrition|meal/i);
+    expect(assistantTool('get_client_week')!.description).toMatch(/workouts planned, done and missed/);
+    expect(assistantTool('who_needs_me_today')!.description).toMatch(/no workout for a while.*unread messages/);
+  });
+
   it('has the read tools the approved screens need and one confirm tool that maps to the sendMessage coach action', () => {
     const reads = ASSISTANT_TOOLS.filter((t) => t.kind === 'read').map((t) => t.name);
     const confirms = ASSISTANT_TOOLS.filter((t) => t.kind === 'confirm');

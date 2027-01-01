@@ -86,14 +86,14 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
     name: 'who_needs_me_today',
     kind: 'read',
     description:
-      'Clients to look at first today, each with the reason: no workout for a while, a check-in not reviewed, unread messages.',
+      'Clients to look at first today, each with the reason: no workout for a while, or unread messages.',
     inputSchema: flat({}, []),
     args: z.strictObject({}),
   },
   {
     name: 'get_client_week',
     kind: 'read',
-    description: "One client's last 7 days: workouts planned, done and missed, food logged against targets, check-ins.",
+    description: "One client's last 7 days: workouts planned, done and missed.",
     inputSchema: flat({ client_id: CLIENT_ID }, ['client_id']),
     args: ClientArgs,
   },
