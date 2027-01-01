@@ -228,8 +228,10 @@ const SECTIONS: LegalSection[] = [
           and photo, even if you never write, and the messages and reactions you send. Those messages stay in the chat after you leave it.
         </li>
         <li>
-          <b>Turning Sova off for your data:</b> you can stop Sova reading your data at any time in the app: Profile, then
-          “My coach’s AI assistant may read my data”. Your coach can still see your data and help you as before.
+          <b>Turning Sova off for your data:</b> you can stop Sova looking up your data from then on, at any time in the app:
+          Profile, then “My coach’s AI assistant may read my data”. What your coach types to Sova, or what is written in
+          other people’s messages that Sova reads, can still reach Anthropic and may mention you. Your coach can still see
+          your data and help you as before.
         </li>
         <li>
           <b>Sovafit staff</b> look at accounts only to fix problems or answer your requests, and we keep a log of key staff
