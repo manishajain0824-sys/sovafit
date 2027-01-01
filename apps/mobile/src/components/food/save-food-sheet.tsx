@@ -4,6 +4,7 @@ import { Button, ErrorText, Segment } from '@/components/ui';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { isLargeText, stackWhenLarge, stackedFill } from '@/lib/large-text';
 import { numericInputProps } from '@/lib/numeric-keyboard';
+import { useKeepInView } from '@/lib/use-keep-in-view';
 import { contentMaxWidth, inputFill, palette, pressedOpacity } from '@/theme/theme';
 import { FoodInput } from './food-input';
 import { font, foodText } from './food-type';
@@ -34,27 +35,30 @@ export function SaveFoodSheet({ visible, amount, unit, error, busy, onAmount, on
   const { fontScale } = useWindowDimensions();
   const large = isLargeText(fontScale);
   const keyboard = useKeyboardHeight();
+  // At the largest text the words above push the amount box under the number pad: scroll it back into view.
+  const keep = useKeepInView(keyboard, visible);
   return (
     <BottomSheet visible={visible} onClose={() => !busy && onClose()} onDismiss={onDismiss} sheetTestID="save-food-sheet" bottomPad={{ extra: 12 }} sheetStyle={styles.sheet}>
-      <ScrollView style={styles.scroll} contentContainerStyle={[styles.column, { paddingBottom: keyboard }]} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={keep.ref} onLayout={keep.onViewLayout} style={styles.scroll} contentContainerStyle={[styles.column, { paddingBottom: keyboard }]} keyboardShouldPersistTaps="handled">
         <Text style={[font(800, 19), styles.title]} accessibilityRole="header">
           Save to my foods
         </Text>
         <Text style={[font(500, 14), foodText.muted, styles.lead]}>About how much did you have? A guess is fine. Next time you can log more or less of it.</Text>
-        <View testID="save-food-row" style={[styles.row, stackWhenLarge(large)]}>
+        <View testID="save-food-row" onLayout={keep.onBoxLayout} style={[styles.row, stackWhenLarge(large)]}>
           <FoodInput
             testID="save-food-amount"
             accessibilityLabel={`How much you had, in ${unit === 'ml' ? 'millilitres' : 'grams'}`}
             value={amount}
             onChangeText={onAmount}
             autoFocus
+            onFocus={keep.reveal}
             placeholder="e.g. 150"
             {...numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad)}
             wrapStyle={[styles.flex, stackedFill(large)]}
             style={[font(500, 17), styles.input, error ? styles.inputError : null]}
           />
           <View style={large ? styles.unitLarge : styles.unit}>
-            <Segment testID="save-food-unit" options={UNITS} value={unit} onChange={onUnit} hug={large} />
+            <Segment testID="save-food-unit" options={UNITS} value={unit} onChange={onUnit} />
           </View>
         </View>
         {error ? (
@@ -90,5 +94,6 @@ const styles = StyleSheet.create({
   input: { minHeight: 52, borderRadius: 14, borderWidth: 1.5, borderColor: palette.controlEdge, backgroundColor: inputFill, paddingHorizontal: 14 },
   inputError: { borderColor: palette.danger },
   unit: { width: 120 },
+  // Full width at the largest text, g and ml two equal halves.
   unitLarge: { alignSelf: 'stretch' },
 });

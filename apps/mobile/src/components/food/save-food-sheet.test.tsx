@@ -12,6 +12,8 @@ vi.mock('@/lib/large-text', () => import('../../lib/large-text'));
 vi.mock('@/lib/numeric-keyboard', () => ({ numericInputProps: () => ({ keyboardType: 'decimal-pad' }) }));
 vi.mock('@/components/ui', () => ({ Button: 'Button', ErrorText: 'ErrorText', Segment: 'Segment', TextButton: 'TextButton' }));
 vi.mock('@/components/ui/bottom-sheet', () => ({ BottomSheet: 'BottomSheet' }));
+const keep = { ref: { current: null }, onViewLayout: () => undefined, onBoxLayout: () => undefined, reveal: () => undefined };
+vi.mock('@/lib/use-keep-in-view', () => ({ useKeepInView: () => keep }));
 vi.mock('@/theme/theme', () => ({ contentMaxWidth: 600, inputFill: 'x', palette: {}, pressedOpacity: 0.7 }));
 
 const { SaveFoodSheet } = await import('./save-food-sheet');
@@ -92,5 +94,20 @@ describe('SaveFoodSheet', () => {
     expect(byId(tree(), 'save-food-row')?.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ flexDirection: 'column' })]));
     fontScale = 1;
     expect(byId(tree(), 'save-food-row')?.props.style).not.toEqual(expect.arrayContaining([expect.objectContaining({ flexDirection: 'column' })]));
+  });
+
+  it('at the largest text g | ml are two equal halves, not hugging their words', () => {
+    fontScale = 2;
+    expect(byId(tree(), 'save-food-unit')?.props.hug).toBeFalsy();
+    fontScale = 1;
+  });
+
+  it('scrolls the amount box above the number pad when it has the focus', () => {
+    const els = tree();
+    const scroll = els.find((e) => e.type === 'ScrollView');
+    expect(scroll?.props.ref).toBe(keep.ref);
+    expect(scroll?.props.onLayout).toBe(keep.onViewLayout);
+    expect(byId(els, 'save-food-row')?.props.onLayout).toBe(keep.onBoxLayout);
+    expect(byId(els, 'save-food-amount')?.props.onFocus).toBe(keep.reveal);
   });
 });
