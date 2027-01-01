@@ -11389,6 +11389,21 @@ export type Database = {
         }
         Returns: string
       }
+      save_nutrition_goal_and_week_plan: {
+        Args: {
+          p_client_id: string
+          p_effective_from: string
+          p_goal: Json
+          p_high_days_from?: string
+          p_hints_on?: boolean
+          p_manual_high_dates?: string[]
+          p_note?: string
+          p_plan: Json
+          p_positive_on?: boolean
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       save_nutrition_temp_goal: {
         Args: {
           p_calories: number

@@ -402,7 +402,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
       },
       s2: (id, ids) => assignMealPlan(id, ids, startsOn, runWeeks),
       s3: willChangeHers && first
-        ? () => saveWeekPlan({ clientId: first.id, effectiveFrom: first.hers.today, plan: effectivePlan, hintsOn: first.hers.hintsOn, positiveOn: first.hers.positiveOn, note: first.hers.note })
+        ? () => saveWeekPlan({ clientId: first.id, effectiveFrom: first.hers.today, plan: effectivePlan, hintsOn: first.hers.hintsOn, positiveOn: first.hers.positiveOn, note: first.hers.note, goal: null })
         : null,
     });
     if (out.kind === 'busy') return;
