@@ -118,8 +118,8 @@ const SECTIONS: LegalSection[] = [
             use only the service providers listed in the Privacy Policy, and update that list before adding a new one;
           </li>
           <li>
-            keep your chats with Sova, the AI assistant, private: Your assistant chats are saved for 90 days and only you can
-            see them. Sovafit staff don’t read them. You can delete one chat or all of them at any time;
+            keep your chats with Sova, the AI assistant, private: Each of your assistant chats is deleted 90 days after
+            its last message. Only you can see them. Sovafit staff don’t read them. You can delete one chat or all of them at any time;
           </li>
           <li>tell you without undue delay if a security breach affects your clients’ data;</li>
           <li>help you respond to your clients’ requests, and delete the data as the Privacy Policy describes;</li>
@@ -467,7 +467,7 @@ export default async function Page({ searchParams }: SitePageProps) {
       site={site}
       current="terms"
       title="Terms of Service"
-      updated="20 December 2026"
+      updated="1 January 2027"
       lede="The agreement between you and Sovafit: for coaches who use the website and clients who use the iPhone and Android app."
       short={
         <ul>

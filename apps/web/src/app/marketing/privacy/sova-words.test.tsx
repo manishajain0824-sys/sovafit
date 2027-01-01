@@ -24,7 +24,7 @@ const TURNING_OFF =
   'Turning Sova off for your data: you can stop Sova looking up your data from then on, at any time in the app: Profile, then "My coach\'s AI assistant may read my data". What your coach types to Sova, or what is written in other people\'s messages that Sova reads, can still reach Anthropic and may mention you. Your coach can still see your data and help you as before.';
 // Saved chats (migration 20270101030000_assistant_chats): approved by the product owner, plan 3.12.
 const CHATS =
-  "Your coach's conversations with the AI assistant can include details about you. They are saved in Sovafit so your coach can come back to them, and only that coach can read them. Chats linked to you are deleted when you leave your coach or delete your account, and all chats are deleted within 90 days (backup copies expire within 12 months after that). A message Sova drafts is sent to you only when your coach confirms it.";
+  "Your coach's conversations with the AI assistant can include details about you. They are saved in Sovafit so your coach can come back to them, and only that coach can read them. Chats linked to you are deleted when you leave your coach or delete your account, and every chat is deleted 90 days after its last message (backup copies expire within 12 months after that). A message Sova drafts is sent to you only when your coach confirms it.";
 
 // Thumbs on Sova's answers (migration 20261231290000_assistant_feedback, drawing free-v1). Wording
 // approved by the product owner on 1 Jan 2027.
@@ -34,7 +34,7 @@ const FEEDBACK =
 // A coach's own Sova use is coach account data (drawing admin-usage-v2, NOTES item 9, approved 1 Jan 2027).
 const SOVA_USE = 'Sova use: how many times you used Sova each day and what it cost, kept 35 days, never what you asked.';
 
-const COACH_CHATS = "Your assistant chats are saved for 90 days and only you can see them. Sovafit staff don't read them. You can delete one chat or all of them at any time";
+const COACH_CHATS = "Each of your assistant chats is deleted 90 days after its last message. Only you can see them. Sovafit staff don't read them. You can delete one chat or all of them at any time";
 
 const section = (id: string) => {
   const from = source.indexOf(`id: '${id}'`);
@@ -84,6 +84,7 @@ describe('privacy policy: Sova', () => {
 
   it('is dated the day the wording changed', () => {
     expect(PRIVACY_LAST_UPDATED).toBe('1 January 2027');
+    expect(readFileSync(join(import.meta.dirname, '../terms/page.tsx'), 'utf8')).toContain('updated="1 January 2027"');
   });
 });
 

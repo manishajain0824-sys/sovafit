@@ -147,7 +147,7 @@ describe('the list', () => {
   it('shows the chats, the notices and the keep line', async () => {
     h.takeNotices.mockResolvedValue({ dropped: 1, clientRemoved: 2 });
     await tap('Saved chats');
-    for (const words of ['Chats', 'Today', 'Who needs me today?', 'Your oldest chat was removed to keep 30.', '2 chats about a removed client were deleted.', 'Saved for 90 days after your last message. Only you can open them in Sovafit. Chats include client details and are deleted if that client leaves. Deleted chats stay in our backups for a while, until the backups expire.']) expect(text()).toContain(words);
+    for (const words of ['Chats', 'Today', 'Who needs me today?', 'Your oldest chat was removed to keep 30.', '2 chats about a removed client were deleted.', 'Each chat is deleted 90 days after its last message. Only you can open them in Sovafit. Chats include client details and are deleted if that client leaves. Deleted chats stay in our backups for a while, until the backups expire.']) expect(text()).toContain(words);
     await tap('Back to the chat');
     expect(text()).not.toContain('Delete all chats');
   });
@@ -155,7 +155,7 @@ describe('the list', () => {
     h.listChats.mockResolvedValueOnce(null);
     await tap('Saved chats');
     expect(text()).toContain('Couldn’t load your chats');
-    expect(text()).not.toContain('Saved for 90 days');
+    expect(text()).not.toContain('90 days after its last message');
     h.listChats.mockResolvedValueOnce([]);
     await tap('Retry');
     expect(text()).toContain('No saved chats');

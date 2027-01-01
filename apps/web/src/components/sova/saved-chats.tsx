@@ -14,7 +14,7 @@ import styles from './history.module.css';
 // Saved chats (drawing history-v2): the list, deleting one or all, and a chat opened again. A saved card is only shown:
 // it has no button, so nothing in an old chat can be run.
 
-const KEEP = 'Saved for 90 days after your last message. Only you can open them in Sovafit. Chats include client details and are deleted if that client leaves. Deleted chats stay in our backups for a while, until the backups expire.';
+const KEEP = 'Each chat is deleted 90 days after its last message. Only you can open them in Sovafit. Chats include client details and are deleted if that client leaves. Deleted chats stay in our backups for a while, until the backups expire.';
 const AFTER = 'You can’t undo this. Anything you already confirmed stays as it is.';
 const DELETE_FAILED = 'Couldn’t delete. Nothing was removed. Try again.';
 const OPEN_FAILED = 'Couldn’t open that chat. Check your connection and try again.';

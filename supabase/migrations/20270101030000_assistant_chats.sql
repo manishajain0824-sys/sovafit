@@ -23,7 +23,7 @@ set lock_timeout = '5s';
 alter table public.app_config add column assistant_chat_days integer not null default 90
   check (assistant_chat_days between 1 and 90);
 comment on column public.app_config.assistant_chat_days is
-  'Days a coach''s saved Sova chat is kept after its last message. The privacy policy promises at most 90.';
+  'Days a coach''s saved Sova chat is kept after its last message. The privacy policy says 90 days after the last message.';
 
 create table public.assistant_threads (
   id uuid primary key,
