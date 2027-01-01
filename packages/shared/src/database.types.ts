@@ -700,6 +700,35 @@ export type Database = {
           },
         ]
       }
+      assistant_access: {
+        Row: {
+          added_at: string
+          added_by: string | null
+          coach_id: string
+          workspace_id: string
+        }
+        Insert: {
+          added_at?: string
+          added_by?: string | null
+          coach_id: string
+          workspace_id: string
+        }
+        Update: {
+          added_at?: string
+          added_by?: string | null
+          coach_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_access_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assistant_usage: {
         Row: {
           bucket: string
@@ -9628,6 +9657,28 @@ export type Database = {
         Args: { p_client: string; p_day: string; p_workspace: string }
         Returns: boolean
       }
+      admin_assistant_access_add: {
+        Args: { p_coach: string; p_workspace: string }
+        Returns: boolean
+      }
+      admin_assistant_access_list: {
+        Args: never
+        Returns: {
+          added_at: string
+          added_by_email: string
+          coach_email: string
+          coach_id: string
+          coach_name: string
+          coach_role: string
+          workspace_id: string
+          workspace_name: string
+        }[]
+      }
+      admin_assistant_access_remove: {
+        Args: { p_coach: string; p_workspace: string }
+        Returns: boolean
+      }
+      admin_assistant_client_switch_live: { Args: never; Returns: boolean }
       admin_audit: {
         Args: { p_limit?: number }
         Returns: {
@@ -10006,6 +10057,7 @@ export type Database = {
         Args: { p_ids: string[]; p_workspace: string }
         Returns: string[]
       }
+      assistant_reaches_me: { Args: never; Returns: boolean }
       assistant_read_clients: {
         Args: { p_workspace: string }
         Returns: {
@@ -10915,6 +10967,7 @@ export type Database = {
           workspace_id: string
         }[]
       }
+      my_assistant_workspace: { Args: never; Returns: string }
       my_automation_nudges: {
         Args: never
         Returns: {
