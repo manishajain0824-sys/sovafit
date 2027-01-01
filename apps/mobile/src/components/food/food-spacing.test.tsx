@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 // Called as functions (no renderer): React Native's primitives are plain tags.
@@ -76,5 +78,16 @@ describe('the line under a food name', () => {
     expect(pending.props.accessibilityLabel).toBe('Eggo');
     expect(pending.props.testID).toBeUndefined();
     expect(line(null, null)!.props.accessibilityElementsHidden).toBe(true);
+  });
+});
+
+describe('the food page at large text', () => {
+  const page = readFileSync(join(__dirname, '../../app/(app)/food/detail.tsx'), 'utf8');
+  it('scrolls the line under the name with the page, so the fixed header never fills the screen', () => {
+    expect(page).toContain('{largeText ? null : byline}');
+    expect(page).toContain('{largeText ? byline : null}');
+  });
+  it('stops the title growing where other sheet titles do', () => {
+    expect(page).toContain('maxFontSizeMultiplier={TITLE_MAX_SCALE}');
   });
 });

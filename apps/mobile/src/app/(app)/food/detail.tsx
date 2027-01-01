@@ -32,6 +32,7 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { AddToCard } from '@/components/food/add-to-card';
 import { AmountPicker } from '@/components/food/amount-picker';
 import { FoodByline } from '@/components/food/food-byline';
+import { isLargeText } from '@/lib/large-text';
 import { PacketServingField } from '@/components/food/packet-serving-field';
 import { listWrites } from '@/lib/list-writes';
 import { heartNow } from '@/lib/heart-now';
@@ -50,7 +51,7 @@ import { setPendingIngredient } from '@/lib/recipe-draft';
 import { editMealFor, getFoodTarget } from '@/lib/food-target';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 
 /**
  * One food: serving chips, amount (half steps; 10 for g and ml) and the numbers for that amount as they change. Opened from Add a meal, the
@@ -285,7 +286,11 @@ export default function FoodDetailScreen() {
 
   const title = item?.snapshot.name ?? 'Food';
   // How far the title's first line starts below the 44 pt buttons' top (negative once large text makes the line taller than them).
-  const titleOffset = (44 - foodText.title.lineHeight * useWindowDimensions().fontScale) / 2;
+  const { fontScale } = useWindowDimensions();
+  const titleOffset = (44 - foodText.title.lineHeight * Math.min(fontScale, TITLE_MAX_SCALE)) / 2;
+  // At large text the line under the name scrolls with the page: in the fixed header it filled a small phone (1 Jan pictures).
+  const largeText = isLargeText(fontScale);
+  const byline = item ? <FoodByline brand={item.snapshot.brand || null} saved={scannedSaved} /> : null;
   // The database refuses an item over 10,000 kcal (about 1.1 kg of oil), though the amount box allows 5,000 g.
   const tooLarge = !!shown && itemTooLarge(shown.kcal);
   const canAdd = !!item && !!serving && quantity !== null && !busy && !tooLarge;
@@ -311,10 +316,10 @@ export default function FoodDetailScreen() {
         // 24 pt above the title; the buttons sit level with its first line, whether the name takes one line or two.
         <View style={[styles.header, { paddingTop: 14 - Math.max(titleOffset, 0) }]}>
           <View style={[styles.flex, styles.titleColumn, { marginTop: Math.max(titleOffset, 0) }]}>
-            <Text style={foodText.title} accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>
+            <Text style={foodText.title} accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
               {title}
             </Text>
-            {item ? <FoodByline brand={item.snapshot.brand || null} saved={scannedSaved} /> : null}
+            {largeText ? null : byline}
           </View>
           {item && serving ? (
             <Pressable
@@ -359,6 +364,7 @@ export default function FoodDetailScreen() {
         </View>
       }
     >
+      {largeText ? byline : null}
       {loadError ? (
         <View style={styles.center}>
           <ErrorText testID="food-detail-error" code="food_open_failed">
