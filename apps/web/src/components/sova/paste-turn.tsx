@@ -60,6 +60,12 @@ const Warn = ({ children }: { children: ReactNode }) => (
 );
 
 const LAB: Partial<Record<PasteCard['kind'], string>> = { weeks: 'Weeks in your notes', workouts: 'Workouts in your notes', who: 'Who is it for', left: 'Lines I couldn’t read', names: 'Check the names', drafts: 'Draft workout', days: 'Pick a day', confirm: 'Assign', more: 'Give them to another client', leave: 'Discard the drafts' };
+/** A closed card keeps the label it had, also for several workouts. */
+const oldLabel = (card: PasteCard): string | undefined => {
+  const n = 'set' in card && card.set ? card.set.drafts.length : 1;
+  const several = n < 2 ? undefined : { drafts: `${n} draft workouts`, days: 'Pick days', confirm: `Assign ${n} workouts` }[card.kind as string];
+  return several ?? (card.kind === 'confirm' ? 'Assign a workout' : LAB[card.kind]);
+};
 
 function lead(card: PasteCard): string | null {
   switch (card.kind) {
@@ -325,8 +331,8 @@ export function PasteTurn({ card, next, live, busy, today, units, workspaceId, p
         {inside}
       </fieldset>
     ) : (
-      <fieldset className={`${base.hero} ${styles.hero} ${paste.old}`} disabled aria-label={LAB[card.kind]}>
-        <p className={base.lab}>{LAB[card.kind]}</p>
+      <fieldset className={`${base.hero} ${styles.hero} ${paste.old}`} disabled aria-label={oldLabel(card)}>
+        <p className={base.lab}>{oldLabel(card)}</p>
         <p className={base.fine}>{pasteStale(card, next)}</p>
       </fieldset>
     );

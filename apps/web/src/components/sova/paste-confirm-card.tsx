@@ -84,7 +84,7 @@ export function PasteConfirmCard({ set, live, inert, workspaceId, units, planned
   }, [live, message]);
 
   const state = (d: PasteSet['drafts'][number]) =>
-    d.result === 'assigned' ? <i className={styles.ok}>Assigned</i> : <i>{d.result === 'unknown' ? 'No answer' : d.result === 'past' ? 'This day has passed' : 'Not assigned'}</i>;
+    d.result === 'assigned' ? <i className={paste.yes}>Assigned</i> : <i>{d.result === 'unknown' ? 'No answer' : d.result === 'past' ? 'This day has passed' : 'Not assigned'}</i>;
   return (
     <div ref={box} className={styles.plain}>
       <p className={base.lab}>{many ? `Assign ${set.drafts.length} workouts` : 'Assign a workout'}</p>
@@ -104,7 +104,7 @@ export function PasteConfirmCard({ set, live, inert, workspaceId, units, planned
             {set.drafts.map((d) => (
               <div key={d.key} className={`${styles.ex} ${paste.row}`}>
                 <b>
-                  {d.doc.name} · {d.date ? dayShort(d) : 'Any day'}
+                  {d.doc.name} · {d.date ? dayShort(d).replace(/^(\w{3})\w*/, '$1') : 'Any day'}
                 </b>
                 {state(d)}
               </div>
@@ -173,7 +173,7 @@ export function PasteConfirmCard({ set, live, inert, workspaceId, units, planned
         </p>
       ) : null}
       <div className={`${base.btns} ${styles.btns}`}>
-        <button type="button" className={`${base.btn} ${base.sec}`} disabled={sending} onClick={onCancel}>
+        <button type="button" className={`${base.btn} ${base.sec} ${paste.stop}`} disabled={sending} onClick={onCancel}>
           {tried ? 'Stop here' : 'Cancel'}
         </button>
         {past ? (
@@ -182,13 +182,13 @@ export function PasteConfirmCard({ set, live, inert, workspaceId, units, planned
           </button>
         ) : (
           <button type="button" className={`${base.btn} ${base.pri}`} disabled={!ready} aria-busy={sending} onClick={() => void onConfirm()}>
-            {sending ? 'Saving…' : problem ? (waiting.length === 1 && many ? `Try ${waiting[0]!.doc.name} again` : 'Try again') : many ? `Confirm ${waiting.length}` : 'Confirm'}
+            <span aria-live="polite">{sending ? (many ? `Saving ${at} of ${set.drafts.length}…` : 'Saving…') : problem ? (waiting.length === 1 && many ? `Try ${waiting[0]!.doc.name} again` : 'Try again') : many ? `Confirm ${waiting.length}` : 'Confirm'}</span>
           </button>
         )}
       </div>
       <p className={base.fine} role="status">
         {sending
-          ? `Saving ${at} of ${set.drafts.length}…`
+          ? ''
           : problem
             ? tried
               ? `Trying again never adds a workout twice. ${stopLine(set)}`

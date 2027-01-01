@@ -23,7 +23,7 @@
 .opt { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--ct-divider); background: transparent; color: var(--ct-text); text-align: left; cursor: pointer; font: 800 14px var(--ct-font-sans), system-ui, sans-serif; }
 .opt:last-child { border-bottom: 0; }
 .opt small { display: block; font: 500 12px var(--ct-font-sans), system-ui, sans-serif; color: var(--ct-text3); }
-.opt i { flex: none; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--ct-border-strong); }
+.opt i { flex: none; order: -1; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--ct-border-strong); }
 .opt[aria-checked='true'] i { border: 7px solid var(--ct-primary); }
 .opt[aria-disabled='true'] { color: var(--ct-text3); cursor: default; }
 .pick { min-height: 54px; }
@@ -42,7 +42,9 @@
 .row { min-height: 44px; }
 /* Large text: the sets go under the name instead of squeezing it. */
 .row.row { flex-wrap: wrap; }
-.row > b { flex: 1 1 50%; overflow-wrap: anywhere; }
+.row > b { flex: 1 1 5.5em; overflow-wrap: anywhere; }
+.row > i { flex: 0 1 auto; }
+.row > .yes { color: var(--ct-success); }
 .chevRow { display: flex; align-items: center; gap: 6px; }
 
 .step { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -59,3 +61,4 @@
 .links button:disabled { opacity: 0.4; cursor: default; }
 .links > :last-child:not(:first-child) { margin-left: auto; }
 .opt:focus-visible, .step button:focus-visible, .links button:focus-visible, .search:focus-visible { outline: 2px solid var(--ct-accent-text); outline-offset: 2px; }
+.stop.stop:disabled { opacity: 0.45; }
