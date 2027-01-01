@@ -729,6 +729,35 @@ export type Database = {
           },
         ]
       }
+      assistant_calls: {
+        Row: {
+          coach_id: string
+          id: string
+          started_at: string
+          workspace_id: string
+        }
+        Insert: {
+          coach_id: string
+          id?: string
+          started_at?: string
+          workspace_id: string
+        }
+        Update: {
+          coach_id?: string
+          id?: string
+          started_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_calls_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assistant_usage: {
         Row: {
           bucket: string
@@ -10103,6 +10132,18 @@ export type Database = {
           name: string
           scheduled_on: string
         }[]
+      }
+      assistant_quota: {
+        Args: { p_coach: string; p_workspace: string }
+        Returns: Json
+      }
+      assistant_refund_call: {
+        Args: { p_call: string; p_charged: boolean }
+        Returns: boolean
+      }
+      assistant_start_call: {
+        Args: { p_coach: string; p_workspace: string }
+        Returns: Json
       }
       assistant_take_call: {
         Args: { p_coach: string; p_workspace: string }
