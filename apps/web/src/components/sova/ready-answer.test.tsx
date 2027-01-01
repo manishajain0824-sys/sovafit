@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const invoke = vi.hoisted(() => vi.fn());
 const rpc = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/sova/history', () => ({ saveChat: () => Promise.resolve('saved') }));
 vi.mock('@/lib/supabase/client', () => {
   const client = { functions: { invoke }, rpc };
   return { createBrowserSupabase: () => client };

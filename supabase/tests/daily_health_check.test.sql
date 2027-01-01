@@ -59,8 +59,8 @@ select tests.act_as_aal(:'owner', 'aal2');
 select public.admin_run_health_check() as run1 \gset
 reset role;
 
-select is((select count(*)::int from public.health_checks where run_at = (:'run1'::jsonb ->> 'run_at')::timestamptz), 13,
-  'one run stores 13 signals');
+select is((select count(*)::int from public.health_checks where run_at = (:'run1'::jsonb ->> 'run_at')::timestamptz), 14,
+  'one run stores 14 signals');
 select is((select status from public.health_checks where check_key = 'push_devices_fresh' order by id desc limit 1), 'fail',
   'push: no device refreshed in 48 h while people signed in is a fail');
 select is((select status from public.health_checks where check_key = 'push_bad_outcomes' order by id desc limit 1), 'warn',
@@ -78,7 +78,7 @@ select ok(not (to_jsonb((select h from public.health_checks h where h.check_key 
 -- 4. Run guard and reading ---------------------------------------------------------------------------------------------
 select tests.act_as_aal(:'owner', 'aal2');
 select is((public.admin_run_health_check() ->> 'run_at'), (:'run1'::jsonb ->> 'run_at'), 'a second run within a minute returns the first');
-select is(jsonb_array_length(public.admin_health_latest() -> 'checks'), 13, 'the latest run is readable by an admin');
+select is(jsonb_array_length(public.admin_health_latest() -> 'checks'), 14, 'the latest run is readable by an admin');
 reset role;
 
 -- Run now is marked manual, and manual runs never feed baselines.

@@ -11,6 +11,7 @@ const askSova = vi.fn();
 const planned = vi.fn();
 const clients = vi.fn();
 const off = vi.fn();
+vi.mock('@/lib/sova/history', () => ({ saveChat: () => Promise.resolve('saved') }));
 vi.mock('@/lib/supabase/client', () => {
   const client = { rpc: (...a: unknown[]) => rpc(...a) as unknown, functions: { invoke: (...a: unknown[]) => invoke(...a) as unknown } };
   return { createBrowserSupabase: () => client };

@@ -20,7 +20,7 @@ select is(
   array[
     'assessment_checkpoint_results', 'assessment_checks', 'assessment_cycles', 'assessment_exercise_picks',
     'assessment_measure_results', 'assessment_muscle_marks', 'assessment_templates', 'assessment_test_definitions',
-    'assessment_tests', 'assessments', 'assistant_access', 'assistant_calls', 'assistant_feedback', 'automation_runs', 'automation_settings',
+    'assessment_tests', 'assessments', 'assistant_access', 'assistant_calls', 'assistant_chat_notices', 'assistant_feedback', 'assistant_threads', 'automation_runs', 'automation_settings',
     'award_bonus_queue', 'awards', 'billing_cancel_requests', 'billing_checkout_attempts', 'billing_email_log', 'billing_email_outbox', 'billing_events', 'billing_invoices', 'billing_payments', 'billing_renewal_consents', 'body_measurements', 'body_metrics', 'broadcast_messages', 'broadcasts', 'chat_reports', 'checkin_schedules', 'client_added_workouts', 'client_assistant_choices', 'client_documents', 'client_energy_settings', 'client_flags', 'client_food_notes', 'client_form_answers', 'client_forms', 'client_goals', 'client_insights', 'client_invite_plan_items', 'client_invites',
     'client_limitations', 'client_meal_plan_choices', 'client_meal_plan_days', 'client_meal_plans', 'client_metric_prefs', 'client_notes', 'client_settings', 'client_stats', 'client_task_completions', 'client_tasks', 'client_weekly_drafts', 'coach_home_prefs', 'coach_meal_shares', 'coach_meals', 'coach_notifications', 'coach_signups', 'coaching_features', 'coaching_packages', 'coaching_presentations', 'coaching_prices', 'coaching_training_options', 'communities', 'community_blocks',
     'community_comments', 'community_members', 'community_notifications', 'community_post_images', 'community_posts',
@@ -247,6 +247,8 @@ insert into public.form_pins (coach_id, workspace_id, template_id)
 select :'coach', :'ws', t.id from public.form_templates t where t.workspace_id = :'ws' limit 1;
 insert into public.exercise_overrides (workspace_id, exercise_id, coach_notes) values (:'ws', :'global_ex', 'Knees out');
 insert into public.exercise_prefs (workspace_id, exercise_id, tracking_type, each_side) values (:'ws', :'global_ex', 'weight', true);
+insert into public.assistant_threads (id, workspace_id, user_id, title) values (gen_random_uuid(), :'ws', :'coach', 'How is Vic?');
+insert into public.assistant_chat_notices (workspace_id, user_id, dropped) values (:'ws', :'coach', 1);
 insert into public.coach_meals (workspace_id, name, calories, created_by)
 values (:'ws', 'AC Oats', 400, :'coach') returning id as coach_meal \gset
 insert into public.custom_metrics (workspace_id, name, min, max) values (:'ws', 'Waist', 15, 80);
@@ -400,7 +402,7 @@ reset role;
 select set_config('request.jwt.claims', '', true);
 select is((:'preview'::jsonb) -> 'counts',
   jsonb_build_object('clients', 2, 'staff', 2, 'programs', 1, 'workouts', 1, 'shared_meals', 1, 'custom_exercises', 1,
-    'logs', 1, 'messages', 2, 'posts', 1),
+    'logs', 1, 'messages', 2, 'posts', 1, 'assistant_chats', 1),
   'the preview counts clients, programs, library workouts, shared meals and more');
 select is((:'preview'::jsonb) ->> 'coach_name', 'Luca Banks', 'the preview names the coach');
 select is((:'preview'::jsonb) -> 'delete_account_ids', jsonb_build_array(:'coach', :'stan'),

@@ -52,6 +52,7 @@ select is(
     'assistant_my_units',          -- the caller's own units; private.assistant_coach_guard: is_coach_of, my_assistant_workspace (two-step built in)
     'assistant_reaches_me',        -- yes/no about the caller as a client: does their coach have Sova; reads no rows back
     'assistant_read_clients',      -- names only for a workspace in my_coach_workspaces (two-step built in)
+    'assistant_save_chat',         -- the caller's own saved chat; private.assistant_coach_guard (two-step built in)
     'assistant_set_calories',      -- one client's calories; private.assistant_settings_guard: is_coach_of, my_assistant_workspace (two-step built in)
     'assistant_set_client_swaps',  -- one client's swap switch; private.assistant_settings_guard, and assistant_client_allowed
     'assistant_set_my_units',      -- the caller's own units only; private.assistant_coach_guard
@@ -60,6 +61,7 @@ select is(
     'assistant_settings_client',   -- same guard, and assistant_client_allowed
     'assistant_swaps_on_for_all',  -- swap switches of the coach's workspace; private.assistant_coach_guard
     'assistant_swaps_overview',    -- same guard; names only of clients who allow the assistant
+    'assistant_take_chat_notices', -- same guard; two numbers about the caller's own chats
     'can_delete_progress_photo_file', -- storage policy: only files in the caller's own folder that no photo uses
     'can_read_progress_photo_file',   -- storage policy: own folder, or coach via my_coach_workspaces (two-step built in)
     'claim_invites',               -- a client claiming invites to their own email; refuses coaches
