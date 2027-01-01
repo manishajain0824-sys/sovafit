@@ -9,7 +9,9 @@ import { Panel } from '@/components/panel';
 import { PeopleSearch } from '@/components/people-search';
 import { Pill } from '@/components/pill';
 import { SovaNote } from '@/components/sova-note';
+import { loadSovaUsage } from '@/components/sova-stopped';
 import { SovaSwitch } from '@/components/sova-switch';
+import usageStyles from '@/components/sova-usage.module.css';
 import sovaStyles from '@/components/sova.module.css';
 import { TestToggle } from '@/components/test-toggle';
 import { requireAdmin } from '@/lib/admin';
@@ -21,6 +23,7 @@ import { plural } from '@/lib/format';
 import { showTestAccounts, testToggleHref } from '@/lib/owner-overview';
 import { loadPeople } from '@/lib/people';
 import { sovaBlocked, sovaCoachCount, sovaKey, sovaOnKeys } from '@/lib/sova';
+import { coachTodayLabel } from '@/lib/sova-usage';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { AddCoachForm } from './add-coach-form';
 import { DeleteCoachButton } from './delete-coach';
@@ -36,13 +39,16 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
   const supabase = await createServerSupabase();
   const flag = isOwner ? parseFlag(sp.flag) : null; // billing flags are owner-only
   const now = new Date();
-  const [coaches, people, billing, sovaList, switchLive] = await Promise.all([
+  const [coaches, people, billing, sovaList, switchLive, sovaUsage] = await Promise.all([
     supabase.rpc('admin_coaches'),
     loadPeople(),
     loadBillingByWorkspace(supabase, admin.role),
     isOwner ? supabase.rpc('admin_assistant_access_list') : null,
     isOwner ? supabase.rpc('admin_assistant_client_switch_live') : null,
+    // Today's uses under each switch (drawing admin-usage-v2). Left out if it can't be read.
+    isOwner ? loadSovaUsage(supabase) : null,
   ]);
+  const usesToday = new Map((sovaUsage?.coaches ?? []).map((u) => [u.coach_id, u.today]));
   if (coaches.error) throw new Error(`Could not load coaches: ${coaches.error.message}`);
   // Test workspaces stay hidden unless "Show test accounts" is on; ?flag= keeps only coaches with that flag.
   const rows = coaches.data
@@ -122,6 +128,7 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
                             on={sovaOn}
                             blocked={sovaBlocked({ on: sovaOn, isTest: c.is_test, switchLive: sova.live })}
                           />
+                          {sovaUsage ? <SovaUsesToday on={sovaOn} today={usesToday.get(c.user_id) ?? 0} limit={sovaUsage.limits.coach_day} /> : null}
                         </td>
                       ) : null}
                       {isOwner ? (
@@ -138,6 +145,18 @@ export default async function CoachesPage({ searchParams }: { searchParams: Prom
         )}
       </div>
       </ActionStatus>
+    </>
+  );
+}
+
+/** Under the Sova switch: today's uses (UTC day), linking to Sova use; "—" when Sova is off. No money on this page. */
+function SovaUsesToday({ on, today, limit }: { on: boolean; today: number; limit: number }) {
+  if (!on) return <span className={usageStyles.usesNote}>—</span>;
+  const label = coachTodayLabel(today, limit);
+  return (
+    <>
+      <Link href="/sova-use" className={usageStyles.usesLink}>{label.text}</Link>
+      {label.atLimit ? <span className={usageStyles.usesNote}>daily limit reached</span> : null}
     </>
   );
 }
