@@ -215,7 +215,7 @@ export function createHandler(deps: HandlerDeps) {
 
     // A client who switched the assistant off: nothing about them leaves, from any part of the conversation as it came
     // in. The website shortens old questions, so it also names every client the chat has read (`clients`, never sent on).
-    const gate = await clientSwitch(who.db, workspaceId, [built.received, (raw as { clients?: unknown }).clients ?? []]);
+    const gate = await clientSwitch(who.db, workspaceId, [built.received, built.notesFor ?? [], (raw as { clients?: unknown }).clients ?? []]);
     if (gate !== 'ok') return gate === 'client_off' ? fail(403, 'client_off') : fail(503, 'server_error');
 
     const service = deps.asService();

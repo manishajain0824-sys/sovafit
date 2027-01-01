@@ -554,6 +554,21 @@ Deno.test('a client who switched Sova off: refused from every read tool, a list,
   }
 });
 
+Deno.test('lines from pasted notes: refused for a client who switched Sova off or with no client, else sent with one tool', async () => {
+  const notes = (client_id?: string) => ({ today: TODAY, notes: client_id ? { client_id } : {}, messages: [{ role: 'user', content: '1. last set of pushdowns to failure' }] });
+  const off = handler({}, fakeProvider(ok), fakeCaller({ off: [OFF] }));
+  const refused = await off.handle(ask(notes(OFF)));
+  assertEquals([refused.status, await errorOf(refused), off.provider.seen.length], [403, 'client_off', 0]);
+  assertEquals(off.caller.calls.filter((c) => c.startsWith('rpc:assistant_start_call')).length, 0);
+  const none = handler({}, fakeProvider(ok), fakeCaller({ off: [OFF] }));
+  assertEquals([(await none.handle(ask(notes()))).status, none.provider.seen.length], [400, 0]);
+  const on = handler({}, fakeProvider(ok), fakeCaller({ off: [OFF] }));
+  assertEquals((await on.handle(ask(notes(ON)))).status, 200);
+  const sent = on.provider.seen[0]!.body as { tools: { name: string }[] };
+  assertEquals(sent.tools.map((t) => t.name), ['read_note_lines']);
+  assertFalse(JSON.stringify(sent).includes(ON));
+});
+
 Deno.test('clients who are on still go through; a failed switch check sends nothing', async () => {
   const body = withResult('get_client_week', { client_id: ON }, { client_id: ON, week: {} });
   assertEquals((await handler({}, fakeProvider(ok), fakeCaller({ off: [OFF] })).handle(ask(body))).status, 200);
