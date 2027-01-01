@@ -66,10 +66,37 @@ export async function fetchRecap(userId: string, workspaceId: string, year: numb
     timeZone: safeTimeZone(deviceZone()),
     logs,
     stickers: album.awards.map((a) => ({ key: a.key, shiny: a.shiny, firstEarnedAt: a.firstEarnedAt })),
+    muscles: await primaryMuscles(logs),
   });
   // The copy on the phone is a convenience: never fail the recap over it.
   if (recap) void AsyncStorage.setItem(yearRecapKey(userId, workspaceId, year), JSON.stringify(recap)).catch(() => undefined);
   return recap;
+}
+
+const ID_CHUNK = 150;
+
+/** Each exercise's first primary muscle, for the muscle split. Only one stage uses it: never worth failing the recap over. */
+async function primaryMuscles(logs: readonly WorkoutLogDoc[]): Promise<Record<string, string | null>> {
+  const ids = [...new Set(logs.flatMap((l) => l.blocks.flatMap((b) => b.exercises.map((e) => e.exerciseId))))];
+  const out: Record<string, string | null> = {};
+  for (let i = 0; i < ids.length; i += ID_CHUNK) {
+    const res = await supabase.from('exercises').select('id, primary_muscles').in('id', ids.slice(i, i + ID_CHUNK));
+    if (res.error) return {};
+    for (const e of res.data) out[e.id] = e.primary_muscles[0] ?? null;
+  }
+  return out;
+}
+
+/** Workouts finished since 1 January (this phone's midnight), for the goal bar; null when it can't be read. */
+export async function countDoneSince(userId: string, workspaceId: string, year: number): Promise<number | null> {
+  const res = await supabase
+    .from('workout_logs')
+    .select('id')
+    .eq('client_id', userId)
+    .eq('workspace_id', workspaceId)
+    .eq('status', 'completed')
+    .gte('started_at', new Date(year, 0, 1).toISOString());
+  return res.error ? null : res.data.length;
 }
 
 export async function readOfferedYear(userId: string): Promise<number | null> {
