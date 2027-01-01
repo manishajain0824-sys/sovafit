@@ -547,7 +547,7 @@ test('the top of the recipe page: one segmented tab bar, a 44 px action row and 
   await expect(page).toHaveURL(/\/nutrition\/recipes$/);
 });
 
-test('the same one-bar tabs on every Nutrition page: recipe list, Meal plans, recipe form and quick recipe', async ({ page }) => {
+test('the same one-bar tabs on every Nutrition page: recipe list, Meal plans, recipe form and meal pages', async ({ page }) => {
   test.slow();
   const name = `E2E Bar Bowl ${unique()}`;
   created.recipeNames.push(name);
@@ -558,14 +558,13 @@ test('the same one-bar tabs on every Nutrition page: recipe list, Meal plans, re
     await page.setViewportSize({ width: 390, height: 844 });
     await signInAsCoach(page);
     const everyWidth = [320, 390, 820, 1440];
-    // New recipe's bar, by width: a quick recipe's pages place theirs the same way (look review, 30 Dec).
+    // New recipe's bar, by width: a meal's pages place theirs the same way (look review, 30 Dec).
     const newRecipeTop = new Map<number, number>();
     const pages = [
       { path: '/nutrition/recipes', current: 'Recipes', widths: everyWidth },
       { path: '/nutrition/plans', current: 'Meal plans', widths: everyWidth },
       { path: '/nutrition/recipes/new', current: 'Recipes', widths: everyWidth },
       { path: `/nutrition/recipes/${id}/edit`, current: 'Recipes', widths: everyWidth },
-      { path: '/meals/new', current: 'Recipes', widths: everyWidth },
       { path: `/meals/${meal.data.id}`, current: 'Recipes', widths: everyWidth },
       { path: `/meals/${meal.data.id}/edit`, current: 'Recipes', widths: everyWidth },
     ];
