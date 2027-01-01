@@ -2,17 +2,21 @@
 
 import Link from 'next/link';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ASSISTANT_LIMITS, assistantSwitchWords, localToday, stripInvisible, type UnitsLike } from '@caltracker/shared';
+import { ASSISTANT_LIMITS, assistantSwitchWords, localAnswerWords, localToday, offClientNamed, stripInvisible, type UnitsLike } from '@caltracker/shared';
+import { sendFeedback } from '@/lib/sova/feedback';
 import { limitLine, limitStop, quotaExpired, type SovaQuota, type SovaStop } from '@/lib/sova/limits';
 import { askSova, emptyThread, type SovaAnswer, type SovaThread } from '@/lib/sova/loop';
 import { proxyCaller, sovaStatus } from '@/lib/sova/proxy';
+import { readyAnswer } from '@/lib/sova/ready';
 import { supabaseReads } from '@/lib/sova/reads';
 import { sovaPieces } from '@/lib/sova/render';
+import { messagesLink } from '@/lib/sova/routes';
 import { peopleRows } from '@/lib/sova/workout';
 import { cardFor, confirmCard, currentDraft, draftToLose, isGiven, typedStep, type WorkoutCard } from '@/lib/sova/workout-cards';
 import { supabaseWorkoutReads } from '@/lib/sova/workout-reads';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { ConfirmCard } from './confirm-card';
+import { Feedback, ReadyAnswer, type SendFeedback } from './ready-answer';
 import { Chips, Piece, Row, Tiles, WhatICanDo } from './reply-blocks';
 import { ChevronIcon, CloseIcon, EyeIcon, LockIcon, OffIcon, PlusIcon, UpIcon, WarnIcon } from './icons';
 import { WorkoutTurn, type WorkoutActions } from './workout-turn';
@@ -24,9 +28,12 @@ import styles from './sova.module.css';
 
 type NewItem =
   | { kind: 'me'; text: string }
-  | { kind: 'sova'; answer: SovaAnswer }
+  /** `question`: what was asked, for thumbs and "Ask Sova instead"; `asked`: that was pressed. */
+  | { kind: 'sova'; answer: SovaAnswer; question?: string; asked?: boolean }
   | { kind: 'workout'; card: WorkoutCard; read: number }
-  | { kind: 'stop'; stop: SovaStop };
+  | { kind: 'stop'; stop: SovaStop }
+  /** The coach's own questions are used up and this one needs the AI (drawing free-v1, screen 8). */
+  | { kind: 'used'; who: { name: string; href: string } | null };
 type Item = NewItem & { id: number };
 type WorkoutItem = Extract<Item, { kind: 'workout' }>;
 const isWorkout = (it: Item): it is WorkoutItem => it.kind === 'workout';
@@ -59,6 +66,9 @@ export function SovaStopView({ stop }: { stop: SovaStop }) {
 }
 
 /** Nothing to draw: the question was refused before Sova said or found anything. */
+/** A day's limit (the coach's, the team's or everyone's), not the money stop. */
+const dayLimit = (q: SovaQuota | null) => !!q?.reached && q.reached !== 'paused' && q.resetsAt !== null;
+
 const isEmpty = (a: SovaAnswer) => a.texts.length === 0 && a.views.length === 0 && a.read.length === 0 && !a.card && !a.error;
 
 /** The time when a question is asked or answered (only ever called from `ask`, never while drawing). */
@@ -86,9 +96,42 @@ export function sovaChips(answer: SovaAnswer): string[] {
  * One answer: the model's first lines, then the number tiles, the rest of its words, the rows, links and card our code
  * draws, what Sova read, and the next-step chips.
  */
-export function SovaAnswerView({ answer, workspaceId, names, onLeave, onAsk }: { answer: SovaAnswer; workspaceId: string; names: ReadonlyMap<string, string>; onLeave?: () => void; onAsk?: (question: string) => void }) {
+export function SovaAnswerView({
+  answer,
+  workspaceId,
+  names,
+  onLeave,
+  onAsk,
+  question,
+  asked = false,
+  send,
+  onPick,
+  onAskInstead,
+}: {
+  answer: SovaAnswer;
+  workspaceId: string;
+  names: ReadonlyMap<string, string>;
+  onLeave?: () => void;
+  onAsk?: (question: string) => void;
+  /** With `send`: thumbs under the answer. */
+  question?: string | undefined;
+  asked?: boolean;
+  send?: SendFeedback | undefined;
+  onPick?: (clientId: string, name: string) => void;
+  onAskInstead?: (() => void) | undefined;
+}) {
   const leave = () => onLeave?.();
   const ask = (question: string) => onAsk?.(question);
+  if (answer.ready) {
+    return (
+      <div className={styles.bot}>
+        <Owl small />
+        <div className={styles.say}>
+          <ReadyAnswer answer={answer} asked={asked} send={send ?? noSend} onLeave={leave} onAsk={ask} onPick={(id, name) => onPick?.(id, name)} onAskInstead={onAskInstead} />
+        </div>
+      </div>
+    );
+  }
   const off = answer.views.find((v) => v.kind === 'off');
   const readNames = answer.read.map((id) => names.get(id)).filter((n): n is string => !!n);
   const [lead, ...rest] = answer.texts.flatMap((t) => sovaPieces(t));
@@ -147,6 +190,7 @@ export function SovaAnswerView({ answer, workspaceId, names, onLeave, onAsk }: {
             {assistantSwitchWords.answerRead(off.firstName)}
           </p>
         ) : null}
+        {answer.notIncluded ? <p className={styles.muted}>{localAnswerWords.notIncluded(answer.notIncluded)}</p> : null}
         {answer.read.length > 0 ? (
           <p className={styles.read} title={readNames.join(', ')}>
             <EyeIcon />
@@ -155,10 +199,19 @@ export function SovaAnswerView({ answer, workspaceId, names, onLeave, onAsk }: {
           </p>
         ) : null}
         <Chips labels={sovaChips(answer)} onAsk={ask} />
+        {send && question && rateable(answer) ? <Feedback kind="ai" question={question} send={send} /> : null}
       </div>
     </div>
   );
 }
+
+const noSend: SendFeedback = () => Promise.resolve(false);
+
+/** Thumbs go under an answer Sova gave, not under an error, a card to confirm or a client who turned off AI. */
+const rateable = (a: SovaAnswer) => !a.error && !a.card && !a.views.some((v) => v.kind === 'off') && (a.texts.some((t) => t.trim()) || a.views.length > 0);
+
+/** At the limit, these need the AI to write something: said with the drawing's words and a row to write it yourself. */
+const DRAFTING = /^(draft|write|reply)\b/i;
 
 export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClose }: { open: boolean; workspaceId: string; units: UnitsLike; initialQuota?: SovaQuota | null; onClose: () => void }) {
   const [items, setItems] = useState<Item[]>([]);
@@ -228,7 +281,13 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
   }, [open, expired, recheck, supabase, workspaceId]);
 
   const stop = limitStop(quota, now);
-  const line = stop ? { text: stop.line, strong: true } : limitLine(quota, now);
+  // A day's limit stops AI questions only: the box stays open for ready answers (drawing free-v1, screen 8). Nothing can
+  // be asked while Sova is paused.
+  const blocked = stop !== null && !dayLimit(quota);
+  // The coach's own limit, in a chat: said once at the top of the chat instead of above the box.
+  const chatLine = stop && quota?.reached === 'coach_day' && items.length > 0 ? localAnswerWords.limit.left(quota.left, quota.limit) : null;
+  const line = chatLine ? null : stop ? { text: stop.line, strong: true } : limitLine(quota, now);
+  const send: SendFeedback = (f) => sendFeedback(supabase, workspaceId, f);
 
   useEffect(() => {
     body.current?.scrollTo({ top: body.current.scrollHeight });
@@ -240,16 +299,20 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
   /** "Discard this draft?" goes once the coach does something else. */
   const dropLeave = () => setItems((xs) => xs.filter((x) => !(isWorkout(x) && x.card.kind === 'leave')));
 
-  /** `shown`: the coach's words in the chat, when they differ from the question. */
-  async function ask(raw: string, shown?: string) {
+  /**
+   * `shown`: the coach's words in the chat, when they differ from the question. `ai`: straight to the AI ("Ask Sova
+   * instead"), `quiet`: without repeating the question. `pick`: a client id tapped in "Which one?".
+   */
+  async function ask(raw: string, shown?: string, opts: { ai?: boolean; quiet?: boolean; pick?: string } = {}) {
     const question = stripInvisible(raw).trim().slice(0, ASSISTANT_LIMITS.maxQuestionChars);
     if (!question || busy || sending) return;
     const open = cards.filter((c) => c.kind !== 'leave');
     // "Thursday", "looks good" or "cancel" about the open draft needs no model.
-    const step = typedStep(question, open.at(-1), today);
+    const step = opts.ai || opts.pick ? null : typedStep(question, open.at(-1), today);
     const sovaDraft = currentDraft(open);
     const local = step !== null && sovaDraft !== null;
-    if (!local && limitStop(quota, clock())) return;
+    const stopped = limitStop(quota, clock());
+    if (!local && stopped && (opts.ai || !dayLimit(quota))) return;
     const mine = chat.current;
     setDraft('');
     dropLeave();
@@ -259,9 +322,31 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
       return go(question, confirmCard(sovaDraft, step.date, () => crypto.randomUUID()));
     }
     asked.current++;
-    add({ kind: 'me', text: shown ?? question });
+    if (!opts.quiet) add({ kind: 'me', text: shown ?? question });
     setBusy(true);
-    const out = await askSova({ thread, question, today, proxy: proxyCaller(supabase), reads: supabaseReads(supabase, workspaceId, today), workout: { reads: workoutReads, units, draft: sovaDraft } }).catch(() => ({
+    const reads = supabaseReads(supabase, workspaceId, today);
+    if (!opts.ai) {
+      // A ready answer: no AI, not counted, and it works after the day's limit (plan sova-cost.md 1b-1f).
+      const ready = await readyAnswer({ thread, question, today, reads, ...(opts.pick ? { pick: opts.pick } : {}) }).catch(() => null);
+      if (mine !== chat.current) return;
+      const at = clock();
+      const limit = limitStop(quota, at);
+      if (ready) {
+        setThread(ready.thread);
+        add({ kind: 'sova', answer: ready.answer, question });
+      } else if (opts.pick) {
+        add({ kind: 'sova', answer: { texts: [], views: [], read: [], card: null, error: 'Sova can’t answer right now. Try again in a minute.' } });
+      } else if (limit) {
+        const who = quota?.reached === 'coach_day' && DRAFTING.test(question) ? offClientNamed(question, [...names].map(([id, name]) => ({ id, name })), []) : null;
+        const href = who && messagesLink(who.id);
+        add(quota?.reached === 'coach_day' && DRAFTING.test(question) ? { kind: 'used', who: who && href ? { name: who.name, href } : null } : { kind: 'stop', stop: limit });
+      }
+      if (ready || opts.pick || limit) {
+        setBusy(false);
+        return;
+      }
+    }
+    const out = await askSova({ thread, question, today, proxy: proxyCaller(supabase), reads, workout: { reads: workoutReads, units, draft: sovaDraft } }).catch(() => ({
       thread,
       quota: undefined,
       answer: { texts: [], views: [], read: [], card: null, error: 'Sova can’t answer right now. Try again in a minute.' } satisfies SovaAnswer,
@@ -275,11 +360,18 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
     setThread(out.thread);
     dropLeave();
     const answer: SovaAnswer = out.answer;
-    const stopped = limitStop(out.quota ?? null, at);
+    const after = limitStop(out.quota ?? null, at);
     if (answer.workout) add({ kind: 'workout', card: cardFor(answer.workout), read: answer.read.length });
-    else if (!stopped || !isEmpty(answer)) add({ kind: 'sova', answer });
-    if (stopped) add({ kind: 'stop', stop: stopped });
+    else if (!after || !isEmpty(answer)) add({ kind: 'sova', answer, question });
+    if (after) add({ kind: 'stop', stop: after });
     setBusy(false);
+  }
+
+  /** "Ask Sova instead": the same question, to the AI; the ready answer stays and says so. */
+  function askInstead(item: Extract<Item, { kind: 'sova' }>) {
+    if (busy || sending || !item.question) return;
+    setItems((xs) => xs.map((x) => (x.id === item.id ? { ...item, asked: true } : x)));
+    void ask(item.question, undefined, { ai: true, quiet: true });
   }
 
   function newChat() {
@@ -377,6 +469,7 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
         </div>
       ) : (
         <div className={`${styles.body} ${styles.talk}`} ref={body} aria-live="polite">
+          {chatLine ? <p className={styles.read}>{chatLine}</p> : null}
           {items.map((it) =>
             it.kind === 'me' ? (
               <div key={it.id} className={styles.me}>
@@ -407,8 +500,28 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
               </div>
             ) : it.kind === 'stop' ? (
               <SovaStopView key={it.id} stop={it.stop} />
+            ) : it.kind === 'used' ? (
+              <div key={it.id} className={styles.bot}>
+                <Owl small />
+                <div className={styles.say}>
+                  <p>{localAnswerWords.limit.used}</p>
+                  {it.who ? <Row href={it.who.href} title={it.who.name} sub={localAnswerWords.limit.writeYourself} onClick={onClose} /> : null}
+                </div>
+              </div>
             ) : (
-              <SovaAnswerView key={it.id} answer={it.answer} workspaceId={workspaceId} names={names} onLeave={onClose} onAsk={(q) => void ask(q)} />
+              <SovaAnswerView
+                key={it.id}
+                answer={it.answer}
+                workspaceId={workspaceId}
+                names={names}
+                onLeave={onClose}
+                onAsk={(q) => void ask(q)}
+                question={it.question}
+                asked={it.asked ?? false}
+                send={send}
+                onPick={(id, name) => void ask(name, undefined, { pick: id })}
+                onAskInstead={stop || !it.question ? undefined : () => askInstead(it)}
+              />
             ),
           )}
           {busy ? (
@@ -427,20 +540,20 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
           </p>
         ) : null}
         {/* At a limit the box is read-only, not disabled: it keeps focus, and the reason above is read out with it. */}
-        <div className={`${styles.in} ${stop ? styles.inOff : ''}`}>
+        <div className={`${styles.in} ${blocked ? styles.inOff : ''}`}>
           <input
             ref={input}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder={stop ? stop.placeholder : 'Ask Sova…'}
+            placeholder={blocked && stop ? stop.placeholder : 'Ask Sova…'}
             aria-label="Ask Sova"
             aria-describedby={line ? lineId : undefined}
-            aria-disabled={stop ? true : undefined}
-            readOnly={stop !== null}
+            aria-disabled={blocked ? true : undefined}
+            readOnly={blocked}
             maxLength={ASSISTANT_LIMITS.maxQuestionChars}
             autoComplete="off"
           />
-          <button type="submit" className={styles.go} aria-label="Send question" disabled={busy || sending || stop !== null || draft.trim() === ''}>
+          <button type="submit" className={styles.go} aria-label="Send question" disabled={busy || sending || blocked || draft.trim() === ''}>
             <UpIcon />
           </button>
         </div>

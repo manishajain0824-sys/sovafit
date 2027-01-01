@@ -148,3 +148,24 @@
 @media (max-width: 299.98px) {
   .top > .av { display: none; }
 }
+
+/* Ready answers and thumbs (drawing free-v1). */
+.tag { margin: 0; font: 800 10.5px var(--ct-font-sans), system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ct-accent-text); }
+.say .muted { color: var(--ct-text2); font-size: 12.5px; }
+.readyTiles { grid-template-columns: repeat(auto-fill, minmax(max(6.5rem, calc(50% - 4px)), 1fr)); } /* 2 columns, 1 at large text */
+.readyTiles dt { font-weight: 800; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; }
+.rowBtn { width: 100%; border: 0; text-align: left; font: inherit; cursor: pointer; }
+.fb { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.th { width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid var(--ct-border-strong); background: transparent; color: var(--ct-text); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.th:disabled { cursor: default; }
+.thOn { background: var(--ct-selected-tint); border-color: var(--ct-accent-text); color: var(--ct-accent-text); }
+.askInstead { margin-left: auto; min-height: 44px; border: 0; background: transparent; padding: 0; cursor: pointer; font-family: inherit; }
+.search { min-height: 44px; }
+.box { border: 1px solid var(--ct-hero-border); background: var(--ct-card); border-radius: 18px; padding: 12px; display: flex; flex-direction: column; gap: 9px; font-size: 13.5px; margin: 0; min-width: 0; }
+.box legend { padding: 0; float: left; width: 100%; font-weight: 800; }
+.reason { display: inline-flex; align-items: center; min-height: 44px; border: 1.5px solid var(--ct-border-strong); border-radius: 999px; padding: 0 14px; background: transparent; color: var(--ct-text); font: 800 13px var(--ct-font-sans), system-ui, sans-serif; cursor: pointer; }
+.reasonOn { background: var(--ct-selected-tint); border-color: var(--ct-accent-text); }
+.tick { display: flex; gap: 10px; align-items: center; font-weight: 700; font-size: 13px; min-height: 44px; cursor: pointer; }
+.tick input { appearance: none; flex: none; width: 24px; height: 24px; margin: 0; border-radius: 7px; border: 1.5px solid var(--ct-border-strong); background: transparent; cursor: pointer; }
+.tick input:checked { background: var(--ct-primary); border-color: var(--ct-primary); box-shadow: inset 0 0 0 4px var(--ct-card); }
+.th:focus-visible, .askInstead:focus-visible, .reason:focus-visible, .tick input:focus-visible, .rowBtn:focus-visible { outline: 2px solid var(--ct-accent-text); outline-offset: 2px; }

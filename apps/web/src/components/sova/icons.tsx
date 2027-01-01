@@ -26,3 +26,11 @@ export const OffIcon = ({ size = 13 }: { size?: number }) => (
 export const LockIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" {...S}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
 );
+/** Thumbs for "Helpful" and "Not helpful" (drawing free-v1). */
+const THUMB = 'M7 11v9H4v-9zM7 11l4-8c2 0 2.5 1.5 2.5 3L13 9h6c1 0 2 1 1.7 2.3l-1.5 7c-.2 1-1 1.7-2 1.7H7';
+export const ThumbUpIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" {...S}><path d={THUMB} /></svg>
+);
+export const ThumbDownIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" {...S}><g transform="rotate(180 12 12)"><path d={THUMB} /></g></svg>
+);
