@@ -1372,6 +1372,8 @@ export { compareWithLast, sessionBestRows } from './progress/session-best';
 export type { SessionBestRow, SessionCompare } from './progress/session-best';
 export { SUMMARY_RULES, bestText, exerciseTallies, metricOf, metricValue, overallChange, previousComparableLog, progressRecap, recapBadge, totalOf, totalText, weightRecords } from './progress/recap';
 export type { ExerciseTally, ProgressRecap, RecapBadge, RecapRules, RecapExercise, RecapMetric, RecapHistory, RecapOverall, RecapTone, RecapTotal } from './progress/recap';
+export { ANIMAL_MIN_WORKOUTS, HIPPO, barStages, goalLine, goalProgress, hipposLifted, parseRecapGoal, parseYearRecap, recapOfferDue, recapStages, recapSummary, recapTrailCard, recapWords, recapYearOn, stepGoal, suggestedGoal, trailAnimal, yearRecap } from './progress/year-recap';
+export type { RecapJump, RecapStage, RecapSticker, RecapTrailCard, RecapWords, TrailAnimal, TrailAnimalKey, YearRecap, YearRecapInput } from './progress/year-recap';
 export { WEIGHT_TREND_HALF_LIFE_DAYS, bodyTile, smoothedTrend, weightTrendInRange, weightTrendSummary } from './progress/body';
 export { FOOD_PERIOD_LABELS, foodPeriodDays, foodPeriodSummary, foodTile } from './progress/food';
 export type { FoodMacroRow, FoodMealLite, FoodPeriod, FoodPeriodSummary, ProteinDayState } from './progress/food';
@@ -1473,6 +1475,10 @@ export {
   handBackRequestLine,
   HAND_BACK_REQUEST,
   BELL_KINDS,
+  FOOD_NOTES_CHANGED,
+  FOOD_NOTES_SENT,
+  foodNotesHref,
+  foodNotesLine,
   HIGH_DAY_MISSED,
   HIGH_DAY_MOVED,
   highDayHref,
@@ -1493,6 +1499,7 @@ export {
   METRIC_RANGE_LABELS,
   canDeleteMetricEntry,
   canEditMetricEntry,
+  metricChartEntries,
   metricDailyEntries,
   metricRangeWindow,
   metricSummary,
@@ -1681,6 +1688,7 @@ export {
   suggestionNotes,
   roundCalories,
   safeRateLb,
+  SAFE_GAIN_PCT_PER_WEEK,
   setGoalCalories,
   typeIntoGoal,
   typedGoal,
@@ -2184,3 +2192,5 @@ export {
 export type { ReportVersionFacts, ReportVersionKind, ReportVersionLine, ReportVersionRow } from './messages/report-versions';
 export * from './nutrition/recipe-batch';
 export { LEVEL_STEP_KCAL, levelDays, levelExtra, levelExtraForLowest, levelLimits, levelRatio, levelStep, levelTarget, type LevelGroup } from './food/week-level';
+export { GOAL_MAX_GRAMS, GOAL_MAX_KCAL, dailyLimits, dailyStep, goalAtKcal, goalWithGrams, recommendedRange, sameGoal, type DailyLimits, type RecommendedRange } from './food/daily-calories';
+export * from './assistant/index';

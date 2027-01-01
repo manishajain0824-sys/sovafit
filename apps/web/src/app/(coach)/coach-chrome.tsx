@@ -1,11 +1,12 @@
 import { Suspense, type ReactNode } from 'react';
-import type { BillingState, TrialState } from '@caltracker/shared';
+import type { BillingState, TrialState, UnitsLike } from '@caltracker/shared';
 import { BillingBanner } from '@/components/billing/billing-banner';
 import { OffSubscription } from '@/components/billing/off-subscription';
 import { DiscardToast } from '@/components/forms/discard-toast';
 import { LegalLinks } from '@/components/legal-links';
 import { LightRefreshSync } from '@/components/light-refresh-sync';
 import { NavProgress } from '@/components/nav-progress';
+import { SovaLauncher } from '@/components/sova/sova-launcher';
 import { TrialBanner } from '@/components/trial-banner';
 import { Logo } from '@/components/ui';
 import { AnalyticsProvider } from '@/lib/analytics/provider';
@@ -61,12 +62,14 @@ export type CoachChromeProps = {
   now: number;
   /** PostHog's view of the coach (null: not known yet, nothing starts). */
   person: AnalyticsPerson | null;
+  /** The coach's units, for Sova's workout card. */
+  units: UnitsLike;
   /** False when the page draws the skip link itself (a shell page keeps one across its loading state). */
   skipLink?: boolean;
   children: ReactNode;
 };
 
-export function CoachChrome({ userId, workspaceId, workspaceName, unread, notificationCount, trial, limits, now, person, skipLink = true, children }: CoachChromeProps) {
+export function CoachChrome({ userId, workspaceId, workspaceName, unread, notificationCount, trial, limits, now, person, units, skipLink = true, children }: CoachChromeProps) {
   return (
     <AnalyticsProvider person={person}>
     {/* The light-theme refresh's switch (internal accounts first): lib/light-refresh.ts. */}
@@ -128,6 +131,8 @@ export function CoachChrome({ userId, workspaceId, workspaceName, unread, notifi
       {/* "Form discarded · Undo" outlives the form page it was started on. */}
       <DiscardToast />
       <AddedToast />
+      {/* Sova, the coach assistant: nothing unless switched on for this coach's workspace. */}
+      <SovaLauncher workspaceId={workspaceId} units={units} />
     </div>
     </UnreadTotalProvider>
     </NotificationProvider>

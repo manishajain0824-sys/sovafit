@@ -28,6 +28,8 @@ import {
 import type { AssignClient, PlanDetail } from '@/lib/meal-plans';
 import { idsToAssign, prefillRun, DEFAULT_WEEK_INPUTS, dayTargetsForSave, dayTargetsValid, gramsText, inputsFromPlan, inputsFromSaved, parseDailyKcal, saveLabel, tapHighDay, toWeekPlan, validIsoDate, type WeekInputs } from '@/lib/meal-plan-week';
 import { createSaveRunner } from '@/lib/meal-plan-save';
+import { takeMealFromSova } from '@/lib/sova/builder-handoff';
+import { useDraftOwner } from '@/lib/use-page-draft';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import nutriStyles from '../nutrition.module.css';
 import { archiveMealPlan, assignMealPlan, loadClientCalories, loadFoodNotesFor, loadHersFor, saveMealPlan } from './actions';
@@ -232,6 +234,18 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
   }));
   const shownId = shown?.id ?? null;
   // A reply is stored under the client it was asked for, so a late reply never lands under whoever is shown now.
+  // "Open in the meal plan builder" in Sova's chat: its draft opens here once, unsaved.
+  const owner = useDraftOwner();
+  const isNewPlan = detail === null;
+  useEffect(() => {
+    const sova = isNewPlan && owner ? takeMealFromSova(owner) : null;
+    if (!sova) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from this tab's storage, which the server doesn't have
+    setName(sova.name);
+    setNote(sova.note);
+    setCycle(sova.cycleWeeks);
+    setItems(sova.items);
+  }, [isNewPlan, owner]);
   useEffect(() => {
     if (!shownId || asked.current.figures.has(shownId)) return;
     asked.current.figures.add(shownId);
@@ -402,7 +416,7 @@ export function PlanBuilder({ detail, clients, preselect = null }: { detail: Pla
       },
       s2: (id, ids) => assignMealPlan(id, ids, startsOn, runWeeks),
       s3: willChangeHers && first
-        ? () => saveWeekPlan({ clientId: first.id, effectiveFrom: first.hers.today, plan: effectivePlan, hintsOn: first.hers.hintsOn, positiveOn: first.hers.positiveOn, note: first.hers.note })
+        ? () => saveWeekPlan({ clientId: first.id, effectiveFrom: first.hers.today, plan: effectivePlan, hintsOn: first.hers.hintsOn, positiveOn: first.hers.positiveOn, note: first.hers.note, goal: null })
         : null,
     });
     if (out.kind === 'busy') return;

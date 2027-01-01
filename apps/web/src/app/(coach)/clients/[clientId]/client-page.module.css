@@ -63,6 +63,36 @@
   .nameBlock { flex-direction: column; align-items: flex-start; justify-content: center; }
   .nameBlock > .name { max-width: 100%; }
 }
+/* "Turned off AI" and the card that explains it on hover or focus (drawing switch-v2, board 4). */
+.aiOff { position: relative; display: inline-flex; flex: none; max-width: 100%; }
+.aiChip { gap: 5px; border-color: var(--ct-edge-selected); }
+.aiTip.aiTip {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 7px);
+  left: 0;
+  display: none;
+  width: min(300px, calc(100vw - 132px));
+  padding: 11px 13px;
+  overflow: visible;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.aiTip.aiTip::after {
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: 56px;
+  width: 12px;
+  height: 12px;
+  border-top: 1px solid var(--ct-card-edge);
+  border-left: 1px solid var(--ct-card-edge);
+  background: var(--ct-card);
+  transform: rotate(45deg);
+}
+.aiOff:hover .aiTip, .aiOff:focus-within .aiTip { display: block; }
 .barActions { display: flex; flex: none; align-items: center; gap: var(--ct-space-1); margin-left: auto; }
 .barIconButton {
   display: inline-flex;

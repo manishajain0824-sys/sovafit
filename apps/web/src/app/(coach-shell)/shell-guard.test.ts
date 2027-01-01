@@ -18,6 +18,9 @@ const BROWSER_DATA = [
   join(SRC, 'app', '(coach)', 'clients', '[clientId]', 'assessments', 'load.ts'),
   join(SRC, 'app', '(coach)', 'clients', '[clientId]', 'client.ts'),
   ...walk(join(SRC, 'lib', 'coach-gate')),
+  // Sova's drawer is in every coach page's chrome, shell pages too: it reads and sends in the browser.
+  ...walk(join(SRC, 'lib', 'sova')),
+  ...walk(join(SRC, 'components', 'sova')),
   ...walk(join(SRC, 'lib', 'home-v2')),
   // The client page's shell (client-shell/) reads through these too.
   join(SRC, 'lib', 'avatar-sign.ts'),

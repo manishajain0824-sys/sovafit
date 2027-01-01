@@ -23,11 +23,14 @@ export const reportedPostsKey = (userId: string) => `caltracker.community.report
 /** Every key the app saves starts with this. */
 export const APP_KEY_PREFIX = 'caltracker.';
 
+/** The last year this phone played the Happy New Year greeting (once a year per phone, whoever is signed in). */
+export const NEW_YEAR_KEY = 'caltracker.newYearGreeted';
+
 /**
  * The only saved keys that belong to the phone, not to an account, so Sign out keeps them: the Appearance setting and
- * the last two app_config sticker answers. Nothing personal may be stored under these.
+ * the last two app_config sticker answers, and the year greeted. Nothing personal may be stored under these.
  */
-export const DEVICE_SETTING_KEYS: ReadonlySet<string> = new Set([APPEARANCE_KEY, NEW_STICKERS_KEY, STICKER_SET2_KEY]);
+export const DEVICE_SETTING_KEYS: ReadonlySet<string> = new Set([APPEARANCE_KEY, NEW_STICKERS_KEY, STICKER_SET2_KEY, NEW_YEAR_KEY]);
 
 /**
  * The saved keys Sign out and Delete account remove: every key under the app prefix except the phone-wide settings,

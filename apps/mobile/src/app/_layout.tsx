@@ -2,11 +2,13 @@ import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
 import { EdgeBack } from '@/components/edge-back';
 import { PausedGate } from '@/components/paused-gate';
 import { UpdateGate } from '@/components/update-gate';
+import { NewYearGreeting } from '@/components/new-year-greeting';
+import { YearRecapOffer } from '@/components/year-recap/offer';
 import { WelcomeOverlay } from '@/components/welcome-overlay';
 import { AnalyticsProvider } from '@/lib/analytics/provider';
 import { installGlobalErrorHandlers } from '@/lib/error-reporting';
@@ -111,6 +113,9 @@ export default function RootLayout() {
   useForegroundUpdateCheck();
   // Android, Match my phone: the phone's switch to Light or Dark restarts the app's code into it (see the hook).
   useFollowPhoneTheme();
+  // Set once the New Year greeting has gone: the year recap offer (YearRecapOffer) waits for it on 1 January.
+  const [greetingClosed, setGreetingClosed] = useState(false);
+  const onGreetingDone = useCallback(() => setGreetingClosed(true), []);
   // If loading fails or stalls, carry on with the system font (and the phone's theme) rather than hang on the splash.
   const ready = ((fontsLoaded || fontError !== null) && appearanceApplied) || timedOut;
 
@@ -150,6 +155,9 @@ export default function RootLayout() {
               </EdgeBack>
             </PausedGate>
           </UpdateGate>
+          {/* The year recap offer follows the New Year greeting (on 1 January it waits for it to close). */}
+          <NewYearGreeting onDone={onGreetingDone} />
+          <YearRecapOffer greetingClosed={greetingClosed} />
           <WelcomeOverlay />
         </View>
       </AnalyticsProvider>

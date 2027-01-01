@@ -150,14 +150,14 @@
 .toastRegion {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--ct-space-6) + env(safe-area-inset-bottom));
+  bottom: max(calc(var(--ct-space-6) + env(safe-area-inset-bottom)), var(--sova-clear, 0px));
   z-index: 60;
   transform: translateX(-50%);
   width: min(360px, calc(100vw - 2 * var(--ct-space-4)));
 }
 @media (max-width: 599.98px) {
   /* Above the phone tab bar. */
-  .toastRegion { bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .toastRegion { bottom: max(calc(88px + env(safe-area-inset-bottom)), var(--sova-clear, 0px)); }
 }
 .toast {
   display: flex;

@@ -1,5 +1,5 @@
 /* Coach Meals (quick recipes): a meal's page and its form. Colours, radii and sizes via var(--ct-*). The page adapts to
-   its own width (container query): narrow (phone, iPad portrait) = the panel full screen with "‹ Recipes". */
+   its own width (container query): narrow (phone, iPad portrait) = the panel without its card, the header without a bell. */
 .page { container-type: inline-size; max-width: 1100px; }
 .inner { display: flex; flex-direction: column; gap: var(--ct-space-4-5); }
 
@@ -55,13 +55,15 @@
 .caption { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
 .fileInput { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-/* ---------- Title and tabs: only when there is room ---------- */
+/* ---------- Title and tabs ---------- */
 .header { display: flex; flex-direction: column; gap: var(--ct-space-4-5); }
 @container (min-width: 900px) {
   .panel { padding: var(--ct-space-6); border: var(--ct-border-width-card) solid var(--ct-border); border-radius: var(--ct-radius-card); }
 }
+.wideBell { display: contents; }
+/* A narrow page (phone, iPad portrait) keeps its bell where it was: the rail's on an iPad, none on a phone. */
 @container (max-width: 899.98px) {
-  .header { display: none; }
+  .wideBell { display: none; }
 }
 @container (max-width: 519.98px) {
   .macros, .macroTiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }

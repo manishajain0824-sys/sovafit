@@ -5,11 +5,13 @@ import { borderWidth, tapTarget } from '@caltracker/design-tokens';
 import { foodRegionsLabel, formatBirthDate, profileSexRowValue, type DistanceUnit, type Units } from '@caltracker/shared';
 import { SwitchRow } from '@/components/metrics/parts';
 import { AppearanceList } from '@/components/settings/appearance-list';
+import { AssistantSwitch } from '@/components/settings/assistant-switch';
 import { ProfilePhotoButton } from '@/components/profile/profile-photo';
 import { BackCircle, SettingsGroup, SettingsRow } from '@/components/settings/settings-list';
 import { accountGroupTitle } from '@/components/ui/painter-account';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { appleHealthStatus } from '@/lib/apple-health-logic';
+import { useAssistantChoice } from '@/lib/assistant-choice';
 import { useMyBirthDate } from '@/lib/birth-date-api';
 import { useMySex } from '@/lib/profile-sex-api';
 import { useFoodRegions } from '@/lib/use-food-regions';
@@ -63,6 +65,7 @@ export default function SettingsScreen() {
   const health = useAppleHealth();
   const dob = useMyBirthDate(userId);
   const sex = useMySex(userId);
+  const assistant = useAssistantChoice();
 
   // Sign out forgets everything this phone saved, unsent items too: askToSignOut says so first.
   const confirmSignOut = () => void askToSignOut();
@@ -136,8 +139,9 @@ export default function SettingsScreen() {
         <SettingsRow testID="settings-privacy-delete" label="Privacy & delete account" onPress={() => router.push('/privacy')} />
       </SettingsGroup>
 
-      <SettingsGroup title="Privacy">
+      <SettingsGroup title="Privacy" hero={assistant.choice !== null}>
         <ShareUsageSwitch />
+        {assistant.choice ? <AssistantSwitch choice={assistant.choice} coach={coach} set={assistant.set} /> : null}
       </SettingsGroup>
 
       {lockCardNative.isSupported() ? (
