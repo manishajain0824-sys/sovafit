@@ -21,6 +21,9 @@ const TOKENS_CSS = toThemedCssVariables() + lightRefreshCss() + darkRefreshCss()
 export const metadata: Metadata = { title: { template: '%s · Sovafit', default: 'Sovafit' }, description: 'Coach dashboard',
   // iOS Safari turns long digit runs (names like "Week 1794…") into phone links, which breaks hydration.
   formatDetection: { telephone: false },
+  // Added to an iPhone / iPad Home Screen it opens without browser bars (with app/manifest.ts). The status bar stays
+  // the default, solid one: pages without viewport-fit=cover (sign-in, security) never draw under it.
+  appleWebApp: { capable: true, title: 'Sovafit', statusBarStyle: 'default' },
 };
 
 /**
