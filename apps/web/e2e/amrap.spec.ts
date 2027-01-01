@@ -22,8 +22,8 @@ test('the coach reads a finished AMRAP as rounds, not sets', async ({ page }) =>
 
   const block = randomUUID();
   const owner = { log_id: logId, workspace_id: workspaceId, client_id: clientId };
-  const must = (r: { error: unknown }) => {
-    if (r.error) throw r.error;
+  const must = (r: { error: { message: string } | null }) => {
+    if (r.error) throw new Error(r.error.message);
   };
   must(
     await admin.from('log_blocks').insert({
