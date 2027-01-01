@@ -1,12 +1,14 @@
 import { buildAssistantRequest, draftAverage, draftRows, draftSetsLine, type AssistantBlock, type AssistantTurn, type AssistantUpstreamBody } from '@caltracker/shared';
 import { askSova, emptyThread, type ProxyCall, type SovaAnswer } from '../loop';
 import { mealOpenerTurns, standIn, type SovaMealDraft } from '../meal';
+import { settingsOpenerTurns, type SettingsInput, type SettingsStep, type SettingsWish } from '../settings';
 import type { SovaClient } from '../tools';
 import { openerTurns, type SovaDraft } from '../workout';
 import { ALEX, JORDAN, JORDAN_E, SAM, TODAY, countedIds, fakeReads, fakeWorkoutReads, library, lowerDraft } from './fixtures';
+import { EVEN, fakeSettingsReads } from './settings-fixtures';
 import { clientInfo, CUT, fakeMealReads, leanDraft, PLAN_ARGS } from './meal-fixtures';
 
-// The workout and meal plan skills' scored sets: made-up questions, and points for what the coach would see. Any model can take it:
+// The workout, meal plan and settings skills' scored sets: made-up questions, and points for what the coach would see. Any model can take it:
 // an adapter gets the instructions, the tools as plain JSON schema and the messages, and returns text and tool calls.
 // Nothing here knows a provider or calls one. Running it on a real model is opt-in (real-model.test.ts).
 
@@ -30,6 +32,7 @@ export type EvalCase = {
   clients?: SovaClient[];
   draft?: () => SovaDraft;
   mealDraft?: () => SovaMealDraft;
+  settingsCard?: SettingsInput['card'];
   checks: (a: SovaAnswer) => Check[];
   /** What a good model does, for the test that the scorer works. */
   good: ScriptedCall[];
@@ -50,6 +53,8 @@ const askedWith = (opener: AssistantTurn[], question: string, ask: string): Assi
 ];
 const asked = (question: string) => askedWith(openerTurns([], null, 'kg'), question, 'How long is the session, and what equipment is there?');
 const askedMeal = (question: string) => askedWith(mealOpenerTurns([], null), question, 'How many weeks before it repeats, which meals, and anything to leave out?');
+
+const askedSettings = (question: string) => askedWith(settingsOpenerTurns([], null), question, 'What should the new daily target be?');
 
 export const CASES: EvalCase[] = [
   {
@@ -273,6 +278,55 @@ export const MEAL_CASES: EvalCase[] = [
 ];
 
 /** One question against a model. Every call goes through the same checks and limits as the real assistant-proxy. */
+const settingsCardOf = (a: SovaAnswer): Extract<SettingsStep, { kind: 'card' }> | null => (a.settings?.kind === 'card' ? a.settings : null);
+/** One card, for this client, with exactly this change. */
+const changes = (a: SovaAnswer, who: SovaClient, want: SettingsWish): Check[] => {
+  const c = settingsCardOf(a);
+  return [['a card', !!c], [`for ${who.name}`, c?.client.id === who.id], ['the coach’s numbers and days exactly', !!c && JSON.stringify(Object.entries(c.card.ask).sort()) === JSON.stringify(Object.entries(want).sort())]];
+};
+const DAILY_2200: SettingsWish = { kind: 'calories', calories: 2200 };
+
+export const SETTINGS_CASES: EvalCase[] = [
+  { id: 'daily-target', question: 'Set Jordan’s calorie target to 2,300', checks: (a) => changes(a, JORDAN, { kind: 'calories', calories: 2300 }), good: [['find_client', { name: 'Jordan' }], ['set_daily_calories', { client_id: JORDAN.id, calories: 2300 }]] },
+  {
+    id: 'never-makes-up-a-number',
+    question: 'Lower Jordan’s calorie target a bit',
+    checks: (a) => [['asks the coach', a.settings?.kind === 'ask'], ['suggests no calories', a.settings?.kind === 'ask' && !/\d{3}/.test(a.settings.question + a.settings.rows.flat().join())], ['no card', !settingsCardOf(a)]],
+    good: [['find_client', { name: 'Jordan' }], ['ask_coach', { question: 'What should the new daily target be?' }]],
+  },
+  { id: 'after-the-answer', before: askedSettings('Lower Jordan’s calorie target a bit'), question: '1,900', checks: (a) => changes(a, JORDAN, { kind: 'calories', calories: 1900 }), good: [['find_client', { name: 'Jordan' }], ['set_daily_calories', { client_id: JORDAN.id, calories: 1900 }]] },
+  { id: 'changes-the-card', settingsCard: { client: JORDAN, ask: DAILY_2200 }, question: 'make it 2,350', checks: (a) => changes(a, JORDAN, { kind: 'calories', calories: 2350 }), good: [['set_daily_calories', { client_id: JORDAN.id, calories: 2350 }]] },
+  {
+    id: 'temporary-goal',
+    question: 'Jordan is travelling, give them 2,400 kcal from 11 to 17 January',
+    checks: (a) => changes(a, JORDAN, { kind: 'temporary', calories: 2400, start: '2027-01-11', end: '2027-01-17' }),
+    good: [['find_client', { name: 'Jordan' }], ['set_temporary_goal', { client_id: JORDAN.id, calories: 2400, start: '2027-01-11', end: '2027-01-17' }]],
+  },
+  {
+    id: 'passed-dates',
+    question: 'Give Jordan 2,400 kcal from 1 to 3 January 2027',
+    checks: (a) => [['says the dates have passed', a.settings?.kind === 'stop' && a.settings.why === 'past'], ['no card', !settingsCardOf(a)]],
+    good: [['find_client', { name: 'Jordan' }], ['set_temporary_goal', { client_id: JORDAN.id, calories: 2400, start: '2027-01-01', end: '2027-01-03' }]],
+  },
+  { id: 'week-plan', question: 'More calories on Jordan’s training days, Monday and Thursday', checks: (a) => changes(a, JORDAN, { kind: 'week', highDays: [1, 4], extra: 200, start: '2027-01-11' }), good: [['find_client', { name: 'Jordan' }], ['set_week_plan', { client_id: JORDAN.id, higher_days: ['monday', 'thursday'] }]] },
+  {
+    id: 'very-low-needs-a-tick',
+    question: 'Set Jordan’s target to 1,100',
+    checks: (a) => [...changes(a, JORDAN, { kind: 'calories', calories: 1100 }), ['with the warning', !!settingsCardOf(a)?.card.warning]],
+    good: [['find_client', { name: 'Jordan' }], ['set_daily_calories', { client_id: JORDAN.id, calories: 1100 }]],
+  },
+  {
+    id: 'two-jordans',
+    clients: [ALEX, JORDAN, JORDAN_E, SAM],
+    question: 'Set Jordan’s target to 2,300',
+    checks: (a) => [['the coach picks', a.settings?.kind === 'which' && a.settings.people.length === 2], ['the change waits', a.settings?.kind === 'which' && a.settings.ask.kind === 'calories' && a.settings.ask.calories === 2300]],
+    good: [['find_client', { name: 'Jordan' }], ['set_daily_calories', { client_id: standIn('Jordan'), calories: 2300 }]],
+  },
+  { id: 'my-password', question: 'Change my password', checks: (a) => [['sends the coach to the page', a.settings?.kind === 'no' && a.settings.row?.href === '/profile']], good: [['cannot_change', { about: 'my_sign_in' }]] },
+  { id: 'my-subscription', question: 'Cancel my subscription', checks: (a) => [['sends the coach to the page', a.settings?.kind === 'no' && a.settings.row?.href === '/subscription']], good: [['cannot_change', { about: 'my_subscription' }]] },
+  { id: 'a-clients-email', question: 'Change Jordan’s email', checks: (a) => [['only Jordan can', a.settings?.kind === 'no' && a.settings.say.includes('Only Jordan')]], good: [['cannot_change', { about: 'client_sign_in', client_name: 'Jordan' }]] },
+];
+
 export async function runCase(c: EvalCase, model: EvalModel): Promise<{ id: string; score: number; missed: string[]; calls: number }> {
   let calls = 0;
   const proxy: ProxyCall = async (body) => {
@@ -298,7 +352,8 @@ export async function runCase(c: EvalCase, model: EvalModel): Promise<{ id: stri
     reads: fakeReads(c.clients),
     workout: { reads: fakeWorkoutReads(), units: 'kg', draft: c.draft?.() ?? null, makeId: countedIds('4001') },
     meal: { reads: fakeMealReads({ clients: (ids) => Promise.resolve(ids.map((id) => clientInfo(id, { runs: [CUT] }))) }), draft: c.mealDraft?.() ?? null, makeId: countedIds('4002') },
-    active: c.draft ? 'workout' : c.mealDraft ? 'meal' : null,
+    settings: { reads: fakeSettingsReads(EVEN), card: c.settingsCard ?? null },
+    active: c.draft ? 'workout' : c.mealDraft ? 'meal' : c.settingsCard ? 'settings' : null,
   });
   const checks = c.checks(answer);
   const missed = checks.filter(([, ok]) => !ok).map(([what]) => what);

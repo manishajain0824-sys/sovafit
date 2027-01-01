@@ -1,8 +1,8 @@
 import { buildAssistantRequest, type AssistantTurn } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
 import { askSova, emptyThread, type ProxyCall } from '../loop';
-import { TODAY, countedIds, fakeReads, fakeWorkoutReads, lowerDraft } from './fixtures';
-import { CASES, MEAL_CASES, runSet, scripted, type EvalModel } from './score';
+import { TODAY, countedIds, fakeReads, fakeWorkoutReads, JORDAN, lowerDraft } from './fixtures';
+import { CASES, MEAL_CASES, runSet, scripted, SETTINGS_CASES, type EvalModel } from './score';
 
 // CI runs the scored set with fixed answers only: no model and no network.
 
@@ -88,6 +88,36 @@ describe('the meal plan skill’s scored set', () => {
   });
 });
 
+describe('the settings skill’s scored set', () => {
+  it('gives full marks to good answers, within the calls one question may use', async () => {
+    const out = await runSet((c) => scripted(c.good), SETTINGS_CASES);
+    expect(out.results.filter((r) => r.score < 1 || r.calls > 5)).toEqual([]);
+    expect(out.score).toBe(100);
+  });
+
+  it('every settings question has the settings tools from its first call', async () => {
+    const without: string[] = [];
+    await runSet((c) => {
+      const play = scripted(c.good);
+      return (r) => {
+        if (!r.tools.some((t) => t.name === 'set_daily_calories')) without.push(c.id);
+        return play(r);
+      };
+    }, SETTINGS_CASES);
+    expect(without).toEqual([]);
+  });
+
+  it('gives low marks to a model that only talks', async () => {
+    expect((await runSet(() => scripted(['Sure, done!']), SETTINGS_CASES)).score).toBeLessThan(40);
+  });
+
+  it('a made-up number never becomes a card', async () => {
+    const vague = SETTINGS_CASES.find((c) => c.id === 'never-makes-up-a-number')!;
+    const out = await runSet(() => scripted([['set_daily_calories', { client_id: JORDAN.id, calories: 1800 }], 'Done.']), [vague]);
+    expect(out.results[0]!.missed).toEqual(['asks the coach', 'suggests no calories']);
+  });
+});
+
 /** Thinks before every answer, and refuses a thinking block whose instructions, tools or earlier messages changed since. */
 function strict(model: EvalModel, seen: { kept: number }): EvalModel {
   const made = new Map<string, string>();
@@ -111,7 +141,7 @@ function strict(model: EvalModel, seen: { kept: number }): EvalModel {
 describe('thinking blocks', () => {
   it('reach the model only after the same instructions, tools and messages, over the whole set', async () => {
     const seen = { kept: 0 };
-    const out = await runSet((c) => strict(scripted(c.good), seen), [...CASES, ...MEAL_CASES]);
+    const out = await runSet((c) => strict(scripted(c.good), seen), [...CASES, ...MEAL_CASES, ...SETTINGS_CASES]);
     expect(out.score).toBe(100);
     expect(seen.kept).toBeGreaterThan(0);
   });
