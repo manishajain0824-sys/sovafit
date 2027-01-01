@@ -1,4 +1,4 @@
-import { ASSISTANT_LIMITS, buildAssistantRequest, draftRows, draftSetsLine, type AssistantBlock, type AssistantTurn } from '@caltracker/shared';
+import { buildAssistantRequest, draftRows, draftSetsLine, type AssistantBlock, type AssistantTurn } from '@caltracker/shared';
 import { askSova, emptyThread, type ProxyCall, type SovaAnswer } from '../loop';
 import type { SovaClient } from '../tools';
 import type { SovaDraft } from '../workout';
@@ -165,8 +165,8 @@ export async function runCase(c: EvalCase, model: EvalModel): Promise<{ id: stri
     const content = await model({
       system: b.system.map((s) => s.text).join('\n\n'),
       tools: b.tools.map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema })),
-      messages: body.messages,
-      maxOutputTokens: ASSISTANT_LIMITS.maxOutputTokens,
+      messages: b.messages,
+      maxOutputTokens: b.max_tokens,
     });
     const stop = content.some((x) => x.type === 'tool_use') ? 'tool_use' : 'end_turn';
     return { ok: true, reply: { stop, content, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } } };
