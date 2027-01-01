@@ -26,9 +26,12 @@
 --      It is assigned (4 weeks) from the first day not covered by any of Dana's plans, never earlier than yesterday
 --      (assign_meal_plan's limit). If another plan of Dana's runs on or after that day, nothing is assigned (assigning
 --      would end that plan) and the verify step fails, saying so.
+--      Exception: her other plans named "Fixture · ..." are leftovers of device checks. They do not count as covering
+--      a day and do not block; while one still runs, the plan is assigned from Dana's today (never earlier), which ends
+--      the leftover the day before.
 --   j. a swapped meal: on the first Mon-Sat from Dana's today in that plan whose Dinner she has not chosen anything
 --      for, Dana swaps Dinner for the rice bowl (swap_planned_item, as the phone does; the coach gets a bell line, no
---      push). Added only while no swap of hers exists from today to the Sunday of next week.
+--      push). Added only while no swap of hers is on a running plan day from today to the Sunday of next week.
 --   f. one recipe of Dana's own, "Fixture · Egg and rice bowl", with 3 ingredients from the food database (so its
 --      nutrition is worked out), for checking Recipes on the phone
 --   g. two scanned foods for Dana (Saved > Foods, tag "Scanned", Remove button), taken from the food database
@@ -36,7 +39,8 @@
 -- Marking: every row this file adds is recognisable. Named rows start with "Fixture · "; workouts also carry a note.
 -- Metric values have no name or note column, so the ones added here are logged on the Fixture · Push-ups metric
 -- (metric_key custom:<its id>). Nothing that is not a fixture is ever changed or deleted (no UPDATE, no DELETE here;
--- assign_meal_plan is only called when no other plan of Dana's runs on or after the start day, so it ends nothing).
+-- assign_meal_plan is only called when no other plan of Dana's runs on or after the start day, apart from plans named
+-- "Fixture · ...", so those are the only ones it can end).
 -- A workout counts as unstarted while it has no log other than discarded ones. Metric values are counted in
 -- public.metric_entries (body_metrics plus the older body_measurements weigh-ins and scans), as the Metrics tab does.
 --
@@ -213,14 +217,22 @@ begin
   v_monday := v_today - (extract(isodow from v_today)::integer - 1);
   -- assign_meal_plan accepts a start from yesterday (server date) on, so earlier days of this week are left as they are.
   v_from := greatest(v_monday, current_date - 1);
+  -- A leftover "Fixture · " plan (not the Shopping week one) is ignored below, so assigning may end it: from today on.
+  if exists (select 1 from public.client_meal_plans a join public.meal_plans m on m.id = a.plan_id
+    where a.workspace_id = v_ws and a.client_id = v_client and greatest(a.starts_on, a.ends_on) >= v_from
+      and m.name like c_prefix || '%' and m.name <> c_plan_name) then
+    v_from := greatest(v_from, v_today);
+  end if;
   select min(d.day) into v_gap
   from (select g::date as day from generate_series(v_from, v_monday + 13, interval '1 day') g) d
-  where not exists (select 1 from public.client_meal_plans a
-    where a.workspace_id = v_ws and a.client_id = v_client and d.day between a.starts_on and a.ends_on);
+  where not exists (select 1 from public.client_meal_plans a join public.meal_plans m on m.id = a.plan_id
+    where a.workspace_id = v_ws and a.client_id = v_client and d.day between a.starts_on and a.ends_on
+      and (m.name = c_plan_name or m.name not like c_prefix || '%'));
   if v_gap is not null and v_session is not null then
     -- assign_meal_plan ends every plan of Dana's still running on or after the start day: leave those alone.
-    select min(a.starts_on) into v_blocker from public.client_meal_plans a
-    where a.workspace_id = v_ws and a.client_id = v_client and a.ends_on >= v_gap and a.ends_on >= a.starts_on;
+    select min(a.starts_on) into v_blocker from public.client_meal_plans a join public.meal_plans m on m.id = a.plan_id
+    where a.workspace_id = v_ws and a.client_id = v_client and a.ends_on >= v_gap and a.ends_on >= a.starts_on
+      and (m.name = c_plan_name or m.name not like c_prefix || '%');
     if v_blocker is not null then
       v_created := v_created || ('meal plan NOT assigned: Dana has another meal plan from ' || v_blocker || ' (left as is)');
     else
@@ -303,6 +315,7 @@ begin
   if not exists (
     select 1 from public.client_meal_plan_choices c join public.client_meal_plans a on a.id = c.assignment_id
     where a.workspace_id = v_ws and a.client_id = v_client and c.kind = 'swap' and c.day between v_today and v_monday + 13
+      and c.day between a.starts_on and a.ends_on
   ) then
     -- The first Mon-Sat with the fixture plan whose Dinner Dana (or her coach) has not changed: nothing is overwritten.
     select a.id, d.day, i.id into v_swap_a, v_swap_day, v_swap_item
