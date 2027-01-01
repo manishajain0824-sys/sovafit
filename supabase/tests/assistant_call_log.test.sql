@@ -20,10 +20,10 @@ select ok(not has_function_privilege(r, :'log', 'execute'), r || ' cannot log')
   from unnest(array['anon', 'authenticated']) r;
 
 -- No words and no person: the only text is the stop reason, from a fixed list.
-select results_eq(
-  $$ select column_name::text from information_schema.columns where table_schema = 'public' and table_name = 'assistant_call_log'
-     and data_type not in ('integer', 'bigint', 'smallint', 'timestamp with time zone') order by 1 $$,
-  $$ values ('question_id'), ('stop') $$, 'nothing but numbers, a random id and the stop reason');
+select is(
+  (select array_agg(attname::text order by attnum) from pg_attribute where attrelid = 'public.assistant_call_log'::regclass and attnum > 0 and not attisdropped
+     and atttypid not in ('int2'::regtype, 'int4'::regtype, 'int8'::regtype, 'timestamptz'::regtype)),
+  array['question_id', 'stop'], 'nothing but numbers, a random id and the stop reason');
 select is((select count(*)::int from pg_constraint where conrelid = 'public.assistant_call_log'::regclass and contype = 'f'), 0, 'no link to a person or a workspace');
 
 set local role service_role;

@@ -10152,6 +10152,23 @@ export type Database = {
         Args: { p_ids: string[]; p_workspace: string }
         Returns: string[]
       }
+      assistant_log_call: {
+        Args: {
+          p_cache_read: number
+          p_cache_write: number
+          p_call_no: number
+          p_input: number
+          p_micro_usd: number
+          p_output: number
+          p_question: string
+          p_stop: string
+        }
+        Returns: undefined
+      }
+      assistant_quota: {
+        Args: { p_coach: string; p_workspace: string }
+        Returns: Json
+      }
       assistant_reaches_me: { Args: never; Returns: boolean }
       assistant_read_clients: {
         Args: { p_workspace: string }
@@ -10199,14 +10216,6 @@ export type Database = {
           scheduled_on: string
         }[]
       }
-      assistant_log_call: {
-        Args: { p_cache_read: number; p_cache_write: number; p_call_no: number; p_input: number; p_micro_usd: number; p_output: number; p_question: string; p_stop: string }
-        Returns: undefined
-      }
-      assistant_quota: {
-        Args: { p_coach: string; p_workspace: string }
-        Returns: Json
-      }
       assistant_refund_call: {
         Args: { p_call: string }
         Returns: boolean
@@ -10216,7 +10225,11 @@ export type Database = {
         Returns: boolean
       }
       assistant_start_call: {
-        Args: { p_coach: string; p_reserve_micro_usd: number; p_workspace: string }
+        Args: {
+          p_coach: string
+          p_reserve_micro_usd: number
+          p_workspace: string
+        }
         Returns: Json
       }
       assistant_take_call: {
