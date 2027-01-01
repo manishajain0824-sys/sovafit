@@ -51,7 +51,8 @@ export function SovaAnswerView({ answer, workspaceId, names, onLeave }: { answer
             ),
           ),
         )}
-        {answer.views.map((v, i) =>
+        {/* With a card, the card is the next step: page links would only compete with it. */}
+        {answer.views.filter((v) => !answer.card || v.kind !== 'link').map((v, i) =>
           v.kind === 'clients' ? (
             v.rows.map((r) => (
               <Link key={`${i}-${r.clientId}`} href={r.href} className={styles.row} onClick={leave}>
