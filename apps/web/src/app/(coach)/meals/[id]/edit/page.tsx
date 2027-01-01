@@ -28,7 +28,6 @@ export default async function EditMealPage({
         key={meal.id}
         version={meal.updatedAt}
         workspaceId={workspaceId}
-        isNew={false}
         logged={meal.logged}
         query={query}
         initial={{

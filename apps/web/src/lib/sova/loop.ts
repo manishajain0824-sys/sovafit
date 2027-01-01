@@ -1,4 +1,5 @@
 import { ASSISTANT_LIMITS, assistantTool, offClientNamed, skillOf, wantsMealPlan, wantsSettings, wantsWorkout, type AssistantBlock, type AssistantReply, type AssistantTurn, type SendMessageToolArgs } from '@caltracker/shared';
+import { howToSteps } from './how-to';
 import { UNAVAILABLE, type SovaQuota } from './limits';
 import type { SovaReady } from './ready';
 import { offView, runReadTool, type SovaClient, type SovaReads, type SovaView, type ToolScope } from './tools';
@@ -107,6 +108,9 @@ const DETAIL_READS: readonly string[] = ['who_needs_me_today', 'get_client_week'
 const CARD_ANSWER: AssistantTurn = { role: 'assistant', content: [{ type: 'text', text: 'Shown to the coach.' }] };
 /** Tools whose view is the whole answer, so the model is not asked for a sentence about it. */
 const VIEW_IS_ANSWER: readonly string[] = ['find_page', 'what_i_can_do'];
+/** Except a page Help has steps for: the model is asked once more, to give those steps (never its own). */
+const hasSteps = (c: { name: string; input: unknown }): boolean =>
+  c.name === 'find_page' && howToSteps(String((c.input as { topic?: unknown } | null)?.topic)) !== null;
 /** A scope that reads no client at all. */
 const NOBODY = 'nobody';
 
@@ -137,7 +141,7 @@ async function run(turns: AssistantTurn[], ctx: { today: string; id: string; pro
     if (calls.length === 0) return out;
     const results = [];
     for (const c of calls) {
-      if (!VIEW_IS_ANSWER.includes(c.name)) onlyViews = false;
+      if (!VIEW_IS_ANSWER.includes(c.name) || hasSteps(c)) onlyViews = false;
       const tool = assistantTool(c.name);
       active = skillOf(c.name) ?? active;
       const skill = tool?.skill || skillOf(c.name) ? skills[active ?? 'workout'] : null;
