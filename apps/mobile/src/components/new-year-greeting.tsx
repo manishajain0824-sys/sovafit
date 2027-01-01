@@ -1,5 +1,5 @@
 // "Happy New Year" over Today (approved drawing), for about four seconds: fireworks, the year, the coach owl in a party
-// hat, confetti and the client's first name. A tap closes it. With Reduce Motion it is one still picture that fades in
+// hat, confetti, the client's first name and a short tune. A tap closes it (and stops the tune). With Reduce Motion it is one still picture that fades in
 // and out. What moves is listed in lib/new-year-show; this file only plays it.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { usePathname } from 'expo-router';
@@ -21,6 +21,7 @@ import {
   wordFrames,
   type Frames,
 } from '@/lib/new-year-show';
+import { playNewYearTune } from '@/lib/new-year-sound';
 import { useSession } from '@/lib/session';
 import { readCachedFirstName } from '@/lib/today-api';
 import { useWelcomeState } from '@/lib/welcome-gate';
@@ -90,6 +91,7 @@ function Greeting({ year, name, onDone }: Greeted & { onDone: () => void }) {
   const clock = useRef(new Animated.Value(0)).current;
   const opacity = useRef(new Animated.Value(0)).current;
   const leaving = useRef(false);
+  const quiet = useRef<(() => void) | null>(null);
 
   const leave = useCallback(() => {
     if (leaving.current) return;
@@ -99,6 +101,21 @@ function Greeting({ year, name, onDone }: Greeted & { onDone: () => void }) {
   // The timer must not restart if the caller passes a new onDone while it runs.
   const leaveRef = useRef(leave);
   leaveRef.current = leave;
+
+  // A tap stops the tune at once; left alone, it rings out as the picture fades.
+  const skip = useCallback(() => {
+    quiet.current?.();
+    leave();
+  }, [leave]);
+
+  // With the picture, also when it is still (Reduce Motion is about movement; sounds follow the silent switch).
+  const shown = reduceMotion !== null;
+  useEffect(() => {
+    if (!shown) return;
+    const stop = playNewYearTune();
+    quiet.current = stop;
+    return stop;
+  }, [shown]);
 
   useEffect(() => {
     if (reduceMotion === null) return;
@@ -161,7 +178,7 @@ function Greeting({ year, name, onDone }: Greeted & { onDone: () => void }) {
     <Animated.View testID="new-year-greeting" accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.cover, { opacity }]}>
       <Pressable
         style={StyleSheet.absoluteFill}
-        onPress={leave}
+        onPress={skip}
         accessibilityRole="button"
         accessibilityLabel={`${newYearLines(name).join(' ')} ${year}. Tap to skip`}
       >
