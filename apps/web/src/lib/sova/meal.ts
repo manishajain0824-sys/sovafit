@@ -123,7 +123,7 @@ const openResult = (d: SovaMealDraft | null) =>
 export const mealOpenerTurns = (before: AssistantTurn[], draft: SovaMealDraft | null): AssistantTurn[] => openedTurns(before, 'open_meal_planner', openResult(draft));
 
 /** An id that stands for a name the coach has yet to put a person to: the same for the same name, and nobody's. */
-function standIn(typed: string): string {
+export function standIn(typed: string): string {
   let h = 0;
   for (const c of normalizeSearchText(typed)) h = (h * 31 + c.codePointAt(0)!) % 0xffffffffffff;
   return `00000000-0000-4000-8000-${h.toString(16).padStart(12, '0')}`;
