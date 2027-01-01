@@ -122,9 +122,16 @@ describe('headings, as they were read before the patterns were rewritten', () =>
 });
 
 describe('the longest paste, made to be slow', () => {
-  const fill = (start: string, unit: string, end: string) => start + unit.repeat(Math.floor((6000 - start.length - end.length) / unit.length)) + end;
-  // Twenty reads take a few ms; with patterns that grow with the square of the text they took most of a second or more.
-  const ms = (read: () => unknown) => { const t = performance.now(); for (let i = 0; i < 20; i += 1) read(); return performance.now() - t; };
+  // Far longer than a real paste (NOTES_MAX_CHARS), so the limit does not depend on how busy the machine is: one read
+  // takes a few ms, while a pattern that grows with the square of the text takes many seconds.
+  const N = 200_000;
+  const fill = (start: string, unit: string, end: string) => start + unit.repeat(Math.floor((N - start.length - end.length) / unit.length)) + end;
+  /** The fastest of up to three reads, so one pause (garbage collection, a busy runner) does not fail the test. */
+  const ms = (read: () => unknown) => {
+    let best = Infinity;
+    for (let i = 0; i < 3 && best >= 1000; i += 1) { const t = performance.now(); read(); best = Math.min(best, performance.now() - t); }
+    return best;
+  };
   it.each([
     ['brackets after sets', fill('3x10 a', '(', 'a')],
     ['dots', fill('a', '.', 'a')],
@@ -132,12 +139,12 @@ describe('the longest paste, made to be slow', () => {
     ['quotes', fill('a', '"', 'a')],
     ['closing brackets', fill('a', ')', 'a')],
     ['colons after a day', fill('day 1', ':', 'a')],
-  ])('reads a paste of %s at once', (_, text) => expect(ms(() => readNotes(text, [JORDAN]))).toBeLessThan(100));
+  ])('reads a paste of %s at once', (_, text) => expect(ms(() => readNotes(text, [JORDAN]))).toBeLessThan(1000));
   it.each([
     ['sets', fill('1 sets', ' ', 'a')],
     ['reps', fill('1x5', ' ', '%')],
     ['each', fill('1x5 each', ' ', '%')],
-  ])('reads a line of spaces after %s at once', (_, text) => expect(ms(() => readExerciseLine(text))).toBeLessThan(100));
+  ])('reads a line of spaces after %s at once', (_, text) => expect(ms(() => readExerciseLine(text))).toBeLessThan(1000));
 });
 
 describe('clients', () => {
@@ -160,6 +167,7 @@ describe('names', () => {
     }
     for (const said of Object.keys(NOTES_SEVERAL)) if (!ROWS.some((r) => r.name.toLowerCase() === said)) expect(matchNoteName(said, lib).kind, said).toBe('several');
   });
+  // Every library name and other name: a few seconds of work, more than the usual 5 s on a busy CI runner.
   it('never turns a library name or a listed other name into another exercise', () => {
     for (const r of ROWS) expect(matchNoteName(r.name, lib), r.name).toMatchObject({ kind: 'one', listed: false });
     for (const [real, names] of Object.entries(EXERCISE_OTHER_NAMES)) for (const n of names) {
@@ -167,7 +175,7 @@ describe('names', () => {
       if (m.kind === 'one') expect(m.row.name === real || m.row.name === n, `${n} → ${m.row.name}`).toBe(true);
       else expect(m.kind, n).toBe('several');
     }
-  });
+  }, 30_000);
   it.each([
     ['Bench', 'Barbell Bench Press - Medium Grip'], ['Incline DB press', 'Incline Dumbbell Press'], ['Lateral raise', 'Side Lateral Raise'], ['Rope pushdown', 'Triceps Pushdown - Rope Attachment'],
     ['Barbell row', 'Bent Over Barbell Row'], ['Back squat', 'Barbell Squat'], ['RDL', 'Romanian Deadlift'], ['Face pull', 'Face Pull'], ['calf raise', 'Standing Calf Raises'],
