@@ -27,6 +27,7 @@ export type SovaAnswer = {
 
 const ERRORS: Record<string, string> = {
   rate_limited: 'That’s a lot of questions in a minute. Wait a moment, then ask again.',
+  daily_limit: 'Sova has answered a lot of questions today. Try again tomorrow.',
   call_cap: 'That took too many steps. Try a simpler question.',
   too_large: 'This chat is too long. Start a new chat with the + button.',
   spend_cap: 'This chat is too long. Start a new chat with the + button.',

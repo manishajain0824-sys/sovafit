@@ -206,6 +206,12 @@ describe('Sova loop', () => {
     expect(down.answer.error).toBe('Sova can’t answer right now. Try again in a minute.');
   });
 
+  it('says when a daily limit is reached', async () => {
+    const proxy = (): Promise<ProxyAnswer> => Promise.resolve({ ok: false, code: 'daily_limit' });
+    const { answer } = await askSova({ thread: emptyThread(), question: 'Hi', today: TODAY, proxy, reads });
+    expect(answer.error).toBe('Sova has answered a lot of questions today. Try again tomorrow.');
+  });
+
   it('a chat "yes" never confirms anything', async () => {
     const { proxy } = fakeProxy([[text('Sent!')]]);
     const { answer } = await askSova({ thread: emptyThread(), question: 'yes, send it', today: TODAY, proxy, reads });
