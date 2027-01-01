@@ -49,6 +49,28 @@ describe('Sova renderer: plain text only', () => {
   });
 });
 
+describe('Sova never shows a raw page address', () => {
+  const shown = (t: string) => sovaPieces(t).map((p) => p.text).join('\n\n');
+  it('drops the address after a page name, and names the page when the address stands alone', () => {
+    expect(shown('Go to Library, Workouts (/workouts) and press New.')).toBe('Go to Library, Workouts and press New.');
+    expect(shown('Open Programs (`/programs`).')).toBe('Open Programs.');
+    expect(shown('Open [Workouts](/workouts) first.')).toBe('Open Workouts first.');
+    expect(shown('Go to /profile to change units.')).toBe('Go to Profile to change units.');
+    expect(shown('Go to `/workouts`.')).toBe('Go to Workouts.');
+    expect(shown('See https://sovafit.app/messages.')).toBe('See Messages.');
+    expect(shown(`Open Sam (/clients/${SAM}).`)).toBe('Open Sam.');
+    expect(shown(`> Look at Exercises (/exercises/new?x=1)`)).toBe('Look at Exercises');
+  });
+  it('leaves other slashes alone', () => {
+    for (const t of ['10 reps (/side) and/or 3/4 depth', 'push/pull 2/3', 'clients/messages', 'w/workouts', '/notapage']) expect(shown(t)).toBe(t);
+  });
+  it('the model is not given page addresses either', async () => {
+    const r = await runReadTool('find_page', { topic: 'workouts' }, reads, {});
+    expect(r.content).not.toContain('/workouts');
+    expect(r.view).toEqual({ kind: 'link', href: '/workouts', label: 'Open Library, Workouts' });
+  });
+});
+
 describe('Sova links come only from the route table', () => {
   it('pages by topic; unknown topics have no link', () => {
     expect(pageLink('units')).toEqual({ href: '/profile', label: 'Open Profile, then Units' });

@@ -1,4 +1,5 @@
 import { stripInvisible } from '@caltracker/shared';
+import { withoutAddresses } from './routes';
 
 // Sova's replies are plain text (plan 3.7, guardrail G7). Nothing in a reply is ever parsed as HTML, markdown, an
 // image or a link: the pieces below are rendered as React text, so `<img>`, `![..](..)` and `[..](javascript:..)`
@@ -9,7 +10,7 @@ export type SovaPiece = { kind: 'text'; text: string } | { kind: 'quote'; text: 
 /** Paragraphs of a reply; consecutive "> " lines are a quoted draft (drawn as a message box, still plain text). */
 export function sovaPieces(raw: string): SovaPiece[] {
   const pieces: SovaPiece[] = [];
-  for (const para of stripInvisible(raw).split(/\n\s*\n/)) {
+  for (const para of withoutAddresses(stripInvisible(raw)).split(/\n\s*\n/)) {
     const lines = para.split('\n').map((l) => l.trimEnd());
     let buf: string[] = [];
     let quoting = false;

@@ -99,7 +99,8 @@ export async function runReadTool(name: string, input: unknown, reads: SovaReads
       case 'find_page': {
         const link = pageLink(args.topic ?? '');
         if (!link) return refuse('unknown_topic');
-        return result({ page: link.label.replace(/^Open /, ''), route: link.href }, [], { view: { kind: 'link', ...link } });
+        // The link is drawn for the coach; the model gets the page's name only, so it has no address to repeat.
+        return result({ page: link.label.replace(/^Open /, ''), note: 'A link to it is shown to the coach.' }, [], { view: { kind: 'link', ...link } });
       }
       default:
         return refuse('unknown_tool');
