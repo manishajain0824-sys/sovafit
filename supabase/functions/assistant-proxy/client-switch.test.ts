@@ -99,9 +99,11 @@ Deno.test('off means off in every read Sova has, and only the client can change 
     assertEquals((await reads(maya.id)).proxy, 'client_off');
 
     // The phone's question, and callers who can't ask about this workspace.
-    assertEquals(await sovaReachesClient(maya.db, new Set([ws])), true);
-    assertEquals(await sovaReachesClient(maya.db, new Set([crypto.randomUUID()])), false);
-    assertEquals(await sovaReachesClient(coach.db, new Set([ws])), false);
+    // Sova reaches a client only once an admin gave their coach access (assistant_access; the service role here).
+    assertEquals(await sovaReachesClient(maya.db), false);
+    need(await admin.from('assistant_access').insert({ workspace_id: ws, coach_id: coach.id }).select('coach_id'));
+    assertEquals(await sovaReachesClient(maya.db), true);
+    assertEquals(await sovaReachesClient(coach.db), false);
     assertEquals(await clientSwitch(ben.db, ws, maya.id), 'error');
 
     assertEquals((await maya.db.rpc('set_my_assistant_choice', { p_workspace: ws, p_allowed: true })).error, null);
