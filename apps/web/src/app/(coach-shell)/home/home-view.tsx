@@ -101,9 +101,12 @@ export function LiveCard({ log, client, nowMs }: { log: LiveLog; client: HomeCli
           </span>
           <span className={styles.liveFoot}>Watch live</span>
         </span>
-        <span className={styles.liveTrack} aria-hidden="true">
-          <span className={styles.liveFill} style={{ width: `${pct}%` }} />
-        </span>
+        {/* An AMRAP-only workout has no sets to fill a bar with. */}
+        {log.amrapText ? null : (
+          <span className={styles.liveTrack} aria-hidden="true">
+            <span className={styles.liveFill} style={{ width: `${pct}%` }} />
+          </span>
+        )}
       </Link>
     </li>
   );
