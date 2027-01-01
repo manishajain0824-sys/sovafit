@@ -66,7 +66,7 @@ describe('draftToPlan', () => {
       },
     });
   });
-  it('training / rest macros must stay within 300 g of the daily goal', () => {
+  it('training / rest macros must stay within 300 g of the daily calories', () => {
     const d = { ...newDraft(base), pattern: 'training_rest' as const, training: { protein: '150', carbs: '500', fat: '60' } };
     expect(draftToPlan(d, base)).toMatchObject({ ok: false, errors: { training_carbs: expect.stringContaining('490') as string } });
   });
@@ -87,7 +87,7 @@ describe('base goal changes flow through a saved training / rest plan', () => {
 });
 
 describe('previewOf', () => {
-  it('zigzag: seven tiles, higher days first-class, and the week adds to 7 x the daily goal', () => {
+  it('zigzag: seven tiles, higher days first-class, and the week adds to 7 x the daily calories', () => {
     const p = previewOf(base, { pattern: 'zigzag', highDays: [6, 7], extra: { protein: 0, carbs: 60, fat: 10 } }, MON, new Set(), 1200);
     expect(p.days.map((d) => d.kind)).toEqual(['lower', 'lower', 'lower', 'lower', 'lower', 'higher', 'higher']);
     expect(p.total).toBe(1990 * 7);
