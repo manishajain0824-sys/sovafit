@@ -8,6 +8,7 @@ import {
   ASSISTANT_SYSTEM_PROMPT,
   ASSISTANT_TOOLS,
   ASSISTANT_WORKOUT_PROMPT,
+  assistantCallUsage,
   assistantCostMicroUsd,
   assistantReply,
   assistantTool,
@@ -280,6 +281,32 @@ describe('buildAssistantRequest', () => {
   it('gives no price when the tokens can’t be read, so the worst case stays', () => {
     for (const bad of [null, 'x', {}, { usage: {} }, { usage: { input_tokens: 5 } }, { usage: { input_tokens: -1, output_tokens: 1 } }, { usage: { input_tokens: '5', output_tokens: 1 } }])
       expect(assistantCostMicroUsd(bad)).toBeNull();
+  });
+
+  it('reads what a call used as numbers only, for the log', () => {
+    const usage = { input_tokens: 120, output_tokens: 8, cache_read_input_tokens: 2000, cache_creation_input_tokens: 100 };
+    const answer = { content: [{ type: 'text', text: 'Sam did 3 of 4.' }], stop_reason: 'end_turn', usage };
+    expect(assistantCallUsage(answer)).toEqual({ stop: 'end_turn', input: 120, cacheRead: 2000, cacheWrite: 100, output: 8, microUsd: 49 });
+    expect(assistantCallUsage({ usage, stop_reason: 'Sam did 3 of 4.' })!.stop).toBe('other');
+    expect(assistantCallUsage({ usage: { input_tokens: 1, output_tokens: 1 } })).toEqual({ stop: 'other', input: 1, cacheRead: 0, cacheWrite: 0, output: 1, microUsd: 1 });
+    expect(assistantCallUsage({ usage: {} })).toBeNull();
+  });
+
+  it('says which call of which question this is, and never sends that to the model', () => {
+    const question = '0c000000-0000-4000-8000-00000000000c';
+    const now = new Date('2027-01-05T10:00:00Z');
+    const first = [{ role: 'user', content: 'Who needs me?' }];
+    const second = [...first, { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'list_clients', input: {} }] }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: '{}' }] }];
+    const build = (body: object) => {
+      const r = buildAssistantRequest({ today: '2027-01-05', ...body }, { now });
+      if (!r.ok) throw new Error(r.code);
+      return r;
+    };
+    expect(build({ messages: first, question })).toMatchObject({ questionId: question, callNumber: 1 });
+    expect(build({ messages: second, question })).toMatchObject({ questionId: question, callNumber: 2 });
+    expect(JSON.stringify(build({ messages: first, question }).body)).not.toContain(question);
+    // An older website sends none, and anything but an id is dropped, not refused.
+    for (const bad of [undefined, null, 'Who needs me?', 5, {}]) expect(build({ messages: first, question: bad }).questionId).toBeNull();
   });
 
   // A thinking block is only valid after the exact instructions, tools and messages it was made with.

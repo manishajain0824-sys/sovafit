@@ -22,6 +22,7 @@ export {
   ASSISTANT_MODEL,
   ASSISTANT_MODELS,
   ASSISTANT_PRICE,
+  assistantCallUsage,
   assistantCostMicroUsd,
   assistantReply,
   assistantWorstCaseMicroUsd,

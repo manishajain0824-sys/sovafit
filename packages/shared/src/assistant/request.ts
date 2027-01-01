@@ -72,7 +72,7 @@ export interface AssistantUpstreamBody {
 
 export type BuildAssistantRequestResult =
   /** `received` is the whole checked conversation from the browser, for checks on everything in it. */
-  | { ok: true; body: AssistantUpstreamBody; received: AssistantTurn[]; worstCaseMicroUsd: number }
+  | { ok: true; body: AssistantUpstreamBody; received: AssistantTurn[]; worstCaseMicroUsd: number; /** For the token log only. */ questionId: string | null; callNumber: number }
   | { ok: false; code: AssistantRequestError };
 
 const ToolId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
@@ -114,6 +114,8 @@ function schemaFor(L: AssistantLimits) {
     model: z.string().optional(),
     today: IsoDateSchema,
     messages: z.array(turn).min(1).max(L.maxMessages),
+    /** A random id per question, for the token log. Anything else is dropped. */
+    question: z.uuid().optional().catch(undefined),
   });
 }
 
@@ -186,12 +188,13 @@ export function buildAssistantRequest(
 ): BuildAssistantRequestResult {
   const parsed = schemaFor(limits).safeParse(raw);
   if (!parsed.success) return { ok: false, code: 'bad_request' };
-  const { model = ASSISTANT_MODEL, today, messages } = parsed.data;
+  const { model = ASSISTANT_MODEL, today, messages, question } = parsed.data;
   if (!ASSISTANT_MODELS.includes(model)) return { ok: false, code: 'model_not_allowed' };
   // The coach's own today (time zones), never more than a day from the server's.
   if (Math.abs(diffDays(now.toISOString().slice(0, 10), today)) > 1) return { ok: false, code: 'bad_request' };
   if (!wellFormed(messages)) return { ok: false, code: 'bad_request' };
-  if (callsThisQuestion(messages) >= limits.maxCallsPerQuestion) return { ok: false, code: 'call_cap' };
+  const callsMade = callsThisQuestion(messages);
+  if (callsMade >= limits.maxCallsPerQuestion) return { ok: false, code: 'call_cap' };
 
   const weekday = WEEKDAYS[new Date(`${today}T00:00:00Z`).getUTCDay()];
   const skills = openSkills(messages);
@@ -212,7 +215,7 @@ export function buildAssistantRequest(
   if (bytes > limits.maxUpstreamBytes || bytes + ASSISTANT_PRICE.addedTokens >= ASSISTANT_PRICE.longPromptTokens) return { ok: false, code: 'too_large' };
   const worstCaseMicroUsd = assistantWorstCaseMicroUsd(bytes, limits.maxOutputTokens);
   if (worstCaseMicroUsd > limits.maxCostPerCallUsd * 1e6) return { ok: false, code: 'spend_cap' };
-  return { ok: true, body, received: messages, worstCaseMicroUsd };
+  return { ok: true, body, received: messages, worstCaseMicroUsd, questionId: question ?? null, callNumber: callsMade + 1 };
 }
 
 const Tokens = z.number().int().min(0);
@@ -246,6 +249,33 @@ export function assistantCostMicroUsd(response: unknown): number | null {
 
 export type AssistantStop = 'end_turn' | 'tool_use' | 'max_tokens' | 'refusal' | 'stop_sequence' | 'pause_turn' | 'other';
 const STOPS: readonly string[] = ['end_turn', 'tool_use', 'max_tokens', 'refusal', 'stop_sequence', 'pause_turn'];
+
+const stopOf = (v: unknown) => (typeof v === 'string' && STOPS.includes(v) ? v : 'other') as AssistantStop;
+
+export interface AssistantCallUsage {
+  stop: AssistantStop;
+  input: number;
+  cacheRead: number;
+  cacheWrite: number;
+  output: number;
+  microUsd: number;
+}
+
+/** What one answered call used, for the token log: numbers and the stop reason, never text. Null when it can't be read. */
+export function assistantCallUsage(response: unknown): AssistantCallUsage | null {
+  const parsed = Billed.safeParse(response);
+  const microUsd = assistantCostMicroUsd(response);
+  if (!parsed.success || microUsd === null) return null;
+  const u = parsed.data.usage;
+  return {
+    stop: stopOf((response as { stop_reason?: unknown }).stop_reason),
+    input: u.input_tokens,
+    cacheRead: u.cache_read_input_tokens ?? 0,
+    cacheWrite: u.cache_creation_input_tokens ?? 0,
+    output: u.output_tokens,
+    microUsd,
+  };
+}
 
 export interface AssistantReply {
   stop: AssistantStop;
@@ -288,12 +318,11 @@ export function assistantReply(response: unknown): { ok: true; reply: AssistantR
       content.push({ type: 'redacted_thinking', data: str(b.data) });
     }
   }
-  const stop = parsed.data.stop_reason ?? '';
   const u = parsed.data.usage;
   return {
     ok: true,
     reply: {
-      stop: (STOPS.includes(stop) ? stop : 'other') as AssistantStop,
+      stop: stopOf(parsed.data.stop_reason),
       content,
       usage: { input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 },
     },

@@ -231,6 +231,19 @@ describe('Sova loop', () => {
     }
   });
 
+  it('every call of one question carries the same random id, a new one for the next question', async () => {
+    const ids: string[][] = [];
+    for (let i = 0; i < 2; i++) {
+      const { proxy } = fakeProxy([[call('t1', 'get_client_week', { client_id: ALEX })], [call('t2', 'send_message', { client_id: SAM, body: 'x' })], [call('r1', 'send_message', { client_id: SAM, body: 'y' })]]);
+      const seen: string[] = [];
+      await askSova({ thread: emptyThread(), question: 'Message Sam', today: TODAY, proxy: (b) => (seen.push(b.question), proxy(b)), reads });
+      ids.push(seen);
+    }
+    expect(ids.map((x) => [x.length, new Set(x).size])).toEqual([[3, 1], [3, 1]]); // the last is the draft written again
+    expect(ids[0]![0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ids[0]![0]).not.toBe(ids[1]![0]);
+  });
+
   it('bad card arguments draw no card', async () => {
     const { proxy } = fakeProxy([[call('t1', 'send_message', { client_id: 'all', body: 'hi' })], [text('Sorry.')]]);
     const { answer } = await askSova({ thread: emptyThread(), question: 'Message everyone', today: TODAY, proxy, reads });

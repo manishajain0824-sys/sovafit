@@ -24,10 +24,12 @@
 //   the provider answered (usable or not): the real cost from its token counts replaces the reserve (assistant_settle_call);
 //   it refused with an error status, so it charged nothing: the use and the reserve go back (assistant_refund_call);
 //   a timeout or a dropped connection: it may have charged, so both stay. The SDK never retries, for the same reason.
+//
+// Each answered call's token counts go to assistant_call_log (assistant_log_call): numbers only, no text, coach or client.
 
 import Anthropic from '@anthropic-ai/sdk';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { ASSISTANT_LIMITS, assistantCostMicroUsd, assistantReply, buildAssistantRequest, type AssistantRequestError } from '@caltracker/shared';
+import { ASSISTANT_LIMITS, assistantCallUsage, assistantReply, buildAssistantRequest, type AssistantRequestError } from '@caltracker/shared';
 import { withErrorReporting } from '../_shared/report-error.ts';
 import { publishableKey, secretKey } from '../_shared/keys.ts';
 import { clientSwitch, sovaReachesClient } from './client-switch.ts';
@@ -129,10 +131,10 @@ async function startCall(db: SupabaseClient, workspaceId: string, coachId: strin
 }
 
 /**
- * Settles a call or gives it back. If this fails, the use and the reserve simply stay (the safe side for the monthly
- * stop); the coach's answer is the same.
+ * Settles a call, gives it back or logs what it used. If settling or refunding fails, the use and the reserve simply
+ * stay (the safe side for the monthly stop); a failed log is one call missing. The coach's answer is the same.
  */
-async function closeCall(db: SupabaseClient, fn: 'assistant_settle_call' | 'assistant_refund_call', args: Record<string, unknown>): Promise<void> {
+async function closeCall(db: SupabaseClient, fn: 'assistant_settle_call' | 'assistant_refund_call' | 'assistant_log_call', args: Record<string, unknown>): Promise<void> {
   try {
     const { error } = await db.rpc(fn, args);
     if (error) console.error(`assistant-proxy: ${fn} failed ${typeof error.code === 'string' ? error.code : ''}`);
@@ -229,8 +231,22 @@ export function createHandler(deps: HandlerDeps) {
       return providerFailure(error);
     }
     // Charged, whether or not the answer can be used. Token counts we can't read keep the reserve.
-    const cost = assistantCostMicroUsd(response);
-    if (cost !== null) await closeCall(service, 'assistant_settle_call', { p_call: call.callId, p_micro_usd: cost });
+    const used = assistantCallUsage(response);
+    if (used) {
+      await Promise.all([
+        closeCall(service, 'assistant_settle_call', { p_call: call.callId, p_micro_usd: used.microUsd }),
+        closeCall(service, 'assistant_log_call', {
+          p_question: built.questionId,
+          p_call_no: built.callNumber,
+          p_stop: used.stop,
+          p_input: used.input,
+          p_cache_read: used.cacheRead,
+          p_cache_write: used.cacheWrite,
+          p_output: used.output,
+          p_micro_usd: used.microUsd,
+        }),
+      ]);
+    }
     const reply = assistantReply(response);
     if (!reply.ok || reply.reply.content.length === 0) return fail(502, 'bad_model_output');
     return json(200, { ...reply.reply, quota: call.quota });

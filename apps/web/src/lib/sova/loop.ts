@@ -10,8 +10,11 @@ import { askedCoach, coachWords, openerTurns, withoutOldDrafts, workoutSkill, ty
 
 /** `quota`: the coach's uses left, as the proxy counted them with this call. */
 export type ProxyAnswer = { ok: true; reply: AssistantReply; quota?: SovaQuota } | { ok: false; code: string; quota?: SovaQuota };
-/** `clients`: every client this chat has read, for the proxy's check that none of them switched the assistant off. */
-export type ProxyCall = (body: { today: string; clients: string[]; messages: AssistantTurn[] }) => Promise<ProxyAnswer>;
+/**
+ * `clients`: every client this chat has read, for the proxy's check that none of them switched the assistant off.
+ * `question`: a random id, the same for every call of one question, to count them in the token log.
+ */
+export type ProxyCall = (body: { today: string; question: string; clients: string[]; messages: AssistantTurn[] }) => Promise<ProxyAnswer>;
 
 /** The conversation so far, and which clients' data it holds (every read is tagged). */
 export type SovaThread = {
@@ -95,13 +98,13 @@ const uniq = (xs: Iterable<string>) => [...new Set(xs)];
  * Runs model calls until the model stops asking for tools, or the per-question cap. Read tools run here; a send_message
  * call never runs: its checked arguments come back as a proposal, and the question ends there, with the card.
  */
-async function run(turns: AssistantTurn[], ctx: { today: string; proxy: ProxyCall; reads: SovaReads; scope: ToolScope; known: Set<string>; clientText: boolean; skill?: WorkoutSkill | null; calls?: number }): Promise<RunResult> {
+async function run(turns: AssistantTurn[], ctx: { today: string; id: string; proxy: ProxyCall; reads: SovaReads; scope: ToolScope; known: Set<string>; clientText: boolean; skill?: WorkoutSkill | null; calls?: number }): Promise<RunResult> {
   const out: RunResult = { turns: [...turns], texts: [], views: [], read: new Set(), details: new Set(), messages: 0, clientText: ctx.clientText, proposal: null, error: null };
   const contextClients = new Set(ctx.known);
   /** So far only a page link or the list of what Sova can do was asked for, and each was shown. */
   let onlyViews = !ctx.scope.onlyClient;
   for (let call = 0; call < (ctx.calls ?? ASSISTANT_LIMITS.maxCallsPerQuestion); call++) {
-    const answer = await ctx.proxy({ today: ctx.today, clients: [...contextClients], messages: out.turns });
+    const answer = await ctx.proxy({ today: ctx.today, question: ctx.id, clients: [...contextClients], messages: out.turns });
     if (answer.quota) out.quota = answer.quota;
     // A limit with its reset time is said by the panel, in full, instead of an error.
     if (!answer.ok) return { ...out, error: answer.quota?.reached ? null : errorText(answer.code), code: answer.code };
@@ -208,8 +211,10 @@ export async function askSova(input: { thread: SovaThread; question: string; tod
   const opened = workout && (workout.draft || wantsWorkout(question) || askedCoach(thread.turns)) ? openerTurns(asked, workout.draft, workout.units) : [];
   const people = { today, readable, off, words: coachWords(asked, 20_000) };
   const skill = workout ? workoutSkill(workout, people) : null;
+  const id = crypto.randomUUID();
   const main = await run([...asked, ...opened], {
     today,
+    id,
     proxy,
     reads,
     scope: {},
@@ -243,6 +248,7 @@ export async function askSova(input: { thread: SovaThread; question: string; tod
         const words: AssistantTurn[] = [{ role: 'user', content: coachWords(asked, ASSISTANT_LIMITS.maxQuestionChars) }];
         const again = await run([...words, ...openerTurns(words, workout.draft, workout.units)], {
           today,
+          id,
           proxy,
           reads,
           scope: { onlyClient: ids.length === 1 ? ids[0]! : NOBODY },
@@ -278,7 +284,7 @@ export async function askSova(input: { thread: SovaThread; question: string; tod
     } else {
       // The context held other clients' data: write the draft again in a fresh context that sees only this client's
       // data and the coach's own words (plan 3.7, G18). Its texts are not shown; only its card is.
-      const redraft = await run([{ role: 'user', content: question }], { today, proxy, reads, scope: { onlyClient: p.args.client_id }, known: new Set(), clientText: false });
+      const redraft = await run([{ role: 'user', content: question }], { today, id, proxy, reads, scope: { onlyClient: p.args.client_id }, known: new Set(), clientText: false });
       quota = redraft.quota ?? quota;
       const q = redraft.proposal;
       if (!redraft.code && !redraft.error && q && q.args.client_id === p.args.client_id) {

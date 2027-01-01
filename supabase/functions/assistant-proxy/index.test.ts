@@ -31,7 +31,7 @@ type Take = 'ok' | 'no_access' | 'rate_limited' | 'coach_daily_limit' | 'workspa
  * assistant_reaches_me() (a client whose coach has Sova); and the call counter: assistant_start_call, assistant_settle_call, assistant_refund_call and assistant_quota.
  * `access` is the workspaces where this caller (or, for a client, their coach) has a row.
  */
-function fakeCaller({ user = true, userId = 'u1', coachOf = [WS] as string[], access = [WS] as string[], accessError = false, rpcError = false, take = 'ok' as Take, paused = false, refundError = false, off = [] as string[], offError = false, clientOf = [] as string[] } = {}) {
+function fakeCaller({ user = true, userId = 'u1', coachOf = [WS] as string[], access = [WS] as string[], accessError = false, rpcError = false, take = 'ok' as Take, paused = false, refundError = false, logError = false, off = [] as string[], offError = false, clientOf = [] as string[] } = {}) {
   const calls: string[] = [];
   const asCaller = (token: string) =>
     ({
@@ -55,6 +55,7 @@ function fakeCaller({ user = true, userId = 'u1', coachOf = [WS] as string[], ac
           return { data: coachOf.filter((ws) => access.includes(ws)).sort()[0] ?? null, error: null };
         }
         if (fn === 'assistant_quota') return { data: { ...QUOTA_ROW, ...(paused ? PAUSED_ROW : {}) }, error: null };
+        if (fn === 'assistant_log_call') return logError ? { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } } : { data: null, error: null };
         if (fn === 'assistant_refund_call' || fn === 'assistant_settle_call') return refundError ? { data: null, error: { code: '57014', message: 'timeout' } } : { data: true, error: null };
         if (fn !== 'assistant_start_call') return { data: null, error: null };
         if (take === 'error') return { data: null, error: { code: '42501', message: 'not_coach' } };
@@ -114,6 +115,9 @@ const refunds = (caller: { calls: string[] }) =>
 
 const settles = (caller: { calls: string[] }) =>
   caller.calls.filter((c) => c.startsWith('rpc:assistant_settle_call:')).map((c) => JSON.parse(c.slice('rpc:assistant_settle_call:'.length)));
+const LOGGED = (over: Record<string, unknown>) =>
+  `rpc:assistant_log_call:${JSON.stringify({ p_question: null, p_call_no: 1, p_stop: 'end_turn', p_input: 120, p_cache_read: 0, p_cache_write: 100, p_output: 8, p_micro_usd: 29, ...over })}`;
+const logged = (caller: { calls: string[] }) => caller.calls.filter((c) => c.startsWith('rpc:assistant_log_call'));
 const START = (reserve: number) => `rpc:assistant_start_call:{"p_workspace":"${WS}","p_coach":"u1","p_reserve_micro_usd":${reserve}}`;
 
 async function errorOf(res: Response) {
@@ -378,7 +382,7 @@ Deno.test('counts every model call in the database first, for the workspace from
   const { handle, provider, caller } = handler({}, fakeProvider(ok), fakeCaller({ coachOf: [OTHER_WS, WS] }));
   assertEquals((await handle(ask({ workspaceId: OTHER_WS, today: TODAY, messages: [{ role: 'user', content: 'hi' }] }))).status, 200);
   assertEquals(caller.calls.map((c) => c.replace(/"p_reserve_micro_usd":\d+/, '"p_reserve_micro_usd":1')), [
-    'getUser:true', 'rpc:my_coach_workspaces', 'rpc:my_assistant_workspace', 'service', START(1), 'service', `rpc:assistant_settle_call:{"p_call":"${CALL}","p_micro_usd":29}`,
+    'getUser:true', 'rpc:my_coach_workspaces', 'rpc:my_assistant_workspace', 'service', START(1), 'service', `rpc:assistant_settle_call:{"p_call":"${CALL}","p_micro_usd":29}`, 'service', LOGGED({}),
   ]);
   assertEquals(provider.seen.length, 1);
   // Status checks and refused requests never count.
@@ -457,6 +461,8 @@ Deno.test('only an error status gives the call back; an answer is settled at its
     assertEquals(res.status, code, name);
     await res.body?.cancel();
     assertEquals({ refunds: refunds(caller), settled: settles(caller) }, want, name);
+    // Only a charged answer with token counts is logged.
+    assertEquals(logged(caller).length, want.settled.length, `${name}: logged`);
     assertEquals(provider.seen.length, 1, `${name}: never retried`);
   }
 });
@@ -467,9 +473,18 @@ Deno.test('a refund or a settle that fails changes nothing in the answer', async
   await captureLogs(async () => { res = await handle(ask()); });
   assertEquals([res.status, await errorOf(res)], [503, 'provider_unavailable']);
   assertEquals(refunds(caller).length, 1);
-  const good = handler({}, fakeProvider(ok), fakeCaller({ refundError: true }));
+  const good = handler({}, fakeProvider(ok), fakeCaller({ refundError: true, logError: true }));
   await captureLogs(async () => { res = await good.handle(ask()); });
   assertEquals(res.status, 200);
+});
+
+Deno.test('logs each answered call as numbers with its question id, never words or who asked', async () => {
+  const { handle, caller } = handler({}, fakeProvider(() => Response.json(message([{ type: 'tool_use', id: 'toolu_1', name: 'list_clients', input: {} }], 'tool_use'))));
+  await handle(ask({ today: TODAY, question: CALL, messages: [{ role: 'user', content: QUESTION }] }));
+  assertEquals(logged(caller), [LOGGED({ p_question: CALL, p_stop: 'tool_use' })]);
+  // An id that is not one is dropped: words can't get into the log that way.
+  await handle(ask({ today: TODAY, question: QUESTION, messages: [{ role: 'user', content: QUESTION }] }));
+  assertEquals(logged(caller)[1], LOGGED({ p_stop: 'tool_use' }));
 });
 
 Deno.test('the worst case reserved is the one worked out for exactly this request', async () => {
