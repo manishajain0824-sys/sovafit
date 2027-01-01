@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MESSAGE_BODY_MAX } from '../messages/actions';
 import { BuildMealPlanArgs, EditMealPlanArgs, EndMealPlanArgs, FindFoodsArgs, FindMealsArgs } from './meal-args';
+import { CANNOT_CHANGE, CannotChangeArgs, SetCaloriesArgs, SetTemporaryGoalArgs, SetWeekPlanArgs } from './settings-args';
 import { stripInvisible } from './text';
 import { AskCoachArgs, BuildWorkoutArgs, EditWorkoutArgs, FindClientArgs, FindExercisesArgs } from './workout-args';
 
@@ -13,7 +14,7 @@ import { AskCoachArgs, BuildWorkoutArgs, EditWorkoutArgs, FindClientArgs, FindEx
 
 export type AssistantToolKind = 'read' | 'confirm';
 
-export type AssistantSkill = 'workout' | 'meal';
+export type AssistantSkill = 'workout' | 'meal' | 'settings';
 
 export interface FlatProperty {
   type: 'string' | 'integer' | 'number' | 'array';
@@ -37,7 +38,7 @@ export interface AssistantTool {
   inputSchema: FlatObjectSchema;
   args: z.ZodType;
   /** Confirm tools: the coach action the card's click calls. */
-  action?: 'sendMessage' | 'createWorkout' | 'assignMealPlan' | 'endMealPlan';
+  action?: 'sendMessage' | 'createWorkout' | 'assignMealPlan' | 'endMealPlan' | 'setCalories' | 'setTemporaryGoal' | 'setWeekPlan';
   /** Sent to the model only while this skill is open. */
   skill?: AssistantSkill | 'any';
 }
@@ -316,6 +317,65 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
     inputSchema: flat({ client_id: CLIENT_ID }, ['client_id']),
     args: EndMealPlanArgs,
     action: 'endMealPlan',
+  },
+  {
+    name: 'open_settings',
+    kind: 'read',
+    description: "Open the settings tools. Call this first when the coach wants to change a client's calorie target, set calories for some dates or some weekdays, or change anything about sign-in, a password, an email or the subscription.",
+    inputSchema: flat({}, []),
+    args: z.strictObject({}),
+  },
+  {
+    name: 'set_daily_calories',
+    kind: 'confirm',
+    skill: 'settings',
+    description: "Show a card to change one client's daily calorie target from today. Nothing changes until the coach presses Confirm.",
+    inputSchema: flat({ client_id: CLIENT_ID, calories: int('The new daily calories, as the coach typed them') }, ['client_id', 'calories']),
+    args: SetCaloriesArgs,
+    action: 'setCalories',
+  },
+  {
+    name: 'set_temporary_goal',
+    kind: 'confirm',
+    skill: 'settings',
+    description: 'Show a card to give one client other daily calories between two dates, up to 28 days; the usual target is back the day after. Nothing changes until the coach presses Confirm.',
+    inputSchema: flat(
+      { client_id: CLIENT_ID, calories: int('The daily calories for those dates, as the coach typed them'), start: str('First day, YYYY-MM-DD'), end: str('Last day, YYYY-MM-DD') },
+      ['client_id', 'calories', 'start', 'end'],
+    ),
+    args: SetTemporaryGoalArgs,
+    action: 'setTemporaryGoal',
+  },
+  {
+    name: 'set_week_plan',
+    kind: 'confirm',
+    skill: 'settings',
+    description: 'Show a card to give one client more calories on 1 to 3 weekdays, every week. The app takes the same amount off the other days. Nothing changes until the coach presses Confirm.',
+    inputSchema: flat(
+      {
+        client_id: CLIENT_ID,
+        higher_days: strings('1 to 3 weekdays with more calories, like monday'),
+        extra_calories: int('Extra calories on each of those days, only if the coach typed a number'),
+        start: str('YYYY-MM-DD, only if the coach said when it starts'),
+      },
+      ['client_id', 'higher_days'],
+    ),
+    args: SetWeekPlanArgs,
+    action: 'setWeekPlan',
+  },
+  {
+    name: 'cannot_change',
+    kind: 'read',
+    skill: 'settings',
+    description: 'For what Sova never changes: the app tells the coach who can, and where.',
+    inputSchema: flat(
+      {
+        about: str("my_sign_in: the coach's password, passkeys, authenticator or email. my_subscription: their plan or billing. client_sign_in: a client's email, password or sign-in", { enum: CANNOT_CHANGE }),
+        client_name: str('client_sign_in only: the client, as the coach wrote it'),
+      },
+      ['about'],
+    ),
+    args: CannotChangeArgs,
   },
 ];
 

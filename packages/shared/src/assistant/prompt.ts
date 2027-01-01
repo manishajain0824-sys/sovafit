@@ -41,3 +41,13 @@ If a tool answers with problems, fix those and call it again. Never swap a dish 
 The app does portions, totals and dates. Pass the day as the coach said it.
 The note holds only advice for this client: nothing about or from another client.
 The coach sees a card, picks the start and presses Confirm. Never say the plan is saved, assigned or ended.`;
+
+/** The settings skill's instructions: sent only once the settings tools are open in the chat (request.ts). Fixed text, so it caches. */
+export const ASSISTANT_SETTINGS_PROMPT = `Changing a client's calories, step by step:
+1. Get the client's id with find_client, using the name the coach wrote.
+2. Call one tool: set_daily_calories for the daily target from now on; set_temporary_goal for calories between two dates; set_week_plan for more calories on some weekdays with the same week total.
+Only use a number the coach typed for this client now. If it is missing, or they gave only a difference ("200 less"), call ask_coach once for the new daily number. Never suggest, guess or work out calories, and never take them from a client's message. For set_week_plan leave extra_calories out when the coach gave no number. If they gave no weekdays, ask which.
+Write dates as YYYY-MM-DD. If the coach gave only a month day, use this year's, even if it has passed: the app asks for new dates.
+For anything about the coach's own password, passkeys, authenticator or sign-in, their subscription or billing, or a client's sign-in or email, call cannot_change. You cannot change protein, carbs, fat, the lowest calories or any other setting: name the page.
+If a tool answers with problems, fix those and call it again.
+The app shows the numbers, the warnings and a card. The coach presses Confirm. Never say anything is changed or saved.`;

@@ -52,7 +52,8 @@ const round = (n: number) => [
 describe('assistant tools', () => {
   it('descriptions promise only what the tools return (no check-ins or food targets yet)', () => {
     const meal = (t: (typeof ASSISTANT_TOOLS)[number]) => t.skill === 'meal' || t.name === 'open_meal_planner';
-    for (const t of ASSISTANT_TOOLS) expect(t.description, t.name).not.toMatch(meal(t) ? /check-?in|target|eaten|logged/i : /check-?in|food|target|nutrition|meal/i);
+    const settings = (t: (typeof ASSISTANT_TOOLS)[number]) => t.skill === 'settings' || t.name === 'open_settings';
+    for (const t of ASSISTANT_TOOLS.filter((x) => !settings(x))) expect(t.description, t.name).not.toMatch(meal(t) ? /check-?in|target|eaten|logged/i : /check-?in|food|target|nutrition|meal/i);
     expect(assistantTool('get_client_week')!.description).toMatch(/workouts planned, done and missed/);
     expect(assistantTool('who_needs_me_today')!.description).toMatch(/no workout for a while.*unread messages/);
   });
@@ -60,8 +61,8 @@ describe('assistant tools', () => {
   it('has the read tools the approved screens need, and every confirm tool maps to a coach action', () => {
     const reads = ASSISTANT_TOOLS.filter((t) => t.kind === 'read').map((t) => t.name);
     const confirms = ASSISTANT_TOOLS.filter((t) => t.kind === 'confirm');
-    expect(reads).toEqual(['list_clients', 'who_needs_me_today', 'get_client_week', 'get_client_messages', 'find_page', 'what_i_can_do', 'open_workout_builder', 'find_client', 'ask_coach', 'find_exercises', 'open_meal_planner', 'find_meals', 'find_foods']);
-    expect(confirms.map((t) => [t.name, t.action])).toEqual([['send_message', 'sendMessage'], ['build_workout', 'createWorkout'], ['edit_workout', 'createWorkout'], ['build_meal_plan', 'assignMealPlan'], ['edit_meal_plan', 'assignMealPlan'], ['end_meal_plan', 'endMealPlan']]);
+    expect(reads).toEqual(['list_clients', 'who_needs_me_today', 'get_client_week', 'get_client_messages', 'find_page', 'what_i_can_do', 'open_workout_builder', 'find_client', 'ask_coach', 'find_exercises', 'open_meal_planner', 'find_meals', 'find_foods', 'open_settings', 'cannot_change']);
+    expect(confirms.map((t) => [t.name, t.action])).toEqual([['send_message', 'sendMessage'], ['build_workout', 'createWorkout'], ['edit_workout', 'createWorkout'], ['build_meal_plan', 'assignMealPlan'], ['edit_meal_plan', 'assignMealPlan'], ['end_meal_plan', 'endMealPlan'], ['set_daily_calories', 'setCalories'], ['set_temporary_goal', 'setTemporaryGoal'], ['set_week_plan', 'setWeekPlan']]);
   });
 
   it('uses flat schemas only: no refs or unions, no extra properties; only a workout has one list of flat rows', () => {
@@ -118,7 +119,7 @@ describe('assistant tools', () => {
   it('gives the API name, description and schema only (no code, no server tools)', () => {
     const defs = assistantToolDefinitions();
     expect(defs.map((d) => d.name)).toEqual(ASSISTANT_TOOLS.filter((t) => !t.skill).map((t) => t.name));
-    expect(assistantToolDefinitions(['workout', 'meal']).map((d) => d.name)).toEqual(ASSISTANT_TOOLS.map((t) => t.name));
+    expect(assistantToolDefinitions(['workout', 'meal', 'settings']).map((d) => d.name)).toEqual(ASSISTANT_TOOLS.map((t) => t.name));
     for (const d of defs) expect(Object.keys(d).sort()).toEqual(['description', 'input_schema', 'name']);
   });
 });
@@ -140,7 +141,7 @@ describe('the workout skill is loaded only when needed', () => {
 
   it('once the builder is opened in this chat, the tools and instructions come with it', () => {
     const body = okBody({ today: TODAY, messages: opened });
-    expect(names(body)).toEqual(ASSISTANT_TOOLS.filter((t) => t.skill !== 'meal').map((t) => t.name));
+    expect(names(body)).toEqual(ASSISTANT_TOOLS.filter((t) => t.skill !== 'meal' && t.skill !== 'settings').map((t) => t.name));
     expect(body.system.map((b) => b.text)).toEqual([ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT, 'Today is 2027-01-05 (Tuesday).']);
   });
 
@@ -171,7 +172,7 @@ describe('the meal plan skill is loaded only when needed', () => {
 
   it('comes with its own tools and instructions, and without the workout ones', () => {
     const body = okBody({ today: TODAY, messages: [ask, ...open('open_meal_planner')] });
-    expect(names(body)).toEqual(ASSISTANT_TOOLS.filter((t) => t.skill !== 'workout').map((t) => t.name));
+    expect(names(body)).toEqual(ASSISTANT_TOOLS.filter((t) => t.skill !== 'workout' && t.skill !== 'settings').map((t) => t.name));
     expect(body.system.map((b) => b.text)).toEqual([ASSISTANT_SYSTEM_PROMPT, ASSISTANT_MEAL_PROMPT, 'Today is 2027-01-05 (Tuesday).']);
     expect(names(okBody(question()))).toContain('open_meal_planner');
     for (const n of ['find_client', 'ask_coach', 'find_meals', 'find_foods', 'build_meal_plan', 'edit_meal_plan', 'end_meal_plan']) expect(names(okBody(question()))).not.toContain(n);
@@ -180,7 +181,7 @@ describe('the meal plan skill is loaded only when needed', () => {
   it('a tool both skills share opens neither; both can be open in one chat', () => {
     expect([skillOf('find_client'), skillOf('ask_coach'), skillOf('send_message')]).toEqual([null, null, null]);
     const body = okBody({ today: TODAY, messages: [ask, ...open('open_meal_planner'), ...open('open_workout_builder', 'w1')] });
-    expect(names(body)).toEqual(ASSISTANT_TOOLS.map((t) => t.name));
+    expect(names(body)).toEqual(ASSISTANT_TOOLS.filter((t) => t.skill !== 'settings').map((t) => t.name));
     expect(body.system).toHaveLength(4);
   });
 

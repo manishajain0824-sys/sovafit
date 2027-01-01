@@ -1,4 +1,4 @@
-export { ASSISTANT_MEAL_PROMPT, ASSISTANT_NAME, ASSISTANT_REFUSAL, ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT } from './prompt';
+export { ASSISTANT_MEAL_PROMPT, ASSISTANT_NAME, ASSISTANT_REFUSAL, ASSISTANT_SETTINGS_PROMPT, ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT } from './prompt';
 export { stripInvisible } from './text';
 export { assistantSwitchWords, offClientNamed, type NamedClient } from './client-switch';
 export {
@@ -115,3 +115,16 @@ export {
   type MealSource,
   type SwapChoice,
 } from './meal-draft';
+export { CANNOT_CHANGE, CannotChangeArgs, SetCaloriesArgs, SetTemporaryGoalArgs, SetWeekPlanArgs, WEEK_PLAN_EXTRA_KCAL, numberSaid, wantsSettings, type CannotChange } from './settings-args';
+export {
+  SETTINGS_BIG_DROP,
+  settingsCard,
+  settingsChanged,
+  settingsDates,
+  settingsWeekPlan,
+  settingsWeekStart,
+  type SettingsAsk,
+  type SettingsCard,
+  type SettingsFacts,
+  type SettingsStop,
+} from './settings-draft';

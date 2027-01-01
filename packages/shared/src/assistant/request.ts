@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { IsoDateSchema, diffDays } from '../dates/dates';
-import { ASSISTANT_MEAL_PROMPT, ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT } from './prompt';
+import { ASSISTANT_MEAL_PROMPT, ASSISTANT_SETTINGS_PROMPT, ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT } from './prompt';
 import { stripInvisible } from './text';
 import { assistantTool, assistantToolDefinitions, type AssistantSkill, type FlatObjectSchema } from './tools';
 
@@ -152,11 +152,13 @@ function callsThisQuestion(messages: AssistantTurn[]): number {
 const SKILLS = [
   { skill: 'workout', prompt: ASSISTANT_WORKOUT_PROMPT },
   { skill: 'meal', prompt: ASSISTANT_MEAL_PROMPT },
+  { skill: 'settings', prompt: ASSISTANT_SETTINGS_PROMPT },
 ] as const;
 /** The skill a tool opens or belongs to; null for the tools every chat has and the ones skills share. */
 export function skillOf(tool: string): AssistantSkill | null {
   if (tool === 'open_workout_builder') return 'workout';
   if (tool === 'open_meal_planner') return 'meal';
+  if (tool === 'open_settings') return 'settings';
   const skill = assistantTool(tool)?.skill;
   return !skill || skill === 'any' ? null : skill;
 }
