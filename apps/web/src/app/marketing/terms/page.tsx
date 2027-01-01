@@ -117,6 +117,10 @@ const SECTIONS: LegalSection[] = [
           <li>
             use only the service providers listed in the Privacy Policy, and update that list before adding a new one;
           </li>
+          <li>
+            keep your chats with Sova, the AI assistant, private: Your assistant chats are saved for 90 days and only you can
+            see them. Sovafit staff don’t read them. You can delete one chat or all of them at any time;
+          </li>
           <li>tell you without undue delay if a security breach affects your clients’ data;</li>
           <li>help you respond to your clients’ requests, and delete the data as the Privacy Policy describes;</li>
           <li>give you a copy of your clients’ data in a common format if you ask before your account closes.</li>

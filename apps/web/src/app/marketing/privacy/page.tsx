@@ -113,6 +113,10 @@ const SECTIONS: LegalSection[] = [
           <li>
             <b>Sova use:</b> how many times you used Sova each day and what it cost, kept 35 days, never what you asked.
           </li>
+          <li>
+            <b>Sova chats:</b> Your assistant chats are saved for 90 days and only you can see them. Sovafit staff don’t read
+            them. You can delete one chat or all of them at any time.
+          </li>
         </ul>
         <h3>From everyone</h3>
         <ul>
@@ -302,8 +306,10 @@ const SECTIONS: LegalSection[] = [
             coach. Sova also uses your calorie targets, meal and workout plans and food notes to build plans for your coach.
             Anything written in your messages is included. Photos, documents, health app readings, body measurements, email
             addresses and phone numbers are not looked up by Sova. Anthropic says it does not train its models on this data by default and normally deletes it
-            within 30 days; content it flags for misuse can be kept longer. Sovafit does not save your coach’s conversations
-            with Sova. A message Sova drafts is sent to you only when your coach confirms it. When your coach rates an
+            within 30 days; content it flags for misuse can be kept longer. Your coach’s conversations with the AI assistant can include details about you. They are saved in Sovafit so your
+            coach can come back to them, and only that coach can read them. Chats linked to you are deleted when you leave your
+            coach or delete your account, and all chats are deleted within 90 days (backup copies expire within 12 months after
+            that). A message Sova drafts is sent to you only when your coach confirms it. When your coach rates an
             answer from Sova with a thumb up or down, we keep the kind of answer, the thumb and any reason they pick, linked
             to your coach’s account. Your coach’s question is kept only if they choose to share it with Sovafit; it may
             mention you, and only Sovafit staff can read it. We delete all of this after 30 days, and at once if your coach
