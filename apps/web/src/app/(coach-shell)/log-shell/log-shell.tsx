@@ -4,7 +4,7 @@ import { notFound, usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   awardHasPrs,
-  completedSetCount,
+  logCountFacts,
   formatLogDuration,
   formatLogVolume,
   isLoggedByCoach,
@@ -134,7 +134,6 @@ function Log({ page, at, awardNow, startEditing }: { page: Extract<LogPage, { ki
   const { unitPrefs: units } = useCoach();
   const { client, log, correctedAt } = page;
   const byCoach = isLoggedByCoach({ loggedBy: page.loggedBy, clientId: client.id });
-  const sets = completedSetCount(log);
   const volumeKg = logVolumeKg(log);
 
   return (
@@ -159,7 +158,9 @@ function Log({ page, at, awardNow, startEditing }: { page: Extract<LogPage, { ki
             </li>
           ) : null}
           <li>{formatLogDuration(logDurationS(log))}</li>
-          <li>{sets} {sets === 1 ? 'set' : 'sets'}</li>
+          {logCountFacts(log).map((fact) => (
+            <li key={fact}>{fact}</li>
+          ))}
           {volumeKg > 0 ? <li>{formatLogVolume(volumeKg, units)}</li> : null}
         </ul>
         <div className={styles.chips}>

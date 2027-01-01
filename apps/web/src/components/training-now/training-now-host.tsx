@@ -4,7 +4,7 @@ import { ParentBackLink } from '@/components/back-link';
 import { useRouter } from 'next/navigation';
 import { useAfterAction, usePageRefresh } from '@/lib/page-refresh';
 import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react';
-import { completedSetCount, logSetCount, setRangeNumber, type SetRange, type UnitsLike } from '@caltracker/shared';
+import { amrapOnlyText, completedSetCount, logSetCount, setRangeNumber, type SetRange, type UnitsLike } from '@caltracker/shared';
 import { InjuryChip } from '@/app/(coach)/clients/[clientId]/injury-chip';
 import { SessionLogger } from '@/app/(coach)/clients/[clientId]/log/[workoutId]/session-logger';
 import sessionStyles from '@/app/(coach)/clients/[clientId]/log/[workoutId]/session.module.css';
@@ -195,6 +195,7 @@ export function TrainingNowHost({
                 const live = counts ?? logSetCount(p.log);
                 const done = live.done;
                 const total = setRangeNumber(live.total);
+                const amrap = amrapOnlyText(p.log);
                 const selected = p.logId === active;
                 const dot = dots.has(p.logId) && !selected;
                 return (
@@ -205,7 +206,7 @@ export function TrainingNowHost({
                     id={`tab-${p.logId}`}
                     aria-selected={selected}
                     aria-controls={opened.has(p.logId) ? `pane-${p.logId}` : undefined}
-                    aria-label={`${p.firstName}, ${done} of ${total} sets${dot ? ', new set ticked' : ''}`}
+                    aria-label={`${p.firstName}, ${amrap ?? `${done} of ${total} sets`}${dot ? ', new set ticked' : ''}`}
                     className={styles.tab}
                     onClick={() => switchTo(p.logId)}
                   >
@@ -214,7 +215,7 @@ export function TrainingNowHost({
                     </span>
                     {p.firstName}
                     <span className={styles.tabCount}>
-                      {done}/{total}
+                      {amrap ?? `${done}/${total}`}
                     </span>
                     {dot ? <span className={styles.newTick} data-testid="new-tick" /> : null}
                   </button>

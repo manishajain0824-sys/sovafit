@@ -73,7 +73,7 @@ function TodayCardBody({
         <h2 className={styles.todayTitle}>{t.log.name}</h2>
         <div className={styles.liveMeta}>
           <p className={styles.liveSets}>
-            {t.log.done} of {t.log.totalText} sets done
+            {t.log.amrapText ?? `${t.log.done} of ${t.log.totalText} sets done`}
           </p>
           <p className={styles.liveSince}>
             started {formatTimeOfDay(t.log.startedAt)} · {t.minutes} min

@@ -2,12 +2,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   LOG_TREE_SELECT,
   awardHasPrs,
-  completedSetCount,
   errorSummary,
   formatLogDuration,
   formatLogVolume,
   isLoggedByCoach,
   isPlannedLog,
+  logCountFacts,
   logDurationS,
   logReviewByLog,
   logRowToDoc,
@@ -25,7 +25,6 @@ import type { FeedRow } from '@/app/(coach-shell)/activity/activity-feed';
 
 export const ACTIVITY_PAGE_SIZE = 25;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export type ActivityQuery = { clientFilter: string | null; pageNumber: number };
 
@@ -126,7 +125,7 @@ export async function loadActivity(
         finishedAt: row.finished_at,
         facts: [
           formatLogDuration(logDurationS(log)),
-          count(completedSetCount(log), 'set', 'sets'),
+          ...logCountFacts(log),
           ...(volumeKg > 0 ? [formatLogVolume(volumeKg, units)] : []),
           ...(swap?.note ? [swap.note] : []),
         ].join(' · '),

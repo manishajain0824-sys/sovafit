@@ -1,5 +1,6 @@
 'use client';
 
+import { amrapOnlyText } from '@caltracker/shared';
 import type { ErrorCode } from '@caltracker/shared';
 import Link from 'next/link';
 import { useEffect, useState, useSyncExternalStore, useTransition } from 'react';
@@ -207,6 +208,7 @@ export function LiveView({ pane, units, joined }: { pane: WatchPane; units: Unit
   const [error, setError] = useState<ErrorCode | null>(null);
   const [pending, startTransition] = useTransition();
   const stats = liveStats(log, pane.award);
+  const amrap = amrapOnlyText(log);
   const position = whereTheyAre(log);
   const runs = sectionRuns(log.blocks, log.sections);
   const hereName = pane.holder.kind === 'client' ? pane.firstName : pane.holder.name;
@@ -261,10 +263,16 @@ export function LiveView({ pane, units, joined }: { pane: WatchPane; units: Unit
               <b data-testid="elapsed">{now === null ? '–:––' : elapsedClock(log.startedAt, now)}</b> elapsed
             </li>
             <li>
-              <b>
-                {stats.done} of {stats.totalText}
-              </b>{' '}
-              sets
+              {amrap === null ? (
+                <>
+                  <b>
+                    {stats.done} of {stats.totalText}
+                  </b>{' '}
+                  sets
+                </>
+              ) : (
+                <b>{amrap}</b>
+              )}
             </li>
             <li>
               <b>{formatTotalWeight(stats.volumeKg, units)}</b> lifted
@@ -277,16 +285,18 @@ export function LiveView({ pane, units, joined }: { pane: WatchPane; units: Unit
               </li>
             ) : null}
           </ul>
-          <div
-            className={styles.bar}
-            role="progressbar"
-            aria-label="Sets done"
-            aria-valuemin={0}
-            aria-valuemax={stats.total}
-            aria-valuenow={stats.done}
-          >
-            <div className={styles.barFill} style={{ width: `${Math.round(stats.fraction * 100)}%` }} />
-          </div>
+          {amrap === null ? (
+            <div
+              className={styles.bar}
+              role="progressbar"
+              aria-label="Sets done"
+              aria-valuemin={0}
+              aria-valuemax={stats.total}
+              aria-valuenow={stats.done}
+            >
+              <div className={styles.barFill} style={{ width: `${Math.round(stats.fraction * 100)}%` }} />
+            </div>
+          ) : null}
           {error ? (
             <ErrorText code={error} className={styles.error} />
           ) : null}

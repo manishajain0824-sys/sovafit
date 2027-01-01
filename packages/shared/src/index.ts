@@ -498,8 +498,8 @@ export {
   amrapClockSkew,
   checkAmrapClocks,
 } from './logs/amrap';
-export { amrapResultOf, amrapResultText, amrapSummaryCards, summaryShape } from './logs/amrap-view';
-export type { AmrapSummaryCard } from './logs/amrap-view';
+export { amrapHistoryOf, amrapOnlyText, amrapResultOf, amrapResultText, amrapSummaryCards, logCountFacts, summaryShape } from './logs/amrap-view';
+export type { AmrapHistoryEntry, AmrapSummaryCard } from './logs/amrap-view';
 export type { ClockBaseline } from './logs/amrap';
 export type { AmrapClock, AmrapCompare, AmrapEndDraft, AmrapPhase, AmrapScore } from './logs/amrap';
 export { doneBeforeSwapSetIds, isAssistedName, liftedBeforeSwapSetIds, weightReadsEach } from './logs/swap-weight';

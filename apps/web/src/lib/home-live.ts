@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { AUTO_FINISH_IDLE_MS, LOG_TREE_SELECT, logRowToDoc, logSetCount, setRangeNumber } from '@caltracker/shared';
+import { AUTO_FINISH_IDLE_MS, LOG_TREE_SELECT, amrapOnlyText, logRowToDoc, logSetCount, setRangeNumber } from '@caltracker/shared';
 import type { Database, LogTreeRow } from '@caltracker/shared';
 
 /** A workout someone is logging right now, with how far through it they are. */
@@ -16,6 +16,8 @@ export type LiveLog = {
   done: number;
   total: number;
   totalText: string;
+  /** Set for a workout with no sets to count (only AMRAPs): its rounds, said instead of "0 of 0 sets". */
+  amrapText?: string;
   /** Who is logging it (the client on their phone, or a coach in person); null for an old row. */
   loggedBy: string | null;
   /** The planned workout it logs (the coach's logger opens on it); null for one the client added. */
@@ -40,6 +42,7 @@ export async function loadLiveLogs(supabase: SupabaseClient<Database>, workspace
   return rows.map((row) => {
     const doc = logRowToDoc(row);
     const { done, total } = logSetCount(doc);
+    const amrap = amrapOnlyText(doc);
     return {
       id: doc.id,
       clientId: row.client_id,
@@ -49,6 +52,7 @@ export async function loadLiveLogs(supabase: SupabaseClient<Database>, workspace
       done,
       total: total.max,
       totalText: setRangeNumber(total),
+      ...(amrap === null ? {} : { amrapText: amrap }),
       loggedBy: row.logged_by,
       workoutId: row.workout_id,
     };

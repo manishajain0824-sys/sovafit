@@ -31,3 +31,13 @@ describe('previewGroups', () => {
     expect(bench.spoken).toContain('warm-up');
   });
 });
+
+describe('previewGroups, AMRAP', () => {
+  it('says the time, the name and the reps per round, never sets or rest', () => {
+    const amrap = { ...doc, sections: [], blocks: [{ id: u(70), sectionId: null, kind: 'straight', amrap: { seconds: 1200, name: 'Cindy' }, exercises: [ex(7, 'Pull-up', [set(8, { targetRepsMin: 5, targetRepsMax: 5 })])] }] } as unknown as WorkoutDoc;
+    const b = previewGroups(amrap, { weight: 'lb', distance: 'mi' } as never)[0]!.blocks[0]!;
+    expect(b.amrap).toBe('AMRAP · 20 min · Cindy');
+    expect(b.exercises[0]!.perRound).toBe('5 reps per round');
+    expect(previewGroups(doc, { weight: 'lb', distance: 'mi' } as never)[0]!.blocks[0]!.amrap).toBeNull();
+  });
+});

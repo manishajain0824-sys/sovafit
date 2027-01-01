@@ -3,7 +3,7 @@
 import type { ErrorCode } from '@caltracker/shared';
 import { usePageRefresh } from '@/lib/page-refresh';
 import { useState, useTransition } from 'react';
-import { logSetCount, setProgressText, type WorkoutLogDoc, type UnitsLike } from '@caltracker/shared';
+import { amrapOnlyText, logSetCount, setProgressText, type WorkoutLogDoc, type UnitsLike } from '@caltracker/shared';
 import { LocalDateTime } from '@/app/(coach-shell)/activity/local-date-time';
 import { Button, Card, ErrorText } from '@/components/ui';
 import { failureCode } from '@/lib/action-errors';
@@ -60,7 +60,7 @@ export function ClientLogging({
           {holder.kind === 'client' ? `${holder.name} is logging this now on their phone` : `${holder.name} (coach) is logging this session`}
         </p>
         <p className={styles.caption}>
-          {setProgressText(done, counts.total)} done · last update <LocalDateTime iso={log.lastActivityAt} />
+          {amrapOnlyText(log) ?? `${setProgressText(done, counts.total)} done`} · last update <LocalDateTime iso={log.lastActivityAt} />
         </p>
         <p className={styles.caption}>
           {holder.kind === 'client'

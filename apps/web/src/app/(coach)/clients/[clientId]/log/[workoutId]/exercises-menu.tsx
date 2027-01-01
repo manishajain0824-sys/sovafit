@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
+  amrapOnlyText,
   isBlockDone,
   logSetCount,
   needsPick,
@@ -44,6 +45,7 @@ function ExerciseRows({ log, page, onJump, currentRef }: { log: WorkoutLogDoc; p
               const done = isBlockDone(b);
               const subs = blockSubLabel(b);
               const count = logSetCount({ blocks: [b] });
+              const amrap = amrapOnlyText({ blocks: [b] });
               const current = bi === page;
               return (
                 <li key={b.id}>
@@ -59,7 +61,9 @@ function ExerciseRows({ log, page, onJump, currentRef }: { log: WorkoutLogDoc; p
                     </span>
                     <span className={styles.navName}>{pageName(b)}</span>
                     {subs ? <span className={styles.subChip}>{subs}</span> : null}
-                    {needsPick(b) ? null : (
+                    {amrap !== null ? (
+                      <span className={styles.navCount}>{amrap}</span>
+                    ) : needsPick(b) ? null : (
                       <span className={styles.navCount}>
                         {count.done}/{setRangeNumber(count.total)}
                         <span className={styles.srOnly}> sets done{done ? ', finished' : ''}</span>

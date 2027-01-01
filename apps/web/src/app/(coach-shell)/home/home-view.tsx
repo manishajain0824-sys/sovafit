@@ -96,7 +96,7 @@ export function LiveCard({ log, client, nowMs }: { log: LiveLog; client: HomeCli
           <span className={styles.who}>
             <span className={styles.name}>{name}</span>
             <span className={styles.liveSub}>
-              {log.name} · {log.done} of {log.totalText} sets · {minutesSince(log.startedAt, nowMs)} min
+              {log.name} · {log.amrapText ?? `${log.done} of ${log.totalText} sets`} · {minutesSince(log.startedAt, nowMs)} min
             </span>
           </span>
           <span className={styles.liveFoot}>Watch live</span>
