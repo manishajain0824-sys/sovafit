@@ -9830,7 +9830,6 @@ export type Database = {
         Returns: boolean
       }
       admin_assistant_client_switch_live: { Args: never; Returns: boolean }
-      admin_assistant_usage: { Args: never; Returns: Json }
       admin_assistant_feedback: {
         Args: { p_limit?: number }
         Returns: {
@@ -9844,6 +9843,7 @@ export type Database = {
           workspace_id: string
         }[]
       }
+      admin_assistant_usage: { Args: never; Returns: Json }
       admin_audit: {
         Args: { p_limit?: number }
         Returns: {
@@ -10206,6 +10206,16 @@ export type Database = {
         }
         Returns: string
       }
+      assistant_assign_meal_plan: {
+        Args: {
+          p_clients: Json
+          p_plan: Json
+          p_starts_on: string
+          p_weeks: number
+          p_workspace: string
+        }
+        Returns: Json
+      }
       assistant_client_allowed: {
         Args: { p_client: string; p_workspace: string }
         Returns: boolean
@@ -10217,16 +10227,6 @@ export type Database = {
           first_name: string
           last_name: string
         }[]
-      }
-      assistant_assign_meal_plan: {
-        Args: {
-          p_clients: Json
-          p_plan: Json
-          p_starts_on: string
-          p_weeks: number
-          p_workspace: string
-        }
-        Returns: Json
       }
       assistant_create_workout: {
         Args: {
@@ -10273,7 +10273,7 @@ export type Database = {
           leave_out: string[]
           leave_out_own: string[]
           mark: string
-          min_calories: number | null
+          min_calories: number
           runs: Json
         }[]
       }
@@ -10357,10 +10357,7 @@ export type Database = {
           scheduled_on: string
         }[]
       }
-      assistant_refund_call: {
-        Args: { p_call: string }
-        Returns: boolean
-      }
+      assistant_refund_call: { Args: { p_call: string }; Returns: boolean }
       assistant_send_feedback: {
         Args: {
           p_kind: string
