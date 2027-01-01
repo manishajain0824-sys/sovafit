@@ -1,5 +1,5 @@
 // "Your <year>": the client's look back at the year just ended (phone app, every January; drawing
-// feedback/2027-01-01-year-recap v1). Pure: the phone hands in the client's own finished logs and stickers, and gets
+// feedback/2027-01-01-year-recap v3, "The climb"). Pure: the phone hands in the client's own finished logs and stickers, and gets
 // back only numbers that are real. No year is written in here: the year comes from the phone's local date.
 import { STICKERS } from '../awards/catalogue';
 import { replayRecords } from '../awards/history';
@@ -11,6 +11,7 @@ import { addDays, diffDays, localDateOf, startOfWeek, zonedParts } from '../date
 import type { IsoDate } from '../dates/dates';
 import { MONTHS_LONG } from '../dates/format';
 import { liveExercises } from '../logs/flow';
+import { logDurationS } from '../logs/summary';
 import type { WorkoutLogDoc } from '../logs/schema';
 import { KG_PER_LB, formatTotalWeight, formatWeight, groupThousands } from '../units/units';
 import type { Units } from '../units/units';
@@ -59,6 +60,10 @@ export type YearRecap = {
   months: number[];
   /** The month of the client's first workout ever, when it was in this year. */
   startedMonth: number | null;
+  /** The local day of the first workout in the year. Shown on screen only, never on a saved picture. */
+  firstDay: IsoDate;
+  /** Time trained: each workout start to finish, at most 3 hours each (seconds). */
+  trainedS: number;
   liftedKg: number;
   liftedByMonth: number[];
   prCount: number;
@@ -72,7 +77,7 @@ export type YearRecap = {
    * y = trained, s = part of the longest streak.
    */
   weeks: string;
-  /** Weeks from the first week trained in the year (or the year's first week, for a client who trained before it). */
+  /** Weeks from the client's first week trained in the year to the year's last (a mid-year joiner is not penalised). */
   spanWeeks: number;
   /** Workouts by local start time. */
   starts: { before9: number; from19: number; morning: number; afternoon: number; evening: number };
@@ -83,6 +88,9 @@ export type YearRecap = {
 const MIN_STREAK_WEEKS = 2;
 const MIN_FAVOURITE_WORKOUTS = 3;
 const MAX_JUMPS = 3;
+
+/** A workout left open longer than this counts as this long. */
+const MAX_WORKOUT_S = 3 * 3600;
 
 const finishedMs = (l: WorkoutLogDoc) => Date.parse(l.finishedAt ?? '');
 
@@ -120,6 +128,8 @@ export function yearRecap(input: YearRecapInput): YearRecap | null {
     workouts: inYear.length,
     months,
     startedMonth: before.length === 0 ? monthOf(inYear[0]?.finishedAt as string) : null,
+    firstDay: dayOf(inYear[0]?.finishedAt as string),
+    trainedS: inYear.reduce((n, l) => n + Math.min(MAX_WORKOUT_S, logDurationS(l)), 0),
     liftedKg,
     liftedByMonth,
     prCount,
@@ -127,7 +137,7 @@ export function yearRecap(input: YearRecapInput): YearRecap | null {
     streak: longestStreak(inYear, timeZone),
     stickers: yearStickers(input.stickers, y, dayOf, monthOf),
     favourite: favouriteExercise(inYear),
-    ...weekGrid(year, inYear, timeZone, before.length > 0),
+    ...weekGrid(year, inYear, timeZone),
     starts: startTimes(inYear, timeZone),
     comeback: cameBack(inYear, dayOf),
   };
@@ -136,7 +146,7 @@ export function yearRecap(input: YearRecapInput): YearRecap | null {
 const COMEBACK_GAP_DAYS = 42;
 const COMEBACK_AFTER = 10;
 
-function weekGrid(year: number, inYear: readonly WorkoutLogDoc[], timeZone: string, trainedBefore: boolean): Pick<YearRecap, 'weeks' | 'spanWeeks'> {
+function weekGrid(year: number, inYear: readonly WorkoutLogDoc[], timeZone: string): Pick<YearRecap, 'weeks' | 'spanWeeks'> {
   const first = startOfWeek(`${year}-01-01`);
   const last = startOfWeek(`${year}-12-31`);
   const trained = new Set(inYear.flatMap((l) => [weekKey(l.startedAt, timeZone), weekKey(l.finishedAt as string, timeZone)]));
@@ -149,7 +159,7 @@ function weekGrid(year: number, inYear: readonly WorkoutLogDoc[], timeZone: stri
     if (t && firstTrained < 0) firstTrained = i;
     weeks += inStreak(w) ? 's' : t ? 'y' : 'n';
   }
-  const from = trainedBefore || firstTrained < 0 ? 0 : firstTrained;
+  const from = Math.max(0, firstTrained);
   return { weeks, spanWeeks: weeks.length - from };
 }
 
@@ -286,44 +296,77 @@ function favouriteExercise(inYear: readonly WorkoutLogDoc[]): YearRecap['favouri
   return { name: top.name, workouts: top.workouts, runnerUp: next ? { name: next.name, workouts: next.workouts } : null };
 }
 
-export type RecapCard = 'intro' | 'workouts' | 'lifted' | 'prs' | 'streak' | 'stickers' | 'favourite' | 'personality' | 'goal' | 'share';
+export type RecapStage = 'base' | 'trail' | 'streak' | 'hours' | 'carried' | 'bests' | 'goto' | 'finds' | 'goal' | 'summit' | 'animal' | 'card';
 
-/** The cards in order: only those with a real number (no zero cards). The goal and the share card close every recap. */
-export function recapCards(r: YearRecap): RecapCard[] {
-  const out: RecapCard[] = ['intro', 'workouts'];
-  if (hasLifted(r)) out.push('lifted');
-  if (r.prCount > 0) out.push('prs');
+const STAGE_TITLES: Record<RecapStage, string> = {
+  base: 'Base camp',
+  trail: 'The trail',
+  streak: 'Steady pace',
+  hours: 'Time on the mountain',
+  carried: 'What you carried',
+  bests: 'New heights',
+  goto: 'Your go-to',
+  finds: 'Trail finds',
+  goal: 'Next peak',
+  summit: 'The summit',
+  animal: 'Your trail animal',
+  card: 'Your trail card',
+};
+
+/** The hours stage needs at least this many hours. */
+const MIN_HOURS = 5;
+const hoursOf = (r: YearRecap) => Math.round(r.trainedS / 3600);
+
+/**
+ * The story in order (drawing v3): only stages with a real number (no zero stages), then the goal, then the summit
+ * and the trail animal (10+ workouts), then the trail card. The story waits on the goal and the trail card.
+ */
+export function recapStages(r: YearRecap): RecapStage[] {
+  const out: RecapStage[] = ['base', 'trail'];
   if (r.streak) out.push('streak');
-  if (r.stickers) out.push('stickers');
-  if (r.favourite) out.push('favourite');
-  if (trainingPersonality(r)) out.push('personality');
-  out.push('goal', 'share');
+  if (hoursOf(r) >= MIN_HOURS) out.push('hours');
+  if (hasLifted(r)) out.push('carried');
+  if (r.prCount > 0) out.push('bests');
+  if (r.favourite) out.push('goto');
+  if (r.stickers) out.push('finds');
+  out.push('goal');
+  if (trailAnimal(r)) out.push('summit', 'animal');
+  out.push('card');
   return out;
 }
 
-export type PersonalityKey = 'record' | 'steady' | 'early' | 'night' | 'comeback' | 'allround';
-export type Personality = { key: PersonalityKey; name: string; sticker: string };
+/** The stages the trail bar counts: the trail card is a stage of its own only when there is no animal before it. */
+export function barStages(stages: readonly RecapStage[]): RecapStage[] {
+  return stages.filter((s) => s !== 'card' || !stages.includes('animal'));
+}
 
-const PERSONALITIES: Record<PersonalityKey, Omit<Personality, 'key'>> = {
-  record: { name: 'Record Breaker', sticker: 'lion' },
-  steady: { name: 'Steady One', sticker: 'giant-tortoise' },
-  early: { name: 'Early Bird', sticker: 'hummingbird' },
-  night: { name: 'Night Owl', sticker: 'red-fox' },
-  comeback: { name: 'Comeback', sticker: 'phoenix' },
-  allround: { name: 'All-Rounder', sticker: 'bull' },
+export type TrailAnimalKey = 'record' | 'steady' | 'early' | 'night' | 'comeback' | 'allround';
+export type TrailAnimal = { key: TrailAnimalKey; name: string; sticker: string; why: string };
+
+// Art from stickers already in the app (lib/sticker-assets.ts). Showing it never earns or implies the sticker.
+const ANIMALS: Record<TrailAnimalKey, { name: string; sticker: string }> = {
+  record: { name: 'The Record Lion', sticker: 'lion' },
+  steady: { name: 'The Steady Tortoise', sticker: 'giant-tortoise' },
+  early: { name: 'The Dawn Hummingbird', sticker: 'hummingbird' },
+  night: { name: 'The Night Fox', sticker: 'red-fox' },
+  comeback: { name: 'The Comeback Bear', sticker: 'brown-bear' },
+  allround: { name: 'The All-round Moose', sticker: 'moose' },
 };
 
-/** Needs this many workouts in the year, or the personality card is left out. */
-export const PERSONALITY_MIN_WORKOUTS = 10;
+/** Needs this many workouts in the year; under it the trail card is "First Steps" with the owl. */
+export const ANIMAL_MIN_WORKOUTS = 10;
 
-/** The first rule that matches (drawing v2 notes), worked out on the phone; null under 10 workouts. */
-export function trainingPersonality(r: YearRecap): Personality | null {
+const pct = (part: number, whole: number) => `${Math.round((part / whole) * 100)}%`;
+
+/** The first rule that matches (drawing v3 notes), worked out on the phone; null under 10 workouts. */
+export function trailAnimal(r: YearRecap): TrailAnimal | null {
   const w = r.workouts;
-  if (w < PERSONALITY_MIN_WORKOUTS) return null;
-  const key: PersonalityKey =
+  if (w < ANIMAL_MIN_WORKOUTS) return null;
+  const trained = trainedWeeks(r);
+  const key: TrailAnimalKey =
     r.prCount * 5 >= w
       ? 'record'
-      : r.spanWeeks > 0 && trainedWeeks(r) >= 0.75 * r.spanWeeks
+      : r.spanWeeks > 0 && trained >= 0.75 * r.spanWeeks
         ? 'steady'
         : r.starts.before9 * 2 >= w
           ? 'early'
@@ -332,23 +375,26 @@ export function trainingPersonality(r: YearRecap): Personality | null {
             : r.comeback
               ? 'comeback'
               : 'allround';
-  return { key, ...PERSONALITIES[key] };
+  const why: Record<TrailAnimalKey, string> = {
+    record: `${groupInt(r.prCount)} personal bests in ${groupInt(w)} workouts. Always raising the bar.`,
+    steady: `${trained} of ${r.spanWeeks} weeks on the trail. Slow, sure, always up.`,
+    early: `${pct(r.starts.before9, w)} of your workouts started before 9:00. Up with the sun.`,
+    night: `${pct(r.starts.from19, w)} of your workouts started from 19:00 on. The evening trail is yours.`,
+    comeback: 'After a long break, you came back and kept climbing.',
+    allround: 'A bit of everything, all year. At home on any trail.',
+  };
+  return { key, ...ANIMALS[key], why: why[key] };
 }
 
 const trainedWeeks = (r: YearRecap) => [...r.weeks].filter((c) => c !== 'n').length;
 
-/** One family car, for the comparison (kg and lb each a round number, written on the card). */
-export const CAR = { kg: 1500, lb: 3300 } as const;
+/** The comparison: one hippo (the app's own animal art; kg and lb each a round number, written on the stage). */
+export const HIPPO = { kg: 1500, lb: 3300, sticker: 'hippo' } as const;
 
-/** Lifted, in cars (rounded), or null under 2 cars: the comparison is left out. */
-export function recapCars(r: YearRecap, units: Units): number | null {
-  const n = Math.round(units === 'lb' ? r.liftedKg / KG_PER_LB / CAR.lb : r.liftedKg / CAR.kg);
+/** Lifted, in hippos (rounded), or null under 2: the comparison is left out. */
+export function hipposLifted(r: YearRecap, units: Units): number | null {
+  const n = Math.round(units === 'lb' ? r.liftedKg / KG_PER_LB / HIPPO.lb : r.liftedKg / HIPPO.kg);
   return n >= 2 ? n : null;
-}
-
-/** Workouts a week, to 1 decimal, over the weeks since the client started in the year. */
-export function perWeek(r: YearRecap): number {
-  return r.spanWeeks > 0 ? Math.round((r.workouts / r.spanWeeks) * 10) / 10 : r.workouts;
 }
 
 /** Next year's suggested goal: 5% more, rounded up to 10, at least 12 (one a month). */
@@ -363,9 +409,9 @@ export function stepGoal(goal: number, dir: 1 | -1): number {
 }
 
 export function goalLine(goal: number, lastYear: number): string {
+  if (goal === 12 && lastYear < 12) return 'One a month. A good next step.';
   const pace = goal >= 52 ? `About ${Math.round(goal / 52)} a week.` : goal === 12 ? 'One a month.' : `About ${Math.round((goal / 12) * 10) / 10} a month.`;
-  if (goal === 12 && lastYear < 12) return 'One a month. Build from here.';
-  const than = goal > lastYear ? `A bit more than this year’s ${groupInt(lastYear)}. ` : goal === lastYear ? 'The same as this year. ' : '';
+  const than = goal > lastYear ? `A little above this year’s ${groupInt(lastYear)}. ` : goal === lastYear ? 'The same as this year. ' : '';
   return `${than}${pace}`;
 }
 
@@ -393,84 +439,99 @@ const month = (i: number) => MONTHS_LONG[i] ?? '';
 /** The first month with the most, so a tie reads the earlier one. */
 const topMonth = (vals: readonly number[]) => vals.reduce((best, v, i) => (v > (vals[best] ?? 0) ? i : best), 0);
 const dayMonth = (d: IsoDate) => `${Number(d.slice(8, 10))} ${month(Number(d.slice(5, 7)) - 1)}`;
-const JUMP_LINES = ['', 'Your biggest jump:', 'Your two biggest jumps:', 'Your three biggest jumps:'];
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const weekday = (d: IsoDate) => WEEKDAYS[new Date(`${d}T12:00:00Z`).getUTCDay()] ?? '';
+const WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+const spelled = (n: number) => WORDS[n] ?? groupInt(n);
 /** A weight's number as shown ("120", "187.5"), so differences add up on screen. */
 const shownNumber = (kg: number, units: Units) => Number(formatWeight(kg, units).replace(/[^\d.]/g, ''));
-const TIME_OF_DAY = { morning: 'Mostly mornings', afternoon: 'Mostly afternoons', evening: 'Mostly evenings' } as const;
+const hippoWeight = (units: Units) => formatTotalWeight(units === 'lb' ? HIPPO.lb * KG_PER_LB : HIPPO.kg, units);
+/** Two parts of a name: all but the last word, and the last word (copper in the drawing). */
+const splitLast = (name: string) => {
+  const at = name.lastIndexOf(' ');
+  return at < 0 ? { heading: name, accent: '' } : { heading: name.slice(0, at), accent: name.slice(at + 1) };
+};
 
-export type RecapText = ReturnType<typeof recapText>;
+export type RecapWords = ReturnType<typeof recapWords>;
 
 /**
- * Every card's words, in the viewer's units (kg or lb, rounded as the app rounds). A heading is two parts: `heading`
- * and the `accent` after it (copper in the drawing).
+ * Every stage's words, in the viewer's units (kg or lb, rounded as the app rounds). A heading is two parts:
+ * `heading` and the `accent` after it (copper in the drawing). `saved…` replace words with a date on saved pictures.
  */
-export function recapText(r: YearRecap, units: Units) {
+export function recapWords(r: YearRecap, units: Units) {
   const y = r.year;
-  const active = r.months.filter((n) => n > 0).length;
+  const w = r.workouts;
+  const few = w < ANIMAL_MIN_WORKOUTS;
   const busiest = topMonth(r.months);
   const lifted = formatTotalWeight(r.liftedKg, units);
-  const cars = recapCars(r, units);
-  const s = r.stickers;
-  const f = r.favourite;
-  const pers = trainingPersonality(r);
-  const pw = perWeek(r);
-  const trained = trainedWeeks(r);
-  const goal = suggestedGoal(r.workouts);
-  const tod = (['morning', 'afternoon', 'evening'] as const).reduce((a, b) => (r.starts[b] > r.starts[a] ? b : a));
-  const personalityLine: Record<PersonalityKey, string> = {
-    record: `${count(r.prCount, 'personal best', 'personal bests')} in ${count(r.workouts, 'workout', 'workouts')}. You keep raising the bar.`,
-    steady: `You showed up in ${trained} of ${r.spanWeeks} weeks. Slow and steady gets strong.`,
-    early: `${r.starts.before9} of your ${r.workouts} workouts started before 9:00. First thing, done.`,
-    night: `${r.starts.from19} of your ${r.workouts} workouts started after 19:00. The evening is yours.`,
-    comeback: 'You took a break, then came back for 10 or more workouts. That’s the hard part.',
-    allround: 'A bit of everything, all year. Balance is a strength.',
-  };
+  const hippos = hipposLifted(r, units);
+  const animal = trailAnimal(r);
+  const hours = hoursOf(r);
+  const firstWeek = diffDays(`${y}-01-01`, r.firstDay) < 7;
+  const stickers = r.stickers;
+  const fav = r.favourite;
+  const perWorkout = Math.round(r.trainedS / 60 / w);
+  const summitParts = [count(w, 'workout', 'workouts'), hours >= MIN_HOURS ? `${groupInt(hours)} hours` : null, r.prCount > 0 ? count(r.prCount, 'new height', 'new heights') : null];
   return {
     title: `Your ${y}`,
-    intro: {
-      kicker: 'Your year in Sovafit',
-      year: String(y),
-      line: s && r.workouts >= PERSONALITY_MIN_WORKOUTS
-        ? `${count(r.workouts, 'workout', 'workouts')}, ${count(s.count, 'sticker', 'stickers')} and one new you.`
-        : r.workouts < PERSONALITY_MIN_WORKOUTS
-          ? `${count(r.workouts, 'workout', 'workouts')}. A real start.`
-          : `${count(r.workouts, 'workout', 'workouts')} and one new you.`,
-      note: 'Only you see this. Worked out on your phone.',
+    stage: STAGE_TITLES,
+    base: {
+      kicker: `Your first workout of ${y}:`,
+      heading: weekday(r.firstDay),
+      accent: dayMonth(r.firstDay),
+      line: firstWeek
+        ? 'Boots on, first week. You planted the flag early.'
+        : r.startedMonth !== null
+          ? 'Your very first workout. Where the climb began.'
+          : 'Boots on. That’s where the climb began.',
+      // The saved picture has no date: the week of the year instead.
+      savedHeading: 'Base camp,',
+      savedAccent: `week ${Math.floor(diffDays(`${y}-01-01`, r.firstDay) / 7) + 1} of ${y}.`,
     },
-    workouts: {
-      kicker: 'Workouts',
-      big: groupInt(r.workouts),
-      heading: `${plural(r.workouts, 'workout', 'workouts')} finished.`,
-      accent: r.workouts >= PERSONALITY_MIN_WORKOUTS ? `That’s ${pw} a week.` : 'Every one counts.',
-      line:
-        r.startedMonth !== null && r.workouts < 5
-          ? `You started in ${month(r.startedMonth)}.`
-          : r.workouts === 1
-            ? `It was in ${month(busiest)}.`
-            : active === 1
-              ? `All of them in ${month(busiest)}.`
-              : `${month(busiest)} was your biggest month: ${r.months[busiest]}.`,
+    trail: {
+      heading: !few ? 'You built a whole' : r.startedMonth !== null ? `You reached the trail in ${month(r.startedMonth)}.` : 'You kept a foot',
+      accent: !few ? 'mountain range.' : r.startedMonth !== null ? null : 'on the trail.',
+      big: groupInt(w),
+      unit: plural(w, 'workout', 'workouts'),
+      line: !few ? `${month(busiest)} was your highest peak: ${r.months[busiest] ?? 0}.` : `${spelled(w)} ${plural(w, 'step', 'steps')} up. Every climb starts like this.`,
       months: r.months,
-      topMonth: busiest,
+      top: busiest,
     },
-    lifted: {
-      kicker: 'Total lifted',
-      value: lifted.replace(/ (kg|lb)$/, ''),
+    streak: r.streak
+      ? {
+          heading: 'One stone a week,',
+          accent: 'never skipped.',
+          big: groupInt(r.streak.weeks),
+          unit: 'weeks',
+          line: `Your longest run: ${dayMonth(r.streak.from)} to ${dayMonth(r.streak.to)}. You trained in ${trainedWeeks(r)} of ${r.spanWeeks} weeks.`,
+          savedLine: `Your longest run. You trained in ${trainedWeeks(r)} of ${r.spanWeeks} weeks.`,
+          stones: r.streak.weeks,
+        }
+      : null,
+    hours: {
+      heading: 'Hours on',
+      accent: 'the mountain.',
+      badge: hours >= 24 ? `≈ ${count(Math.round(hours / 24), 'full day', 'full days')}` : null,
+      big: groupInt(hours),
+      unit: plural(hours, 'hour', 'hours'),
+      line: `About ${perWorkout} minutes a workout.`,
+      bold: `${perWorkout} minutes`,
+    },
+    carried: {
+      heading: 'Quite a backpack',
+      accent: 'you carried.',
+      big: lifted.replace(/ (kg|lb)$/, ''),
       unit: units,
-      heading: cars ? 'That’s about' : r.startedMonth !== null ? 'lifted in your first weeks.' : `lifted in ${y}.`,
-      accent: cars ? `${groupInt(cars)} cars.` : null,
-      line: cars
-        ? `One car = ${formatTotalWeight(units === 'lb' ? CAR.lb * KG_PER_LB : CAR.kg, units)}, a typical family car. Every weight × rep you logged, added up.`
-        : 'Every weight × rep you logged, added up.',
-      cars,
+      badge: hippos ? `≈ ${groupInt(hippos)} hippos` : null,
+      sticker: hippos ? HIPPO.sticker : null,
+      line: hippos ? `All your weight × reps. One hippo ≈ ${hippoWeight(units)}.` : 'All your weight × reps, added up.',
     },
-    prs: {
-      kicker: 'Personal bests',
+    bests: {
+      heading: 'You kept finding',
+      accent: 'new heights.',
       big: groupInt(r.prCount),
-      heading: r.prCount === 1 ? 'time you beat' : 'times you beat',
-      accent: 'your old self.',
-      line: r.jumps.length > 0 ? JUMP_LINES[r.jumps.length] : null,
-      rows: r.jumps.map((j) => {
+      unit: plural(r.prCount, 'personal best', 'personal bests'),
+      rows: r.jumps.slice(0, 2).map((j) => {
         const style = loadStyleOf(j.name);
         const gain = shownNumber(j.nowKg, units) - shownNumber(j.wasKg, units);
         return {
@@ -480,120 +541,102 @@ export function recapText(r: YearRecap, units: Units) {
         };
       }),
     },
-    streak: r.streak
+    goto: fav
       ? {
-          kicker: 'Longest streak',
-          big: String(r.streak.weeks),
-          unit: 'weeks',
-          heading: 'in a row, with a workout',
-          accent: 'every week.',
-          line: `${dayMonth(r.streak.from)} to ${dayMonth(r.streak.to)}. You trained in ${trained} of ${r.weeks.length} weeks.`,
-          legend: ['a week you trained', 'your streak'] as const,
-          weeks: r.weeks,
+          kicker: `Your go-to, in ${count(fav.workouts, 'workout', 'workouts')}:`,
+          name: fav.name,
+          line: `${fav.runnerUp ? `Runner-up: ${fav.runnerUp.name}, ${groupInt(fav.runnerUp.workouts)}. ` : ''}A trusty pair of boots.`,
         }
       : null,
-    stickers: s
-      ? {
-          kicker: 'Stickers',
-          big: groupInt(s.count),
-          heading: s.shiny > 0 ? `${plural(s.count, 'sticker', 'stickers')} for your zoo,` : `${plural(s.count, 'sticker', 'stickers')} for your zoo.`,
-          accent: s.shiny > 0 ? (s.count === 1 ? 'and it’s shiny.' : `${s.shiny} of them shiny.`) : null,
-          line: s.count === 1 ? `It’s the ${s.first.name}, from ${month(s.first.month)}.` : `The first one: ${s.first.name}, in ${month(s.first.month)}.`,
-          keys: s.keys.slice(0, 5),
-        }
-      : null,
-    favourite: f
-      ? {
-          kicker: 'Your favourite',
-          big: groupInt(f.workouts),
-          unit: 'times',
-          name: f.name,
-          line: `${f.runnerUp && f.runnerUp.workouts >= f.workouts ? 'In as many workouts as anything else.' : 'In more workouts than anything else.'}${f.runnerUp ? ` Runner-up: ${f.runnerUp.name}, ${groupInt(f.runnerUp.workouts)}.` : ''}`,
-        }
-      : null,
-    personality: pers
-      ? {
-          kicker: 'Your training personality',
-          heading: 'The',
-          accent: pers.name,
-          line: personalityLine[pers.key],
-          chips: [TIME_OF_DAY[tod], `${pw} a week`],
-          sticker: pers.sticker,
-        }
-      : null,
+    finds: {
+      heading: 'Friends you met',
+      accent: 'on the way.',
+      big: groupInt(stickers?.count ?? 0),
+      unit: plural(stickers?.count ?? 0, 'sticker', 'stickers'),
+      keys: stickers?.keys.slice(0, 5) ?? [],
+      line: !stickers
+        ? ''
+        : stickers.count === 1
+          ? `${stickers.first.name}, in ${month(stickers.first.month)}.`
+          : `${stickers.shiny > 0 ? `${groupInt(stickers.shiny)} of them shiny. ` : ''}The first: ${stickers.first.name}, in ${month(stickers.first.month)}.`,
+    },
     goal: {
-      kicker: `Next up: ${y + 1}`,
-      heading: 'Set yourself',
-      accent: 'a goal?',
-      suggested: goal,
+      heading: 'Pick your next peak',
+      accent: `for ${y + 1}.`,
+      nextYear: y + 1,
+      suggested: suggestedGoal(w),
       unit: `workouts in ${y + 1}`,
-      save: 'Set my goal',
+      set: 'Set my goal',
       skip: 'Not now',
-      fine: 'Saved on this phone only. It shows in Progress; your coach doesn’t see it.',
+      fine: 'Saved on this phone only and shown in Progress. Your coach doesn’t see it. The story waits here.',
     },
-    share: {
-      kicker: 'That was your year',
-      save: 'Save image',
-      fine: 'No name, photos, body numbers or dates on it. It goes to Photos; share it from there.',
+    summit: {
+      heading: 'Summit reached.',
+      accent: `${y}, done.`,
+      line: `${summitParts.filter(Boolean).join(', ')}.`,
+      next: 'Meet your trail animal',
     },
-  };
-}
-
-/** The offer sheet and the Progress card. */
-export function recapSummary(r: YearRecap, units: Units) {
-  const pers = trainingPersonality(r);
-  const cars = recapCars(r, units);
-  const cards = recapCards(r).length;
-  const offerParts = [count(r.workouts, 'workout', 'workouts')];
-  if (r.prCount > 0) offerParts.push(count(r.prCount, 'personal best', 'personal bests'));
-  if (pers) offerParts.push('one training personality');
-  const lifted = cars ? `${groupInt(cars)} cars lifted` : hasLifted(r) ? `${formatTotalWeight(r.liftedKg, units)} lifted` : null;
-  const progress = pers
-    ? [count(r.workouts, 'workout', 'workouts'), lifted, `The ${pers.name}`].filter(Boolean).join(' · ')
-    : `${[count(r.workouts, 'workout', 'workouts'), lifted].filter(Boolean).join(', ')}.`;
-  return {
-    offer: {
-      kicker: 'Ready for you',
-      heading: `Your ${r.year},`,
-      accent: `in ${cards} cards.`,
-      line: `${offerParts.join(', ')}. About a minute.`,
-      watch: 'Watch my year',
-      later: 'Later',
-      fine: 'Only you see it. It stays in Progress until 31 January.',
-    },
-    progress: { kicker: 'Until 31 January', title: `Your ${r.year}`, line: progress, watch: 'Watch my year' },
-    /** The sticker on the offer and the Progress card: the personality's, else the year's first, else none. */
-    sticker: pers?.sticker ?? r.stickers?.first.key ?? null,
+    animal: animal ? { kicker: 'On the mountain, you are…', ...splitLast(animal.name), sticker: animal.sticker, line: animal.why } : null,
   };
 }
 
 /**
- * The poster "Save image" makes (1080 × 1350, one look in Light and Dark). Only the year's counts: never a name,
- * photo, coach, body numbers, food, dates, messages or place.
+ * The trail card (the last screen and its saved picture): the year, the real numbers, the animal and the Sovafit
+ * logo. Never a name, photos, coach, body numbers, food, dates or place.
  */
-export function recapShareCard(r: YearRecap, units: Units) {
-  const pers = trainingPersonality(r);
-  const cars = recapCars(r, units);
-  const cells: Array<{ value: string; label: string }> = [];
-  if (hasLifted(r)) cells.push({ value: formatTotalWeight(r.liftedKg, units), label: cars ? `lifted · about ${groupInt(cars)} cars` : 'lifted' });
-  if (r.streak) cells.push({ value: `${r.streak.weeks} weeks`, label: 'longest streak' });
-  if (r.prCount > 0) cells.push({ value: groupInt(r.prCount), label: plural(r.prCount, 'personal best', 'personal bests') });
-  if (r.stickers) cells.push({ value: groupInt(r.stickers.count), label: plural(r.stickers.count, 'sticker', 'stickers') });
-  const fav = r.favourite ? `${r.favourite.name} ×${r.favourite.workouts}` : null;
-  const pill = [pers ? `The ${pers.name}` : null, fav].filter(Boolean).join(' · ') || `Here’s to more in ${r.year + 1}`;
+export function recapTrailCard(r: YearRecap, units: Units) {
+  const animal = trailAnimal(r);
+  const hippos = hipposLifted(r, units);
+  const hours = hoursOf(r);
+  const cells: Array<{ value: string; label: string }> = [{ value: groupInt(r.workouts), label: 'WORKOUTS' }];
+  if (r.streak) cells.push({ value: `${groupInt(r.streak.weeks)} weeks`, label: 'LONGEST STREAK' });
+  if (hasLifted(r)) cells.push({ value: formatTotalWeight(r.liftedKg, units), label: hippos ? `LIFTED · ≈ ${groupInt(hippos)} HIPPOS` : 'LIFTED' });
+  if (r.prCount > 0) cells.push({ value: groupInt(r.prCount), label: plural(r.prCount, 'PERSONAL BEST', 'PERSONAL BESTS') });
+  if (hours >= MIN_HOURS) cells.push({ value: `${groupInt(hours)} h`, label: 'ON THE MOUNTAIN' });
+  if (r.stickers) cells.push({ value: groupInt(r.stickers.count), label: plural(r.stickers.count, 'STICKER', 'STICKERS') });
   return {
-    brand: 'Sovafit',
-    title: `MY ${r.year}`,
-    big: groupInt(r.workouts),
-    bigLabel: plural(r.workouts, 'workout', 'workouts'),
+    kicker: `${animal ? 'My trail animal' : 'Trail starter'} · ${r.year}`,
+    name: animal?.name ?? 'First Steps',
+    about: animal?.why ?? `${spelled(r.workouts)} ${plural(r.workouts, 'workout', 'workouts')} in. The owl saves you a spot at base camp.`,
+    sticker: animal?.sticker ?? null,
     cells,
-    pill,
-    weeks: r.weeks,
-    stickerKeys: [pers?.sticker, r.stickers?.first.key].filter((k): k is string => !!k).slice(0, 2),
+    brand: 'Sovafit',
+    footer: `MY ${r.year} CLIMB`,
   };
 }
 
-export type RecapShareCard = ReturnType<typeof recapShareCard>;
+export type RecapTrailCard = ReturnType<typeof recapTrailCard>;
+
+/** The offer after the New Year greeting, the story's intro and the Progress card (January only). */
+export function recapSummary(r: YearRecap) {
+  const y = r.year;
+  const animal = trailAnimal(r);
+  return {
+    offer: {
+      heading: `Your ${y} climb`,
+      accent: 'is ready.',
+      line: 'A one-minute story of your year, told by your coach owl.',
+      start: 'Start the climb',
+      later: 'Later',
+      fine: 'Only you see it. It stays in Progress until 31 January.',
+    },
+    intro: {
+      chip: String(y),
+      chipText: 'Your year in Sovafit',
+      heading: 'The climb',
+      accent: 'you made.',
+      line: 'Your coach owl walks you through it. About a minute.',
+      start: 'Start the climb',
+    },
+    progress: {
+      chip: 'Until 31 Jan',
+      chipText: 'Replay',
+      title: `Your ${y} climb`,
+      line: `${animal?.name ?? 'First Steps'} · ${count(r.workouts, 'workout', 'workouts')}`,
+      watch: 'Watch again',
+    },
+  };
+}
 
 /** The saved copy, or null when it is not a recap (an old shape or a broken write). */
 export function parseYearRecap(raw: unknown): YearRecap | null {
@@ -601,6 +644,7 @@ export function parseYearRecap(raw: unknown): YearRecap | null {
   const r = raw as Partial<YearRecap>;
   const nums = (a: unknown) => Array.isArray(a) && a.length === 12 && a.every((n) => typeof n === 'number');
   if (typeof r.year !== 'number' || typeof r.workouts !== 'number' || r.workouts < 1) return null;
+  if (typeof r.firstDay !== 'string' || typeof r.trainedS !== 'number') return null;
   if (!nums(r.months) || !nums(r.liftedByMonth) || typeof r.liftedKg !== 'number' || typeof r.prCount !== 'number') return null;
   if (typeof r.weeks !== 'string' || typeof r.spanWeeks !== 'number' || typeof r.starts !== 'object' || typeof r.comeback !== 'boolean') return null;
   if (!Array.isArray(r.jumps) || r.startedMonth === undefined || r.streak === undefined || r.stickers === undefined || r.favourite === undefined) return null;
