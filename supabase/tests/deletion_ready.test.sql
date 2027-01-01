@@ -24,7 +24,10 @@ select is(
     'admin_mfa_attempts(user_id)>auth.users:c', 'admin_secure_sessions(user_id)>auth.users:c',
     'admin_users(created_by)>auth.users:n', 'admin_users(user_id)>auth.users:c',
     'assessment_cycles(client_id)>auth.users:c', 'assessment_cycles(created_by)>auth.users:n',
-    'assessments(client_id)>auth.users:c', 'assessments(coach_id)>auth.users:n', 'automation_runs(client_id)>auth.users:c', 'automation_settings(client_id)>auth.users:c', 'automation_settings(updated_by)>auth.users:n',
+    'assessments(client_id)>auth.users:c', 'assessments(coach_id)>auth.users:n',
+    -- Sova access: goes with the coach; the admin who added it is only a note.
+    'assistant_access(added_by)>auth.users:n', 'assistant_access(coach_id)>auth.users:c',
+    'automation_runs(client_id)>auth.users:c', 'automation_settings(client_id)>auth.users:c', 'automation_settings(updated_by)>auth.users:n',
     'award_bonus_queue(client_id)>auth.users:c', 'awards(client_id)>auth.users:c',
     'billing_cancel_requests(requested_by)>auth.users:n', 'billing_checkout_attempts(created_by)>auth.users:n',
     -- The proof of what was agreed is kept like the payments, with the name at that time.
