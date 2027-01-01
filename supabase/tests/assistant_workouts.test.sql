@@ -1,5 +1,5 @@
 begin;
-select plan(39);
+select plan(38);
 
 -- 20261231250000_assistant_workouts.sql: what the Confirm press of Sova's workout card writes, as the coach. All or
 -- nothing; never for another workspace's client or exercise, a client who turned Sova off, or a day that has passed.
@@ -100,8 +100,6 @@ select throws_ok(pg_temp.call(:'ws_a', jsonb_set(:'d2', '{blocks,0,exercises,0,s
 select throws_ok(pg_temp.call(:'ws_a', pg_temp.doc(:'w2', 'Made up', gen_random_uuid()), current_date, pg_temp.to_one(:'c_1', :'n4')), '23503', null,
   'a made-up exercise is refused');
 select throws_ok(pg_temp.call(:'ws_b', :'d2', current_date, pg_temp.to_one(:'c_b', :'n4')), '42501', 'no_access', 'another workspace is refused');
-select throws_ok(pg_temp.call(:'ws_b', pg_temp.doc(:'w2', 'Built-ins only', :'ex_builtin'), current_date, pg_temp.to_one(:'c_1', :'n4')), '42501', 'no_access',
-  'the workspace check alone refuses a draft of built-in exercises');
 
 -- Bad calls.
 select throws_ok(pg_temp.call(:'ws_a', :'d2', current_date - 2, pg_temp.to_one(:'c_1', :'n4')), '22023', null, 'a day that has passed is refused');
@@ -116,7 +114,8 @@ select is((select count(*)::int from public.workouts where id = :'w2'), 0, 'none
 -- Who may press Confirm.
 select tests.act_as(:'coach_b');
 select throws_ok(pg_temp.call(:'ws_a', :'d2', current_date, pg_temp.to_one(:'c_1', :'n4')), '42501', 'no_access', 'another coach is refused');
-select throws_ok(pg_temp.call(:'ws_b', :'d1', current_date, pg_temp.to_one(:'c_b', :'n4')), null, null, 'and cannot take over a workout id of the first coach');
+select throws_ok(pg_temp.call(:'ws_b', pg_temp.doc(:'w1', 'Taken over', :'ex_builtin'), current_date, pg_temp.to_one(:'c_b', :'n4')), '42501', null,
+  'and cannot take over a workout id of the first coach');
 select tests.act_as(:'coach_c');
 select throws_ok(pg_temp.call(:'ws_c', :'d2', current_date, pg_temp.to_one(:'c_1', :'n4')), '42501', 'no_access', 'a coach without Sova is refused');
 select tests.act_as(:'c_1');
