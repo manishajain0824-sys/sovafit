@@ -50,6 +50,10 @@ select is(
     'assistant_meal_foods',        -- shared foods and the workspace's own, only for my_assistant_workspace (two-step built in)
     'assistant_reaches_me',        -- yes/no about the caller as a client: does their coach have Sova; reads no rows back
     'assistant_read_clients',      -- names only for a workspace in my_coach_workspaces (two-step built in)
+    'assistant_set_calories',      -- one client's calories; private.assistant_settings_guard: is_coach_of, my_assistant_workspace (two-step built in)
+    'assistant_set_temporary_goal', -- same guard
+    'assistant_set_week_plan',     -- same guard
+    'assistant_settings_client',   -- same guard, and assistant_client_allowed
     'can_delete_progress_photo_file', -- storage policy: only files in the caller's own folder that no photo uses
     'can_read_progress_photo_file',   -- storage policy: own folder, or coach via my_coach_workspaces (two-step built in)
     'claim_invites',               -- a client claiming invites to their own email; refuses coaches

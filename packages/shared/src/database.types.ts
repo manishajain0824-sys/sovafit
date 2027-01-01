@@ -10282,6 +10282,44 @@ export type Database = {
         Args: { p_call: string }
         Returns: boolean
       }
+      assistant_set_calories: {
+        Args: {
+          p_calories: number
+          p_checked: boolean
+          p_client: string
+          p_mark: string
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_set_temporary_goal: {
+        Args: {
+          p_calories: number
+          p_checked: boolean
+          p_client: string
+          p_ends_on: string
+          p_mark: string
+          p_starts_on: string
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_set_week_plan: {
+        Args: {
+          p_checked: boolean
+          p_client: string
+          p_extra_carbs_g: number
+          p_high_days: number[]
+          p_mark: string
+          p_starts_on: string
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_settings_client: {
+        Args: { p_client: string; p_workspace: string }
+        Returns: Json
+      }
       assistant_settle_call: {
         Args: { p_call: string; p_micro_usd: number }
         Returns: boolean
