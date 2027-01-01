@@ -33,3 +33,16 @@ export {
   type AssistantUpstreamBody,
   type BuildAssistantRequestResult,
 } from './request';
+export {
+  ASSISTANT_FEEDBACK_KINDS,
+  ASSISTANT_FEEDBACK_QUESTION_MAX,
+  ASSISTANT_FEEDBACK_REASONS,
+  localAnswer,
+  localAnswerWords,
+  type AssistantFeedbackKind,
+  type AssistantFeedbackReason,
+  type LocalHowToTopic,
+  type LocalIntent,
+  type LocalIntentKind,
+  type LocalStep,
+} from './local-answer';
