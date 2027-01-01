@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   RECIPE_CATEGORY_LABELS,
-  calorieSplit,
+  recipeCalorieSplit,
   ingredientGrams,
   recipeNutritionTable,
   recipeSteps,
@@ -64,7 +64,7 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
   const lines = useMemo(() => recipe.ingredients.map((i) => ({ snapshot: i.snapshot, grams: ingredientGrams(i) })), [recipe.ingredients]);
   const totals = useMemo(() => recipeTotals(lines, recipe.yieldServings, recipe.cookedWeightG), [lines, recipe.yieldServings, recipe.cookedWeightG]);
   const table = useMemo(() => recipeNutritionTable(lines, recipe.yieldServings, view), [lines, recipe.yieldServings, view]);
-  const split = useMemo(() => calorieSplit(table.totals), [table]);
+  const split = useMemo(() => recipeCalorieSplit(lines, recipe.yieldServings, view), [lines, recipe.yieldServings, view]);
   const steps = useMemo(() => recipeSteps(recipe.howTo), [recipe.howTo]);
   const per = totals.perServing;
   const sharedWith = recipe.clients.filter((c) => c.hasIt);
