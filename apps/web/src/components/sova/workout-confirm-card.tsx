@@ -126,8 +126,15 @@ export function WorkoutConfirmCard({
             : 'Couldn’t save or assign. Nothing changed.'
         : null;
 
+  // A warning arrives after the card did: keep the Confirm button in view under it.
+  const box = useRef<HTMLFieldSetElement>(null);
+  const message = `${warning ?? ''}|${problem ?? ''}|${offNames.length}|${connected}`;
+  useEffect(() => {
+    if (live) box.current?.scrollIntoView?.({ block: 'end' });
+  }, [live, message]);
+
   return (
-    <fieldset className={`${base.hero} ${styles.hero} ${shown ? '' : styles.off}`} disabled={!live || inert} aria-label="Assign a workout">
+    <fieldset ref={box} className={`${base.hero} ${styles.hero} ${shown ? '' : styles.off}`} disabled={!live || inert} aria-label="Assign a workout">
       <p className={base.lab}>Assign a workout</p>
       {nobody ? null : (
         <div className={base.row}>
@@ -182,7 +189,7 @@ export function WorkoutConfirmCard({
         </p>
       ))}
       {problem ? (
-        <p className={styles.err}>
+        <p className={styles.err} role="status">
           <WarnIcon />
           {problem}
         </p>
@@ -193,7 +200,8 @@ export function WorkoutConfirmCard({
           You’re offline. Confirm works when you’re back.
         </p>
       ) : null}
-      {shown ? <p className={base.fine}>{isSaved(draft) ? 'Already in your workout library.' : 'Also saved to your workout library.'}</p> : <p className={base.fine}>{stale}</p>}
+      {shown && !problem ? <p className={base.fine}>{isSaved(draft) ? 'Already in your workout library.' : 'Also saved to your workout library.'}</p> : null}
+      {shown ? null : <p className={base.fine}>{stale}</p>}
       <div className={`${base.btns} ${styles.btns}`}>
         <button type="button" className={`${base.btn} ${base.sec}`} disabled={sending} onClick={onCancel}>
           Cancel

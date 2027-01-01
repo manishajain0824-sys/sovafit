@@ -5,8 +5,9 @@
 .hero.off { opacity: 0.45; box-shadow: none; }
 .hero button:disabled { cursor: default; }
 .btns button:disabled { opacity: 1; }
-.btns button:last-child:disabled { opacity: 0.4; }
-.hero.off .btns button:disabled { opacity: 1; }
+/* Its own reason not to work yet (offline, no day picked), not the whole card being switched off. */
+.btns button[disabled]:last-child { opacity: 0.4; }
+.hero.off .btns button[disabled] { opacity: 1; }
 .btns button { min-height: 44px; }
 
 .sec2 { margin: 2px 0 0; font: 800 11px var(--ct-font-sans), system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ct-text3); }
@@ -34,10 +35,11 @@ input.value { width: 64px; border-radius: 10px; background: var(--ct-card); }
 .editEnd { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .text { border: 0; background: transparent; padding: 0; min-height: 44px; cursor: pointer; }
 .hero .text:disabled { opacity: 0.4; }
-.fold { border: 0; background: transparent; width: 100%; padding: 4px 0; cursor: pointer; }
+.fold { font-family: var(--ct-font-sans), system-ui, sans-serif; border: 0; background: transparent; width: 100%; padding: 4px 0; cursor: pointer; }
 
 /* A chip looks as drawn and takes a tap 44px high. */
 .chip { position: relative; }
+.chip[disabled] { opacity: 0.4; cursor: default; }
 .chip::after { content: ''; position: absolute; inset: -6px 0; }
 .chipOn.chipOn { background: var(--ct-primary); border-color: var(--ct-primary); color: var(--ct-on-primary); }
 .linkChip { text-decoration: none; }

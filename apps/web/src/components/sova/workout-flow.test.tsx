@@ -186,6 +186,8 @@ describe('MF1: older cards switch off', () => {
     const chip = buttons().find((b) => b.textContent === '45 min')!;
     expect(chip.getAttribute('aria-pressed')).toBe('true');
     expect(chip.matches(':disabled')).toBe(true);
+    expect(text()).toContain('Answered');
+    expect(text()).not.toContain('Replaced by a newer draft');
   });
 });
 
@@ -215,6 +217,7 @@ describe('MF2: every state of Confirm', () => {
     rpc.mockResolvedValueOnce({ data: null, error: { code: '42501' } });
     await tap('Confirm');
     expect(text()).toContain('Couldn’t save or assign. Nothing changed.');
+    expect(text()).not.toContain('Also saved to your workout library.');
     await tap('Try again');
     expect(sent()[1]).toEqual(sent()[0]);
     expect(text()).toContain('Assigned to Jordan');

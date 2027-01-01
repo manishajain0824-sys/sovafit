@@ -119,6 +119,7 @@ export function typedStep(text: string, card: WorkoutCard | undefined, today: Is
 /** The quiet line on a card that is no longer the live one. */
 export function staleLine(card: WorkoutCard, next: WorkoutCard | undefined, today: IsoDate): string {
   if (!next) return '';
+  if (card.kind === 'ask' || card.kind === 'which' || card.kind === 'nobody' || card.kind === 'missing' || card.kind === 'clients') return 'Answered';
   if (next.kind === 'draft') return 'Replaced by a newer draft';
   if (card.kind === 'confirm' && next.kind === 'confirm') return `Replaced by “${dayWords(next.date, today)}”`;
   if (card.kind === 'confirm' && next.kind === 'done') return 'Confirmed';
