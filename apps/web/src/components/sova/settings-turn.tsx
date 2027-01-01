@@ -1,27 +1,28 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { addDays, TEMP_GOAL_MAX_DAYS, type IsoDate } from '@caltracker/shared';
-import { clientNutritionLink } from '@/lib/sova/routes';
-import { readSettings, type SettingsReads, type SettingsWish } from '@/lib/sova/settings';
+import { addDays, doneSwitch, TEMP_GOAL_MAX_DAYS, type IsoDate } from '@caltracker/shared';
+import { clientNutritionLink, clientSettingsLink } from '@/lib/sova/routes';
+import { isSwitch, readSettings, readSwitch, type NutritionWish, type SettingsReads, type SettingsWish } from '@/lib/sova/settings';
 import { datesProblem, doneSettings, nextWeek, staleSettingsLine, type SettingsChatCard } from '@/lib/sova/settings-cards';
 import type { PersonRow } from '@/lib/sova/skill-base';
 import { AskRows, ChipButton, ChipRow, People } from './chat-bits';
 import meal from './meal.module.css';
 import { Row } from './reply-blocks';
 import { SettingsConfirmCard } from './settings-confirm-card';
+import { SwitchConfirmCard } from './switch-confirm-card';
 import own from './settings.module.css';
 import base from './sova.module.css';
 import styles from './workout.module.css';
 
-// One step of "change a setting by chat" (drawing settings-v2): Sova's line and the card under it. Only the newest step
+// One step of "change a setting by chat" (drawings settings-v2 and swapunits-v1): Sova's line and the card under it. Only the newest step
 // takes taps, and no tap asks the model: a picked client, other dates and "Show it again" read the client here.
 
 export type SettingsActions = {
   /** Adds the coach's words (when there are any) and the next card. */
   go: (me: string | null, card: SettingsChatCard) => void;
   /** The same for a card that has to read something first. */
-  run: (me: string | null, next: () => Promise<SettingsChatCard>) => void;
+  run: (me: string | null, next: () => Promise<SettingsChatCard>, error?: string) => void;
   fill: (text: string) => void;
   sending: (on: boolean) => void;
   leave: () => void;
@@ -29,14 +30,19 @@ export type SettingsActions = {
 };
 
 const first = (name: string) => name.split(' ')[0] || name;
+const SWITCH_ERROR = 'Couldn’t read the settings. Nothing changed. Try that again.';
+const errorFor = (ask: SettingsWish) => (isSwitch(ask) ? SWITCH_ERROR : undefined);
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five'];
 
 function lead(card: SettingsChatCard): ReactNode {
   switch (card.kind) {
     case 'card':
       return card.lead;
+    case 'switch':
+      return null;
     case 'stop':
     case 'no':
+    case 'pick':
       return card.say;
     case 'ask':
       return card.question;
@@ -54,11 +60,13 @@ function lead(card: SettingsChatCard): ReactNode {
           <span className={styles.ok}>✓</span> {doneSettings(card.client, card.card)}
         </>
       );
+    case 'switched':
+      return doneSwitch(card.card, card.ticked);
   }
 }
 
 /** Dates that have passed: next week, or two days of the coach's own. */
-function OtherDates({ ask, today, onPick }: { ask: SettingsWish; today: IsoDate; onPick: (me: string, ask: SettingsWish) => void }) {
+function OtherDates({ ask, today, onPick }: { ask: NutritionWish; today: IsoDate; onPick: (me: string, ask: NutritionWish) => void }) {
   const [picking, setPicking] = useState(false);
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
@@ -128,7 +136,7 @@ export function SettingsTurn({
         const { ask, people } = card;
         return (
           <div className={card.kind === 'clients' ? `${styles.plain} ${styles.list}` : styles.plain}>
-            <People people={people} onPick={(c) => run(c.name, () => readSettings(reads, c, ask))} />
+            <People people={people} onPick={(c) => run(c.name, () => readSettings(reads, c, ask), errorFor(ask))} />
           </div>
         );
       }
@@ -136,7 +144,7 @@ export function SettingsTurn({
         const { ask } = card;
         return (
           <ChipRow>
-            <ChipButton label="Show my clients" onClick={() => run('Show my clients', async () => ({ kind: 'clients', people: await actions.clients(), ask }))} />
+            <ChipButton label="Show my clients" onClick={() => run('Show my clients', async () => ({ kind: 'clients', people: await actions.clients(), ask }), errorFor(ask))} />
           </ChipRow>
         );
       }
@@ -151,9 +159,21 @@ export function SettingsTurn({
         const { client, ask } = card;
         return (
           <ChipRow>
-            <ChipButton label="Show it again" onClick={() => run('Show it again', () => readSettings(reads, client, ask))} />
+            <ChipButton label="Show it again" onClick={() => run('Show it again', () => readSettings(reads, client, ask), errorFor(ask))} />
           </ChipRow>
         );
+      }
+      case 'pick':
+        return card.chips.length ? (
+          <ChipRow>
+            {card.chips.map((c) => (
+              <ChipButton key={c.label} label={c.label} onClick={() => run(c.label, () => readSwitch(reads, null, c.ask), SWITCH_ERROR)} />
+            ))}
+          </ChipRow>
+        ) : null;
+      case 'switched': {
+        const to = card.client && clientSettingsLink(card.client.id);
+        return card.client && to ? <Row href={to} title={`${first(card.client.name)}’s settings`} sub="Open the page" onClick={actions.leave} /> : null;
       }
       case 'done':
         return nutrition(card.client.id, card.client.name);
@@ -162,7 +182,7 @@ export function SettingsTurn({
     }
   }
 
-  const link = card.kind === 'no' || card.kind === 'done' || (card.kind === 'stop' && card.why !== 'past');
+  const link = card.kind === 'no' || card.kind === 'done' || card.kind === 'switched' || (card.kind === 'stop' && card.why !== 'past');
 
   return (
     <>
@@ -178,6 +198,20 @@ export function SettingsTurn({
           onSending={actions.sending}
           onDone={() => go(null, { kind: 'done', client: card.client, card: card.card })}
           onChanged={() => run(null, () => readSettings(reads, card.client, card.card.ask, card.card))}
+          onCancel={() => go('Cancel', { kind: 'cancelled', client: card.client, ask: card.card.ask })}
+        />
+      ) : card.kind === 'switch' ? (
+        <SwitchConfirmCard
+          client={card.client}
+          card={card.card}
+          live={live}
+          inert={busy}
+          stale={staleSettingsLine(next)}
+          workspaceId={workspaceId}
+          onSending={actions.sending}
+          onDone={(ticked) => go(null, { kind: 'switched', client: card.client, card: card.card, ticked })}
+          onChanged={() => run(null, () => readSwitch(reads, card.client, card.card.ask, card.card), SWITCH_ERROR)}
+          onKeep={(label, ask) => run(label, () => readSwitch(reads, null, ask), SWITCH_ERROR)}
           onCancel={() => go('Cancel', { kind: 'cancelled', client: card.client, ask: card.card.ask })}
         />
       ) : link ? (

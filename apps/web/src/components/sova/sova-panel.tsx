@@ -86,7 +86,7 @@ const clock = () => Date.now();
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** Cards that stay open while the coach asks something else; the others are questions, over once answered. */
-const NEEDS_DRAFT: readonly string[] = ['draft', 'day', 'confirm', 'leave', 'cancelled', 'done', 'more', 'swap', 'check', 'short', 'start', 'low', 'end', 'ended', 'card'];
+const NEEDS_DRAFT: readonly string[] = ['draft', 'day', 'confirm', 'leave', 'cancelled', 'done', 'more', 'swap', 'check', 'short', 'start', 'low', 'end', 'ended', 'card', 'switch'];
 const MAX_CHIPS = 3;
 const NAME_CHARS = 30;
 
@@ -179,7 +179,7 @@ export function SovaAnswerView({ answer, workspaceId, names, onLeave, onAsk }: {
   );
 }
 
-export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClose }: { open: boolean; workspaceId: string; units: UnitsLike; initialQuota?: SovaQuota | null; onClose: () => void }) {
+export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClose, onUnits }: { open: boolean; workspaceId: string; units: UnitsLike; initialQuota?: SovaQuota | null; onClose: () => void; /** The coach's own units were changed here: the page shows the new ones. */ onUnits?: () => void }) {
   const [items, setItems] = useState<Item[]>([]);
   const [thread, setThread] = useState<SovaThread>(emptyThread);
   const [busy, setBusy] = useState(false);
@@ -269,7 +269,10 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
   const goMeal = (me: string | null, card: MealCard) => add(...said(me), { kind: 'meal', card, read: 0 });
   /** "Discard this draft?" goes once the coach does something else. */
   const dropLeave = () => setItems((xs) => xs.filter((x) => !isLeave(x)));
-  const goSettings = (me: string | null, card: SettingsChatCard) => add(...said(me), { kind: 'settings', card, read: 0 });
+  const goSettings = (me: string | null, card: SettingsChatCard) => {
+    add(...said(me), { kind: 'settings', card, read: 0 });
+    if (card.kind === 'switched' && card.card.ask.kind === 'units') onUnits?.();
+  };
   /** A tap whose next card has to be read first (recipes, a client's plans or targets): done here, without the model. */
   async function runCard(me: string | null, next: () => Promise<New>, error: string) {
     if (busy || looking) return;
@@ -283,7 +286,7 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
     add(item ?? { kind: 'sova', answer: { texts: [], views: [], read: [], card: null, error } });
   }
   const runMeal = (me: string | null, next: () => Promise<MealCard>) => runCard(me, async () => ({ kind: 'meal', card: await next(), read: 0 }), 'Couldn’t read your recipes or clients. Nothing changed. Try that again.');
-  const runSettings = (me: string | null, next: () => Promise<SettingsChatCard>) => runCard(me, async () => ({ kind: 'settings', card: await next(), read: 0 }), 'Couldn’t read their nutrition. Nothing changed. Try that again.');
+  const runSettings = (me: string | null, next: () => Promise<SettingsChatCard>, error = 'Couldn’t read their nutrition. Nothing changed. Try that again.') => runCard(me, async () => ({ kind: 'settings', card: await next(), read: 0 }), error);
 
   /** `shown`: the coach's words in the chat, when they differ from the question. */
   async function ask(raw: string, shown?: string) {
@@ -427,7 +430,7 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
       else if (!undo(item, ['draft', 'done', 'more']) && 'draft' in item.card && item.card.draft) goMeal('Back', mealCardFor({ kind: 'draft', draft: item.card.draft }, today));
     },
   });
-  const settingsActions: SettingsActions = { go: goSettings, run: (me, next) => void runSettings(me, next), fill, clients, sending: setSending, leave: onClose };
+  const settingsActions: SettingsActions = { go: goSettings, run: (me, next, error) => void runSettings(me, next, error), fill, clients, sending: setSending, leave: onClose };
   const isLive = (it: SkillItem) => it === newest && (NEEDS_DRAFT.includes(it.card.kind) || it === items.at(-1));
   /** An unsaved draft the chat moved on from: its last card offers the way back to it. */
   const wayBack = (it: SkillItem): (() => void) | null => {

@@ -19,6 +19,7 @@ export const workoutLink = (workoutId: string): string | null => (UUID.test(work
 
 export const mealPlanLink = (planId: string): string | null => (UUID.test(planId) ? `/nutrition/plans/${planId}` : null);
 export const recipeLink = (recipeId: string): string | null => (UUID.test(recipeId) ? `/nutrition/recipes/${recipeId}` : null);
+export const clientSettingsLink = (clientId: string): string | null => (UUID.test(clientId) ? `/clients/${clientId}/settings` : null);
 export const clientNutritionLink = (clientId: string): string | null => (UUID.test(clientId) ? `/clients/${clientId}/nutrition` : null);
 
 /** The client's calendar, at the week of `date` when there is one. */

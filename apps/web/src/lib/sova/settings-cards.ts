@@ -1,16 +1,18 @@
-import { addDays, draftDayName, normalizeSearchText, startOfWeek, TEMP_GOAL_MAX_DAYS, type IsoDate, type SettingsCard } from '@caltracker/shared';
-import type { SettingsInput, SettingsStep, SettingsWish } from './settings';
+import { addDays, draftDayName, normalizeSearchText, startOfWeek, TEMP_GOAL_MAX_DAYS, type IsoDate, type SettingsCard, type SwitchCard } from '@caltracker/shared';
+import type { NutritionWish, SettingsInput, SettingsStep, SettingsWish } from './settings';
 import type { PersonRow } from './skill-base';
 import type { SovaClient } from './tools';
 
-// The settings cards in the chat (drawing settings-v2): the steps the skill ends on, and the ones that follow from taps.
+// The settings cards in the chat (drawings settings-v2 and swapunits-v1): the steps the skill ends on, and the ones that follow from taps.
 
 export type SettingsChatCard =
   | SettingsStep
   /** "Show my clients", after a name nobody has. */
   | { kind: 'clients'; people: PersonRow[]; ask: SettingsWish }
-  | { kind: 'cancelled'; client: SovaClient; ask: SettingsWish }
-  | { kind: 'done'; client: SovaClient; card: SettingsCard };
+  | { kind: 'cancelled'; client: SovaClient | null; ask: SettingsWish }
+  | { kind: 'done'; client: SovaClient; card: SettingsCard }
+  /** Workout swaps or units are saved. `ticked`: "Also use this for new clients". */
+  | { kind: 'switched'; client: SovaClient | null; card: SwitchCard; ticked: boolean };
 
 const first = (name: string) => name.split(' ')[0] || name;
 
@@ -18,6 +20,7 @@ const first = (name: string) => name.split(' ')[0] || name;
 export function openSettings(card: SettingsChatCard | undefined): SettingsInput['card'] {
   switch (card?.kind) {
     case 'card':
+    case 'switch':
       return { client: card.client, ask: card.card.ask };
     case 'stop':
     case 'cancelled':
@@ -26,6 +29,8 @@ export function openSettings(card: SettingsChatCard | undefined): SettingsInput[
     case 'nobody':
     case 'clients':
       return { client: null, ask: card.ask };
+    case 'pick':
+      return { client: null, ask: { kind: 'units' } };
     default:
       return null;
   }
@@ -33,13 +38,13 @@ export function openSettings(card: SettingsChatCard | undefined): SettingsInput[
 
 /** "Cancel", typed while a card is open, needs no model. A typed "yes" never confirms. */
 export const typedSettingsCancel = (text: string, card: SettingsChatCard | undefined): SettingsChatCard | null =>
-  card?.kind === 'card' && normalizeSearchText(text) === 'cancel' ? { kind: 'cancelled', client: card.client, ask: card.card.ask } : null;
+  (card?.kind === 'card' || card?.kind === 'switch') && normalizeSearchText(text) === 'cancel' ? { kind: 'cancelled', client: card.client, ask: card.card.ask } : null;
 
 /** The quiet line on a card that is no longer the live one. */
-export const staleSettingsLine = (next: SettingsChatCard | undefined): string => (next?.kind === 'cancelled' ? 'Cancelled' : next?.kind === 'done' ? 'Confirmed' : 'Replaced by a newer card');
+export const staleSettingsLine = (next: SettingsChatCard | undefined): string => (next?.kind === 'cancelled' ? 'Cancelled' : next?.kind === 'done' || next?.kind === 'switched' ? 'Confirmed' : 'Replaced by a newer card');
 
 /** The same change next week, Monday to Sunday. */
-export function nextWeek(ask: SettingsWish, today: IsoDate): SettingsWish {
+export function nextWeek(ask: NutritionWish, today: IsoDate): NutritionWish {
   const start = addDays(startOfWeek(today), 7);
   return ask.kind === 'temporary' ? { ...ask, start, end: addDays(start, 6) } : ask.kind === 'week' ? { ...ask, start } : ask;
 }

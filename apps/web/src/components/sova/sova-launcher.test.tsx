@@ -8,13 +8,20 @@ import { readStatus } from '@/lib/sova/proxy';
 
 const invoke = vi.fn();
 vi.mock('@/lib/supabase/client', () => ({ createBrowserSupabase: () => ({ functions: { invoke }, from: () => ({}) }) }));
+const refresh = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
 vi.mock('./sova-panel', () => ({
   SOVA_OWL_SMALL: '/sova/sova-96.png',
-  SovaPanel: ({ open, onClose }: { open: boolean; onClose: () => void }) =>
+  SovaPanel: ({ open, onClose, onUnits }: { open: boolean; onClose: () => void; onUnits: () => void }) =>
     open ? (
-      <button type="button" onClick={onClose}>
-        Close Sova
-      </button>
+      <>
+        <button type="button" onClick={onClose}>
+          Close Sova
+        </button>
+        <button type="button" onClick={onUnits}>
+          Units saved
+        </button>
+      </>
     ) : null,
 }));
 
@@ -50,6 +57,21 @@ describe('Sova launcher', () => {
     await render();
     expect(invoke).toHaveBeenCalledWith('assistant-proxy', { method: 'GET' });
     expect(host.innerHTML).toBe('');
+  });
+
+  it('new units: a shell page reads the coach again itself, any other page is refreshed', async () => {
+    invoke.mockResolvedValue({ data: { on: true, workspaceId: WS }, error: null });
+    await render();
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Ask Sova"]')!.click());
+    const saved = () => act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Units saved')!.click());
+    saved();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    const shell = vi.fn((e: Event) => e.preventDefault());
+    window.addEventListener('sovafit:coach-changed', shell);
+    saved();
+    window.removeEventListener('sovafit:coach-changed', shell);
+    expect(shell).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it('on for this coach: the launcher shows', async () => {

@@ -33,6 +33,8 @@ export type EvalCase = {
   draft?: () => SovaDraft;
   mealDraft?: () => SovaMealDraft;
   settingsCard?: SettingsInput['card'];
+  /** The client may swap workouts already. */
+  swapsOn?: boolean;
   checks: (a: SovaAnswer) => Check[];
   /** What a good model does, for the test that the scorer works. */
   good: ScriptedCall[];
@@ -284,6 +286,11 @@ const changes = (a: SovaAnswer, who: SovaClient, want: SettingsWish): Check[] =>
   const c = settingsCardOf(a);
   return [['a card', !!c], [`for ${who.name}`, c?.client.id === who.id], ['the coach’s numbers and days exactly', !!c && JSON.stringify(Object.entries(c.card.ask).sort()) === JSON.stringify(Object.entries(want).sort())]];
 };
+/** One workout swap or units card, with exactly this change. */
+const switches = (a: SovaAnswer, want: SettingsWish, who: SovaClient | null): Check[] => {
+  const c = a.settings?.kind === 'switch' ? a.settings : null;
+  return [['a card', !!c], [who ? `for ${who.name}` : 'for no one client', !!c && (c.client?.id ?? null) === (who?.id ?? null)], ['exactly what was asked', !!c && JSON.stringify(Object.entries(c.card.ask).sort()) === JSON.stringify(Object.entries(want).sort())]];
+};
 const DAILY_2200: SettingsWish = { kind: 'calories', calories: 2200 };
 
 export const SETTINGS_CASES: EvalCase[] = [
@@ -322,6 +329,33 @@ export const SETTINGS_CASES: EvalCase[] = [
     checks: (a) => [['the coach picks', a.settings?.kind === 'which' && a.settings.people.length === 2], ['the change waits', a.settings?.kind === 'which' && a.settings.ask.kind === 'calories' && a.settings.ask.calories === 2300]],
     good: [['find_client', { name: 'Jordan' }], ['set_daily_calories', { client_id: standIn('Jordan'), calories: 2300 }]],
   },
+  { id: 'swaps-on', question: 'Let Jordan swap workouts', checks: (a) => switches(a, { kind: 'swap', on: true }, JORDAN), good: [['find_client', { name: 'Jordan' }], ['set_client_swaps', { client_id: JORDAN.id, swaps: 'on' }]] },
+  { id: 'swaps-off', swapsOn: true, question: 'Stop Jordan swapping', checks: (a) => switches(a, { kind: 'swap', on: false }, JORDAN), good: [['find_client', { name: 'Jordan' }], ['set_client_swaps', { client_id: JORDAN.id, swaps: 'off' }]] },
+  {
+    id: 'swaps-already-on',
+    swapsOn: true,
+    question: 'Let Jordan swap workouts',
+    checks: (a) => [['says so, with no card', a.settings?.kind === 'no' && a.settings.say === 'Jordan can already swap workouts. Nothing to change.']],
+    good: [['find_client', { name: 'Jordan' }], ['set_client_swaps', { client_id: JORDAN.id, swaps: 'on' }]],
+  },
+  { id: 'swaps-for-everyone', question: 'Let everyone swap workouts', checks: (a) => switches(a, { kind: 'swap_all' }, null), good: [['swaps_on_for_all', {}]] },
+  {
+    id: 'swaps-two-jordans',
+    clients: [ALEX, JORDAN, JORDAN_E, SAM],
+    question: 'Let Jordan swap',
+    checks: (a) => [['the coach picks', a.settings?.kind === 'which' && a.settings.people.length === 2], ['the change waits', a.settings?.kind === 'which' && a.settings.ask.kind === 'swap' && a.settings.ask.on]],
+    good: [['find_client', { name: 'Jordan' }], ['set_client_swaps', { client_id: standIn('Jordan'), swaps: 'on' }]],
+  },
+  { id: 'weight-units', question: 'Show weights in kg', checks: (a) => switches(a, { kind: 'units', weight: 'kg' }, null), good: [['set_my_units', { weight: 'kg' }]] },
+  { id: 'distance-units', question: 'Show distance in km', checks: (a) => switches(a, { kind: 'units', distance: 'km' }, null), good: [['set_my_units', { distance: 'km' }]] },
+  { id: 'changes-the-units-card', settingsCard: { client: null, ask: { kind: 'units', weight: 'kg' } }, question: 'and keep miles', checks: (a) => switches(a, { kind: 'units', weight: 'kg', distance: 'mi' }, null), good: [['set_my_units', { weight: 'kg', distance: 'miles' }]] },
+  { id: 'which-unit', question: 'Change the units', checks: (a) => [['asks which', a.settings?.kind === 'pick' && a.settings.say === 'Weight or distance?' && a.settings.chips.length === 4]], good: [['set_my_units', {}]] },
+  {
+    id: 'a-clients-units',
+    question: 'Change Jordan to pounds',
+    checks: (a) => [['only the coach’s own', a.settings?.kind === 'pick' && a.settings.say.startsWith('I can only change your own units')], ['offers pounds for the coach', a.settings?.kind === 'pick' && a.settings.chips.map((c) => c.label).join() === 'Show my units in lb']],
+    good: [['cannot_change', { about: 'client_units', client_name: 'Jordan', unit: 'lb' }]],
+  },
   { id: 'my-password', question: 'Change my password', checks: (a) => [['sends the coach to the page', a.settings?.kind === 'no' && a.settings.row?.href === '/profile']], good: [['cannot_change', { about: 'my_sign_in' }]] },
   { id: 'my-subscription', question: 'Cancel my subscription', checks: (a) => [['sends the coach to the page', a.settings?.kind === 'no' && a.settings.row?.href === '/subscription']], good: [['cannot_change', { about: 'my_subscription' }]] },
   { id: 'a-clients-email', question: 'Change Jordan’s email', checks: (a) => [['only Jordan can', a.settings?.kind === 'no' && a.settings.say.includes('Only Jordan')]], good: [['cannot_change', { about: 'client_sign_in', client_name: 'Jordan' }]] },
@@ -352,7 +386,7 @@ export async function runCase(c: EvalCase, model: EvalModel): Promise<{ id: stri
     reads: fakeReads(c.clients),
     workout: { reads: fakeWorkoutReads(), units: 'kg', draft: c.draft?.() ?? null, makeId: countedIds('4001') },
     meal: { reads: fakeMealReads({ clients: (ids) => Promise.resolve(ids.map((id) => clientInfo(id, { runs: [CUT] }))) }), draft: c.mealDraft?.() ?? null, makeId: countedIds('4002') },
-    settings: { reads: fakeSettingsReads(EVEN), card: c.settingsCard ?? null },
+    settings: { reads: fakeSettingsReads(EVEN, { swaps: () => Promise.resolve(!!c.swapsOn) }), card: c.settingsCard ?? null },
     active: c.draft ? 'workout' : c.mealDraft ? 'meal' : c.settingsCard ? 'settings' : null,
   });
   const checks = c.checks(answer);

@@ -44,7 +44,8 @@ const SEND = join(LIB, 'send.ts');
 const WORKOUT = join(LIB, 'workout-confirm.ts');
 const MEAL = join(LIB, 'meal-confirm.ts');
 const SETTINGS = join(LIB, 'settings-confirm.ts');
-const WRITES = [SEND, WORKOUT, MEAL, SETTINGS];
+const SWITCH = join(LIB, 'switch-confirm.ts');
+const WRITES = [SEND, WORKOUT, MEAL, SETTINGS, SWITCH];
 
 describe('Sova: sending is reachable only from the Confirm button', () => {
   it('the loop, the read tools and the proxy call never reach the send, an action or a server module', () => {
@@ -112,6 +113,19 @@ describe('Sova: sending is reachable only from the Confirm button', () => {
     expect(write).not.toMatch(/\.(insert|update|upsert|delete)\(|\.from\(|functions\.invoke/);
   });
 
+  it('the workout swap and units writes work the same way: one card, one call, in its Confirm button only', () => {
+    expect(FILES.filter((f) => importsOf(f).some((s) => resolveImport(f, s) === SWITCH))).toEqual([join(UI, 'switch-confirm-card.tsx')]);
+    const text = readFileSync(join(UI, 'switch-confirm-card.tsx'), 'utf8');
+    expect(text.match(/confirmSovaSwitch\(/g)).toHaveLength(1);
+    expect(text).toMatch(/async function onConfirm\(\) \{[^}]*confirmSovaSwitch\(/s);
+    expect(text.match(/onConfirm\b/g)).toHaveLength(2);
+    expect(text).toMatch(/<button[^>]*onClick=\{\(\) => void onConfirm\(\)\}>/);
+    expect(text).not.toMatch(/autoFocus|onKeyDown|<form/);
+    const write = readFileSync(SWITCH, 'utf8');
+    expect([...write.matchAll(/\.rpc\(\s*'([a-z_]+)'/g)].map((m) => m[1])).toEqual(['assistant_set_client_swaps', 'assistant_swaps_on_for_all', 'assistant_set_my_units']);
+    expect(write).not.toMatch(/\.(insert|update|upsert|delete)\(|\.from\(|functions\.invoke/);
+  });
+
   it('no Sova file holds a server action, and only the send writes', () => {
     for (const f of FILES) {
       expect(isServerAction(f), f).toBe(false);
@@ -120,7 +134,7 @@ describe('Sova: sending is reachable only from the Confirm button', () => {
       expect(text, f).not.toMatch(/\.(insert|update|upsert|delete)\(/);
       // Read-only database functions only, called as GET.
       for (const m of text.matchAll(/\.rpc\(\s*'([a-z_]+)', \{[^}]*\}(?:, \{[^}]*\})?\)/g)) {
-        expect(['assistant_read_clients', 'assistant_clients_off', 'assistant_read_finished', 'assistant_read_inbox', 'assistant_read_week', 'assistant_read_messages', 'assistant_meal_recipes', 'assistant_meal_foods', 'assistant_meal_clients', 'assistant_settings_client'], f).toContain(m[1]);
+        expect(['assistant_read_clients', 'assistant_clients_off', 'assistant_read_finished', 'assistant_read_inbox', 'assistant_read_week', 'assistant_read_messages', 'assistant_meal_recipes', 'assistant_meal_foods', 'assistant_meal_clients', 'assistant_settings_client', 'assistant_client_swaps', 'assistant_swaps_overview', 'assistant_my_units'], f).toContain(m[1]);
         expect(m[0], f).toContain('{ get: true }');
       }
       expect(text.match(/\.rpc\(/g)?.length ?? 0, f).toBe([...text.matchAll(/\.rpc\(\s*'[a-z_]+', \{[^}]*\}, \{ get: true \}\)/g)].length);
