@@ -205,7 +205,12 @@ describe('days and people', () => {
     expect(sameFirstName(all[2]!, all, 'a plan for Sam')).toEqual([]);
   });
   it('knows when the coach wants a workout, from the coach’s words', () => {
-    for (const q of ['Build a lower body workout for Jordan', 'write me a 30 min session for Sam', 'Turn my notes into a workout', 'Make Alex a leg day', 'plan a workout']) expect(wantsWorkout(q), q).toBe(true);
-    for (const q of ['Who needs me today?', 'How do I add an exercise?', 'Did Jordan do the workout?', 'Where are my workouts?', 'Draft a message about the workout', 'How do I build a workout?']) expect(wantsWorkout(q), q).toBe(false);
+    for (const q of ['Build a lower body workout for Jordan', 'write me a 30 min session for Sam', 'Turn my notes into a workout', 'Make Alex a leg day', 'plan a workout',
+      'Assign a workout to Alex and Sam, any day: push-up 3x12', 'Give Sam the leg session on Friday', 'Set Alex a push day', 'Set up a full body routine for Jordan', 'Plan Jordan’s training for Thursday',
+      'Create some exercises for Sam’s shoulders', 'Assign Jordan squats 3x10 at 40 kg', 'Can you put together a circuit for Alex?', 'Schedule a workout for Sam tomorrow',
+    ]) expect(wantsWorkout(q), q).toBe(true);
+    for (const q of ['Who needs me today?', 'How do I add an exercise?', 'Did Jordan do the workout?', 'Where are my workouts?', 'Draft a message about the workout', 'How do I build a workout?',
+      'Give me a summary of Sam’s workouts', 'Summarise the workouts I set', 'Set my units to kg', 'Which workout did I give Sam?', 'Give Sam’s week a look',
+    ]) expect(wantsWorkout(q), q).toBe(false);
   });
 });

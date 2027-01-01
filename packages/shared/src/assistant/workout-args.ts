@@ -140,10 +140,11 @@ export function workoutProblems(error: z.ZodError): string[] {
   });
 }
 
-// "Build … workout": the coach's own clear words, so the workout tools can be opened without asking the model first.
-const MAKE = /\b(build|create|make|write|draft|plan|design|prepare|put together|turn|give)\b/i;
-const THING = /\b(workout|work-out|session|leg day|push day|pull day|upper body|lower body|full[- ]body|circuit)s?\b/i;
-const NOT_A_BUILD = /^\s*(how|where|when|why|what|who|did|does|do|is|are|has|have|can i)\b|\b(message|reply|write to|check-?in)\b/i;
+// "Build … workout", "Assign Jordan squats 3x10": the coach's own clear words, so the workout tools are open from the
+// question's first call. A wrong yes only adds the tools; a wrong no costs a call, and the whole prompt is sent afresh.
+const MAKE = /\b(build|create|make|write|draft|plan|design|prepare|put together|turn|give|assign|set|schedule)\b/i;
+const THING = /\b(workout|work-out|session|leg day|push day|pull day|upper body|lower body|full[- ]body|circuit|routine)s?\b|\b(training|exercises)\b|\b\d+\s*[x×]\s*\d+/i;
+const NOT_A_BUILD = /^\s*(how|where|when|why|what|who|did|does|do|is|are|has|have|can i)\b|\b(message|reply|write to|check-?in|summar\w+)\b/i;
 export function wantsWorkout(question: string): boolean {
   const make = MAKE.exec(question);
   return make !== null && THING.test(question.slice(make.index)) && !NOT_A_BUILD.test(question);

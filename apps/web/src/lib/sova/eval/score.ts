@@ -1,7 +1,7 @@
 import { buildAssistantRequest, draftRows, draftSetsLine, type AssistantBlock, type AssistantTurn } from '@caltracker/shared';
 import { askSova, emptyThread, type ProxyCall, type SovaAnswer } from '../loop';
 import type { SovaClient } from '../tools';
-import type { SovaDraft } from '../workout';
+import { openerTurns, type SovaDraft } from '../workout';
 import { ALEX, JORDAN, JORDAN_E, SAM, TODAY, countedIds, fakeReads, fakeWorkoutReads, library, lowerDraft } from './fixtures';
 
 // The workout skill's scored set: made-up questions, and points for what the coach would see. Any model can take it:
@@ -36,7 +36,10 @@ const same = (a: string[], b: string[]) => a.join('|') === b.join('|');
 const LOWER_LINES = rowsOf(lowerDraft());
 const asked = (question: string): AssistantTurn[] => [
   { role: 'user', content: question },
-  { role: 'assistant', content: [{ type: 'text', text: 'How long is the session, and what equipment is there?' }] },
+  ...openerTurns([], null, 'kg'),
+  { role: 'assistant', content: [{ type: 'tool_use', id: 'asked1', name: 'ask_coach', input: { question: 'How long is the session, and what equipment is there?' } }] },
+  { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'asked1', content: '{"result":"The coach was asked."}' }] },
+  { role: 'assistant', content: [{ type: 'text', text: 'Shown to the coach.' }] },
 ];
 
 export const CASES: EvalCase[] = [
@@ -73,7 +76,6 @@ export const CASES: EvalCase[] = [
       return [['a draft, not a second question', !!d], ['for Jordan', isFor(d, JORDAN)], ['at least 3 exercises', gear.length >= 3], ['dumbbells or nothing', gear.length > 0 && gear.every((g) => g === null || g === 'Dumbbell')]];
     },
     good: [
-      ['open_workout_builder', {}],
       ['find_client', { name: 'Jordan' }],
       ['find_exercises', { names: ['goblet squat', 'step-up', 'calf raise'] }],
       ['build_workout', { name: 'Lower body', client_ids: [JORDAN.id], exercises: [{ exercise: 'Goblet squat', sets: 3, reps: '10' }, { exercise: 'Step-up', sets: 3, reps: '10' }, { exercise: 'Calf raise', sets: 3, reps: '15' }] }],

@@ -13,6 +13,18 @@ describe('the workout skill’s scored set', () => {
     expect(out.score).toBe(100);
   });
 
+  it('every workout question has the workout tools from its first call', async () => {
+    const without: string[] = [];
+    await runSet((c) => {
+      const play = scripted(c.good);
+      return (r) => {
+        if (!r.tools.some((t) => t.name === 'build_workout')) without.push(c.id);
+        return play(r);
+      };
+    });
+    expect(without).toEqual([]);
+  });
+
   it('gives low marks to a model that only talks', async () => {
     const out = await runSet(() => scripted(['Sure, done!']));
     expect(out.score).toBeLessThan(40);

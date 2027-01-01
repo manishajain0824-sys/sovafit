@@ -1,7 +1,7 @@
 import { ASSISTANT_LIMITS, assistantTool, offClientNamed, wantsWorkout, type AssistantBlock, type AssistantReply, type AssistantTurn, type SendMessageToolArgs } from '@caltracker/shared';
 import type { SovaQuota } from './limits';
 import { offView, runReadTool, type SovaClient, type SovaReads, type SovaView, type ToolScope } from './tools';
-import { coachWords, openerTurns, withoutOldDrafts, workoutSkill, type WorkoutInput, type WorkoutSkill, type WorkoutStep } from './workout';
+import { askedCoach, coachWords, openerTurns, withoutOldDrafts, workoutSkill, type WorkoutInput, type WorkoutSkill, type WorkoutStep } from './workout';
 
 // Sova's loop runs in the coach's browser (plan 3.1 D): it sends the conversation to the proxy, runs read tools here
 // with the coach's own sign-in, and stops a `send_message` call at a card. This module never imports an action, a
@@ -197,8 +197,9 @@ export async function askSova(input: { thread: SovaThread; question: string; tod
   const kept = input.workout?.draft;
   const workout = input.workout && { ...input.workout, draft: kept && kept.clients.every((c) => readable.some((x) => x.id === c.id)) ? kept : null };
   const asked: AssistantTurn[] = [...shortened(withoutOldDrafts(thread.turns)), { role: 'user', content: question }];
-  // The coach's own words open the workout tools, so no model call is spent on finding that out.
-  const opened = workout && (workout.draft || wantsWorkout(question)) ? openerTurns(asked, workout.draft, workout.units) : [];
+  // The workout tools open here, before the first call: for the coach's own words, a draft, or the answer to what Sova
+  // asked. Opening them during a question costs a call and sends the whole prompt afresh.
+  const opened = workout && (workout.draft || wantsWorkout(question) || askedCoach(thread.turns)) ? openerTurns(asked, workout.draft, workout.units) : [];
   const people = { today, readable, off, words: coachWords(asked, 20_000) };
   const skill = workout ? workoutSkill(workout, people) : null;
   const main = await run([...asked, ...opened], {

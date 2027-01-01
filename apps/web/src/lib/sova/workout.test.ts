@@ -1,4 +1,4 @@
-import type { AssistantBlock, AssistantTurn } from '@caltracker/shared';
+import { buildAssistantRequest, type AssistantBlock, type AssistantTurn } from '@caltracker/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { ALEX, JORDAN, JORDAN_E, LOWER_ROWS, MAYA, SAM, TODAY, countedIds, fakeReads, fakeWorkoutReads, lowerDraft } from './eval/fixtures';
 import { askSova, emptyThread, type ProxyCall, type SovaThread } from './loop';
@@ -42,6 +42,31 @@ describe('asking Sova for a workout', () => {
   it('a chat about something else never loads the tools', async () => {
     const { sent } = await ask('Who needs me today?', [[text('No one.')]]);
     expect(JSON.stringify(sent)).not.toContain('open_workout_builder');
+  });
+
+  /** The tools the model would get with these messages. */
+  const toolsFor = (messages: AssistantTurn[]) => {
+    const built = buildAssistantRequest({ today: TODAY, messages }, { now: new Date(`${TODAY}T12:00:00Z`) });
+    if (!built.ok) throw new Error(built.code);
+    return built.body.tools.map((t) => t.name);
+  };
+
+  it('the tools are open from the first call after Sova asked something, until the workout is built', async () => {
+    const one = await ask('Build a workout for Jordan', [[call('a', 'ask_coach', { question: 'How long is it?' })]]);
+    const two = await ask('45 min', [[text('And what equipment is there?')]], { thread: one.thread });
+    const three = await ask('dumbbells only', [[call('b', 'find_client', { name: 'Jordan' })], [call('c', 'build_workout', BUILD)]], { thread: two.thread });
+    for (const { sent } of [one, two, three]) for (const messages of sent) expect(toolsFor(messages)).toContain('build_workout');
+    expect(three.answer.workout?.kind).toBe('draft');
+  });
+
+  it('every call id in a long chat is different: the provider refuses a repeated one', async () => {
+    let thread = emptyThread();
+    for (let i = 0; i < 12; i++) {
+      const r = await ask('Build a workout for Jordan', [[call(`f${i}`, 'find_client', { name: 'Jordan' })], [call(`b${i}`, 'build_workout', BUILD)]], { thread });
+      thread = r.thread;
+      const ids = r.sent.at(-1)!.flatMap((t) => (t.role === 'assistant' ? t.content.flatMap((b) => (b.type === 'tool_use' ? [b.id] : [])) : []));
+      expect(new Set(ids).size, `question ${i + 1}`).toBe(ids.length);
+    }
   });
 
   it('bad arguments go back as sentences, and the model can fix them', async () => {

@@ -109,7 +109,9 @@ const OLD_DRAFT = JSON.stringify({ note: 'An older draft. The current one is bel
  * have changed it by hand). It counts as one of the question's model calls at the proxy.
  */
 export function openerTurns(before: AssistantTurn[], draft: SovaDraft | null, units: UnitsLike): AssistantTurn[] {
-  const id = `${OPEN}${before.length}`;
+  // One more than any still in the chat: the provider refuses a repeated id, and old turns are dropped as the chat grows.
+  const used = before.flatMap((t) => (t.role === 'assistant' ? t.content.flatMap((b) => (b.type === 'tool_use' && b.id.startsWith(OPEN) ? [Number(b.id.slice(OPEN.length))] : [])) : []));
+  const id = `${OPEN}${Math.max(0, ...used) + 1}`;
   return [
     { role: 'assistant', content: [{ type: 'tool_use', id, name: 'open_workout_builder', input: {} }] },
     { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: openResult(draft, units) }] },
@@ -119,6 +121,12 @@ const openResult = (draft: SovaDraft | null, units: UnitsLike) =>
   stripInvisible(
     JSON.stringify(draft ? { current_draft: draftForModel(draft.doc, units), for_clients: draft.clients.map((c) => ({ id: c.id, client_name: c.name })) } : { current_draft: null, note: 'The workout tools are ready.' }),
   );
+
+/** The chat's last question ended with Sova asking the coach something for a workout, so what comes now is the answer. */
+export function askedCoach(turns: readonly AssistantTurn[]): boolean {
+  const asked = turns.map((t) => t.role === 'user' && typeof t.content === 'string').lastIndexOf(true);
+  return turns.slice(asked + 1).some((t) => t.role === 'assistant' && t.content.some((b) => b.type === 'tool_use' && b.name === 'ask_coach'));
+}
 
 /** Only the newest draft is worth sending again. */
 export const withoutOldDrafts = (turns: AssistantTurn[]): AssistantTurn[] =>
