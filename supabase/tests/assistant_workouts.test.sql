@@ -1,5 +1,5 @@
 begin;
-select plan(38);
+select plan(39);
 
 -- 20261231250000_assistant_workouts.sql: what the Confirm press of Sova's workout card writes, as the coach. All or
 -- nothing; never for another workspace's client or exercise, a client who turned Sova off, or a day that has passed.
@@ -100,6 +100,8 @@ select throws_ok(pg_temp.call(:'ws_a', jsonb_set(:'d2', '{blocks,0,exercises,0,s
 select throws_ok(pg_temp.call(:'ws_a', pg_temp.doc(:'w2', 'Made up', gen_random_uuid()), current_date, pg_temp.to_one(:'c_1', :'n4')), '23503', null,
   'a made-up exercise is refused');
 select throws_ok(pg_temp.call(:'ws_b', :'d2', current_date, pg_temp.to_one(:'c_b', :'n4')), '42501', 'no_access', 'another workspace is refused');
+select throws_ok(pg_temp.call(:'ws_b', pg_temp.doc(:'w2', 'Built-ins only', :'ex_builtin'), current_date, pg_temp.to_one(:'c_1', :'n4')), '42501', 'no_access',
+  'the workspace check alone refuses a draft of built-in exercises');
 
 -- Bad calls.
 select throws_ok(pg_temp.call(:'ws_a', :'d2', current_date - 2, pg_temp.to_one(:'c_1', :'n4')), '22023', null, 'a day that has passed is refused');

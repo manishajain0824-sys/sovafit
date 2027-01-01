@@ -1,5 +1,6 @@
 -- The coach assistant (Sova) builds and assigns a workout (design spec, section 2 item 20): the one write behind the
--- coach's Confirm press. Only adds one function. Deploy BEFORE the website that calls it; the old website never does.
+-- coach's Confirm press. Only adds one function. Deploy order: this migration (after 20261231240000), then
+-- assistant-proxy, then the website; the old website never calls it.
 --
 --   assistant_create_workout   saves the draft to the coach's library and gives it to the chosen clients, all or nothing.
 --
