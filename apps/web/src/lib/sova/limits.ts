@@ -55,7 +55,7 @@ export function limitStop(q: SovaQuota | null, now: number, timeZone?: string): 
   }
   const at = formatTimeOfDay(q.resetsAt, timeZone);
   const tail = `at ${at}, in ${wait(Date.parse(q.resetsAt) - now)}.`;
-  const chips = `These are off until ${at}: no uses left.`;
+  const chips = `The other three are off until ${at}: no uses left.`;
   if (q.reached === 'workspace_day') {
     return {
       line: `Team limit reached. Back ${tail}`,

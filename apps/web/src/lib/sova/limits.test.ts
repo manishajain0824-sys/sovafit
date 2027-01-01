@@ -25,7 +25,7 @@ describe('Sova uses left', () => {
     expect(limitStop(quota({ left: 0, reached: 'coach_day' }), NOW, chicago)).toEqual({
       line: 'No uses left. More at 6:00 pm, in 5 h.',
       placeholder: 'More uses at 6:00 pm',
-      chips: 'These are off until 6:00 pm: no uses left.',
+      chips: 'The other three are off until 6:00 pm: no uses left.',
       lead: 'That’s all 120 uses for today.',
       rest: 'You get 120 more at 6:00 pm.',
       more: 'Your chats are still here, and any card waiting for Confirm still works.',

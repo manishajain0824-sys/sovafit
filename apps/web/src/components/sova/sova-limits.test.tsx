@@ -66,7 +66,7 @@ describe('Sova uses left, in the drawer', () => {
     expect(box().readOnly).toBe(false);
   });
 
-  it('none left: the box stays focusable but asks nothing, chips are off and say why', async () => {
+  it('none left: the box stays focusable but asks nothing; only pasting notes still works, the other chips say why', async () => {
     status = quota({ left: 0, reached: 'coach_day' });
     await open();
     expect(box().disabled).toBe(false);
@@ -74,8 +74,8 @@ describe('Sova uses left, in the drawer', () => {
     expect(box().placeholder).toMatch(/^More uses at /);
     expect(document.getElementById(box().getAttribute('aria-describedby')!)!.textContent).toMatch(/^No uses left\. More at .*, in 5 h\.$/);
     expect(chips().length).toBe(4);
-    expect(chips().every((c) => c.disabled)).toBe(true);
-    expect(host.textContent).toMatch(/These are off until .*: no uses left\./);
+    expect(chips().filter((c) => !c.disabled).map((c) => c.textContent)).toEqual(['Turn my notes into a workout']);
+    expect(host.textContent).toMatch(/The other three are off until .*: no uses left\./);
     expect(send().disabled).toBe(true);
     act(() => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
     await settle();
@@ -111,7 +111,8 @@ describe('Sova uses left, in the drawer', () => {
       await settle();
       expect(host.textContent).toContain(words);
       expect(host.textContent).not.toContain('Try again in a minute');
-      expect(host.querySelectorAll('[class*="bot"]').length).toBe(1);
+      // The refusal, and the one thing that still works without a use.
+      expect([...host.querySelectorAll('[class*="bot"]')].map((b) => b.textContent)).toEqual([expect.stringContaining(words), 'You can still paste other notes:Turn my notes into a workout']);
       expect(box().readOnly).toBe(true);
     }
   });

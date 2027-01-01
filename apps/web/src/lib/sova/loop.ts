@@ -17,7 +17,7 @@ export type ProxyAnswer = { ok: true; reply: AssistantReply; quota?: SovaQuota }
  * `clients`: every client this chat has read, for the proxy's check that none of them switched the assistant off.
  * `question`: a random id, the same for every call of one question, to count them in the token log.
  */
-export type ProxyCall = (body: { today: string; question: string; clients: string[]; messages: AssistantTurn[] }) => Promise<ProxyAnswer>;
+export type ProxyCall = (body: { today: string; question: string; clients: string[]; messages: AssistantTurn[]; /** Lines from pasted notes, for this client (paste.ts). */ notes?: { client_id: string } }) => Promise<ProxyAnswer>;
 
 /** The conversation so far, and which clients' data it holds (every read is tagged). */
 export type SovaThread = {

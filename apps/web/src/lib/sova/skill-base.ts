@@ -1,4 +1,4 @@
-import { clientsNamed, FindClientArgs, normalizeSearchText, offClientNamed, sameFirstName, skillOf, stripInvisible, workoutProblems, type AssistantSkill, type AssistantTurn, type IsoDate } from '@caltracker/shared';
+import { clientsNamed, FindClientArgs, normalizeSearchText, offClientNamed, sameFirstName, skillOf, stripInvisible, workoutProblems, type AssistantTurn, type IsoDate } from '@caltracker/shared';
 import { offView, type SovaClient, type SovaView } from './tools';
 
 // What Sova's skills share (workout.ts, meal.ts, settings.ts): who a draft may be for, what may be written about, and the answers a
@@ -57,7 +57,7 @@ export function openedTurns(before: AssistantTurn[], tool: string, result: strin
 }
 
 /** The skill behind the question Sova ended on: what the coach types next is the answer. Null when it asked nothing. */
-export function askedSkill(turns: readonly AssistantTurn[]): AssistantSkill | null {
+export function askedSkill(turns: readonly AssistantTurn[]): ReturnType<typeof skillOf> {
   const calls = (ts: readonly AssistantTurn[]) => ts.flatMap((t) => (t.role === 'assistant' ? t.content.flatMap((b) => (b.type === 'tool_use' ? [b.name] : [])) : []));
   const last = turns.slice(turns.map((t) => t.role === 'user' && typeof t.content === 'string').lastIndexOf(true) + 1);
   return calls(last).includes('ask_coach') ? (calls(turns).flatMap((n) => skillOf(n) ?? []).at(-1) ?? 'workout') : null;

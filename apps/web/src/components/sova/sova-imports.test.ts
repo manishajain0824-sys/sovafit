@@ -49,7 +49,7 @@ const WRITES = [SEND, WORKOUT, MEAL, SETTINGS, SWITCH];
 
 describe('Sova: sending is reachable only from the Confirm button', () => {
   it('the loop, the read tools and the proxy call never reach the send, an action or a server module', () => {
-    for (const entry of ['loop.ts', 'tools.ts', 'proxy.ts', 'reads.ts', 'render.ts', 'routes.ts', 'skill-base.ts', 'workout.ts', 'workout-reads.ts', 'workout-cards.ts', 'meal.ts', 'meal-reads.ts', 'meal-cards.ts', 'settings.ts', 'settings-reads.ts', 'settings-cards.ts']) {
+    for (const entry of ['loop.ts', 'tools.ts', 'proxy.ts', 'reads.ts', 'render.ts', 'routes.ts', 'skill-base.ts', 'workout.ts', 'workout-reads.ts', 'workout-cards.ts', 'paste.ts', 'meal.ts', 'meal-reads.ts', 'meal-cards.ts', 'settings.ts', 'settings-reads.ts', 'settings-cards.ts']) {
       const g = graph(join(LIB, entry));
       expect([...g].filter((f) => WRITES.includes(f) || isServerAction(f) || /actions\.tsx?$/.test(f)), entry).toEqual([]);
     }
@@ -69,14 +69,16 @@ describe('Sova: sending is reachable only from the Confirm button', () => {
     expect(text).not.toMatch(/autoFocus|onKeyDown|<form/);
   });
 
-  it('the workout write works the same way: one card, one call, in its Confirm button only', () => {
-    expect(FILES.filter((f) => importsOf(f).some((s) => resolveImport(f, s) === WORKOUT))).toEqual([join(UI, 'workout-confirm-card.tsx')]);
-    const text = readFileSync(join(UI, 'workout-confirm-card.tsx'), 'utf8');
-    expect(text.match(/confirmSovaWorkout\(/g)).toHaveLength(1);
-    expect(text).toMatch(/async function onConfirm\(\) \{[^}]*confirmSovaWorkout\(/s);
-    expect(text.match(/onConfirm\b/g)).toHaveLength(2);
-    expect(text).toMatch(/<button[^>]*onClick=\{\(\) => void onConfirm\(\)\}>/);
-    expect(text).not.toMatch(/autoFocus|onKeyDown|<form/);
+  it('the workout write works the same way: one call per card, in its Confirm button only', () => {
+    expect(FILES.filter((f) => importsOf(f).some((s) => resolveImport(f, s) === WORKOUT)).sort()).toEqual([join(UI, 'paste-confirm-card.tsx'), join(UI, 'workout-confirm-card.tsx')]);
+    for (const file of ['workout-confirm-card.tsx', 'paste-confirm-card.tsx']) {
+      const text = readFileSync(join(UI, file), 'utf8');
+      expect(text.match(/confirmSovaWorkout\(/g), file).toHaveLength(1);
+      expect(text, file).toMatch(/async function onConfirm\(\) \{[^}]*confirmSovaWorkout\(/s);
+      expect(text.match(/onConfirm\b/g), file).toHaveLength(2);
+      expect(text, file).toMatch(/<button[^>]*onClick=\{\(\) => void onConfirm\(\)\}>/);
+      expect(text, file).not.toMatch(/autoFocus|onKeyDown|<form/);
+    }
     // Its one write is the checked database function, and it never counts as a question to the model.
     const write = readFileSync(WORKOUT, 'utf8');
     expect([...write.matchAll(/\.rpc\(\s*'([a-z_]+)'/g)].map((m) => m[1])).toEqual(['assistant_create_workout']);

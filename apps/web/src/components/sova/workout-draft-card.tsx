@@ -53,7 +53,7 @@ export function DraftName({ draft, pill }: { draft: SovaDraft; pill?: boolean })
   );
 }
 
-function Stepper({ step, onStep, onType }: { step: DraftStep; onStep: (dir: -1 | 1) => void; onType: (n: number) => void }) {
+export function Stepper({ step, onStep, onType }: { step: DraftStep; onStep: (dir: -1 | 1) => void; onType: (n: number) => void }) {
   const [typing, setTyping] = useState<string | null>(null);
   const done = () => {
     const n = Number((typing ?? '').replace(',', '.'));
@@ -290,6 +290,36 @@ export function WorkoutDraftCard({
   );
 }
 
+type Day = ReturnType<typeof draftWeek>[number];
+/** One week of days; a day with a `why` says it and can't be picked. */
+export function DayGrid({ days, has, picked, why, onTap }: { days: Day[]; has: ReadonlySet<string>; picked: IsoDate | null; why: (d: Day) => string; onTap: (d: Day, why: string) => void }) {
+  return (
+    <div className={styles.days}>
+      {days.map((d) => {
+        const no = why(d);
+        const dot = has.has(d.date);
+        const sel = picked === d.date;
+        return (
+          <button
+            key={d.date}
+            type="button"
+            className={`${styles.day} ${no ? styles.past : ''} ${dot ? styles.has : ''} ${sel ? styles.sel : ''}`}
+            aria-disabled={no ? true : undefined}
+            aria-pressed={sel}
+            aria-label={`${d.weekday.slice(0, 3)} ${d.day}${dot ? ', has a workout' : ''}${no ? `, ${no.toLowerCase()}` : ''}`}
+            title={no || undefined}
+            onClick={() => onTap(d, no)}
+          >
+            {d.weekday.slice(0, 3)}
+            <b>{d.day}</b>
+            <u />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function WorkoutDayCard({
   draft,
   live,
@@ -342,33 +372,16 @@ export function WorkoutDayCard({
     <fieldset className={`${base.hero} ${styles.hero} ${live ? '' : styles.off}`} disabled={!live || inert} aria-label="Pick a day">
       {/* The week's Thursday names its month. */}
       <p className={base.lab}>Pick a day · {draftMonthName(days[3]!.date)}</p>
-      <div className={styles.days}>
-        {days.map((d) => {
-          const given = !d.past && isGiven(draft, d.date);
-          const has = busyDays.has(d.date);
-          const why = d.past ? 'This day has passed' : given ? 'Already assigned' : '';
-          const sel = picked === d.date;
-          return (
-            <button
-              key={d.date}
-              type="button"
-              className={`${styles.day} ${why ? styles.past : ''} ${has ? styles.has : ''} ${sel ? styles.sel : ''}`}
-              aria-disabled={why ? true : undefined}
-              aria-pressed={sel}
-              aria-label={`${d.weekday.slice(0, 3)} ${d.day}${has ? ', has a workout' : ''}${why ? `, ${why.toLowerCase()}` : ''}`}
-              title={why || undefined}
-              onClick={() => {
-                setSaid(why);
-                if (!why) setPicked(d.date);
-              }}
-            >
-              {d.weekday.slice(0, 3)}
-              <b>{d.day}</b>
-              <u />
-            </button>
-          );
-        })}
-      </div>
+      <DayGrid
+        days={days}
+        has={busyDays}
+        picked={picked}
+        why={(d) => (d.past ? 'This day has passed' : isGiven(draft, d.date) ? 'Already assigned' : '')}
+        onTap={(d, why) => {
+          setSaid(why);
+          if (!why) setPicked(d.date);
+        }}
+      />
       <p className={base.fine} role="status">
         {!live ? stale : said || `Dots are days ${one ? `${who} already has` : 'they already have'} a workout.`}
       </p>

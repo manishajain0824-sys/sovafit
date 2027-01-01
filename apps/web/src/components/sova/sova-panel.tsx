@@ -1,12 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ASSISTANT_LIMITS, assistantSwitchWords, localToday, stripInvisible, type UnitsLike } from '@caltracker/shared';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
+import { ASSISTANT_LIMITS, assistantSwitchWords, localToday, looksLikeNotes, noteLines, stripInvisible, type UnitsLike } from '@caltracker/shared';
 import { limitLine, limitStop, quotaExpired, type SovaQuota, type SovaStop } from '@/lib/sova/limits';
 import { askSova, emptyThread, type SovaAnswer, type SovaThread } from '@/lib/sova/loop';
 import { proxyCaller, sovaStatus } from '@/lib/sova/proxy';
 import { supabaseReads } from '@/lib/sova/reads';
+import { asSovaDraft, askForLines, fromSovaDraft, namesAnother, nextPaste, openPaste, pastedWords, pasteToLose, typedPasteStep, withDays, type Paste, type PasteCard } from '@/lib/sova/paste';
 import { assignFrom, currentMeal, mealCardFor, mealToLose, typedMealStep, type MealCard } from '@/lib/sova/meal-cards';
 import { supabaseMealReads } from '@/lib/sova/meal-reads';
 import { sovaPieces } from '@/lib/sova/render';
@@ -21,6 +22,8 @@ import { Chips, Piece, Row, Tiles, WhatICanDo } from './reply-blocks';
 import { ChevronIcon, CloseIcon, EyeIcon, LockIcon, OffIcon, PlusIcon, UpIcon, WarnIcon } from './icons';
 import { ChipButton, ChipRow } from './chat-bits';
 import { MealTurn, type MealActions } from './meal-turn';
+import { NotesBox, NotesBubble, overNotes, overQuestion, TooLong } from './notes-box';
+import { NOTES_CHIP, PasteTurn, type PasteActions } from './paste-turn';
 import { SettingsTurn, type SettingsActions } from './settings-turn';
 import { WorkoutTurn, type WorkoutActions } from './workout-turn';
 import styles from './sova.module.css';
@@ -36,18 +39,23 @@ type New =
   | { kind: 'workout'; card: WorkoutCard; read: number }
   | { kind: 'meal'; card: MealCard; read: number }
   | { kind: 'settings'; card: SettingsChatCard; read: number }
+  /** Pasted program notes, and the steps they go through. Read here, in the page (lib/sova/paste.ts). */
+  | { kind: 'notes'; text: string; lines: number }
+  | { kind: 'paste'; card: PasteCard; read: number }
   | { kind: 'stop'; stop: SovaStop };
 type Item = New & { id: number };
 type WorkoutItem = Extract<Item, { kind: 'workout' }>;
 type MealItem = Extract<Item, { kind: 'meal' }>;
 type SettingsItem = Extract<Item, { kind: 'settings' }>;
-type SkillItem = WorkoutItem | MealItem | SettingsItem;
+type PasteItem = Extract<Item, { kind: 'paste' }>;
+type SkillItem = WorkoutItem | MealItem | SettingsItem | PasteItem;
 /** The ones with a draft to lose. */
-type DraftItem = WorkoutItem | MealItem;
+type DraftItem = WorkoutItem | MealItem | PasteItem;
 const isWorkout = (it: Item): it is WorkoutItem => it.kind === 'workout';
 const isMeal = (it: Item): it is MealItem => it.kind === 'meal';
 const isSettings = (it: Item): it is SettingsItem => it.kind === 'settings';
-const isSkill = (it: Item): it is SkillItem => isWorkout(it) || isMeal(it) || isSettings(it);
+const isPaste = (it: Item): it is PasteItem => it.kind === 'paste';
+const isSkill = (it: Item): it is SkillItem => isWorkout(it) || isMeal(it) || isSettings(it) || isPaste(it);
 const isLeave = (it: Item) => isSkill(it) && it.card.kind === 'leave';
 
 export const SOVA_OWL_SMALL = '/sova/sova-96.png';
@@ -192,6 +200,9 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
   const nextId = useRef(1);
   const chat = useRef(0);
   const input = useRef<HTMLInputElement>(null);
+  /** The box takes pasted notes instead of a question; both write the same text. */
+  const [notesMode, setNotesMode] = useState(false);
+  const notesInput = useRef<HTMLTextAreaElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const supabase = useMemo(() => createBrowserSupabase(), []);
   // The steps of the workout, meal plan and settings cards (workout-turn.tsx, meal-turn.tsx, settings-turn.tsx). Their taps change this list;
@@ -202,6 +213,8 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
   const mealCards = meals.map((m) => m.card);
   const settings = items.filter(isSettings);
   const settingsCards = settings.map((m) => m.card);
+  const pastes = items.filter(isPaste);
+  const pasteCards = pastes.map((m) => m.card);
   const newest = items.filter(isSkill).at(-1);
   const today = localToday();
   const workoutReads = useMemo(() => supabaseWorkoutReads(supabase, workspaceId, today), [supabase, workspaceId, today]);
@@ -267,6 +280,7 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
   const said = (me: string | null): New[] => (me ? [{ kind: 'me', text: me }] : []);
   const go = (me: string | null, card: WorkoutCard) => add(...said(me), { kind: 'workout', card, read: 0 });
   const goMeal = (me: string | null, card: MealCard) => add(...said(me), { kind: 'meal', card, read: 0 });
+  const goPaste = (me: string | null, card: PasteCard) => add(...said(me), { kind: 'paste', card, read: 0 });
   /** "Discard this draft?" goes once the coach does something else. */
   const dropLeave = () => setItems((xs) => xs.filter((x) => !isLeave(x)));
   const goSettings = (me: string | null, card: SettingsChatCard) => {
@@ -287,6 +301,64 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
   }
   const runMeal = (me: string | null, next: () => Promise<MealCard>) => runCard(me, async () => ({ kind: 'meal', card: await next(), read: 0 }), 'Couldn’t read your recipes or clients. Nothing changed. Try that again.');
   const runSettings = (me: string | null, next: () => Promise<SettingsChatCard>, error = 'Couldn’t read their nutrition. Nothing changed. Try that again.') => runCard(me, async () => ({ kind: 'settings', card: await next(), read: 0 }), error);
+
+  /** The notes box, with text in it or the coach's own; the chat isn't touched. */
+  const openNotes = (text?: string) => {
+    if (text !== undefined) setDraft(text);
+    setNotesMode(true);
+    setTimeout(() => notesInput.current?.focus(), 0);
+  };
+  /** The chip: no question and no use. It works with no uses left, because notes are read here. */
+  const startNotes = () => {
+    if (busy || looking || sending) return;
+    dropLeave();
+    goPaste(NOTES_CHIP, { kind: 'start' });
+    openNotes();
+  };
+  /** The next step of pasted notes. Only the step "send" asks the model: once, for the lines no reader could read. */
+  async function pasteStep(me: string | null, from: Paste) {
+    if (busy || looking || sending) return;
+    dropLeave();
+    const makeId = () => crypto.randomUUID();
+    let card = nextPaste(from, units, makeId);
+    if (card.kind !== 'send') return goPaste(me, card);
+    const mine = chat.current;
+    add(...said(me));
+    if (!limitStop(quota, clock())) asked.current++;
+    setBusy(true);
+    const out = await askForLines(from, { today, proxy: proxyCaller(supabase), off: () => supabaseReads(supabase, workspaceId, today).off(), id: makeId(), quota, now: clock }).catch(() => ({ paste: from, why: 'failed' as const, quota: undefined }));
+    if (out.quota) {
+      setQuota(out.quota);
+      setNow(clock());
+    }
+    if (mine !== chat.current) return;
+    setBusy(false);
+    card = out.why ? { kind: 'left', paste: out.paste, why: out.why } : nextPaste(out.paste, units, makeId);
+    add({ kind: 'paste', card, read: 0 });
+  }
+  /** Sends the notes box: read here, in the page. The conversation keeps only that notes were pasted. */
+  async function sendNotes(text: string) {
+    if (busy || looking || sending || overNotes(text) > 0 || text.trim() === '') return;
+    const mine = chat.current;
+    const lines = noteLines(text).length;
+    setDraft('');
+    setNotesMode(false);
+    dropLeave();
+    add({ kind: 'notes', text, lines });
+    setLooking(true);
+    const reads = supabaseReads(supabase, workspaceId, today);
+    const got = await Promise.all([reads.clients(), reads.off(), workoutReads.library()])
+      .then(async ([readable, off, lib]) => openPaste(text, await peopleRows(readable, workoutReads, today), off, lib))
+      .catch(() => null);
+    if (mine !== chat.current) return;
+    setLooking(false);
+    if (!got) {
+      add({ kind: 'sova', answer: { texts: [], views: [], read: [], card: null, error: 'Couldn’t read your clients or exercises. Your notes are back in the box. Try again.' } });
+      return openNotes(text);
+    }
+    setThread((t) => ({ ...t, turns: [...t.turns, { role: 'user', content: pastedWords(lines) }, { role: 'assistant', content: [{ type: 'text', text: 'The app read them into cards. I did not see the notes.' }] }] }));
+    void pasteStep(null, got);
+  }
 
   /** `shown`: the coach's words in the chat, when they differ from the question. */
   async function ask(raw: string, shown?: string) {
@@ -309,6 +381,17 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
       dropLeave();
       return goSettings(question, settingsStep);
     }
+    const pasteCard = pasteCards.filter((c) => c.kind !== 'leave').at(-1);
+    const pasteTyped = active === 'paste' ? typedPasteStep(question, pasteCard) : null;
+    const pasteSet = active === 'paste' && pasteCard && (pasteCard.kind === 'drafts' || pasteCard.kind === 'days' || pasteCard.kind === 'confirm') ? pasteCard.set : null;
+    if (pasteTyped && pasteCard) {
+      setDraft('');
+      dropLeave();
+      if (pasteTyped === 'days' && pasteSet) return goPaste(question, { kind: 'days', set: withDays(pasteSet, today) });
+      return goPaste(question, { kind: 'cancelled', set: 'set' in pasteCard ? pasteCard.set : null });
+    }
+    // One draft from pasted notes can be changed in words too, like any draft. One that names another client is never sent.
+    const pasteDraft = pasteSet && namesAnother(pasteSet) === null ? asSovaDraft(pasteSet) : null;
     const step = active === 'workout' ? typedStep(question, open.at(-1), today) : null;
     const sovaDraft = currentDraft(open);
     const local = step !== null && sovaDraft !== null;
@@ -324,7 +407,7 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
     asked.current++;
     add({ kind: 'me', text: shown ?? question });
     setBusy(true);
-    const out = await askSova({ thread, question, today, proxy: proxyCaller(supabase), reads: supabaseReads(supabase, workspaceId, today), workout: { reads: workoutReads, units, draft: sovaDraft }, meal: { reads: mealReads, draft: mealDraft }, settings: { reads: settingsReads, card: active === 'settings' ? openSettings(settingsCards.at(-1)) : null }, active: active === 'workout' || active === 'meal' || active === 'settings' ? active : null }).catch(() => ({
+    const out = await askSova({ thread, question, today, proxy: proxyCaller(supabase), reads: supabaseReads(supabase, workspaceId, today), workout: { reads: workoutReads, units, draft: pasteDraft ?? sovaDraft }, meal: { reads: mealReads, draft: mealDraft }, settings: { reads: settingsReads, card: active === 'settings' ? openSettings(settingsCards.at(-1)) : null }, active: pasteDraft ? 'workout' : active === 'workout' || active === 'meal' || active === 'settings' ? active : null }).catch(() => ({
       thread,
       quota: undefined,
       answer: { texts: [], views: [], read: [], card: null, error: 'Sova can’t answer right now. Try again in a minute.' } satisfies SovaAnswer,
@@ -339,7 +422,9 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
     dropLeave();
     const answer: SovaAnswer = out.answer;
     const stopped = limitStop(out.quota ?? null, at);
-    if (answer.workout) add({ kind: 'workout', card: cardFor(answer.workout), read: answer.read.length });
+    const changed = pasteDraft && pasteSet && answer.workout?.kind === 'draft' ? fromSovaDraft(pasteSet, answer.workout.draft) : null;
+    if (changed) add({ kind: 'paste', card: { kind: 'drafts', set: changed }, read: answer.read.length });
+    else if (answer.workout) add({ kind: 'workout', card: cardFor(answer.workout), read: answer.read.length });
     else if (answer.meal) add({ kind: 'meal', card: mealCardFor(answer.meal, today), read: answer.read.length });
     else if (answer.settings) add({ kind: 'settings', card: answer.settings, read: answer.read.length });
     else if (!stopped || !isEmpty(answer)) add({ kind: 'sova', answer });
@@ -354,19 +439,23 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
     setBusy(false);
     setLooking(false);
     setDraft('');
+    setNotesMode(false);
     input.current?.focus();
   }
 
-  /** What closing would lose, the newest first: at most one workout and one meal plan. */
+  /** What closing would lose, the newest first: at most one workout, one meal plan and the drafts from one paste. */
   const lostWorkout = draftToLose(cards);
   const lostMeal = mealToLose(mealCards);
+  const lostPaste = pasteToLose(pasteCards);
+  const lost = { workout: lostWorkout, meal: lostMeal, paste: lostPaste };
   const askDiscard = (kind: DraftItem['kind'], via: 'close' | 'new') => {
     if (kind === 'meal' && lostMeal) goMeal(null, { kind: 'leave', draft: lostMeal, via });
     else if (kind === 'workout' && lostWorkout) go(null, { kind: 'leave', draft: lostWorkout, via });
+    else if (kind === 'paste' && lostPaste) goPaste(null, { kind: 'leave', set: lostPaste, via });
     else return false;
     return true;
   };
-  const otherKind = (kind: DraftItem['kind']) => (kind === 'meal' ? 'workout' : 'meal');
+  const otherKinds = (kind: DraftItem['kind']) => (['workout', 'meal', 'paste'] as const).filter((k) => k !== kind);
   function leaveNow(via: 'close' | 'new') {
     newChat();
     if (via === 'close') onClose();
@@ -376,17 +465,19 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
     if (sending) return via === 'close' ? onClose() : undefined;
     if (newest?.card.kind === 'leave') return dropLeave();
     const kind = newest && newest.kind !== 'settings' ? newest.kind : 'workout';
-    if (askDiscard(kind, via) || askDiscard(otherKind(kind), via)) return;
+    if ([kind, ...otherKinds(kind)].some((k) => askDiscard(k, via))) return;
     if (via === 'close') onClose();
     else newChat();
   }
-  /** "Discard" on one draft; an unsaved one of the other kind is asked about next. */
+  /** "Discard" on one draft; an unsaved one of another kind is asked about next. */
   function discard(item: DraftItem, via: 'close' | 'new') {
-    if (!(item.kind === 'meal' ? lostWorkout : lostMeal)) return leaveNow(via);
+    const next = otherKinds(item.kind).find((k) => lost[k]);
+    if (!next) return leaveNow(via);
     dropLeave();
     if (item.kind === 'meal' && lostMeal) goMeal(null, { kind: 'cancelled', draft: lostMeal });
-    else if (lostWorkout) go(null, { kind: 'cancelled', draft: lostWorkout });
-    askDiscard(otherKind(item.kind), via);
+    else if (item.kind === 'workout' && lostWorkout) go(null, { kind: 'cancelled', draft: lostWorkout });
+    else if (item.kind === 'paste' && lostPaste) goPaste(null, { kind: 'cancelled', set: lostPaste });
+    askDiscard(next, via);
   }
 
   useEffect(() => {
@@ -431,10 +522,28 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
     },
   });
   const settingsActions: SettingsActions = { go: goSettings, run: (me, next, error) => void runSettings(me, next, error), fill, clients, sending: setSending, leave: onClose };
-  const isLive = (it: SkillItem) => it === newest && (NEEDS_DRAFT.includes(it.card.kind) || it === items.at(-1));
+  const pasteActionsFor = (item: PasteItem): PasteActions => ({
+    step: (me, p) => void pasteStep(me, p),
+    go: goPaste,
+    put: (card) => setItems((xs) => xs.map((x) => (x.id === item.id ? { ...item, card } : x))),
+    notes: openNotes,
+    again: startNotes,
+    sending: setSending,
+    back: dropLeave,
+    discard: (via) => discard(item, via),
+    leave: onClose,
+  });
+  const isLive = (it: SkillItem) => it === newest && (it.kind === 'paste' || NEEDS_DRAFT.includes(it.card.kind) || it === items.at(-1));
   /** An unsaved draft the chat moved on from: its last card offers the way back to it. */
   const wayBack = (it: SkillItem): (() => void) | null => {
     if (it.kind === 'settings') return null;
+    if (it.kind === 'paste') {
+      if (it !== pastes.at(-1)) return null;
+      const { card } = it;
+      if (card.kind === 'cancelled') return card.set ? () => goPaste('Show the draft again', { kind: 'drafts', set: { ...card.set!, at: 0 } }) : null;
+      if (it === newest || card.kind === 'start' || card.kind === 'nothing' || card.kind === 'done' || card.kind === 'leave') return null;
+      return () => goPaste('set' in card ? 'Show the draft again' : 'Back to my notes', card);
+    }
     const last = it.kind === 'workout' ? workouts.at(-1) : meals.at(-1);
     if (it !== last || (it === newest && it.card.kind !== 'ended' && it.card.kind !== 'cancelled')) return null;
     if (it.kind === 'workout') return lostWorkout ? () => go('Show the draft again', cardFor({ kind: 'draft', draft: lostWorkout })) : null;
@@ -443,15 +552,25 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    void ask(draft);
+    if (notesMode) void sendNotes(draft);
+    else if (overQuestion(draft) === 0) void ask(draft);
   };
+  /** Two or more lines with sets and reps, pasted: the box becomes Workout notes. Typing never does that. */
+  const onPaste = (e: ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData('text');
+    if (!looksLikeNotes(text)) return;
+    e.preventDefault();
+    const { selectionStart: from, selectionEnd: to } = e.currentTarget;
+    openNotes(draft.slice(0, from ?? draft.length) + text.replace(/\r\n?/g, '\n') + draft.slice(to ?? draft.length));
+  };
+  const over = notesMode ? overNotes(draft) : overQuestion(draft);
 
   const before = items.at(-2);
   const answering = busy && !!before && isSkill(before) && before.card.kind === 'ask' ? before.kind : null;
   const first = (i: number) => [...names.values()][i]?.split(' ')[0];
   const a = first(0);
   const b = first(1) ?? a;
-  const chips = ['Who needs me today?', a ? `Summarise ${a}’s week` : 'Summarise a client’s week', b ? `Draft a reply to ${b}` : 'Draft a reply to a client', 'Turn my notes into a workout'];
+  const chips = ['Who needs me today?', a ? `Summarise ${a}’s week` : 'Summarise a client’s week', b ? `Draft a reply to ${b}` : 'Draft a reply to a client', NOTES_CHIP];
 
   return (
     <div className={styles.drawer} role="dialog" aria-label="Sova" hidden={!open}>
@@ -477,7 +596,7 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
           <p>Ask about your clients, find a page, or have me draft a plan.</p>
           <div className={styles.chips}>
             {chips.map((c) => (
-              <button key={c} type="button" className={`${styles.row} ${styles.chip}`} disabled={stop !== null} onClick={() => void ask(c)}>
+              <button key={c} type="button" className={`${styles.row} ${styles.chip}`} disabled={stop !== null && c !== NOTES_CHIP} onClick={() => (c === NOTES_CHIP ? startNotes() : void ask(c))}>
                 {c}
               </button>
             ))}
@@ -487,7 +606,9 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
       ) : (
         <div className={`${styles.body} ${styles.talk}`} ref={body} aria-live="polite">
           {items.map((it) =>
-            it.kind === 'me' ? (
+            it.kind === 'notes' ? (
+              <NotesBubble key={it.id} text={it.text} lines={it.lines} />
+            ) : it.kind === 'me' ? (
               <div key={it.id} className={styles.me}>
                 {it.text}
               </div>
@@ -507,6 +628,20 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
                       planned={workoutReads.planned}
                       actions={actionsFor(it)}
                     />
+                  ) : it.kind === 'paste' ? (
+                    <PasteTurn
+                      card={it.card}
+                      next={pasteCards[pastes.indexOf(it) + 1]}
+                      live={isLive(it)}
+                      busy={busy || looking}
+                      today={today}
+                      units={units}
+                      workspaceId={workspaceId}
+                      planned={workoutReads.planned}
+                      quota={quota}
+                      notesMode={notesMode}
+                      actions={pasteActionsFor(it)}
+                    />
                   ) : it.kind === 'settings' ? (
                     <SettingsTurn card={it.card} next={settingsCards[settings.indexOf(it) + 1]} live={isLive(it)} busy={busy || looking} workspaceId={workspaceId} reads={settingsReads} actions={settingsActions} />
                   ) : (
@@ -514,7 +649,7 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
                   )}
                   {wayBack(it) ? (
                     <ChipRow>
-                      <ChipButton label="Show the draft again" onClick={() => !busy && !looking && !sending && wayBack(it)?.()} />
+                      <ChipButton label={it.kind === 'paste' && !('set' in it.card) ? 'Back to my notes' : 'Show the draft again'} onClick={() => !busy && !looking && !sending && wayBack(it)?.()} />
                     </ChipRow>
                   ) : null}
                   {it.read > 0 ? (
@@ -526,7 +661,20 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
                 </div>
               </div>
             ) : it.kind === 'stop' ? (
-              <SovaStopView key={it.id} stop={it.stop} />
+              <Fragment key={it.id}>
+                <SovaStopView stop={it.stop} />
+                {stop && it === items.at(-1) ? (
+                  <div className={styles.bot}>
+                    <Owl small />
+                    <div className={styles.say}>
+                      <p>You can still paste other notes:</p>
+                      <ChipRow>
+                        <ChipButton label={NOTES_CHIP} onClick={startNotes} />
+                      </ChipRow>
+                    </div>
+                  </div>
+                ) : null}
+              </Fragment>
             ) : (
               <SovaAnswerView key={it.id} answer={it.answer} workspaceId={workspaceId} names={names} onLeave={onClose} onAsk={(q) => void ask(q)} />
             ),
@@ -547,11 +695,16 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
           </p>
         ) : null}
         {/* At a limit the box is read-only, not disabled: it keeps focus, and the reason above is read out with it. */}
+        <TooLong over={over} notes={notesMode} />
+        {notesMode ? (
+          <NotesBox value={draft} onChange={setDraft} onQuestion={stop ? null : () => { setNotesMode(false); setTimeout(() => input.current?.focus(), 0); }} waiting={busy || sending || looking} input={notesInput} units={units} describedBy={line ? lineId : undefined} />
+        ) : (
         <div className={`${styles.in} ${stop ? styles.inOff : ''}`}>
           <input
             ref={input}
-            value={draft}
+            value={draft.replace(/\s*\n\s*/g, ' ')}
             onChange={(e) => setDraft(e.target.value)}
+            onPaste={onPaste}
             placeholder={stop ? stop.placeholder : 'Ask Sova…'}
             aria-label="Ask Sova"
             aria-describedby={line ? lineId : undefined}
@@ -560,10 +713,11 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
             maxLength={ASSISTANT_LIMITS.maxQuestionChars}
             autoComplete="off"
           />
-          <button type="submit" className={styles.go} aria-label="Send question" disabled={busy || sending || looking || stop !== null || draft.trim() === ''}>
+          <button type="submit" className={styles.go} aria-label="Send question" disabled={busy || sending || looking || stop !== null || over > 0 || draft.trim() === ''}>
             <UpIcon />
           </button>
         </div>
+        )}
         <p className={styles.fine}>Sova is AI and can be wrong. Nothing changes until you press Confirm.</p>
       </form>
     </div>
