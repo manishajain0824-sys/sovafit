@@ -79,7 +79,7 @@ describe('yearRecap', () => {
     expect(yearRecap({ year: 2026, timeZone: UTC, logs: other, stickers: [] })).toBeNull();
   });
 
-  it('puts a workout in the year of its local finish day', () => {
+  it('puts a workout in the year of its local start day', () => {
     // 1 January 2027 at 03:00 UTC is still 31 December 2026 in Los Angeles.
     const l = log('2027-01-01T03:00:00Z', [[SQUAT, [{ w: 100, r: 5 }]]]);
     expect(yearRecap({ year: 2026, timeZone: 'America/Los_Angeles', logs: [l], stickers: [] })?.workouts).toBe(1);
@@ -186,6 +186,25 @@ describe('yearRecap', () => {
     expect(yearRecap({ year: 2026, timeZone: UTC, logs: [before, l], stickers: [] })?.startedMonth).toBeNull();
   });
 
+  it('a workout started on 31 December counts for that year, even when it finished after midnight', () => {
+    const l = { ...log('2027-01-01T00:30:00Z', [[SQUAT, [{ w: 60, r: 5 }]]]), startedAt: '2026-12-31T23:20:00Z' };
+    expect(yearRecap({ year: 2026, timeZone: UTC, logs: [l], stickers: [] })?.months[11]).toBe(1);
+    expect(yearRecap({ year: 2027, timeZone: UTC, logs: [l], stickers: [] })).toBeNull();
+  });
+
+  it('muscle split: share of done sets by muscle group, top three; left out under 30 sets', () => {
+    const sets = (n: number) => Array.from({ length: n }, () => ({ w: 60, r: 5 }));
+    const logs = [log('2026-03-01T10:00:00Z', [[SQUAT, sets(12)], [DEAD, sets(6)], [BENCH, sets(8)]]), log('2026-03-03T10:00:00Z', [[SQUAT, sets(4)], [BENCH, sets(2)]])];
+    const muscles = { [SQUAT]: 'quadriceps', [DEAD]: 'lower back', [BENCH]: 'chest' };
+    expect(yearRecap({ year: 2026, timeZone: UTC, logs, stickers: [], muscles })?.muscles).toEqual([
+      { group: 'Legs', pct: 50 },
+      { group: 'Chest', pct: 31 },
+      { group: 'Back', pct: 19 },
+    ]);
+    expect(yearRecap({ year: 2026, timeZone: UTC, logs: logs.slice(0, 1), stickers: [], muscles })?.muscles).toBeNull();
+    expect(yearRecap({ year: 2026, timeZone: UTC, logs, stickers: [] })?.muscles).toBeNull();
+  });
+
   it('the first workout of the year, on the local day', () => {
     const a = log('2026-01-06T02:00:00Z', [[SQUAT, [{ w: 60, r: 5 }]]]);
     const b = log('2026-03-01T10:00:00Z', [[SQUAT, [{ w: 60, r: 5 }]]]);
@@ -213,7 +232,7 @@ function full(): YearRecap {
     workouts: 142,
     months: [9, 11, 13, 12, 13, 10, 8, 12, 13, 14, 14, 12],
     startedMonth: null,
-    firstDay: '2026-01-06',
+    firstDay: '2026-02-03',
     trainedS: 118 * 3600 + 600,
     liftedKg: 184320,
     liftedByMonth: [0, 0, 0, 0, 0, 0, 0, 0, 0, 19240, 0, 0],
@@ -230,6 +249,11 @@ function full(): YearRecap {
     spanWeeks: 53,
     starts: { before9: 30, from19: 20, morning: 80, afternoon: 20, evening: 42 },
     comeback: false,
+    muscles: [
+      { group: 'Legs', pct: 38 },
+      { group: 'Back', pct: 24 },
+      { group: 'Chest', pct: 18 },
+    ],
   };
 }
 
@@ -251,6 +275,7 @@ function little(): YearRecap {
     weeks: 'n'.repeat(50) + 'yyn',
     spanWeeks: 3,
     starts: { before9: 0, from19: 0, morning: 3, afternoon: 0, evening: 0 },
+    muscles: null,
   };
 }
 
@@ -307,11 +332,10 @@ describe('trailAnimal', () => {
 });
 
 describe('hipposLifted', () => {
-  it('lifted ÷ 1,500 kg (lb: ÷ 3,300 lb), rounded; left out under 2 cars', () => {
-    expect(hipposLifted(full(), 'kg')).toBe(123);
-    expect(hipposLifted(full(), 'lb')).toBe(123);
-    expect(hipposLifted({ ...full(), liftedKg: 2200 }, 'kg')).toBe(null);
-    expect(hipposLifted({ ...full(), liftedKg: 2300 }, 'kg')).toBe(2);
+  it('lifted ÷ the lift ladder hippo (1,500 kg), worded as the ladder words it; left out under 2', () => {
+    expect(hipposLifted(full())).toBe('123');
+    expect(hipposLifted({ ...full(), liftedKg: 2200 })).toBeNull();
+    expect(hipposLifted({ ...full(), liftedKg: 3600 })).toBe('2.4');
   });
 });
 
@@ -350,8 +374,8 @@ describe('goal', () => {
 describe('recapStages', () => {
   it('a full year: the stages with a real number, the goal, the summit, the animal, then the trail card', () => {
     const s = recapStages(full());
-    expect(s).toEqual(['base', 'trail', 'streak', 'hours', 'carried', 'bests', 'goto', 'finds', 'goal', 'summit', 'animal', 'card']);
-    expect(barStages(s)).toHaveLength(11);
+    expect(s).toEqual(['base', 'trail', 'streak', 'hours', 'carried', 'bests', 'goto', 'strong', 'finds', 'goal', 'summit', 'animal', 'card']);
+    expect(barStages(s)).toHaveLength(12);
   });
   it('little data: five stages, the trail card counted in the bar', () => {
     const s = recapStages(little());
@@ -369,49 +393,57 @@ describe('recapWords', () => {
     const w = recapWords(full(), 'kg');
     expect(w.title).toBe('Your 2026');
     expect(w.stage.base).toBe('Base camp');
-    expect(w.base).toMatchObject({ kicker: 'Your first workout of 2026:', heading: 'Tuesday', accent: '6 January', line: 'Boots on, first week. You planted the flag early.', savedHeading: 'Base camp,', savedAccent: 'week 1 of 2026.' });
-    expect(w.trail).toMatchObject({ heading: 'You built a whole', accent: 'mountain range.', big: '142', unit: 'workouts', line: 'October was your highest peak: 14.', top: 9 });
-    expect(w.streak).toMatchObject({ heading: 'One stone a week,', accent: 'never skipped.', big: '11', unit: 'weeks', line: 'Your longest run: 8 September to 23 November. You trained in 46 of 53 weeks.', savedLine: 'Your longest run. You trained in 46 of 53 weeks.' });
-    expect(w.hours).toMatchObject({ heading: 'Hours on', accent: 'the mountain.', badge: '≈ 5 full days', big: '118', unit: 'hours', line: 'About 50 minutes a workout.', bold: '50 minutes' });
-    expect(w.carried).toMatchObject({ big: '184,320', unit: 'kg', badge: '≈ 123 hippos', sticker: 'hippo', line: 'All your weight × reps. One hippo ≈ 1,500 kg.' });
-    expect(w.bests).toMatchObject({ big: '27', unit: 'personal bests' });
+    expect([w.marker('base'), w.marker('carried'), w.marker('goal'), w.marker('summit'), w.marker('card')]).toEqual(['400 m', '2,000 m', '4,000 m', 'Summit', 'Summit']);
+    expect(w.base).toMatchObject({ kicker: 'Your first workout of 2026:', heading: 'Tuesday', accent: '3 February', line: 'Boots on. The climb began.' });
+    expect(w.base.saved).toEqual({ kicker: 'The climb began in', heading: 'Week 6', accent: 'of 2026', line: 'Boots on. Base camp reached.' });
+    expect(w.trail).toMatchObject({ heading: 'You built a whole', accent: 'mountain range.', big: '142', unit: 'workouts', line: 'October was your highest peak:', bold: '14', top: 9 });
+    expect(w.streak).toMatchObject({ heading: 'You kept showing up.', big: '46', unit: 'of 53 weeks', line: 'Every week since your first workout, nearly.', chip: 'Longest run: 11 weeks in a row' });
+    expect(w.hours).toMatchObject({ heading: 'That’s about', accent: '4 full days', after: ' on the mountain.', days: 4, big: '118', unit: 'hours', line: 'About 50 minutes a workout.', bold: '50 minutes' });
+    expect(w.carried).toEqual({ heading: 'You carried about', accent: 'hippos.', big: '123', unit: null, sticker: 'hippo', line: '184,320 kg lifted in all. One hippo = 1,500 kg, like the hippo in your lift ladder.' });
+    expect(w.bests).toMatchObject({ heading: 'You kept finding', accent: 'new heights.', big: '27', unit: 'personal bests' });
     expect(w.bests.rows).toEqual([
       { name: 'Barbell Squat', gain: '+20 kg', fromTo: '100 → 120 kg' },
       { name: 'Barbell Deadlift', gain: '+25 kg', fromTo: '125 → 150 kg' },
     ]);
-    expect(w.goto).toEqual({ kicker: 'Your go-to, in 61 workouts:', name: 'Barbell Squat', line: 'Runner-up: Barbell Deadlift, 48. A trusty pair of boots.' });
-    expect(w.finds).toMatchObject({ big: '18', unit: 'stickers', line: '4 of them shiny. The first: Quokka, in February.' });
+    expect(w.goto).toEqual({ kicker: 'Your go-to, in 61 workouts:', name: 'Barbell Squat', line: 'Runner-up: Barbell Deadlift, 48.' });
+    expect(w.strong).toEqual({ heading: 'Legs did the', accent: 'heavy climbing.', rows: full().muscles, line: 'Share of all your sets, by muscle group.' });
+    expect(w.finds).toMatchObject({ heading: 'Friends you met', accent: 'on the way.', big: '18', unit: 'stickers', line: '4 of them shiny. The first: Quokka, in February.' });
     expect(w.finds.keys).toHaveLength(5);
     expect(w.goal).toMatchObject({ heading: 'Pick your next peak', accent: 'for 2027.', suggested: 150, unit: 'workouts in 2027' });
     expect(w.summit).toMatchObject({ heading: 'Summit reached.', accent: '2026, done.', line: '142 workouts, 118 hours, 27 new heights.' });
-    expect(w.animal).toMatchObject({ kicker: 'On the mountain, you are…', heading: 'The Steady', accent: 'Tortoise', sticker: 'giant-tortoise' });
+    expect(w.animal).toMatchObject({ kicker: 'On the mountain, you are…', heading: 'The Steady', accent: 'Tortoise', sticker: 'giant-tortoise', locked: '? ? ?', fine: 'Just for this story. It isn’t a sticker and doesn’t go in your zoo.' });
   });
 
-  it('in lb, rounded like the app, with the same cars', () => {
+  it('in lb, rounded like the app, with the same hippos', () => {
     const w = recapWords(full(), 'lb');
-    expect(w.carried).toMatchObject({ big: '406,356', unit: 'lb', badge: '≈ 123 hippos', line: 'All your weight × reps. One hippo ≈ 3,300 lb.' });
+    expect(w.carried).toMatchObject({ big: '123', line: '406,356 lb lifted in all. One hippo = 3,300 lb, like the hippo in your lift ladder.' });
     expect(w.bests.rows[0]).toEqual({ name: 'Barbell Squat', gain: '+45 lb', fromTo: '220 → 265 lb' });
   });
 
   it('little data reads right, with singulars', () => {
     const w = recapWords(little(), 'kg');
-    expect(w.base).toMatchObject({ heading: 'Tuesday', accent: '8 December', line: 'Your very first workout. Where the climb began.' });
-    expect(w.trail).toMatchObject({ heading: 'You reached the trail in December.', accent: null, big: '3', line: 'Three steps up. Every climb starts like this.' });
-    expect(w.carried).toMatchObject({ big: '1,020', badge: null, line: 'All your weight × reps, added up.' });
+    expect(w.base).toMatchObject({ heading: 'Tuesday', accent: '8 December', line: 'Your very first workout. The climb began.' });
+    expect(w.trail).toMatchObject({ heading: 'You reached the trail', accent: 'in December.', big: '3', line: null });
+    expect(w.carried).toMatchObject({ heading: 'Quite a backpack', accent: 'you carried.', big: '1,020', unit: 'kg', sticker: null, line: 'All your weight × reps, added up.' });
+    expect([w.marker('carried'), w.marker('goal'), w.marker('card')]).toEqual(['1,200 m', 'Next peak', 'Summit']);
     expect(w.animal).toBeNull();
     expect(w.goal.suggested).toBe(12);
-    const one = recapWords({ ...little(), workouts: 1, prCount: 1, startedMonth: null, firstDay: '2026-03-04' }, 'kg');
-    expect(one.trail).toMatchObject({ heading: 'You kept a foot', accent: 'on the trail.', unit: 'workout', line: 'One step up. Every climb starts like this.' });
-    expect(one.base.line).toBe('Boots on. That’s where the climb began.');
+    const one = recapWords({ ...little(), workouts: 1, prCount: 1, startedMonth: null, firstDay: '2026-03-04', trainedS: 20 * 3600 }, 'kg');
+    expect(one.trail).toMatchObject({ heading: 'You kept a foot', accent: 'on the trail.', unit: 'workout' });
+    expect(one.base.line).toBe('Boots on. The climb began.');
     expect(one.bests.unit).toBe('personal best');
-    expect(one.summit.line).toBe('1 workout, 1 new height.');
+    expect(one.hours).toMatchObject({ heading: 'Hours on', accent: 'the mountain.', after: '', days: 0 });
+    expect(one.summit.line).toBe('1 workout, 20 hours, 1 new height.');
+    expect(recapWords({ ...full(), firstDay: '2026-01-02' }, 'kg').base.line).toBe('Boots on, first week. You planted the flag early.');
   });
 
-  it('sticker and favourite wording follow the counts', () => {
+  it('sticker, favourite and streak wording follow the counts', () => {
     const f = full();
     expect(recapWords({ ...f, stickers: { count: 1, shiny: 0, keys: ['quokka'], first: { key: 'quokka', name: 'Quokka', month: 1 } } }, 'kg').finds).toMatchObject({ unit: 'sticker', line: 'Quokka, in February.' });
     expect(recapWords({ ...f, stickers: { ...(f.stickers as NonNullable<YearRecap['stickers']>), shiny: 0 } }, 'kg').finds.line).toBe('The first: Quokka, in February.');
-    expect(recapWords({ ...f, favourite: { name: 'Barbell Squat', workouts: 61, runnerUp: null } }, 'kg').goto?.line).toBe('A trusty pair of boots.');
+    expect(recapWords({ ...f, favourite: { name: 'Barbell Squat', workouts: 61, runnerUp: null } }, 'kg').goto?.line).toBeNull();
+    expect(recapWords({ ...f, weeks: 'y'.repeat(53) }, 'kg').streak?.line).toBe('Every single week since your first workout.');
+    expect(recapWords({ ...f, weeks: 'y'.repeat(20) + 'n'.repeat(33) }, 'kg').streak?.line).toBe('Week after week, since your first workout.');
   });
 });
 
@@ -425,7 +457,7 @@ describe('recapTrailCard', () => {
       sticker: 'giant-tortoise',
       cells: [
         { value: '142', label: 'WORKOUTS' },
-        { value: '11 weeks', label: 'LONGEST STREAK' },
+        { value: '46 of 53', label: 'WEEKS TRAINED' },
         { value: '184,320 kg', label: 'LIFTED · ≈ 123 HIPPOS' },
         { value: '27', label: 'PERSONAL BESTS' },
         { value: '118 h', label: 'ON THE MOUNTAIN' },
@@ -433,12 +465,14 @@ describe('recapTrailCard', () => {
       ],
       brand: 'Sovafit',
       footer: 'MY 2026 CLIMB',
+      savedNote: 'A look-alike for my year, not a sticker.',
+      site: 'sovafit.app',
     });
-    expect(JSON.stringify(c)).not.toMatch(/January|September|November|2026-/);
+    expect(JSON.stringify(c)).not.toMatch(/January|February|September|November|2026-/);
   });
   it('little data: First Steps with the owl, only real numbers', () => {
     const c = recapTrailCard(little(), 'lb');
-    expect(c).toMatchObject({ kicker: 'Trail starter · 2026', name: 'First Steps', about: 'Three workouts in. The owl saves you a spot at base camp.', sticker: null });
+    expect(c).toMatchObject({ kicker: 'Trail starter · 2026', name: 'First Steps', about: 'Three workouts in. The owl saves you a spot at base camp.', sticker: null, savedNote: null });
     expect(c.cells).toEqual([
       { value: '3', label: 'WORKOUTS' },
       { value: '2,249 lb', label: 'LIFTED' },
@@ -455,6 +489,7 @@ describe('recapSummary', () => {
     expect(recapSummary({ ...little(), workouts: 1 }).progress.line).toBe('First Steps · 1 workout');
   });
 });
+
 describe('parseYearRecap', () => {
   it('reads back a saved recap and refuses anything else', () => {
     expect(parseYearRecap(JSON.parse(JSON.stringify(full())))).toEqual(full());
