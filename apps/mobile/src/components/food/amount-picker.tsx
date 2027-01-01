@@ -1,4 +1,5 @@
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { LARGE_TEXT_SCALE } from '@/lib/large-text';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { servingDisplay, stepAmountFor, type ServingOption } from '@caltracker/shared';
 import { inputFill, palette, pressedOpacity, space } from '@/theme/theme';
@@ -97,7 +98,7 @@ export function AmountStepper({ label, value, onChange, onStep }: { label: strin
   return (
     <View style={styles.stepper}>
       <Pressable onPress={() => onStep(-1)} accessibilityRole="button" accessibilityLabel="Less" testID="amount-less" style={({ pressed }) => [styles.round, pressed && { opacity: pressedOpacity }]}>
-        <Text style={font(800, 24)}>−</Text>
+        <Text style={font(800, 24)} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>−</Text>
       </Pressable>
       <FoodInput
         testID="amount-input"
@@ -109,7 +110,7 @@ export function AmountStepper({ label, value, onChange, onStep }: { label: strin
         style={[font(800, 22), styles.amount]}
       />
       <Pressable onPress={() => onStep(1)} accessibilityRole="button" accessibilityLabel="More" testID="amount-more" style={({ pressed }) => [styles.round, pressed && { opacity: pressedOpacity }]}>
-        <Text style={font(800, 24)}>+</Text>
+        <Text style={font(800, 24)} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>+</Text>
       </Pressable>
     </View>
   );

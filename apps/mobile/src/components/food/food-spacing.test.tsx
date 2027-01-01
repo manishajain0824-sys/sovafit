@@ -98,3 +98,10 @@ describe('the food name at large text', () => {
     expect(page).toContain('largeText && { lineHeight: undefined }');
   });
 });
+
+describe('the round minus and plus at large text', () => {
+  const picker = readFileSync(join(__dirname, 'amount-picker.tsx'), 'utf8');
+  it('stops the sign growing before it outgrows its 48 pt circle', () => {
+    for (const sign of ['−', '+']) expect(picker).toContain(`<Text style={font(800, 24)} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>${sign}</Text>`);
+  });
+});
