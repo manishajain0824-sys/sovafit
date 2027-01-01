@@ -309,12 +309,12 @@ describe('trailAnimal', () => {
     expect(trailAnimal({ ...base(), workouts: 9 })).toBeNull();
   });
   it('takes the first rule that matches, in order, with sticker art the app has', () => {
-    expect(trailAnimal({ ...base(), prCount: 29 })).toMatchObject({ name: 'The Record Lion', sticker: 'lion' });
-    expect(trailAnimal({ ...base(), prCount: 28, weeks: 'y'.repeat(40) + 'n'.repeat(13) })).toMatchObject({ name: 'The Steady Tortoise', sticker: 'giant-tortoise' });
-    expect(trailAnimal({ ...base(), starts: { ...base().starts, before9: 71 } })).toMatchObject({ name: 'The Dawn Hummingbird', sticker: 'hummingbird' });
-    expect(trailAnimal({ ...base(), starts: { ...base().starts, from19: 71 } })).toMatchObject({ name: 'The Night Fox', sticker: 'red-fox' });
-    expect(trailAnimal({ ...base(), comeback: true })).toMatchObject({ name: 'The Comeback Bear', sticker: 'brown-bear' });
-    expect(trailAnimal(base())).toMatchObject({ key: 'allround', name: 'The All-round Moose', sticker: 'moose' });
+    expect(trailAnimal({ ...base(), prCount: 29 })).toMatchObject({ key: 'record', name: 'Boulder the Heavy Lifter', mascot: 'heavy-lifter' });
+    expect(trailAnimal({ ...base(), prCount: 28, weeks: 'y'.repeat(40) + 'n'.repeat(13) })).toMatchObject({ key: 'steady', name: 'Tally the Streak Keeper', mascot: 'streak-keeper' });
+    expect(trailAnimal({ ...base(), starts: { ...base().starts, before9: 71 } })).toMatchObject({ key: 'early', name: 'Pip the Early Bird', mascot: 'early-bird' });
+    expect(trailAnimal({ ...base(), starts: { ...base().starts, from19: 71 } })).toMatchObject({ key: 'night', name: 'Nox the Night Trainer', mascot: 'night-trainer' });
+    expect(trailAnimal({ ...base(), comeback: true })).toMatchObject({ key: 'comeback', name: 'Rally the Comeback', mascot: 'comeback' });
+    expect(trailAnimal(base())).toMatchObject({ key: 'allround', name: 'Kit the All-rounder', mascot: 'all-rounder' });
   });
   it('a mid-year joiner counts weeks from their first week of the year, even with workouts before it', () => {
     const logs = ['2025-05-04', '2026-09-07', '2026-09-14'].map((d) => log(`${d}T10:00:00Z`, [[SQUAT, [{ w: 60, r: 5 }]]]));
@@ -325,7 +325,7 @@ describe('trailAnimal', () => {
     expect(trailAnimal({ ...base(), weeks: 'n'.repeat(45) + 'yyyyyyyn', spanWeeks: 8 })?.key).toBe('steady');
   });
   it('says why, with the client’s own numbers', () => {
-    expect(trailAnimal(full())?.why).toBe('46 of 53 weeks on the trail. Slow, sure, always up.');
+    expect(trailAnimal(full())?.why).toBe('46 of 53 weeks on the trail. A new mark, week after week.');
     expect(trailAnimal({ ...base(), prCount: 29 })?.why).toBe('29 personal bests in 142 workouts. Always raising the bar.');
     expect(trailAnimal({ ...base(), starts: { ...base().starts, before9: 71 } })?.why).toBe('50% of your workouts started before 9:00. Up with the sun.');
   });
@@ -411,7 +411,7 @@ describe('recapWords', () => {
     expect(w.finds.keys).toHaveLength(5);
     expect(w.goal).toMatchObject({ heading: 'Pick your next peak', accent: 'for 2027.', suggested: 150, unit: 'workouts in 2027' });
     expect(w.summit).toMatchObject({ heading: 'Summit reached.', accent: '2026, done.', line: '142 workouts, 118 hours, 27 new heights.' });
-    expect(w.animal).toMatchObject({ kicker: 'On the mountain, you are…', heading: 'The Steady', accent: 'Tortoise', sticker: 'giant-tortoise', locked: '? ? ?', fine: 'Just for this story. It isn’t a sticker and doesn’t go in your zoo.' });
+    expect(w.animal).toMatchObject({ kicker: 'On the mountain, you are…', heading: 'Tally,', accent: 'the Streak Keeper.', mascot: 'streak-keeper', locked: '? ? ?', fine: 'Just for this story. It isn’t a sticker and doesn’t go in your zoo.' });
   });
 
   it('in lb, rounded like the app, with the same hippos', () => {
@@ -452,9 +452,9 @@ describe('recapTrailCard', () => {
     const c = recapTrailCard(full(), 'kg');
     expect(c).toEqual({
       kicker: 'My trail animal · 2026',
-      name: 'The Steady Tortoise',
-      about: '46 of 53 weeks on the trail. Slow, sure, always up.',
-      sticker: 'giant-tortoise',
+      name: 'Tally the Streak Keeper',
+      about: '46 of 53 weeks on the trail. A new mark, week after week.',
+      mascot: 'streak-keeper',
       cells: [
         { value: '142', label: 'WORKOUTS' },
         { value: '46 of 53', label: 'WEEKS TRAINED' },
@@ -472,7 +472,7 @@ describe('recapTrailCard', () => {
   });
   it('little data: First Steps with the owl, only real numbers', () => {
     const c = recapTrailCard(little(), 'lb');
-    expect(c).toMatchObject({ kicker: 'Trail starter · 2026', name: 'First Steps', about: 'Three workouts in. The owl saves you a spot at base camp.', sticker: null, savedNote: null });
+    expect(c).toMatchObject({ kicker: 'Trail starter · 2026', name: 'First Steps', about: 'Three workouts in. The owl saves you a spot at base camp.', mascot: null, savedNote: null });
     expect(c.cells).toEqual([
       { value: '3', label: 'WORKOUTS' },
       { value: '2,249 lb', label: 'LIFTED' },
@@ -485,7 +485,7 @@ describe('recapSummary', () => {
     const s = recapSummary(full());
     expect(s.offer).toMatchObject({ heading: 'Your 2026 climb', accent: 'is ready.', start: 'Start the climb', fine: 'Only you see it. It stays in Progress until 31 January.' });
     expect(s.intro).toMatchObject({ chip: '2026', chipText: 'Your year in Sovafit', heading: 'The climb', accent: 'you made.' });
-    expect(s.progress).toMatchObject({ title: 'Your 2026 climb', line: 'The Steady Tortoise · 142 workouts', watch: 'Watch again' });
+    expect(s.progress).toMatchObject({ title: 'Your 2026 climb', line: 'Tally the Streak Keeper · 142 workouts', watch: 'Watch again' });
     expect(recapSummary({ ...little(), workouts: 1 }).progress.line).toBe('First Steps · 1 workout');
   });
 });

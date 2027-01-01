@@ -381,16 +381,17 @@ export function barStages(stages: readonly RecapStage[]): RecapStage[] {
 }
 
 export type TrailAnimalKey = 'record' | 'steady' | 'early' | 'night' | 'comeback' | 'allround';
-export type TrailAnimal = { key: TrailAnimalKey; name: string; sticker: string; why: string };
+/** `mascot` names the picture (the app's one lookup table, components/year-recap/mascots.ts). */
+export type TrailAnimal = { key: TrailAnimalKey; name: string; short: string; style: string; mascot: string; why: string };
 
-// Art from stickers already in the app (lib/sticker-assets.ts). Showing it never earns or implies the sticker.
-const ANIMALS: Record<TrailAnimalKey, { name: string; sticker: string }> = {
-  record: { name: 'The Record Lion', sticker: 'lion' },
-  steady: { name: 'The Steady Tortoise', sticker: 'giant-tortoise' },
-  early: { name: 'The Dawn Hummingbird', sticker: 'hummingbird' },
-  night: { name: 'The Night Fox', sticker: 'red-fox' },
-  comeback: { name: 'The Comeback Bear', sticker: 'brown-bear' },
-  allround: { name: 'The All-round Moose', sticker: 'moose' },
+// Sova's six friends (owner-approved mascots, 1 Jan 2027), one per training style. Never a sticker.
+const ANIMALS: Record<TrailAnimalKey, { short: string; style: string; mascot: string }> = {
+  record: { short: 'Boulder', style: 'the Heavy Lifter', mascot: 'heavy-lifter' },
+  steady: { short: 'Tally', style: 'the Streak Keeper', mascot: 'streak-keeper' },
+  early: { short: 'Pip', style: 'the Early Bird', mascot: 'early-bird' },
+  night: { short: 'Nox', style: 'the Night Trainer', mascot: 'night-trainer' },
+  comeback: { short: 'Rally', style: 'the Comeback', mascot: 'comeback' },
+  allround: { short: 'Kit', style: 'the All-rounder', mascot: 'all-rounder' },
 };
 
 /** Needs this many workouts in the year; under it the trail card is "First Steps" with the owl. */
@@ -417,13 +418,14 @@ export function trailAnimal(r: YearRecap): TrailAnimal | null {
               : 'allround';
   const why: Record<TrailAnimalKey, string> = {
     record: `${groupInt(r.prCount)} personal bests in ${groupInt(w)} workouts. Always raising the bar.`,
-    steady: `${trained} of ${r.spanWeeks} weeks on the trail. Slow, sure, always up.`,
+    steady: `${trained} of ${r.spanWeeks} weeks on the trail. A new mark, week after week.`,
     early: `${pct(r.starts.before9, w)} of your workouts started before 9:00. Up with the sun.`,
     night: `${pct(r.starts.from19, w)} of your workouts started from 19:00 on. The evening trail is yours.`,
     comeback: 'After a long break, you came back and kept climbing.',
     allround: 'A bit of everything, all year. At home on any trail.',
   };
-  return { key, ...ANIMALS[key], why: why[key] };
+  const a = ANIMALS[key];
+  return { key, name: `${a.short} ${a.style}`, ...a, why: why[key] };
 }
 
 const trainedWeeks = (r: YearRecap) => [...r.weeks].filter((c) => c !== 'n').length;
@@ -490,11 +492,6 @@ const hippoWeight = (units: Units) => `${groupInt(Math.round((units === 'lb' ? H
 /** The stage marker: altitude while climbing, "Next peak" for a short year's goal, "Summit" at the end. */
 const ALT_STEP_M = 400;
 /** Two parts of a name: all but the last word, and the last word (copper in the drawing). */
-const splitLast = (name: string) => {
-  const at = name.lastIndexOf(' ');
-  return at < 0 ? { heading: name, accent: '' } : { heading: name.slice(0, at), accent: name.slice(at + 1) };
-};
-
 export type RecapWords = ReturnType<typeof recapWords>;
 
 /**
@@ -635,8 +632,9 @@ export function recapWords(r: YearRecap, units: Units) {
     animal: animal
       ? {
           kicker: 'On the mountain, you are…',
-          ...splitLast(animal.name),
-          sticker: animal.sticker,
+          heading: `${animal.short},`,
+          accent: `${animal.style}.`,
+          mascot: animal.mascot,
           line: animal.why,
           locked: '? ? ?',
           lockedLine: 'Reveal in a moment',
@@ -664,7 +662,7 @@ export function recapTrailCard(r: YearRecap, units: Units) {
     kicker: `${animal ? 'My trail animal' : 'Trail starter'} · ${r.year}`,
     name: animal?.name ?? 'First Steps',
     about: animal?.why ?? `${spelled(r.workouts)} ${plural(r.workouts, 'workout', 'workouts')} in. The owl saves you a spot at base camp.`,
-    sticker: animal?.sticker ?? null,
+    mascot: animal?.mascot ?? null,
     cells,
     brand: 'Sovafit',
     footer: `MY ${r.year} CLIMB`,
