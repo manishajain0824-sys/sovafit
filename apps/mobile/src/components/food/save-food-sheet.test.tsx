@@ -36,7 +36,16 @@ describe('SaveFoodSheet', () => {
     expect(texts(els)).toContain('Save to my foods');
     expect(texts(els)).toContain('About how much did you have? A guess is fine. Next time you can log more or less of it.');
     expect(byId(els, 'save-food-log')?.props.title).toBe('Log and save');
-    expect(byId(els, 'save-food-cancel')?.props.title).toBe('Cancel');
+    expect(texts(els)).toContain('Cancel');
+  });
+
+  it('shows Cancel as plain words, not underlined (picture v9), still a button for VoiceOver', () => {
+    const els = tree();
+    const cancel = byId(els, 'save-food-cancel');
+    expect(cancel?.props.accessibilityRole).toBe('button');
+    const label = els.find((e) => e.props.children === 'Cancel');
+    const style = [label?.props.style].flat(Infinity) as ({ textDecorationLine?: string } | undefined)[];
+    expect(style.some((x) => x?.textDecorationLine && x.textDecorationLine !== 'none')).toBe(false);
   });
 
   it('opens with the number pad up in the amount box', () => {

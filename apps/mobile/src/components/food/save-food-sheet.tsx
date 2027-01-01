@@ -1,10 +1,10 @@
-import { Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { PerUnit } from '@caltracker/shared';
-import { Button, ErrorText, Segment, TextButton } from '@/components/ui';
+import { Button, ErrorText, Segment } from '@/components/ui';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { isLargeText, stackWhenLarge, stackedFill } from '@/lib/large-text';
 import { numericInputProps } from '@/lib/numeric-keyboard';
-import { contentMaxWidth, inputFill, palette } from '@/theme/theme';
+import { contentMaxWidth, inputFill, palette, pressedOpacity } from '@/theme/theme';
 import { FoodInput } from './food-input';
 import { font, foodText } from './food-type';
 import { useKeyboardHeight } from './shopping-parts';
@@ -63,7 +63,16 @@ export function SaveFoodSheet({ visible, amount, unit, error, busy, onAmount, on
           </ErrorText>
         ) : null}
         <Button title={busy ? 'Saving…' : 'Log and save'} onPress={onSave} disabled={busy} testID="save-food-log" />
-        <TextButton title="Cancel" testID="save-food-cancel" onPress={onClose} />
+        {/* Plain words, not underlined (picture v9). */}
+        <Pressable
+          onPress={onClose}
+          accessibilityRole="button"
+          hitSlop={4}
+          testID="save-food-cancel"
+          style={({ pressed }) => [styles.cancel, pressed && { opacity: pressedOpacity }]}
+        >
+          <Text style={font(800, 15.5)}>Cancel</Text>
+        </Pressable>
       </ScrollView>
     </BottomSheet>
   );
@@ -72,6 +81,7 @@ export function SaveFoodSheet({ visible, amount, unit, error, busy, onAmount, on
 const styles = StyleSheet.create({
   sheet: { backgroundColor: palette.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 22, paddingHorizontal: 16, maxHeight: '100%' },
   scroll: { flexGrow: 0, flexShrink: 1 },
+  cancel: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', gap: 10 },
   title: { marginHorizontal: 4 },
   lead: { marginHorizontal: 4, marginBottom: 4 },

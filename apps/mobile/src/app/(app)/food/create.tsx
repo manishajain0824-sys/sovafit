@@ -33,6 +33,7 @@ import { KitAccentEdge } from '@/components/ui/accent-edge';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { accentWashImage, painterCardStyle } from '@/components/ui/painter-style';
 import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
+import { afterKeyboard } from '@/lib/after-keyboard';
 import { PhotoError } from '@/lib/compress-photo';
 import { numberBoxEdge } from '@/lib/create-form';
 import { defaultMinutes, savedTime, shownMealType, whenFromParams, type PhotoChoice, type When } from '@/lib/food-logic';
@@ -183,9 +184,12 @@ export default function CreateScreen() {
 
   function logAndSave() {
     if (busy) return;
-    const all = formProblems();
-    setProblems(all);
-    if (all.length > 0) return;
+    if (parsed.labelErrors.length > 0) setLabelOpen(true);
+    // A typed number that is not a number comes first; then the name and the four numbers a saved food needs
+    // (an empty form shows the name message, the yellow line and four marked boxes, not "a photo or a number").
+    const typed = [...parsed.errors, ...parsed.labelErrors];
+    setProblems(typed);
+    if (typed.length > 0) return;
     const check = saveFoodCheck({ name, numbers });
     if (!check.ok) {
       setNameError(check.name);
@@ -196,8 +200,12 @@ export default function CreateScreen() {
       return;
     }
     clearSaveMarks();
+    const rest = mealProblems({ macros: parsed.macros, hasPhoto, name, note });
+    setProblems(rest);
+    if (rest.length > 0) return;
     setSheetError(null);
-    setSheetOpen(true);
+    // The keyboard goes first: a sheet opened over it showed only its scrim on a standard iPhone.
+    afterKeyboard(() => setSheetOpen(true));
   }
 
   async function saveFood() {
@@ -256,51 +264,55 @@ export default function CreateScreen() {
     if (saveLine && missing.every((m) => (m === k ? v : numbers[m]).trim() !== '')) setSaveLine(null);
   };
 
+  const actions = (
+      <View style={styles.footer}>
+        {saveLine ? (
+          <View style={styles.warn} testID="create-save-line" accessible accessibilityLiveRegion="polite">
+            <Svg width={19} height={19} viewBox="0 0 24 24" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <Path d="M12 4 21 19.5H3z" fill="none" stroke={colors.text} strokeWidth={2.2} strokeLinejoin="round" />
+              <Path d="M12 10v4.5M12 17.2v.2" fill="none" stroke={colors.text} strokeWidth={2.2} strokeLinecap="round" />
+            </Svg>
+            <Text style={[font(700, 13.5), styles.flex]}>{saveLine}</Text>
+          </View>
+        ) : null}
+        <View style={[styles.pills, large && styles.pillsStacked]}>
+          <Pressable
+            onPress={logOnce}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Log once, just this meal"
+            accessibilityState={{ disabled: busy, busy }}
+            testID="create-log-once"
+            ph-label="log_create_once"
+            style={({ pressed }) => [styles.pill, !large && styles.flex, styles.primary, (pressed || busy) && { opacity: pressedOpacity }]}
+          >
+            <Text style={[font(800, 16.5), styles.onPrimary, styles.center, bigLabel()]}>{busy && !sheetOpen ? 'Saving…' : 'Log once'}</Text>
+            <Text style={[font(700, 12.5), styles.onPrimary, styles.sub]}>just this meal</Text>
+          </Pressable>
+          <Pressable
+            onPress={logAndSave}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Log and save, keep it in my foods"
+            accessibilityState={{ disabled: busy }}
+            testID="create-log-save"
+            ph-label="log_create_save"
+            style={({ pressed }) => [styles.pill, !large && styles.flex, styles.outline, (pressed || busy) && { opacity: pressedOpacity }]}
+          >
+            <Text style={[font(800, 16.5), styles.center, bigLabel()]}>Log and save</Text>
+            <Text style={[font(700, 12.5), styles.sub]}>keep it in my foods</Text>
+          </Pressable>
+        </View>
+      </View>
+  );
+
   return (
     <Screen
       inSheet
       // Pinned above the keyboard: the line and both pills stay in view while typing, on the smallest iPhones too.
-      footer={
-        <View style={styles.footer}>
-          {saveLine ? (
-            <View style={styles.warn} testID="create-save-line" accessible accessibilityLiveRegion="polite">
-              <Svg width={19} height={19} viewBox="0 0 24 24" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                <Path d="M12 4 21 19.5H3z" fill="none" stroke={colors.text} strokeWidth={2.2} strokeLinejoin="round" />
-                <Path d="M12 10v4.5M12 17.2v.2" fill="none" stroke={colors.text} strokeWidth={2.2} strokeLinecap="round" />
-              </Svg>
-              <Text style={[font(700, 13.5), styles.flex]}>{saveLine}</Text>
-            </View>
-          ) : null}
-          <View style={[styles.pills, large && styles.pillsStacked]}>
-            <Pressable
-              onPress={logOnce}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel="Log once, just this meal"
-              accessibilityState={{ disabled: busy, busy }}
-              testID="create-log-once"
-              ph-label="log_create_once"
-              style={({ pressed }) => [styles.pill, !large && styles.flex, styles.primary, (pressed || busy) && { opacity: pressedOpacity }]}
-            >
-              <Text style={[font(800, 16.5), styles.onPrimary, bigLabel()]}>{busy && !sheetOpen ? 'Saving…' : 'Log once'}</Text>
-              <Text style={[font(700, 12.5), styles.onPrimary, styles.sub]}>just this meal</Text>
-            </Pressable>
-            <Pressable
-              onPress={logAndSave}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel="Log and save, keep it in my foods"
-              accessibilityState={{ disabled: busy }}
-              testID="create-log-save"
-              ph-label="log_create_save"
-              style={({ pressed }) => [styles.pill, !large && styles.flex, styles.outline, (pressed || busy) && { opacity: pressedOpacity }]}
-            >
-              <Text style={[font(800, 16.5), bigLabel()]}>Log and save</Text>
-              <Text style={[font(700, 12.5), styles.sub]}>keep it in my foods</Text>
-            </Pressable>
-          </View>
-        </View>
-      }
+      // At large text they scroll with the form instead, or they would leave only a strip of it.
+      footer={large ? undefined : actions}
+      footerLine={false}
       header={
         <View style={styles.header}>
           <BackButton testID="create-back" onPress={() => router.back()} />
@@ -334,7 +346,7 @@ export default function CreateScreen() {
             </ErrorText>
           ) : null}
         </View>
-        <View style={[styles.photoRow, large && styles.wrap]}>
+        <View style={[styles.photoRow, large && styles.photoRowStacked]}>
           <Pressable
             onPress={askPhoto}
             disabled={busy}
@@ -351,7 +363,8 @@ export default function CreateScreen() {
               </Text>
             )}
           </Pressable>
-          <View style={styles.flex}>
+          {/* At large text the meal and day get the whole width, so "Breakfast" never breaks inside the word. */}
+          <View style={large ? styles.whenStacked : styles.flex}>
             <WhenLine
               when={when}
               today={today}
@@ -450,6 +463,8 @@ export default function CreateScreen() {
         ) : null}
       </View>
 
+      {large ? actions : null}
+
       <SaveFoodSheet
         visible={sheetOpen}
         amount={amount}
@@ -485,6 +500,8 @@ const styles = StyleSheet.create({
   inputError: { borderColor: palette.danger },
   inputWarn: { borderColor: palette.warning, borderWidth: 2 },
   photoRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  photoRowStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 10 },
+  whenStacked: { alignSelf: 'stretch' },
   photoSlot: { width: 64, height: 64, borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', borderColor: palette.controlEdge, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   photoSlotFull: { borderStyle: 'solid', backgroundColor: palette.surface },
   nutritionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },

@@ -37,7 +37,7 @@ export function ManualLabelFields({ text, onChange, open, onToggle, natural, hea
         accessibilityLabel={heading ? `${heading.strong}, ${heading.soft}` : 'More from the label (optional)'}
         accessibilityState={{ expanded: shown, disabled: used }}
         testID="add-manual-more-toggle"
-        style={({ pressed }) => [styles.head, pressed && { opacity: pressedOpacity }]}
+        style={({ pressed }) => [styles.head, heading && styles.headTopOnly, pressed && { opacity: pressedOpacity }]}
       >
         {heading ? (
           <Text style={[font(800, 14), styles.flex]}>
@@ -86,6 +86,8 @@ export function ManualLabelFields({ text, onChange, open, onToggle, natural, hea
 const styles = StyleSheet.create({
   wrap: { gap: 12 },
   head: { minHeight: 48, borderTopWidth: 1, borderBottomWidth: 1, borderColor: palette.divider, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  // The Create form draws one line above the row only (picture v9).
+  headTopOnly: { borderBottomWidth: 0 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   cell: { width: '47%', flexGrow: 1, gap: 6 },
   flex: { flex: 1 },
