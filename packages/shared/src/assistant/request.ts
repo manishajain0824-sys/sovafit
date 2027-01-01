@@ -8,13 +8,24 @@ import { assistantTool, assistantToolDefinitions, type FlatObjectSchema } from '
 // sends only the conversation; this builds the whole Messages API body on the server: fixed model, our prompt and our
 // tools, an output cap, and nothing else the browser sent. Unknown fields are dropped by the schemas below. Replies
 // go back filtered the same way. No database here: call counts and daily limits live in the database
-// (assistant_take_call); what still needs one (the kill switch per coach) is listed in the spec item.
+// (assistant_start_call); what still needs one (the kill switch per coach) is listed in the spec item.
 
 export const ASSISTANT_MODEL = 'claude-haiku-5-5';
 export const ASSISTANT_MODELS: readonly string[] = [ASSISTANT_MODEL];
 
-/** $ per million tokens, for prompts up to the long-prompt step (claude-haiku-5-5 list prices, 31 Dec 2026). */
-export const ASSISTANT_PRICE = { cacheWritePerM: 0.125, outputPerM: 0.5, longPromptTokens: 100_000 } as const;
+/**
+ * claude-haiku-5-5 list prices, 31 Dec 2026 (platform.claude.com pricing page). $ per million tokens, which is also
+ * micro-dollars per token. A prompt over longPromptTokens (cached tokens included) pays the long prices throughout.
+ */
+export const ASSISTANT_PRICE = {
+  longPromptTokens: 100_000,
+  short: { input: 0.1, cacheWrite: 0.125, cacheWrite1h: 0.2, cacheRead: 0.01, output: 0.5 },
+  long: { input: 0.5, cacheWrite: 0.625, cacheWrite1h: 1, cacheRead: 0.05, output: 2.5 },
+  /** When the provider account runs the model in the US only. */
+  usOnly: 1.1,
+  /** Tokens the provider adds to the prompt itself (its tool instructions, about 290), rounded well up. */
+  addedTokens: 1000,
+} as const;
 
 export const ASSISTANT_LIMITS = {
   /** Output cap per model call (thinking included). */
@@ -34,7 +45,7 @@ export const ASSISTANT_LIMITS = {
    * long-prompt price step.
    */
   maxUpstreamBytes: 90_000,
-  /** Worst case per model call: every input byte a cache-write token, plus the full output cap. */
+  /** Worst case per model call (assistantWorstCaseMicroUsd). The database refuses more (private.assistant_cap). */
   maxCostPerCallUsd: 0.02,
 } as const;
 export type AssistantLimits = { [K in keyof typeof ASSISTANT_LIMITS]: number };
@@ -60,7 +71,7 @@ export interface AssistantUpstreamBody {
 }
 
 export type BuildAssistantRequestResult =
-  | { ok: true; body: AssistantUpstreamBody; worstCaseUsd: number }
+  | { ok: true; body: AssistantUpstreamBody; worstCaseMicroUsd: number }
   | { ok: false; code: AssistantRequestError };
 
 const ToolId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
@@ -134,6 +145,12 @@ function callsThisQuestion(messages: AssistantTurn[]): number {
   return calls;
 }
 
+/** The most a call can cost, in whole micro-dollars: every input byte a cache-write token, plus the full output cap. */
+export function assistantWorstCaseMicroUsd(bytes: number, maxOutputTokens: number): number {
+  const p = ASSISTANT_PRICE;
+  return Math.ceil(((bytes + p.addedTokens) * p.short.cacheWrite + maxOutputTokens * p.short.output) * p.usOnly);
+}
+
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export function buildAssistantRequest(
@@ -163,10 +180,39 @@ export function buildAssistantRequest(
     messages,
   };
   const bytes = new TextEncoder().encode(JSON.stringify(body)).length;
-  if (bytes > limits.maxUpstreamBytes || bytes >= ASSISTANT_PRICE.longPromptTokens) return { ok: false, code: 'too_large' };
-  const worstCaseUsd = (bytes * ASSISTANT_PRICE.cacheWritePerM + limits.maxOutputTokens * ASSISTANT_PRICE.outputPerM) / 1e6;
-  if (worstCaseUsd > limits.maxCostPerCallUsd) return { ok: false, code: 'spend_cap' };
-  return { ok: true, body, worstCaseUsd };
+  if (bytes > limits.maxUpstreamBytes || bytes + ASSISTANT_PRICE.addedTokens >= ASSISTANT_PRICE.longPromptTokens) return { ok: false, code: 'too_large' };
+  const worstCaseMicroUsd = assistantWorstCaseMicroUsd(bytes, limits.maxOutputTokens);
+  if (worstCaseMicroUsd > limits.maxCostPerCallUsd * 1e6) return { ok: false, code: 'spend_cap' };
+  return { ok: true, body, worstCaseMicroUsd };
+}
+
+const Tokens = z.number().int().min(0);
+const Billed = z.object({
+  usage: z.object({
+    input_tokens: Tokens,
+    output_tokens: Tokens,
+    cache_read_input_tokens: Tokens.nullish(),
+    cache_creation_input_tokens: Tokens.nullish(),
+    cache_creation: z.object({ ephemeral_1h_input_tokens: Tokens.nullish() }).nullish(),
+    inference_geo: z.string().nullish(),
+  }),
+});
+
+/**
+ * What a provider answer cost, in whole micro-dollars rounded up, from the token counts it reports (thinking is part
+ * of the output count). Null when they can't be read: the caller then keeps the worst case.
+ */
+export function assistantCostMicroUsd(response: unknown): number | null {
+  const parsed = Billed.safeParse(response);
+  if (!parsed.success) return null;
+  const u = parsed.data.usage;
+  const read = u.cache_read_input_tokens ?? 0;
+  const write = u.cache_creation_input_tokens ?? 0;
+  const write1h = Math.min(u.cache_creation?.ephemeral_1h_input_tokens ?? 0, write);
+  const p = u.input_tokens + read + write > ASSISTANT_PRICE.longPromptTokens ? ASSISTANT_PRICE.long : ASSISTANT_PRICE.short;
+  const cost = u.input_tokens * p.input + (write - write1h) * p.cacheWrite + write1h * p.cacheWrite1h + read * p.cacheRead + u.output_tokens * p.output;
+  // Rounded to a thousandth first, so 0.1 + 0.2 style noise never adds a micro-dollar.
+  return Math.ceil(Math.round(cost * (u.inference_geo === 'us' ? ASSISTANT_PRICE.usOnly : 1) * 1000) / 1000);
 }
 
 export type AssistantStop = 'end_turn' | 'tool_use' | 'max_tokens' | 'refusal' | 'stop_sequence' | 'pause_turn' | 'other';

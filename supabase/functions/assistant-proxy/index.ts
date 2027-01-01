@@ -16,13 +16,18 @@
 //
 // Limits: before every model call the proxy asks the database to count it, with the service role: the function is not
 // callable by website users (assistant_start_call, 20261231260000_assistant_refunds.sql): per coach a minute and a day,
-// per workspace a day and a global day ceiling; it also refuses a coach without access. Over a limit, or if that check
-// errors or is missing, no model call is made (fails closed). The website gets which limit it was, and how many calls
-// the coach has left today (`quota`). A call the provider failed is given back (assistant_refund_call), at most once.
+// per workspace a day, a global day ceiling and $100 a month for everyone; it also refuses a coach without access. Over
+// a limit, or if that check errors or is missing, no model call is made (fails closed). The website gets which limit it
+// was, and how many uses the coach has left today (`quota`).
+//
+// Money: the count also reserves the most this call can cost. Afterwards, one of three things, never two:
+//   the provider answered (usable or not): the real cost from its token counts replaces the reserve (assistant_settle_call);
+//   it refused with an error status, so it charged nothing: the use and the reserve go back (assistant_refund_call);
+//   a timeout or a dropped connection: it may have charged, so both stay. The SDK never retries, for the same reason.
 
 import Anthropic from '@anthropic-ai/sdk';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { ASSISTANT_LIMITS, assistantReply, buildAssistantRequest, type AssistantRequestError } from '@caltracker/shared';
+import { ASSISTANT_LIMITS, assistantCostMicroUsd, assistantReply, buildAssistantRequest, type AssistantRequestError } from '@caltracker/shared';
 import { withErrorReporting } from '../_shared/report-error.ts';
 import { publishableKey, secretKey } from '../_shared/keys.ts';
 import { clientSwitch, sovaReachesClient } from './client-switch.ts';
@@ -41,11 +46,10 @@ export type HandlerDeps = {
   apiKey: string | undefined;
   /** A database client acting as the caller (their token, publishable key: row-level security applies). */
   asCaller: (token: string) => SupabaseClient;
-  /** A service-role client, used only to count a call, give it back or read the count, for a caller already checked. */
+  /** A service-role client, used only to count, settle or give back a call or read the count, for a caller already checked. */
   asService: () => SupabaseClient;
   fetch?: typeof globalThis.fetch;
   now?: () => Date;
-  maxRetries?: number;
 };
 
 const json = (status: number, body: unknown) =>
@@ -74,16 +78,18 @@ async function caller(req: Request, deps: HandlerDeps): Promise<Caller> {
 }
 
 /** What assistant_start_call answers when a limit is reached: the website gets the same code. */
-const LIMIT_CODES = ['rate_limited', 'coach_daily_limit', 'workspace_daily_limit', 'global_daily_limit'];
+const LIMIT_CODES = ['rate_limited', 'coach_daily_limit', 'workspace_daily_limit', 'global_daily_limit', 'monthly_limit'];
 
-/** The coach's count today. `reached` names the daily limit that stops the next call, or null. */
-type Quota = { limit: number; left: number; reached: 'coach_day' | 'workspace_day' | 'global_day' | null; resetsAt: string };
+/** The coach's count today. `reached` names the limit that stops the next call, or null. */
+type Reached = 'coach_day' | 'workspace_day' | 'global_day' | 'global_month';
+type Quota = { limit: number; left: number; reached: Reached | null; resetsAt: string };
+const REACHED: readonly unknown[] = ['coach_day', 'workspace_day', 'global_day', 'global_month'] satisfies Reached[];
 
 function quotaOf(raw: unknown): Quota | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
   const q = raw as Record<string, unknown>;
   if (typeof q.limit !== 'number' || typeof q.left !== 'number' || typeof q.resets_at !== 'string') return undefined;
-  const reached = q.reached === 'coach_day' || q.reached === 'workspace_day' || q.reached === 'global_day' ? q.reached : null;
+  const reached = REACHED.includes(q.reached) ? (q.reached as Reached) : null;
   return { limit: q.limit, left: q.left, reached, resetsAt: q.resets_at };
 }
 
@@ -103,9 +109,9 @@ async function accessWorkspace(db: SupabaseClient): Promise<string | null | 'err
   return typeof data === 'string' ? data.toLowerCase() : null;
 }
 
-/** Counts one model call in the database. Anything but 'ok' refuses it, an error or a missing function too. */
-async function startCall(db: SupabaseClient, workspaceId: string, coachId: string): Promise<{ refused: Response } | { callId: string; quota?: Quota }> {
-  const { data, error } = await db.rpc('assistant_start_call', { p_workspace: workspaceId, p_coach: coachId });
+/** Counts one model call in the database and reserves its worst-case cost. Anything but 'ok' refuses it, an error or a missing function too. */
+async function startCall(db: SupabaseClient, workspaceId: string, coachId: string, worstCaseMicroUsd: number): Promise<{ refused: Response } | { callId: string; quota?: Quota }> {
+  const { data, error } = await db.rpc('assistant_start_call', { p_workspace: workspaceId, p_coach: coachId, p_reserve_micro_usd: worstCaseMicroUsd });
   if (error) {
     console.error(`assistant-proxy: limit check failed ${typeof error.code === 'string' ? error.code : ''}`);
     return { refused: fail(503, 'server_error') };
@@ -120,20 +126,20 @@ async function startCall(db: SupabaseClient, workspaceId: string, coachId: strin
 }
 
 /**
- * Gives a counted call back after a failure. `charged`: the provider may have billed it, so the everyone ceiling keeps
- * it. If this fails, the coach has one call fewer today; the answer they get is the same.
+ * Settles a call or gives it back. If this fails, the use and the reserve simply stay (the safe side for the monthly
+ * stop); the coach's answer is the same.
  */
-async function refundCall(db: SupabaseClient, callId: string, charged: boolean): Promise<void> {
+async function closeCall(db: SupabaseClient, fn: 'assistant_settle_call' | 'assistant_refund_call', args: Record<string, unknown>): Promise<void> {
   try {
-    const { error } = await db.rpc('assistant_refund_call', { p_call: callId, p_charged: charged });
-    if (error) console.error(`assistant-proxy: refund failed ${typeof error.code === 'string' ? error.code : ''}`);
+    const { error } = await db.rpc(fn, args);
+    if (error) console.error(`assistant-proxy: ${fn} failed ${typeof error.code === 'string' ? error.code : ''}`);
   } catch {
-    console.error('assistant-proxy: refund failed');
+    console.error(`assistant-proxy: ${fn} failed`);
   }
 }
 
-/** Only an error status from the provider means it did no work. After a timeout or a dropped connection it may have. */
-const mayBeCharged = (error: unknown) => !(error instanceof Anthropic.APIError && typeof error.status === 'number');
+/** Only an error status from the provider means it charged nothing. After a timeout or a dropped connection it may have. */
+const notCharged = (error: unknown) => error instanceof Anthropic.APIError && typeof error.status === 'number' && error.status >= 400;
 
 /** Maps a provider failure to a fixed code. Only the status number is ever looked at, never the message. */
 function providerFailure(error: unknown): Response {
@@ -155,7 +161,7 @@ export function createHandler(deps: HandlerDeps) {
         authToken: null,
         baseURL: PROVIDER_URL,
         logLevel: 'off',
-        maxRetries: deps.maxRetries ?? 1,
+        maxRetries: 0, // a retry after a timeout could be charged twice
         timeout: TIMEOUT_MS,
         fetch: (url: string | URL | Request, init?: RequestInit) => doFetch(url, { ...init, redirect: 'error' }),
       })
@@ -202,12 +208,13 @@ export function createHandler(deps: HandlerDeps) {
     const built = buildAssistantRequest(raw, { now: deps.now?.() ?? new Date() });
     if (!built.ok) return fail(REQUEST_ERROR_STATUS[built.code], built.code);
 
-    // A client who switched the assistant off: nothing about them leaves, from any part of the conversation.
-    const gate = await clientSwitch(who.db, workspaceId, built.body.messages);
+    // A client who switched the assistant off: nothing about them leaves, from any part of the conversation. The
+    // website shortens old questions, so it also names every client the chat has read (`clients`, never sent on).
+    const gate = await clientSwitch(who.db, workspaceId, [built.body.messages, (raw as { clients?: unknown }).clients ?? []]);
     if (gate !== 'ok') return gate === 'client_off' ? fail(403, 'client_off') : fail(503, 'server_error');
 
     const service = deps.asService();
-    const call = await startCall(service, workspaceId, who.userId);
+    const call = await startCall(service, workspaceId, who.userId, built.worstCaseMicroUsd);
     if ('refused' in call) return call.refused;
 
     let response: unknown;
@@ -215,15 +222,14 @@ export function createHandler(deps: HandlerDeps) {
       // The body is typed by our own builder; the SDK's params type is wider than what we send.
       response = await client.messages.create(built.body as unknown as Anthropic.MessageCreateParamsNonStreaming);
     } catch (error) {
-      await refundCall(service, call.callId, mayBeCharged(error));
+      if (notCharged(error)) await closeCall(service, 'assistant_refund_call', { p_call: call.callId });
       return providerFailure(error);
     }
+    // Charged, whether or not the answer can be used. Token counts we can't read keep the reserve.
+    const cost = assistantCostMicroUsd(response);
+    if (cost !== null) await closeCall(service, 'assistant_settle_call', { p_call: call.callId, p_micro_usd: cost });
     const reply = assistantReply(response);
-    // An answer the website can't use (or an empty one) is a failed question too, but the provider did bill it.
-    if (!reply.ok || reply.reply.content.length === 0) {
-      await refundCall(service, call.callId, true);
-      return fail(502, 'bad_model_output');
-    }
+    if (!reply.ok || reply.reply.content.length === 0) return fail(502, 'bad_model_output');
     return json(200, { ...reply.reply, quota: call.quota });
   };
 }
