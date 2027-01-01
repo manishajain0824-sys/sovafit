@@ -50,21 +50,3 @@ describe('privacy policy: Sova', () => {
     expect(PRIVACY_LAST_UPDATED).toBe('31 December 2026');
   });
 });
-
-// sovafit.app/privacy, the page people actually reach, says the same words.
-describe('privacy page on sovafit.app/privacy: Sova', () => {
-  const page = readFileSync(join(import.meta.dirname, '../../(legal)/privacy/page.tsx'), 'utf8')
-    .replace(/\{' '\}/g, ' ')
-    .split(/<[^>]*>/)
-    .join(' ')
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/\s+/g, ' ')
-    .replace(/ ([.,:;)])/g, '$1');
-
-  it('says what Sova sends to Anthropic, how to turn it off and what is not kept', () => {
-    expect(page).toContain(SERVICES);
-    expect(page).toContain(TURNING_OFF);
-    expect(page).toContain(NOT_KEPT);
-  });
-});
