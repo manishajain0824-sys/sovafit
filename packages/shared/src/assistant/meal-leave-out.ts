@@ -125,6 +125,12 @@ const MADE_OF = ['mix', 'bar', 'granola', 'muesli', 'sauce', 'dressing', 'soup',
 const PLAIN = ['tomato paste', 'tomato sauce', 'rice cake', 'salad leaves'];
 const madeOf = (text: string): boolean => !PLAIN.some((p) => has(text, p)) && MADE_OF.some((w) => has(text, w));
 
+/**
+ * What is in a food from the food search. A plain one (banana, rice) is only itself: its name says it all. A mix, or a
+ * food the coach typed in, has no list anyone wrote down.
+ */
+export const foodIngredients = (name: string, own: boolean): readonly MealIngredient[] | null => (own || madeOf(norm(name)) ? null : []);
+
 export function checkLeaveOut(item: Checkable, out: LeaveOut): LeaveOutCheck {
   for (const part of [item.name, ...(item.ingredients ?? []).map((i) => i.name)]) {
     const text = out.not.reduce((t, n) => t.replace(new RegExp(`(^| )${norm(n)}(s|es)?(?= |$)`, 'g'), ' '), norm(part)).replace(/ +/g, ' ').trim();

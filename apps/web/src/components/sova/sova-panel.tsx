@@ -7,7 +7,7 @@ import { askSova, emptyThread, type SovaAnswer, type SovaThread } from '@/lib/so
 import { proxyCaller } from '@/lib/sova/proxy';
 import { supabaseReads } from '@/lib/sova/reads';
 import { sovaPieces } from '@/lib/sova/render';
-import { peopleRows } from '@/lib/sova/workout';
+import { peopleRows } from '@/lib/sova/skill-base';
 import { cardFor, confirmCard, currentDraft, draftToLose, isGiven, typedStep, type WorkoutCard } from '@/lib/sova/workout-cards';
 import { supabaseWorkoutReads } from '@/lib/sova/workout-reads';
 import { createBrowserSupabase } from '@/lib/supabase/client';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkAll, checkLeaveOut, leaveOuts, savedLeaveOuts, type MealIngredient } from '../../src/assistant/meal-leave-out';
+import { checkAll, checkLeaveOut, foodIngredients, leaveOuts, savedLeaveOuts, type MealIngredient } from '../../src/assistant/meal-leave-out';
 
 const list = (...names: string[]): MealIngredient[] => names.map((name) => ({ name, packaged: false }));
 const one = (said: string) => leaveOuts([said])[0]!;
@@ -43,6 +43,11 @@ describe('what a meal plan leaves out', () => {
     const item = { name: 'Satay bowl', ingredients: list('Granola', 'Peanuts') };
     expect(checkAll(item, leaveOuts(['dairy', 'peanuts']))).toMatchObject({ state: 'has', label: 'peanuts', found: 'Satay bowl' });
     expect(checkAll(item, [])).toEqual({ state: 'clear' });
+  });
+
+  it('trusts a plain food by its name, and never a mix or one the coach typed in', () => {
+    const food = (name: string, own = false) => state('peanuts', name, foodIngredients(name, own) as MealIngredient[] | null);
+    expect([food('Banana'), food('Rice, white, cooked'), food('Peanuts, roasted'), food('Trail mix'), food('Banana', true)]).toEqual(['clear', 'clear', 'has', 'unknown', 'unknown']);
   });
 
   it('reads the client’s own food notes', () => {

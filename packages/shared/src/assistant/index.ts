@@ -76,7 +76,7 @@ export {
   type ExerciseLibrary,
 } from './workout-draft';
 export { BuildMealPlanArgs, EditMealPlanArgs, EndMealPlanArgs, FindFoodsArgs, FindMealsArgs, wantsMealPlan } from './meal-args';
-export { checkAll, leaveOuts, savedLeaveOuts, type LeaveOut, type MealIngredient, type SavedFoodNotes } from './meal-leave-out';
+export { checkAll, foodIngredients, leaveOuts, savedLeaveOuts, type LeaveOut, type MealIngredient, type SavedFoodNotes } from './meal-leave-out';
 export {
   buildMealDraft,
   draftAverage,
