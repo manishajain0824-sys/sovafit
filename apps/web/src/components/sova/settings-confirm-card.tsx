@@ -144,7 +144,7 @@ export function SettingsConfirmCard({
         </p>
       ) : null}
       {temporary ? after : null}
-      <div className={`${base.btns} ${styles.btns}`}>
+      <div className={`${base.btns} ${styles.btns} ${own.fit}`}>
         <button type="button" className={`${base.btn} ${base.sec}`} disabled={sending} onClick={onCancel}>
           Cancel
         </button>

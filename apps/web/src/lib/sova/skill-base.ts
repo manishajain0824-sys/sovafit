@@ -155,7 +155,7 @@ export function clientPicker(ctx: SkillContext, reads: { lastTrained(): Promise<
     people,
 
     /** The clients behind the ids, and the names still to be picked; two clients with one first name are asked about too. */
-    async targets(ids: readonly string[], settled: readonly string[] = []): Promise<{ clients: SovaClient[]; pending: NamePick[] } | SkillResult> {
+    targets: async (ids: readonly string[], settled: readonly string[] = []): Promise<{ clients: SovaClient[]; pending: NamePick[] } | SkillResult> => {
       const pending = ids.flatMap((id) => waiting.get(id) ?? []);
       const stale = ids.find((id) => id.startsWith(STAND_IN) && !waiting.has(id));
       if (stale) return fix([`client_ids: ${stale} is no longer known. Call find_client again.`]);
@@ -172,7 +172,7 @@ export function clientPicker(ctx: SkillContext, reads: { lastTrained(): Promise<
     },
 
     /** The `find_client` tool. */
-    async find(raw: unknown): Promise<SkillResult> {
+    find: async (raw: unknown): Promise<SkillResult> => {
       const args = FindClientArgs.safeParse(raw);
       if (!args.success) return fix(workoutProblems(args.error));
       const typed = args.data.name;

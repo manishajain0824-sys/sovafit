@@ -505,7 +505,7 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
                       actions={actionsFor(it)}
                     />
                   ) : it.kind === 'settings' ? (
-                    <SettingsTurn card={it.card} next={settingsCards[settings.indexOf(it) + 1]} live={isLive(it)} busy={busy || looking} today={today} workspaceId={workspaceId} reads={settingsReads} actions={settingsActions} />
+                    <SettingsTurn card={it.card} next={settingsCards[settings.indexOf(it) + 1]} live={isLive(it)} busy={busy || looking} workspaceId={workspaceId} reads={settingsReads} actions={settingsActions} />
                   ) : (
                     <MealTurn card={it.card} next={mealCards[meals.indexOf(it) + 1]} live={isLive(it)} busy={busy || looking} today={today} workspaceId={workspaceId} reads={mealReads} actions={mealActionsFor(it)} />
                   )}

@@ -6,3 +6,4 @@
 .days dd { margin: 0; font-weight: 700; font-size: 12.5px; color: var(--ct-text2); }
 .dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .dates label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fit button { padding: 0 4px; } /* "Yes, set 1,100 kcal" keeps to one line on a phone */

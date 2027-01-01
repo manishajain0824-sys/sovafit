@@ -82,9 +82,11 @@ function OtherDates({ ask, today, onPick }: { ask: SettingsWish; today: IsoDate;
             </label>
           </div>
           {start && end && problem ? <p className={base.fine}>{problem}</p> : null}
-          <button type="button" className={`${base.btn} ${base.pri}`} disabled={problem !== null} onClick={() => onPick('Use these dates', { ...ask, start, end })}>
-            Use these dates
-          </button>
+          <div className={base.btns}>
+            <button type="button" className={`${base.btn} ${base.pri}`} disabled={problem !== null} onClick={() => onPick('Use these dates', { ...ask, start, end })}>
+              Use these dates
+            </button>
+          </div>
         </>
       ) : null}
     </>
@@ -96,7 +98,6 @@ export function SettingsTurn({
   next,
   live,
   busy,
-  today,
   workspaceId,
   reads,
   actions,
@@ -107,7 +108,6 @@ export function SettingsTurn({
   live: boolean;
   /** A question or a tap is being worked on: taps wait. */
   busy: boolean;
-  today: IsoDate;
   workspaceId: string;
   reads: SettingsReads;
   actions: SettingsActions;
@@ -162,6 +162,8 @@ export function SettingsTurn({
     }
   }
 
+  const link = card.kind === 'no' || card.kind === 'done' || (card.kind === 'stop' && card.why !== 'past');
+
   return (
     <>
       {line ? <p>{line}</p> : null}
@@ -178,6 +180,9 @@ export function SettingsTurn({
           onChanged={() => run(null, () => readSettings(reads, card.client, card.card.ask, card.card))}
           onCancel={() => go('Cancel', { kind: 'cancelled', client: card.client, ask: card.card.ask })}
         />
+      ) : link ? (
+        // A link to a page changes nothing: it stays live in older replies.
+        inside()
       ) : card.kind === 'ask' || inside() ? (
         // Older chips and rows are switched off; what the coach picked stays filled in.
         <fieldset className={`${styles.plain} ${live ? '' : styles.stale}`} disabled={!live || busy}>

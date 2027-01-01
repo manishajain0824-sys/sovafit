@@ -103,6 +103,13 @@ describe('the card', () => {
     expect(host.querySelector(`a[href*="${JORDAN.id}"]`)?.textContent).toContain('Jordan’s nutrition');
   });
 
+  it('the link to a page stays live in an older reply', async () => {
+    await open();
+    await tap('Confirm');
+    await open();
+    expect(host.querySelector(`a[href*="${JORDAN.id}"]`)!.closest('fieldset')).toBeNull();
+  });
+
   it('a week plan shows every day and the week total', async () => {
     await open({ kind: 'week', highDays: [1, 4], extra: 200, start: null }, EVEN);
     for (const w of ['Change the week plan', 'Monday2,200 → 2,400', 'Tuesday2,200 → 2,120', 'Week total15,400 → 15,400']) expect(text()).toContain(w);
@@ -129,7 +136,7 @@ describe('when it can’t be saved', () => {
     await tap('Confirm');
     expect(text()).toContain('Saving…');
     expect(button('Cancel')).toBeUndefined();
-    await act(async () => done({ data: null, error: { code: '42501' } }));
+    act(() => done({ data: null, error: { code: '42501' } }));
     await flush();
     expect(text()).toContain('Couldn’t save. Nothing changed.');
     await tap('Try again');
