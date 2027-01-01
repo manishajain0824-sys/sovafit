@@ -1,5 +1,5 @@
 begin;
-select plan(83);
+select plan(84);
 
 -- 20261231240000_assistant_access.sql: which coaches have the coach assistant (Sova), per coach and workspace, set only
 -- from the admin dashboard (design spec, section 2 item 20). No row = off. Nobody signed in to the website or the app
@@ -102,8 +102,12 @@ select is((select count(*)::int from public.admin_audit_log where action like 'a
   'and none wrote the audit log');
 
 -- Until the clients' off switch is live, only test accounts can be given Sova (the database refuses, not just the page).
+select ok(private.assistant_client_switch_live(), 'the off switch is marked live (20261231240100_assistant_switch_live.sql)');
+-- The guard still holds for a database where it is not: put it back to false for these checks (rolled back at the end).
+create or replace function private.assistant_client_switch_live() returns boolean
+  language sql stable set search_path = '' as $$ select false $$;
 select tests.act_as_aal(:'adm', 'aal2');
-select is(public.admin_assistant_client_switch_live(), false, 'the off switch is not live until a migration says so');
+select is(public.admin_assistant_client_switch_live(), false, 'the page is told when the off switch is not live');
 select throws_ok(format('select public.admin_assistant_access_add(%L, %L)', :'ws_a', :'coach_a'), 'P0001',
   'admin: clients can''t turn Sova off yet, so only test accounts', 'a real coach cannot get it yet');
 select tests.act_as_aal(:'ro', 'aal2');
@@ -118,7 +122,7 @@ select is(public.admin_assistant_access_remove(:'ws_c', :'coach_c'), true, 'and 
 reset role;
 update public.workspaces set is_test = false where id = :'ws_c';
 select is((select count(*)::int from public.assistant_access), 0, 'nothing is left');
--- From here on the switch is live (as the later migration that flips it will say).
+-- From here on the switch is live again.
 create or replace function private.assistant_client_switch_live() returns boolean
   language sql stable set search_path = '' as $$ select true $$;
 

@@ -89,6 +89,18 @@ describe('Sova read tools (in the browser, with the coach token)', () => {
     });
   });
 
+  it('marks client names as client-written text (the client types their own name)', async () => {
+    for (const tool of ['list_clients', 'who_needs_me_today']) {
+      const r = await runReadTool(tool, {}, reads, {});
+      const data = JSON.parse(r.content) as { clients: { client_name: unknown }[] };
+      expect(data.clients.map((c) => c.client_name)).toEqual([
+        { client_text: 'Alex Rivera' },
+        { client_text: 'Jordan Park' },
+        { client_text: 'Sam Lee' },
+      ]);
+    }
+  });
+
   it('refuses bad arguments and unknown or confirm tools', async () => {
     expect((await runReadTool('get_client_week', { client_id: 'x,client_id.not.is.null' }, reads, {})).isError).toBe(true);
     expect((await runReadTool('run_sql', {}, reads, {})).isError).toBe(true);
