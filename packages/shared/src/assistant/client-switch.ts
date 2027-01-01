@@ -10,16 +10,18 @@ const WORD_NAMES = new Set(
   'will may mark grant bill chase hope faith grace joy rose lily daisy ivy dawn eve april june august summer autumn art pat sue rob drew rich frank jack chuck dean miles guy gene ray sky skye max penny ruby pearl crystal amber olive ginger hunter mason cooper carter parker baker gray grey lane reed wade cliff glen heath brook brooke river rain storm star angel christian earnest ernest victor major king prince duke noble justice honor harmony melody carol robin jay finn buck skip chip bob nick josh don ken lance pierce trace trip tip wren'.split(' '),
 );
 
-const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[\u2018\u2019]/g, "'");
+export const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[\u2018\u2019]/g, "'");
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? '';
+export const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? '';
 
 function says(question: string, name: string, cautious: boolean): boolean {
   if (!name) return false;
   const found = question.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${escape(name).replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'giu'));
   for (const m of found) {
     if (!cautious) return true;
-    const starts = /(^|[.!?\n])\s*$/.test(question.slice(0, m.index));
+    const before = question.slice(0, m.index);
+    const said = before.trimEnd();
+    const starts = said === '' || /[.!?]$/.test(said.slice(-1)) || before.slice(said.length).includes('\n');
     if (!starts && /^\p{Lu}/u.test(m[0])) return true;
   }
   return false;
@@ -42,6 +44,52 @@ export function offClientNamed<T extends NamedClient>(question: string, off: rea
   );
 }
 
+/** The known clients a text names, by full name; else by first name (everyone who shares it). */
+export function clientsSaid<T extends NamedClient>(text: string, clients: readonly T[]): T[] {
+  const q = plain(text);
+  const full = clients.filter((c) => /\s/.test(c.name.trim()) && says(q, plain(c.name.trim()), false));
+  const taken = new Set(full.map((c) => plain(firstOf(c.name)).toLowerCase()));
+  const byFirst = clients.filter((c) => {
+    const first = plain(firstOf(c.name));
+    return !taken.has(first.toLowerCase()) && says(q, first, WORD_NAMES.has(first.toLowerCase()));
+  });
+  return [...full, ...byFirst];
+}
+
+/** Lower case, no accents, split at everything that is not a letter or a number. */
+const wordsOf = (s: string): string[] => plain(s).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+/**
+ * Does a text hold any part of these people's names? Used before a question is shared, so it is stricter than
+ * clientsSaid: a last name counts, and so does a name that is also a word. The database checks the same
+ * (assistant_send_feedback, migration 20270101020000).
+ */
+export function namesAnyOf(text: string, people: readonly { name: string }[]): boolean {
+  const said = new Set(wordsOf(text));
+  const whole = plain(text).toLowerCase().replace(/\s+/g, ' ');
+  return people.some((p) => {
+    const full = plain(p.name).toLowerCase().trim().replace(/\s+/g, ' ');
+    // A full name, or one in a script that is written without spaces, counts anywhere in the text.
+    return wordsOf(p.name).some((w) => w.length > 1 && (said.has(w) || said.has(`${w}s`))) || (/[^ -~]| /.test(full) && whole.includes(full));
+  });
+}
+
+/** A text with every known client's name taken out: full names, then first and last names on their own. */
+export function withoutClientNames(text: string, clients: readonly NamedClient[], instead = 'the client'): string {
+  let out = text.normalize('NFC');
+  const swap = (name: string, flags: string) => {
+    if (name.length > 1) out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escape(name.normalize('NFC')).replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, flags), instead);
+  };
+  for (const c of clients) for (const n of new Set([c.name.trim(), plain(c.name.trim())])) if (/\s/.test(n)) swap(n, 'giu');
+  for (const c of clients) {
+    for (const part of c.name.trim().split(/\s+/)) {
+      // "Will" and "press" are names and words: with a capital only, and everyday words are taken out either way.
+      const word = WORD_NAMES.has(plain(part).toLowerCase());
+      for (const n of new Set([part, plain(part)])) swap(n, word || part !== firstOf(c.name) ? 'gu' : 'giu');
+    }
+  }
+  return out;
+}
+
 /** A coach whose name isn't known (never in the drawing): "Your coach" at the start of a sentence, "your coach" inside one. */
 const start = (coach: string | null) => coach || 'Your coach';
 const mid = (coach: string | null) => coach || 'your coach';
@@ -61,6 +109,8 @@ export const assistantSwitchWords = {
   ],
   noticeNeverLabel: 'Never read:',
   noticeNever: 'Photos, documents, Apple Health readings, body measurements, your email and phone number.',
+  /** Word for word on both privacy pages too (apps/web sova-words.test.tsx). */
+  noticePlans: 'Sova also uses your calorie targets, meal and workout plans and food notes to build plans for your coach. Anything written in your messages is included.',
   noticeProvider: (coach: string | null) =>
     `To answer, Sovafit sends what ${mid(coach)} types and this data to Anthropic, the company behind Claude, in the United States. Anthropic says it doesn’t train its AI on it by default and normally deletes it within 30 days; content it flags for misuse can be kept longer.`,
   noticeKeep: 'Keep it on',

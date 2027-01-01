@@ -45,10 +45,21 @@ select is(
     'admin_me',                    -- the caller's own admin row
     'analytics_internal',          -- yes/no about the caller's own email (internal analytics list); reads no workspace data
     'assistant_client_allowed',    -- yes/no for a client of a workspace in my_coach_workspaces (two-step built in)
+    'assistant_client_swaps',      -- one client's swap switch; private.assistant_settings_guard, and assistant_client_allowed
     'assistant_clients_off',       -- refuses unless the workspace is in my_coach_workspaces (two-step built in)
     'assistant_ids_off',           -- refuses unless the workspace is in my_coach_workspaces (two-step built in)
+    'assistant_meal_foods',        -- shared foods and the workspace's own, only for my_assistant_workspace (two-step built in)
+    'assistant_my_units',          -- the caller's own units; private.assistant_coach_guard: is_coach_of, my_assistant_workspace (two-step built in)
     'assistant_reaches_me',        -- yes/no about the caller as a client: does their coach have Sova; reads no rows back
     'assistant_read_clients',      -- names only for a workspace in my_coach_workspaces (two-step built in)
+    'assistant_set_calories',      -- one client's calories; private.assistant_settings_guard: is_coach_of, my_assistant_workspace (two-step built in)
+    'assistant_set_client_swaps',  -- one client's swap switch; private.assistant_settings_guard, and assistant_client_allowed
+    'assistant_set_my_units',      -- the caller's own units only; private.assistant_coach_guard
+    'assistant_set_temporary_goal', -- same guard
+    'assistant_set_week_plan',     -- same guard
+    'assistant_settings_client',   -- same guard, and assistant_client_allowed
+    'assistant_swaps_on_for_all',  -- swap switches of the coach's workspace; private.assistant_coach_guard
+    'assistant_swaps_overview',    -- same guard; names only of clients who allow the assistant
     'can_delete_progress_photo_file', -- storage policy: only files in the caller's own folder that no photo uses
     'can_read_progress_photo_file',   -- storage policy: own folder, or coach via my_coach_workspaces (two-step built in)
     'claim_invites',               -- a client claiming invites to their own email; refuses coaches

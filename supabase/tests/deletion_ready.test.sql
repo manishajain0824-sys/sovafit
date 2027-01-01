@@ -27,6 +27,12 @@ select is(
     'assessments(client_id)>auth.users:c', 'assessments(coach_id)>auth.users:n',
     -- Sova access: goes with the coach; the admin who added it is only a note.
     'assistant_access(added_by)>auth.users:n', 'assistant_access(coach_id)>auth.users:c',
+    -- A counted Sova call goes with the coach.
+    'assistant_calls(coach_id)>auth.users:c',
+    -- A coach's Sova uses and cost per day go with the coach.
+    'assistant_coach_day(coach_id)>auth.users:c',
+    -- A thumbs up or down on a Sova answer goes with the coach who gave it.
+    'assistant_feedback(coach_id)>auth.users:c',
     'automation_runs(client_id)>auth.users:c', 'automation_settings(client_id)>auth.users:c', 'automation_settings(updated_by)>auth.users:n',
     'award_bonus_queue(client_id)>auth.users:c', 'awards(client_id)>auth.users:c',
     'billing_cancel_requests(requested_by)>auth.users:n', 'billing_checkout_attempts(created_by)>auth.users:n',
@@ -318,6 +324,9 @@ insert into public.metric_layouts (workspace_id, client_id, tile_order, updated_
   (:'ws', null, array['waist_cm'], :'vic');
 -- Vic's answer about the coach's assistant.
 insert into public.client_assistant_choices (workspace_id, client_id, allowed) values (:'ws', :'vic', false);
+-- A thumbs down on a Sova answer saved under Vic's id (goes with the account).
+insert into public.assistant_feedback (workspace_id, coach_id, answer_kind, thumb, reason, question)
+values (:'ws', :'vic', 'which', 'down', 'wrong_client', 'Which client?');
 -- Vic's own Metrics prefs, and another client's row last changed by Vic (a user column the delete must clear).
 insert into public.client_metric_prefs (workspace_id, client_id, hidden, updated_by) values (:'ws', :'vic', array['vo2_max'], :'vic'),
   (:'ws', :'kay', '{}', :'vic');

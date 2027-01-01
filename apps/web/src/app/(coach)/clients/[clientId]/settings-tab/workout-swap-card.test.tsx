@@ -125,6 +125,9 @@ describe('Apply to all clients', () => {
       await Promise.resolve();
     });
     expect(document.body.textContent).toContain('Applies to your 24 clients.');
+    // A swap is for today only, never for another day.
+    expect(document.body.textContent).toContain('Today’s workout for any workout in their program');
+    expect(document.body.textContent).not.toContain('any day');
     const radios = [...document.body.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
     expect(radios.map((r) => r.checked)).toEqual([true, false]);
     await act(async () => {

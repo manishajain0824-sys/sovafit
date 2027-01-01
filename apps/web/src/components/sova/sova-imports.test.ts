@@ -41,12 +41,19 @@ function graph(entry: string): Set<string> {
 
 const isServerAction = (f: string) => /^\s*['"]use server['"]/m.test(readFileSync(f, 'utf8'));
 const SEND = join(LIB, 'send.ts');
+const WORKOUT = join(LIB, 'workout-confirm.ts');
+/** Thumbs on an answer: the kind, the thumb, a reason, the question only when shared. Never a message or client data. */
+const FEEDBACK = join(LIB, 'feedback.ts');
+const MEAL = join(LIB, 'meal-confirm.ts');
+const SETTINGS = join(LIB, 'settings-confirm.ts');
+const SWITCH = join(LIB, 'switch-confirm.ts');
+const WRITES = [SEND, WORKOUT, MEAL, SETTINGS, SWITCH, FEEDBACK];
 
 describe('Sova: sending is reachable only from the Confirm button', () => {
   it('the loop, the read tools and the proxy call never reach the send, an action or a server module', () => {
-    for (const entry of ['loop.ts', 'tools.ts', 'proxy.ts', 'reads.ts', 'render.ts', 'routes.ts']) {
+    for (const entry of ['loop.ts', 'ready.ts', 'tools.ts', 'proxy.ts', 'reads.ts', 'render.ts', 'routes.ts', 'skill-base.ts', 'workout.ts', 'workout-reads.ts', 'workout-cards.ts', 'paste.ts', 'meal.ts', 'meal-reads.ts', 'meal-cards.ts', 'settings.ts', 'settings-reads.ts', 'settings-cards.ts']) {
       const g = graph(join(LIB, entry));
-      expect([...g].filter((f) => f === SEND || isServerAction(f) || /actions\.tsx?$/.test(f)), entry).toEqual([]);
+      expect([...g].filter((f) => WRITES.includes(f) || isServerAction(f) || /actions\.tsx?$/.test(f)), entry).toEqual([]);
     }
   });
 
@@ -64,15 +71,82 @@ describe('Sova: sending is reachable only from the Confirm button', () => {
     expect(text).not.toMatch(/autoFocus|onKeyDown|<form/);
   });
 
+  it('the workout write works the same way: one call per card, in its Confirm button only', () => {
+    expect(FILES.filter((f) => importsOf(f).some((s) => resolveImport(f, s) === WORKOUT)).sort()).toEqual([join(UI, 'paste-confirm-card.tsx'), join(UI, 'workout-confirm-card.tsx')]);
+    for (const file of ['workout-confirm-card.tsx', 'paste-confirm-card.tsx']) {
+      const text = readFileSync(join(UI, file), 'utf8');
+      expect(text.match(/confirmSovaWorkout\(/g), file).toHaveLength(1);
+      expect(text, file).toMatch(/async function onConfirm\(\) \{[^}]*confirmSovaWorkout\(/s);
+      expect(text.match(/onConfirm\b/g), file).toHaveLength(2);
+      expect(text, file).toMatch(/<button[^>]*onClick=\{\(\) => void onConfirm\(\)\}>/);
+      expect(text, file).not.toMatch(/autoFocus|onKeyDown|<form/);
+    }
+    // Its one write is the checked database function, and it never counts as a question to the model.
+    const write = readFileSync(WORKOUT, 'utf8');
+    expect([...write.matchAll(/\.rpc\(\s*'([a-z_]+)'/g)].map((m) => m[1])).toEqual(['assistant_create_workout']);
+    expect(write).not.toMatch(/\.(insert|update|upsert|delete)\(|\.from\(|functions\.invoke/);
+  });
+
+  it('thumbs write one row through their own database function, and only from the drawer', () => {
+    const text = readFileSync(FEEDBACK, 'utf8');
+    expect([...text.matchAll(/\.rpc\(\s*'([a-z_]+)'/g)].map((m) => m[1])).toEqual(['assistant_send_feedback']);
+    expect(text).not.toMatch(/\.(insert|update|upsert|delete)\(|\.from\(|functions\.invoke/);
+    const importers = FILES.filter((f) => importsOf(f).some((s) => resolveImport(f, s) === FEEDBACK));
+    expect(importers.sort()).toEqual([join(UI, 'ready-answer.tsx'), join(UI, 'sova-panel.tsx')].sort());
+  });
+
+  it('the meal plan writes work the same way: one card and one call each, in its Confirm button only', () => {
+    expect(FILES.filter((f) => importsOf(f).some((s) => resolveImport(f, s) === MEAL)).sort()).toEqual([join(UI, 'meal-confirm-card.tsx'), join(UI, 'meal-end-card.tsx')]);
+    for (const [file, call, other] of [['meal-confirm-card.tsx', 'confirmSovaMealPlan', 'endSovaMealPlan'], ['meal-end-card.tsx', 'endSovaMealPlan', 'confirmSovaMealPlan']] as const) {
+      const text = readFileSync(join(UI, file), 'utf8');
+      expect(text.match(new RegExp(`${call}\\(`, 'g')), file).toHaveLength(1);
+      expect(text, file).not.toContain(other);
+      expect(text, file).toMatch(new RegExp(`async function onConfirm\\(\\) \\{[^}]*${call}\\(`, 's'));
+      expect(text.match(/onConfirm\b/g), file).toHaveLength(2);
+      expect(text, file).toMatch(/<button[^>]*onClick=\{\(\) => void onConfirm\(\)\}>/);
+      expect(text, file).not.toMatch(/autoFocus|onKeyDown|<form/);
+    }
+    const write = readFileSync(MEAL, 'utf8');
+    expect([...write.matchAll(/\.rpc\(\s*'([a-z_]+)'/g)].map((m) => m[1])).toEqual(['assistant_assign_meal_plan', 'assistant_end_meal_plan']);
+    expect(write).not.toMatch(/\.(insert|update|upsert|delete)\(|\.from\(|functions\.invoke/);
+  });
+
+  it('the settings writes work the same way: one card, one call, in its Confirm button only', () => {
+    expect(FILES.filter((f) => importsOf(f).some((s) => resolveImport(f, s) === SETTINGS))).toEqual([join(UI, 'settings-confirm-card.tsx')]);
+    const text = readFileSync(join(UI, 'settings-confirm-card.tsx'), 'utf8');
+    expect(text.match(/confirmSovaSettings\(/g)).toHaveLength(1);
+    expect(text).toMatch(/async function onConfirm\(\) \{[^}]*confirmSovaSettings\(/s);
+    expect(text.match(/onConfirm\b/g)).toHaveLength(2);
+    expect(text).toMatch(/<button[^>]*onClick=\{\(\) => void onConfirm\(\)\}>/);
+    expect(text).not.toMatch(/autoFocus|onKeyDown|<form/);
+    // Calories and plans only: nothing that touches sign-in, billing, deleting or who can see what.
+    const write = readFileSync(SETTINGS, 'utf8');
+    expect([...write.matchAll(/\.rpc\(\s*'([a-z_]+)'/g)].map((m) => m[1])).toEqual(['assistant_set_calories', 'assistant_set_temporary_goal', 'assistant_set_week_plan']);
+    expect(write).not.toMatch(/\.(insert|update|upsert|delete)\(|\.from\(|functions\.invoke/);
+  });
+
+  it('the workout swap and units writes work the same way: one card, one call, in its Confirm button only', () => {
+    expect(FILES.filter((f) => importsOf(f).some((s) => resolveImport(f, s) === SWITCH))).toEqual([join(UI, 'switch-confirm-card.tsx')]);
+    const text = readFileSync(join(UI, 'switch-confirm-card.tsx'), 'utf8');
+    expect(text.match(/confirmSovaSwitch\(/g)).toHaveLength(1);
+    expect(text).toMatch(/async function onConfirm\(\) \{[^}]*confirmSovaSwitch\(/s);
+    expect(text.match(/onConfirm\b/g)).toHaveLength(2);
+    expect(text).toMatch(/<button[^>]*onClick=\{\(\) => void onConfirm\(\)\}>/);
+    expect(text).not.toMatch(/autoFocus|onKeyDown|<form/);
+    const write = readFileSync(SWITCH, 'utf8');
+    expect([...write.matchAll(/\.rpc\(\s*'([a-z_]+)'/g)].map((m) => m[1])).toEqual(['assistant_set_client_swaps', 'assistant_swaps_on_for_all', 'assistant_set_my_units']);
+    expect(write).not.toMatch(/\.(insert|update|upsert|delete)\(|\.from\(|functions\.invoke/);
+  });
+
   it('no Sova file holds a server action, and only the send writes', () => {
     for (const f of FILES) {
       expect(isServerAction(f), f).toBe(false);
-      if (f === SEND) continue;
+      if (WRITES.includes(f)) continue;
       const text = readFileSync(f, 'utf8');
       expect(text, f).not.toMatch(/\.(insert|update|upsert|delete)\(/);
       // Read-only database functions only, called as GET.
       for (const m of text.matchAll(/\.rpc\(\s*'([a-z_]+)', \{[^}]*\}(?:, \{[^}]*\})?\)/g)) {
-        expect(['assistant_read_clients', 'assistant_clients_off', 'assistant_read_finished', 'assistant_read_inbox', 'assistant_read_week', 'assistant_read_messages'], f).toContain(m[1]);
+        expect(['assistant_read_clients', 'assistant_clients_off', 'assistant_read_finished', 'assistant_read_inbox', 'assistant_read_week', 'assistant_read_messages', 'assistant_meal_recipes', 'assistant_meal_foods', 'assistant_meal_clients', 'assistant_settings_client', 'assistant_client_swaps', 'assistant_swaps_overview', 'assistant_my_units'], f).toContain(m[1]);
         expect(m[0], f).toContain('{ get: true }');
       }
       expect(text.match(/\.rpc\(/g)?.length ?? 0, f).toBe([...text.matchAll(/\.rpc\(\s*'[a-z_]+', \{[^}]*\}, \{ get: true \}\)/g)].length);

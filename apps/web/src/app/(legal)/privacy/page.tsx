@@ -41,6 +41,10 @@ export default function PrivacyPage() {
           sessions in the app or on the coach website.
         </p>
         <p>
+          If you are a coach, Sovafit also keeps your <b>Sova use:</b> how many times you used Sova each day and what it
+          cost, kept 35 days, never what you asked.
+        </p>
+        <p>
           When something breaks, we also get a crash report: the kind of error and where in our code it happened, never what
           was on your screen or anything you typed. It follows the same &ldquo;Share anonymous usage statistics&rdquo; switch.
         </p>
@@ -96,14 +100,18 @@ export default function PrivacyPage() {
           their clients. To answer, Sovafit sends what your coach types and the data needed for the question to
           Anthropic (the company behind Claude, in the United States): your name and whether you are active,
           when you joined and last trained, your workouts from the last 7 days (names, done or missed) and
-          recent messages between you and your coach. Photos, documents, health app readings, body measurements,
-          email addresses and phone numbers are not looked up by Sova. Anthropic says it does not train its
+          recent messages between you and your coach. Sova also uses your calorie targets, meal and workout plans and
+          food notes to build plans for your coach. Anything written in your messages is included. Photos, documents,
+          health app readings, body measurements, email addresses and phone numbers are not looked up by Sova. Anthropic says it does not train its
           models on this data by default and normally deletes it within 30 days; content it flags for misuse can
           be kept longer.
         </p>
         <p>
           Sovafit does not save your coach’s conversations with Sova. A message Sova drafts is sent to you only
-          when your coach confirms it.
+          when your coach confirms it. When your coach rates an answer from Sova with a thumb up or down, we keep the kind
+          of answer, the thumb and any reason they pick, linked to your coach’s account. Your coach’s question is kept
+          only if they choose to share it with Sovafit; it may mention you, and only Sovafit staff can read it. We delete
+          all of this after 30 days, and at once if your coach deletes their account.
         </p>
       </LegalSection>
       <LegalSection title="Deleting your data">

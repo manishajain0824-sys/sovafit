@@ -128,6 +128,7 @@ function ShellChrome({ coach, children }: { coach: GateCoach; children: ReactNod
       limits={shown.limits}
       now={now}
       person={person}
+      units={coach.unitPrefs}
       skipLink={false}
     >
       {children}
