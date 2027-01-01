@@ -1,12 +1,15 @@
 // Chat info and Group info (drawing 2026-12-30, 1-info): the hero card with Search, the Media card, a link row, and
 // the plain screen header the info, Search and Media screens share.
 import type { ReactNode } from 'react';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { mediaCountLabel } from '@caltracker/shared';
+import { accentSmall } from '@caltracker/design-tokens';
 import { PhotoIcon } from '@/components/community/icons';
 import { SearchIcon } from '@/components/food/icons';
 import { font } from '@/components/food/food-type';
 import { Card } from '@/components/ui';
+import { KitAccentEdge } from '@/components/ui/accent-edge';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { isLargeText } from '@/lib/chat-format';
 import { palette, pressedOpacity, space, TITLE_MAX_SCALE } from '@/theme/theme';
@@ -61,14 +64,33 @@ export function AccentButton({ label, icon, onPress, accessibilityHint, testID, 
 }
 
 /** The chat's picture, name and line under it, the short accent line, and Search. */
-export function InfoHero({ avatar, title, sub, onSearch, titleTestID }: { avatar: ReactNode; title: string; sub: string; onSearch: () => void; titleTestID?: string }) {
-  const { text } = useTheme();
+export function InfoHero({ avatar, title, sub, onSearch, titleTestID, onChangePhoto, onRename }: { avatar: ReactNode; title: string; sub: string; onSearch: () => void; titleTestID?: string; onChangePhoto?: () => void; onRename?: () => void }) {
+  const { text, colors, scheme } = useTheme();
+  // Camera and pencil take the kit's accent colour (slate in Light, orange in Dark), as drawn.
+  const badgeIcon = accentSmall[scheme].line;
+  const badge = { backgroundColor: colors.card, borderColor: colors.selectedEdge };
   return (
     <Card variant="hero" style={styles.hero} testID="info-hero">
-      <AccentRing width={2}>{avatar}</AccentRing>
-      <Text style={[text('screenTitle'), styles.heroTitle]} maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={2} testID={titleTestID}>
-        {title}
-      </Text>
+      <KitAccentEdge />
+      <View>
+        <AccentRing width={2}>{avatar}</AccentRing>
+        {/* The group's admin (or coach): a small camera badge on the picture (drawing 2026-12-30, group admin). */}
+        {onChangePhoto ? (
+          <Pressable testID="group-photo-edit" accessibilityRole="button" accessibilityLabel="Change group picture" onPress={onChangePhoto} hitSlop={8} style={({ pressed }) => [styles.badge, badge, pressed && styles.pressed]}>
+            <CameraBadgeIcon color={badgeIcon} />
+          </Pressable>
+        ) : null}
+      </View>
+      <View style={styles.titleRow}>
+        <Text style={[text('screenTitle'), styles.heroTitle, styles.titleText]} maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={2} testID={titleTestID}>
+          {title}
+        </Text>
+        {onRename ? (
+          <Pressable testID="group-rename" accessibilityRole="button" accessibilityLabel="Rename group" onPress={onRename} hitSlop={8} style={({ pressed }) => [styles.pencil, badge, pressed && styles.pressed]}>
+            <PencilBadgeIcon color={badgeIcon} />
+          </Pressable>
+        ) : null}
+      </View>
       <Text style={[text('caption'), styles.center]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>{sub}</Text>
       <View style={styles.accent} />
       <AccentButton label="Search" icon={<SearchIcon size={16} />} onPress={onSearch} accessibilityHint="Find a message in this chat" testID="info-search" />
@@ -146,7 +168,28 @@ export function EmptyCard({ icon, title, line, testID }: { icon: 'search' | 'pho
   );
 }
 
+function CameraBadgeIcon({ color }: { color: string }) {
+  return (
+    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+      <Circle cx={12} cy={13} r={3.5} />
+    </Svg>
+  );
+}
+
+function PencilBadgeIcon({ color }: { color: string }) {
+  return (
+    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M4 20l4-1 11-11-3-3L5 16z" />
+    </Svg>
+  );
+}
+
 const styles = StyleSheet.create({
+  badge: { position: 'absolute', right: -2, bottom: -2, width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[2], maxWidth: '100%' },
+  titleText: { flexShrink: 1 },
+  pencil: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: space[2.5], paddingHorizontal: space[4], paddingVertical: space[2] },
   headerText: { flex: 1 },
   hero: { alignItems: 'center', gap: space[2], paddingVertical: space[6] },

@@ -1,4 +1,4 @@
-import { WorkoutDoc, completeSet, completeSetWith, pickChoice, resolveSetValues, startLogFromWorkout, type WorkoutLogDoc } from '@caltracker/shared';
+import { WorkoutDoc, completeSet, completeSetWith, loggerSetValues, pickChoice, resolveSetValues, startLogFromWorkout, type WorkoutLogDoc } from '@caltracker/shared';
 import { describe, expect, it } from 'vitest';
 import type { LastResults } from './log-api';
 import { buildSections, prefillSets } from './log-flow-model';
@@ -381,5 +381,28 @@ describe('kg client on an lb plan (after #245)', () => {
     expect(plan.steps[0].values).toEqual(inApp);
     expect(plan.steps[0].values!.weightKg).not.toBeCloseTo(35 * LB, 3);
     expect(plan.steps[0].amount[0]).toBe(`${inApp.weightKg} kg`);
+  });
+});
+
+describe('lockCardPlan: added weight on a bodyweight exercise', () => {
+  // Set 1 was done with 45 lb added; set 2's box carries it, so the card has to as well.
+  const log = () => {
+    const bare = () => set('normal', { targetWeightKg: null });
+    const l = logOf([block('straight', [exercise('Bodyweight Squat', [bare(), bare(), bare()], 'reps')])]);
+    return tick(l, setIds(l, 0)[0]);
+  };
+
+  // The Android notification passes the logger's own pre-fill: its "Log set" must save what the box shows.
+  it("with the logger's pre-fill, shows and ticks the added weight", () => {
+    const plan = lockCardPlan(log(), 'lb', {}, undefined, NOW_MS, loggerSetValues)!;
+    expect(plan.steps[0].amount).toEqual(['45 lb', '×', '10']);
+    expect(plan.steps[0].values?.weightKg).toBeCloseTo(45 * LB, 1);
+    expect(plan.steps[1].values?.weightKg).toBeCloseTo(45 * LB, 1);
+  });
+
+  it('by default (the iPhone card) is unchanged', () => {
+    const plan = lockCardPlan(log(), 'lb', {}, undefined, NOW_MS)!;
+    expect(plan.steps[0].amount).toEqual(['Bodyweight', '×', '10']);
+    expect(plan.steps[0].values?.weightKg).toBeNull();
   });
 });

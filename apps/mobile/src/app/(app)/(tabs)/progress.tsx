@@ -25,6 +25,7 @@ import { useProgressFacts } from '@/lib/use-progress-facts';
 import { weekStatBoxes } from '@/lib/week-stat-boxes';
 import { useBody, useFoodRange, useMetrics, useMyFlags, usePullRefresh } from '@/lib/use-progress-data';
 import { YouFlagsCard } from '@/components/flags/you-flags-card';
+import { YearGoalRow, YearRecapProgressCard } from '@/components/year-recap/progress-card';
 import { PROGRESS_PHOTOS_ENABLED } from '@/lib/progress-photos-flag';
 import { ProgressPhotosCard } from '@/components/progress/photos-card';
 import { useSession } from '@/lib/session';
@@ -104,6 +105,8 @@ export default function ProgressScreen() {
         </View>
         <HeaderIcons idPrefix="you" />
       </View>
+      <YearRecapProgressCard />
+      <YearGoalRow />
 
       <SectionLabel>This week</SectionLabel>
       <Card variant="hero" testID="progress-week-card">

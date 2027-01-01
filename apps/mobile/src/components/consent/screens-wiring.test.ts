@@ -16,6 +16,12 @@ describe('with the switch off, today’s screens', () => {
     expect(invite).toContain('<ErrorText testID="join-error" code={error.code}>{error.text}</ErrorText>');
   });
 
+  it('Join sends what the question was about: this link, or the coach shown on Home', () => {
+    expect(invite).toContain('await join({ token })');
+    expect(home).toContain('join: () => void joinCoach(pendingInvite)');
+    expect(home).toContain('await join({ workspaceId: asked.workspaceId })');
+  });
+
   it('joining while signed in asks nothing first, and Not now is today’s button', () => {
     expect(invite).toContain('useState<boolean | null>(consentOn ? null : false)');
     expect(invite).toContain('<TextButton testID="join-invite-not-now" title="Not now"');

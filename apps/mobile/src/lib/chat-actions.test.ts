@@ -59,6 +59,12 @@ describe('a failed action says why', () => {
     expect(e).toMatchObject({ why: 'too_late', message: "The 15 minutes to edit are over, so this can't be saved." });
   });
 
+  it('the 2 days to delete are over: the plain line, never the server\'s words', async () => {
+    db.rpc.mockResolvedValueOnce({ error: { code: '22023', message: 'The 2 days to delete are over', hint: 'delete_too_late' } });
+    const e = await deleteOwnMessage('private', 'm').catch((x: unknown) => x);
+    expect(e).toMatchObject({ why: 'too_late', message: 'Messages can only be deleted for 2 days after sending, so this one stays.' });
+  });
+
   it('the message was deleted or removed meanwhile: only the database saying so counts', async () => {
     db.rpc.mockResolvedValueOnce({ error: { code: '22023', message: 'That message was deleted', hint: 'message_gone' } });
     expect(await why(editMessage('group', 'm', 'x'))).toBe('gone');

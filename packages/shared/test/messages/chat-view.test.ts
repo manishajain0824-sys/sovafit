@@ -58,6 +58,11 @@ describe('messageMenuItems', () => {
   it('drops Edit once it is not allowed (15 minutes, archived, photo only)', () => {
     expect(messageMenuItems({ ...base, mine: true, editable: false })).toEqual(['copy', 'delete']);
   });
+  it('drops Delete after the 2 days to delete, and keeps Copy', () => {
+    expect(messageMenuItems({ ...base, mine: true, editable: false, deletable: false })).toEqual(['copy']);
+    expect(messageMenuItems({ ...base, mine: true, editable: false, deletable: true })).toEqual(['copy', 'delete']);
+    expect(messageMenuItems({ ...base, deletable: false })).toEqual(['copy', 'remove']);
+  });
   it('has Copy only when there are words', () => {
     expect(messageMenuItems({ ...base, mine: true, hasWords: false })).toEqual(['delete']);
     expect(messageMenuItems({ ...base, hasWords: false })).toEqual(['remove']);
@@ -204,8 +209,20 @@ describe('phoneMessageMenu (press and hold on the phone)', () => {
     expect(phoneMessageMenu(base)).toEqual({ reactions: true, items: ['reply', 'copy', 'edit', 'delete'] });
   });
 
+  it('a group admin gets Remove message on others\' messages, between Copy and Report', () => {
+    const others = { ...base, mine: false, canReport: true, canBlock: true };
+    expect(phoneMessageMenu({ ...others, canRemove: true })?.items).toEqual(['reply', 'copy', 'remove', 'report', 'block']);
+    expect(phoneMessageMenu(others)?.items).toEqual(['reply', 'copy', 'report', 'block']);
+    expect(phoneMessageMenu({ ...others, canRemove: true, archived: true })?.items).not.toContain('remove');
+    expect(phoneMessageMenu({ ...base, canRemove: true })?.items).not.toContain('remove');
+  });
+
   it('after the 15 minutes there is no Edit', () => {
     expect(phoneMessageMenu({ ...base, editable: false })?.items).toEqual(['reply', 'copy', 'delete']);
+  });
+  it('drops Delete after the 2 days to delete; Reply, Copy and the reactions stay', () => {
+    expect(phoneMessageMenu({ ...base, editable: false, deletable: false })).toEqual({ reactions: true, items: ['reply', 'copy'] });
+    expect(phoneMessageMenu({ ...base, editable: false, deletable: true })?.items).toEqual(['reply', 'copy', 'delete']);
   });
 
   it('my photo without words: no Copy and no Edit, only Delete', () => {

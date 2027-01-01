@@ -111,7 +111,9 @@ test('adding a scan with values (numbers only, no printout upload) shows it in t
   await expect(card).toBeVisible();
   await card.click();
   await expect(page.getByTestId('line-chart')).toBeVisible();
-  await expect(page.getByTestId('chart-point')).toHaveCount(2);
+  // Two dots: the chosen (latest) one and the other.
+  await expect(page.getByTestId('chart-point-active')).toHaveCount(1);
+  await expect(page.getByTestId('chart-point')).toHaveCount(1);
   await expect(page.getByRole('link', { name: /^View printout of the .+ scan$/ })).toHaveCount(1);
 
   const stored = await admin.from('body_measurements').select('attachment_path').eq('client_id', c.id).eq('measured_on', dayOffset(0)).single();
@@ -368,7 +370,7 @@ test('older scans count once the range is All, and the metric chart is keyboard-
   await expect(page).toHaveURL(/[?&]range=all/);
   await cards.getByRole('link', { name: /^Body fat\s+21\.0\s*%\s+−3\.0% over all time\s/ }).click();
   const chart = page.getByTestId('line-chart');
-  await expect(page.getByTestId('chart-point')).toHaveCount(3);
+  await expect(page.getByTestId('chart-point')).toHaveCount(2);
   // One tab stop; the arrow keys move between the three points.
   await chart.focus();
   const read = page.getByTestId('chart-readout');

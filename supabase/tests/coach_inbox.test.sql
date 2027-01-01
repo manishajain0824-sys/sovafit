@@ -95,7 +95,14 @@ select public.delete_own_message(:'m_del');
 select tests.act_as(:'coach_a');
 select ok((select unread = 2 and last_deleted and last_sender_id = :'c5' and last_image_paths = '{}'
   from public.coach_inbox(:'ws_a') where client_id = :'c5'), 'a deleted message is not unread, and the latest one says it is deleted');
+-- Deleting is allowed for 2 days only (20261230920000): sent a minute ago for the delete, then back to its own date.
+reset role;
+update public.messages set created_at = now() - interval '1 minute' where id = :'m_mine';
+select tests.act_as(:'coach_a');
 select public.delete_own_message(:'m_mine');
+reset role;
+update public.messages set created_at = '2026-03-01 08:01+00' where id = :'m_mine';
+select tests.act_as(:'coach_a');
 select ok((select unread = 1 and last_deleted and last_sender_id = :'coach_a' from public.coach_inbox(:'ws_a') where client_id = :'c6'),
   'my own deleted message is the latest; the client''s stays unread');
 select results_eq(format('select client_name from public.coach_inbox(%L) limit 2', :'ws_a'),

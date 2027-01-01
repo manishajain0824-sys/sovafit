@@ -110,6 +110,13 @@ const SECTIONS: LegalSection[] = [
           <li>
             <b>Your content:</b> workouts, programs, exercises and photos, forms, meal ideas, notes and messages.
           </li>
+          <li>
+            <b>Sova use:</b> how many times you used Sova each day and what it cost, kept 35 days, never what you asked.
+          </li>
+          <li>
+            <b>Sova chats:</b> Each of your assistant chats is deleted 90 days after its last message. Only you can see them. Sovafit staff don’t read
+            them. You can delete one chat or all of them at any time.
+          </li>
         </ul>
         <h3>From everyone</h3>
         <ul>
@@ -228,6 +235,12 @@ const SECTIONS: LegalSection[] = [
           and photo, even if you never write, and the messages and reactions you send. Those messages stay in the chat after you leave it.
         </li>
         <li>
+          <b>Turning Sova off for your data:</b> you can stop Sova looking up your data from then on, at any time in the app:
+          Profile, then “My coach’s AI assistant may read my data”. What your coach types to Sova, or what is written in
+          other people’s messages that Sova reads, can still reach Anthropic and may mention you. Your coach can still see
+          your data and help you as before.
+        </li>
+        <li>
           <b>Sovafit staff</b> look at accounts only to fix problems or answer your requests, and we keep a log of key staff
           actions, such as opening an account in support view.
         </li>
@@ -285,6 +298,23 @@ const SECTIONS: LegalSection[] = [
             and open YouTube when you tap it. YouTube sees your IP address and, if you play a video, may store data in your
             browser or app under Google’s privacy policy.
           </li>
+          <li>
+            <b>Sova, the AI assistant for coaches:</b> your coach can ask Sova, an AI assistant in Sovafit, about their
+            clients. To answer, Sovafit sends what your coach types and the data needed for the question to Anthropic (the
+            company behind Claude, in the United States): your name and whether you are active, when you joined and last
+            trained, your workouts from the last 7 days (names, done or missed) and recent messages between you and your
+            coach. Sova also uses your calorie targets, meal and workout plans and food notes to build plans for your coach.
+            Anything written in your messages is included. Photos, documents, health app readings, body measurements, email
+            addresses and phone numbers are not looked up by Sova. Anthropic says it does not train its models on this data by default and normally deletes it
+            within 30 days; content it flags for misuse can be kept longer. Your coach’s conversations with the AI assistant can include details about you. They are saved in Sovafit so your
+            coach can come back to them, and only that coach can read them. Chats linked to you are deleted when you leave your
+            coach or delete your account, and every chat is deleted 90 days after its last message (backup copies expire within 12 months after
+            that). A message Sova drafts is sent to you only when your coach confirms it. When your coach rates an
+            answer from Sova with a thumb up or down, we keep the kind of answer, the thumb and any reason they pick, linked
+            to your coach’s account. Your coach’s question is kept only if they choose to share it with Sovafit; it may
+            mention you, and only Sovafit staff can read it. We delete all of this after 30 days, and at once if your coach
+            deletes their account.
+          </li>
         </ul>
         <p>We will update this list before we start using a new provider that processes your data.</p>
       </>
@@ -298,10 +328,6 @@ const SECTIONS: LegalSection[] = [
         <li>We never sell your data, rent it, or share it for advertising.</li>
         <li>We don’t show ads, and we don’t track you across other companies’ apps or websites.</li>
         <li>We don’t use your data to make decisions about you that have legal effects.</li>
-        <li>
-          Sovafit uses no artificial-intelligence services on your data today. If that changes, we will update this policy
-          first.
-        </li>
       </ul>
     ),
   },

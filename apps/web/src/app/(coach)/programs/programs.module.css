@@ -442,7 +442,7 @@
 .addButton:hover { color: var(--ct-ink); box-shadow: inset 0 0 0 var(--ct-border-width-secondary-button) var(--ct-ink); }
 
 /* ---------- Toast ---------- */
-.toastRegion { position: fixed; z-index: 20; right: var(--ct-space-4); bottom: calc(var(--ct-space-4) + var(--coach-menu-room, 0px)); max-width: min(420px, calc(100vw - 32px)); }
+.toastRegion { position: fixed; z-index: 20; right: var(--ct-space-4); bottom: max(calc(var(--ct-space-4) + var(--coach-menu-room, 0px)), var(--sova-clear, 0px)); max-width: min(420px, calc(100vw - 32px)); }
 .toast {
   display: flex;
   align-items: center;
@@ -456,7 +456,7 @@
 }
 
 /* The bar that offers Undo after a workout is removed: a dark pill in Light, a cream one in Dark (pic-1). */
-.undoRegion { position: fixed; z-index: 20; left: 0; right: 0; bottom: calc(var(--ct-space-6) + var(--coach-menu-room, 0px)); display: flex; justify-content: center; pointer-events: none; }
+.undoRegion { position: fixed; z-index: 20; left: 0; right: 0; bottom: max(calc(var(--ct-space-6) + var(--coach-menu-room, 0px)), var(--sova-clear, 0px)); display: flex; justify-content: center; pointer-events: none; }
 .undoBar {
   display: flex;
   align-items: center;

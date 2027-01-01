@@ -15,6 +15,8 @@ import {
   formatDuration,
   formatSideWeight,
   groupDropSets,
+  isBodyweightLoad,
+  type loggerSetValues,
   loadStyleOf,
   needsPick,
   resolveSetValues,
@@ -169,7 +171,8 @@ const bodyweightStyle = (ex: Pick<LogExerciseDoc, 'exerciseName' | 'trackingType
 export function amountParts(ex: LogExerciseDoc, set: LogSetDoc, values: SetValues, units: UnitsLike): string[] {
   const fields = fieldsFor(ex);
   const load: string[] = [];
-  if (fields.includes('weight') && values.weightKg !== null) load.push(formatSideWeight(values.weightKg, units, sideOpts(ex).weightPerSide));
+  // A reps-only bodyweight exercise has no weight field, but can carry added weight (the logger's "+LB").
+  if (values.weightKg !== null && (fields.includes('weight') || isBodyweightLoad(ex))) load.push(formatSideWeight(values.weightKg, units, sideOpts(ex).weightPerSide));
   if (fields.includes('reps')) {
     const reps = values.reps !== null ? String(values.reps) : set.target.toFailure ? 'to failure' : null;
     if (reps !== null) {
@@ -266,6 +269,7 @@ function buildStep(
   units: UnitsLike,
   last: LastResults,
   history: ProgressionHistory | undefined,
+  prefill: typeof loggerSetValues,
 ): Built | null {
   const page = pageAt(sections, at);
   const block = page ? log.blocks[page.blockIndex] : undefined;
@@ -305,7 +309,7 @@ function buildStep(
   if (!ex || !set) return null;
   const progression = history ? { history, units } : undefined;
   // The same pre-fill the logging screen's boxes show (and its ✓ saves): last time, with Auto progression's weight.
-  const values = resolveSetValues(ex, set.id, prefillSets(ex, last, progression), weightUnitOf(units));
+  const values = prefill(ex, set.id, prefillSets(ex, last, progression), weightUnitOf(units));
   const superset = page.kind === 'superset';
   // The exercise's number only (no A1 / B1 letter, logger-changes board); the Live Activity can't show its colour.
   const tag = superset ? String(cursor.exerciseIndex + 1) : null;
@@ -382,6 +386,8 @@ export function lockCardPlan(
   last: LastResults,
   history: ProgressionHistory | undefined,
   nowMs: number,
+  /** Android passes the logger's own (loggerSetValues: a bodyweight exercise's added weight too); iPhone's card keeps the plain one. */
+  prefill: typeof loggerSetValues = resolveSetValues,
 ): LockCardPlan | null {
   if (log.status !== 'in_progress') return null;
   if (!log.blocks.some((b) => b.exercises.some((e) => e.sets.length > 0))) return null;
@@ -392,7 +398,7 @@ export function lockCardPlan(
     const sections = buildSections(sim);
     const at = lockPlace(sim, sections);
     if (!at) break;
-    const b = buildStep(sim, sections, at, units, last, history);
+    const b = buildStep(sim, sections, at, units, last, history, prefill);
     if (!b) break;
     built.push(b);
     // Nothing can follow a card the app must handle (a pick, numbers to type) until the app has done it.

@@ -4,7 +4,7 @@
 import { useFocusEffect } from './use-focus-effect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { mergeFresh, type ReactionKey } from '@caltracker/shared';
+import { mergeFresh, type QuoteChange, type ReactionKey } from '@caltracker/shared';
 import { deleteOwnMessage, editMessage, setReaction } from './chat-actions';
 import { applyChanged, isNewLostSet, replaceThread, toGroupMessage, type GroupMessage, type GroupMessageRow, type GroupReactionRow } from './group-logic';
 import { loadAround, loadNewer as readNewer } from './chat-search-api';
@@ -41,9 +41,9 @@ export function useGroupThread(groupId: string) {
   const changed = useRef<GroupMessage[]>([]);
 
   const add = useCallback((message: GroupMessage) => {
-    // Away from the latest: a new message would sit below a gap. "Show newer messages" reads it in order.
-    if (anchor.current !== null) return;
     arrived.current.push(message);
+    // Away from the latest: a new message would sit below a gap. It waits for the last page of "Show newer messages".
+    if (anchor.current !== null) return;
     setMessages((prev) => mergeFresh(prev, [message]));
   }, []);
 
@@ -55,13 +55,30 @@ export function useGroupThread(groupId: string) {
 
   // Edits and deletes of messages not held: a quote of one must be read again.
   const [offPage, setOffPage] = useState(0);
+  const [quoteChanges, setQuoteChanges] = useState<QuoteChange[]>([]);
+  const staleQuote = useCallback((change: QuoteChange) => {
+    setOffPage((n) => n + 1);
+    setQuoteChanges((prev) => [...prev, change]);
+  }, []);
 
   const change = useCallback((message: GroupMessage) => {
-    if (!heldNow.current.some((m) => m.id === message.id)) setOffPage((n) => n + 1);
+    if (!heldNow.current.some((m) => m.id === message.id)) staleQuote({ id: message.id, deleted: message.removed === true });
     // Kept until the next fresh read: an earlier page that arrives later must not undo it (see loadEarlier).
     changed.current.push(message);
     setMessages((prev) => applyChanged(prev, message));
-  }, []);
+  }, [staleQuote]);
+
+  /** After I block someone: their messages, photos and quotes go at once, whether or not the next read works. */
+  const dropMessagesOf = useCallback(
+    (senderId: string) => {
+      const others = (m: GroupMessage) => m.senderId !== senderId;
+      arrived.current = arrived.current.filter(others);
+      changed.current = changed.current.filter(others);
+      setMessages((prev) => prev.filter(others));
+      staleQuote({ senderId });
+    },
+    [staleQuote],
+  );
 
   const refetch = useCallback(async () => {
     if (!me) return;
@@ -89,7 +106,10 @@ export function useGroupThread(groupId: string) {
         return;
       }
       setInfo(group);
-      setMessages(replaceThread(rows.map(toGroupMessage), arrived.current, changed.current));
+      // Still below a gap: of what arrived, only the messages just read are put back.
+      const read = new Set(rows.map((r) => r.id));
+      const back = around?.newerMore ? arrived.current.filter((m) => read.has(m.id)) : arrived.current;
+      setMessages(replaceThread(rows.map(toGroupMessage), back, changed.current));
       setHasMore(around ? around.olderMore : rows.length >= GROUP_PAGE_SIZE);
       setStatus('ready');
       void readReactions(rows.map((r) => r.id), () => mine === run.current);
@@ -169,7 +189,8 @@ export function useGroupThread(groupId: string) {
   const lastReadAt = info?.lastReadAt ?? null;
   const marking = useRef(false);
   useEffect(() => {
-    if (marking.current || latestOther === null) return;
+    // Not while a jump loads or newer messages are still to come: the server marks everything up to now as read.
+    if (marking.current || latestOther === null || anchor.current !== null) return;
     if (!shouldMarkRead({ viewing, appActive, conversationId: groupId, latestFromCoach: latestOther, myReadAt: lastReadAt })) return;
     marking.current = true;
     markGroupRead(groupId)
@@ -181,7 +202,7 @@ export function useGroupThread(groupId: string) {
       .finally(() => {
         marking.current = false;
       });
-  }, [groupId, viewing, appActive, latestOther, lastReadAt, refreshList]);
+  }, [groupId, viewing, appActive, latestOther, lastReadAt, hasNewer, landed, refreshList]);
 
   const refresh = useCallback(() => {
     setRefreshing(true);
@@ -208,9 +229,12 @@ export function useGroupThread(groupId: string) {
     const newest = messages[messages.length - 1];
     if (!newest || anchor.current === null) return;
     const mine = run.current;
+    const before = new Set(arrived.current);
     const page = await readNewer<GroupMessageRow>({ kind: 'group', id: groupId }, newest.createdAt, GROUP_COLUMNS);
     if (mine !== run.current) return;
-    setMessages((prev) => changed.current.reduce(applyChanged, mergeFresh(prev, page.rows.map(toGroupMessage))));
+    // What arrived while the last page was on its way is newer than the page.
+    const late = page.more ? [] : arrived.current.filter((m) => !before.has(m));
+    setMessages((prev) => changed.current.reduce(applyChanged, mergeFresh(prev, [...page.rows.map(toGroupMessage), ...late])));
     if (!page.more) {
       anchor.current = null;
       setHasNewer(false);
@@ -261,6 +285,14 @@ export function useGroupThread(groupId: string) {
     },
     [showStored],
   );
+  /** After an admin removed someone else's message: it reads "Message removed" (as for a coach). */
+  const markRemoved = useCallback(
+    (messageId: string) => {
+      const at = new Date().toISOString();
+      return showStored(messageId, (m) => ({ ...m, body: '', imagePaths: [], removed: true, deletedAt: at, deleted: 'coach' }));
+    },
+    [showStored],
+  );
 
-  return { status, info, messages, offPage, reactions, dropReactionsOf, hasMore, hasNewer, landed, jumpTo, loadNewer, refreshing, refresh, loadEarlier, lostPhotos, reactTo, editOwn, deleteOwn };
+  return { status, info, messages, offPage, quoteChanges, reactions, dropReactionsOf, dropMessagesOf, hasMore, hasNewer, landed, jumpTo, loadNewer, refreshing, refresh, loadEarlier, lostPhotos, reactTo, editOwn, deleteOwn, markRemoved };
 }

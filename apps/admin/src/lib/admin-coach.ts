@@ -9,7 +9,7 @@ export type DeletePreview = {
   workspace_name: string;
   coach_id: string | null;
   coach_name: string;
-  counts: { clients: number; staff: number; programs: number; workouts: number; shared_meals: number; custom_exercises: number };
+  counts: { clients: number; staff: number; programs: number; workouts: number; shared_meals: number; custom_exercises: number; /** Saved Sova chats that go too: a number, never their content. */ assistant_chats?: number };
   delete_account_ids: string[];
   /** '' when nothing blocks the delete, else the reason to show. */
   blocker: string;
@@ -19,17 +19,25 @@ export type DeletePreview = {
 
 /** "1 program, 1 workout, 0 shared meals": the library line of the Delete coach dialog. */
 export function libraryLine(counts: DeletePreview['counts']): string {
-  return [plural(counts.programs, 'program'), plural(counts.workouts, 'workout'), plural(counts.shared_meals, 'shared meal')].join(', ');
+  const chats = counts.assistant_chats ? [plural(counts.assistant_chats, 'saved Sova chat')] : [];
+  return [plural(counts.programs, 'program'), plural(counts.workouts, 'workout'), plural(counts.shared_meals, 'shared meal'), ...chats].join(', ');
 }
 
 /** The ✓ line after a delete, with anything that needs a person's attention. */
-export function deletedMessage(r: { workspaceName: string; clientsEmailed: number; emailsFailed: number; accountsNotDeleted: number }): string {
+export function deletedMessage(r: {
+  workspaceName: string;
+  clientsEmailed: number;
+  emailsFailed: number;
+  accountsNotDeleted: number;
+  filesLeft?: boolean;
+}): string {
   const parts = [`${r.workspaceName} deleted`];
   if (r.clientsEmailed > 0) parts.push(`${plural(r.clientsEmailed, 'client')} emailed`);
   if (r.emailsFailed > 0) parts.push(`${plural(r.emailsFailed, 'email')} couldn't be sent (see the function logs)`);
   if (r.accountsNotDeleted > 0) {
     parts.push(`${plural(r.accountsNotDeleted, 'coach account')} couldn't be removed: ask a developer`);
   }
+  if (r.filesLeft) parts.push("some files couldn't be removed: ask a developer");
   return parts.join(' · ');
 }
 

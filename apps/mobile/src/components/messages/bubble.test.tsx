@@ -18,6 +18,7 @@ vi.mock('@caltracker/design-tokens', () => ({ cardLevels: { light: { edge: 'edge
 vi.mock('@/theme/pressed', () => ({ withPressed: (s: unknown) => s }));
 vi.mock('@/theme/italic', () => ({ italicFont: () => ({ fontStyle: 'italic' }) }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'sans' }));
+vi.mock('@/theme/unseen-ink', () => ({ unseenInk: 'unseen-ink' }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ text: () => ({}), scheme: 'light' }) }));
 vi.mock('@/components/messages/quote-box', () => ({ QuoteBox: 'QuoteBox' }));
 vi.mock('@/components/photo/sharp-photo', () => ({ SharpPhoto: 'SharpPhoto', }));
@@ -342,5 +343,12 @@ describe('Bubble: an answer to another message', () => {
 
   it('lights up like the edited one after a jump', () => {
     expect(JSON.stringify(byId(draw({ flash: true }), 'message-bubble')?.props.style)).toContain('"lit":true');
+  });
+});
+
+describe('Bubble: the room kept for the time is never seen', () => {
+  it('is drawn in the unseen ink, which differs on Android (theme/unseen-ink)', () => {
+    const room = byId(draw({}), 'message-time-room');
+    expect([room?.props.style].flat(3).some((s) => (s as { color?: string } | undefined)?.color === 'unseen-ink')).toBe(true);
   });
 });

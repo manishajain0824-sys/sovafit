@@ -3,6 +3,7 @@ import { REACTIONS, deleteAskLine, whoReactedList } from '@caltracker/shared';
 
 // Called as functions (no renderer): React Native's primitives are plain tags.
 vi.mock('react-native', () => ({
+  Animated: { View: 'Animated.View' },
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
   StyleSheet: { create: (s: unknown) => s, absoluteFill: { fill: true } },
@@ -15,6 +16,7 @@ vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'serif' }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ text: () => ({}), scheme: 'light' }) }));
 vi.mock('@/components/ui/menu-sheet', () => ({ MenuIcon: 'MenuIcon' }));
 vi.mock('@/components/ui/app-modal', () => ({ Modal: 'Modal' }));
+vi.mock('@/components/ui/accent-edge', () => ({ KitAccentEdge: 'KitAccentEdge' }));
 vi.mock('@/components/ui/bottom-sheet', () => ({ BottomSheet: 'BottomSheet', SheetScrollView: 'SheetScrollView' }));
 vi.mock('@/components/ui/painter-community', () => ({ floatingTrayStyle: () => ({}) }));
 vi.mock('@/components/ui/painter-coach', () => ({ reactionPillStyle: (mine: boolean) => ({ face: { ring: mine } }), bigButtonStyle: () => ({ face: {}, label: {} }) }));
@@ -28,6 +30,8 @@ vi.mock('@/components/ui/painter-sheet', () => ({
   sheetSurface: () => ({}),
 }));
 vi.mock('./hold-list', () => ({ ListDim: 'ListDim' }));
+const motion = vi.hoisted(() => ({ closing: false }));
+vi.mock('./hold-motion', () => ({ holdProgress: 'progress', useHeldMotion: () => ({ rootRef: null, bubbleRef: null, closing: motion.closing, bubble: {}, tray: {}, menu: {} }) }));
 // The real labels (the `@/` alias is not resolved here).
 vi.mock('@/lib/reaction-bubble-logic', async () => await import('../../lib/reaction-bubble-logic'));
 
@@ -108,10 +112,20 @@ describe('the held message and the dimmed screen', () => {
     const els = walk(HeldMessage({ mine: true, tray: 'TRAY', menu: 'MENU', children: 'BUBBLE', onClose: close, onLayout: () => undefined, ref: null }));
     expect(els[1]?.type).toBe('ListDim');
     const held = byId(els, 'held-message');
-    expect(held?.props.children).toEqual(['TRAY', 'BUBBLE', 'MENU']);
+    const parts = walk(held?.props.children).flatMap((e) => (typeof e.props.children === 'string' ? [e.props.children] : []));
+    expect(parts).toEqual(['TRAY', 'BUBBLE', 'MENU']);
     expect(held?.props.accessibilityViewIsModal).toBe(true);
     (held?.props.onAccessibilityEscape as () => void)();
     expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('while the menu closes, the row can\'t be touched or read out', () => {
+    motion.closing = true;
+    const els = walk(HeldMessage({ mine: true, tray: 'TRAY', menu: 'MENU', children: 'BUBBLE', onClose: () => undefined, onLayout: () => undefined, ref: null }));
+    motion.closing = false;
+    const held = byId(els, 'held-message');
+    expect(held?.props.pointerEvents).toBe('none');
+    expect(held?.props.accessibilityElementsHidden).toBe(true);
   });
 
   it('the header\'s layer covers the status bar and both sides, and is the one "Close menu" button', () => {

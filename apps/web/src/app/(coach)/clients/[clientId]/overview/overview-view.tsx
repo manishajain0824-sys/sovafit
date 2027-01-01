@@ -5,6 +5,7 @@ import { useLocalToday } from '@/lib/local-today';
 import type { ClientOverview } from '@/lib/client-overview';
 import { BodyMetricsCard, HighlightsCard, ProfileCard, TrainingCard, UpdatesCard } from './cards';
 import { GoalCard, NotesCard } from './editors';
+import { CardIcon } from '@/components/ui/card-icon';
 import { FlagsCard } from '@/components/flags/flags-card';
 import { TasksCard } from '@/components/tasks/tasks-card';
 import { ProgramProgressionCard } from '@/components/program-progression/program-card';
@@ -45,7 +46,7 @@ export function OverviewView({ data, clientName, units, coachId, readOnly }: { d
         <ProfileCard data={data} />
         <ProgramProgressionCard clientId={data.clientId} runs={data.programRuns} today={today} />
         <GoalCard clientId={data.clientId} firstName={data.firstName} goal={data.goal} today={today} readOnly={readOnly} />
-        <FlagsCard clientId={data.clientId} clientName={clientName} flags={data.flags} readOnly={readOnly} today={today} className={styles.flagsFirst} />
+        <FlagsCard clientId={data.clientId} clientName={clientName} flags={data.flags} readOnly={readOnly} today={today} className={styles.flagsFirst} icon={<CardIcon name="flags" />} />
         <NotesCard clientId={data.clientId} notes={data.notes} readOnly={readOnly} />
       </aside>
     </div>

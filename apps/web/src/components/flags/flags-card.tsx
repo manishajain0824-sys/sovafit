@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { flagPlace, openFlagsNewestFirst, type BodyRegionId, type ClientFlag, type ErrorCode, type IsoDate } from '@caltracker/shared';
 import { Button, Card, ErrorText } from '@/components/ui';
 import { flagPins, type RegionSide } from '@/components/body-map/state';
@@ -26,6 +26,7 @@ export function FlagsCard({
   readOnly,
   today,
   className,
+  icon,
 }: {
   /** Null for someone not in the app yet (an in-person assessment's step, AS4): flags go with `assessmentId`. */
   clientId: string | null;
@@ -35,6 +36,8 @@ export function FlagsCard({
   readOnly: boolean;
   today: IsoDate;
   className?: string | undefined;
+  /** The Overview's icon box before the title. */
+  icon?: ReactNode;
 }) {
   const [sheet, setSheet] = useState<{ start: FlagStart } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -102,7 +105,8 @@ export function FlagsCard({
 
   return (
     <Card id="limitations" tabIndex={-1} className={cx(styles.card, className)} aria-labelledby="limitations-heading" data-testid="flags-card">
-      <div className={styles.cardHead}>
+      <div className={styles.cardHead} data-card-head={icon ? '' : undefined}>
+        {icon}
         <h2 id="limitations-heading" className={styles.heading}>
           Limitations &amp; injuries
         </h2>
@@ -113,7 +117,7 @@ export function FlagsCard({
         )}
       </div>
       <div ref={bodyRef} className={styles.cardBody} data-layout={layout}>
-      <div className={styles.figures}>
+      <div className={styles.figures} data-figures="">
       <div className={styles.maps}>
         {(['front', 'back'] as const).map((view) => (
           <FlagCalloutMap

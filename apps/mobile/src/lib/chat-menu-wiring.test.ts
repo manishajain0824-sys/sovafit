@@ -13,8 +13,16 @@ const holdList = read('components/messages/hold-list.tsx');
 const actions = read('lib/chat-actions.ts');
 
 describe('press and hold: both chats', () => {
+  it('both chats hide Delete after the 2 days, from the shared rule', () => {
+    for (const screen of [group, coach]) {
+      expect(screen).toContain('deletable: canDeleteMessage({ senderId: m.senderId, viewerId: me, createdAt: m.createdAt, deletedAt: m.deletedAt ?? null }, new Date().toISOString()),');
+    }
+  });
   it('each screen hands its own data actions to the one menu hook', () => {
-    expect(group).toContain('useMessageActions({ me, messages, reactions, react: thread.reactTo, edit: thread.editOwn, remove: thread.deleteOwn, reread: thread.refresh, say })');
+    expect(group).toContain('useMessageActions({ me, messages, reactions, react: thread.reactTo, edit: thread.editOwn, remove: removeOrDelete, reread: thread.refresh, say })');
+    // Mine is deleted; an admin's removal of someone else's goes through remove_group_message.
+    expect(group).toContain('await removeGroupMessage(id);');
+    expect(group).toContain('await thread.deleteOwn(id);');
     expect(coach).toMatch(/useMessageActions\(\{\s+me,\s+messages: sent,\s+reactions,\s+react: chat\?\.reactTo \?\? never,\s+edit: chat\?\.editOwn \?\? never,\s+remove: chat\?\.deleteOwn \?\? never,\s+reread: chat\?\.reload \?\? nothing,\s+say,\s+\}\)/);
   });
 
@@ -53,7 +61,8 @@ describe('press and hold: both chats', () => {
     expect(group).toContain('canReport: can.report,');
     expect(group).toContain('canBlock: can.block && workspace !== null,');
     expect(group).toContain('canTakeOff: !archived,');
-    expect(group).toContain("<DeleteAsk line={actions.asking ? deleteAskLine('group') : null} busy={actions.deleting} onDelete={actions.confirmDelete} onClose={actions.cancelDelete} />");
+    expect(group).toContain("deleteAskLine('group')");
+    expect(group).toContain('canRemove: canRemoveOthers(members, m.senderId, me),');
     // An edit open when the group is archived ends: the write box is gone.
     expect(group).toMatch(/if \(archived\) cancelEdit\(\);/);
   });
@@ -133,6 +142,26 @@ describe('the write box while editing (picture edit-1, rare-1)', () => {
     expect(composer).not.toContain('before.photos');
     // The only places the photos change: a picked photo, a removed one, and a sent message.
     expect(composer.match(/setPhotos\(/g)).toHaveLength(3);
+  });
+});
+
+describe('the menu moves in and out', () => {
+  const list = () => holdList;
+
+  it.each([['group', group], ['private', coach]])('%s: the row stays drawn held while the menu closes', (_n, screen) => {
+    expect(screen).toContain('const hold = useHoldList<ChatRow>(wantedKey, ');
+    expect(screen).toContain('const heldKey = hold.shownKey;');
+    expect(screen).toContain('first={runs.get(r.key)?.first ?? true}');
+  });
+
+  it('the list runs one native animation, and touches come back as soon as the menu is closed', () => {
+    expect(list()).toContain('useNativeDriver: true');
+    expect(list()).toContain('const other = keys.held !== null && item.key !== keys.held;');
+    expect(list()).toContain('if (finished && !open) setLast(null);');
+  });
+
+  it('Reduce Motion is respected', () => {
+    expect(read('components/messages/hold-motion.tsx')).toContain('const reduceMotion = useReduceMotion();');
   });
 });
 

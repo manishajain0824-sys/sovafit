@@ -87,7 +87,9 @@ describe('requireCoach guards the whole coach site', () => {
 
   it('every exported coach server action calls requireCoach', () => {
     const missing: string[] = [];
-    for (const f of files.filter((p) => /\.tsx?$/.test(p) && !p.includes('.test.'))) {
+    // Only files that say 'use server' anywhere can start with it, so only they are parsed: parsing every coach file
+    // (hundreds) took over 5 s on a loaded machine (30 Dec). The check below still reads the first statement.
+    for (const f of files.filter((p) => /\.tsx?$/.test(p) && !p.includes('.test.') && readFileSync(p, 'utf8').includes('use server'))) {
       const sf = parse(f);
       const directive = sf.statements[0];
       const isServer = directive && ts.isExpressionStatement(directive) && ts.isStringLiteral(directive.expression) && directive.expression.text === 'use server';

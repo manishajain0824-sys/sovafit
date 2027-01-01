@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { customMetricDefinition } from '../../src/metrics/catalogue';
 import {
   coachNotificationLine,
+  foodNotesHref,
+  foodNotesLine,
   handBackRequestHref,
   handBackRequestLine,
   highDayHref,
@@ -97,5 +99,16 @@ describe('high day lines', () => {
   });
   it('leads to the Nutrition tab', () => {
     expect(highDayHref('c1')).toBe('/clients/c1/nutrition');
+  });
+});
+
+describe('food notes lines', () => {
+  it('says "sent" the first time and "changed" after, with no diet or allergy detail', () => {
+    expect(foodNotesLine('Maya', 'food_notes_sent')).toBe('Maya sent food notes');
+    expect(foodNotesLine('Maya', 'food_notes_changed')).toBe('Maya changed their food notes');
+    expect(foodNotesLine(' ', 'food_notes_sent')).toBe('A client sent food notes');
+  });
+  it('leads to the Nutrition tab, where Food notes is the first card', () => {
+    expect(foodNotesHref('c1')).toBe('/clients/c1/nutrition');
   });
 });

@@ -75,7 +75,7 @@ update public.group_chat_members set joined_at = now() - interval '3 days' where
 select :'ws' || '/' || :'grp' || '/' || :'sam' || '/' || gen_random_uuid() as sam_stem \gset
 select :'sam_stem' || '.webp' as sam_file, :'sam_stem' || '-thumb.webp' as sam_thumb \gset
 insert into storage.objects (bucket_id, name) values ('group-chat-images', :'sam_file'), ('group-chat-images', :'sam_thumb');
-select tests.gd_msg(:'grp', :'sam', 'Sam secret', interval '2 days', array[:'sam_file']) as m_sam \gset
+select tests.gd_msg(:'grp', :'sam', 'Sam secret', interval '47 hours', array[:'sam_file']) as m_sam \gset
 select tests.gd_msg(:'grp', :'kim', 'Kim says hi', interval '5 minutes') as m_kim \gset
 select tests.gd_msg(:'grp', :'rex', 'Rex says hi', interval '5 minutes') as m_rex \gset
 select tests.gd_msg(:'grp', :'coach', 'Coach says hi', interval '5 minutes') as m_coach \gset
@@ -173,7 +173,7 @@ reset role;
 insert into private.group_message_edits (message_id, workspace_id, body) values (:'m_sam', :'ws', 'Sam first words');
 select client_msg_id as cm_sam from public.group_messages where id = :'m_sam' \gset
 select tests.act_as(:'sam');
-select is(tests.gd_delete(:'m_sam'), 'ok', 'the sender deletes a message of two days ago');
+select is(tests.gd_delete(:'m_sam'), 'ok', 'the sender deletes a message of nearly two days ago');
 reset role;
 select results_eq(format('select body, cardinality(image_paths), deleted_by, deleted_at is not null from public.group_messages where id = %L', :'m_sam'),
   format('values (%L::text, 0, %L::uuid, true)', '', :'sam'), 'the row stays, without words or photos');
@@ -264,10 +264,10 @@ reset role;
 select is((select count(*)::int from private.group_message_edits where message_id = :'m_zed'), 0,
   'nobody reported it, so nothing of its words is left');
 select tests.act_as(:'kim');
-select is(tests.gd_sees(:'m_zed'), null, 'members see no row of a message the coach removed');
+select is(tests.gd_sees(:'m_zed'), 'line', 'members keep the empty row of a message the coach removed (20261231100300)');
 reset role;
 select tests.act_as(:'zed');
-select is(tests.gd_sees(:'m_zed'), null, 'nor does its sender');
+select is(tests.gd_sees(:'m_zed'), 'line', 'so does its sender');
 select is(tests.gd_delete(:'m_zed'), '22023:message_gone', 'who cannot delete it');
 select is(tests.gd_edit(:'m_zed', 'Again'), '22023:message_gone', 'nor edit it');
 reset role;
@@ -405,7 +405,7 @@ select tests.add_client(:'ws', :'nia');
 insert into public.group_chat_members (group_id, workspace_id, user_id, joined_at) values (:'grp', :'ws', :'nia', now() - interval '3 days');
 select tests.gd_msg(:'grp', :'sam', 'Plain', interval '2 days') as m_plain \gset
 select tests.gd_msg(:'grp', :'sam', 'Open report', interval '2 days') as m_open \gset
-select tests.gd_msg(:'grp', :'sam', 'Orphan', interval '2 days') as m_orph \gset
+select tests.gd_msg(:'grp', :'sam', 'Orphan', interval '47 hours') as m_orph \gset
 select tests.gd_msg(:'grp', :'sam', 'Alive', interval '2 days') as m_alive \gset
 insert into private.group_message_edits (message_id, workspace_id, body, replaced_at)
 select m::uuid, :'ws', d || ' days', now() - make_interval(days => d)

@@ -42,3 +42,26 @@ describe('setGroupIcon', () => {
     expect(await setGroupIcon(G, null)).toMatchObject({ ok: false, code: 'group_not_allowed' });
   });
 });
+
+import { setGroupAdmin } from './group-actions';
+
+describe('setGroupAdmin', () => {
+  it('makes and removes an admin through the database function', async () => {
+    rpc.mockResolvedValue({ error: null });
+    await expect(setGroupAdmin(G, W, true)).resolves.toEqual({ ok: true });
+    expect(rpc).toHaveBeenCalledWith('set_group_admin', { p_group_id: G, p_user_id: W, p_admin: true });
+    await setGroupAdmin(G, W, false);
+    expect(rpc).toHaveBeenLastCalledWith('set_group_admin', { p_group_id: G, p_user_id: W, p_admin: false });
+  });
+  it('refuses bad ids without asking the database', async () => {
+    expect((await setGroupAdmin('x', W, true)).ok).toBe(false);
+    expect((await setGroupAdmin(G, 'x', true)).ok).toBe(false);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it('names the refusals', async () => {
+    rpc.mockResolvedValue({ error: { code: '22023', hint: 'not_a_member', message: 'x' } });
+    expect(await setGroupAdmin(G, W, true)).toMatchObject({ ok: false, code: 'group_not_member' });
+    rpc.mockResolvedValue({ error: { code: '42501', message: 'x' } });
+    expect(await setGroupAdmin(G, W, true)).toMatchObject({ ok: false, code: 'group_not_allowed' });
+  });
+});

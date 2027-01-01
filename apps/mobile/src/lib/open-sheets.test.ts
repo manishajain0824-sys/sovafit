@@ -76,3 +76,21 @@ describe('createOpenSheets', () => {
     expect(heard).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('is anything over the screen', () => {
+  it('is yes while a sheet or a page above the sheets is up, without telling the sheet listeners about the page', () => {
+    const sheets = createOpenSheets();
+    const heard = vi.fn();
+    sheets.onOpened(heard);
+    expect(sheets.any()).toBe(false);
+    const close = sheets.open(() => undefined);
+    expect(sheets.any()).toBe(true);
+    close();
+    expect(sheets.any()).toBe(false);
+    const uncover = sheets.cover();
+    expect(sheets.any()).toBe(true);
+    expect(heard).toHaveBeenCalledTimes(1);
+    uncover();
+    expect(sheets.any()).toBe(false);
+  });
+});

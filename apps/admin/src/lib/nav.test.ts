@@ -15,18 +15,18 @@ describe('tabs by role', () => {
 
 describe('menuFor', () => {
   const PAGES: Record<AdminRole, string[]> = {
-    owner: ['/overview', '/coaches', '/clients', '/billing', '/logs', '/admins'],
-    support: ['/overview', '/coaches', '/clients', '/logs'],
-    readonly: ['/overview', '/coaches', '/clients', '/logs'],
+    owner: ['/overview', '/sova-use', '/coaches', '/clients', '/billing', '/logs', '/admins'],
+    support: ['/overview', '/sova-use', '/coaches', '/clients', '/logs'],
+    readonly: ['/overview', '/sova-use', '/coaches', '/clients', '/logs'],
   };
   const grouped = (role: AdminRole) => Object.fromEntries(menuFor(role).map((g) => [g.tab.id, g.links.map((l) => l.label)]));
   it('lists each page once, with the money log for owners only', () => {
     for (const role of ROLES) expect([...links(role)].sort()).toEqual([...PAGES[role]].sort());
   });
   it('gives each page one home: Overview under Business, people under Support', () => {
-    expect(grouped('owner')).toEqual({ business: ['Overview'], support: ['Coaches', 'Clients'], billing: ['Billing log'], content: [], health: ['Activity', 'Admins'], growth: [] });
-    expect(grouped('support')).toEqual({ support: ['Overview', 'Coaches', 'Clients'], health: ['Activity'] });
-    expect(grouped('readonly')).toEqual({ business: ['Overview', 'Coaches', 'Clients'], health: ['Activity'] });
+    expect(grouped('owner')).toEqual({ business: ['Overview', 'Sova use'], support: ['Coaches', 'Clients'], billing: ['Billing log'], content: [], health: ['Activity', 'Admins'], growth: [] });
+    expect(grouped('support')).toEqual({ support: ['Overview', 'Sova use', 'Coaches', 'Clients'], health: ['Activity'] });
+    expect(grouped('readonly')).toEqual({ business: ['Overview', 'Sova use', 'Coaches', 'Clients'], health: ['Activity'] });
   });
 });
 

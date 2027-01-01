@@ -1,0 +1,23 @@
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-1) var(--ct-space-3); }
+.head p { margin: 0; }
+.smallHeading { font-size: 12.5px; font-weight: 700; color: var(--ct-text2); }
+.key { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.box { position: relative; min-width: 0; }
+/* A vertical swipe still scrolls the page; a sideways drag moves along the dots. */
+.chart { border-radius: var(--ct-radius-input); cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.chart:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
+.svg { display: block; width: 100%; height: auto; overflow: visible; }
+.svg text { font-family: var(--ct-font-sans), system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.grid { stroke: var(--ct-divider); stroke-width: 1; }
+.tick { fill: var(--ct-text2); font-size: 13px; font-weight: 600; }
+.fillTop { stop-color: var(--ct-brand); stop-opacity: 0.26; }
+.fillEnd { stop-color: var(--ct-brand); stop-opacity: 0; }
+.line { fill: none; stroke: var(--ct-brand); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.gap { stroke: var(--ct-text2); stroke-width: 2; stroke-dasharray: 2 7; stroke-linecap: round; opacity: 0.8; }
+.guide { stroke: var(--ct-brand); stroke-width: 1.5; stroke-dasharray: 3 4; }
+.dot { fill: var(--ct-card); stroke: var(--ct-brand); stroke-width: 3; }
+.dotActive { fill: var(--ct-brand); stroke: var(--ct-card); stroke-width: 3; }
+.bubble { fill: var(--ct-primary); }
+.bubbleValue { fill: var(--ct-on-primary); font-weight: 800; }
+.bubbleWhen { fill: var(--ct-on-primary); font-weight: 600; }
+.srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

@@ -88,6 +88,11 @@ export function PostCard({
 }) {
   const [error, setError] = useState<ErrorCode | null>(null);
   const [comment, setComment] = useState('');
+  // The box as it is now, for a send that ends later: it must not clear words typed meanwhile.
+  const latest = useRef(comment);
+  useEffect(() => {
+    latest.current = comment;
+  }, [comment]);
   // The comment being answered: the next comment sent is a reply to it.
   const [replyingTo, setReplyingTo] = useState<{ id: string; name: string; threadId: string } | null>(null);
   // The comment being edited in its own row (Esc or Cancel leaves it as it was).
@@ -141,8 +146,9 @@ export function PostCard({
           run(
             () => addComment(post.id, comment, replyingTo?.id),
             () => {
+              if (latest.current !== comment) return;
               setComment('');
-              setReplyingTo(null);
+              setReplyingTo((prev) => (prev === replyingTo ? null : prev));
             },
           );
         }}
@@ -150,7 +156,7 @@ export function PostCard({
         {replyingTo ? (
           <p className={styles.replyingTo} data-testid="replying-to">
             Replying to <strong>{replyingTo.name}</strong>
-            <button type="button" className={styles.replyButton} aria-label="Cancel reply" onClick={() => { setReplyingTo(null); setComment(''); }}>
+            <button type="button" className={styles.replyButton} aria-label="Cancel reply" onClick={() => setReplyingTo(null)}>
               ✕
             </button>
           </p>
@@ -185,7 +191,8 @@ export function PostCard({
                       if (check.status !== 'ok') return;
                       run(
                         () => editComment(c.id, check.body),
-                        () => setEditing(null),
+                        // Words typed while it was saving stay in the box, now compared with what was saved.
+                        () => setEditing((prev) => (prev?.id !== c.id ? prev : prev.text === editing.text ? null : { ...prev, original: check.body })),
                       );
                     }}
                     onKeyDown={(e) => {
@@ -265,7 +272,6 @@ export function PostCard({
                   onClick={() => {
                     // Answering a reply goes under the same comment (the database records who was answered).
                     setReplyingTo({ id: c.id, name: c.authorName, threadId: c.parentId ?? c.id });
-                    setComment('');
                   }}
                 >
                   Reply

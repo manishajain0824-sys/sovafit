@@ -1,7 +1,7 @@
 # Shopping list (nutrition screen 6, mockup v19). Needs the helper action seed-meal-plan (see food-meal-plan.yaml) and
 # cleans up after itself through the app (the service role has no access to shopping lists: client-only tables).
 # Covers: open from My meal plan, tick and untick a plan line, Add items (Bananas and Milk in one go), make a list and
-# delete it, remove the own items again. Share opens the phone's share sheet, so it is only checked to be there.
+# delete it, remove the own items again, then a recipe on the list: its sub-line and taking it off. Share opens the phone's share sheet, so it is only checked to be there.
 appId: app.sovafit.client
 env:
   EMAIL: client@demo.local
@@ -19,10 +19,10 @@ env:
     id: tab-food
 - extendedWaitUntil:
     visible:
-      id: plan-hero-open
+      id: plan-see-plan
     timeout: 15000
 - tapOn:
-    id: plan-hero-open
+    id: plan-see-plan
 - extendedWaitUntil:
     visible:
       id: meal-plan-shopping
@@ -127,6 +127,41 @@ env:
     notVisible:
       id: shopping-row-milk-open
     timeout: 10000
+# A recipe added to the list (the recipe page's button comes later, so the helper adds it): "E2E Rice bowl" for 6
+# servings on top of its 2 planned meals. Its line says both; the line's sheet takes the recipe off again.
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-shopping-recipe, EMAIL: '${EMAIL}' }
+- tapOn:
+    id: shopping-back
+- extendedWaitUntil:
+    visible:
+      id: meal-plan-shopping
+    timeout: 10000
+- tapOn:
+    id: meal-plan-shopping
+- extendedWaitUntil:
+    visible:
+      id: shopping-summary
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: shopping-row-e2e-rice-open
+- assertVisible: '.*E2E Rice bowl · 2 meals in your plan \+ 6 servings added'
+- tapOn:
+    id: shopping-row-e2e-rice-open
+- extendedWaitUntil:
+    visible: Remove E2E Rice bowl from the list
+    timeout: 5000
+- tapOn:
+    id: shopping-recipe-remove
+# Only the planned meals are left, so the line has no sheet again
+- extendedWaitUntil:
+    notVisible:
+      id: shopping-row-e2e-rice-open
+    timeout: 10000
+- assertVisible:
+    id: shopping-row-e2e-rice
 - runScript:
     file: helpers/call.js
     env: { ACTION: cleanup-meal-plan, EMAIL: '-' }

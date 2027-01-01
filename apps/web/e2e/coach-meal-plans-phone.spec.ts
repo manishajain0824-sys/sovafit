@@ -75,10 +75,13 @@ const DAY_NAMES =['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 /** Picks the meal, then adds a quick line from the panel on the page (optionally as a choice). */
 async function addQuickLine(page: Page, day: number, slot: string, name: string, kcal: string, asChoice = false) {
   await page.getByTestId(`cell-${day}-${slot}`).click();
-  // A filled single-meal cell opens in Swap (drawn g4), where Offer a choice adds the next option.
-  const add = page.getByRole('region', { name: `${asChoice ? 'Swap' : 'Add to'} ${DAY_NAMES[day - 1]} ${slot.toLowerCase()}` });
+  // A filled cell opens on the meal; Offer a choice (under "Let the client choose") adds the next option to it.
+  const add = page.getByRole('region', { name: asChoice ? `${DAY_NAMES[day - 1]} ${slot.toLowerCase()}` : `Add ${slot.toLowerCase()}`, exact: true });
+  if (asChoice) {
+    await add.getByTestId('let-choose').click();
+    await add.getByTestId('offer-choice').check();
+  }
   await add.getByRole('tab', { name: 'Quick line' }).click();
-  if (asChoice) await add.getByTestId('offer-choice').check();
   await add.getByTestId('line-name').fill(name);
   await add.getByTestId('line-kcal').fill(kcal);
   await add.getByTestId('line-add').click();
@@ -195,7 +198,7 @@ test.describe('wider than a phone', () => {
     const panel = page.getByTestId('add-panel');
     await expect(panel).toHaveCount(0);
     await page.getByTestId('cell-1-Breakfast').click();
-    await expect(page.getByRole('region', { name: 'Add to Monday breakfast' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Add breakfast' })).toBeVisible();
     await page.waitForTimeout(500);
     const drawer = await box(page.getByRole('dialog'));
     expect(Math.round(drawer.x + drawer.width)).toBe(1280);
@@ -216,6 +219,7 @@ test.describe('wider than a phone', () => {
 
     // Swap: a tap on the filled cell opens the drawer in Swap; it offers the plan's other lunches with the calorie difference.
     await page.getByTestId('cell-1-Lunch').click();
+    await page.getByTestId('swap-item-in-panel').click();
     const swapDrawer = page.getByRole('dialog');
     await expect(swapDrawer).toContainText('Swap Monday lunch');
     await expect(swapDrawer).toContainText('Suggestions for Chicken rice bowl');
@@ -234,9 +238,10 @@ test.describe('wider than a phone', () => {
 
     // A tap on the cell opens the drawer in Swap for that meal (all recipes by typing); Cancel turns it into Add.
     await page.getByTestId('cell-1-Lunch').click();
+    await page.getByTestId('swap-item-in-panel').click();
     await expect(page.getByRole('region', { name: 'Swap Monday lunch' })).toContainText('Pick what replaces Tuna wrap.');
     await page.getByTestId('swap-cancel').click();
-    await expect(page.getByRole('region', { name: 'Add to Monday lunch' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Monday lunch', exact: true })).toBeVisible();
     await page.getByRole('dialog').getByLabel('Close').click();
 
     // Fill the week out for the screenshots.
@@ -250,6 +255,7 @@ test.describe('wider than a phone', () => {
         await copy.getByTestId('copy-confirm').click();
       }
       await page.getByTestId('cell-2-Snack').click();
+      await panel.getByTestId('let-choose').click();
       await panel.getByTestId('book-toggle').check();
       await panel.getByTestId('book-kcal').fill('250');
       await panel.getByTestId('book-add').click();

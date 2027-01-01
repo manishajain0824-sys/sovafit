@@ -113,6 +113,12 @@ env:
     direction: DOWN
     visibilityPercentage: 20
     timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: recipe-log-other
+    direction: DOWN
+    visibilityPercentage: 20
+    timeout: 20000
 - takeScreenshot: n2-recipe-detail
 - tapOn:
     id: recipe-log
