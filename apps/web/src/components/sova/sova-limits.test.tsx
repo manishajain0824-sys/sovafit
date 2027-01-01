@@ -101,9 +101,9 @@ describe('Sova uses left, in the drawer', () => {
     expect(posts()).toBe(before);
   });
 
-  it('a refusal by the team, the everyone or the monthly limit says so, with no empty answer beside it', async () => {
+  it('a refusal by the team, the everyone limit or the money stop says so, with no empty answer beside it', async () => {
     const { FunctionsHttpError } = await import('@supabase/supabase-js');
-    for (const [reached, words] of [['workspace_day', 'Your team has no uses left today.'], ['global_day', 'Sova has reached today’s limit for all coaches.'], ['global_month', 'Sova has reached this month’s limit for all coaches.']] as const) {
+    for (const [reached, words] of [['workspace_day', 'Your team has no uses left today.'], ['global_day', 'Sova has reached today’s limit for all coaches.'], ['global_month', 'Sova can’t answer that right now. Please try again later.']] as const) {
       act(() => root.unmount());
       root = createRoot(host);
       await open();
@@ -115,6 +115,23 @@ describe('Sova uses left, in the drawer', () => {
       expect(host.querySelectorAll('[class*="bot"]').length).toBe(1);
       expect(box().readOnly).toBe(true);
     }
+  });
+
+  it('the money stop: only the one sentence in the message, line and box, and an open card still confirms', async () => {
+    const words = 'Sova can’t answer that right now. Please try again later.';
+    await open();
+    answers = [
+      reply(quota({ left: 50 }), [{ type: 'tool_use', id: 't1', name: 'send_message', input: { client_id: SAM, body: 'Hi Sam' } }]),
+      reply(quota({ left: 49, reached: 'global_month' }), [{ type: 'text', text: 'Check it, then press Confirm.' }]),
+    ];
+    act(() => chips()[2]!.click());
+    await settle();
+    expect(document.getElementById(box().getAttribute('aria-describedby')!)!.textContent).toBe(words);
+    expect([box().placeholder, box().readOnly]).toEqual([words, true]);
+    expect(host.textContent.split(words).length - 1).toBe(2); // the message and the line
+    expect(host.textContent).not.toMatch(/month|limit|all coaches|uses left|back at/i);
+    const confirm = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Confirm')!;
+    expect(confirm.disabled).toBe(false);
   });
 
   it('a failed question leaves the count as it was', async () => {

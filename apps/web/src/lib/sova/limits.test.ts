@@ -46,18 +46,14 @@ describe('Sova uses left', () => {
     ]);
   });
 
-  it('the monthly limit: the everyone words, with the day it is back in the coach’s time zone', () => {
+  it('the money stop: one plain sentence everywhere, with no limit, date or "all coaches"', () => {
     const month = quota({ reached: 'global_month', resetsAt: '2027-02-01T00:00:00+00:00' });
     expect(readQuota(month)).toEqual(month);
     expect(limitLine(month, NOW)).toBeNull();
-    expect(limitStop(month, NOW, 'UTC')).toEqual({
-      line: 'Sova’s monthly limit reached. Back 1 Feb, 12:00 am.',
-      placeholder: 'Try again 1 Feb, 12:00 am',
-      chips: 'These are off until 1 Feb, 12:00 am: no uses left.',
-      lead: 'Sova has reached this month’s limit for all coaches.',
-      rest: 'You did nothing wrong, and it’s back 1 Feb, 12:00 am. Everything else in Sovafit works as normal.',
-    });
-    expect(limitStop(month, NOW, 'America/Chicago')?.line).toBe('Sova’s monthly limit reached. Back 31 Jan, 6:00 pm.');
+    const words = 'Sova can’t answer that right now. Please try again later.';
+    const stop = limitStop(month, NOW, 'UTC')!;
+    expect([stop.line, stop.placeholder, stop.chips, `${stop.lead} ${stop.rest}`]).toEqual([words, words, words, words]);
+    expect(stop.more).toBeUndefined();
     expect(limitStop(month, Date.parse(month.resetsAt), 'UTC')).toBeNull();
   });
 

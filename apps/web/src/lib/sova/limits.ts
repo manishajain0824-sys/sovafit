@@ -1,4 +1,4 @@
-import { formatDateTime, formatTimeOfDay } from '@caltracker/shared';
+import { formatTimeOfDay } from '@caltracker/shared';
 
 // Sova's "uses left" words (drawing limits-v1, 31 Dec 2026; "uses" because one question can take more than one). The count comes from the assistant-proxy; the numbers
 // and the limits live in the database. Days are UTC days; the reset is shown in the coach's own time zone.
@@ -40,19 +40,15 @@ function wait(ms: number): string {
   return min < 60 ? `${min} min` : `${Math.round(min / 60)} h`;
 }
 
+/** All a coach reads at the money stop. */
+export const UNAVAILABLE = 'Sova can’t answer that right now. Please try again later.';
+
 /** Everything said while a limit is reached, or null when Sova can be asked. */
 export function limitStop(q: SovaQuota | null, now: number, timeZone?: string): SovaStop | null {
   if (!q?.reached || quotaExpired(q, now)) return null;
   if (q.reached === 'global_month') {
-    // Not drawn in limits-v1: the everyone limit's words, with the day it ends.
-    const on = formatDateTime(q.resetsAt, timeZone);
-    return {
-      line: `Sova’s monthly limit reached. Back ${on}.`,
-      placeholder: `Try again ${on}`,
-      chips: `These are off until ${on}: no uses left.`,
-      lead: 'Sova has reached this month’s limit for all coaches.',
-      rest: `You did nothing wrong, and it’s back ${on}. Everything else in Sovafit works as normal.`,
-    };
+    // The money stop is never explained to a coach: no limit, no date (product owner, 31 Dec 2026).
+    return { line: UNAVAILABLE, placeholder: UNAVAILABLE, chips: UNAVAILABLE, lead: 'Sova can’t answer that right now.', rest: 'Please try again later.' };
   }
   const at = formatTimeOfDay(q.resetsAt, timeZone);
   const tail = `at ${at}, in ${wait(Date.parse(q.resetsAt) - now)}.`;
