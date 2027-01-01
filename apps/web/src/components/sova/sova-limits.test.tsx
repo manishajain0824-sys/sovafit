@@ -30,6 +30,12 @@ const posts = () => invoke.mock.calls.filter(([, o]) => (o as { method: string }
 const box = () => host.querySelector<HTMLInputElement>('input')!;
 const send = () => host.querySelector<HTMLButtonElement>('button[aria-label="Send question"]')!;
 const chips = () => [...host.querySelectorAll('button')].filter((b) => /needs me today|week|Draft a reply|my notes/.test(b.textContent ?? ''));
+const typeIn = (text: string) =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), text);
+    box().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+const submit = () => act(() => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
 const settle = () => act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
 
 beforeEach(() => {
@@ -66,20 +72,37 @@ describe('Sova uses left, in the drawer', () => {
     expect(box().readOnly).toBe(false);
   });
 
-  it('none left: the box stays focusable but asks nothing; only pasting notes still works, the other chips say why', async () => {
+  it('none left: the box stays open for ready answers only; pasting notes still works, the other chips say why (drawing free-v1, screen 8)', async () => {
     status = quota({ left: 0, reached: 'coach_day' });
     await open();
     expect(box().disabled).toBe(false);
-    expect([box().readOnly, box().getAttribute('aria-disabled')]).toEqual([true, 'true']);
-    expect(box().placeholder).toMatch(/^More uses at /);
+    expect([box().readOnly, box().getAttribute('aria-disabled')]).toEqual([false, null]);
+    expect(box().placeholder).toBe('Ask Sova…');
     expect(document.getElementById(box().getAttribute('aria-describedby')!)!.textContent).toMatch(/^No uses left\. More at .*, in 5 h\.$/);
     expect(chips().length).toBe(4);
     expect(chips().filter((c) => !c.disabled).map((c) => c.textContent)).toEqual(['Turn my notes into a workout']);
     expect(host.textContent).toMatch(/The other three are off until .*: no uses left\./);
     expect(send().disabled).toBe(true);
-    act(() => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    submit();
     await settle();
     expect(posts()).toBe(0);
+    // A question for the AI: the drawing's words and a row to write it yourself, nothing sent.
+    typeIn('Draft a reply to Sam');
+    submit();
+    await settle();
+    expect(posts()).toBe(0);
+    expect(host.textContent).toContain('You’ve used today’s questions. Drafting needs Sova’s AI, so try again tomorrow.');
+    expect(host.querySelector(`a[href="/messages/${SAM}"]`)?.textContent).toContain('Write it yourself');
+    expect(host.textContent).toContain('0 of 120 uses left today. Ready answers still work.');
+    expect(host.textContent).not.toMatch(/No uses left/);
+    // A ready answer still works, is not counted, and offers no "Ask Sova instead".
+    typeIn('Where do I change units?');
+    submit();
+    await settle();
+    expect(posts()).toBe(0);
+    expect(host.textContent).toContain('Ready answer · no AI used');
+    expect(host.textContent).toContain('Change them on your Profile page.');
+    expect(host.textContent).not.toContain('Ask Sova instead');
   });
 
   it('the last question: its answer and its card stay, Confirm still works, then Sova says it is the last', async () => {
@@ -91,7 +114,7 @@ describe('Sova uses left, in the drawer', () => {
     await settle();
     expect(host.textContent).toContain('Check it, then press Confirm.');
     expect(host.textContent).toContain('That’s all 120 uses for today.');
-    expect(box().readOnly).toBe(true);
+    expect(box().readOnly).toBe(false); // ready answers still work
     const confirm = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Confirm')!;
     expect(confirm.disabled).toBe(false);
     const before = posts();
@@ -113,7 +136,7 @@ describe('Sova uses left, in the drawer', () => {
       expect(host.textContent).not.toContain('Try again in a minute');
       // The refusal, and the one thing that still works without a use.
       expect([...host.querySelectorAll('[class*="bot"]')].map((b) => b.textContent)).toEqual([expect.stringContaining(words), 'You can still paste other notes:Turn my notes into a workout']);
-      expect(box().readOnly).toBe(true);
+      expect(box().readOnly).toBe(reached === 'paused'); // a day's limit leaves ready answers
     }
   });
 
@@ -158,7 +181,7 @@ describe('Sova uses left, in the drawer', () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     status = quota({ left: 0, reached: 'coach_day', resetsAt: inHours(0.01) });
     await open(status);
-    expect(box().readOnly).toBe(true);
+    expect(host.textContent).toMatch(/No uses left\. More at/);
     status = quota({ left: 120, resetsAt: inHours(24) });
     act(() => { vi.advanceTimersByTime(60_000); });
     await settle();

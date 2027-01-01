@@ -41,6 +41,10 @@ export default function PrivacyPage() {
           sessions in the app or on the coach website.
         </p>
         <p>
+          If you are a coach, Sovafit also keeps your <b>Sova use:</b> how many times you used Sova each day and what it
+          cost, kept 35 days, never what you asked.
+        </p>
+        <p>
           When something breaks, we also get a crash report: the kind of error and where in our code it happened, never what
           was on your screen or anything you typed. It follows the same &ldquo;Share anonymous usage statistics&rdquo; switch.
         </p>

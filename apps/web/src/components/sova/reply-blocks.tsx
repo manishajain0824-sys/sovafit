@@ -80,9 +80,9 @@ export function Row({ href, title, sub, person, onClick }: { href: string; title
   );
 }
 
-export function Tiles({ tiles }: { tiles: { label: string; value: string }[] }) {
+export function Tiles({ tiles, className }: { tiles: { label: string; value: string }[]; className?: string | undefined }) {
   return tiles.length ? (
-    <dl className={styles.stats}>
+    <dl className={className ? `${styles.stats} ${className}` : styles.stats}>
       {tiles.map((t) => (
         <div key={t.label}>
           <dt>{t.label}</dt>

@@ -800,18 +800,83 @@ export type Database = {
           },
         ]
       }
+      assistant_coach_day: {
+        Row: {
+          calls: number
+          coach_id: string
+          day: string
+          micro_usd: number
+        }
+        Insert: {
+          calls?: number
+          coach_id: string
+          day: string
+          micro_usd?: number
+        }
+        Update: {
+          calls?: number
+          coach_id?: string
+          day?: string
+          micro_usd?: number
+        }
+        Relationships: []
+      }
+      assistant_feedback: {
+        Row: {
+          answer_kind: string
+          coach_id: string
+          created_at: string
+          id: string
+          question: string | null
+          reason: string | null
+          thumb: string
+          workspace_id: string
+        }
+        Insert: {
+          answer_kind: string
+          coach_id: string
+          created_at?: string
+          id?: string
+          question?: string | null
+          reason?: string | null
+          thumb: string
+          workspace_id: string
+        }
+        Update: {
+          answer_kind?: string
+          coach_id?: string
+          created_at?: string
+          id?: string
+          question?: string | null
+          reason?: string | null
+          thumb?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_feedback_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assistant_spend: {
         Row: {
           micro_usd: number
           month: string
+          stopped_at: string | null
         }
         Insert: {
           micro_usd: number
           month: string
+          stopped_at?: string | null
         }
         Update: {
           micro_usd?: number
           month?: string
+          stopped_at?: string | null
         }
         Relationships: []
       }
@@ -9765,6 +9830,20 @@ export type Database = {
         Returns: boolean
       }
       admin_assistant_client_switch_live: { Args: never; Returns: boolean }
+      admin_assistant_feedback: {
+        Args: { p_limit?: number }
+        Returns: {
+          answer_kind: string
+          coach_id: string
+          created_at: string
+          id: string
+          question: string
+          reason: string
+          thumb: string
+          workspace_id: string
+        }[]
+      }
+      admin_assistant_usage: { Args: never; Returns: Json }
       admin_audit: {
         Args: { p_limit?: number }
         Returns: {
@@ -10127,6 +10206,16 @@ export type Database = {
         }
         Returns: string
       }
+      assistant_assign_meal_plan: {
+        Args: {
+          p_clients: Json
+          p_plan: Json
+          p_starts_on: string
+          p_weeks: number
+          p_workspace: string
+        }
+        Returns: Json
+      }
       assistant_client_allowed: {
         Args: { p_client: string; p_workspace: string }
         Returns: boolean
@@ -10142,16 +10231,6 @@ export type Database = {
           first_name: string
           last_name: string
         }[]
-      }
-      assistant_assign_meal_plan: {
-        Args: {
-          p_clients: Json
-          p_plan: Json
-          p_starts_on: string
-          p_weeks: number
-          p_workspace: string
-        }
-        Returns: Json
       }
       assistant_create_workout: {
         Args: {
@@ -10198,7 +10277,7 @@ export type Database = {
           leave_out: string[]
           leave_out_own: string[]
           mark: string
-          min_calories: number | null
+          min_calories: number
           runs: Json
         }[]
       }
@@ -10286,9 +10365,16 @@ export type Database = {
           scheduled_on: string
         }[]
       }
-      assistant_refund_call: {
-        Args: { p_call: string }
-        Returns: boolean
+      assistant_refund_call: { Args: { p_call: string }; Returns: boolean }
+      assistant_send_feedback: {
+        Args: {
+          p_kind: string
+          p_question?: string
+          p_reason?: string
+          p_thumb: string
+          p_workspace: string
+        }
+        Returns: undefined
       }
       assistant_set_calories: {
         Args: {

@@ -35,7 +35,7 @@ export type SovaView =
   | { kind: 'clients'; rows: { clientId: string; name: string; line: string; href: string }[] }
   | { kind: 'link'; href: string; title: string; sub: string; person?: boolean }
   /** One client's week: number tiles, then the row that opens the client. */
-  | { kind: 'week'; clientId: string; name: string; href: string; tiles: { label: string; value: string }[] }
+  | { kind: 'week'; clientId: string; name: string; href: string; tiles: { label: string; value: string }[]; stats?: { done: number; planned: number; lastTrained: number | null } }
   /** "What can you do?": the grouped chips. */
   | { kind: 'can' }
   /** This client switched the assistant off: our words and a link to Messages, nothing read. */
@@ -130,7 +130,7 @@ export async function runReadTool(name: string, input: unknown, reads: SovaReads
           ...(lastTrained === undefined ? [] : [{ label: 'Last trained', value: daysWord(lastTrained) }]),
           ...(messages === undefined ? [] : [{ label: 'Messages', value: messages >= WEEK_MESSAGES_CAP ? `${WEEK_MESSAGES_CAP}+` : String(messages) }]),
         ];
-        return result({ client_id: id, week }, [id], { view: href && nm ? { kind: 'week', clientId: id, name: clean(nm), href, tiles } : null });
+        return result({ client_id: id, week }, [id], { view: href && nm ? { kind: 'week', clientId: id, name: clean(nm), href, tiles, stats: { done: week.done, planned: week.planned, lastTrained: lastTrained ?? null } } : null });
       }
       case 'get_client_messages': {
         const id = args.client_id!;

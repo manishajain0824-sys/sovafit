@@ -269,7 +269,7 @@ describe('left-over lines', () => {
   it('no uses left: readable notes still make a draft, other lines wait or are left out, and nothing is asked', async () => {
     status = { on: true, quota: used };
     await draw(used);
-    expect(line()!.readOnly).toBe(true);
+    expect(line()!.readOnly).toBe(false); // a day's limit leaves ready answers (drawing free-v1, screen 8)
     await send(ONE);
     expect(text()).toContain('Here is your draft.');
     await send(MORE);

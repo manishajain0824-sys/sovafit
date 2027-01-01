@@ -22,6 +22,9 @@ const TURNING_OFF =
 const NOT_KEPT =
   "Sovafit does not save your coach's conversations with Sova. A message Sova drafts is sent to you only when your coach confirms it.";
 
+// A coach's own Sova use is coach account data (drawing admin-usage-v2, NOTES item 9, approved 1 Jan 2027).
+const SOVA_USE = 'Sova use: how many times you used Sova each day and what it cost, kept 35 days, never what you asked.';
+
 const section = (id: string) => {
   const from = source.indexOf(`id: '${id}'`);
   expect(from, id).toBeGreaterThan(-1);
@@ -36,6 +39,15 @@ describe('privacy policy: Sova', () => {
     expect(words).toContain(NOT_KEPT);
   });
 
+  // Thumbs on Sova's answers (migration 20261231290000_assistant_feedback, drawing free-v1). Wording waits for the
+  // product owner's yes.
+  it('says what is kept when a coach rates an answer, who reads it and for how long', () => {
+    const FEEDBACK =
+      "When your coach rates an answer from Sova with a thumb up or down, we keep the kind of answer, the thumb and any reason they pick, linked to your coach's account. Your coach's question is kept only if they choose to share it with Sovafit; it may mention you, and only Sovafit staff can read it. We delete all of this after 30 days, and at once if your coach deletes their account.";
+    expect(words).toContain(`${NOT_KEPT} ${FEEDBACK}`);
+    expect(section('service-providers')).toContain('When your coach rates an answer from Sova');
+  });
+
   it('puts each part where it belongs', () => {
     expect(section('service-providers')).toContain('<b>Sova, the AI assistant for coaches:</b>');
     expect(section('who-can-see-it')).toContain('<b>Turning Sova off for your data:</b>');
@@ -46,8 +58,14 @@ describe('privacy policy: Sova', () => {
     expect(words).not.toMatch(/no artificial-intelligence/i);
   });
 
+  it('tells coaches what is kept about their own Sova use, in the coach part', () => {
+    expect(words).toContain(SOVA_USE);
+    const coach = source.slice(source.indexOf('<h3>If you are a coach</h3>'), source.indexOf('<h3>From everyone</h3>'));
+    expect(coach).toContain('<b>Sova use:</b>');
+  });
+
   it('is dated the day the wording changed', () => {
-    expect(PRIVACY_LAST_UPDATED).toBe('31 December 2026');
+    expect(PRIVACY_LAST_UPDATED).toBe('1 January 2027');
   });
 });
 
@@ -66,5 +84,9 @@ describe('privacy page on sovafit.app/privacy: Sova', () => {
     expect(page).toContain(SERVICES);
     expect(page).toContain(TURNING_OFF);
     expect(page).toContain(NOT_KEPT);
+  });
+
+  it('tells coaches what is kept about their own Sova use', () => {
+    expect(page).toContain(`If you are a coach, Sovafit also keeps your ${SOVA_USE}`);
   });
 });

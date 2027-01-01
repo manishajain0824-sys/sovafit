@@ -110,6 +110,9 @@ const SECTIONS: LegalSection[] = [
           <li>
             <b>Your content:</b> workouts, programs, exercises and photos, forms, meal ideas, notes and messages.
           </li>
+          <li>
+            <b>Sova use:</b> how many times you used Sova each day and what it cost, kept 35 days, never what you asked.
+          </li>
         </ul>
         <h3>From everyone</h3>
         <ul>
@@ -299,7 +302,11 @@ const SECTIONS: LegalSection[] = [
             coach. Photos, documents, health app readings, body measurements, email addresses and phone numbers are not
             looked up by Sova. Anthropic says it does not train its models on this data by default and normally deletes it
             within 30 days; content it flags for misuse can be kept longer. Sovafit does not save your coach’s conversations
-            with Sova. A message Sova drafts is sent to you only when your coach confirms it.
+            with Sova. A message Sova drafts is sent to you only when your coach confirms it. When your coach rates an
+            answer from Sova with a thumb up or down, we keep the kind of answer, the thumb and any reason they pick, linked
+            to your coach’s account. Your coach’s question is kept only if they choose to share it with Sovafit; it may
+            mention you, and only Sovafit staff can read it. We delete all of this after 30 days, and at once if your coach
+            deletes their account.
           </li>
         </ul>
         <p>We will update this list before we start using a new provider that processes your data.</p>

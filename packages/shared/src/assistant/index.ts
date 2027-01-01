@@ -78,6 +78,19 @@ export {
   type DraftStep,
   type ExerciseLibrary,
 } from './workout-draft';
+export {
+  ASSISTANT_FEEDBACK_KINDS,
+  ASSISTANT_FEEDBACK_QUESTION_MAX,
+  ASSISTANT_FEEDBACK_REASONS,
+  localAnswer,
+  localAnswerWords,
+  type AssistantFeedbackKind,
+  type AssistantFeedbackReason,
+  type LocalHowToTopic,
+  type LocalIntent,
+  type LocalIntentKind,
+  type LocalStep,
+} from './local-answer';
 export { BuildMealPlanArgs, EditMealPlanArgs, EndMealPlanArgs, FindFoodsArgs, FindMealsArgs, isOpenSwap, wantsMealPlan, type MealChangeArgs } from './meal-args';
 export { checkAll, foodIngredients, leaveOuts, savedLeaveOuts, type LeaveOut, type MealIngredient, type SavedFoodNotes } from './meal-leave-out';
 export {

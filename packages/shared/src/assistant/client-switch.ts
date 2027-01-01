@@ -10,9 +10,9 @@ const WORD_NAMES = new Set(
   'will may mark grant bill chase hope faith grace joy rose lily daisy ivy dawn eve april june august summer autumn art pat sue rob drew rich frank jack chuck dean miles guy gene ray sky skye max penny ruby pearl crystal amber olive ginger hunter mason cooper carter parker baker gray grey lane reed wade cliff glen heath brook brooke river rain storm star angel christian earnest ernest victor major king prince duke noble justice honor harmony melody carol robin jay finn buck skip chip bob nick josh don ken lance pierce trace trip tip wren'.split(' '),
 );
 
-const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[\u2018\u2019]/g, "'");
+export const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/[\u2018\u2019]/g, "'");
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? '';
+export const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? '';
 
 function says(question: string, name: string, cautious: boolean): boolean {
   if (!name) return false;
