@@ -1,8 +1,8 @@
 -- Sova use per coach for the admin's Sova use page: assistant_coach_day (uses and cost per coach per UTC day, filled
 -- when a call is counted and settled, taken back on a refund, 35 days, gone with the coach), assistant_spend.stopped_at
--- and the admin-only read admin_assistant_usage(). 20261231300000_assistant_coach_day.sql
+-- and the admin-only read admin_assistant_usage(). 20261231320000_assistant_coach_day.sql
 begin;
-select plan(51);
+select plan(54);
 
 update public.app_config set coach_db_two_step = true;
 
@@ -75,8 +75,10 @@ select is((select array_agg(calls order by day) from public.assistant_coach_day 
   'a day older than 35 days is deleted, the 35th is kept');
 -- A daily job deletes old days too, also when nobody uses Sova: exactly 35 days, like the call.
 select is((select count(*)::int from cron.job where jobname = 'assistant-coach-day-cleanup'), 1, 'one daily clean-up job');
-select is((select command from cron.job where jobname = 'assistant-coach-day-cleanup'), 'select private.assistant_coach_day_delete_old()',
-  'it runs the clean-up');
+select results_eq($$select schedule, command from cron.job where jobname = 'assistant-coach-day-cleanup'$$,
+  $$values ('41 3 * * *', 'select private.assistant_coach_day_delete_old()')$$, 'it runs the clean-up every day');
+select ok(not has_function_privilege(r, 'private.assistant_coach_day_delete_old()', 'execute'), r || ' cannot run the clean-up')
+  from unnest(array['anon', 'authenticated', 'service_role']) r;
 insert into public.assistant_coach_day (coach_id, day, calls, micro_usd) values
   (:'other', (now() at time zone 'UTC')::date - 36, 5, 50), (:'other', (now() at time zone 'UTC')::date - 35, 9, 90);
 select is(private.assistant_coach_day_delete_old(), 1, 'the job deletes the day older than 35 days');

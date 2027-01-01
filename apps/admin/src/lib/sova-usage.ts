@@ -1,6 +1,6 @@
 /**
  * The Sova use page (drawing admin-usage-v2, 1 Jan 2027): this UTC month's uses and estimated cost per coach, against
- * the $100 monthly budget. Shape of public.admin_assistant_usage() (20261231300000_assistant_coach_day.sql).
+ * the $100 monthly budget. Shape of public.admin_assistant_usage() (20261231320000_assistant_coach_day.sql).
  * Money is whole micro-dollars ($1 = 1,000,000), as in the database.
  */
 export type SovaUsageCoach = {
