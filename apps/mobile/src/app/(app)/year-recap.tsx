@@ -4,7 +4,7 @@
 // auto-advance; Reduce Motion keeps everything still. Our own tune plays unless muted (silent switch = silent).
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, Image, PixelRatio, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
@@ -38,8 +38,12 @@ const SANS7 = fontFamilyFor('sans', 700);
 const SANS8 = fontFamilyFor('sans', 800);
 // The story is a fixed-size picture (like the New Year greeting): its words grow with the phone's text size only up to
 // the heading cap, so nothing splits mid-word or runs under Save (phone check, AX XXXL).
+/** True inside a picture (the trail card, the saved frames): its words keep their drawn size whatever the phone's text size. */
+const FixedText = createContext(false);
+
 function RText(props: React.ComponentProps<typeof Text>) {
-  return <Text maxFontSizeMultiplier={TITLE_MAX_SCALE} {...props} />;
+  const fixed = useContext(FixedText);
+  return fixed ? <Text {...props} allowFontScaling={false} maxFontSizeMultiplier={1} /> : <Text maxFontSizeMultiplier={TITLE_MAX_SCALE} {...props} />;
 }
 
 const SKY_ORDER: RecapSky[] = ['dawn', 'day', 'dusk'];
@@ -533,40 +537,43 @@ function CardStage({ card, onTap }: { card: RecapTrailCard; onTap: (x: number) =
 
 function TrailCard({ card, width, saved }: { card: RecapTrailCard; width: number; saved?: boolean }) {
   const src = card.mascot ? mascotImage(card.mascot, 'dark') : summitOwl;
+  // A picture: the same on screen, saved and posted (large text split its words and cut the footer).
   return (
-    <View style={[styles.pc, { width }]} accessible accessibilityLabel={`${card.kicker}. ${card.name}. ${card.about}. ${card.cells.map((c) => `${c.value} ${c.label.toLowerCase()}`).join(', ')}.`}>
-      <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
-        <Defs>
-          <LinearGradient id="pc" x1="0" y1="0" x2="0.3" y2="1">
-            <Stop offset="0" stopColor={RECAP_CARD.stops[0]} />
-            <Stop offset="0.45" stopColor={RECAP_CARD.stops[1]} />
-            <Stop offset="1" stopColor={RECAP_CARD.stops[2]} />
-          </LinearGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill="url(#pc)" />
-      </Svg>
-      {/* A plain round View, not an SVG circle: Android stretched the 100%-sized SVG into an oval. */}
-      <View style={[styles.pcGlow, { backgroundColor: RECAP_CARD.glow }]} />
-      <View style={{ height: width * TRAIL_CARD_PICTURE, alignItems: 'center', justifyContent: 'center' }}>{src ? <Image source={src} style={{ width: width * 0.55, height: width * 0.55 }} resizeMode="contain" /> : null}</View>
-      <View style={styles.pcText}>
-        <RText style={[styles.pcKicker, { color: RECAP_CARD.kicker }]}>{card.kicker.toUpperCase()}</RText>
-        <RText style={styles.pcName}>{card.name}</RText>
-        <RText style={styles.pcAbout}>{card.about}</RText>
+    <FixedText.Provider value>
+      <View style={[styles.pc, { width }]} accessible accessibilityLabel={`${card.kicker}. ${card.name}. ${card.about}. ${card.cells.map((c) => `${c.value} ${c.label.toLowerCase()}`).join(', ')}.`}>
+        <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
+          <Defs>
+            <LinearGradient id="pc" x1="0" y1="0" x2="0.3" y2="1">
+              <Stop offset="0" stopColor={RECAP_CARD.stops[0]} />
+              <Stop offset="0.45" stopColor={RECAP_CARD.stops[1]} />
+              <Stop offset="1" stopColor={RECAP_CARD.stops[2]} />
+            </LinearGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill="url(#pc)" />
+        </Svg>
+        {/* A plain round View, not an SVG circle: Android stretched the 100%-sized SVG into an oval. */}
+        <View style={[styles.pcGlow, { backgroundColor: RECAP_CARD.glow }]} />
+        <View style={{ height: width * TRAIL_CARD_PICTURE, alignItems: 'center', justifyContent: 'center' }}>{src ? <Image source={src} style={{ width: width * 0.55, height: width * 0.55 }} resizeMode="contain" /> : null}</View>
+        <View style={styles.pcText}>
+          <RText style={[styles.pcKicker, { color: RECAP_CARD.kicker }]}>{card.kicker.toUpperCase()}</RText>
+          <RText style={styles.pcName}>{card.name}</RText>
+          <RText style={styles.pcAbout}>{card.about}</RText>
+        </View>
+        <View style={styles.pcGrid}>
+          {card.cells.map((c) => (
+            <View key={c.label} style={styles.pcCell}>
+              <RText style={styles.pcValue}>{c.value}</RText>
+              <RText style={styles.pcLabel}>{c.label}</RText>
+            </View>
+          ))}
+        </View>
+        <View style={styles.pcFoot}>
+          <Image source={owlHead} style={{ width: 20, height: 20, borderRadius: 5 }} />
+          <RText style={styles.pcBrand}>{card.brand}</RText>
+          <RText style={[styles.pcBrand, { marginLeft: 'auto', fontSize: 11, letterSpacing: 1.5 }]}>{saved ? card.site.toUpperCase() : card.footer}</RText>
+        </View>
       </View>
-      <View style={styles.pcGrid}>
-        {card.cells.map((c) => (
-          <View key={c.label} style={styles.pcCell}>
-            <RText style={styles.pcValue}>{c.value}</RText>
-            <RText style={styles.pcLabel}>{c.label}</RText>
-          </View>
-        ))}
-      </View>
-      <View style={styles.pcFoot}>
-        <Image source={owlHead} style={{ width: 20, height: 20, borderRadius: 5 }} />
-        <RText style={styles.pcBrand}>{card.brand}</RText>
-        <RText style={[styles.pcBrand, { marginLeft: 'auto', fontSize: 11, letterSpacing: 1.5 }]}>{saved ? card.site.toUpperCase() : card.footer}</RText>
-      </View>
-    </View>
+    </FixedText.Provider>
   );
 }
 
@@ -577,37 +584,39 @@ function SavedFrame({ ref, stage, words, card, recap, ink, scheme, sky }: SavedP
   const w = SAVED_STORY_PX.width / PixelRatio.get();
   const h = SAVED_STORY_PX.height / PixelRatio.get();
   return (
-    <View ref={ref} collapsable={false} style={{ width: w, height: h }}>
-      <Sky sky={sky} scheme={scheme}>
-        <View style={[styles.fill, { padding: 26, paddingTop: 70, alignItems: 'center', gap: 12 }]}>
-          {stage === 'base' ? (
-            <>
-              <RText style={[styles.p, { color: ink.text2 }]}>{words.base.saved.kicker}</RText>
-              <Heading ink={ink} heading={words.base.saved.heading} accent={words.base.saved.accent} big />
-              <Obj>
-                <FlagArt width={w - 100} height={(w - 100) * 0.7} ink={ink} />
-              </Obj>
-              <RText style={[styles.p, { color: ink.text2 }]}>{words.base.saved.line}</RText>
-            </>
-          ) : stage === 'card' ? (
-            <>
-              <TrailCard card={card} width={w - 40} saved />
-              {card.savedNote ? <RText style={[styles.fine, { color: ink.text2 }]}>{card.savedNote}</RText> : null}
-            </>
-          ) : (
-            <View style={styles.stageBody}>
-              <StageBody stage={stage} words={words} recap={recap} ink={ink} scheme={scheme} revealed onNext={ignore} />
-            </View>
-          )}
-          {stage === 'card' ? null : (
-            <View style={styles.savedFoot}>
-              <Image source={owlHead} style={{ width: 20, height: 20, borderRadius: 5 }} />
-              <RText style={[styles.small, { color: ink.text, fontFamily: SANS8 }]}>Sovafit · my {recap.year} climb</RText>
-            </View>
-          )}
-        </View>
-      </Sky>
-    </View>
+    <FixedText.Provider value>
+      <View ref={ref} collapsable={false} style={{ width: w, height: h }}>
+        <Sky sky={sky} scheme={scheme}>
+          <View style={[styles.fill, { padding: 26, paddingTop: 70, alignItems: 'center', gap: 12 }]}>
+            {stage === 'base' ? (
+              <>
+                <RText style={[styles.p, { color: ink.text2 }]}>{words.base.saved.kicker}</RText>
+                <Heading ink={ink} heading={words.base.saved.heading} accent={words.base.saved.accent} big />
+                <Obj>
+                  <FlagArt width={w - 100} height={(w - 100) * 0.7} ink={ink} />
+                </Obj>
+                <RText style={[styles.p, { color: ink.text2 }]}>{words.base.saved.line}</RText>
+              </>
+            ) : stage === 'card' ? (
+              <>
+                <TrailCard card={card} width={w - 40} saved />
+                {card.savedNote ? <RText style={[styles.fine, { color: ink.text2 }]}>{card.savedNote}</RText> : null}
+              </>
+            ) : (
+              <View style={styles.stageBody}>
+                <StageBody stage={stage} words={words} recap={recap} ink={ink} scheme={scheme} revealed onNext={ignore} />
+              </View>
+            )}
+            {stage === 'card' ? null : (
+              <View style={styles.savedFoot}>
+                <Image source={owlHead} style={{ width: 20, height: 20, borderRadius: 5 }} />
+                <RText style={[styles.small, { color: ink.text, fontFamily: SANS8 }]}>Sovafit · my {recap.year} climb</RText>
+              </View>
+            )}
+          </View>
+        </Sky>
+      </View>
+    </FixedText.Provider>
   );
 }
 

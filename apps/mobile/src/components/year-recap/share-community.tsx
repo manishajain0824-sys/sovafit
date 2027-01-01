@@ -4,7 +4,7 @@
 // Hidden when the client has no community.
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { PixelRatio, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions, type HostInstance } from 'react-native';
+import { Keyboard, PixelRatio, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { captureRef } from 'react-native-view-shot';
@@ -50,6 +50,7 @@ export function ShareToCommunity({ year, ink, preview }: { year: number; ink: Re
   if (!community || !userId) return null;
 
   const post = async () => {
+    Keyboard.dismiss();
     setFailed(false);
     setPosting(true);
     try {
@@ -97,7 +98,14 @@ export function ShareToCommunity({ year, ink, preview }: { year: number; ink: Re
             </Text>
             <CloseButton testID="year-recap-share-cancel" onPress={() => setOpen(false)} />
           </View>
-          <SheetScrollView style={styles.column} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          {/* Everything but Post scrolls, so Post stays in reach at any text size; a drag or the Done key closes the keyboard. */}
+          <SheetScrollView
+            style={styles.column}
+            contentContainerStyle={{ gap: space[4] }}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            showsVerticalScrollIndicator={false}
+          >
             <View
               ref={cardRef}
               collapsable={false}
@@ -108,20 +116,25 @@ export function ShareToCommunity({ year, ink, preview }: { year: number; ink: Re
             >
               {preview(230)}
             </View>
+            <TextInput
+              value={caption}
+              onChangeText={setCaption}
+              placeholder="Add a caption (optional)"
+              placeholderTextColor={colors.inkMuted}
+              multiline
+              maxLength={CAPTION_MAX}
+              returnKeyType="done"
+              submitBehavior="blurAndSubmit"
+              maxFontSizeMultiplier={TITLE_MAX_SCALE}
+              style={[text('body'), styles.caption, { borderColor: colors.borderStrong, borderRadius: radius.input, color: colors.ink }]}
+              accessibilityLabel="Caption, optional"
+            />
+            {failed ? <ErrorText testID="year-recap-share-error" code="post_save_failed" /> : null}
+            <Text style={[text('caption'), styles.center]} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+              Only your coach’s group sees this
+            </Text>
           </SheetScrollView>
-          <TextInput
-            value={caption}
-            onChangeText={setCaption}
-            placeholder="Add a caption (optional)"
-            placeholderTextColor={colors.inkMuted}
-            multiline
-            maxLength={CAPTION_MAX}
-            style={[text('body'), styles.caption, { borderColor: colors.borderStrong, borderRadius: radius.input, color: colors.ink }]}
-            accessibilityLabel="Caption, optional"
-          />
-          {failed ? <ErrorText testID="year-recap-share-error" code="post_save_failed" /> : null}
-          <Text style={[text('caption'), styles.center]}>Only your coach’s group sees this</Text>
-          <Button title="Post" onPress={() => void post()} busy={posting} testID="year-recap-share-post" />
+          <Button title="Post" maxFontScale={TITLE_MAX_SCALE} onPress={() => void post()} busy={posting} testID="year-recap-share-post" />
         </View>
       </BottomSheet>
     </>

@@ -85,7 +85,7 @@ export function DaysArt({ width, ink, days }: Omit<Art, 'height'> & { days: numb
             <View style={[styles.ring, { backgroundColor: ink.text }]} />
             <View style={[styles.ring, { backgroundColor: ink.text }]} />
           </View>
-          <Text style={[styles.tileNum, { fontSize: size * 0.38 }]}>{i + 1}</Text>
+          <Text allowFontScaling={false} style={[styles.tileNum, { fontSize: size * 0.38 }]}>{i + 1}</Text>
         </View>
       ))}
     </View>
