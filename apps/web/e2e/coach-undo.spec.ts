@@ -498,7 +498,11 @@ test.describe('undo bar with the restored note, every width from a phone to a de
   test.use({ viewport: { width: 1280, height: 900 }, hasTouch: false });
   test('no overlap at any width; reports where the bars go from stacked to side by side', async ({ page }) => {
     test.slow();
-    await bothBarsShowing(page, 'desktop');
+    const { toast } = await bothBarsShowing(page, 'desktop');
+    // The Undo bar leaves after 5 s unless it holds focus; 15 widths took longer than that on a loaded runner (31 Dec),
+    // so the scan ended early. Focus on its button holds it (as for a keyboard user) while every width is measured.
+    await toast.getByRole('button', { name: 'Undo' }).focus();
+    await expect(toast.getByRole('button', { name: 'Undo' })).toBeFocused();
     const sideBySide: number[] = [];
     let narrowest = Infinity;
     for (let w = 1300; w >= 600; w -= 50) {
