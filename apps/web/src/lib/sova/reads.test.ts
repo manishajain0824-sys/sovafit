@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { supabaseReads } from './reads';
+import { MESSAGES_READ, runReadTool } from './tools';
 
 // The database leaves out clients who switched the assistant off (supabase/tests/assistant_client_switch.test.sql).
 // Here: every read goes through those functions, for the Sova workspace, and nothing is kept between reads.
@@ -68,7 +69,28 @@ describe('Sova reads', () => {
     const all = setup(Object.keys(DATA)).reads;
     for (const p of [all.clients(), all.off(), all.needs(), all.week(MAYA), all.messages(MAYA)]) await expect(p).rejects.toThrow();
   });
+  it('a full page of messages reads as "this many or more"; one fewer is an exact count', async () => {
+    const tile = async (count: number) => {
+      const { rpc } = setup();
+      const db = { rpc: (fn: string, args: Record<string, unknown>, opts: unknown) => (fn === 'assistant_read_messages' ? Promise.resolve({ data: Array.from({ length: Math.min(count, args.p_limit as number) }, () => ({ from_client: true, sent_at: `${TODAY}T09:00:00Z`, body: 'Hi' })), error: null }) : rpc(fn, args, opts)) };
+      const { view } = await runReadTool('get_client_week', { client_id: SAM }, supabaseReads(db as never, WS, TODAY), {});
+      return view?.kind === 'week' ? view.tiles.find((x) => x.label === 'Messages')?.value : undefined;
+    };
+    expect(await tile(MESSAGES_READ + 5)).toBe(`${MESSAGES_READ}+`);
+    expect(await tile(MESSAGES_READ - 1)).toBe(String(MESSAGES_READ - 1));
+  });
   it('no table is read directly', () => {
     expect(readFileSync(join(__dirname, 'reads.ts'), 'utf8')).not.toMatch(/\.from\(/);
+  });
+
+  it('a week carries the tile numbers: days since the last workout and this week’s messages', async () => {
+    const week = await setup().reads.week(SAM);
+    expect([week.planned, week.done, week.missed, week.lastTrained, week.messages]).toEqual([3, 1, 1, 6, 2]);
+  });
+  it('a week still answers when the tile numbers can’t be read', async () => {
+    const week = await setup(['assistant_read_finished', 'assistant_read_messages']).reads.week(SAM);
+    expect(week.planned).toBe(3);
+    expect(week).not.toHaveProperty('lastTrained');
+    expect(week).not.toHaveProperty('messages');
   });
 });

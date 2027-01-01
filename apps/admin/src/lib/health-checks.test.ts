@@ -45,7 +45,7 @@ describe('wording', () => {
     expect(cron).not.toContain('mystery-job');
   });
   it('gives every warning or failure a next step', () => {
-    const keys = ['push_devices_fresh', 'push_bad_outcomes', 'app_build', 'db_size', 'storage_size', 'cron_jobs', 'workout_revisions', 'messages_24h'];
+    const keys = ['push_devices_fresh', 'push_bad_outcomes', 'app_build', 'db_size', 'storage_size', 'assistant_chats_mb', 'cron_jobs', 'workout_revisions', 'messages_24h'];
     for (const key of keys) for (const status of ['warn', 'fail'] as const) {
       expect(healthNote(c(key, status, { baseline: 3, detail: {} }))).toMatch(/\.$/);
     }

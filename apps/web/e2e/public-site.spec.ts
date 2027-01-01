@@ -106,8 +106,13 @@ test('copy makes only claims that are true today', async ({ page }) => {
   for (const path of ['/', '/pricing', '/features', '/gyms', '/signup', '/about']) {
     for (const region of ['us', 'in']) {
       await page.goto(`${SITE}${path}?region=${region}`);
-      // Includes closed FAQ answers.
-      const text = await page.locator('body').textContent();
+      // Includes closed FAQ answers. Script and style text is left out: it is the page's own data (build ids, hashed
+      // chunk names), where a random run of letters matched /GST/ once on main (31 Dec) though no page said it.
+      const text = await page.locator('body').evaluate((body) => {
+        const copy = body.cloneNode(true) as HTMLElement;
+        for (const el of copy.querySelectorAll('script, style')) el.remove();
+        return copy.textContent;
+      });
       for (const re of banned) expect(text, `${path}?region=${region}`).not.toMatch(re);
     }
   }

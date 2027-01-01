@@ -1,0 +1,71 @@
+/* Sova's workout card (drawing workout-v2, 31 Dec 2026: ~/sovafit-ops/feedback/2026-12-31-sova/workout-v2). App tokens only. */
+
+.hero.hero { gap: 8px; margin: 0; min-width: 0; }
+.hero:focus { outline: none; }
+.hero.off { opacity: 0.45; box-shadow: none; }
+.hero button:disabled { cursor: default; }
+.btns button:disabled { opacity: 1; }
+/* Its own reason not to work yet (offline, no day picked), not the whole card being switched off. */
+.btns button[disabled]:last-child { opacity: 0.4; }
+.hero.off .btns button[disabled] { opacity: 1; }
+.btns button { min-height: 44px; }
+
+.sec2 { margin: 2px 0 0; font: 800 11px var(--ct-font-sans), system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ct-text3); }
+.ex { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; padding: 6px 0; border: 0; border-bottom: 1px solid var(--ct-divider); background: transparent; color: var(--ct-text); font: 500 14px/1.4 var(--ct-font-sans), system-ui, sans-serif; text-align: left; overflow-wrap: anywhere; }
+button.ex { cursor: pointer; }
+.ex:last-child { border-bottom: 0; }
+.ex b { font-weight: 800; min-width: 0; }
+.ex i { flex: none; max-width: 60%; font: 700 13px var(--ct-font-sans), system-ui, sans-serif; color: var(--ct-text2); text-align: right; }
+.hero em { display: inline-block; margin-left: 6px; padding: 0 7px; border: 1px solid var(--ct-hero-border); border-radius: 999px; color: var(--ct-accent-text); font: 800 10.5px/1.5 var(--ct-font-sans), system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
+.small .ex { padding: 2px 0; font-size: 13px; }
+.note.note { padding: 8px 11px; font-size: 13px; }
+.note > span { display: block; }
+.note > b { display: block; }
+
+.edit { background: var(--ct-fill); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.edit .ex { border-bottom: 1px solid var(--ct-divider); }
+.step { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 700 13.5px var(--ct-font-sans), system-ui, sans-serif; }
+.step > span { display: flex; align-items: center; gap: 10px; }
+.round { width: 44px; height: 44px; flex: none; border-radius: 50%; border: 1.5px solid var(--ct-border-strong); background: transparent; color: var(--ct-text); font: 800 17px var(--ct-font-sans), system-ui, sans-serif; padding: 0; cursor: pointer; }
+.value { min-width: 44px; min-height: 44px; max-width: 110px; border: 0; padding: 0; background: transparent; color: var(--ct-text); font: 800 15px var(--ct-font-sans), system-ui, sans-serif; text-align: center; cursor: text; }
+input.value { width: 64px; border-radius: 10px; background: var(--ct-card); }
+.noteBox { display: flex; gap: 4px; border-radius: 14px; background: var(--ct-card); padding: 8px 11px; font: 500 13px/1.4 var(--ct-font-sans), system-ui, sans-serif; min-height: 44px; align-items: center; cursor: text; }
+.noteBox textarea { flex: 1; min-width: 0; border: 0; padding: 0; background: transparent; color: var(--ct-text); font: inherit; resize: none; outline: none; field-sizing: content; }
+.noteBox:focus-within { outline: 2px solid var(--ct-accent-text); outline-offset: 2px; }
+.editEnd { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.text { border: 0; background: transparent; padding: 0; min-height: 44px; cursor: pointer; }
+.hero .text:disabled { opacity: 0.4; }
+.fold { font-family: var(--ct-font-sans), system-ui, sans-serif; border: 0; background: transparent; width: 100%; padding: 4px 0; cursor: pointer; }
+
+/* A chip looks as drawn and takes a tap 44px high. */
+.chip { position: relative; }
+.chip[disabled] { opacity: 0.4; cursor: default; }
+.chip::after { content: ''; position: absolute; inset: -6px 0; }
+.chipOn.chipOn { background: var(--ct-primary); border-color: var(--ct-primary); color: var(--ct-on-primary); }
+.linkChip { text-decoration: none; }
+.chips { row-gap: 12px; }
+
+.days { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; text-align: center; }
+.day { min-height: 48px; border: 1.5px solid var(--ct-border); border-radius: 12px; background: transparent; padding: 7px 0 5px; color: var(--ct-text2); font: 700 11px/1.4 var(--ct-font-sans), system-ui, sans-serif; cursor: pointer; }
+.day b { display: block; font: 800 16px/1.4 var(--ct-font-sans), system-ui, sans-serif; color: var(--ct-text); }
+.day u { display: block; width: 6px; height: 6px; margin: 3px auto 0; border-radius: 50%; }
+.has u { background: var(--ct-text3); }
+.past { opacity: 0.4; cursor: default; }
+.day.sel { background: var(--ct-primary); border-color: var(--ct-primary); color: var(--ct-on-primary); }
+.sel b { color: inherit; }
+.sel.has u { background: currentColor; }
+
+.err { display: flex; gap: 8px; align-items: center; margin: 0; font-weight: 700; font-size: 12.5px; border: 1.5px solid var(--ct-error); color: var(--ct-error); border-radius: 12px; padding: 8px 11px; }
+.err svg { flex: none; }
+.ok { color: var(--ct-success); font-weight: 800; }
+.rowButton { width: 100%; border: 0; font: inherit; text-align: left; cursor: pointer; }
+.rowButton:disabled { cursor: default; }
+.stale { opacity: 0.45; }
+.plain { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
+.plain:focus { outline: none; }
+
+.tick { display: flex; gap: 10px; align-items: center; min-height: 44px; font: 700 13px var(--ct-font-sans), system-ui, sans-serif; cursor: pointer; }
+.tick input { width: 24px; height: 24px; margin: 0; flex: none; accent-color: var(--ct-primary); }
+.list { max-height: 264px; overflow-y: auto; }
+
+.hero button:focus-visible, .plain button:focus-visible, .value:focus-visible { outline: 2px solid var(--ct-accent-text); outline-offset: 2px; }

@@ -2,6 +2,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   BELL_KINDS,
   coachNotificationLine,
+  FOOD_NOTES_CHANGED,
+  FOOD_NOTES_SENT,
+  foodNotesHref,
+  foodNotesLine,
   goalChangeSummary,
   HIGH_DAY_MISSED,
   HIGH_DAY_MOVED,
@@ -236,6 +240,20 @@ export async function loadNotifications(
           initials: initials(`${name.first} ${name.last}`.trim() || 'Client'),
           line: mealPlanSwappedLine(name.first, r.swap_name),
           href: mealPlanSwappedHref(r.client_id),
+          when: notificationWhen(r.created_at, now, timeZone),
+          unread: r.read_at === null,
+        },
+      ];
+    }
+    if (r.kind === FOOD_NOTES_SENT || r.kind === FOOD_NOTES_CHANGED) {
+      return [
+        {
+          id: r.id,
+          clientId: r.client_id,
+          clientFirstName: name.first,
+          initials: initials(`${name.first} ${name.last}`.trim() || 'Client'),
+          line: foodNotesLine(name.first, r.kind),
+          href: foodNotesHref(r.client_id),
           when: notificationWhen(r.created_at, now, timeZone),
           unread: r.read_at === null,
         },

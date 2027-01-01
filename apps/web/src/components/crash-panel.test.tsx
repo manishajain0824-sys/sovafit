@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { act } from 'react';
 import type React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const report = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/analytics/client', () => ({ reportClientError: report }));
@@ -38,6 +38,13 @@ const wait = (ms: number) => {
   });
 };
 const tryAgain = () => act(() => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Try again')!.click());
+
+// Each test loads its screen afresh (vi.resetModules), but the first load of a screen also compiles its code, which
+// took over 5 s twice on a loaded machine (31 Dec) and timed out whichever test came first. Compiling all three once
+// here leaves each test only running the code again; 30 s because compiling is the slow part under load.
+beforeAll(async () => {
+  for (const s of Object.values(SCREENS)) await s.load();
+}, 30_000);
 
 beforeEach(() => {
   vi.useFakeTimers();

@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { SovaAnswer } from '@/lib/sova/loop';
 
+vi.mock('@/lib/sova/history', () => ({ saveChat: () => Promise.resolve('saved') }));
 vi.mock('@/lib/supabase/client', () => ({ createBrowserSupabase: () => ({}) }));
 vi.mock('next/link', () => ({ default: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
 
@@ -36,7 +37,7 @@ describe('Sova answer: plain text, links only from our table', () => {
           texts: ['Here is a draft for Sam:\n\n> Great work this week, Sam.'],
           views: [
             { kind: 'clients', rows: [{ clientId: SAM, name: 'Sam Lee', line: 'Sent a message yesterday', href: `/clients/${SAM}` }] },
-            { kind: 'link', href: `/messages/${SAM}`, label: 'Open Sam’s messages' },
+            { kind: 'link', href: `/messages/${SAM}`, title: 'Sam Lee', sub: 'Open messages', person: true },
           ],
           read: [SAM],
         })}

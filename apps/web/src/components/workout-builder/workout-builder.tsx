@@ -72,7 +72,8 @@ import { UndoToast } from '@/components/forms/undo-toast';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { useRemovalUndo } from './removal-undo';
 import { fingerprint, reloadAfterDeploy, reloadingForDeploy } from '@/lib/page-draft';
-import { RestoredNote, usePageDraft } from '@/lib/use-page-draft';
+import { RestoredNote, useDraftOwner, usePageDraft } from '@/lib/use-page-draft';
+import { takeFromSova } from '@/lib/sova/builder-handoff';
 import { useWorkoutDraft } from '@/lib/use-workout-draft';
 import { BlankExercisesDialog, BlankExercisesPanel } from './blank-exercises-prompt';
 import { SectionHeader } from './section-header';
@@ -361,6 +362,17 @@ export function WorkoutBuilder({
     },
     enabled: !embedded,
   });
+  // "Open in the builder" in Sova's chat: its draft opens here once, unsaved, under this page's own workout id.
+  const owner = useDraftOwner();
+  useEffect(() => {
+    const sova = isNew && !embedded && owner ? takeFromSova(owner) : null;
+    if (!sova) return;
+    const d = withSingleReps({ ...sova, id: initial.id });
+    knownBlocks.current = new Set(d.blocks.map((b) => b.id));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from this tab's storage, which the server doesn't have
+    setDoc(d);
+    setRestOff(restOffIn(d));
+  }, [isNew, embedded, owner, initial.id]);
   // A copy in this browser's storage (survives a closed tab and a save that keeps failing), offered back on reopen.
   // Also inside a sheet (a program day), where the page draft above is off.
   const localDraft = useWorkoutDraft<WorkoutDoc>({

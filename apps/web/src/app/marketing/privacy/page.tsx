@@ -110,6 +110,13 @@ const SECTIONS: LegalSection[] = [
           <li>
             <b>Your content:</b> workouts, programs, exercises and photos, forms, meal ideas, notes and messages.
           </li>
+          <li>
+            <b>Sova use:</b> how many times you used Sova each day and what it cost, kept 35 days, never what you asked.
+          </li>
+          <li>
+            <b>Sova chats:</b> Each of your assistant chats is deleted 90 days after its last message. Only you can see them. Sovafit staff don’t read
+            them. You can delete one chat or all of them at any time.
+          </li>
         </ul>
         <h3>From everyone</h3>
         <ul>
@@ -296,10 +303,17 @@ const SECTIONS: LegalSection[] = [
             clients. To answer, Sovafit sends what your coach types and the data needed for the question to Anthropic (the
             company behind Claude, in the United States): your name and whether you are active, when you joined and last
             trained, your workouts from the last 7 days (names, done or missed) and recent messages between you and your
-            coach. Photos, documents, health app readings, body measurements, email addresses and phone numbers are not
-            looked up by Sova. Anthropic says it does not train its models on this data by default and normally deletes it
-            within 30 days; content it flags for misuse can be kept longer. Sovafit does not save your coach’s conversations
-            with Sova. A message Sova drafts is sent to you only when your coach confirms it.
+            coach. Sova also uses your calorie targets, meal and workout plans and food notes to build plans for your coach.
+            Anything written in your messages is included. Photos, documents, health app readings, body measurements, email
+            addresses and phone numbers are not looked up by Sova. Anthropic says it does not train its models on this data by default and normally deletes it
+            within 30 days; content it flags for misuse can be kept longer. Your coach’s conversations with the AI assistant can include details about you. They are saved in Sovafit so your
+            coach can come back to them, and only that coach can read them. Chats linked to you are deleted when you leave your
+            coach or delete your account, and every chat is deleted 90 days after its last message (backup copies expire within 12 months after
+            that). A message Sova drafts is sent to you only when your coach confirms it. When your coach rates an
+            answer from Sova with a thumb up or down, we keep the kind of answer, the thumb and any reason they pick, linked
+            to your coach’s account. Your coach’s question is kept only if they choose to share it with Sovafit; it may
+            mention you, and only Sovafit staff can read it. We delete all of this after 30 days, and at once if your coach
+            deletes their account.
           </li>
         </ul>
         <p>We will update this list before we start using a new provider that processes your data.</p>

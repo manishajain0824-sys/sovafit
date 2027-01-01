@@ -225,3 +225,28 @@ for (const size of SIZES) {
     });
   });
 }
+
+test('food notes sent from the app show on the bell; the line opens them on the Nutrition tab', async ({ page }) => {
+  const s = await setup();
+  try {
+    await signInAs(page, s.email);
+    await expect(bell(page)).toHaveAccessibleName('Notifications');
+    // Saved as the app saves them, so the database trigger runs; the count arrives live.
+    const saved = await s.maya.phone.rpc('save_my_food_notes', {
+      p_workspace_id: s.workspaceId, p_diet: ['vegetarian'], p_diet_own: [], p_cannot_eat: ['peanuts'], p_cannot_eat_own: [],
+      p_leave_out: [], p_leave_out_own: [], p_like_proteins: [], p_like_meals: [], p_weeknight_minutes: 30,
+    });
+    if (saved.error) throw saved.error;
+    await expect(bell(page)).toHaveAccessibleName('Notifications, 1 unread');
+
+    await bell(page).click();
+    const line = panel(page).getByRole('link', { name: /Maya sent food notes/ });
+    await expect(line).not.toContainText('Peanuts');
+    await line.click();
+    await expect(page).toHaveURL(new RegExp(`/clients/${s.maya.id}/nutrition$`));
+    await expect(page.getByRole('heading', { name: 'Food notes' })).toBeVisible();
+    await expect(bell(page)).toHaveAccessibleName('Notifications');
+  } finally {
+    await teardown(s);
+  }
+});
