@@ -1,7 +1,7 @@
 import { buildAssistantRequest, type AssistantBlock, type AssistantTurn } from '@caltracker/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { ALEX, JORDAN, JORDAN_E, MAYA, SAM, TODAY, countedIds, fakeReads, fakeWorkoutReads, lowerDraft } from './eval/fixtures';
-import { clientInfo, CUT, fakeMealReads, leanDraft, NO_NOTES, PLAN_ARGS } from './eval/meal-fixtures';
+import { clientInfo, CUT, fakeMealReads, leanDraft, NO_NOTES, PLAN_ARGS, RECIPES } from './eval/meal-fixtures';
 import { askSova, emptyThread, type ProxyCall, type SovaThread } from './loop';
 import type { MealReads, SovaMealDraft } from './meal';
 import type { SovaReads } from './tools';
@@ -136,6 +136,60 @@ describe('asking Sova for a meal plan', () => {
   it('a failed read is an error for the model, not a crash', async () => {
     const { sent } = await ask('Build a meal plan for Jordan', [[call('a', 'find_meals', {})], [text('Try again.')]], { mealReads: { recipes: vi.fn(() => Promise.reject(new Error('x'))) } });
     expect(JSON.stringify(sent[1]!.at(-1))).toContain('read_failed');
+  });
+});
+
+describe('what goes back after a meal plan step', () => {
+  /** Jordan's notes leave out fish and eggs: the app's own pick is then the other dishes. */
+  const notes = { ...NO_NOTES, own: ['salmon', 'eggs'] };
+  const mealReads = { clients: (ids: readonly string[]) => Promise.resolve(ids.map((id) => clientInfo(id, { notes }))) };
+  const DISH = new RegExp(RECIPES.map((r) => r.name).join('|'));
+
+  it('no dish, portion or average goes with the open draft, and only "card shown" after a build', async () => {
+    const draft = leanDraft();
+    for (const question of ['Make the plan 3 weeks', 'What is in this meal plan?']) {
+      const { sent } = await ask(question, [[text('It is on the card.')]], { draft, mealReads });
+      const all = JSON.stringify(sent);
+      expect(all).toContain('On the card shown to the coach.');
+      expect(all).not.toMatch(DISH);
+      expect(all).not.toMatch(/average|kcal|x1\.5|\bw1\b/);
+    }
+    const built = await ask('Build a 2200 kcal meal plan for Jordan, no peanuts', [[call('b', 'build_meal_plan', PLAN_ARGS)]], { mealReads });
+    expect(JSON.stringify(built.thread.turns)).not.toMatch(DISH);
+  });
+
+  it('nor with the problems of a change', async () => {
+    const { sent } = await ask('Change the meal plan', [[call('a', 'edit_meal_plan', { changes: [{ meal: 'Lunch', name: 'Pizza' }] })], [text('I can’t find it.')]], { draft: leanDraft(), mealReads });
+    expect(JSON.stringify(sent[1]!.at(-1))).toContain('fix_these');
+    expect(JSON.stringify(sent[1])).not.toMatch(DISH);
+  });
+
+  it('asks the coach when no recipe fits the client', async () => {
+    const only = { clients: (ids: readonly string[]) => Promise.resolve(ids.map((id) => clientInfo(id, { notes: { ...NO_NOTES, own: ['oats', 'eggs'] } }))) };
+    const { answer, sent } = await ask('Build a meal plan for Jordan', [[call('a', 'build_meal_plan', PLAN_ARGS)]], { mealReads: only });
+    expect(answer.meal).toEqual({ kind: 'norecipes' });
+    expect(sent).toHaveLength(1);
+  });
+
+  it('a dish the coach names is used, and checked on the card', async () => {
+    const dishes = [{ meal: 'Dinner', name: 'Salmon, potatoes and greens' }];
+    const built = await ask('Build it with the salmon for dinner', [[call('a', 'build_meal_plan', { ...PLAN_ARGS, dishes })]], { mealReads });
+    expect(built.answer.meal?.kind).toBe('draft');
+    expect(JSON.stringify(built.thread.turns)).not.toMatch(/ has |choose another|eggs/i);
+    const changed = await ask('Put the salmon on Monday', [[call('a', 'edit_meal_plan', { changes: [{ meal: 'Dinner', day: 'monday', name: 'Salmon, potatoes and greens' }] })]], { draft: leanDraft(), mealReads });
+    expect(changed.answer.meal?.kind).toBe('draft');
+    expect(JSON.stringify(changed.thread.turns)).not.toMatch(/ has |choose another|eggs/i);
+  });
+
+  it('the coach’s own word for a dish still finds it, and an unclear one is asked about', async () => {
+    const draft = leanDraft();
+    expect(draft.plan.items.some((i) => i.source.name === 'Lentil soup')).toBe(true);
+    const { answer } = await ask('Swap the lentils for the chicken bowl', [[call('a', 'edit_meal_plan', { changes: [{ replace: 'lentil', name: 'Chicken and rice bowl' }] })]], { draft });
+    if (answer.meal?.kind !== 'draft') throw new Error(answer.meal?.kind);
+    expect(answer.meal.draft.plan.items.some((i) => i.source.name === 'Lentil soup')).toBe(false);
+    const unclear = await ask('Swap the pizza for the chicken bowl', [[call('a', 'edit_meal_plan', { changes: [{ replace: 'pizza', name: 'Chicken and rice bowl' }] })]], { draft });
+    expect(unclear.answer.meal).toMatchObject({ kind: 'ask', rows: [] });
+    expect(JSON.stringify(unclear.thread.turns)).not.toMatch(/Lentil soup|not sure/);
   });
 });
 

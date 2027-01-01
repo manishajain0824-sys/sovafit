@@ -1,5 +1,5 @@
 begin;
-select plan(35);
+select plan(50);
 
 -- 20261231290000_assistant_feedback.sql: thumbs on Sova answers. Written only through assistant_send_feedback by a coach
 -- of the workspace with a secure session; read only by admin staff; kept 30 days; gone with the account.
@@ -90,10 +90,35 @@ select tests.act_as(:'coach_a');
 select throws_ok(format('select public.assistant_send_feedback(%L, %L, %L)', :'ws_a', 'where', 'up'), 'SV429', 'rate_limited', 'over 200 in a day is refused');
 reset role;
 
+-- A question that names a client who switched the assistant off is never kept (20270101020000).
+select tests.create_user('fb-maya@t.local', 'Maya Torres') as maya \gset
+select tests.create_user('fb-jose@t.local', 'José Núñez') as jose \gset
+select tests.create_user('fb-sam-b@t.local', 'Zoe Park') as zoe_b \gset
+select tests.add_client(:'ws_a', :'maya');
+select tests.add_client(:'ws_a', :'jose');
+select tests.add_client(:'ws_b', :'zoe_b');
+insert into public.client_assistant_choices (workspace_id, client_id, allowed)
+  values (:'ws_a', :'maya', false), (:'ws_a', :'jose', false), (:'ws_a', :'client_a', true), (:'ws_b', :'zoe_b', false);
+select ok(not has_function_privilege(r, 'private.assistant_names_off_client(uuid, text)', 'execute'), r || ' cannot call the name check')
+  from unnest(array['anon', 'authenticated', 'service_role']) r;
+select is(private.assistant_names_off_client(:'ws_a', q), true, 'names a switched-off client: ' || q)
+  from unnest(array['How is Maya doing?', 'MAYA’s week', 'mayas workouts', 'What about Torres', 'did jose train', 'NÚÑEZ']) q;
+select is(private.assistant_names_off_client(:'ws_a', q), false, 'names none: ' || q)
+  from unnest(array['Who needs me today?', 'How is Cat doing?', 'How is Zoe Park doing?']) q;
+update public.assistant_feedback set created_at = now() - interval '2 days';
+select tests.act_as(:'coach_a');
+select lives_ok(format('select public.assistant_send_feedback(%L, %L, %L, %L, %L)', :'ws_a', 'who_needs_me', 'down', 'wrong_client', 'How is Maya doing?'),
+  'the coach gets no error');
+select lives_ok(format('select public.assistant_send_feedback(%L, %L, %L, %L, %L)', :'ws_a', 'how_to', 'down', 'wrong_client', 'How is Cat doing?'), 'another client');
+reset role;
+select results_eq($$select answer_kind, thumb, reason, question from public.assistant_feedback where answer_kind in ('who_needs_me', 'how_to') order by answer_kind$$,
+  $$values ('how_to', 'down', 'wrong_client', 'How is Cat doing?'), ('who_needs_me', 'down', 'wrong_client', null::text)$$,
+  'the thumb and reason are kept without the question; a question about a client who allows it is kept');
+
 -- 30 days, then gone.
 update public.assistant_feedback set created_at = now() - interval '31 days' where answer_kind = 'client_week';
 select is(private.assistant_feedback_delete_old(), 1, 'the clean-up deletes rows older than 30 days');
-select is((select count(*)::int from public.assistant_feedback where question is not null), 0, 'the shared question is gone');
+select is((select count(*)::int from public.assistant_feedback where question is not null and answer_kind = 'client_week'), 0, 'the shared question is gone');
 
 -- With the account.
 delete from auth.users where id = :'staff_a';

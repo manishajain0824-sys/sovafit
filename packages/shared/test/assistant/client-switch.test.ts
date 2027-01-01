@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assistantSwitchWords as words, offClientNamed } from '../../src/index';
+import { assistantSwitchWords as words, namesAnyOf, offClientNamed } from '../../src/index';
 
 const maya = { id: 'm', name: 'Maya Torres' };
 const will = { id: 'w', name: 'Will Stone' };
@@ -33,7 +33,17 @@ describe('offClientNamed', () => {
   });
 });
 
+describe('a question that may be shared', () => {
+  const off = [{ name: 'Maya Torres' }, { name: 'Will O’Brien' }, { name: 'José Núñez' }, { name: '李小龙' }, { name: 'X' }];
+  it.each(['How is Maya doing?', 'how is MAYA’s week', 'Mayas workouts', 'What about Torres?', 'Did Will train?', 'will it rain', "Is O'Brien ok", 'jose missed', 'NUNEZ', '李小龙怎么样', 'maya\n torres'])('%s names one', (q) => expect(namesAnyOf(q, off)).toBe(true));
+  it.each(['Who needs me today?', 'How is Jordan doing?', 'mayan food', 'X', ''])('%s names nobody', (q) => expect(namesAnyOf(q, off)).toBe(false));
+  it('nobody is off', () => expect(namesAnyOf('How is Maya?', [])).toBe(false));
+});
+
 describe('the words', () => {
+  it('say what Sova uses to build plans, as the product owner approved', () => {
+    expect(words.noticePlans).toBe('Sova also uses your calorie targets, meal and workout plans and food notes to build plans for your coach. Anything written in your messages is included.');
+  });
   it('name the coach or the client, and guess no one’s pronouns', () => {
     const all = Object.values(words).flatMap((w) => (typeof w === 'function' ? w('Dan') : w));
     for (const w of all) expect(w).not.toMatch(/\b(he|him|his|she|her|hers)\b/i);

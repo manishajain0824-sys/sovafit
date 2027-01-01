@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { IsoDateSchema, diffDays } from '../dates/dates';
+import { withoutContacts } from './contact';
 import { ASSISTANT_MEAL_PROMPT, ASSISTANT_NOTES_PROMPT, ASSISTANT_SETTINGS_PROMPT, ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT } from './prompt';
 import { stripInvisible } from './text';
 import { assistantTool, assistantToolDefinitions, type AssistantSkill, type FlatObjectSchema } from './tools';
@@ -192,6 +193,13 @@ function withoutStaleThinking(messages: AssistantTurn[]): AssistantTurn[] {
   });
 }
 
+/**
+ * What the coach typed or pasted and what the tools read (clients' messages), without email addresses and phone
+ * numbers. The model's own turns stay as they are: it only saw this, and the API refuses a changed turn.
+ */
+const contactsOut = (m: AssistantTurn): AssistantTurn =>
+  m.role === 'assistant' ? m : { ...m, content: typeof m.content === 'string' ? withoutContacts(m.content) : m.content.map((r) => ({ ...r, content: withoutContacts(r.content) })) };
+
 /** The most a call can cost, in whole micro-dollars: every input byte a cache-write token, plus the full output cap. */
 export function assistantWorstCaseMicroUsd(bytes: number, maxOutputTokens: number): number {
   const p = ASSISTANT_PRICE;
@@ -231,7 +239,7 @@ export function buildAssistantRequest(
     // Fixed for every call: changing it mid-question breaks the thinking blocks and the cache.
     output_config: { effort: 'low' },
     cache_control: { type: 'ephemeral' },
-    messages: withoutStaleThinking(messages),
+    messages: withoutStaleThinking(messages).map(contactsOut),
   };
   const bytes = new TextEncoder().encode(JSON.stringify(body)).length;
   if (bytes > limits.maxUpstreamBytes || bytes + ASSISTANT_PRICE.addedTokens >= ASSISTANT_PRICE.longPromptTokens) return { ok: false, code: 'too_large' };

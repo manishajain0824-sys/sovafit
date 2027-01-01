@@ -1,6 +1,6 @@
 export { ASSISTANT_MEAL_PROMPT, ASSISTANT_NAME, ASSISTANT_NOTES_PROMPT, ASSISTANT_REFUSAL, ASSISTANT_SETTINGS_PROMPT, ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT } from './prompt';
 export { stripInvisible } from './text';
-export { assistantSwitchWords, clientsSaid, offClientNamed, withoutClientNames, type NamedClient } from './client-switch';
+export { assistantSwitchWords, clientsSaid, namesAnyOf, offClientNamed, withoutClientNames, type NamedClient } from './client-switch';
 export {
   ASSISTANT_PAGES,
   ASSISTANT_TOOLS,
@@ -106,6 +106,7 @@ export {
   itemMacros,
   lowCalories,
   mealDate,
+  draftDish,
   mealDraftForModel,
   mealSlots,
   mealFlags,
@@ -121,6 +122,7 @@ export {
   weeksUntil,
   type LowCalories,
   type MealDraft,
+  type MealDraftResult,
   type MealFlag,
   type MealItem,
   type MealPlace,

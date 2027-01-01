@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { assistantSwitchWords } from '@caltracker/shared';
 import { PRIVACY_LAST_UPDATED } from '../../(legal)/last-updated';
 
 // What the privacy policy says about Sova, the coach assistant: the wording the product owner approved on
@@ -16,7 +17,9 @@ const words = source
   .replace(/ ([.,:;)])/g, '$1');
 
 const SERVICES =
-  'Sova, the AI assistant for coaches: your coach can ask Sova, an AI assistant in Sovafit, about their clients. To answer, Sovafit sends what your coach types and the data needed for the question to Anthropic (the company behind Claude, in the United States): your name and whether you are active, when you joined and last trained, your workouts from the last 7 days (names, done or missed) and recent messages between you and your coach. Photos, documents, health app readings, body measurements, email addresses and phone numbers are not looked up by Sova. Anthropic says it does not train its models on this data by default and normally deletes it within 30 days; content it flags for misuse can be kept longer.';
+  'Sova, the AI assistant for coaches: your coach can ask Sova, an AI assistant in Sovafit, about their clients. To answer, Sovafit sends what your coach types and the data needed for the question to Anthropic (the company behind Claude, in the United States): your name and whether you are active, when you joined and last trained, your workouts from the last 7 days (names, done or missed) and recent messages between you and your coach. ' +
+  assistantSwitchWords.noticePlans +
+  ' Photos, documents, health app readings, body measurements, email addresses and phone numbers are not looked up by Sova. Anthropic says it does not train its models on this data by default and normally deletes it within 30 days; content it flags for misuse can be kept longer.';
 const TURNING_OFF =
   'Turning Sova off for your data: you can stop Sova looking up your data from then on, at any time in the app: Profile, then "My coach\'s AI assistant may read my data". What your coach types to Sova, or what is written in other people\'s messages that Sova reads, can still reach Anthropic and may mention you. Your coach can still see your data and help you as before.';
 const NOT_KEPT =

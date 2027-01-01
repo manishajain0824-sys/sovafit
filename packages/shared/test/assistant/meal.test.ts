@@ -10,6 +10,7 @@ import {
   editMealDraft,
   itemMacros,
   lowCalories,
+  draftDish,
   mealDraftForModel,
   mealFlags,
   mealPlanEffect,
@@ -222,12 +223,17 @@ describe('dates and what changes', () => {
 });
 
 describe('out of the draft', () => {
-  it('gives the model names and the average only, in little text', () => {
-    const d = build({ repeats_weeks: 4, note: 'Drink water with each meal.' });
-    const text = JSON.stringify(mealDraftForModel(d));
-    expect(text).not.toContain(JORDAN);
-    expect(text).not.toMatch(/floor|minimum|allerg|versionId|"v\d/);
-    expect(text.length).toBeLessThan(3500);
+  it('gives the model what the coach said, and nothing the app chose', () => {
+    const d = build({ repeats_weeks: 4, note: 'Drink water with each meal.', leave_out: ['peanuts'] });
+    expect(mealDraftForModel(d)).toEqual({ name: 'Lean and steady', note: 'Drink water with each meal.', repeats_weeks: 4, meals: 'breakfast / lunch / dinner / snack', leaves_out: ['peanuts'], dishes: 'On the card shown to the coach.' });
+  });
+  it('finds the dish the coach means in the draft', () => {
+    const { items } = build({ repeats_weeks: 1 });
+    const name = items[0]!.source.name;
+    expect(draftDish(name.toUpperCase(), items)).toBe(name);
+    expect(draftDish(`the ${name.split(' ')[0]!}`, items.filter((i) => i.source.name === name))).toBe(name);
+    expect(draftDish('the', items)).toBeNull();
+    expect(draftDish('pizza', items)).toBeNull();
   });
   it('saves references and portions, never numbers', () => {
     const p = mealPlanPayload(build({ repeats_weeks: 1 }), 'ws', 'plan') as { items: Record<string, unknown>[] };

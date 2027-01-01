@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { sendFeedback } from './feedback';
+import { mayShare, sendFeedback } from './feedback';
 
 const WS = '0a000000-0000-4000-8000-000000000001';
 const fake = (error: unknown = null) => {
@@ -29,5 +29,17 @@ describe('sendFeedback (assistant_send_feedback)', () => {
     const { db, rpc } = fake();
     rpc.mockRejectedValue(new Error('offline'));
     expect(await sendFeedback(db, WS, { kind: 'can', thumb: 'up' })).toBe(false);
+  });
+});
+
+describe('mayShare', () => {
+  const reads = { off: () => Promise.resolve([{ id: 'maya', name: 'Maya Torres' }]) };
+  it('not when the question names a client who switched Sova off, or the answer used one', async () => {
+    expect(await mayShare(reads, 'How is Maya doing?', [])).toBe(false);
+    expect(await mayShare(reads, 'And her week?', ['maya'])).toBe(false);
+    expect(await mayShare(reads, 'How is Jordan doing?', ['jordan'])).toBe(true);
+  });
+  it('not when that can’t be read', async () => {
+    expect(await mayShare({ off: () => Promise.reject(new Error('off')) }, 'Hi', [])).toBe(false);
   });
 });

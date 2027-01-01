@@ -218,6 +218,8 @@ export const localAnswerWords = {
     share: 'Also share my question with Sovafit',
     notice:
       'We keep the kind of answer, your thumb and the reason you pick, linked to your account. Your question is shared only if you tick this. It may include client names; Sovafit staff can read it for 30 days. Skip keeps only your thumb.',
+    /** The same words without the ones about sharing, where the question can't be shared. */
+    noticeNoShare: 'We keep the kind of answer, your thumb and the reason you pick, linked to your account. Skip keeps only your thumb.',
     skip: 'Skip',
     send: 'Send',
     thanks: 'Thanks for the feedback.',

@@ -56,6 +56,23 @@ export function clientsSaid<T extends NamedClient>(text: string, clients: readon
   return [...full, ...byFirst];
 }
 
+/** Lower case, no accents, split at everything that is not a letter or a number. */
+const wordsOf = (s: string): string[] => plain(s).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+/**
+ * Does a text hold any part of these people's names? Used before a question is shared, so it is stricter than
+ * clientsSaid: a last name counts, and so does a name that is also a word. The database checks the same
+ * (assistant_send_feedback, migration 20270101020000).
+ */
+export function namesAnyOf(text: string, people: readonly { name: string }[]): boolean {
+  const said = new Set(wordsOf(text));
+  const whole = plain(text).toLowerCase().replace(/\s+/g, ' ');
+  return people.some((p) => {
+    const full = plain(p.name).toLowerCase().trim().replace(/\s+/g, ' ');
+    // A full name, or one in a script that is written without spaces, counts anywhere in the text.
+    return wordsOf(p.name).some((w) => w.length > 1 && (said.has(w) || said.has(`${w}s`))) || (/[^ -~]| /.test(full) && whole.includes(full));
+  });
+}
+
 /** A text with every known client's name taken out: full names, then first and last names on their own. */
 export function withoutClientNames(text: string, clients: readonly NamedClient[], instead = 'the client'): string {
   let out = text.normalize('NFC');
@@ -92,6 +109,8 @@ export const assistantSwitchWords = {
   ],
   noticeNeverLabel: 'Never read:',
   noticeNever: 'Photos, documents, Apple Health readings, body measurements, your email and phone number.',
+  /** Word for word on both privacy pages too (apps/web sova-words.test.tsx). */
+  noticePlans: 'Sova also uses your calorie targets, meal and workout plans and food notes to build plans for your coach. Anything written in your messages is included.',
   noticeProvider: (coach: string | null) =>
     `To answer, Sovafit sends what ${mid(coach)} types and this data to Anthropic, the company behind Claude, in the United States. Anthropic says it doesn’t train its AI on it by default and normally deletes it within 30 days; content it flags for misuse can be kept longer.`,
   noticeKeep: 'Keep it on',

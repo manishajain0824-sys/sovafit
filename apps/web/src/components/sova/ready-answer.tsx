@@ -13,16 +13,20 @@ import styles from './sova.module.css';
 // is drawn by our code from our own reads: no AI is used and no question is counted.
 
 export type SendFeedback = (f: SovaFeedback) => Promise<boolean>;
+/** May this question be offered to share with Sovafit? */
+export type CanShare = (question: string) => Promise<boolean>;
 
 /**
  * Thumbs under an answer. Up is sent at once; down opens "What was wrong?", where Skip keeps only the thumb and Send
  * adds the reason and, if ticked, the question. `onAskInstead`: shown only while questions are left.
  */
-export function Feedback({ kind, question, send, onAskInstead }: { kind: AssistantFeedbackKind; question: string; send: SendFeedback; onAskInstead?: (() => void) | undefined }) {
+export function Feedback({ kind, question, send, canShare, onAskInstead }: { kind: AssistantFeedbackKind; question: string; send: SendFeedback; canShare: CanShare; onAskInstead?: (() => void) | undefined }) {
   const [thumb, setThumb] = useState<'up' | 'down' | null>(null);
   const [state, setState] = useState<'idle' | 'asking' | 'sending' | 'sent'>('idle');
   const [reason, setReason] = useState<AssistantFeedbackReason | null>(null);
   const [share, setShare] = useState(false);
+  /** Only after a yes: a question about a client who switched Sova off is never offered to share. */
+  const [sharable, setSharable] = useState(false);
   const w = W.feedback;
 
   async function go(f: SovaFeedback) {
@@ -42,6 +46,9 @@ export function Feedback({ kind, question, send, onAskInstead }: { kind: Assista
   const down = () => {
     setThumb('down');
     setState('asking');
+    setShare(false);
+    setSharable(false);
+    void canShare(question).then(setSharable, () => undefined);
   };
   const locked = state === 'sending' || state === 'sent';
 
@@ -70,11 +77,13 @@ export function Feedback({ kind, question, send, onAskInstead }: { kind: Assista
               </button>
             ))}
           </div>
-          <label className={styles.tick}>
-            <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
-            {w.share}
-          </label>
-          <p className={styles.muted}>{w.notice}</p>
+          {sharable ? (
+            <label className={styles.tick}>
+              <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
+              {w.share}
+            </label>
+          ) : null}
+          <p className={styles.muted}>{sharable ? w.notice : w.noticeNoShare}</p>
           <div className={styles.btns}>
             <button type="button" className={`${styles.btn} ${styles.sec}`} onClick={() => void go({ kind, thumb: 'down' })}>
               {w.skip}
@@ -119,6 +128,7 @@ export function ReadyAnswer({
   answer,
   asked,
   send,
+  canShare,
   onLeave,
   onAsk,
   onPick,
@@ -127,6 +137,7 @@ export function ReadyAnswer({
   answer: SovaAnswer;
   asked: boolean;
   send: SendFeedback;
+  canShare: CanShare;
   onLeave: () => void;
   onAsk: (question: string) => void;
   onPick: (clientId: string, name: string) => void;
@@ -178,7 +189,7 @@ export function ReadyAnswer({
           {r.readLabel}
         </p>
       ) : null}
-      {r.rate ? <Feedback kind={r.kind} question={r.question} send={send} onAskInstead={asked ? undefined : onAskInstead} /> : null}
+      {r.rate ? <Feedback kind={r.kind} question={r.question} send={send} canShare={canShare} onAskInstead={asked ? undefined : onAskInstead} /> : null}
       {asked ? <p className={styles.muted}>{W.askedInstead}</p> : null}
     </>
   );

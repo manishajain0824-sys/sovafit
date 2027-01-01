@@ -299,8 +299,9 @@ const SECTIONS: LegalSection[] = [
             clients. To answer, Sovafit sends what your coach types and the data needed for the question to Anthropic (the
             company behind Claude, in the United States): your name and whether you are active, when you joined and last
             trained, your workouts from the last 7 days (names, done or missed) and recent messages between you and your
-            coach. Photos, documents, health app readings, body measurements, email addresses and phone numbers are not
-            looked up by Sova. Anthropic says it does not train its models on this data by default and normally deletes it
+            coach. Sova also uses your calorie targets, meal and workout plans and food notes to build plans for your coach.
+            Anything written in your messages is included. Photos, documents, health app readings, body measurements, email
+            addresses and phone numbers are not looked up by Sova. Anthropic says it does not train its models on this data by default and normally deletes it
             within 30 days; content it flags for misuse can be kept longer. Sovafit does not save your coach’s conversations
             with Sova. A message Sova drafts is sent to you only when your coach confirms it. When your coach rates an
             answer from Sova with a thumb up or down, we keep the kind of answer, the thumb and any reason they pick, linked

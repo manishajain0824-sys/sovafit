@@ -110,6 +110,15 @@ export function findDish(name: string, all: readonly MealSource[]): MealMatch {
   if (exact) return { source: exact };
   return { suggestions: searchDishes(name, all, 3).map((s) => s.name) };
 }
+/** The draft's dish the coach means by a name or a part of it ("the salmon"), in the meals given; null when unclear. */
+export function draftDish(name: string, items: readonly MealItem[]): string | null {
+  const all = [...new Map(items.map((i) => [sourceKey(i.source), i.source])).values()];
+  const m = findDish(name, all);
+  if ('source' in m) return m.source.name;
+  const words = normalizeSearchText(name).split(' ').filter((w) => w && !['the', 'a', 'an', 'and', 'with'].includes(w));
+  const hits = words.length === 0 ? [] : all.filter((s) => words.every((w) => ` ${normalizeSearchText(s.name)}`.includes(` ${w}`)));
+  return hits.length === 1 ? hits[0]!.name : null;
+}
 export function searchDishes(query: string, all: readonly MealSource[], limit: number): MealSource[] {
   const want = normalizeSearchText(query).split(' ').filter(Boolean);
   const hits = (s: MealSource) => want.filter((w) => ` ${normalizeSearchText(s.name)}`.includes(` ${w}`)).length;
@@ -425,18 +434,18 @@ export const weeksUntil = (start: IsoDate, day: IsoDate): number => Math.min(MEA
 // ---------------------------------------------------------------------------------------------------------------------
 // Out of the draft
 
-const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-/** The draft as the model reads it: dish names only, one short line per day. No client, target or floor in it. */
+/**
+ * The draft as the model reads it: only what the coach said. The app picks dishes around the client's saved food notes,
+ * so no dish, day, portion or average goes back: any of them could tell what those notes say.
+ */
 export function mealDraftForModel(d: MealDraft): Record<string, unknown> {
-  const days = draftDayList(d).map(({ week, day }) => `w${week} ${DAY_KEYS[day - 1]}: ${draftDayItems(d, week, day).map((i) => i.source.name + (i.fixed ? ` x${i.quantity}` : '')).join(' / ')}`);
   return {
     name: d.name,
     ...(d.note ? { note: d.note } : {}),
     repeats_weeks: d.cycleWeeks,
     meals: mealSlots(d.mealsPerDay).join(' / ').toLowerCase(),
-    average_kcal: draftAverage(d).kcal,
     ...(d.leaveOut.length ? { leaves_out: d.leaveOut } : {}),
-    days,
+    dishes: 'On the card shown to the coach.',
   };
 }
 

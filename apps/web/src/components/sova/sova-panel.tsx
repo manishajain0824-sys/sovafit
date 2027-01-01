@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { ASSISTANT_LIMITS, assistantSwitchWords, localAnswerWords, localToday, looksLikeNotes, noteLines, offClientNamed, stripInvisible, type UnitsLike } from '@caltracker/shared';
-import { sendFeedback } from '@/lib/sova/feedback';
+import { mayShare, sendFeedback } from '@/lib/sova/feedback';
 import { limitLine, limitStop, quotaExpired, type SovaQuota, type SovaStop } from '@/lib/sova/limits';
 import { askSova, emptyThread, type SovaAnswer, type SovaThread } from '@/lib/sova/loop';
 import { proxyCaller, sovaStatus } from '@/lib/sova/proxy';
@@ -132,6 +132,7 @@ export function SovaAnswerView({
   question,
   asked = false,
   send,
+  canShare,
   onPick,
   onAskInstead,
 }: {
@@ -144,17 +145,20 @@ export function SovaAnswerView({
   question?: string | undefined;
   asked?: boolean;
   send?: SendFeedback | undefined;
+  /** May this question be shared, given the clients the answer used? Not given: no. */
+  canShare?: ((question: string, clientIds: readonly string[]) => Promise<boolean>) | undefined;
   onPick?: (clientId: string, name: string) => void;
   onAskInstead?: (() => void) | undefined;
 }) {
   const leave = () => onLeave?.();
   const ask = (question: string) => onAsk?.(question);
+  const maySend = (q: string) => canShare?.(q, answer.read) ?? Promise.resolve(false);
   if (answer.ready) {
     return (
       <div className={styles.bot}>
         <Owl small />
         <div className={styles.say}>
-          <ReadyAnswer answer={answer} asked={asked} send={send ?? noSend} onLeave={leave} onAsk={ask} onPick={(id, name) => onPick?.(id, name)} onAskInstead={onAskInstead} />
+          <ReadyAnswer answer={answer} asked={asked} send={send ?? noSend} canShare={maySend} onLeave={leave} onAsk={ask} onPick={(id, name) => onPick?.(id, name)} onAskInstead={onAskInstead} />
         </div>
       </div>
     );
@@ -226,7 +230,7 @@ export function SovaAnswerView({
           </p>
         ) : null}
         <Chips labels={sovaChips(answer)} onAsk={ask} />
-        {send && question && rateable(answer) ? <Feedback kind="ai" question={question} send={send} /> : null}
+        {send && question && rateable(answer) ? <Feedback kind="ai" question={question} send={send} canShare={maySend} /> : null}
       </div>
     </div>
   );
@@ -788,6 +792,7 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
                 question={it.question}
                 asked={it.asked ?? false}
                 send={send}
+                canShare={(q, ids) => mayShare(supabaseReads(supabase, workspaceId, today), q, ids)}
                 onPick={(id, name) => void ask(name, undefined, { pick: id })}
                 onAskInstead={stop || !it.question ? undefined : () => askInstead(it)}
               />

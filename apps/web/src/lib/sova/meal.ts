@@ -7,6 +7,7 @@ import {
   FindMealsArgs,
   buildMealDraft,
   checkAll,
+  draftDish,
   editMealDraft,
   isOpenSwap,
   leaveOuts,
@@ -24,6 +25,7 @@ import {
   type LeaveOut,
   type MealChangeArgs,
   type MealDraft,
+  type MealDraftResult,
   type MealPlace,
   type MealRun,
   type MealSource,
@@ -134,6 +136,12 @@ export function mealSkill(input: MealInput, ctx: SkillContext): MealSkill {
     return ok({ result: step.kind === 'draft' ? 'The draft is shown to the coach. Nothing is saved until the coach presses Confirm.' : 'The coach was asked.' }, clientIds);
   };
 
+  /**
+   * Why there is no plan, from `open`: the same try without the client's food notes. When that one works, only the notes
+   * are in the way: the coach is told, the model is not, as its answer would say what the notes leave out.
+   */
+  const noPlan = (open: MealDraftResult, more: Record<string, unknown> = {}): SkillResult => (open.ok ? end({ kind: 'norecipes' }) : fix(open.problems, more));
+
   /** Recipes, the draft's own dishes, and foods for the names that are neither. */
   async function dishes(names: readonly string[]): Promise<MealSource[]> {
     const known = [...(await reads.recipes()), ...(draft?.plan.items.map((i) => i.source) ?? [])];
@@ -160,7 +168,7 @@ export function mealSkill(input: MealInput, ctx: SkillContext): MealSkill {
     if ('content' in at) return at;
     const [info, all] = await Promise.all([reads.clients(to.clients.map((c) => c.id)), dishes((a.dishes ?? []).map((d) => d.name))]);
     const made = buildMealDraft(a, all, savedOuts(info));
-    if (!made.ok) return 'noRecipes' in made && !a.dishes?.length ? end({ kind: 'norecipes' }) : fix(made.problems);
+    if (!made.ok) return 'noRecipes' in made && !a.dishes?.length ? end({ kind: 'norecipes' }) : noPlan(buildMealDraft(a, all));
     const named = people.namesSomeoneElse([a.name, a.note ?? ''], [], to.clients, 'meal plan');
     if (named) return fix([named]);
     return show({ plan: made.draft, id: makeId(), ...to, info, revised: false, ...at, tainted: false });
@@ -192,9 +200,17 @@ export function mealSkill(input: MealInput, ctx: SkillContext): MealSkill {
     };
     if (nothing && swap) return await pickDish(next);
     if (nothing) return show(next, start !== undefined || runs_weeks !== undefined);
+    // The model does not see the dishes, so a name is the coach's own words for one of them.
+    for (const c of change.changes ?? []) {
+      if (!c.replace) continue;
+      const there = draft.plan.items.filter((i) => (!c.meal || i.slot === c.meal) && (c.week === undefined || i.week === c.week) && (c.day === undefined || i.day === c.day));
+      const dish = draftDish(c.replace, there);
+      if (!dish) return end({ kind: 'ask', question: `I’m not sure which dish you mean by “${c.replace}”. Which one on the card should I change?`, rows: [] });
+      c.replace = dish;
+    }
     const all = await dishes((change.changes ?? []).flatMap((c) => (c.name ? [c.name] : [])));
     const made = editMealDraft(draft.plan, change, all, savedOuts(info));
-    if (!made.ok) return fix(made.problems, now);
+    if (!made.ok) return noPlan(editMealDraft(draft.plan, change, all), now);
     const named = people.namesSomeoneElse([made.draft.name, made.draft.note], [draft.plan.name, draft.plan.note], to.clients, 'meal plan');
     if (named) return fix([named]);
     next = { ...next, plan: made.draft, revised: true };

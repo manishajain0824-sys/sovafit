@@ -129,6 +129,7 @@ describe('Sova ready answers in the drawer', () => {
     typeAndSend('Where do I change units?');
     await settle();
     click(buttons(/^Not helpful$/)[0]);
+    await settle();
     expect(host.textContent).toContain('What was wrong? (optional)');
     expect(host.textContent).toContain('Sovafit staff can read it for 30 days.');
     click(buttons(/^Not what I asked$/)[0]);
@@ -138,6 +139,7 @@ describe('Sova ready answers in the drawer', () => {
     typeAndSend('How do I add an exercise?');
     await settle();
     click(buttons(/^Not helpful$/).at(-1));
+    await settle();
     click(host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[0]);
     click(buttons(/^Send$/)[0]);
     await settle();
