@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { captureRef } from 'react-native-view-shot';
 import { BottomSheet, Button, ErrorText, SheetScrollView } from '@/components/ui';
+import { useKeyboardHeight } from '@/components/food/shopping-parts';
 import { sheetMaxHeight } from '@/components/log-v2/history-sheet';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { bottomSheetStyle } from '@/components/ui/painter-logger';
@@ -31,6 +32,7 @@ export function ShareToCommunity({ year, ink, preview }: { year: number; ink: Re
   const { text, colors, scheme, space, radius } = useTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const keyboard = useKeyboardHeight();
   const [open, setOpen] = useState(false);
   const [shared, setShared] = useState(false);
   const [caption, setCaption] = useState('');
@@ -86,23 +88,27 @@ export function ShareToCommunity({ year, ink, preview }: { year: number; ink: Re
         onClose={() => (posting ? undefined : setOpen(false))}
         sheetStyle={[bottomSheetStyle(scheme), { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, maxHeight: sheetMaxHeight(height, insets.top), padding: space[6], paddingBottom: insets.bottom + space[4] }]}
       >
-        <SheetScrollView contentContainerStyle={{ gap: space[4] }} keyboardShouldPersistTaps="handled">
+        {/* Like the app's other sheets (useKeyboardHeight): padded by the keyboard so the caption and Post stay above it
+            on iOS and Android; only the card preview shrinks and scrolls. */}
+        <View style={[styles.column, { gap: space[4], paddingBottom: Math.max(0, keyboard - insets.bottom) }]}>
           <View style={[styles.row, { gap: space[2] }]}>
             <Text style={[text('screenTitle'), styles.flex]} maxFontSizeMultiplier={TITLE_MAX_SCALE} accessibilityRole="header">
               Share to community
             </Text>
             <CloseButton testID="year-recap-share-cancel" onPress={() => setOpen(false)} />
           </View>
-          <View
-            ref={cardRef}
-            collapsable={false}
-            style={styles.preview}
-            onLayout={(e) => {
-              size.current = { width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height };
-            }}
-          >
-            {preview(230)}
-          </View>
+          <SheetScrollView style={styles.column} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <View
+              ref={cardRef}
+              collapsable={false}
+              style={styles.preview}
+              onLayout={(e) => {
+                size.current = { width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height };
+              }}
+            >
+              {preview(230)}
+            </View>
+          </SheetScrollView>
           <TextInput
             value={caption}
             onChangeText={setCaption}
@@ -116,7 +122,7 @@ export function ShareToCommunity({ year, ink, preview }: { year: number; ink: Re
           {failed ? <ErrorText testID="year-recap-share-error" code="post_save_failed" /> : null}
           <Text style={[text('caption'), styles.center]}>Only your coach’s group sees this</Text>
           <Button title="Post" onPress={() => void post()} busy={posting} testID="year-recap-share-post" />
-        </SheetScrollView>
+        </View>
       </BottomSheet>
     </>
   );
@@ -137,6 +143,7 @@ const styles = StyleSheet.create({
   buttonText: { fontFamily: fontFamilyFor('sans', 800), fontSize: 15, textAlign: 'center', flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
+  column: { flexShrink: 1 },
   preview: { alignSelf: 'center' },
   caption: { minHeight: 84, borderWidth: 1.5, padding: 12, textAlignVertical: 'top' },
   center: { textAlign: 'center' },

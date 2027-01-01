@@ -8,11 +8,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ActivityIndicator, Animated, Image, PixelRatio, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
-import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { barStages, goalLine, recapStages, recapSummary, recapTrailCard, recapWords, stepGoal, type RecapStage, type RecapTrailCard, type RecapWords, type YearRecap } from '@caltracker/shared';
 import { OffScreen } from '@/components/stickers/share-card';
 import { mascotImage } from '@/components/year-recap/mascots';
 import { ShareToCommunity } from '@/components/year-recap/share-community';
+import { fitCardWidth, TRAIL_CARD_PICTURE } from '@/lib/recap-layout';
 import { BarbellArt, CairnArt, DaysArt, FlagArt, PackArt, PeaksArt, RidgeArt, StickerFan } from '@/components/year-recap/stage-art';
 import { useReduceMotion, useScreenReaderSetting } from '@/components/ui';
 import { CloseIcon } from '@/components/ui/icons';
@@ -223,26 +224,28 @@ function Story({ recap }: { recap: YearRecap }) {
         <RText style={[styles.gnum, { color: ink.num }]} accessible={false}>
           {String(story.index + 1).padStart(2, '0')}
         </RText>
-        <Pressable
-          style={styles.body}
-          onPress={(e) => onTap(e.nativeEvent.pageX)}
-          onLongPress={() => setStory((s) => storyPause(s, true))}
-          delayLongPress={250}
-          accessible={false}
-        >
-          <Animated.View style={[styles.fill, { opacity: fade }]}>
-            {/* Every stage scrolls when large text makes it taller than the screen (the card scrolls itself). */}
-            {stage === 'card' ? (
-              <View style={styles.stageBody}>
-                <StageBody stage={stage} words={words} card={card} recap={recap} ink={ink} scheme={scheme} revealed={revealed || reduceMotion} onNext={() => setStory(storyNext)} />
-              </View>
-            ) : (
-              <ScrollView contentContainerStyle={styles.stageScroll} showsVerticalScrollIndicator={false}>
-                <StageBody stage={stage} words={words} card={card} recap={recap} ink={ink} scheme={scheme} revealed={revealed || reduceMotion} onNext={() => setStory(storyNext)} />
-              </ScrollView>
-            )}
+        {stage === 'card' ? (
+          // The last card sits outside the tap-through Pressable so it scrolls by swipe on iOS and Android; it is also
+          // narrowed to fit above the buttons. A tap on the left still goes back.
+          <Animated.View style={[styles.body, { opacity: fade }]}>
+            <CardStage card={card} onTap={onTap} />
           </Animated.View>
-        </Pressable>
+        ) : (
+          <Pressable
+            style={styles.body}
+            onPress={(e) => onTap(e.nativeEvent.pageX)}
+            onLongPress={() => setStory((s) => storyPause(s, true))}
+            delayLongPress={250}
+            accessible={false}
+          >
+            <Animated.View style={[styles.fill, { opacity: fade }]}>
+              {/* Every stage scrolls when large text makes it taller than the screen. */}
+    <ScrollView contentContainerStyle={styles.stageScroll} showsVerticalScrollIndicator={false}>
+                <StageBody stage={stage} words={words} recap={recap} ink={ink} scheme={scheme} revealed={revealed || reduceMotion} onNext={() => setStory(storyNext)} />
+              </ScrollView>
+            </Animated.View>
+          </Pressable>
+        )}
         {stage === 'goal' ? null : <Walk ink={ink} progress={bars.length > 1 ? barIndex / (bars.length - 1) : 1} />}
         <View style={styles.act}>
           {stage === 'card' ? (
@@ -284,9 +287,9 @@ function Story({ recap }: { recap: YearRecap }) {
   );
 }
 
-type BodyProps = { stage: RecapStage; words: RecapWords; card: RecapTrailCard; recap: YearRecap; ink: RecapInk; scheme: 'light' | 'dark'; revealed: boolean; onNext: () => void };
+type BodyProps = { stage: RecapStage; words: RecapWords; recap: YearRecap; ink: RecapInk; scheme: 'light' | 'dark'; revealed: boolean; onNext: () => void };
 
-function StageBody({ stage, words, card, recap, ink, scheme, revealed, onNext }: BodyProps) {
+function StageBody({ stage, words, recap, ink, scheme, revealed, onNext }: BodyProps) {
   const { width } = useWindowDimensions();
   const artW = Math.min(300, width - 60);
   switch (stage) {
@@ -454,11 +457,8 @@ function StageBody({ stage, words, card, recap, ink, scheme, revealed, onNext }:
       );
     }
     case 'card':
-      return (
-        <ScrollView contentContainerStyle={{ alignItems: 'center', gap: 12 }} showsVerticalScrollIndicator={false}>
-          <TrailCard card={card} width={Math.min(340, width - 40)} />
-        </ScrollView>
-      );
+      // Drawn by CardStage, outside the tap-through area.
+      return null;
   }
 }
 
@@ -499,6 +499,38 @@ function GoalStage({ words, recap, ink, onNext }: { words: RecapWords; recap: Ye
 }
 
 /** The trail card: dark slate to copper in both themes, white words. */
+/** The live trail card: as wide as fits above the buttons (share-v2), scrolling only when large text needs it. */
+/** The card scroll's top and bottom padding (styles.cardScroll). */
+const CARD_SCROLL_PAD = 20;
+
+function CardStage({ card, onTap }: { card: RecapTrailCard; onTap: (x: number) => void }) {
+  const { width } = useWindowDimensions();
+  const maxWidth = Math.min(340, width - 40);
+  const [room, setRoom] = useState(0);
+  const [cardWidth, setCardWidth] = useState(maxWidth);
+  useEffect(() => setCardWidth(maxWidth), [maxWidth, room]);
+  return (
+    <ScrollView
+      style={styles.fill}
+      contentContainerStyle={styles.cardScroll}
+      showsVerticalScrollIndicator={false}
+      onLayout={(e) => setRoom(Math.max(0, e.nativeEvent.layout.height - CARD_SCROLL_PAD))}
+    >
+      <Pressable onPress={(e) => onTap(e.nativeEvent.pageX)} accessible={false}>
+        <View
+          onLayout={(e) => {
+            const next = fitCardWidth({ maxWidth, minWidth: Math.min(maxWidth, 220), available: room, measured: e.nativeEvent.layout });
+            // Only ever narrower for this room, so the measuring can't swing back and forth.
+            if (next < cardWidth - 1) setCardWidth(next);
+          }}
+        >
+          <TrailCard card={card} width={cardWidth} />
+        </View>
+      </Pressable>
+    </ScrollView>
+  );
+}
+
 function TrailCard({ card, width, saved }: { card: RecapTrailCard; width: number; saved?: boolean }) {
   const src = card.mascot ? mascotImage(card.mascot, 'dark') : summitOwl;
   return (
@@ -512,9 +544,10 @@ function TrailCard({ card, width, saved }: { card: RecapTrailCard; width: number
           </LinearGradient>
         </Defs>
         <Rect width="100%" height="100%" fill="url(#pc)" />
-        <Circle cx="50%" cy={120} r={110} fill={RECAP_CARD.glow} opacity={0.35} />
       </Svg>
-      <View style={{ height: width * 0.6, alignItems: 'center', justifyContent: 'center' }}>{src ? <Image source={src} style={{ width: width * 0.55, height: width * 0.55 }} resizeMode="contain" /> : null}</View>
+      {/* A plain round View, not an SVG circle: Android stretched the 100%-sized SVG into an oval. */}
+      <View style={[styles.pcGlow, { backgroundColor: RECAP_CARD.glow }]} />
+      <View style={{ height: width * TRAIL_CARD_PICTURE, alignItems: 'center', justifyContent: 'center' }}>{src ? <Image source={src} style={{ width: width * 0.55, height: width * 0.55 }} resizeMode="contain" /> : null}</View>
       <View style={styles.pcText}>
         <RText style={[styles.pcKicker, { color: RECAP_CARD.kicker }]}>{card.kicker.toUpperCase()}</RText>
         <RText style={styles.pcName}>{card.name}</RText>
@@ -563,7 +596,7 @@ function SavedFrame({ ref, stage, words, card, recap, ink, scheme, sky }: SavedP
             </>
           ) : (
             <View style={styles.stageBody}>
-              <StageBody stage={stage} words={words} card={card} recap={recap} ink={ink} scheme={scheme} revealed onNext={ignore} />
+              <StageBody stage={stage} words={words} recap={recap} ink={ink} scheme={scheme} revealed onNext={ignore} />
             </View>
           )}
           {stage === 'card' ? null : (
@@ -719,7 +752,8 @@ const styles = StyleSheet.create({
   introBody: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 26 },
   bars: { flexDirection: 'row', gap: 3, paddingHorizontal: 12 },
   bar: { flex: 1, height: 3, borderRadius: 2, overflow: 'hidden' },
-  vtop: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 9, paddingLeft: 14, paddingRight: 10 },
+  // Above the Paused veil, so Mute and Pause still work while paused (the veil resumed on every tap).
+  vtop: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 9, paddingLeft: 14, paddingRight: 10, zIndex: 6 },
   who: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 7 },
   whoImg: { width: 28, height: 28, borderRadius: 14 },
   whoText: { fontFamily: SANS8, fontSize: 13 },
@@ -732,6 +766,8 @@ const styles = StyleSheet.create({
   body: { flex: 1, zIndex: 3 },
   stageBody: { flex: 1, alignItems: 'center', gap: 10, paddingTop: 20, paddingHorizontal: 26 },
   cardFoot: { gap: 10, paddingBottom: 12, paddingHorizontal: 22, alignItems: 'center' },
+  cardScroll: { flexGrow: 1, alignItems: 'center', paddingTop: 12, paddingBottom: 8 },
+  pcGlow: { position: 'absolute', top: 10, alignSelf: 'center', width: 220, height: 220, borderRadius: 110, opacity: 0.35 },
   stageScroll: { flexGrow: 1, alignItems: 'center', gap: 10, paddingTop: 20, paddingHorizontal: 26, paddingBottom: 8 },
   line: { fontFamily: SERIF, fontSize: 30, lineHeight: 35, textAlign: 'center' },
   headBig: { fontFamily: SERIF, fontSize: 46, lineHeight: 52, textAlign: 'center' },
