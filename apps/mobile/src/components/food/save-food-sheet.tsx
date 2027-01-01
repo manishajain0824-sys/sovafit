@@ -1,0 +1,84 @@
+import { Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import type { PerUnit } from '@caltracker/shared';
+import { Button, ErrorText, Segment, TextButton } from '@/components/ui';
+import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { isLargeText, stackWhenLarge, stackedFill } from '@/lib/large-text';
+import { numericInputProps } from '@/lib/numeric-keyboard';
+import { contentMaxWidth, inputFill, palette } from '@/theme/theme';
+import { FoodInput } from './food-input';
+import { font, foodText } from './food-type';
+import { useKeyboardHeight } from './shopping-parts';
+
+const UNITS: readonly { value: PerUnit; label: string }[] = [
+  { value: 'g', label: 'g' },
+  { value: 'ml', label: 'ml' },
+];
+
+/**
+ * "Log and save" on the one Create form (picture v9, frame 4): "Save to my foods", one question (about how much), the
+ * amount box with the number pad already up, g | ml, then "Log and save" and Cancel. The sheet is lifted by the
+ * keyboard's height, so the button stays above it on the smallest iPhones. Cancel goes back to the form with nothing lost.
+ */
+export function SaveFoodSheet({ visible, amount, unit, error, busy, onAmount, onUnit, onSave, onClose, onDismiss }: {
+  visible: boolean;
+  amount: string;
+  unit: PerUnit;
+  error: string | null;
+  busy: boolean;
+  onAmount: (v: string) => void;
+  onUnit: (u: PerUnit) => void;
+  onSave: () => void;
+  onClose: () => void;
+  onDismiss?: () => void;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const large = isLargeText(fontScale);
+  const keyboard = useKeyboardHeight();
+  return (
+    <BottomSheet visible={visible} onClose={() => !busy && onClose()} onDismiss={onDismiss} sheetTestID="save-food-sheet" bottomPad={{ extra: 12 }} sheetStyle={styles.sheet}>
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.column, { paddingBottom: keyboard }]} keyboardShouldPersistTaps="handled">
+        <Text style={[font(800, 19), styles.title]} accessibilityRole="header">
+          Save to my foods
+        </Text>
+        <Text style={[font(500, 14), foodText.muted, styles.lead]}>About how much did you have? A guess is fine. Next time you can log more or less of it.</Text>
+        <View testID="save-food-row" style={[styles.row, stackWhenLarge(large)]}>
+          <FoodInput
+            testID="save-food-amount"
+            accessibilityLabel={`How much you had, in ${unit === 'ml' ? 'millilitres' : 'grams'}`}
+            value={amount}
+            onChangeText={onAmount}
+            autoFocus
+            placeholder="e.g. 150"
+            {...numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad)}
+            wrapStyle={[styles.flex, stackedFill(large)]}
+            style={[font(500, 17), styles.input, error ? styles.inputError : null]}
+          />
+          <View style={large ? styles.unitLarge : styles.unit}>
+            <Segment testID="save-food-unit" options={UNITS} value={unit} onChange={onUnit} hug={large} />
+          </View>
+        </View>
+        {error ? (
+          <ErrorText testID="save-food-error" code="custom_food_invalid">
+            {error}
+          </ErrorText>
+        ) : null}
+        <Button title={busy ? 'Saving…' : 'Log and save'} onPress={onSave} disabled={busy} testID="save-food-log" />
+        <TextButton title="Cancel" testID="save-food-cancel" onPress={onClose} />
+      </ScrollView>
+    </BottomSheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  sheet: { backgroundColor: palette.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 22, paddingHorizontal: 16, maxHeight: '100%' },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', gap: 10 },
+  title: { marginHorizontal: 4 },
+  lead: { marginHorizontal: 4, marginBottom: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  flex: { flex: 1 },
+  input: { minHeight: 52, borderRadius: 14, borderWidth: 1.5, borderColor: palette.controlEdge, backgroundColor: inputFill, paddingHorizontal: 14 },
+  inputError: { borderColor: palette.danger },
+  unit: { width: 120 },
+  unitLarge: { alignSelf: 'stretch' },
+});

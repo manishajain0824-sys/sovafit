@@ -52,6 +52,11 @@ describe('ManualLabelFields', () => {
     expect(ids(els)).toContain('add-manual-sodium');
     expect(els.find((e) => e.props.testID === 'add-manual-more-toggle')?.props.accessibilityState).toEqual({ expanded: true, disabled: false });
   });
+  it('can carry the Create form\'s heading, read out in full', () => {
+    const els = tree({ heading: { strong: 'Sugar, fiber, sodium', soft: 'optional' } });
+    expect(els.find((e) => e.props.testID === 'add-manual-more-toggle')?.props.accessibilityLabel).toBe('Sugar, fiber, sodium, optional');
+    expect(tree().find((e) => e.props.testID === 'add-manual-more-toggle')?.props.accessibilityLabel).toBe('More from the label (optional)');
+  });
   it('shows the natural sugar note only when open and worked out', () => {
     expect(ids(tree({ open: true, natural: 12 }))).toContain('add-manual-natural-sugar');
     expect(ids(tree({ open: false, natural: 12 }))).not.toContain('add-manual-natural-sugar');
