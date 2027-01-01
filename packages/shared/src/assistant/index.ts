@@ -39,6 +39,7 @@ export {
   EditWorkoutArgs,
   FindClientArgs,
   FindExercisesArgs,
+  WEEKDAY_WORDS,
   wantsWorkout,
   workoutProblems,
   type WorkoutChangeArgs,

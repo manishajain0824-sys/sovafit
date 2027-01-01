@@ -41,12 +41,13 @@ function graph(entry: string): Set<string> {
 
 const isServerAction = (f: string) => /^\s*['"]use server['"]/m.test(readFileSync(f, 'utf8'));
 const SEND = join(LIB, 'send.ts');
+const WORKOUT = join(LIB, 'workout-confirm.ts');
 
 describe('Sova: sending is reachable only from the Confirm button', () => {
   it('the loop, the read tools and the proxy call never reach the send, an action or a server module', () => {
-    for (const entry of ['loop.ts', 'tools.ts', 'proxy.ts', 'reads.ts', 'render.ts', 'routes.ts']) {
+    for (const entry of ['loop.ts', 'tools.ts', 'proxy.ts', 'reads.ts', 'render.ts', 'routes.ts', 'workout.ts', 'workout-reads.ts']) {
       const g = graph(join(LIB, entry));
-      expect([...g].filter((f) => f === SEND || isServerAction(f) || /actions\.tsx?$/.test(f)), entry).toEqual([]);
+      expect([...g].filter((f) => f === SEND || f === WORKOUT || isServerAction(f) || /actions\.tsx?$/.test(f)), entry).toEqual([]);
     }
   });
 
@@ -64,10 +65,24 @@ describe('Sova: sending is reachable only from the Confirm button', () => {
     expect(text).not.toMatch(/autoFocus|onKeyDown|<form/);
   });
 
+  it('the workout write works the same way: one card, one call, in its Confirm button only', () => {
+    expect(FILES.filter((f) => importsOf(f).some((s) => resolveImport(f, s) === WORKOUT))).toEqual([join(UI, 'workout-confirm-card.tsx')]);
+    const text = readFileSync(join(UI, 'workout-confirm-card.tsx'), 'utf8');
+    expect(text.match(/confirmSovaWorkout\(/g)).toHaveLength(1);
+    expect(text).toMatch(/async function onConfirm\(\) \{[^}]*confirmSovaWorkout\(/s);
+    expect(text.match(/onConfirm\b/g)).toHaveLength(2);
+    expect(text).toMatch(/<button[^>]*onClick=\{\(\) => void onConfirm\(\)\}>/);
+    expect(text).not.toMatch(/autoFocus|onKeyDown|<form/);
+    // Its one write is the checked database function, and it never counts as a question to the model.
+    const write = readFileSync(WORKOUT, 'utf8');
+    expect([...write.matchAll(/\.rpc\(\s*'([a-z_]+)'/g)].map((m) => m[1])).toEqual(['assistant_create_workout']);
+    expect(write).not.toMatch(/\.(insert|update|upsert|delete)\(|\.from\(|functions\.invoke/);
+  });
+
   it('no Sova file holds a server action, and only the send writes', () => {
     for (const f of FILES) {
       expect(isServerAction(f), f).toBe(false);
-      if (f === SEND) continue;
+      if (f === SEND || f === WORKOUT) continue;
       const text = readFileSync(f, 'utf8');
       expect(text, f).not.toMatch(/\.(insert|update|upsert|delete)\(/);
       // Read-only database functions only, called as GET.

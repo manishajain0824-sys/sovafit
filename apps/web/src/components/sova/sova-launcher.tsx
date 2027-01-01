@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import type { UnitsLike } from '@caltracker/shared';
 import { sovaStatus, type SovaStatus } from '@/lib/sova/proxy';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { SOVA_OWL_SMALL, SovaPanel } from './sova-panel';
@@ -9,7 +10,7 @@ import styles from './sova.module.css';
 // Sova's launcher. Drawn only when the assistant-proxy's status says Sova is on for this coach and names this coach's
 // own workspace: every read and the send are scoped to that workspace. The server's list is the only switch.
 
-export function SovaLauncher({ workspaceId }: { workspaceId: string }) {
+export function SovaLauncher({ workspaceId, units }: { workspaceId: string; units: UnitsLike }) {
   const [status, setStatus] = useState<SovaStatus>({ on: false });
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
@@ -47,7 +48,7 @@ export function SovaLauncher({ workspaceId }: { workspaceId: string }) {
           <img src={SOVA_OWL_SMALL} alt="" width={44} height={44} />
         </button>
       )}
-      <SovaPanel open={open} workspaceId={status.workspaceId} onClose={close} />
+      <SovaPanel open={open} workspaceId={status.workspaceId} units={units} onClose={close} />
     </>
   );
 }

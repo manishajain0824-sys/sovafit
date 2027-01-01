@@ -15,6 +15,12 @@ export const clientLink = (clientId: string): string | null => (UUID.test(client
 
 export const messagesLink = (clientId: string): string | null => (UUID.test(clientId) ? `/messages/${clientId}` : null);
 
+export const workoutLink = (workoutId: string): string | null => (UUID.test(workoutId) ? `/workouts/${workoutId}` : null);
+
+/** The client's calendar, at the week of `date` when there is one. */
+export const calendarLink = (clientId: string, date: string | null): string | null =>
+  UUID.test(clientId) ? `/clients/${clientId}/training${date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? `?from=${date}` : ''}` : null;
+
 // Page addresses a reply may hold. They are never links, so the coach sees the page's name instead (a model writes
 // "(/workouts)" whatever it is told). Only real pages match: "(/side)" and "and/or" are ordinary words.
 const ROUTE_NAMES = new Map<string, string>(

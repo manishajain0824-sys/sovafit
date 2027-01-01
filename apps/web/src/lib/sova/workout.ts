@@ -36,7 +36,7 @@ export type WorkoutReads = {
   /** Days since each client's last finished workout (none in 30 days: not in the map). For the coach's rows only. */
   lastTrained(): Promise<Map<string, number>>;
   /** What one client already has on those days. For the day picker only, never for the model. */
-  planned(clientId: string, from: IsoDate, to: IsoDate): Promise<{ date: IsoDate; name: string }[]>;
+  planned: (clientId: string, from: IsoDate, to: IsoDate) => Promise<{ date: IsoDate; name: string }[]>;
 };
 
 export type SovaDraft = {
@@ -51,9 +51,12 @@ export type SovaDraft = {
   day?: IsoDate | null;
   /** Written after reading a client's messages. */
   tainted: boolean;
-  /** The workout as it was when Confirm was last pressed, and whether that put it in the library. */
+  /** The workout as it was when Confirm was last pressed, whether that put it in the library, or no answer came. */
   sent?: string;
   saved?: boolean;
+  unsure?: boolean;
+  /** The ids' keys already assigned. */
+  given?: string[];
   /** The id of each client's copy, by client and day: a retry or a repeat never gives the same thing twice. */
   ids: Record<string, string>;
 };

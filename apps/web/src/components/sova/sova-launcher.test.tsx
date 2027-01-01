@@ -39,7 +39,7 @@ afterEach(() => {
 
 const render = async () => {
   await act(async () => {
-    root.render(<SovaLauncher workspaceId={WS} />);
+    root.render(<SovaLauncher workspaceId={WS} units="kg" />);
     await Promise.resolve();
   });
 };
