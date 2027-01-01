@@ -1,5 +1,6 @@
 import { ASSISTANT_LIMITS, assistantTool, offClientNamed, wantsWorkout, type AssistantBlock, type AssistantReply, type AssistantTurn, type SendMessageToolArgs } from '@caltracker/shared';
 import { UNAVAILABLE, type SovaQuota } from './limits';
+import type { SovaReady } from './ready';
 import { offView, runReadTool, type SovaClient, type SovaReads, type SovaView, type ToolScope } from './tools';
 import { askedCoach, coachWords, openerTurns, withoutOldDrafts, workoutSkill, type WorkoutInput, type WorkoutSkill, type WorkoutStep } from './workout';
 
@@ -40,6 +41,10 @@ export type SovaAnswer = {
   /** The workout skill's answer: a draft to check, or what it needs to know first. */
   workout?: WorkoutStep;
   error: string | null;
+  /** A ready answer: drawn by our code, no AI used (lib/sova/ready.ts). */
+  ready?: SovaReady;
+  /** Clients left out of a client list because they turned off AI (a count only). */
+  notIncluded?: number;
 };
 
 const DAILY = 'Sova has no uses left today. Try again tomorrow.';
@@ -224,6 +229,8 @@ export async function askSova(input: { thread: SovaThread; question: string; tod
     calls: ASSISTANT_LIMITS.maxCallsPerQuestion - (opened.length ? 1 : 0),
   });
   const answer: SovaAnswer = { texts: main.texts, views: main.views, read: uniq(main.read), ...(main.messages ? { messages: main.messages } : {}), card: null, error: main.error };
+  // A client list never shows who turned off AI; it says how many were left out (drawing free-v1).
+  if (off.length && main.views.some((v) => v.kind === 'clients')) answer.notIncluded = off.length;
   // Someone in this chat switched it off while it was open: the chat is dropped, so the next question starts clean.
   if (main.code === 'client_off') return { thread: emptyThread(), answer: { ...answer, texts: [], views: [], read: [], messages: 0 }, quota: main.quota };
   // Refused or failed part way: the thread stays as it was.

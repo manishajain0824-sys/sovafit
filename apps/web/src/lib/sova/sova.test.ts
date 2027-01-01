@@ -154,6 +154,7 @@ describe('Sova read tools (in the browser, with the coach token)', () => {
       name: 'Sam Lee',
       href: `/clients/${SAM}`,
       tiles: [{ label: 'Workouts', value: '1 / 3' }, { label: 'Last trained', value: '6 days' }, { label: 'Messages', value: '20+' }],
+      stats: { done: 1, planned: 3, lastTrained: 6 },
     });
   });
 
@@ -190,6 +191,8 @@ describe('Sova loop', () => {
     expect(answer.card).toBeNull();
     expect(sent[1]!.at(-1)).toMatchObject({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1' }] });
     expect(thread.clients).toEqual([ALEX, JORDAN, SAM]);
+    // Maya turned off AI: she is only counted (drawing free-v1).
+    expect(answer.notIncluded).toBe(1);
   });
 
   it('a send_message call only draws a card: nothing is sent, the chat says so, and the model is not asked again', async () => {
