@@ -21,7 +21,7 @@ import {
   type WorkoutDoc,
 } from '@caltracker/shared';
 import { firstName, fix, offResult, ok, openedTurns, peopleRows, skillPeople, type PersonRow, type SkillContext, type SkillResult, type SovaSkill } from './skill-base';
-import type { SovaClient } from './tools';
+import { nameForModel, type SovaClient } from './tools';
 
 // Sova's workout skill in the browser (design spec, section 2 item 20): the workout tools' calls become a draft the
 // coach checks. Nothing here writes, and no AI provider is known here: a call comes in as a name and plain arguments,
@@ -80,7 +80,7 @@ const textsOf = (doc: WorkoutDoc): string[] =>
 export const openerTurns = (before: AssistantTurn[], draft: SovaDraft | null, units: UnitsLike): AssistantTurn[] => openedTurns(before, 'open_workout_builder', openResult(draft, units));
 const openResult = (draft: SovaDraft | null, units: UnitsLike) =>
   stripInvisible(
-    JSON.stringify(draft ? { current_draft: draftForModel(draft.doc, units), for_clients: draft.clients.map((c) => ({ id: c.id, client_name: c.name })) } : { current_draft: null, note: 'The workout tools are ready.' }),
+    JSON.stringify(draft ? { current_draft: draftForModel(draft.doc, units), for_clients: draft.clients.map((c) => ({ id: c.id, client_name: nameForModel(c.name) })) } : { current_draft: null, note: 'The workout tools are ready.' }),
   );
 
 export function workoutSkill(input: WorkoutInput, ctx: SkillContext): WorkoutSkill {
@@ -175,7 +175,7 @@ export function workoutSkill(input: WorkoutInput, ctx: SkillContext): WorkoutSki
             const args = FindClientArgs.safeParse(raw);
             if (!args.success) return fix(workoutProblems(args.error));
             const hits = people.named(args.data.name);
-            if (hits.length === 1) return ok({ id: hits[0]!.id, client_name: hits[0]!.name }, [hits[0]!.id]);
+            if (hits.length === 1) return ok({ id: hits[0]!.id, client_name: nameForModel(hits[0]!.name) }, [hits[0]!.id]);
             if (hits.length > 1) return end({ kind: 'which', typed: firstName(args.data.name), people: await peopleRows(hits, reads, ctx.today), draft }, hits.map((c) => c.id));
             const offOne = people.offNamed(args.data.name);
             if (offOne) return offResult(skill, offOne);

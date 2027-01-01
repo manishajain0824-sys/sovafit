@@ -33,7 +33,7 @@ import {
   type SwapChoice,
 } from '@caltracker/shared';
 import { clientPicker, fix, offResult, ok, openedTurns, standIn, type NamePick, type PersonRow, type SkillContext, type SkillResult, type SovaSkill } from './skill-base';
-import type { SovaClient } from './tools';
+import { nameForModel, type SovaClient } from './tools';
 
 export { standIn };
 
@@ -116,7 +116,7 @@ const openResult = (d: SovaMealDraft | null) =>
   stripInvisible(
     JSON.stringify(
       d
-        ? { current_draft: mealDraftForModel(d.plan), for_clients: [...d.clients.map((c) => ({ id: c.id, client_name: c.name })), ...d.pending.map((p) => ({ id: standIn(p.typed), client_name: p.typed }))] }
+        ? { current_draft: mealDraftForModel(d.plan), for_clients: [...d.clients.map((c) => ({ id: c.id, client_name: nameForModel(c.name) })), ...d.pending.map((p) => ({ id: standIn(p.typed), client_name: p.typed }))] }
         : { current_draft: null, note: 'The meal plan tools are ready.' },
     ),
   );

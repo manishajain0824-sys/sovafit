@@ -1,5 +1,5 @@
 import { clientsNamed, FindClientArgs, normalizeSearchText, offClientNamed, sameFirstName, skillOf, stripInvisible, workoutProblems, type AssistantTurn, type IsoDate } from '@caltracker/shared';
-import { offView, type SovaClient, type SovaView } from './tools';
+import { nameForModel, offView, type SovaClient, type SovaView } from './tools';
 
 // What Sova's skills share (workout.ts, meal.ts, settings.ts): who a draft may be for, what may be written about, and the answers a
 // tool call gets back. The rules live here once, so a new skill cannot forget one.
@@ -177,7 +177,7 @@ export function clientPicker(ctx: SkillContext, reads: { lastTrained(): Promise<
       if (!args.success) return fix(workoutProblems(args.error));
       const typed = args.data.name;
       const hits = people.named(typed);
-      if (hits.length === 1) return ok({ id: hits[0]!.id, client_name: hits[0]!.name }, [hits[0]!.id]);
+      if (hits.length === 1) return ok({ id: hits[0]!.id, client_name: nameForModel(hits[0]!.name) }, [hits[0]!.id]);
       const offOne = hits.length === 0 ? people.offNamed(typed) : undefined;
       if (offOne) return off(offOne);
       const label = hits.length ? firstName(typed) : typed;

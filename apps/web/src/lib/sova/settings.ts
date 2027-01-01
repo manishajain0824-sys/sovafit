@@ -35,7 +35,7 @@ import {
   type UnitsFacts,
 } from '@caltracker/shared';
 import { clientPicker, firstName, fix, offResult, ok, openedTurns, type PersonRow, type SkillContext, type SkillResult, type SovaSkill } from './skill-base';
-import type { SovaClient } from './tools';
+import { nameForModel, type SovaClient } from './tools';
 
 // Sova's settings skill in the browser (design spec, section 2 item 20): a client's daily calories, a temporary goal and
 // a week plan, who may swap workouts, the coach's own units, and the things Sova never changes. Like the other skills nothing here writes, and the first card or
@@ -132,9 +132,9 @@ const switchChange = (ask: SwitchAsk) =>
 const openResult = (card: SettingsInput['card']) => {
   if (!card) return JSON.stringify({ current_change: null, note: 'The settings tools are ready.' });
   const { ask, client } = card;
-  if (isSwitch(ask)) return stripInvisible(JSON.stringify({ current_change: { ...switchChange(ask), ...(client ? { client_id: client.id, client_name: client.name } : {}) }, note: NOT_YET }));
+  if (isSwitch(ask)) return stripInvisible(JSON.stringify({ current_change: { ...switchChange(ask), ...(client ? { client_id: client.id, client_name: nameForModel(client.name) } : {}) }, note: NOT_YET }));
   const change = ask.kind === 'week' ? { tool: 'set_week_plan', higher_days: ask.highDays.map((d) => WEEKDAYS[d - 1]), start: ask.start } : ask.kind === 'temporary' ? { tool: 'set_temporary_goal', calories: ask.calories, start: ask.start, end: ask.end } : { tool: 'set_daily_calories', calories: ask.calories };
-  return stripInvisible(JSON.stringify({ current_change: { ...change, ...(client ? { client_id: client.id, client_name: client.name } : {}) }, note: NOT_YET }));
+  return stripInvisible(JSON.stringify({ current_change: { ...change, ...(client ? { client_id: client.id, client_name: nameForModel(client.name) } : {}) }, note: NOT_YET }));
 };
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 /** Opens the settings tools, holding the change on screen. */
