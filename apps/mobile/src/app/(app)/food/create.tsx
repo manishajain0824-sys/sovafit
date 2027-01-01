@@ -39,7 +39,7 @@ import { numberBoxEdge } from '@/lib/create-form';
 import { defaultMinutes, savedTime, shownMealType, whenFromParams, type PhotoChoice, type When } from '@/lib/food-logic';
 import { FoodCallError, saveCustomFood } from '@/lib/food-items-api';
 import { setCreatedNote } from '@/lib/food-pick';
-import { numberFit, TITLE_MAX_SCALE } from '@/lib/large-text';
+import { TITLE_MAX_SCALE } from '@/lib/large-text';
 import { tapHaptic } from '@/lib/log-notifications';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { photoUri } from '@/lib/outbox-files';
@@ -353,12 +353,12 @@ export default function CreateScreen() {
             accessibilityRole="button"
             accessibilityLabel={hasPhoto ? 'Change or remove the photo' : 'Add a photo (optional)'}
             testID={hasPhoto ? 'create-change-photo' : 'create-add-photo'}
-            style={({ pressed }) => [styles.photoSlot, hasPhoto && styles.photoSlotFull, pressed && { opacity: pressedOpacity }]}
+            style={({ pressed }) => [styles.photoSlot, large && styles.photoSlotLarge, hasPhoto && styles.photoSlotFull, pressed && { opacity: pressedOpacity }]}
           >
             {picked ? (
               <Image source={{ uri: photoUri(picked.local.thumbUri) }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors testID="create-photo" />
             ) : (
-              <Text style={[font(700, 12.5), foodText.muted, styles.center]} {...numberFit(large)} {...(large ? { maxFontSizeMultiplier: TITLE_MAX_SCALE } : {})}>
+              <Text style={[font(700, 12.5), foodText.muted, styles.center]} numberOfLines={1} {...(large ? { maxFontSizeMultiplier: TITLE_MAX_SCALE } : {})}>
                 + Photo
               </Text>
             )}
@@ -386,9 +386,10 @@ export default function CreateScreen() {
           </Text>
           <Text style={[font(500, 12.5), foodText.muted]}>Fill in what you know</Text>
         </View>
-        <View style={styles.grid}>
+        {/* At large text one number a row, as Micronutrients does: "Calories" and "kcal" get the whole width. */}
+        <View style={large ? styles.gridColumn : styles.grid}>
           {MACRO_KEYS.map((k) => (
-            <View key={k} style={[styles.cell, large && styles.cellLarge]}>
+            <View key={k} style={large ? styles.cellLarge : styles.cell}>
               <Text style={[font(500, 13), foodText.muted]}>{MACRO_NAMES[k]}</Text>
               <View style={[styles.input, styles.unitBox, numberBoxEdge(k, missing, numbers[k]) === 'warning' && styles.inputWarn]} testID={`create-${k}-box`}>
                 <FoodInput
@@ -503,11 +504,14 @@ const styles = StyleSheet.create({
   photoRowStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 10 },
   whenStacked: { alignSelf: 'stretch' },
   photoSlot: { width: 64, height: 64, borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', borderColor: palette.controlEdge, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  // At large text the box grows around "+ Photo" so the words never touch the dashed edge.
+  photoSlotLarge: { width: 'auto', height: 'auto', minWidth: 64, minHeight: 64, paddingHorizontal: 16, paddingVertical: 12 },
   photoSlotFull: { borderStyle: 'solid', backgroundColor: palette.surface },
   nutritionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 10 },
   cell: { flexBasis: '46%', flexGrow: 1, gap: 5 },
-  cellLarge: { flexBasis: '100%' },
+  gridColumn: { flexDirection: 'column', gap: 10 },
+  cellLarge: { alignSelf: 'stretch', gap: 5 },
   unitBox: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   number: { minHeight: 44 },
   noteCard: { paddingVertical: 0, gap: 0 },

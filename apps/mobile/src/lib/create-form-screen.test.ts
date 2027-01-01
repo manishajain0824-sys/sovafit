@@ -6,6 +6,10 @@ import { describe, expect, it } from 'vitest';
 const read = (f: string) => readFileSync(join(__dirname, '..', f), 'utf8');
 const create = read('app/(app)/food/create.tsx');
 const add = read('app/(app)/food/add.tsx');
+const custom = read('app/(app)/food/custom.tsx');
+const search = read('app/(app)/food/search.tsx');
+const foodTab = read('app/(app)/(tabs)/(food)/food.tsx');
+const when = read('components/food/when-picker.tsx');
 
 describe('the one Create form screen', () => {
   it('is titled "New meal" and pins the line and both pills above the keyboard, with no divider over them', () => {
@@ -45,6 +49,28 @@ describe('the one Create form screen', () => {
     expect(fn).toContain('setCreatedNote(name.trim())');
   });
 
+  it('"Log and save" keeps the food where Custom food keeps it (Saved > Foods > Created) and logs the meal in the day', () => {
+    // The same call as the Custom food screen, whose foods show in Saved > Foods > Created, and the same note on Add food.
+    expect(create).toContain('await saveCustomFood(r.food)');
+    expect(custom).toContain('await saveCustomFood(r.food)');
+    expect(custom).toContain('setCreatedNote(form.name.trim())');
+    // The meal goes in through the day's food store, on the day and time picked, as Log once does.
+    const fn = create.slice(create.indexOf('function logMeal('), create.indexOf('function logOnce()'));
+    expect(fn).toContain('food.save(');
+    expect(fn).toContain('savedTime({ isNew: true, touched: timeTouched, day: when.day, minutes: when.minutes, openedOn: today })');
+    expect(fn).toContain('macros: parsed.macros');
+  });
+
+  it('at large text: the four numbers in one column, "+ Photo" with room, the meal-time arrow next to the words', () => {
+    expect(create).toContain('<View style={large ? styles.gridColumn : styles.grid}>');
+    expect(create).toMatch(/gridColumn: \{ flexDirection: 'column'/);
+    expect(create).toContain('large && styles.photoSlotLarge');
+    // The words shrink and wrap inside the row, so the arrow stays beside them, inside the card.
+    expect(when).toMatch(/testID=\{`\$\{testID\}-label`\}/);
+    expect(when).toContain('style={[font(700, 16), styles.shrink]}');
+    expect(when).toMatch(/line: \{[^}]*maxWidth: '100%'/);
+  });
+
   it('"Log once" stays as lenient as New meal: a photo or one number', () => {
     const fn = create.slice(create.indexOf('function formProblems()'), create.indexOf('function clearSaveMarks()'));
     expect(fn).toContain('mealProblems({ macros: parsed.macros, hasPhoto, name, note })');
@@ -57,5 +83,16 @@ describe('Add food opens it straight away', () => {
     expect(add).toContain('testID="add-assigned-manual" ph="log_assigned_manual" onPress={openCreate}');
     expect(add).not.toContain('CreateMenu');
     expect(add).not.toContain('add-manual');
+  });
+});
+
+describe('every other door opens the one form', () => {
+  // The routes themselves are checked in create-form.test.ts and meal-plan-logic.test.ts (both go to /food/create).
+  it('the Food tab\'s Type icon', () => {
+    expect(foodTab).toContain("onType={() => router.push(addMealRoute('manual', day))}");
+  });
+
+  it('search\'s "+ Create a food" (a recipe\'s ingredient picker keeps the food form)', () => {
+    expect(search).toContain('router.push(searchCreateRoute(picking, day))');
   });
 });
