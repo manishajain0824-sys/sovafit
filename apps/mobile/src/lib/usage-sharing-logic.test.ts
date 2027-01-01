@@ -132,7 +132,7 @@ describe('createSignInWatcher', () => {
 describe('wiring', () => {
   it('Profile has the switch, in its own Privacy group', () => {
     const settings = source('app/(app)/settings.tsx');
-    expect(settings).toContain('<SettingsGroup title="Privacy">');
+    expect(settings).toContain('<SettingsGroup title="Privacy"');
     expect(settings).toContain('<ShareUsageSwitch />');
     expect(settings).toContain("'Share anonymous usage statistics'");
     expect(settings).toContain('useShareUsage()');

@@ -40,4 +40,14 @@ describe('the words', () => {
     expect(words.rowOn('Dan')).toContain('your messages with Dan');
     expect(words.answer('Maya')).toContain('Maya has turned off AI');
   });
+  it('a coach whose name isn’t known is "Your coach", small inside a sentence', () => {
+    const all = [words.rowOn(null), words.rowOff(null), words.noticeTitle(null), words.noticeLead(null), ...words.noticeReads(null), words.noticeProvider(null), words.noticeFine(null)];
+    for (const w of all) {
+      expect(w).not.toMatch(/null/);
+      expect(w).not.toMatch(/[a-z,] Your coach/);
+      expect(w).not.toMatch(/(^|\. )your coach/);
+    }
+    expect(words.noticeTitle(null)).toBe('Your coach now has an AI assistant, Sova');
+    expect(words.rowOn(null)).toContain('your messages with your coach,');
+  });
 });

@@ -27,6 +27,7 @@ const WHOLE_SHEET_PULLS = [
   'components/food/my-plan-parts.tsx',
   'components/messages/chat-action-sheets.tsx',
   'components/log-v2/amrap-parts.tsx',
+  'components/today/assistant-notice.tsx',
 ];
 
 describe('the BottomSheet shell', () => {

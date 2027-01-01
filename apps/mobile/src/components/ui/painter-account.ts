@@ -2,14 +2,14 @@
 import { cardLevels, colors, groupSpace, shadow, typeLadder, type ThemeName } from '@caltracker/design-tokens';
 import { fontFamilyFor } from '@/theme/fonts';
 import type { TextStyle, ViewStyle } from 'react-native';
-import { ladderText, painterCardStyle, sectionLabelSpacing } from './painter-style';
+import { cardOverlay, ladderText, painterCardStyle, sectionLabelSpacing } from './painter-style';
 
 /** Rows in an account list are 56 pt high (audit G5 section 0); they grow with large text, never clip. */
 export const ACCOUNT_ROW_MIN = 56;
 
-/** The card a list of rows sits in: the L1 card with no inner padding or gap (rows carry their own dividers). */
-export function accountListCard(scheme: ThemeName): ViewStyle {
-  return { ...painterCardStyle('l1', scheme), padding: 0, gap: 0 };
+/** The card a list of rows sits in: the L1 card (or the hero with its glow), no inner padding or gap (rows carry their own dividers). */
+export function accountListCard(scheme: ThemeName, hero = false): ViewStyle {
+  return { ...painterCardStyle(hero ? 'hero' : 'l1', scheme), ...(hero ? cardOverlay('hero', scheme) : null), padding: 0, gap: 0 };
 }
 
 /**

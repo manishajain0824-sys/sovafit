@@ -42,26 +42,30 @@ export function offClientNamed<T extends NamedClient>(question: string, off: rea
   );
 }
 
+/** A coach whose name isn't known (never in the drawing): "Your coach" at the start of a sentence, "your coach" inside one. */
+const start = (coach: string | null) => coach || 'Your coach';
+const mid = (coach: string | null) => coach || 'your coach';
+
 /** The words of the approved drawing: `coach` and `client` are first names. */
 export const assistantSwitchWords = {
   rowLabel: 'My coach’s AI assistant may read my data',
-  rowOn: (coach: string) => `Sova can read your last 7 days of workouts and your messages with ${coach}, to help them coach you.`,
-  rowOff: (coach: string) => `Sova can’t read your data. ${coach} still sees everything and coaches you as before.`,
-  noticeTitle: (coach: string) => `${coach} now has an AI assistant, Sova`,
-  noticeLead: (coach: string) => `${coach} can ask Sova about their clients. To answer, Sova may read:`,
-  noticeReads: (coach: string) => [
+  rowOn: (coach: string | null) => `Sova can read your last 7 days of workouts and your messages with ${mid(coach)}, to help them coach you.`,
+  rowOff: (coach: string | null) => `Sova can’t read your data. ${start(coach)} still sees everything and coaches you as before.`,
+  noticeTitle: (coach: string | null) => `${start(coach)} now has an AI assistant, Sova`,
+  noticeLead: (coach: string | null) => `${start(coach)} can ask Sova about their clients. To answer, Sova may read:`,
+  noticeReads: (coach: string | null) => [
     'Your name, and whether you’re active',
     'When you joined and last trained',
     'Your workouts from the last 7 days: names, done or missed',
-    `Recent messages between you and ${coach}`,
+    `Recent messages between you and ${mid(coach)}`,
   ],
   noticeNeverLabel: 'Never read:',
   noticeNever: 'Photos, documents, Apple Health readings, body measurements, your email and phone number.',
-  noticeProvider: (coach: string) =>
-    `To answer, Sovafit sends what ${coach} types and this data to Anthropic, the company behind Claude, in the United States. Anthropic says it doesn’t train its AI on it by default and normally deletes it within 30 days; content it flags for misuse can be kept longer.`,
+  noticeProvider: (coach: string | null) =>
+    `To answer, Sovafit sends what ${mid(coach)} types and this data to Anthropic, the company behind Claude, in the United States. Anthropic says it doesn’t train its AI on it by default and normally deletes it within 30 days; content it flags for misuse can be kept longer.`,
   noticeKeep: 'Keep it on',
   noticeOff: 'Turn off for my data',
-  noticeFine: (coach: string) => `${coach} still sees your data either way. Change it any time in Profile.`,
+  noticeFine: (coach: string | null) => `${start(coach)} still sees your data either way. Change it any time in Profile.`,
   chip: 'Turned off AI',
   chipTip: (client: string) => `${client} turned off Sova for their data. Sova won’t read their workouts or messages, or draft for them. You still see everything.`,
   answer: (client: string) => `${client} has turned off AI for their data, so I can’t read their workouts or messages or draft a reply for them. You can write to them yourself.`,
