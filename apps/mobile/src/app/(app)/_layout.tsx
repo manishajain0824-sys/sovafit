@@ -93,6 +93,8 @@ export default function AppLayout() {
         <Stack.Screen name="community/notifications" />
         <Stack.Screen name="community/profile-card" />
         <Stack.Screen name="zoo" />
+        {/* The year recap story (January): a full screen, fading in, no swipe back mid-story. */}
+        <Stack.Screen name="year-recap" options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }} />
         {/* Dev builds only (it redirects away in release): the shared kit gallery. */}
         <Stack.Screen name="kit-gallery" />
         <Stack.Screen name="progress-detail" />

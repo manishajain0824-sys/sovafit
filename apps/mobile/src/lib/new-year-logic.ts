@@ -7,6 +7,11 @@ export function newYearToShow(now: Date, shownYear: number | null): number | nul
   return shownYear === year ? null : year;
 }
 
+/** The greeting will not play now (shown in an earlier session, or not 1 January): nothing to wait for. */
+export function greetingAlreadyDone(now: Date, shownYear: number | null): boolean {
+  return newYearToShow(now, shownYear) === null;
+}
+
 /** The two lines under the owl. */
 export function newYearLines(firstName: string | null): [string, string] {
   const name = firstName?.trim();
