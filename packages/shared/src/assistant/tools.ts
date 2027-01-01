@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MESSAGE_BODY_MAX } from '../messages/actions';
 import { BuildMealPlanArgs, EditMealPlanArgs, EndMealPlanArgs, FindFoodsArgs, FindMealsArgs } from './meal-args';
-import { CANNOT_CHANGE, CannotChangeArgs, SetCaloriesArgs, SetTemporaryGoalArgs, SetWeekPlanArgs } from './settings-args';
+import { CANNOT_CHANGE, CannotChangeArgs, SetCaloriesArgs, SetClientSwapsArgs, SetMyUnitsArgs, SwapsOnForAllArgs, SetTemporaryGoalArgs, SetWeekPlanArgs } from './settings-args';
 import { stripInvisible } from './text';
 import { AskCoachArgs, BuildWorkoutArgs, EditWorkoutArgs, FindClientArgs, FindExercisesArgs } from './workout-args';
 
@@ -38,7 +38,7 @@ export interface AssistantTool {
   inputSchema: FlatObjectSchema;
   args: z.ZodType;
   /** Confirm tools: the coach action the card's click calls. */
-  action?: 'sendMessage' | 'createWorkout' | 'assignMealPlan' | 'endMealPlan' | 'setCalories' | 'setTemporaryGoal' | 'setWeekPlan';
+  action?: 'sendMessage' | 'createWorkout' | 'assignMealPlan' | 'endMealPlan' | 'setCalories' | 'setTemporaryGoal' | 'setWeekPlan' | 'setClientSwaps' | 'swapsOnForAll' | 'setMyUnits';
   /** Sent to the model only while this skill is open. */
   skill?: AssistantSkill | 'any';
 }
@@ -321,7 +321,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
   {
     name: 'open_settings',
     kind: 'read',
-    description: "Open the settings tools. Call this first when the coach wants to change a client's calorie target, set calories for some dates or some weekdays, or change anything about sign-in, a password, an email or the subscription.",
+    description: "Open the settings tools. Call this first when the coach wants to change a client's calorie target, set calories for some dates or some weekdays, let clients swap workouts or stop it, change the coach's own units, or change anything about sign-in, a password, an email or the subscription.",
     inputSchema: flat({}, []),
     args: z.strictObject({}),
   },
@@ -364,14 +364,48 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
     action: 'setWeekPlan',
   },
   {
+    name: 'set_client_swaps',
+    kind: 'confirm',
+    skill: 'settings',
+    description: 'Show a card to turn workout swaps on or off for one client: whether they may swap workouts themselves. Nothing changes until the coach presses Confirm.',
+    inputSchema: flat({ client_id: CLIENT_ID, swaps: str('on: they may swap. off: stop it', { enum: ['on', 'off'] }) }, ['client_id', 'swaps']),
+    args: SetClientSwapsArgs,
+    action: 'setClientSwaps',
+  },
+  {
+    name: 'swaps_on_for_all',
+    kind: 'confirm',
+    skill: 'settings',
+    description: 'Show a card to turn workout swaps on for every client. Only when the coach says everyone or all clients. Nothing changes until the coach presses Confirm.',
+    inputSchema: flat({}, []),
+    args: SwapsOnForAllArgs,
+    action: 'swapsOnForAll',
+  },
+  {
+    name: 'set_my_units',
+    kind: 'confirm',
+    skill: 'settings',
+    description: "Show a card to change the units the coach sees. Never for a client's units. Nothing changes until the coach presses Confirm.",
+    inputSchema: flat(
+      {
+        weight: str('Only if the coach named a weight unit', { enum: ['kg', 'lb'] }),
+        distance: str('Only if the coach named a distance unit', { enum: ['km', 'miles'] }),
+      },
+      [],
+    ),
+    args: SetMyUnitsArgs,
+    action: 'setMyUnits',
+  },
+  {
     name: 'cannot_change',
     kind: 'read',
     skill: 'settings',
     description: 'For what Sova never changes: the app tells the coach who can, and where.',
     inputSchema: flat(
       {
-        about: str("my_sign_in: the coach's password, passkeys, authenticator or email. my_subscription: their plan or billing. client_sign_in: a client's email, password or sign-in", { enum: CANNOT_CHANGE }),
-        client_name: str('client_sign_in only: the client, as the coach wrote it'),
+        about: str("my_sign_in: the coach's password, passkeys, authenticator or email. my_subscription: their plan or billing. client_sign_in: a client's email, password or sign-in. client_units: the units a client sees", { enum: CANNOT_CHANGE }),
+        client_name: str('The client, as the coach wrote it'),
+        unit: str('client_units only: the unit the coach named', { enum: ['kg', 'lb', 'km', 'miles'] }),
       },
       ['about'],
     ),

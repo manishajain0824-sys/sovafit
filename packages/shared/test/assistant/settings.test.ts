@@ -243,7 +243,7 @@ describe('the settings skill is loaded only when needed', () => {
     return r.body;
   };
   const ask = { role: 'user', content: 'Set Jordan’s calorie target to 2,200' };
-  const MINE = ['set_daily_calories', 'set_temporary_goal', 'set_week_plan', 'cannot_change'];
+  const MINE = ['set_daily_calories', 'set_temporary_goal', 'set_week_plan', 'set_client_swaps', 'swaps_on_for_all', 'set_my_units', 'cannot_change'];
 
   it('comes with its own tools and instructions, and no other skill’s', () => {
     const body = build([ask, ...open]);
@@ -267,6 +267,6 @@ describe('the settings skill is loaded only when needed', () => {
     expect(size(assistantToolDefinitions(['settings'])) - size(assistantToolDefinitions()) + ASSISTANT_SETTINGS_PROMPT.length).toBeLessThan(6500);
     const mine = ASSISTANT_TOOLS.filter((t) => t.skill === 'settings');
     expect(mine.map((t) => t.name)).toEqual(MINE);
-    expect(mine.flatMap((t) => (t.action ? [t.action] : []))).toEqual(['setCalories', 'setTemporaryGoal', 'setWeekPlan']);
+    expect(mine.flatMap((t) => (t.action ? [t.action] : []))).toEqual(['setCalories', 'setTemporaryGoal', 'setWeekPlan', 'setClientSwaps', 'swapsOnForAll', 'setMyUnits']);
   });
 });

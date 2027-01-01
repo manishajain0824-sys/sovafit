@@ -62,7 +62,7 @@ describe('assistant tools', () => {
     const reads = ASSISTANT_TOOLS.filter((t) => t.kind === 'read').map((t) => t.name);
     const confirms = ASSISTANT_TOOLS.filter((t) => t.kind === 'confirm');
     expect(reads).toEqual(['list_clients', 'who_needs_me_today', 'get_client_week', 'get_client_messages', 'find_page', 'what_i_can_do', 'open_workout_builder', 'find_client', 'ask_coach', 'find_exercises', 'open_meal_planner', 'find_meals', 'find_foods', 'open_settings', 'cannot_change']);
-    expect(confirms.map((t) => [t.name, t.action])).toEqual([['send_message', 'sendMessage'], ['build_workout', 'createWorkout'], ['edit_workout', 'createWorkout'], ['build_meal_plan', 'assignMealPlan'], ['edit_meal_plan', 'assignMealPlan'], ['end_meal_plan', 'endMealPlan'], ['set_daily_calories', 'setCalories'], ['set_temporary_goal', 'setTemporaryGoal'], ['set_week_plan', 'setWeekPlan']]);
+    expect(confirms.map((t) => [t.name, t.action])).toEqual([['send_message', 'sendMessage'], ['build_workout', 'createWorkout'], ['edit_workout', 'createWorkout'], ['build_meal_plan', 'assignMealPlan'], ['edit_meal_plan', 'assignMealPlan'], ['end_meal_plan', 'endMealPlan'], ['set_daily_calories', 'setCalories'], ['set_temporary_goal', 'setTemporaryGoal'], ['set_week_plan', 'setWeekPlan'], ['set_client_swaps', 'setClientSwaps'], ['swaps_on_for_all', 'swapsOnForAll'], ['set_my_units', 'setMyUnits']]);
   });
 
   it('uses flat schemas only: no refs or unions, no extra properties; only a workout has one list of flat rows', () => {

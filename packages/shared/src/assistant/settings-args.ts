@@ -28,8 +28,35 @@ export const SetWeekPlanArgs = z.preprocess(
     start: RealDay.optional(),
   }),
 );
-export const CANNOT_CHANGE = ['my_sign_in', 'my_subscription', 'client_sign_in'] as const;
-export const CannotChangeArgs = z.preprocess(blankless, z.strictObject({ about: z.enum(CANNOT_CHANGE, `must be ${CANNOT_CHANGE.join(', ')}`), client_name: words(80).optional() }));
+const lower = (v: unknown) => (typeof v === 'string' ? v.trim().toLowerCase() : v);
+const UNIT_WORDS: Record<string, string> = { kgs: 'kg', kilo: 'kg', kilos: 'kg', kilogram: 'kg', kilograms: 'kg', lbs: 'lb', pound: 'lb', pounds: 'lb', kms: 'km', kilometer: 'km', kilometers: 'km', kilometre: 'km', kilometres: 'km', mile: 'mi', miles: 'mi' };
+const unit = (v: unknown) => {
+  const s = lower(v);
+  return typeof s === 'string' ? (UNIT_WORDS[s] ?? s) : s;
+};
+const OnOff = z.preprocess((v) => (v === true ? 'on' : v === false ? 'off' : lower(v)), z.enum(['on', 'off'], 'must be on or off'));
+/** One client's "Client can swap workouts". */
+export const SetClientSwapsArgs = z.preprocess(blankless, z.strictObject({ client_id: ClientId, swaps: OnOff }));
+/** On only: turning swaps off for everyone is on the client's Settings page. */
+export const SwapsOnForAllArgs = z.preprocess(blankless, z.strictObject({}));
+/** The coach's own units. Neither: the app asks which. There is no way to name a client here. */
+export const SetMyUnitsArgs = z.preprocess(
+  blankless,
+  z.strictObject({
+    weight: z.preprocess(unit, z.enum(['kg', 'lb'], 'must be kg or lb').optional()),
+    distance: z.preprocess(unit, z.enum(['km', 'mi'], 'must be km or miles').optional()),
+  }),
+);
+
+export const CANNOT_CHANGE = ['my_sign_in', 'my_subscription', 'client_sign_in', 'client_units'] as const;
+export const CannotChangeArgs = z.preprocess(
+  blankless,
+  z.strictObject({
+    about: z.enum(CANNOT_CHANGE, `must be ${CANNOT_CHANGE.join(', ')}`),
+    client_name: words(80).optional(),
+    unit: z.preprocess(unit, z.enum(['kg', 'lb', 'km', 'mi'], 'must be kg, lb, km or miles').optional()),
+  }),
+);
 export type CannotChange = (typeof CANNOT_CHANGE)[number];
 
 /** True when the coach typed this number themselves ("2,200", "2200", "2.2k"): Sova never picks a client's calories. */
@@ -46,9 +73,16 @@ const WEEKDAYS = '(mon|tues|wednes|thurs|fri|satur|sun)days?';
 const BY_DAY = new RegExp(`\\b(more|extra|higher)\\b.*\\b((training|workout|gym) days?|${WEEKDAYS})\\b`, 'i');
 const ACCOUNT = /\b(password|passkeys?|authenticator|two-step|2fa|sign-?in|log-?in|subscription|billing|payment (card|method))\b|['’]s e-?mail\b|\bmy e-?mail\b/i;
 const OTHER_SKILL = /\b((meal|food|diet|eating) ?plan|menu|recipes?|workout for|exercises?|sets|reps|\d+\s*[x×]\s*\d+|leg day|push day|pull day)\b/i;
+// Who may swap workouts. "Swap the squats for lunges" and "let's swap Tuesday" are the workout skill's.
+const LET_SWAP = /\b(let|allow|stop|prevent|enable|disable)\b(?!['’])[^.?!]*\bswap(s|ping)?\b(?=\s*([.!]|$)|\s+for\s+\w+\s*([.!]|$)|\s+(their |his |her |any |the )?(workouts?|sessions?)\b|\s+(please|too)\b)/i;
+const TURN_SWAPS = /\b(turn|switch|set)\b[^.?!]*\bswaps\b|\bswaps\b[^.?!]*\b(on|off)\b/i;
+const UNIT = '(kgs?|kilos?|kilograms?|lbs?|pounds|kms?|kilomet(er|re)s?|miles|metric|imperial)';
+const UNITS = new RegExp(`\\b(show|display|see|change|switch|set|put|move)\\b[^.?!]*\\b(in|to)\\s+${UNIT}\\b(?!\\s+\\d)|^\\W*(please )?use ${UNIT}\\b|\\b(change|switch|set|update|edit)\\b[^.?!]*\\bunits\\b`, 'i');
 const NOT_A_CHANGE = /^\s*(how|where|when|why|what|which|who|did|does|do|is|are|has|have|can i)\b|\b(message|reply|write to|tell|ask|check-?in|summar\w+)\b/i;
 /** "Set Jordan's calorie target to 2,200", "Change my password": clear enough to open the settings tools without asking the model. */
 export function wantsSettings(question: string): boolean {
-  if (!CHANGE.test(question) || NOT_A_CHANGE.test(question) || OTHER_SKILL.test(question)) return false;
+  if (NOT_A_CHANGE.test(question)) return false;
+  if (LET_SWAP.test(question) || TURN_SWAPS.test(question) || UNITS.test(question)) return true;
+  if (!CHANGE.test(question) || OTHER_SKILL.test(question)) return false;
   return TARGET.test(question) || FOR_DATES.test(question) || BY_DAY.test(question) || ACCOUNT.test(question);
 }
