@@ -110,6 +110,9 @@ const SECTIONS: LegalSection[] = [
           <li>
             <b>Your content:</b> workouts, programs, exercises and photos, forms, meal ideas, notes and messages.
           </li>
+          <li>
+            <b>Sova use:</b> how many times you used Sova each day and what it cost, kept 35 days, never what you asked.
+          </li>
         </ul>
         <h3>From everyone</h3>
         <ul>
