@@ -1,5 +1,5 @@
 import { ASSISTANT_LIMITS, assistantTool, offClientNamed, wantsWorkout, type AssistantBlock, type AssistantReply, type AssistantTurn, type SendMessageToolArgs } from '@caltracker/shared';
-import type { SovaQuota } from './limits';
+import { UNAVAILABLE, type SovaQuota } from './limits';
 import { offView, runReadTool, type SovaClient, type SovaReads, type SovaView, type ToolScope } from './tools';
 import { askedCoach, coachWords, openerTurns, withoutOldDrafts, workoutSkill, type WorkoutInput, type WorkoutSkill, type WorkoutStep } from './workout';
 
@@ -47,7 +47,7 @@ const ERRORS: Record<string, string> = {
   coach_daily_limit: DAILY,
   workspace_daily_limit: DAILY,
   global_daily_limit: DAILY,
-  monthly_limit: 'Sova has no uses left this month. Try again next month.',
+  assistant_paused: UNAVAILABLE,
   call_cap: 'That took too many steps. Try a simpler question.',
   too_large: 'This chat is too long. Start a new chat with the + button.',
   spend_cap: 'This chat is too long. Start a new chat with the + button.',
