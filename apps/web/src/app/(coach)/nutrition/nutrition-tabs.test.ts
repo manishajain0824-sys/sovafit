@@ -11,7 +11,6 @@ vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId
 vi.mock('@/lib/meal-plans', () => ({ listMealPlans: () => Promise.resolve([]) }));
 
 const { NutritionLoading } = await import('../loading-screens');
-const { MealsShell } = await import('../meals/meals-shell');
 const { default: MealPlansPage } = await import('./plans/page');
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -65,17 +64,6 @@ describe('the one-bar Nutrition tabs', () => {
 
 // Luis chat's look review of the bar (30 Dec). The browser spec measures all three on the screen.
 describe('the bar after the look review', () => {
-  it('shows on a quick recipe\'s pages at every width, under the title, with the bell only where it was (wide)', () => {
-    const shell = renderToStaticMarkup(createElement(MealsShell, null, createElement('p', { 'data-panel': true })));
-    const order = ['>Nutrition', '<nav aria-label="Nutrition"', 'data-panel'].map((n) => shell.indexOf(n));
-    expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(order[0]).toBeGreaterThan(-1);
-    expect(shell).toMatch(/<span class="[^"]*wideBell[^"]*"><button data-bell="true">/);
-    const css = read('../meals/meals.module.css');
-    expect(css).not.toMatch(/\.header \{ display: none; \}/);
-    expect(css).toMatch(/@container \(max-width: 899\.98px\) \{\s*\.wideBell \{ display: none; \}/);
-  });
-
   it('puts the Meal plans line under the bar, so the bar does not move between the two tabs', async () => {
     const page = renderToStaticMarkup(await MealPlansPage({ searchParams: Promise.resolve({}) }));
     const line = page.indexOf('Build a plan once. Assign it to the clients you pick.');
