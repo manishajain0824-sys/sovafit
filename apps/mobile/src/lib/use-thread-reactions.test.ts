@@ -372,4 +372,26 @@ describe('useThreadReactions: my own tap', () => {
     state().react(row('m1', 'me', 'fire', '2026-12-26T10:09:05Z'));
     expect(state().reactions.m1?.[0]?.updatedAt).toBe('2026-12-26T10:09:05Z');
   });
+
+  it.each([
+    ['a changed reaction', 'fire'],
+    ['one taken off', null],
+  ] as const)('a read that ends after %s was saved keeps what was saved', async (_name, tapped) => {
+    const read = later<GroupReactionRow[] | null>();
+    const { state, mine } = open(() => read.promise);
+    state().react(row('m1', 'me', 'heart'));
+    const reading = state().readReactions(['m1'], () => true);
+    await state().reactMine('m1', 'me', tapped, () => Promise.resolve());
+    read.resolve([row('m1', 'me', 'heart', '2026-12-26T10:09:05Z'), row('m1', 'sam', 'clap')]);
+    await reading;
+    expect(mine()).toBe(tapped);
+    expect(state().reactions.m1?.some((r) => r.userId === 'sam')).toBe(true);
+  });
+
+  it('a read that began after my tap was saved is what shows', async () => {
+    const { state, mine } = open(() => Promise.resolve([row('m1', 'me', 'clap', '2026-12-26T10:09:05Z')]));
+    await state().reactMine('m1', 'me', 'fire', () => Promise.resolve());
+    await state().readReactions(['m1'], () => true);
+    expect(mine()).toBe('clap');
+  });
 });

@@ -46,6 +46,25 @@ function fakeCaller(token: string, rpcs: Record<string, Result> = {}, calls: Cal
   } as unknown as SupabaseClient;
 }
 
+/** The one audit query the function makes; records its filters. */
+function auditQuery(details: unknown, calls: Call[]) {
+  const filters: Record<string, unknown> = {};
+  const q = {
+    select: () => q,
+    eq: (col: string, value: unknown) => {
+      filters[col] = value;
+      return q;
+    },
+    order: () => q,
+    limit: () => q,
+    maybeSingle: () => {
+      calls.push({ name: 'admin_audit_log', args: filters });
+      return Promise.resolve(ok(details ? { details } : null));
+    },
+  };
+  return q;
+}
+
 function fakeAdmin(o: {
   rpcs?: Record<string, Result | Result[]>;
   invite?: { data: { user: { id: string } | null }; error: { code?: string; message: string } | null };
@@ -56,6 +75,12 @@ function fakeAdmin(o: {
   passkeysError?: { status?: number; code?: string; message: string };
   deleteFactorError?: { status?: number; message: string };
   isAdmin?: boolean;
+  /** The file store: admin_coach_delete_files lists what is left of it, at most 1,000 rows a call. */
+  files?: StorageObject[];
+  /** The recorded delete of a workspace that is gone. */
+  recordedDelete?: unknown;
+  /** Accounts that still exist (getUserById). */
+  existingUsers?: string[];
 } = {}) {
   const calls: Call[] = [];
   const removed: StorageObject[] = [];
@@ -65,11 +90,17 @@ function fakeAdmin(o: {
   const deletedPasskeys: string[] = [];
   const queues = new Map(Object.entries(o.rpcs ?? {}).map(([k, v]) => [k, Array.isArray(v) ? [...v] : [v]]));
   const client = {
-    from: (_table: string) => ({
+    from: (table: string) => (table === 'admin_audit_log' ? auditQuery(o.recordedDelete, calls) : {
       select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: o.isAdmin ? { user_id: COACH } : null, error: null }) }) }),
     }),
     rpc: (name: string, args?: unknown) => {
       calls.push({ name, args });
+      if (name === 'admin_coach_delete_files' && o.files) {
+        const left = () => o.files!.filter((f) => !removed.some((r) => r.bucket_id === f.bucket_id && r.name === f.name));
+        return Object.assign(Promise.resolve(ok(left().slice(0, 1000))), {
+          range: (from: number, to: number) => Promise.resolve(ok(left().slice(from, Math.min(to + 1, from + 1000)))),
+        });
+      }
       const q = queues.get(name);
       if (!q || q.length === 0) return Promise.resolve(fail('XX000', `unexpected rpc ${name}`));
       return Promise.resolve(q.length > 1 ? q.shift()! : q[0]!);
@@ -81,6 +112,12 @@ function fakeAdmin(o: {
           return Promise.resolve(o.invite ?? { data: { user: { id: NEW_USER } }, error: null });
         },
         updateUserById: () => Promise.resolve({ data: {}, error: null }),
+        getUserById: (id: string) =>
+          Promise.resolve(
+            o.existingUsers?.includes(id)
+              ? { data: { user: { id } }, error: null }
+              : { data: { user: null }, error: { code: 'user_not_found', message: 'User not found' } },
+          ),
         deleteUser: (id: string) => {
           deletedUsers.push(id);
           return Promise.resolve({ data: {}, error: o.deleteUserError?.[id] ?? null });
@@ -269,14 +306,11 @@ Deno.test('create: refuses to send an invite without a site URL', async () => {
 
 // ---------- Delete ----------
 
-function deleteAdmin(o: { deleteUserError?: Record<string, { code?: string; message: string }> } = {}) {
-  return fakeAdmin({
-    rpcs: { admin_coach_delete_files: [ok(files), ok([])], admin_delete_coach: ok(deleteResult) },
-    ...o,
-  });
+function deleteAdmin(o: Parameters<typeof fakeAdmin>[0] = {}) {
+  return fakeAdmin({ files, rpcs: { admin_delete_coach: ok(deleteResult) }, ...o });
 }
 
-Deno.test('delete: files, then the workspace, then the coaches’ accounts, then one email per client', async () => {
+Deno.test('delete: the workspace, then the coaches’ accounts, one email per client, then the files', async () => {
   const admin = deleteAdmin();
   const mail = fakeMailer();
   const { call, callerCalls } = setup({ admin, mailer: mail, callerRpcs: { admin_coach_delete_preview: ok(preview) } });
@@ -288,12 +322,17 @@ Deno.test('delete: files, then the workspace, then the coaches’ accounts, then
     clientsEmailed: 2,
     emailsFailed: 0,
     accountsNotDeleted: 0,
+    filesLeft: false,
   });
   // The preview runs as the caller (owner + aal2 checked by the database again).
   assertEquals(callerCalls.map((c) => c.name), ['admin_require_owner', 'admin_require_owner_fresh', 'admin_coach_delete_preview']);
-  assertEquals(admin.calls.map((c) => c.name), ['admin_coach_delete_files', 'admin_delete_coach', 'admin_coach_delete_files']);
-  assertEquals(admin.calls[0]!.args, { p_workspace_id: WS, p_user_ids: [COACH, STAFF] });
-  assertEquals(admin.calls[1]!.args, { p_admin_id: OWNER, p_workspace_id: WS, p_confirm_name: 'Luca Banks Coaching' });
+  assertEquals(admin.calls[0], {
+    name: 'admin_delete_coach',
+    args: { p_admin_id: OWNER, p_workspace_id: WS, p_confirm_name: 'Luca Banks Coaching' },
+  });
+  for (const c of admin.calls.slice(1)) {
+    assertEquals(c, { name: 'admin_coach_delete_files', args: { p_workspace_id: WS, p_user_ids: [COACH, STAFF] } });
+  }
   assertEquals(admin.removed, [
     { bucket_id: 'meal-photos', name: `${WS}/v/m.webp` },
     { bucket_id: 'avatars', name: `${COACH}/avatar.webp` },
@@ -367,39 +406,129 @@ Deno.test('delete: an unknown workspace is 404', async () => {
   assertEquals(res.status, 404);
 });
 
-Deno.test('delete: if the files can’t be removed, the workspace is not deleted (safe to retry)', async () => {
-  const admin = deleteAdmin();
+/** Runs `fn` with console.error silenced. */
+async function quietly<T>(fn: () => Promise<T>): Promise<T> {
   const original = console.error;
   console.error = () => {};
   try {
-    const res = await setup({
-      admin,
-      callerRpcs: { admin_coach_delete_preview: ok(preview) },
-      deps: { purgeStorage: () => Promise.reject(new Error('storage down')) },
-    }).call(deleteBody);
-    assertEquals(res.status, 500);
-    assertEquals((await res.json()).error, 'retry');
+    return await fn();
   } finally {
     console.error = original;
   }
-  assertEquals(admin.calls.map((c) => c.name), ['admin_coach_delete_files']);
-  assertEquals(admin.deletedUsers, []);
+}
+
+Deno.test('delete: when the database refuses or fails, no file and no account is touched', async () => {
+  for (const [error, status, body] of [
+    [
+      fail('55000', 'admin: A coach in this workspace is a Sovafit admin. Remove them on the Admins page first.'),
+      409,
+      { error: 'blocked', message: 'A coach in this workspace is a Sovafit admin. Remove them on the Admins page first.' },
+    ],
+    [
+      fail('22023', 'admin: type the workspace name exactly to confirm'),
+      409,
+      { error: 'blocked', message: 'Type the workspace name exactly to confirm.' },
+    ],
+    [fail('XX000'), 500, { error: 'retry', message: MESSAGES.deleteFailed }],
+  ] as const) {
+    const admin = deleteAdmin({ rpcs: { admin_delete_coach: error } });
+    const res = await quietly(() => setup({ admin, callerRpcs: { admin_coach_delete_preview: ok(preview) } }).call(deleteBody));
+    assertEquals(res.status, status);
+    assertEquals(await res.json(), body);
+    assertEquals(admin.removed, []);
+    assertEquals(admin.deletedUsers, []);
+  }
 });
 
-Deno.test('delete: a refusal from the database is shown as its sentence', async () => {
-  const admin = fakeAdmin({
-    rpcs: {
-      admin_coach_delete_files: ok([]),
-      admin_delete_coach: fail('55000', 'admin: A coach in this workspace is a Sovafit admin. Remove them on the Admins page first.'),
-    },
-  });
+Deno.test('delete: every file goes when there are more than one list returns', async () => {
+  const many = Array.from({ length: 2500 }, (_, i) => ({ bucket_id: 'meal-photos', name: `${WS}/v/${i}.webp` }));
+  const admin = deleteAdmin({ files: many });
   const res = await setup({ admin, callerRpcs: { admin_coach_delete_preview: ok(preview) } }).call(deleteBody);
-  assertEquals(res.status, 409);
+  assertEquals((await res.json()).filesLeft, false);
+  assertEquals(new Set(admin.removed.map((f) => f.name)).size, 2500);
+});
+
+Deno.test('delete: only accounts the database confirmed count, not the ones from the earlier preview', async () => {
+  const admin = deleteAdmin({ rpcs: { admin_delete_coach: ok({ ...deleteResult, delete_account_ids: [COACH] }) } });
+  const res = await setup({ admin, callerRpcs: { admin_coach_delete_preview: ok(preview) } }).call(deleteBody);
+  assertEquals(res.status, 200);
+  await res.body?.cancel();
+  assertEquals(admin.deletedUsers, [COACH]);
+  for (const c of admin.calls.filter((c) => c.name === 'admin_coach_delete_files')) {
+    assertEquals(c.args, { p_workspace_id: WS, p_user_ids: [COACH] });
+  }
+});
+
+Deno.test('delete: files that can’t be removed are reported; the rest is done', async () => {
+  const admin = deleteAdmin();
+  const mail = fakeMailer();
+  const res = await quietly(() =>
+    setup({
+      admin,
+      mailer: mail,
+      callerRpcs: { admin_coach_delete_preview: ok(preview) },
+      deps: { purgeStorage: () => Promise.reject(new Error('storage down')) },
+    }).call(deleteBody)
+  );
+  assertEquals(res.status, 200);
+  assertEquals((await res.json()).filesLeft, true);
+  assertEquals(admin.deletedUsers, [COACH, STAFF]);
+  assertEquals(mail.sent.length, 2);
+});
+
+// The workspace is gone but files stayed: the same request again removes them.
+const gone = { admin_coach_delete_preview: fail('P0002', 'admin: no such workspace') };
+const recordedDelete = { workspace_id: WS, workspace_name: 'Luca Banks Coaching', deleted_account_ids: [COACH, STAFF] };
+
+Deno.test('delete again: removes the files left by a recorded delete, without emails or account deletes', async () => {
+  const admin = deleteAdmin({ recordedDelete });
+  const mail = fakeMailer();
+  const res = await setup({ admin, mailer: mail, callerRpcs: gone }).call(deleteBody);
+  assertEquals(res.status, 200);
   assertEquals(await res.json(), {
-    error: 'blocked',
-    message: 'A coach in this workspace is a Sovafit admin. Remove them on the Admins page first.',
+    deleted: true,
+    workspaceName: 'Luca Banks Coaching',
+    clientsEmailed: 0,
+    emailsFailed: 0,
+    accountsNotDeleted: 0,
+    filesLeft: false,
   });
+  assertEquals(admin.calls[0], { name: 'admin_audit_log', args: { action: 'delete_coach', 'details->>workspace_id': WS } });
+  assertEquals(admin.removed, files);
   assertEquals(admin.deletedUsers, []);
+  assertEquals(mail.sent, []);
+});
+
+Deno.test('delete again: an account that still exists keeps its files', async () => {
+  const admin = deleteAdmin({ recordedDelete, existingUsers: [COACH] });
+  const res = await setup({ admin, callerRpcs: gone }).call(deleteBody);
+  assertEquals((await res.json()).accountsNotDeleted, 1);
+  for (const c of admin.calls.filter((c) => c.name === 'admin_coach_delete_files')) {
+    assertEquals(c.args, { p_workspace_id: WS, p_user_ids: [STAFF] });
+  }
+});
+
+Deno.test('delete again: a wrong name, no recorded delete, or nothing left removes nothing', async () => {
+  for (const [admin, body, status] of [
+    [deleteAdmin({ recordedDelete }), { ...deleteBody, confirmName: 'Other' }, 400],
+    [deleteAdmin(), deleteBody, 404],
+    [deleteAdmin({ recordedDelete, files: [] }), deleteBody, 404],
+  ] as const) {
+    const res = await setup({ admin, callerRpcs: gone }).call(body);
+    assertEquals(res.status, status);
+    await res.body?.cancel();
+    assertEquals(admin.removed, []);
+    assertEquals(admin.deletedUsers, []);
+  }
+});
+
+Deno.test('delete again: if the files still can’t be removed, it says so', async () => {
+  const admin = deleteAdmin({ recordedDelete });
+  const res = await quietly(() =>
+    setup({ admin, callerRpcs: gone, deps: { purgeStorage: () => Promise.reject(new Error('storage down')) } }).call(deleteBody)
+  );
+  assertEquals(res.status, 500);
+  assertEquals(await res.json(), { error: 'retry', message: MESSAGES.filesLeft });
 });
 
 // ---- Reset two-step sign-in (SEC4) ----

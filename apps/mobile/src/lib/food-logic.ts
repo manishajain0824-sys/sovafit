@@ -136,6 +136,7 @@ export function buildSaveOp(before: MealRecord | null, draft: MealDraft, photo: 
     },
     localPhoto,
     dropPaths: pathsOf(before?.photo).filter((p) => !keep.has(p)),
+    ...(before ? { edit: true } : {}),
   };
 }
 

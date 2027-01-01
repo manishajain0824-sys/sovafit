@@ -57,7 +57,7 @@ export type ClientCheck = Promise<{ client: ClientRef; details: ClientDetails } 
 export const checkClient = (supabase: Db, coach: ShellCoach, clientId: string): ClientCheck => loadClientWithDetails(supabase, coach.workspaceId, clientId);
 
 /** The bar's photo and the paused notice (the server layout's reads). Each fails soft: initials, no notice. */
-export type ClientFrame = { avatarUrl: string | null; billing: BillingState | null; paused: boolean; notificationsOff: boolean };
+export type ClientFrame = { avatarUrl: string | null; billing: BillingState | null; paused: boolean; notificationsOff: boolean; aiOff: boolean };
 
 /**
  * True only when the database says this current client has push notifications off (no phone registered, or every type
@@ -68,8 +68,14 @@ export async function loadNotificationsOff(supabase: Db, workspaceId: string, cl
   return !error && data === false;
 }
 
+/** True only when the database says this current client switched Sova off for their data; unknown shows no tag (Sova itself still refuses). */
+export async function loadAiOff(supabase: Db, workspaceId: string, clientId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('assistant_client_allowed', { p_workspace: workspaceId, p_client: clientId });
+  return !error && data === false;
+}
+
 export async function loadClientFrame(supabase: Db, coach: ShellCoach, client: ClientRef): Promise<ClientFrame> {
-  const [avatarUrl, billing, notificationsOff] = await Promise.all([
+  const [avatarUrl, billing, notificationsOff, aiOff] = await Promise.all([
     client.avatarPath
       ? supabase.storage
           .from('avatars')
@@ -81,9 +87,11 @@ export async function loadClientFrame(supabase: Db, coach: ShellCoach, client: C
     client.removedAt === null ? loadBilling(supabase, coach.workspaceId).catch(() => null) : Promise.resolve(null),
     // "Notifications off" tag by the name: a current client only; fails soft (no tag).
     client.removedAt === null ? loadNotificationsOff(supabase, coach.workspaceId, client.id).catch(() => false) : Promise.resolve(false),
+    // "Turned off AI" tag by the name: a current client only; fails soft (no tag).
+    client.removedAt === null ? loadAiOff(supabase, coach.workspaceId, client.id).catch(() => false) : Promise.resolve(false),
   ]);
   const paused = billing ? await isClientPaused(supabase, coach.workspaceId, client.id, billing).catch(() => false) : false;
-  return { avatarUrl, billing, paused, notificationsOff };
+  return { avatarUrl, billing, paused, notificationsOff, aiOff };
 }
 
 /** Waits for the client check and the reads; null for a non-client (the reads' error is then dropped). */

@@ -12,6 +12,7 @@ import { italicFont } from '@/theme/italic';
 import { fontFamilyFor } from '@/theme/fonts';
 import { withPressed } from '@/theme/pressed';
 import { palette, pressedOpacity, radius, space } from '@/theme/theme';
+import { unseenInk } from '@/theme/unseen-ink';
 import { useTheme } from '@/theme/use-theme';
 
 export type BubbleProps = {
@@ -357,7 +358,7 @@ const styles = StyleSheet.create({
   wordsPhoto: { paddingTop: 5, paddingHorizontal: 7, paddingBottom: 2 },
   gone: { color: palette.text2 },
   time: { fontSize: 11, lineHeight: 13, color: palette.text2 },
-  timeRoom: { color: 'transparent' },
+  timeRoom: { color: unseenInk },
   meta: { flexDirection: 'row' },
   metaCorner: { position: 'absolute', right: -3, bottom: -1 },
   metaCornerPhoto: { right: 5, bottom: 1 },

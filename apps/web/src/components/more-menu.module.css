@@ -64,6 +64,9 @@
 /* Only the phone action sheet has a backdrop, and a title. */
 .backdrop { display: none; }
 .sheetTitle { display: none; }
+/* Grab bar, icon boxes and Cancel belong to the phone sheet with rows (sheetRows). */
+.grab, .cancelRow { display: none; }
+.iconBox { display: contents; }
 /* An item with its reason under it (Delete set · "An exercise keeps at least 1 set."). */
 .itemText { display: flex; flex-direction: column; gap: 2px; padding-block: var(--ct-space-2); white-space: normal; max-width: 16rem; }
 .itemHint { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-text2); }
@@ -96,6 +99,16 @@
   .sheetOnPhone .described { justify-content: flex-start; font-size: var(--ct-size-body); }
   .sheetOnPhone .described .itemHint { white-space: normal; }
   .sheetOnPhone .sheetTitle { display: block; padding: var(--ct-space-2) var(--ct-space-3) var(--ct-space-1); text-align: center; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-text2); overflow-wrap: anywhere; }
+  /* The sheet with rows: filled rows, each icon in a box of the card colour, Cancel under them. */
+  .sheetOnPhone.sheetRows .menu,
+  .sheetOnPhone.sheetRows .menu[data-placement='up'] { gap: 6px; padding: 10px 12px 14px; border-radius: 28px; }
+  .sheetOnPhone.sheetRows .grab { display: block; flex: none; align-self: center; width: 38px; height: 5px; margin-bottom: 6px; border-radius: 3px; background: var(--ct-control-edge); }
+  .sheetOnPhone.sheetRows .separated { margin: 0; padding: 0; border: 0; }
+  .sheetOnPhone.sheetRows .item { justify-content: flex-start; gap: 12px; min-height: 56px; padding: 0 12px; border-radius: 18px; background: var(--ct-fill); font-size: 15.5px; font-weight: 800; white-space: normal; }
+  .sheetOnPhone.sheetRows .itemHint { font-size: 12.5px; font-weight: 600; }
+  .sheetOnPhone.sheetRows .iconBox { display: grid; flex: none; place-items: center; box-sizing: border-box; width: 38px; height: 38px; border: 1px solid var(--ct-card-edge); border-radius: 12px; background: var(--ct-card); }
+  .sheetOnPhone.sheetRows .cancelRow { display: block; margin-top: 6px; }
+  .sheetOnPhone.sheetRows .cancel { width: 100%; height: 48px; border: 1.5px solid var(--ct-control-edge); border-radius: 24px; background: transparent; color: var(--ct-text); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
 }
 /* With a reason, only the label dims: the reason stays readable. */
 .item[aria-disabled='true']:has(.itemText) { opacity: 1; }

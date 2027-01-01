@@ -10,6 +10,7 @@ import { useConfirm } from '@/app/(coach)/community/use-confirm';
 import { deleteTask, setTaskDone } from '@/app/(coach)/clients/[clientId]/tasks-actions';
 import { CheckIcon, TaskMetaIcon } from './task-icons';
 import { TaskSheet } from './task-sheet';
+import { CardIcon } from '@/components/ui/card-icon';
 import styles from './tasks.module.css';
 
 /**
@@ -157,12 +158,14 @@ export function TasksCard({
 
   return (
     <Card className={cx(styles.card, className)} aria-labelledby="tasks-heading" data-testid="tasks-card">
-      <div className={styles.cardHead}>
+      <div className={styles.cardHead} data-card-head="">
+        <CardIcon name="tasks" />
         <h2 id="tasks-heading" ref={headingRef} className={styles.heading} tabIndex={-1}>
           Tasks
           <span className={styles.count} data-ph-safe="">
             {' '}
-            · {open.length} open
+            <span className={styles.countDot}>· </span>
+            {open.length} open
           </span>
         </h2>
         {readOnly ? null : (

@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { Platform } from 'react-native';
 import { AgreementGate } from '@/components/consent/agreement-gate';
 import { ReactionBubbleProvider } from '@/components/community/reaction-bubble';
 import { useAppleHealthAutoSync } from '@/lib/apple-health-sync';
@@ -14,7 +15,7 @@ import { CommunityProvider } from '@/lib/use-community';
 import { FoodProvider } from '@/lib/use-food';
 import { FormsProvider } from '@/lib/use-forms';
 import { PushProvider } from '@/lib/use-push';
-import { statusBarStyleFor } from '@/theme/status-bar';
+import { revealStatusBarStyle, statusBarStyleFor } from '@/theme/status-bar';
 import { palette } from '@/theme/theme';
 import { useAppearanceKey } from '@/theme/use-appearance';
 import { useTheme } from '@/theme/use-theme';
@@ -85,13 +86,15 @@ export default function AppLayout() {
         <Stack.Screen name="log/[id]/index" dangerouslySingular options={{ gestureEnabled: false }} />
         {/* The reveal replaces the logging screen and then the summary; no swipe back into either. */}
         {/* Always dark, so light status-bar text in both themes. */}
-        <Stack.Screen name="log/[id]/reveal" options={{ gestureEnabled: false, animation: 'fade', statusBarStyle: 'light' }} />
+        <Stack.Screen name="log/[id]/reveal" options={{ gestureEnabled: false, animation: 'fade', statusBarStyle: revealStatusBarStyle(Platform.OS, scheme) }} />
         <Stack.Screen name="log/[id]/summary" />
         <Stack.Screen name="community/new" options={{ presentation: 'modal' }} />
         <Stack.Screen name="community/[id]" />
         <Stack.Screen name="community/notifications" />
         <Stack.Screen name="community/profile-card" />
         <Stack.Screen name="zoo" />
+        {/* The year recap story (January): a full screen, fading in, no swipe back mid-story. */}
+        <Stack.Screen name="year-recap" options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }} />
         {/* Dev builds only (it redirects away in release): the shared kit gallery. */}
         <Stack.Screen name="kit-gallery" />
         <Stack.Screen name="progress-detail" />

@@ -898,8 +898,10 @@ export {
   reportCardParts,
   whoReactedList,
 } from './messages/chat-view';
-export { isBadReply, quoteFromRow, quoteLine, quoteOfMessage, quoteToShow, quoteWho } from './messages/reply';
-export type { QuotedMessage, ReplyQuote, ReplyQuoteRow } from './messages/reply';
+export { catchUpHistory, earlierHistory, liveHistory, startHistory } from './messages/history';
+export type { History } from './messages/history';
+export { isBadReply, quoteFromRow, quoteLine, quoteOfMessage, quoteToShow, quoteWho, staleQuotes } from './messages/reply';
+export type { QuoteChange, QuotedMessage, ReplyQuote, ReplyQuoteRow } from './messages/reply';
 export {
   SEARCH_MIN_LETTERS,
   highlightParts,
@@ -960,7 +962,7 @@ export {
   validateNote,
 } from './clients/records';
 export type { TextCheck } from './clients/records';
-export { OVERVIEW_METRICS, OVERVIEW_PERIODS, OVERVIEW_PERIOD_LABELS, bodyOverview, formatMetricChange } from './body/overview';
+export { OVERVIEW_METRICS, OVERVIEW_PERIODS, OVERVIEW_PERIOD_LABELS, PERIOD_DAYS, bodyOverview, formatMetricChange } from './body/overview';
 export type { MetricOverview, OverviewMetric, OverviewPeriod, OverviewScan } from './body/overview';
 export {
   COMMENT_BODY_MAX,
@@ -1367,10 +1369,14 @@ export type {
 } from './progress/heaviest';
 export { CHART_MANY_SESSIONS, CHART_MAX_MONTHS, CHART_MAX_WEEKS, bestPerGroup, strengthChartView, strengthGrouping } from './progress/strength-chart';
 export type { StrengthChartDot, StrengthChartView, StrengthGrouping } from './progress/strength-chart';
+export { metricAxisNumber, metricChartView, metricDayNote } from './progress/metric-chart';
+export type { MetricChartDot, MetricChartGrouping, MetricChartView, MetricReading } from './progress/metric-chart';
 export { compareWithLast, sessionBestRows } from './progress/session-best';
 export type { SessionBestRow, SessionCompare } from './progress/session-best';
 export { SUMMARY_RULES, bestText, exerciseTallies, metricOf, metricValue, overallChange, previousComparableLog, progressRecap, recapBadge, totalOf, totalText, weightRecords } from './progress/recap';
 export type { ExerciseTally, ProgressRecap, RecapBadge, RecapRules, RecapExercise, RecapMetric, RecapHistory, RecapOverall, RecapTone, RecapTotal } from './progress/recap';
+export { ANIMAL_MIN_WORKOUTS, HIPPO, barStages, goalLine, goalProgress, hipposLifted, parseRecapGoal, parseYearRecap, recapOfferDue, recapStages, recapSummary, recapTrailCard, recapWords, recapYearOn, stepGoal, suggestedGoal, trailAnimal, yearRecap } from './progress/year-recap';
+export type { RecapJump, RecapStage, RecapSticker, RecapTrailCard, RecapWords, TrailAnimal, TrailAnimalKey, YearRecap, YearRecapInput } from './progress/year-recap';
 export { WEIGHT_TREND_HALF_LIFE_DAYS, bodyTile, smoothedTrend, weightTrendInRange, weightTrendSummary } from './progress/body';
 export { FOOD_PERIOD_LABELS, foodPeriodDays, foodPeriodSummary, foodTile } from './progress/food';
 export type { FoodMacroRow, FoodMealLite, FoodPeriod, FoodPeriodSummary, ProteinDayState } from './progress/food';
@@ -1472,6 +1478,10 @@ export {
   handBackRequestLine,
   HAND_BACK_REQUEST,
   BELL_KINDS,
+  FOOD_NOTES_CHANGED,
+  FOOD_NOTES_SENT,
+  foodNotesHref,
+  foodNotesLine,
   HIGH_DAY_MISSED,
   HIGH_DAY_MOVED,
   highDayHref,
@@ -1492,6 +1502,7 @@ export {
   METRIC_RANGE_LABELS,
   canDeleteMetricEntry,
   canEditMetricEntry,
+  metricChartEntries,
   metricDailyEntries,
   metricRangeWindow,
   metricSummary,
@@ -1680,6 +1691,7 @@ export {
   suggestionNotes,
   roundCalories,
   safeRateLb,
+  SAFE_GAIN_PCT_PER_WEEK,
   setGoalCalories,
   typeIntoGoal,
   typedGoal,
@@ -2183,3 +2195,5 @@ export {
 export type { ReportVersionFacts, ReportVersionKind, ReportVersionLine, ReportVersionRow } from './messages/report-versions';
 export * from './nutrition/recipe-batch';
 export { LEVEL_STEP_KCAL, levelDays, levelExtra, levelExtraForLowest, levelLimits, levelRatio, levelStep, levelTarget, type LevelGroup } from './food/week-level';
+export { GOAL_MAX_GRAMS, GOAL_MAX_KCAL, dailyLimits, dailyStep, goalAtKcal, goalWithGrams, recommendedRange, sameGoal, type DailyLimits, type RecommendedRange } from './food/daily-calories';
+export * from './assistant/index';

@@ -70,6 +70,18 @@ describe('sendFoodOpWith', () => {
     expect(calls.some((c) => c.startsWith('remove'))).toBe(false);
   });
 
+  it('sends an edit as an update only', async () => {
+    const { db, calls } = fakeDb();
+    await sendFoodOpWith(db, save({ localPhoto: null, edit: true }));
+    expect(calls).toEqual(['update m', 'remove ws/me/m-p1.webp,ws/me/m-p1-thumb.webp']);
+  });
+
+  it('refuses an edit of a meal that is no longer there, without creating it', async () => {
+    const { db, calls } = fakeDb({ updateMeal: () => Promise.resolve({ error: null, rows: 0 }) });
+    await expect(sendFoodOpWith(db, save({ localPhoto: null, edit: true }))).rejects.toEqual(new OutboxSendError('refused', GONE));
+    expect(calls).toEqual([]);
+  });
+
   it('retries later when there is no signal, and refuses other errors', async () => {
     const offline = fakeDb({ insertMeal: () => Promise.resolve(({ code: '', message: 'TypeError: Network request failed' })) });
     await expect(sendFoodOpWith(offline.db, save())).rejects.toMatchObject({ kind: 'network' });

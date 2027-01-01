@@ -1,13 +1,13 @@
 // What both chats need for replies: the quotes on screen, the message being answered, and going to a quoted one.
 import { useCallback, useMemo, useState, type RefObject } from 'react';
 import type { FlatList } from 'react-native';
-import { quoteOfMessage, thumbPathOf, type QuotedMessage } from '@caltracker/shared';
+import { quoteOfMessage, thumbPathOf, type QuoteChange, type QuotedMessage } from '@caltracker/shared';
 import { quoteView, type JumpRow, type QuoteView } from './reply-logic';
 import type { QuoteKind } from './reply-api';
 import { useJumpToMessage } from './use-jump-to-message';
 import { useReplyQuotes } from './use-reply-quotes';
 
-export function useChatReplies<T extends JumpRow>({ kind, messages, rows, listRef, hasMore, loadEarlier, rereadOn = 0 }: {
+export function useChatReplies<T extends JumpRow>({ kind, messages, rows, listRef, hasMore, loadEarlier, rereadOn = 0, changes }: {
   kind: QuoteKind;
   messages: readonly (QuotedMessage & { replyToId?: string | undefined })[];
   rows: readonly T[];
@@ -16,8 +16,10 @@ export function useChatReplies<T extends JumpRow>({ kind, messages, rows, listRe
   loadEarlier: () => Promise<unknown>;
   /** Goes up when a message that isn't on screen changed: a quote of it must be read again. */
   rereadOn?: number;
+  /** What changed off screen: cached quotes of it are not shown until read again. */
+  changes?: readonly QuoteChange[] | undefined;
 }) {
-  const quotes = useReplyQuotes(kind, messages, rereadOn);
+  const quotes = useReplyQuotes(kind, messages, rereadOn, changes);
   const jumping = useJumpToMessage({ listRef, rows, hasMore, loadEarlier });
   const [chosen, setChosen] = useState<QuotedMessage | null>(null);
   const target = chosen ? (messages.find((m) => m.id === chosen.id && !m.removed) ?? null) : null;

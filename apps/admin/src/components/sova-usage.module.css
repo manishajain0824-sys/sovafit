@@ -1,0 +1,72 @@
+/* Sova use page, Health / Overview stop banner and the Coaches page's uses line (drawing admin-usage-v2, 1 Jan 2027).
+   Colours only via var(--ct-*). Only the hero meter carries the accent (review note 7). */
+.adminOnly { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.06em; border: 1px solid var(--ct-line); border-radius: var(--ct-radius-pill); padding: 3px 10px; color: var(--ct-text2); white-space: nowrap; }
+
+.note { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--ct-hero-border); background: var(--ct-fill); font-size: 0.875rem; font-weight: 700; color: var(--ct-text); }
+.note svg { flex: none; margin-top: 1px; }
+.note span { display: block; font-weight: 500; }
+.note .go { margin-left: auto; align-self: center; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; color: inherit; }
+.warn { background: var(--ct-warning-bg); border-color: var(--ct-warning); }
+.warn svg { color: var(--ct-warning); }
+.error { background: var(--ct-error-bg); border-color: var(--ct-error); }
+.error svg { color: var(--ct-error); }
+
+.hero { position: relative; display: grid; grid-template-columns: 1.25fr 1fr; gap: 20px; align-items: center; padding: 18px 20px; border: 1px solid var(--ct-hero-border); border-radius: var(--ct-radius-card); background: radial-gradient(120% 140% at 0 0, var(--ct-hero-glow), transparent 55%), var(--ct-card); box-shadow: var(--ct-shadow-lg); }
+.label { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.08em; color: var(--ct-text2); text-transform: uppercase; }
+.big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 4px 0 10px; }
+.big b { font-family: var(--ct-font-serif), Georgia, serif; font-size: 1.75rem; font-weight: 700; }
+.big span { color: var(--ct-text2); }
+.meter { height: 12px; border-radius: var(--ct-radius-pill); background: var(--ct-track); overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: var(--ct-radius-pill); background: var(--ct-meter); }
+.meterNear i { background: var(--ct-warning); }
+.meterReached i { background: var(--ct-error); }
+.ticks { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 0.78rem; color: var(--ct-text2); }
+.left { margin-top: 8px; font-size: 0.875rem; }
+.left b { font-weight: 800; }
+
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tile { min-height: 92px; padding: 12px 12px 14px; border: 1px solid var(--ct-card-edge); border-radius: 16px; background: var(--ct-card); box-shadow: var(--ct-shadow-md); }
+.tileNumber { font-family: var(--ct-font-serif), Georgia, serif; font-size: 1.375rem; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.tile small { display: block; font-size: 0.78rem; color: var(--ct-text2); }
+
+.panel { padding: 6px 18px 10px; border: 1px solid var(--ct-card-edge); border-radius: var(--ct-radius-card); background: var(--ct-card); box-shadow: var(--ct-shadow-md); }
+.tableWrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.table th { text-align: left; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.08em; color: var(--ct-text2); padding: 12px 10px; border-bottom: 1px solid var(--ct-divider); white-space: nowrap; }
+.table td { padding: 11px 10px; border-bottom: 1px solid var(--ct-divider); vertical-align: middle; }
+.table .r { text-align: right; }
+.table td small { display: block; color: var(--ct-text2); font-size: 0.78rem; }
+.coachLink { font-weight: 800; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.num { font-variant-numeric: tabular-nums; font-weight: 700; }
+.muted { color: var(--ct-text2); font-weight: 500; }
+.total td { border-bottom: 0; border-top: 1.5px solid var(--ct-line); font-weight: 800; }
+.chip { display: inline-block; padding: 2px 9px; border: 1px solid var(--ct-line); border-radius: var(--ct-radius-pill); font-size: 0.75rem; font-weight: 800; white-space: nowrap; }
+.chipLimit { margin-left: 6px; background: var(--ct-warning-bg); border-color: var(--ct-warning); }
+.chipOn { background: var(--ct-success-bg); border-color: var(--ct-success); }
+.chipOff { background: var(--ct-fill); }
+
+.foot { margin: 0; max-width: 110ch; font-size: 0.78rem; color: var(--ct-text2); }
+
+.empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 34px 10px 30px; text-align: center; }
+.empty p { margin: 0; }
+.emptyTitle { font-size: 1rem; font-weight: 700; }
+.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border: 1.5px solid var(--ct-border-strong); border-radius: 16px; background: var(--ct-card); box-shadow: var(--ct-shadow-md); color: var(--ct-text); font: inherit; font-weight: 800; text-decoration: none; cursor: pointer; }
+.button:focus-visible, .coachLink:focus-visible, .go:focus-visible, .usesLink:focus-visible { outline: 2px solid var(--ct-focus-ring); outline-offset: 2px; }
+
+.sk { display: block; height: 14px; border-radius: 8px; background: var(--ct-loading); }
+.skTitle { height: 28px; width: 140px; }
+.skSmall { height: 10px; width: 60%; margin-top: 6px; }
+
+.stack { display: flex; flex-direction: column; gap: 16px; }
+
+/* Coaches page: today's uses under each Sova switch. */
+.usesLink { display: block; margin-top: 4px; font-size: 0.78rem; font-weight: 800; color: inherit; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.usesNote { display: block; font-size: 0.75rem; color: var(--ct-text2); font-weight: 500; }
+
+@media (max-width: 1099.98px) {
+  .hero { grid-template-columns: 1fr; }
+}
+@media (max-width: 599.98px) {
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .ticks span:nth-child(2) { display: none; }
+}

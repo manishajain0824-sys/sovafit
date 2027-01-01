@@ -700,6 +700,207 @@ export type Database = {
           },
         ]
       }
+      assistant_access: {
+        Row: {
+          added_at: string
+          added_by: string | null
+          coach_id: string
+          workspace_id: string
+        }
+        Insert: {
+          added_at?: string
+          added_by?: string | null
+          coach_id: string
+          workspace_id: string
+        }
+        Update: {
+          added_at?: string
+          added_by?: string | null
+          coach_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_access_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assistant_call_log: {
+        Row: {
+          at: string
+          cache_read_tokens: number
+          cache_write_tokens: number
+          call_no: number
+          id: number
+          input_tokens: number
+          micro_usd: number
+          output_tokens: number
+          question_id: string | null
+          stop: string
+        }
+        Insert: {
+          at?: string
+          cache_read_tokens: number
+          cache_write_tokens: number
+          call_no: number
+          id?: never
+          input_tokens: number
+          micro_usd: number
+          output_tokens: number
+          question_id?: string | null
+          stop: string
+        }
+        Update: {
+          at?: string
+          cache_read_tokens?: number
+          cache_write_tokens?: number
+          call_no?: number
+          id?: never
+          input_tokens?: number
+          micro_usd?: number
+          output_tokens?: number
+          question_id?: string | null
+          stop?: string
+        }
+        Relationships: []
+      }
+      assistant_calls: {
+        Row: {
+          coach_id: string
+          id: string
+          reserved_micro_usd: number
+          started_at: string
+          workspace_id: string
+        }
+        Insert: {
+          coach_id: string
+          id?: string
+          reserved_micro_usd: number
+          started_at?: string
+          workspace_id: string
+        }
+        Update: {
+          coach_id?: string
+          id?: string
+          reserved_micro_usd?: number
+          started_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_calls_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assistant_coach_day: {
+        Row: {
+          calls: number
+          coach_id: string
+          day: string
+          micro_usd: number
+        }
+        Insert: {
+          calls?: number
+          coach_id: string
+          day: string
+          micro_usd?: number
+        }
+        Update: {
+          calls?: number
+          coach_id?: string
+          day?: string
+          micro_usd?: number
+        }
+        Relationships: []
+      }
+      assistant_feedback: {
+        Row: {
+          answer_kind: string
+          coach_id: string
+          created_at: string
+          id: string
+          question: string | null
+          reason: string | null
+          thumb: string
+          workspace_id: string
+        }
+        Insert: {
+          answer_kind: string
+          coach_id: string
+          created_at?: string
+          id?: string
+          question?: string | null
+          reason?: string | null
+          thumb: string
+          workspace_id: string
+        }
+        Update: {
+          answer_kind?: string
+          coach_id?: string
+          created_at?: string
+          id?: string
+          question?: string | null
+          reason?: string | null
+          thumb?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_feedback_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assistant_spend: {
+        Row: {
+          micro_usd: number
+          month: string
+          stopped_at: string | null
+        }
+        Insert: {
+          micro_usd: number
+          month: string
+          stopped_at?: string | null
+        }
+        Update: {
+          micro_usd?: number
+          month?: string
+          stopped_at?: string | null
+        }
+        Relationships: []
+      }
+      assistant_usage: {
+        Row: {
+          bucket: string
+          calls: number
+          scope: string
+          subject: string
+        }
+        Insert: {
+          bucket: string
+          calls: number
+          scope: string
+          subject: string
+        }
+        Update: {
+          bucket?: string
+          calls?: number
+          scope?: string
+          subject?: string
+        }
+        Relationships: []
+      }
       automation_runs: {
         Row: {
           body: string | null
@@ -2010,6 +2211,35 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "client_added_workouts_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_assistant_choices: {
+        Row: {
+          allowed: boolean
+          client_id: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          allowed: boolean
+          client_id: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          allowed?: boolean
+          client_id?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_assistant_choices_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -9578,6 +9808,42 @@ export type Database = {
         Args: { p_client: string; p_day: string; p_workspace: string }
         Returns: boolean
       }
+      admin_assistant_access_add: {
+        Args: { p_coach: string; p_workspace: string }
+        Returns: boolean
+      }
+      admin_assistant_access_list: {
+        Args: never
+        Returns: {
+          added_at: string
+          added_by_email: string
+          coach_email: string
+          coach_id: string
+          coach_name: string
+          coach_role: string
+          workspace_id: string
+          workspace_name: string
+        }[]
+      }
+      admin_assistant_access_remove: {
+        Args: { p_coach: string; p_workspace: string }
+        Returns: boolean
+      }
+      admin_assistant_client_switch_live: { Args: never; Returns: boolean }
+      admin_assistant_feedback: {
+        Args: { p_limit?: number }
+        Returns: {
+          answer_kind: string
+          coach_id: string
+          created_at: string
+          id: string
+          question: string
+          reason: string
+          thumb: string
+          workspace_id: string
+        }[]
+      }
+      admin_assistant_usage: { Args: never; Returns: Json }
       admin_audit: {
         Args: { p_limit?: number }
         Returns: {
@@ -9938,6 +10204,245 @@ export type Database = {
           p_program_id: string
           p_start_date: string
         }
+        Returns: string
+      }
+      assistant_assign_meal_plan: {
+        Args: {
+          p_clients: Json
+          p_plan: Json
+          p_starts_on: string
+          p_weeks: number
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_client_allowed: {
+        Args: { p_client: string; p_workspace: string }
+        Returns: boolean
+      }
+      assistant_client_swaps: {
+        Args: { p_client: string; p_workspace: string }
+        Returns: Json
+      }
+      assistant_clients_off: {
+        Args: { p_workspace: string }
+        Returns: {
+          client_id: string
+          first_name: string
+          last_name: string
+        }[]
+      }
+      assistant_create_workout: {
+        Args: {
+          p_date: string
+          p_doc: Json
+          p_targets: Json
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_end_meal_plan: {
+        Args: {
+          p_assignment: string
+          p_client: string
+          p_last_day: string
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_ids_off: {
+        Args: { p_ids: string[]; p_workspace: string }
+        Returns: string[]
+      }
+      assistant_log_call: {
+        Args: {
+          p_cache_read: number
+          p_cache_write: number
+          p_call_no: number
+          p_input: number
+          p_micro_usd: number
+          p_output: number
+          p_question: string
+          p_stop: string
+        }
+        Returns: undefined
+      }
+      assistant_meal_clients: {
+        Args: { p_clients: string[]; p_workspace: string }
+        Returns: {
+          cannot_eat: string[]
+          cannot_eat_own: string[]
+          client_id: string
+          diet: string[]
+          leave_out: string[]
+          leave_out_own: string[]
+          mark: string
+          min_calories: number
+          runs: Json
+        }[]
+      }
+      assistant_meal_foods: {
+        Args: { p_names: string[]; p_workspace: string }
+        Returns: {
+          asked: string
+          carbs_g: number
+          fat_g: number
+          food_id: string
+          kcal: number
+          name: string
+          own: boolean
+          protein_g: number
+          serving_label: string
+          version_id: string
+        }[]
+      }
+      assistant_meal_recipes: {
+        Args: { p_workspace: string }
+        Returns: {
+          carbs_g: number
+          categories: string[]
+          fat_g: number
+          ingredients: Json
+          kcal: number
+          name: string
+          protein_g: number
+          recipe_id: string
+          version_id: string
+        }[]
+      }
+      assistant_my_units: { Args: { p_workspace: string }; Returns: Json }
+      assistant_quota: {
+        Args: { p_coach: string; p_workspace: string }
+        Returns: Json
+      }
+      assistant_reaches_me: { Args: never; Returns: boolean }
+      assistant_read_clients: {
+        Args: { p_workspace: string }
+        Returns: {
+          client_id: string
+          first_name: string
+          joined_at: string
+          last_name: string
+        }[]
+      }
+      assistant_read_finished: {
+        Args: { p_since: string; p_workspace: string }
+        Returns: {
+          client_id: string
+          finished_at: string
+        }[]
+      }
+      assistant_read_inbox: {
+        Args: { p_workspace: string }
+        Returns: {
+          client_id: string
+          last_from_client: boolean
+          last_message_at: string
+          unread: number
+        }[]
+      }
+      assistant_read_messages: {
+        Args: { p_client: string; p_limit: number; p_workspace: string }
+        Returns: {
+          body: string
+          from_client: boolean
+          sent_at: string
+        }[]
+      }
+      assistant_read_week: {
+        Args: {
+          p_client: string
+          p_from: string
+          p_to: string
+          p_workspace: string
+        }
+        Returns: {
+          done: boolean
+          name: string
+          scheduled_on: string
+        }[]
+      }
+      assistant_refund_call: { Args: { p_call: string }; Returns: boolean }
+      assistant_send_feedback: {
+        Args: {
+          p_kind: string
+          p_question?: string
+          p_reason?: string
+          p_thumb: string
+          p_workspace: string
+        }
+        Returns: undefined
+      }
+      assistant_set_calories: {
+        Args: {
+          p_calories: number
+          p_checked: boolean
+          p_client: string
+          p_mark: string
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_set_client_swaps: {
+        Args: { p_client: string; p_on: boolean; p_workspace: string }
+        Returns: Json
+      }
+      assistant_set_my_units: {
+        Args: {
+          p_distance: string
+          p_mark: string
+          p_weight: string
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_set_temporary_goal: {
+        Args: {
+          p_calories: number
+          p_checked: boolean
+          p_client: string
+          p_ends_on: string
+          p_mark: string
+          p_starts_on: string
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_set_week_plan: {
+        Args: {
+          p_checked: boolean
+          p_client: string
+          p_extra_carbs_g: number
+          p_high_days: number[]
+          p_mark: string
+          p_starts_on: string
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_settings_client: {
+        Args: { p_client: string; p_workspace: string }
+        Returns: Json
+      }
+      assistant_settle_call: {
+        Args: { p_call: string; p_micro_usd: number }
+        Returns: boolean
+      }
+      assistant_start_call: {
+        Args: {
+          p_coach: string
+          p_reserve_micro_usd: number
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_swaps_on_for_all: {
+        Args: { p_mark: string; p_new_clients: boolean; p_workspace: string }
+        Returns: Json
+      }
+      assistant_swaps_overview: { Args: { p_workspace: string }; Returns: Json }
+      assistant_take_call: {
+        Args: { p_coach: string; p_workspace: string }
         Returns: string
       }
       attach_client_form: {
@@ -10654,6 +11159,14 @@ export type Database = {
       is_member_of: { Args: { ws: string }; Returns: boolean }
       is_system_write: { Args: never; Returns: boolean }
       is_visible_in_community: { Args: { p_user: string }; Returns: boolean }
+      join_confirmed_coach: {
+        Args: { p_token?: string; p_workspace_id?: string }
+        Returns: {
+          outcome: string
+          workspace_id: string
+          workspace_name: string
+        }[]
+      }
       json_number_ok: {
         Args: {
           hi: number
@@ -10783,6 +11296,15 @@ export type Database = {
         Returns: undefined
       }
       my_access: { Args: never; Returns: Json }
+      my_assistant_choices: {
+        Args: never
+        Returns: {
+          allowed: boolean
+          decided: boolean
+          workspace_id: string
+        }[]
+      }
+      my_assistant_workspace: { Args: never; Returns: string }
       my_automation_nudges: {
         Args: never
         Returns: {
@@ -11257,6 +11779,21 @@ export type Database = {
         }
         Returns: string
       }
+      save_nutrition_goal_and_week_plan: {
+        Args: {
+          p_client_id: string
+          p_effective_from: string
+          p_goal: Json
+          p_high_days_from?: string
+          p_hints_on?: boolean
+          p_manual_high_dates?: string[]
+          p_note?: string
+          p_plan: Json
+          p_positive_on?: boolean
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       save_nutrition_temp_goal: {
         Args: {
           p_calories: number
@@ -11447,6 +11984,10 @@ export type Database = {
       }
       set_message_reaction: {
         Args: { p_message_id: string; p_reaction: string }
+        Returns: undefined
+      }
+      set_my_assistant_choice: {
+        Args: { p_allowed: boolean; p_workspace: string }
         Returns: undefined
       }
       set_my_client_flag_healed: {
