@@ -14,7 +14,8 @@ import { RecipeTabIcon } from '@/components/food/recipe-tab-icons';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { ShoppingListButton } from '@/components/food/shopping-list-button';
-import { InfoIcon, SearchIcon } from '@/components/food/icons';
+import { InfoIcon, PlusIcon, SearchIcon } from '@/components/food/icons';
+import { NewRecipePill } from '@/components/food/new-recipe-pill';
 import { Segmented } from '@/components/progress/parts';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
@@ -146,6 +147,7 @@ export default function RecipesScreen() {
             Recipes
           </Text>
         </View>
+        <NewRecipePill onPress={() => push('/recipes/edit')} />
         <ShoppingListButton testID="recipes-shopping-list" accent count={shoppingCount} />
       </View>
 
@@ -276,7 +278,7 @@ export default function RecipesScreen() {
         </>
       )}
 
-      {tab === 'mine' ? <Button title="New recipe" variant="secondary" testID="recipes-new" onPress={() => push('/recipes/edit')} /> : null}
+      {tab === 'mine' ? <Button title="New recipe" variant="secondary" testID="recipes-new" icon={(color) => <PlusIcon size={18} color={color} />} iconBefore onPress={() => push('/recipes/edit')} /> : null}
     </Screen>
   );
 }

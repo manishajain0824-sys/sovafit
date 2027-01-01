@@ -277,3 +277,11 @@ export function CartIcon({ size = 20, color = palette.ink }: { size?: number; co
     </Svg>
   );
 }
+
+export function PlusIcon({ size = 20, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.4} {...hidden}>
+      <Path d="M12 5v14M5 12h14" />
+    </Svg>
+  );
+}

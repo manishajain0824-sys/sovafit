@@ -89,6 +89,17 @@ export function microRows(
   );
 }
 
+/**
+ * One serving of a recipe as its micronutrient list shows it: every row, in owner order. A total counts a missing
+ * ingredient value as 0, so a 0 nobody is sure of has no number (a dash), while a sum above 0 shows even if part is
+ * missing. `unsure` is the version's `unknown_nutrients`; null = an old version that cannot tell.
+ */
+export function recipeMicroRows(n: Nutrients, unsure: readonly string[] | null): ReturnType<typeof microRows> {
+  return microRows(n, true).map((r) =>
+    COLUMN_MICROS.includes(r.key) ? { ...r, known: r.value > 0 || (unsure !== null && !unsure.includes(r.key)) } : r,
+  );
+}
+
 /** A micronutrient for display: mg of 10 or more whole, everything else 1 decimal (no trailing zero); a tiny value shows "<0.1", not "0". */
 export function microText(value: number, unit: string): string {
   const v = finite(value);
