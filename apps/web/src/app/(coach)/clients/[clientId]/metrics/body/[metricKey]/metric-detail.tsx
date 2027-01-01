@@ -11,6 +11,7 @@ import {
   formatShortDate,
   isAppleHealthOnlyKey,
   metricAxisNumber,
+  metricChartEntries,
   metricChartView,
   metricEntryMeta,
   metricSummary,
@@ -102,7 +103,7 @@ export function MetricDetail({
   const latest = summary.latest;
   const unit = metricUnit(def, units);
   const chart = metricChartView({
-    readings: entries.map((e) => ({ date: e.measuredOn, value: e.value, note: metricEntryMeta(e, today, 'coach', client.firstName) })),
+    readings: metricChartEntries(entries, metricKey).map((e) => ({ date: e.measuredOn, value: e.value, note: metricEntryMeta(e, today, 'coach', client.firstName) })),
     range,
     days: RANGE_DAYS[range],
     today,

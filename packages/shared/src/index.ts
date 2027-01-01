@@ -1493,6 +1493,7 @@ export {
   METRIC_RANGE_LABELS,
   canDeleteMetricEntry,
   canEditMetricEntry,
+  metricChartEntries,
   metricDailyEntries,
   metricRangeWindow,
   metricSummary,
