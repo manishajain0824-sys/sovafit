@@ -16,7 +16,7 @@ async function newCoach(): Promise<Coach> {
   return c;
 }
 
-async function seedEntry(c: Coach, o: { key: string; value: number; ago: number; by?: 'coach' | 'client'; source?: 'manual' | 'apple_health' }) {
+async function seedEntry(c: Coach, o: { key: string; value: number; ago: number; by?: 'coach' | 'client'; source?: 'manual' | 'apple_health' | 'health_connect' }) {
   const source = o.source ?? 'manual';
   const r = await admin.from('body_metrics').insert({
     workspace_id: c.workspaceId,
@@ -25,8 +25,8 @@ async function seedEntry(c: Coach, o: { key: string; value: number; ago: number;
     value: o.value,
     measured_on: isoDay(o.ago),
     source,
-    entered_by_role: source === 'apple_health' ? 'client' : (o.by ?? 'coach'),
-    external_id: source === 'apple_health' ? `hk-${Math.random()}` : null,
+    entered_by_role: source === 'manual' ? (o.by ?? 'coach') : 'client',
+    external_id: source === 'manual' ? null : `hk-${Math.random()}`,
   });
   if (r.error) throw r.error;
 }
@@ -132,6 +132,22 @@ test('each card says who logged its latest value; the coach edits the client’s
     await page.getByRole('button', { name: /^More for 22\.0\s?%/ }).click();
     await expect(page.getByRole('menuitem', { name: 'Delete entry…' })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Edit entry' })).toHaveCount(0);
+  } finally {
+    await deleteCoach(admin, c);
+  }
+});
+
+test('a day both phones give steps charts the higher total, not the two averaged', async ({ page }) => {
+  const c = await newCoach();
+  try {
+    await seedEntry(c, { key: 'steps_count', value: 9100, ago: 1, source: 'apple_health' });
+    await seedEntry(c, { key: 'steps_count', value: 4200, ago: 1, source: 'health_connect' });
+    await signInAs(page, c.email);
+    await page.goto(`/clients/${c.clientId}/metrics/body/steps_count?range=3m`);
+    await expect(page.getByTestId('chart-readout')).toContainText('9,100');
+    await expect(page.getByTestId('chart-readout')).not.toContainText('average');
+    // Both imports stay listed.
+    await expect(page.getByTestId('metric-entries').locator('[data-entry]')).toHaveCount(2);
   } finally {
     await deleteCoach(admin, c);
   }

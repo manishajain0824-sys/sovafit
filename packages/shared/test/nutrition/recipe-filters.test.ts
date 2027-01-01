@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FILTER_BAR_PICKS,
   FILTER_DIETS,
   FILTER_DISHES,
   FILTER_MEALS,
   FILTER_PROTEINS,
   FILTER_QUICK_PICKS,
   HIGH_PROTEIN_G,
+  LOW_CARB_G,
+  UNDER_KCAL,
   QUICK_PICK_LABELS,
   FILTER_BOUNDS,
   NO_RECIPE_FILTERS,
@@ -52,14 +53,15 @@ const names = (l: readonly { name: string }[]) => l.map((x) => x.name);
 
 describe('recipe filters', () => {
   it('lists the quick picks and the four category groups', () => {
-    expect(FILTER_QUICK_PICKS).toEqual(['high_protein', 'max_15_min', 'max_30_min']);
-    expect(FILTER_QUICK_PICKS.map((q) => QUICK_PICK_LABELS[q])).toEqual(['High protein', '15 min or less', '30 min or less']);
-    expect(HIGH_PROTEIN_G).toBe(30);
+    expect(FILTER_QUICK_PICKS).toEqual(['high_protein', 'under_500', 'low_carb', 'max_15_min', 'max_30_min']);
+    expect(FILTER_QUICK_PICKS.map((q) => QUICK_PICK_LABELS[q])).toEqual(['High protein', 'Under 500 kcal', 'Low carb', '15 min or less', '30 min or less']);
+    expect([HIGH_PROTEIN_G, UNDER_KCAL, LOW_CARB_G]).toEqual([30, 500, 20]);
     expect(FILTER_DIETS).toEqual(['vegetarian', 'vegan', 'keto', 'gluten_free', 'dairy_free']);
     expect(FILTER_PROTEINS).toEqual(['chicken', 'turkey', 'beef', 'fish', 'eggs', 'pork', 'lamb', 'shrimp_seafood', 'paneer', 'tofu_soy', 'lentils_beans', 'yogurt_dairy', 'protein_powder', 'nuts_seeds']);
     expect(FILTER_MEALS).toEqual(['breakfast', 'lunch', 'dinner', 'snack', 'brunch', 'pre_workout', 'post_workout']);
     expect(FILTER_DISHES).toEqual(['soup', 'salad', 'pasta', 'bowl', 'wraps', 'tacos', 'burgers', 'pizza', 'shakes', 'desserts', 'sandwich', 'curry', 'stir_fry', 'rice_dishes', 'oats_porridge', 'eggs_omelettes', 'smoothies', 'baked_goods']);
-    expect(FILTER_BAR_PICKS).toEqual(['vegetarian', 'chicken', 'turkey', 'beef', 'fish']);
+    // The former one-tap pills beside the Filters button are all sheet tiles.
+    expect([...FILTER_DIETS, ...FILTER_PROTEINS]).toEqual(expect.arrayContaining(['vegetarian', 'chicken', 'turkey', 'beef', 'fish']));
   });
 
   it('untouched filters keep everything and count nothing', () => {
@@ -188,6 +190,23 @@ describe('recipe filters', () => {
     expect(names(filterRecipes(list, f))).toEqual(['Fast']);
     expect(activeFilterCount(f)).toBe(2);
     expect(toggleQuickPick(f, 'high_protein').quick).toEqual(['max_30_min']);
+  });
+
+  it('quick picks: under 500 kcal is 500 or less, low carb is 20 g or less a serving', () => {
+    const AT = r('At', [], 500, 10, 20);
+    const OVER = r('Over', [], 501, 10, 20.1);
+    const LOW = r('Low', [], 200, 10, 0);
+    const list = [AT, OVER, LOW];
+    const under = toggleQuickPick(NO_RECIPE_FILTERS, 'under_500');
+    expect(names(filterRecipes(list, under))).toEqual(['At', 'Low']);
+    expect(names(filterRecipes(list, toggleQuickPick(NO_RECIPE_FILTERS, 'low_carb')))).toEqual(['At', 'Low']);
+    // They all hold together, and keep the sheet's order in the pills.
+    const f = toggleQuickPick(toggleQuickPick(under, 'low_carb'), 'high_protein');
+    expect(f.quick).toEqual(['high_protein', 'under_500', 'low_carb']);
+    expect(names(filterRecipes(list, f))).toEqual([]);
+    expect(activeFilterCount(f)).toBe(3);
+    expect(activeFilterPills(f).map((p) => p.label)).toEqual(['High protein', 'Under 500 kcal', 'Low carb']);
+    expect(clearFilterPill(f, 'quick:low_carb').quick).toEqual(['high_protein', 'under_500']);
   });
 
   it('toggleFilterCategory puts any category in its own group', () => {

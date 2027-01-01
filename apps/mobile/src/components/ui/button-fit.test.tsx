@@ -64,6 +64,17 @@ describe('the shared Button label at large text', () => {
     expect(labelProps('Done', 2.6).maxFontSizeMultiplier).toBeUndefined();
   });
 
+  it('keeps a several-word label on one line when asked, at large text only', () => {
+    const one = (fontScale: number) => {
+      win.fontScale = fontScale;
+      const root = Button({ title: 'Log 1 serving', oneLine: true, onPress: () => undefined }) as unknown as El;
+      const body = (root.props.children as (s: { pressed: boolean }) => unknown)({ pressed: false });
+      return walk(body).find((e) => e.type === 'Text')!.props;
+    };
+    expect(one(3.12)).toMatchObject({ numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 });
+    expect(one(1).numberOfLines).toBeUndefined();
+  });
+
   describe('of several words, on a small phone', () => {
     // 200 pt of pill, less 24 pt each side.
     const cap = (title: string, fontScale: number, max?: number, face = 200) => {

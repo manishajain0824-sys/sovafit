@@ -5,6 +5,7 @@ import { HealthBanner, HealthCard } from '@/components/health-card';
 import { KpiTile } from '@/components/kpi-tile';
 import { LocalTime } from '@/components/local-time';
 import { PageHeader } from '@/components/page-header';
+import { loadSovaUsage, SovaStoppedBanner } from '@/components/sova-stopped';
 import { Panel } from '@/components/panel';
 import { PeopleSearch } from '@/components/people-search';
 import { Pill } from '@/components/pill';
@@ -49,13 +50,15 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const showTest = showTestAccounts(sp.test);
   const isOwner = roleAtLeast(admin.role, 'owner');
   const supabase = await createServerSupabase();
-  const [overview, coachRows, people, billing, payments, healthRun] = await Promise.all([
+  const [overview, coachRows, people, billing, payments, healthRun, sovaUsage] = await Promise.all([
     supabase.rpc('admin_owner_overview', { p_show_test: showTest }),
     supabase.rpc('admin_coaches'),
     loadPeople(),
     loadBillingByWorkspace(supabase, admin.role),
     isOwner ? supabase.rpc('admin_billing_payments', { p_limit: 1000 }) : Promise.resolve({ data: [], error: null }),
     supabase.rpc('admin_health_latest'),
+    // Sova stopped for every coach is an outage for them: the same banner as on Health.
+    loadSovaUsage(supabase),
   ]);
   if (overview.error) throw new Error(`Could not load the overview: ${overview.error.message}`);
   if (coachRows.error) throw new Error(`Could not load coaches: ${coachRows.error.message}`);
@@ -101,6 +104,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         </div>
       </PageHeader>
 
+      <SovaStoppedBanner usage={sovaUsage} />
       <HealthBanner run={run} />
 
       <HealthCard run={run} stale={healthIsStale(run, now)} canRun={roleAtLeast(admin.role, 'support')} />

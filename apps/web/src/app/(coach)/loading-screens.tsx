@@ -11,6 +11,7 @@ import communityStyles from './community/community.module.css';
 import workoutsStyles from './workouts/workouts.module.css';
 import exercisesStyles from './exercises/exercises.module.css';
 import assessmentsStyles from './assessments/assessments.module.css';
+import nutritionStyles from './nutrition/nutrition.module.css';
 
 /**
  * What six coach pages show while they read (C7): the real page title, then grey shapes where the content goes, in
@@ -160,16 +161,9 @@ export function AssessmentsLoading() {
 export function NutritionLoading() {
   return (
     <LoadingShapes>
-      <div className={styles.page} style={{ maxWidth: 1100 }}>
+      <div className={cx(styles.page, nutritionStyles.listPage)}>
         <PageHeader
           title="Nutrition"
-          subtitle={both(
-            <span className={styles.stack} style={{ gap: 9, minHeight: 40 }}>
-              <Shape w={180} h={11} />
-              <Shape w={150} h={10} />
-            </span>,
-            <Shape w={380} h={10} />,
-          )}
           action={
             <>
               {bell}
@@ -177,11 +171,9 @@ export function NutritionLoading() {
             </>
           }
         />
-        <Lift by={[0, 9, 9]}>
-          <div className={styles.wrap} style={{ flexWrap: 'nowrap' }} data-shape-row="first">
-            <Shape kind="pill" w={78} h={44} />
-            <Shape kind="pill" w={90} h={44} />
-            <Shape kind="pill" w={114} h={44} />
+        <Lift by={[6, 6, 6]}>
+          <div data-shape-row="first">
+            {both(<Shape kind="pill" w="100%" h={50} />, <Shape kind="pill" w={228} h={50} />)}
           </div>
         </Lift>
         <Rows n={5} lead={44} leadKind="square" firstMarker={false} heights={[72, 72, 72]} />

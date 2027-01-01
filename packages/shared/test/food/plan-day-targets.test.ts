@@ -64,9 +64,9 @@ describe('weekTotalLine', () => {
     expect(line({ pattern: 'zigzag', highDays: [7], extra: extra390 })).toBe('Week 13,300 kcal \u00b7 1 higher day');
     expect(line({ pattern: 'linear' })).toBe('Week 13,300 kcal');
   });
-  it('a Zigzag turned into Linear (goal 1,100) has no higher-day count', () => {
+  it('a Zigzag turned into Linear (template 1,100) has no higher-day count', () => {
     const plan: WeekPlan = { pattern: 'zigzag', highDays: [6, 7], extra: extra390 };
-    expect(weekTotalLine(planDayTargets({ base: goal(1100), plan }).days!, plan)).toBe('Week 7,700 kcal');
+    expect(weekTotalLine(planDayTargets({ base: { calories: 1100 }, plan }).days!, plan)).toBe('Week 7,700 kcal');
   });
   it('Training / rest adds up its own days (frame 17c: 3 x 2,100 + 4 x 1,750)', () => {
     const tr: WeekPlan = { pattern: 'training_rest', train: { protein: 0, carbs: 0, fat: 0 }, rest: { protein: 0, carbs: 0, fat: 0 } };
@@ -89,11 +89,10 @@ describe('week sums and Zigzag under the minimum', () => {
     const r = planDayTargets({ base: { calories: 2001 }, plan: { pattern: 'zigzag', highDays: [6, 7], extra: extra390 } });
     expect(sum(r, 'kcal')).toBe(2001 * 7);
   });
-  it('frame 17b: Zigzag with a goal of 1,100 is Linear, 1,100 x 7', () => {
+  it('frame 17b: a template at 1,100 with Zigzag is Linear, 1,100 x 7', () => {
     const plan: WeekPlan = { pattern: 'zigzag', highDays: [6, 7], extra: extra390 };
-    expect(kcals(planDayTargets({ base: goal(1100), plan }))).toEqual([1100, 1100, 1100, 1100, 1100, 1100, 1100]);
     expect(kcals(planDayTargets({ base: { calories: 1100 }, plan }))).toEqual([1100, 1100, 1100, 1100, 1100, 1100, 1100]);
-    expect(planDayTargets({ base: goal(1100), plan }).days?.some((d) => d.higher)).toBe(false);
+    expect(planDayTargets({ base: { calories: 1100 }, plan }).days?.some((d) => d.higher)).toBe(false);
   });
 });
 
@@ -176,19 +175,30 @@ describe('planIssueWords', () => {
     expect(r.belowMinimum?.fixes[2]).toBe('Raise Daily calories to 1,976 kcal or more');
   });
 
-  it('a goal under 1,200 turns Zigzag off (client and template words)', () => {
+  it('a goal under 1,200 keeps Zigzag, as her app shows it: real higher and lower days, no words, Save on', () => {
     const plan = z([6, 7]);
-    expect(planIssueWords(goal(1100), plan, { clientName: 'Priya' }).zigzagOff).toBe(
-      'Zigzag is off: the goal is below the 1,200 kcal minimum, so a lower day could not stay at 1,200 or more. Raise the goal',
-    );
+    const split = zigzagSplit(goal(1100), [6, 7], extra390);
+    const days = planDayTargets({ base: goal(1100), plan }).days!;
+    expect(days.map((d) => d.kcal)).toEqual(([1, 2, 3, 4, 5, 6, 7] as const).map((d) => split[d].calories));
+    expect(days.filter((d) => d.higher).map((d) => d.day)).toEqual([6, 7]);
+    const r = planIssueWords(goal(1100), plan, { clientName: 'Priya' });
+    expect(r).toEqual({ errors: [], warnings: [], belowMinimum: null, zigzagOff: null, blocksSave: false });
+  });
+
+  it('a goal under 1,200 still refuses a macro below 0 g', () => {
+    const r = planIssueWords(goal(1100), z([1, 2, 3], { protein: 0, carbs: 300, fat: 0 }), { clientName: 'Priya' });
+    expect(r.errors).toEqual(['Lower days would go below 0 g of carbs. Lower the carbs extra.']);
+    expect(r.blocksSave).toBe(true);
+  });
+
+  it('a template under 1,200 turns Zigzag off (the server refuses it)', () => {
+    const plan = z([6, 7]);
     expect(planIssueWords({ calories: 1100 }, plan, {}).zigzagOff).toBe(
       'Zigzag is off: Daily calories is below the 1,200 kcal minimum, so a lower day could not stay at 1,200 or more. Raise Daily calories',
     );
-    expect(planIssueWords(goal(1100), plan, {}).belowMinimum).toBeNull();
-    expect(planIssueWords(goal(1100), { pattern: 'linear' }, {}).zigzagOff).toBeNull();
-    // Save stays on: the plan is saved as Linear (frame 17b, Luis answer 3)
-    expect(planIssueWords(goal(1100), plan, { clientName: 'Priya' }).blocksSave).toBe(false);
+    expect(planIssueWords({ calories: 1100 }, { pattern: 'linear' }, {}).zigzagOff).toBeNull();
     expect(planIssueWords({ calories: 1100 }, plan, {}).blocksSave).toBe(false);
+    expect(planDayTargets({ base: { calories: 1100 }, plan }).days!.every((d) => d.kcal === 1100 && !d.higher)).toBe(true);
   });
 });
 

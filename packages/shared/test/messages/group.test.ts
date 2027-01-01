@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  groupMemberLine, groupSenderLabel,
   BROADCAST_MAX_RECIPIENTS,
   broadcastAudienceProblem,
   broadcastSummary,
@@ -104,5 +105,49 @@ describe('group icon', () => {
   it('names the icon refusals', () => {
     expect(groupRefusal({ hint: 'bad_icon' })).toBe('group_icon_invalid');
     expect(groupRefusal({ hint: 'too_many_files' })).toBe('group_icon_limit');
+  });
+});
+
+describe('groupMemberLine', () => {
+  const members = [
+    { userId: 'c', name: 'Sam Taylor', role: 'coach' as const },
+    { userId: 'me', name: 'Cleo Park', role: 'client' as const },
+    { userId: 'b', name: 'Ben Okafor', role: 'client' as const },
+    { userId: 'a', name: 'Ana Ruiz', role: 'client' as const },
+  ];
+  it('first names: clients A to Z, then the coach, then You', () => {
+    expect(groupMemberLine(members, 'me')).toBe('Ana, Ben, Coach Sam, You');
+  });
+  it('the coach reading it is You; a coach already named Coach is not doubled; blank names are left out', () => {
+    expect(groupMemberLine(members, 'c')).toBe('Ana, Ben, Cleo, You');
+    expect(groupMemberLine([{ userId: 'x', name: 'Coach Sam', role: 'coach' }, { userId: 'y', name: ' ', role: 'client' }], 'me')).toBe('Coach Sam');
+    expect(groupMemberLine([], 'me')).toBe('');
+  });
+});
+
+describe('groupSenderLabel', () => {
+  it('names the coach as the header does, once', () => {
+    expect(groupSenderLabel({ name: 'Sam', role: 'coach' })).toBe('Coach Sam');
+    expect(groupSenderLabel({ name: 'Coach Sam', role: 'coach' })).toBe('Coach Sam');
+  });
+  it('uses the coach\'s first name only', () => {
+    expect(groupSenderLabel({ name: 'Sam Taylor', role: 'coach' })).toBe('Coach Sam');
+    expect(groupSenderLabel({ name: '  Coach Sam Taylor ', role: 'coach' })).toBe('Coach Sam');
+    expect(groupSenderLabel({ name: '   ', role: 'coach' })).toBe('');
+  });
+  it('leaves everyone else, and a missing name, as they are', () => {
+    expect(groupSenderLabel({ name: 'Ana Ruiz', role: 'client' })).toBe('Ana Ruiz');
+    expect(groupSenderLabel({ name: '', role: 'coach' })).toBe('');
+  });
+});
+
+describe('admins in a group', () => {
+  it('the header line counts an admin like a member', () => {
+    const members = [
+      { userId: 'a', name: 'Priya Shah', role: 'admin' as const },
+      { userId: 'b', name: 'Marco', role: 'client' as const },
+      { userId: 'c', name: 'Sam Lee', role: 'coach' as const },
+    ];
+    expect(groupMemberLine(members, 'b')).toBe('Priya, Coach Sam, You');
   });
 });

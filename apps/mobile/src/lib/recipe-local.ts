@@ -1,9 +1,30 @@
-// What stays on this phone about recipes: my starred ones and when I last looked at the list (for "Just shared" and the
-// bell). Both are per account and forgotten on Sign out by the app prefix. Never throws: a failed read is "nothing".
+// What stays on this phone about recipes: my starred ones, when I last looked at the list (for "Just shared" and the
+// bell) and how many my coach shares (for the Coach button without signal). All are per account and forgotten on Sign out by the app prefix. Never throws: a failed read is "nothing".
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const recipeFavsKey = (userId: string) => `caltracker.recipeFavs.${userId}`;
 export const recipesSeenKey = (userId: string) => `caltracker.recipesSeen.${userId}`;
+
+export const recipeCountKey = (userId: string, workspaceId: string) => `caltracker.recipeCount.${userId}.${workspaceId}`;
+
+/** The last known number of coach recipes, or null when there is none. */
+export async function readRecipeCount(userId: string, workspaceId: string): Promise<number | null> {
+  try {
+    const v = await AsyncStorage.getItem(recipeCountKey(userId, workspaceId));
+    const n = v === null ? NaN : Number(v);
+    return Number.isInteger(n) && n >= 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeRecipeCount(userId: string, workspaceId: string, count: number): Promise<void> {
+  try {
+    await AsyncStorage.setItem(recipeCountKey(userId, workspaceId), String(count));
+  } catch {
+    // read again next time
+  }
+}
 
 /** The ids in a saved favourites value (anything unreadable is an empty list). */
 export function parseFavs(raw: string | null): Set<string> {

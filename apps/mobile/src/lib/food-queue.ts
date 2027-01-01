@@ -2,9 +2,13 @@
 // (outbox.ts): the phone's copy is the truth until a send succeeds, no signal retries with backoff (5 s, 15 s, 60 s,
 // then 300 s), and the queue survives a restart in AsyncStorage (injected, so tests use a map).
 //
-// Why a repeat is safe: a meal's id is made on the phone. A save inserts, and when the row is already there (an
-// earlier try that never heard back) it updates instead; a delete of a meal that is already gone deletes nothing.
+// Why a repeat is safe: a meal's id is made on the phone. A new meal's save inserts, and when the row is already there
+// (an earlier try that never heard back) it updates instead; a delete of a meal that is already gone deletes nothing.
 // Operations go oldest first, so "save, edit, delete" on the same meal lands in that order.
+//
+// An edit's save (`edit`) only updates. The one exception: while the meal's first save is still unsent, an edit is
+// queued without the mark, so it can create the meal if that first save is discarded; once a save is in, the meal's
+// later saves are edits.
 //
 // States: 'sending' retries on its own; 'failed' (the server refused, or a photo would not upload) waits for Retry or
 // Discard on the Food screen.
@@ -58,7 +62,7 @@ export type LocalMealPhoto = OutboxPhoto & { ext: MealPhotoExt };
 
 type Base = { opId: string; createdAt: string; state: 'sending' | 'failed'; error?: string | undefined };
 export type FoodOp =
-  | (Base & { kind: 'save'; meal: MealRecord; localPhoto: LocalMealPhoto | null; dropPaths: string[] })
+  | (Base & { kind: 'save'; meal: MealRecord; localPhoto: LocalMealPhoto | null; dropPaths: string[]; edit?: boolean })
   | (Base & { kind: 'delete'; mealId: string; dropPaths: string[] })
   /** Undo took a food out: the meal goes too, but only if nothing is left in it (checked by the server, not here). An app
    * version that does not know this kind drops it, so it can never become a plain delete. */
@@ -204,6 +208,9 @@ export function createFoodQueue(deps: FoodQueueDeps): FoodQueue {
       cancelTimer?.();
       cancelTimer = null;
       await persist((l) => l.filter((o) => o.opId !== next.opId), () => deps.onSent?.(next));
+      // The meal is in now: its saves still waiting are edits. After the line above, so none can be queued in between.
+      const waiting = (o: FoodOp) => next.kind === 'save' && o.kind === 'save' && o.meal.id === next.meal.id && !o.edit;
+      if (list.some(waiting)) await persist((l) => l.map((o) => (waiting(o) ? { ...o, edit: true } : o)));
     }
   }
 
@@ -231,7 +238,11 @@ export function createFoodQueue(deps: FoodQueueDeps): FoodQueue {
     items: () => list,
     async enqueue(op) {
       if (!loaded) await load();
-      await persist((l) => (l.some((o) => o.opId === op.opId) ? l : [...l, op]));
+      await persist((l) => {
+        if (l.some((o) => o.opId === op.opId)) return l;
+        const unsentFirst = op.kind === 'save' && l.some((o) => o.kind === 'save' && !o.edit && o.meal.id === op.meal.id);
+        return [...l, unsentFirst ? { ...op, edit: false } : op];
+      });
     },
     flush,
     async retry(opId) {

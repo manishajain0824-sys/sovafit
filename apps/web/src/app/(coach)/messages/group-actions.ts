@@ -122,6 +122,16 @@ export async function removeMember(groupId: string, userId: string): Promise<Out
   return error ? refused(error, 'group_save_failed', where) : { ok: true };
 }
 
+/** A coach makes a member of the group an admin of it, or takes that off. The database refuses anyone who is not in the group. */
+export async function setGroupAdmin(groupId: string, userId: string, admin: boolean): Promise<Outcome> {
+  const where = 'action:messages.setGroupAdmin';
+  await requireCoach();
+  if (!isId(groupId) || !isId(userId) || typeof admin !== 'boolean') return fail('request_invalid', where);
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('set_group_admin', { p_group_id: groupId, p_user_id: userId, p_admin: admin });
+  return error ? refused(error, 'group_admin_failed', where) : { ok: true };
+}
+
 export async function archiveGroup(groupId: string): Promise<Outcome> {
   const where = 'action:messages.archiveGroup';
   await requireCoach();
@@ -141,7 +151,8 @@ export async function removeGroupMessage(messageId: string): Promise<Outcome> {
 }
 
 // Reactions, edit and delete of a group message. Each is one database function that decides for itself (sender,
-// 15 minutes, archived, deleted); a refusal comes back as a hint (edit_too_late, message_gone, group_archived).
+// 15 minutes, 2 days, archived, deleted); a refusal comes back as a hint (edit_too_late, delete_too_late, message_gone,
+// group_archived).
 // Nothing here is queued: with no connection the call fails and the screen goes back.
 
 /** `reaction` null takes your reaction off. */
@@ -190,7 +201,7 @@ export async function editGroupMessage(messageId: string, body: string): Promise
   return message ? { ok: true, message } : fail('message_edit_failed', where);
 }
 
-/** Deletes your own message (any time, archived group too). Returns the stored row. */
+/** Deletes your own message (for 2 days, archived group too). Returns the stored row. */
 export async function deleteOwnGroupMessage(messageId: string): Promise<Outcome<{ message?: GroupMessageRow }>> {
   const where = 'action:messages.deleteOwnGroupMessage';
   await requireCoach();

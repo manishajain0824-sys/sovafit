@@ -765,7 +765,6 @@
 .page .zOff { display: flex; flex-direction: column; gap: 2px; }
 .page .zOffMsg { display: flex; gap: 8px; align-items: flex-start; padding: 0; background: transparent; color: var(--ct-warning); font-size: 14px; font-weight: 700; line-height: 1.4; }
 .page .zOffMsg .msgIcon { margin-top: 2px; }
-.page .zOffLink { align-self: flex-start; margin-left: 24px; min-height: 0; padding: 0; font-size: 14px; font-weight: 700; }
 
 /* Look 2 (13 / 13b / 11d): the Showing switcher is compact with a divider below; a read-only Day target row is drawn like the tappable one. */
 .page .showing { gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--ct-divider); }
@@ -1090,8 +1089,6 @@
 .addDrawer .check::before { content: ''; position: absolute; inset: -8px 0; }
 .goalDrawer .bmrInfoRow .infoBtn { position: relative; }
 .goalDrawer .bmrInfoRow .infoBtn::after { content: ''; position: absolute; inset: -11.5px; }
-.page .zOffLink { position: relative; }
-.page .zOffLink::after { content: ''; position: absolute; inset: -14px 0; }
 
 /* ---------- Look 5, shared parts by number (picture v24f computed styles; see ~/sovafit-ops/checks/b2-d/style-diff.md) ---------- */
 /* Card titles: icon 26 px, drawn in the accent (the flame's inner shape took the text colour), stroke 2, 9 px before the title. */
@@ -1524,3 +1521,4 @@
 .addDrawer .searchRow .servings .input { width: 44px; padding: 0; border: 0; background: transparent; box-shadow: none; text-align: center; }
 /* The Undo stays in view at the foot of the panel, however long the list above it is. */
 .panelToast { position: sticky; bottom: 0; z-index: 2; }
+:global(html[data-sova]) .panelToast { padding-right: var(--sova-gutter); }

@@ -29,3 +29,47 @@ describe('write box', () => {
     expect(composer).not.toContain('>Send</Text>');
   });
 });
+
+describe.each(Object.entries(screens))('%s chat: polish wiring', (kind, screen) => {
+  it('a floating header and write box, with the list running under both', () => {
+    expect(screen).toMatch(/<ChatHeader\s/);
+    expect(screen).toMatch(/<ChatFooter\s/);
+    expect(screen).toContain('paddingTop: footerHeight + 10, paddingBottom: headerHeight + 8');
+    expect(screen).toContain('{ top: headerHeight, bottom: footerHeight }');
+    expect(screen).not.toContain('HeaderLine');
+  });
+  it('the header sub-line', () => {
+    expect(screen).toContain(kind === 'group' ? 'groupMemberLine(members, me)' : "'Your coach'");
+  });
+});
+
+describe('polish: comment card and write box', () => {
+  it('the coach comment card shows its time', () => {
+    expect(screens.coach).toContain('time={clockTime(r.comment.createdAt, timeZone)}');
+  });
+  it('largest text shortens the placeholder and keeps the full name for a screen reader', () => {
+    expect(composer).toContain('isLargeText(fontScale)');
+    expect(composer).toContain("'Message …'");
+  });
+});
+
+describe('look check fixes', () => {
+  const look = read('components/messages/chat-look.tsx');
+  const list = read('app/(app)/messages/index.tsx');
+  it('the newest message rests clear of the fade: it is no taller than the gap the list leaves', () => {
+    expect(Number(/overFooter: \{ bottom: '100%', height: (\d+) \}/.exec(look)?.[1])).toBeLessThanOrEqual(10);
+  });
+  it('the group pull-to-refresh spinner starts above the write box', () => {
+    expect(screens.group).toMatch(/<RefreshControl [^>]*progressViewOffset=\{footerHeight\}/);
+  });
+  it('a coach is named in the bubble as in the header', () => {
+    expect(screens.group).toContain('groupSenderLabel(');
+    // From the stored name, never from "Former member"; the initials stay the person's own.
+    expect(screens.group).toContain("groupSenderLabel({ name: member?.name ?? '', role: member?.role ?? 'client' }) || senderName(members, id)");
+    expect(screens.group).toContain('initialsOf={stored && !mine ? senderName(members, stored.senderId) : undefined}');
+  });
+  it('at the largest text a chat name has its own two lines, the time under it', () => {
+    expect(list).toContain('numberOfLines={large ? 2 : 1}');
+    expect(list).toContain('large && styles.lineStacked');
+  });
+});

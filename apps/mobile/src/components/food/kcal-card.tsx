@@ -12,6 +12,7 @@ import { Hero } from '@/components/ui/hero';
 import { kcalCardLight } from '@/components/ui/painter-food';
 import { painterCardStyle } from '@/components/ui/painter-style';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useLargeText } from '@/lib/use-large-text';
 import { font } from './food-type';
 
 /** The big number stops growing here; the words next to it keep growing (and wrap). */
@@ -53,6 +54,7 @@ export function KcalCard({
   children?: ReactNode;
 }) {
   const { restyled, lift, scheme } = useTheme();
+  const large = useLargeText();
   const chip = kind !== null && kind !== 'standard' ? DAY_KIND_LABELS[kind] : null;
   // Light = a white hero card (owner, 17 Dec); Dark keeps the charcoal card. `lt` is null in Dark.
   const lt = kcalCardLight(scheme);
@@ -100,7 +102,7 @@ export function KcalCard({
           const pct = b.fraction === null ? null : Math.round(Math.min(1, b.fraction) * 100);
           const color = lt ? lt.macro[b.key] : macroColor[b.key];
           return (
-            <View key={b.key} style={styles.macro}>
+            <View key={b.key} style={[styles.macro, large && styles.macroLarge]}>
               {loading ? (
                 <>
                   <Skeleton color={shape} width="55%" height={12} radius={6} />
@@ -188,6 +190,8 @@ const styles = StyleSheet.create({
   muted: { color: onFeature2 },
   macros: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   macro: { flexGrow: 1, flexBasis: 80, gap: 2 },
+  // At the largest text a third of the card broke "Protein" inside the word: one macro per row.
+  macroLarge: { flexBasis: '100%' },
   track: { height: 5, marginTop: 4, borderRadius: 3, backgroundColor: trackOnFeature, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3 },
 });

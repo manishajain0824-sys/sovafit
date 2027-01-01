@@ -2,7 +2,7 @@
 // decision 11). Pure, so it is unit tested.
 import { recipesTitle } from './coach-recipes-logic';
 
-/** Its label, count badge and spoken label; null (hidden) when the coach shares no recipes. */
+/** Its label, count badge and spoken label (recipes and Meals together); null (hidden) when the coach shares none. */
 export function coachMealsButton(count: number, firstName: string | null): { label: string; badge: string; accessibilityLabel: string } | null {
   if (count <= 0) return null;
   const label = recipesTitle(firstName);

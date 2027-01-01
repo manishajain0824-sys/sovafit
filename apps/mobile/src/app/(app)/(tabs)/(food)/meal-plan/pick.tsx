@@ -126,12 +126,12 @@ export default function PickMealsScreen() {
             </>
           ) : null}
 
-          <View style={styles.search}>
-            <SearchIcon />
-            <FoodInput value={query} onChangeText={setQuery} placeholder="Search recipes" accessibilityLabel="Search recipes" testID="pick-search" autoCorrect={false} returnKeyType="search" wrapStyle={styles.flex} style={[font(500, 16), styles.input]} />
-          </View>
-
-          <RecipeFilterBar filters={filters} onChange={setFilters} matches={matches} testIDPrefix="pick-filter" meal={item?.slot} />
+          <RecipeFilterBar filters={filters} onChange={setFilters} matches={matches} testIDPrefix="pick-filter" meal={item?.slot}>
+            <View style={styles.search}>
+              <SearchIcon />
+              <FoodInput value={query} onChangeText={setQuery} placeholder="Search recipes" accessibilityLabel="Search recipes" testID="pick-search" autoCorrect={false} returnKeyType="search" wrapStyle={styles.flex} style={[font(500, 16), styles.input]} />
+            </View>
+          </RecipeFilterBar>
 
           {bookError ? (
             <ErrorText testID="pick-error" code="food_list_failed">

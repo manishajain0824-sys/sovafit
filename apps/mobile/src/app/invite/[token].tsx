@@ -165,7 +165,7 @@ export default function JoinInvite() {
   }
   // Already signed in with the invited email (e.g. a removed client tapping a new invite): ask "Join <business>?"
   // first; opening the app on its own never joins a coach.
-  if (session) return <AcceptAndEnter workspaceName={invite.workspaceName} userId={session.user.id} consentOn={consentOn} />;
+  if (session && token) return <AcceptAndEnter token={token} workspaceName={invite.workspaceName} userId={session.user.id} consentOn={consentOn} />;
 
   if (underAge) {
     return (
@@ -297,8 +297,8 @@ export default function JoinInvite() {
   );
 }
 
-/** Accepts the pending invite for the signed-in email once, then enters the app. */
-function AcceptAndEnter({ workspaceName, userId, consentOn }: { workspaceName: string; userId: string; consentOn: boolean }) {
+/** Accepts this link's invite for the signed-in email, then enters the app. */
+function AcceptAndEnter({ token, workspaceName, userId, consentOn }: { token: string; workspaceName: string; userId: string; consentOn: boolean }) {
   // Opening the invite link is the client's choice, but joining still waits for a tap on "Join <business>", with what
   // the coach will see spelled out (same question as Home).
   const { join } = useSession();
@@ -306,6 +306,7 @@ function AcceptAndEnter({ workspaceName, userId, consentOn }: { workspaceName: s
   const { scheme } = useTheme();
   const [joining, setJoining] = useState(false);
   const [done, setDone] = useState(false);
+  const [refused, setRefused] = useState<JoinFailure['reason'] | null>(null);
   // Join consent: null while we look whether this person agreed before (only with the switch on).
   const [ask, setAsk] = useState<boolean | null>(consentOn ? null : false);
   const [health, setHealth] = useState(false);
@@ -329,10 +330,17 @@ function AcceptAndEnter({ workspaceName, userId, consentOn }: { workspaceName: s
       return;
     }
     setJoining(true);
+    setRefused(null);
     const tick = ask ? tickNow('join') : null;
     // Agreed "by joining": only when a coach really was linked.
-    if ((await join()) && tick) void agreementQueue.add(userId, tick);
-    setDone(true);
+    const answer = await join({ token });
+    if (answer.ok) {
+      if (tick) void agreementQueue.add(userId, tick);
+      setDone(true);
+      return;
+    }
+    setRefused(answer.reason);
+    setJoining(false);
   }
 
   if (done) return <Redirect href="/" />;
@@ -352,6 +360,9 @@ function AcceptAndEnter({ workspaceName, userId, consentOn }: { workspaceName: s
           }}
           missing={missing}
         />
+      ) : null}
+      {refused ? (
+        <ErrorText testID="join-refused" code={joinCode(refused)}>{joinMessage(refused, workspaceName)}</ErrorText>
       ) : null}
       <Button testID="join-invite" title={question.button} onPress={() => void accept()} busy={joining} />
       {ask ? (

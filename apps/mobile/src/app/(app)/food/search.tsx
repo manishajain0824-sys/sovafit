@@ -243,7 +243,7 @@ export default function SearchFoodScreen() {
     const meal = target?.meal ?? suggestedMealForDate(new Date());
     const addDay = quickAddDay(params.day, target?.day, localToday(), (d) => IsoDateSchema.safeParse(d).success);
     try {
-      const mealId = await addFoodToDayWithRetry({ workspaceId, mealRefs: (d) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal }, meal, addDay, item, { isTransient: (e) => e instanceof FoodCallError && e.offline });
+      const mealId = await addFoodToDayWithRetry({ workspaceId, mealRefs: (d) => fetchMealRefs(me, workspaceId, d), add: addFoodToMeal }, meal, addDay, item, { isTransient: (e) => e instanceof FoodCallError && e.offline, newId: randomUUID });
       quickKeys.current.delete(keyAt);
       tapHaptic();
       setBox(null);

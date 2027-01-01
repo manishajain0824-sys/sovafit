@@ -130,7 +130,7 @@ for (const delay of [0, 900, 1500]) {
     await library.tap();
     await expect(menu).toBeVisible();
     await rail.getByRole('link', { name: 'Nutrition' }).tap();
-    await settled(/\/meals$/, 'Nutrition');
+    await settled(/\/nutrition\/recipes$/, 'Nutrition');
 
     await rail.getByRole('link', { name: 'Clients' }).tap();
     await settled(/\/clients$/, /^Clients/);
@@ -139,11 +139,11 @@ for (const delay of [0, 900, 1500]) {
     await menu.getByRole('menuitem', { name: /^Programs/ }).tap();
     await settled(/\/programs$/, 'Programs');
 
-    // Back goes one page at a time: Clients, then Meals, then Home.
+    // Back goes one page at a time: Clients, then Nutrition, then Home.
     await page.goBack();
     await expect(page).toHaveURL(/\/clients$/);
     await page.goBack();
-    await expect(page).toHaveURL(/\/meals$/);
+    await expect(page).toHaveURL(/\/nutrition\/recipes$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/home$/);
     await page.context().close();

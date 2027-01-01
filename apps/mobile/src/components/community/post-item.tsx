@@ -132,11 +132,21 @@ export function useContentMenu(ctx: PostContext) {
 }
 
 /** The black "Coach" label next to a coach's name. */
-export function CoachBadge() {
+export function CoachBadge({ maxScale }: { maxScale?: number } = {}) {
   const { text, radius } = useTheme();
   return (
     <View style={[styles.coachBadge, { borderRadius: radius.pill }]} testID="coach-badge">
-      <Text style={[text('caption'), styles.coachBadgeText]}>Coach</Text>
+      <Text style={[text('caption'), styles.coachBadgeText]} maxFontSizeMultiplier={maxScale}>Coach</Text>
+    </View>
+  );
+}
+
+/** The "Admin" label of a group's admin (everyone in the group sees it): same look as the coach's. */
+export function AdminBadge({ maxScale }: { maxScale?: number } = {}) {
+  const { text, radius } = useTheme();
+  return (
+    <View style={[styles.coachBadge, { borderRadius: radius.pill }]} testID="admin-badge">
+      <Text style={[text('caption'), styles.coachBadgeText]} maxFontSizeMultiplier={maxScale}>Admin</Text>
     </View>
   );
 }

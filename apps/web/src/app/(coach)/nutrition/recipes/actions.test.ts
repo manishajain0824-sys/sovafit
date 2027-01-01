@@ -11,6 +11,29 @@ const labelReads: string[][] = [];
 let labelHangs = false;
 const invokes: { name: string; body: Record<string, unknown> }[] = [];
 let usdaAnswer: Result = { data: null, error: { message: 'no USDA here' } };
+// Client share rows as the server holds them, per share table.
+let shareRows: Record<string, string[]> = {};
+let shareReadFails = false;
+const shareReads: { table: string; filters: Record<string, string> }[] = [];
+function shareQuery(table: string) {
+  const filters: Record<string, string> = {};
+  const q = {
+    eq: (column: string, value: string) => ((filters[column] = value), q),
+    order: () => q,
+    limit: (n: number) => {
+      shareReads.push({ table, filters });
+      if (shareReadFails) return Promise.resolve({ data: null, error: { message: 'down' } });
+      return Promise.resolve({ data: (shareRows[table] ?? []).slice(0, n).map((client_id) => ({ client_id })), error: null });
+    },
+  };
+  return q;
+}
+/** An rpc answer that also removes the rows, as the unshare functions do. */
+function removingShares({ fn, args }: Call): Result {
+  const table = fn === 'unshare_recipe' ? 'recipe_shares' : fn === 'unshare_coach_meal' ? 'coach_meal_shares' : null;
+  if (table) shareRows[table] = (shareRows[table] ?? []).filter((c) => !(args.p_client_ids as string[]).includes(c));
+  return { data: null, error: null };
+}
 const supabase = {
   rpc: (fn: string, args: Record<string, unknown>) => {
     const call = { fn, args };
@@ -20,6 +43,7 @@ const supabase = {
   // searchIngredients: the coach's own foods (none here), then the label numbers of the regional foods found.
   from: (table: string) => ({
     select: () => {
+      if (table.endsWith('_shares')) return shareQuery(table);
       const none = { eq: () => none, is: () => none, ilike: () => none, limit: () => Promise.resolve({ data: [], error: null }) };
       // As the real client: the answer, or an error once the time limit passes.
       const label = {
@@ -42,7 +66,7 @@ vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId: WS }) }));
 vi.mock('@/lib/supabase/server', () => ({ createServerSupabase: () => Promise.resolve(supabase) }));
 
-import { deleteRecipe, saveRecipe, searchIngredients, searchRecipeFoods, searchUsdaFoods, shareRecipe, unshareRecipe } from './actions';
+import { deleteRecipe, saveRecipe, searchIngredients, searchRecipeFoods, searchUsdaFoods, shareRecipe, shareSeveral, turnAllOff, unshareEveryone, unshareMeal, unshareRecipe } from './actions';
 
 const WS = '00000000-0000-4000-8000-000000000001';
 const REC = '00000000-0000-4000-8000-000000000002';
@@ -70,6 +94,9 @@ beforeEach(() => {
   calls.length = 0;
   removed.length = 0;
   labelReads.length = 0;
+  shareRows = {};
+  shareReadFails = false;
+  shareReads.length = 0;
   respond = () => ({ data: { recipe_id: REC, version_id: 'v' }, error: null });
 });
 
@@ -269,5 +296,110 @@ describe('searchUsdaFoods', () => {
     expect(invokes).toHaveLength(0);
     usdaAnswer = { data: null, error: { message: 'down' } };
     expect(await searchUsdaFoods('yogurt')).toEqual({ ok: true, hits: [] });
+  });
+});
+
+describe('one recipe list sharing', () => {
+  const MEAL = '00000000-0000-4000-8000-0000000000e1';
+
+  it('shares several recipes and meals at once and says what changed', async () => {
+    respond = () => ({ data: { shares_added: 4, set_to_all: 0 } });
+    await expect(shareSeveral({ recipeIds: [REC, REC], mealIds: [MEAL], clientIds: [C1, C2], all: false })).resolves.toEqual({ ok: true });
+    expect(calls).toEqual([{ fn: 'share_recipes_and_meals', args: { p_recipe_ids: [REC], p_meal_ids: [MEAL], p_client_ids: [C1, C2], p_all: false } }]);
+  });
+
+  it('needs no client ids for all clients', async () => {
+    await expect(shareSeveral({ recipeIds: [], mealIds: [MEAL], clientIds: [C1], all: true })).resolves.toEqual({ ok: true });
+    expect(calls[0]?.args).toEqual({ p_recipe_ids: [], p_meal_ids: [MEAL], p_client_ids: [], p_all: true });
+  });
+
+  it('refuses an empty, oversized or forged request without calling the database', async () => {
+    const many = Array.from({ length: 101 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    for (const bad of [
+      { recipeIds: [], mealIds: [], clientIds: [C1], all: false },
+      { recipeIds: [REC], mealIds: [], clientIds: [], all: false },
+      { recipeIds: many, mealIds: [], clientIds: [C1], all: false },
+      { recipeIds: ['nope'], mealIds: [], clientIds: [C1], all: false },
+      { recipeIds: [REC], mealIds: [], clientIds: ['nope'], all: false },
+    ]) {
+      await expect(shareSeveral(bad)).resolves.toMatchObject({ ok: false, code: 'request_invalid' });
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('turns All clients off only after the ticked clients have their own share', async () => {
+    await expect(turnAllOff('recipe', REC, [C1])).resolves.toEqual({ ok: true });
+    expect(calls).toEqual([
+      { fn: 'share_recipes_and_meals', args: { p_recipe_ids: [REC], p_meal_ids: [], p_client_ids: [C1], p_all: false } },
+      { fn: 'set_recipe_audience', args: { p_recipe_id: REC, p_audience: 'picked' } },
+    ]);
+    calls.length = 0;
+    await expect(turnAllOff('meal', MEAL, [])).resolves.toEqual({ ok: true });
+    expect(calls).toEqual([{ fn: 'set_coach_meal_audience', args: { p_meal_id: MEAL, p_audience: 'picked' } }]);
+  });
+
+  it('keeps All clients on when the ticked clients could not be shared with first', async () => {
+    respond = () => ({ error: { message: 'no' } });
+    await expect(turnAllOff('meal', MEAL, [C1])).resolves.toMatchObject({ ok: false, code: 'recipe_share_failed' });
+    expect(calls.map((c) => c.fn)).toEqual(['share_recipes_and_meals']);
+  });
+
+  it('unshares from everyone: audience first, then every client share the server holds', async () => {
+    shareRows = { recipe_shares: [C1, C2] };
+    respond = removingShares;
+    await expect(unshareEveryone('recipe', REC)).resolves.toEqual({ ok: true });
+    expect(calls).toEqual([
+      { fn: 'set_recipe_audience', args: { p_recipe_id: REC, p_audience: 'picked' } },
+      { fn: 'unshare_recipe', args: { p_recipe_id: REC, p_client_ids: [C1, C2] } },
+    ]);
+    expect(shareReads[0]).toEqual({ table: 'recipe_shares', filters: { workspace_id: WS, recipe_id: REC } });
+  });
+
+  it('unshares a meal from everyone the same way, and needs no unshare call when it has no client shares', async () => {
+    shareRows = { coach_meal_shares: [C2] };
+    respond = removingShares;
+    await expect(unshareEveryone('meal', MEAL)).resolves.toEqual({ ok: true });
+    expect(calls.map((c) => c.fn)).toEqual(['set_coach_meal_audience', 'unshare_coach_meal']);
+    expect(shareReads[0]).toEqual({ table: 'coach_meal_shares', filters: { workspace_id: WS, coach_meal_id: MEAL } });
+    calls.length = 0;
+    await expect(unshareEveryone('meal', MEAL)).resolves.toEqual({ ok: true });
+    expect(calls.map((c) => c.fn)).toEqual(['set_coach_meal_audience']);
+  });
+
+  it('removes a long list of client shares 200 at a time, past one read', async () => {
+    const all = Array.from({ length: 1250 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    shareRows = { recipe_shares: all };
+    respond = removingShares;
+    await expect(unshareEveryone('recipe', REC)).resolves.toEqual({ ok: true });
+    const sizes = calls.filter((c) => c.fn === 'unshare_recipe').map((c) => (c.args.p_client_ids as string[]).length);
+    expect(sizes).toEqual([200, 200, 200, 200, 200, 200, 50]);
+    expect(shareRows.recipe_shares).toEqual([]);
+  });
+
+  it('does not report success when the client shares cannot be read or are still there', async () => {
+    shareReadFails = true;
+    await expect(unshareEveryone('recipe', REC)).resolves.toMatchObject({ ok: false, code: 'recipe_unshare_failed' });
+    expect(calls.map((c) => c.fn)).toEqual(['set_recipe_audience']);
+    shareReadFails = false;
+    shareRows = { recipe_shares: [C1] };
+    await expect(unshareEveryone('recipe', REC)).resolves.toMatchObject({ ok: false, code: 'recipe_unshare_failed' });
+  });
+
+  it('refuses a forged id before touching the database', async () => {
+    await expect(unshareEveryone('recipe', 'nope')).resolves.toMatchObject({ ok: false, code: 'request_invalid' });
+    expect(calls).toEqual([]);
+    expect(shareReads).toEqual([]);
+  });
+
+  it('stops sharing one meal with a client', async () => {
+    respond = () => ({ data: 1 });
+    await expect(unshareMeal(MEAL, [C1])).resolves.toEqual({ ok: true, count: 1 });
+    expect(calls).toEqual([{ fn: 'unshare_coach_meal', args: { p_meal_id: MEAL, p_client_ids: [C1] } }]);
+  });
+
+  it('says when the coach is going too fast', async () => {
+    respond = () => ({ error: { code: 'PT429', message: 'rate_limited' } });
+    await expect(shareSeveral({ recipeIds: [REC], mealIds: [], clientIds: [C1], all: false })).resolves.toMatchObject({ ok: false, code: 'rate_limited' });
+    await expect(unshareMeal(MEAL, [C1])).resolves.toMatchObject({ ok: false, code: 'rate_limited' });
   });
 });

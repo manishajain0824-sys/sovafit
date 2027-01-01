@@ -45,7 +45,7 @@ export type TrainingRestPlan = {
 };
 export type WeekPlan = LinearPlan | ZigzagPlan | TrainingRestPlan;
 
-export type DayTarget = NutritionGoal & { kind: DayKind; floorApplied: boolean };
+export type DayTarget = NutritionGoal & { kind: DayKind };
 export type WeekDayTarget = DayTarget & { date: IsoDate };
 export type WeekTargets = {
   days: WeekDayTarget[];
@@ -157,21 +157,20 @@ export function weekPlanInputsOk(base: NutritionGoal, plan: WeekPlan, floorKcal:
 
 /**
  * The macro targets for one date. `isTraining` = the client has a workout scheduled that day (only used by the
- * training / rest pattern). Under a plan, calories never go below `floorKcal` (floorApplied says it was lifted).
+ * training / rest pattern). A day is never
+ * lifted to the recommended lowest: the coach is warned when saving, and what she saved is what the client sees.
  */
 export function dayTargets(
   base: NutritionGoal,
   plan: WeekPlan,
   date: IsoDate,
   isTraining: boolean,
-  floorKcal: number = DAY_FLOOR_KCAL,
 ): DayTarget {
-  if (!weekPlanInputsOk(base, plan, floorKcal)) throw new RangeError('dayTargets: inputs must be finite and not negative');
+  if (!weekPlanInputsOk(base, plan, 0)) throw new RangeError('dayTargets: inputs must be finite and not negative');
   const { goal, kind } = rawTarget(base, plan, date, isTraining);
   // A goal lowered under a saved plan can push a macro under zero: never show or log a negative target.
   const g: NutritionGoal = { calories: goal.calories, protein: Math.max(0, goal.protein), carbs: Math.max(0, goal.carbs), fat: Math.max(0, goal.fat) };
-  if (plan.pattern === 'linear' || g.calories >= floorKcal) return { ...g, kind, floorApplied: false };
-  return { ...g, calories: floorKcal, kind, floorApplied: true };
+  return { ...g, kind };
 }
 
 /** The set of dates with a scheduled workout (program or one-off). */
@@ -235,13 +234,12 @@ export function weekTargets(
   plan: WeekPlan,
   date: IsoDate,
   trainingDays: ReadonlySet<IsoDate>,
-  floorKcal: number = DAY_FLOOR_KCAL,
 ): WeekTargets {
   const monday = startOfWeek(date);
   const resolved = resolveWeekPlan(plan, date, trainingDays);
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = addDays(monday, i);
-    return { date: d, ...dayTargets(base, resolved, d, trainingDays.has(d), floorKcal) };
+    return { date: d, ...dayTargets(base, resolved, d, trainingDays.has(d)) };
   });
   const totalCalories = days.reduce((s, d) => s + d.calories, 0);
   const baseWeekCalories = base.calories * 7;

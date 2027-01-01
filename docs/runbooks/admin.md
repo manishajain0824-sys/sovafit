@@ -155,7 +155,8 @@ exactly (same capitals and spaces), then press **Delete coach**. This can't be u
 
 If the done message says an email couldn't be sent or a coach account couldn't be removed, the workspace is still
 gone. Ask a developer to check the `admin-coach` function logs (Supabase Dashboard -> Edge Functions -> admin-coach ->
-Logs).
+Logs). If it says some files couldn't be removed, the developer sends the same delete request to `admin-coach` again (same
+workspace id and name): the workspace is gone, so it only removes the files that are left.
 
 **Setup:** none. The `admin-coach` function deploys with the others, and it uses secrets the project already has for
 `send-invite` (`RESEND_API_KEY`, `PUBLIC_SITE_URL`). The client email comes from `CalTracker <hello@sovafit.app>`. To

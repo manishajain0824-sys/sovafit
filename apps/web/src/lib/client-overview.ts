@@ -36,6 +36,8 @@ export type ClientOverview = {
   addedFinishedAt: string[];
   highlights: { stickers: number; volumeKg: number; personalBests: number; workouts: number };
   scans: OverviewScan[];
+  /** Every body reading, imports too: the chart averages a day's readings as the metric page does. */
+  readings: Array<{ measuredOn: IsoDate; metricKey: string; value: number }>;
   events: OverviewEvent[];
   profile: {
     email: string | null;
@@ -319,6 +321,7 @@ export async function loadClientOverview(
       workouts: stats.data?.workouts ?? 0,
     },
     scans: scanRows,
+    readings: metricEntries.map((e) => ({ measuredOn: e.measuredOn, metricKey: e.metricKey, value: e.value })),
     events,
     profile: {
       email: invite.data?.email ?? details.pastEmail,

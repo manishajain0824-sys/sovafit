@@ -8,7 +8,7 @@ import { failureCode } from '@/lib/action-errors';
 import { compressPhoto, PhotoError } from '@/lib/image-resize';
 import type { Outcome } from './actions';
 import { ClientPicker } from './client-picker';
-import { addMembers, archiveGroup, removeMember, renameGroup, setGroupIcon } from './group-actions';
+import { addMembers, archiveGroup, removeMember, renameGroup, setGroupAdmin, setGroupIcon } from './group-actions';
 import type { GroupDetail } from './group-data';
 import { GroupIcon } from './group-icon';
 import { useBrowserSupabase } from './use-realtime';
@@ -113,21 +113,46 @@ export function ManageGroupDialog({ group, onClose }: { group: GroupDetail; onCl
         <ul className={styles.choices} aria-label="Members">
           {group.members.map((m) => (
             <li key={m.id} className={styles.member}>
-              <span>{m.name}</span>
-              {group.archived ? null : asking === m.id ? (
-                <span className={styles.ask}>
-                  <span className={styles.caption}>They lose the chat at once.</span>
-                  <Button variant="secondary" size="compact" onClick={() => setAsking(null)} disabled={pending} phSafe>
-                    Keep
-                  </Button>
-                  <Button variant="danger" size="compact" pending={pending} onClick={() => run(() => removeMember(group.id, m.id))} phSafe>
-                    Remove
-                  </Button>
-                </span>
+              {asking === `admin:${m.id}` ? (
+                <div className={styles.confirm} role="group" aria-label={m.admin ? `Remove ${m.name} as admin` : `Make ${m.name} an admin`}>
+                  <h4 className={styles.confirmTitle}>{m.admin ? `Remove ${m.name} as admin?` : `Make ${m.name} an admin?`}</h4>
+                  <p>{m.admin ? `${m.name} stays in the group.` : `${m.name} will be able to change the group picture and name, and remove messages.`}</p>
+                  <span className={styles.ask}>
+                    <Button variant="primary" size="compact" pending={pending} onClick={() => run(() => setGroupAdmin(group.id, m.id, !m.admin))} phSafe>
+                      {m.admin ? 'Remove as admin' : 'Make admin'}
+                    </Button>
+                    <Button variant="secondary" size="compact" onClick={() => setAsking(null)} disabled={pending} phSafe>
+                      Cancel
+                    </Button>
+                  </span>
+                </div>
               ) : (
-                <Button variant="quiet" size="compact" aria-label={`Remove ${m.name}`} onClick={() => setAsking(m.id)} disabled={pending}>
-                  Remove
-                </Button>
+                <>
+                  <span className={styles.memberName}>
+                    {m.name}
+                    {m.admin ? <span className={styles.adminTag}>Admin</span> : null}
+                  </span>
+                  {group.archived ? null : asking === m.id ? (
+                    <span className={styles.ask}>
+                      <span className={styles.caption}>They lose the chat at once.</span>
+                      <Button variant="secondary" size="compact" onClick={() => setAsking(null)} disabled={pending} phSafe>
+                        Keep
+                      </Button>
+                      <Button variant="danger" size="compact" pending={pending} onClick={() => run(() => removeMember(group.id, m.id))} phSafe>
+                        Remove
+                      </Button>
+                    </span>
+                  ) : (
+                    <span className={styles.ask}>
+                      <Button variant="secondary" size="compact" onClick={() => setAsking(`admin:${m.id}`)} disabled={pending} phSafe>
+                        {m.admin ? 'Remove as admin' : 'Make group admin'}
+                      </Button>
+                      <Button variant="quiet" size="compact" aria-label={`Remove ${m.name}`} onClick={() => setAsking(m.id)} disabled={pending}>
+                        Remove
+                      </Button>
+                    </span>
+                  )}
+                </>
               )}
             </li>
           ))}

@@ -66,8 +66,9 @@ export function planDayTargets(o: {
   });
   // Higher days that follow her scheduled workouts or hand picks become that week's real weekdays (no workout = Linear).
   const plan = o.weekOf ? resolveWeekPlan(o.plan, o.weekOf, o.trainingDays ?? new Set()) : o.plan;
-  // Frame 17b: a goal under the 1,200 minimum turns Zigzag off, so the week is Linear (the goal every day).
-  if (plan.pattern === 'zigzag' && full.calories >= DAY_FLOOR_KCAL) {
+  // A client's goal under 1,200 keeps Zigzag, as her app shows it. A template (no grams) under 1,200 turns it off,
+  // because save_meal_plan refuses that: the week is Linear (frame 17b).
+  if (plan.pattern === 'zigzag' && (grams || full.calories >= DAY_FLOOR_KCAL)) {
     const high = normalizeHighDays(plan.highDays);
     const valid = high.length > 0 && high.length < 7;
     const split = zigzagSplit(full, plan.highDays, plan.extra);
@@ -83,7 +84,7 @@ export function planDayTargets(o: {
 /** "Week 13,300 kcal · 2 higher days": the sum of the day targets (7 x the goal for Linear and Zigzag; Training / rest as drawn in 17c). */
 export function weekTotalLine(days: readonly (Pick<PlanDayRow, 'kcal'> & { higher?: boolean })[], plan: WeekPlan): string {
   const total = `Week ${group(days.reduce((s, d) => s + d.kcal, 0))} kcal`;
-  // A Zigzag turned into Linear (goal under the minimum) has no higher days, so no count.
+  // A Zigzag turned into Linear (template under the minimum) has no higher days, so no count.
   const n = plan.pattern === 'zigzag' ? days.filter((d) => d.higher).length : 0;
   return n === 0 ? total : `${total} \u00b7 ${n} higher day${n === 1 ? '' : 's'}`;
 }
@@ -106,7 +107,7 @@ export type PlanIssueWords = {
   warnings: string[];
   /** The below-the-minimum box (Save stays on, meals only); null when not open. */
   belowMinimum: BelowMinimumWords | null;
-  /** Goal / Daily calories under the minimum: Zigzag is off (Linear still works). */
+  /** A template's Daily calories under the minimum: Zigzag is off (Linear still works). */
   zigzagOff: string | null;
   /** True when any error blocks Save, even one with no own words (see the note in planIssueWords). */
   blocksSave: boolean;
@@ -133,10 +134,10 @@ export function planIssueWords(base: PlanBase, plan: WeekPlan, o: { clientName?:
   const full: NutritionGoal = grams ? base : { calories: base.calories, protein: 0, carbs: 0, fat: 0 };
   // Training / rest is read only here: a day under 1,200 prints as its number only (that check lives on the Nutrition tab).
   if (plan.pattern === 'training_rest') return out;
-  const v = validateWeekPlan(full, plan);
+  // Under 1,200 a client's plan is still a Zigzag (recommended lowest, not a limit): check everything but the minimum.
+  const v = validateWeekPlan(full, plan, grams && full.calories < DAY_FLOOR_KCAL ? 0 : DAY_FLOOR_KCAL);
   const zig = plan.pattern === 'zigzag' ? (plan) : null;
   const extraKcal = zig ? gramsKcal(zig.extra) : 0;
-  const subject = grams ? 'the goal' : 'Daily calories';
   for (const e of v.errors) {
     if (e.code === 'bad_high_days') {
       const many = (zig?.highDays.length ?? 0) > ZIGZAG_MAX_HIGH_DAYS;
@@ -151,7 +152,7 @@ export function planIssueWords(base: PlanBase, plan: WeekPlan, o: { clientName?:
       if (!grams) continue; // a template has no base grams
       for (const m of e.macros ?? []) out.errors.push(`Lower days would go below 0 g of ${m}. Lower the ${m} extra.`);
     } else if (e.code === 'floor_day' && full.calories < DAY_FLOOR_KCAL) {
-      out.zigzagOff = `Zigzag is off: ${subject} is below the ${MIN} kcal minimum, so a lower day could not stay at ${MIN} or more. Raise ${subject}`;
+      out.zigzagOff = `Zigzag is off: Daily calories is below the ${MIN} kcal minimum, so a lower day could not stay at ${MIN} or more. Raise Daily calories`;
     } else if (e.code === 'floor_week_total') {
       const keeps = o.clientName ? ` Until then ${o.clientName} keeps her own weekly plan.` : '';
       out.belowMinimum = {
@@ -162,7 +163,7 @@ export function planIssueWords(base: PlanBase, plan: WeekPlan, o: { clientName?:
     }
     else if (e.code === 'bad_number') out.errors.push('0 to 300 g'); // anything but a whole number 0-300 in an extra field
   }
-  // Zigzag off (goal under the minimum) keeps Save on: the plan is saved as Linear. A template has no base grams, so the
+  // Zigzag off (Daily calories under the minimum) keeps Save on: the plan is saved as Linear. A template has no base grams, so the
   // below 0 g check says nothing about it (skipped above) and must not block Save either.
   out.blocksSave = v.errors.some((e) => e.code !== 'floor_week_total' && !(e.code === 'floor_day' && out.zigzagOff) && !(e.code === 'macro_below_zero' && !grams));
   for (const w of v.warnings) {

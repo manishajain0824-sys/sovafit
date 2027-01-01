@@ -1,7 +1,7 @@
 begin;
 select plan(13);
 
--- 20261230600000: a recipe-book pick has no budget (0 kcal). Workspace A: coach A, client A1. Workspace B: coach B, client B1.
+-- 20270101040000: a recipe-book pick has no budget (0 kcal). Workspace A: coach A, client A1. Workspace B: coach B, client B1.
 select tests.create_user('pnb-coach-a@t.local', 'Coach A') as coach_a \gset
 select tests.create_user('pnb-a1@t.local', 'Client A1') as a1 \gset
 select tests.create_user('pnb-coach-b@t.local', 'Coach B') as coach_b \gset

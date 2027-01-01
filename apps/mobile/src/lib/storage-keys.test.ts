@@ -31,6 +31,15 @@ const files = sourceFiles(SRC).map((path) => ({ path: relative(SRC, path), text:
  */
 const KNOWN_NAMES = new Set([
   'caltracker.',
+  // The year the Happy New Year greeting last played: a phone-wide setting (once a year per phone).
+  'caltracker.newYearGreeted',
+  // The year recap (lib/year-recap-api.ts): its copy, the year it was offered, next year's goal and the mute choice.
+  // All per account under the app prefix, so Sign out forgets them.
+  'caltracker.yearRecap.',
+  'caltracker.yearRecapOffered.',
+  'caltracker.yearGoal.',
+  'caltracker.yearRecapMuted.',
+  'caltracker.yearRecapShared.',
   // Billing step 4: the last my_access answer per account (forgotten on Sign out, like every account key).
   'caltracker.access.',
   // Join consent: a yes to the terms and health data not sent yet, per account (forgotten on Sign out; asked again).
@@ -75,6 +84,9 @@ const KNOWN_NAMES = new Set([
   'caltracker.pushCardDismissals.',
   // Age gate (8 Dec 2026): Today's "Add your date of birth" card was put away (per account, forgotten on Sign out).
   'caltracker.dobCardDismissed.',
+  // Sova: the coach's assistant reaches them (last answer), and its one-time notice was shown (both forgotten on Sign out).
+  'caltracker.assistantReach.',
+  'caltracker.assistantNotice.',
   // A1: Today's gentle nudges put away with x (per account, forgotten on Sign out).
   'caltracker.nudgesDismissed.',
   'caltracker.metricGroupsCollapsed.',
@@ -88,6 +100,7 @@ const KNOWN_NAMES = new Set([
   // N2 PR7: my starred recipes and when I last looked at the recipes list (per account, forgotten on Sign out).
   'caltracker.recipeFavs.',
   'caltracker.recipesSeen.',
+  'caltracker.recipeCount.',
   // Logger v2's preview switch (dev / staging builds only): forgotten on Sign out, then back at the default (off).
   'caltracker.loggerV2Preview',
   // Logger v2: each signed-in user's internal-account answer (forgotten on Sign out; asked again next sign-in).
@@ -114,6 +127,8 @@ const KNOWN_NAMES = new Set([
  * encrypted session store, whose keys supabase signOut removes). Add it here once you've checked that.
  */
 const KNOWN_WRITERS = new Set([
+  'components/new-year-greeting.tsx',
+  'lib/year-recap-api.ts',
   'lib/meal-sizes.ts',
   'lib/logger-v2-flag.ts',
   'lib/use-access.ts',
@@ -121,6 +136,7 @@ const KNOWN_WRITERS = new Set([
   'components/today/push-card.tsx',
   'components/today/nudge-cards.tsx', // caltracker.nudgesDismissed.<user>
   'components/metrics/metrics-screen-v2.tsx', // caltracker.metricGroupsCollapsed.<user>
+  'lib/assistant-choice.ts', // caltracker.assistantReach.<user> / .assistantNotice.<user>
   'lib/birth-date-api.ts', // caltracker.dobCardDismissed.<user> (age gate)
   'theme/appearance.ts',
   'theme/android-start.ts', // caltracker.android.* in SecureStore (Android's theme at start)
@@ -151,7 +167,7 @@ const KNOWN_WRITERS = new Set([
   'lib/error-reporting.ts',
   'lib/coach-profile.ts',
   'lib/food-api.ts',
-  'lib/recipe-local.ts', // caltracker.recipeFavs.<user>, caltracker.recipesSeen.<user> (N2 PR7)
+  'lib/recipe-local.ts', // caltracker.recipeFavs.<user>, caltracker.recipesSeen.<user> (N2 PR7), caltracker.recipeCount.<user>.<workspace>
   // N3 weekly plan copy: caltracker.food.<userId>.weekplan.<workspaceId> (forgotten on Sign out with the food prefix).
   'lib/week-plan-api.ts',
   // Copy-once record: caltracker.food.<userId>.copymarks.<workspaceId> (forgotten on Sign out with the food prefix).

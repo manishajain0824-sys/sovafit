@@ -31,6 +31,11 @@ values (:'ws', :'lee', now(), :'lee_today', 'AA Oats', 450, 20);
 insert into public.nutrition_targets (workspace_id, client_id, calories, protein_g) values (:'ws', :'lee', 2200, 150);
 insert into public.client_goals (workspace_id, client_id, goal) values (:'ws', :'lee', 'Run 10k');
 insert into public.coach_meals (workspace_id, name, created_by) values (:'ws', 'AA Bowl', :'ann');
+-- Narrowed Meals: one picked for Lee, one picked for others only (Lee does not see it).
+select gen_random_uuid() as cm_lee \gset
+insert into public.coach_meals (id, workspace_id, name, created_by, audience) values
+  (:'cm_lee', :'ws', 'AA Wrap', :'ann', 'picked'), (gen_random_uuid(), :'ws', 'AA Hidden', :'ann', 'picked');
+insert into public.coach_meal_shares (coach_meal_id, workspace_id, client_id, shared_by) values (:'cm_lee', :'ws', :'lee', :'ann');
 select tests.create_exercise(null, 'AA Squat') as squat \gset
 insert into public.personal_records (client_id, workspace_id, exercise_id, kind, value_kg, reps, log_id, achieved_at)
 values (:'lee', :'ws', :'squat', 'heaviest', 100, 5, :'log_lee', now());
@@ -207,7 +212,7 @@ select is((:'snap'::jsonb->'recent_logs'->0->>'duration_s')::int, 3000, 'snapsho
 select is(:'snap'::jsonb->'meals_today', '[{"name": "AA Oats", "kcal": 450, "protein_g": 20}]'::jsonb, 'snapshot: meals today');
 select is(:'snap'::jsonb->'targets', '{"kcal": 2200, "protein_g": 150}'::jsonb, 'snapshot: targets');
 select is(:'snap'::jsonb->'goal', '{"text": "Run 10k", "target_date": null}'::jsonb, 'snapshot: goal');
-select is((:'snap'::jsonb->>'coach_meals')::int, 1, 'snapshot: coach meals');
+select is((:'snap'::jsonb->>'coach_meals')::int, 2, 'snapshot: the coach meals this client sees, not one picked for others');
 select is((select jsonb_agg(e - 'at') from jsonb_array_elements(:'snap'::jsonb->'bests') e),
   '[{"exercise": "AA Squat", "weight": 100, "reps": 5}]'::jsonb, 'snapshot: bests');
 

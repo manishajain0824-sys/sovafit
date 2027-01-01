@@ -863,11 +863,13 @@ export { seenMessageId, unreadCount } from './messages/state';
 export { dayLabel, messageYoutubeIds } from './messages/format';
 export { mergeOutbox } from './messages/outbox';
 export {
+  DELETE_WINDOW_MS,
   EDIT_WINDOW_MS,
   MESSAGE_BODY_MAX,
   MESSAGE_REACTION_KEYS,
   applyMessageReaction,
   reconcileMessageReactions,
+  canDeleteMessage,
   canEditMessage,
   editWindowLeftMs,
   editedLabel,
@@ -896,6 +898,25 @@ export {
   reportCardParts,
   whoReactedList,
 } from './messages/chat-view';
+export { catchUpHistory, earlierHistory, liveHistory, startHistory } from './messages/history';
+export type { History } from './messages/history';
+export { isBadReply, quoteFromRow, quoteLine, quoteOfMessage, quoteToShow, quoteWho, staleQuotes } from './messages/reply';
+export type { QuoteChange, QuotedMessage, ReplyQuote, ReplyQuoteRow } from './messages/reply';
+export {
+  SEARCH_MIN_LETTERS,
+  highlightParts,
+  likePattern,
+  mediaCountLabel,
+  mediaPhotos,
+  mediaSections,
+  photoTimeLabel,
+  resultCountLabel,
+  resultDateLabel,
+  searchSnippet,
+  searchTerm,
+  shownInSearch,
+} from './messages/search';
+export type { HighlightPart, MediaPhoto, MediaRow, MediaSection } from './messages/search';
 export type { DeletedBy, EditSaveState, MenuItem, PhoneMenuItem, ReactedPerson, ReactionPillFace, ReactionPillModel, ReportCardParts } from './messages/chat-view';
 export { FULL_MAX_EDGE, THUMB_MAX_EDGE, MAX_PHOTOS, fitWithin, photoPaths, thumbPathOf, isAlreadyUploaded, mergeById } from './messages/photos';
 export type { PhotoExt } from './messages/photos';
@@ -941,7 +962,7 @@ export {
   validateNote,
 } from './clients/records';
 export type { TextCheck } from './clients/records';
-export { OVERVIEW_METRICS, OVERVIEW_PERIODS, OVERVIEW_PERIOD_LABELS, bodyOverview, formatMetricChange } from './body/overview';
+export { OVERVIEW_METRICS, OVERVIEW_PERIODS, OVERVIEW_PERIOD_LABELS, PERIOD_DAYS, bodyOverview, formatMetricChange } from './body/overview';
 export type { MetricOverview, OverviewMetric, OverviewPeriod, OverviewScan } from './body/overview';
 export {
   COMMENT_BODY_MAX,
@@ -955,11 +976,30 @@ export {
   REPORT_NOTE_MAX,
   REPORT_REASONS,
   REPORT_REASON_LABELS,
+  REPORT_TARGETS,
   ReportInput,
   parseCard,
   parseCardRequest,
 } from './community/schema';
-export type { ReportReason } from './community/schema';
+export type { ReportReason, ReportTarget } from './community/schema';
+export {
+  COACH_RECIPES_TAB,
+  COMMUNITY_RECIPES_TAB,
+  RECIPE_SHARE_DAILY_CAP,
+  communityRecipeByLine,
+  communityRecipeProblem,
+  parseCommunityRecipe,
+  recipeShareState,
+  recipeSourceLine,
+} from './community/recipes';
+export type {
+  CommunityRecipe,
+  CommunityRecipeAction,
+  CommunityRecipeProblem,
+  LiveCommunityRecipe,
+  RecipeShareState,
+  StoppedCommunityRecipe,
+} from './community/recipes';
 export { cardRequestLabel, cardText, posterFirstName, prLine, workoutCardSentence } from './community/cards';
 export type { CardText } from './community/cards';
 export {
@@ -1326,10 +1366,14 @@ export type {
 } from './progress/heaviest';
 export { CHART_MANY_SESSIONS, CHART_MAX_MONTHS, CHART_MAX_WEEKS, bestPerGroup, strengthChartView, strengthGrouping } from './progress/strength-chart';
 export type { StrengthChartDot, StrengthChartView, StrengthGrouping } from './progress/strength-chart';
+export { metricAxisNumber, metricChartView, metricDayNote } from './progress/metric-chart';
+export type { MetricChartDot, MetricChartGrouping, MetricChartView, MetricReading } from './progress/metric-chart';
 export { compareWithLast, sessionBestRows } from './progress/session-best';
 export type { SessionBestRow, SessionCompare } from './progress/session-best';
 export { SUMMARY_RULES, bestText, exerciseTallies, metricOf, metricValue, overallChange, previousComparableLog, progressRecap, recapBadge, totalOf, totalText, weightRecords } from './progress/recap';
 export type { ExerciseTally, ProgressRecap, RecapBadge, RecapRules, RecapExercise, RecapMetric, RecapHistory, RecapOverall, RecapTone, RecapTotal } from './progress/recap';
+export { ANIMAL_MIN_WORKOUTS, HIPPO, barStages, goalLine, goalProgress, hipposLifted, parseRecapGoal, parseYearRecap, recapOfferDue, recapStages, recapSummary, recapTrailCard, recapWords, recapYearOn, stepGoal, suggestedGoal, trailAnimal, yearRecap } from './progress/year-recap';
+export type { RecapJump, RecapStage, RecapSticker, RecapTrailCard, RecapWords, TrailAnimal, TrailAnimalKey, YearRecap, YearRecapInput } from './progress/year-recap';
 export { WEIGHT_TREND_HALF_LIFE_DAYS, bodyTile, smoothedTrend, weightTrendInRange, weightTrendSummary } from './progress/body';
 export { FOOD_PERIOD_LABELS, foodPeriodDays, foodPeriodSummary, foodTile } from './progress/food';
 export type { FoodMacroRow, FoodMealLite, FoodPeriod, FoodPeriodSummary, ProteinDayState } from './progress/food';
@@ -1451,6 +1495,7 @@ export {
   METRIC_RANGE_LABELS,
   canDeleteMetricEntry,
   canEditMetricEntry,
+  metricChartEntries,
   metricDailyEntries,
   metricRangeWindow,
   metricSummary,
@@ -1639,6 +1684,7 @@ export {
   suggestionNotes,
   roundCalories,
   safeRateLb,
+  SAFE_GAIN_PCT_PER_WEEK,
   setGoalCalories,
   typeIntoGoal,
   typedGoal,
@@ -1749,6 +1795,7 @@ export {
   parseMinutes,
   parseYield,
   recipeTimesLine,
+  recipeTotalTimeLine,
   pickableClients,
   pickedLabel,
   recipeDraftTotals,
@@ -1762,11 +1809,30 @@ export {
   shareButtonLabel,
   togglePicked,
 } from './nutrition/recipe-form';
+export {
+  MAX_SHARE_ITEMS,
+  bulkShareClients,
+  chosenLabel,
+  clientsLosingAccess,
+  libraryCountLabel,
+  libraryKey,
+  libraryList,
+  libraryNumbersLine,
+  shareRecipesLabel,
+  shareRecipesTitle,
+  shareRequest,
+  shareSheetButtonLabel,
+  stopSeeingTitle,
+  toggleChosen,
+} from './nutrition/recipe-library';
+export type { LibraryItem, LibraryKind } from './nutrition/recipe-library';
+export { assignedList, clientShareTime, clientShareTimes, coachTabList } from './nutrition/client-recipes';
+export type { ClientEntry } from './nutrition/client-recipes';
 export { RECIPE_PHOTO_MAX_BYTES, RECIPE_PHOTO_STEPS, RecipePhotoTooBigError, fitPhotoUnder } from './nutrition/recipe-photo';
 export type { PhotoStep } from './nutrition/recipe-photo';
 export { RECIPE_SEARCH_MAX_OFFSET, RECIPE_SEARCH_PAGE, foodNameParts, ingredientKcal, ingredientsKcal, lineForHit, newUsdaHits, parseRecipeFoodNames, parseRecipeFoodRows, recipeHitFromUsda, unitText } from './nutrition/recipe-food-search';
 export type { RecipeFoodGroup, RecipeFoodHit, RecipeFoodName } from './nutrition/recipe-food-search';
-export type { RecipeFields, RecipeForm, RecipeFormIngredient, RecipeLine, RecipePhoto, RecipeProblem, RecipeStep, ShareClient } from './nutrition/recipe-form';
+export type { RecipeFields, RecipeForm, RecipeFormIngredient, RecipeLine, RecipePhoto, RecipeProblem, RecipeStep, RecipeAudience, ShareClient } from './nutrition/recipe-form';
 export {
   AMOUNT_MAX,
   AMOUNT_STEP,
@@ -1962,6 +2028,8 @@ export {
   broadcastAudienceProblem,
   broadcastSummary,
   groupIconPaths,
+  groupMemberLine,
+  groupSenderLabel,
   groupNameProblem,
   groupPhotoPaths,
   groupRefusal,
@@ -2078,7 +2146,9 @@ export {
   shoppingWeek,
   shoppingWeekLabel,
 } from './food/shopping-list';
-export type { AddItemChip, AddItemsSuggestions, NewOwnItem, ShoppingIngredient, ShoppingLine, ShoppingMeal, ShoppingRawLine, ShoppingRecipe, ShoppingTextRow, ShoppingUnit } from './food/shopping-list';
+export { addedToast, entryButtonState, listShoppingLines, openCount, openingList, recipeEntryKeys, recipeEntryMeals, recipeListTarget, removeRecipeText } from './food/shopping-recipes';
+export type { EntryBookRef, RecipeEntry, RecipeListTarget } from './food/shopping-recipes';
+export type { AddedRecipe, AddItemChip, AddItemsSuggestions, NewOwnItem, ShoppingIngredient, ShoppingLine, ShoppingMeal, ShoppingRawLine, ShoppingRecipe, ShoppingTextRow, ShoppingUnit } from './food/shopping-list';
 export { MY_PLAN_TEXT, futureLogReason, itemFacts, longDayLabel, mealCardText, planMadeForLine, planRunsLine, plannedDayLine, sheetDayLabel, stripDayNote } from './food/my-meal-plan';
 export type { CardItem, MealCardText } from './food/my-meal-plan';
 export { WEEK_MACRO_KCAL_MAX_SHARE, WEEK_MACRO_KCAL_MIN_SHARE, WEEK_MAX_HIGHER_DAYS, WEEK_TOTAL_TOLERANCE_KCAL, checkWeekDays, giveBackEvenly } from './food/week-plan-days';
@@ -2117,3 +2187,7 @@ export {
   wordsCameLater,
 } from './messages/report-versions';
 export type { ReportVersionFacts, ReportVersionKind, ReportVersionLine, ReportVersionRow } from './messages/report-versions';
+export * from './nutrition/recipe-batch';
+export { LEVEL_STEP_KCAL, levelDays, levelExtra, levelExtraForLowest, levelLimits, levelRatio, levelStep, levelTarget, type LevelGroup } from './food/week-level';
+export { GOAL_MAX_GRAMS, GOAL_MAX_KCAL, dailyLimits, dailyStep, goalAtKcal, goalWithGrams, recommendedRange, sameGoal, type DailyLimits, type RecommendedRange } from './food/daily-calories';
+export * from './assistant/index';

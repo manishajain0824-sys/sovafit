@@ -7,6 +7,9 @@ import {
   filterByCategory,
   formFromRecipe,
   isJustShared,
+  cookAmountLine,
+  ingredientsTitle,
+  kcalNumber,
   logLabel,
   makesLine,
   newShareCount,
@@ -18,7 +21,6 @@ import {
   servingLine,
   stepServings,
   toggleFavourite,
-  totalLine,
   type RecipeItem,
 } from './recipes-logic';
 
@@ -172,8 +174,8 @@ describe('servings', () => {
     expect(s).toEqual({ kcal: 686, protein: 65.4, carbs: 78, fat: 13.8, grams: 523.5 });
   });
   it('lines read as the mockup', () => {
-    expect(servingLine(349)).toBe('1 serving is 349 g');
-    expect(totalLine(523.5)).toBe('That is 524 g in total.');
+    expect(servingLine(349)).toBe('1 serving is 349\u00A0g');
+    expect(kcalNumber(1197)).toBe('1,197');
     expect(makesLine(4)).toBe('Makes 4 servings');
     expect(makesLine(1)).toBe('Makes 1 serving');
     expect(logLabel(1.5)).toBe('Log 1.5 servings');
@@ -243,7 +245,7 @@ describe('recipesEmptyText (never says "nothing shared" about a list that did no
 
 describe('the recipe pages spell "Favorites" like the rest of the app', () => {
   it('the third tab is "Favorites"', () => {
-    expect(RECIPE_TABS.map((t) => t.label)).toEqual(['From your coach', 'Mine', 'Favorites']);
+    expect(RECIPE_TABS.map((t) => t.label)).toEqual(['From coach', 'Mine', 'Favorites']);
   });
   it('the star\'s spoken label', () => {
     expect(recipeStarLabel(false)).toBe('Add to favorites');
@@ -290,5 +292,23 @@ describe('the recipe name at the largest text (Fable look, 27 Dec 2026)', () => 
     const { nameFit, NAME_MIN_FIT } = await import('./recipes-logic');
     expect(NAME_MIN_FIT).toBe(0.4);
     expect(nameFit(5000, 330)).toBe(0.4);
+  });
+});
+
+describe('Servings to prepare lines', () => {
+  it('the heading over the ingredients says how many servings the amounts are for', () => {
+    expect(ingredientsTitle(2)).toBe('Ingredients for 2');
+    expect(ingredientsTitle(6)).toBe('Ingredients for 6');
+    expect(ingredientsTitle(2.5)).toBe('Ingredients for 2.5');
+  });
+  it('an ingredient shows the saved amount while cooking what the recipe makes, and the scaled amount otherwise', () => {
+    expect(cookAmountLine(80, 2, 2)).toEqual({ text: '80 g', changed: false });
+    expect(cookAmountLine(80, 6, 2)).toEqual({ text: '240 g', changed: true });
+    expect(cookAmountLine(1000, 5, 2)).toEqual({ text: '2,500 g', changed: true });
+    expect(cookAmountLine(1, 1, 100)).toEqual({ text: 'under 1 g', changed: true });
+    expect(cookAmountLine(1500.4, 2, 2)).toEqual({ text: '1,500 g', changed: false });
+  });
+  it('a stored amount that is not usable keeps what the page shows today', () => {
+    expect(cookAmountLine(0, 6, 2)).toEqual({ text: '0 g', changed: false });
   });
 });

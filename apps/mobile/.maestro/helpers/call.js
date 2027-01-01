@@ -35,6 +35,7 @@
 //                      deletes the demo client's meals, meal photos and targets
 //   seed-coach-meals   the seed coach shares "Protein oats" (450 kcal, 35/52/11 g) with Demo Coaching's clients;
 //                      cleanup-coach-meals removes Demo Coaching's shared meals (EMAIL is ignored)
+//   seed-filter-meals  seed-coach-meals plus "E2E Plain snack", a shared meal with no numbers
 //   seed-scans         two coach scans for client@demo.local (82 kg then 80 kg) and a goal; cleanup-scans deletes both
 //   coach-take-over    the seed coach takes over client@demo.local's workout in progress (waits up to 20 s for it)
 //   coach-log-set      the coach ticks its second set: 10 reps @ 60 kg (coach_save_workout_log)

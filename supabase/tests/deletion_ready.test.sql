@@ -1,5 +1,5 @@
 begin;
-select plan(71);
+select plan(72);
 
 -- Account deletion (Apple requires it in the app). The delete-account Edge Function removes the client's files
 -- through the Storage API, then deletes the auth user; this file proves the database half: deleting the auth user
@@ -24,7 +24,16 @@ select is(
     'admin_mfa_attempts(user_id)>auth.users:c', 'admin_secure_sessions(user_id)>auth.users:c',
     'admin_users(created_by)>auth.users:n', 'admin_users(user_id)>auth.users:c',
     'assessment_cycles(client_id)>auth.users:c', 'assessment_cycles(created_by)>auth.users:n',
-    'assessments(client_id)>auth.users:c', 'assessments(coach_id)>auth.users:n', 'automation_runs(client_id)>auth.users:c', 'automation_settings(client_id)>auth.users:c', 'automation_settings(updated_by)>auth.users:n',
+    'assessments(client_id)>auth.users:c', 'assessments(coach_id)>auth.users:n',
+    -- Sova access: goes with the coach; the admin who added it is only a note.
+    'assistant_access(added_by)>auth.users:n', 'assistant_access(coach_id)>auth.users:c',
+    -- A counted Sova call goes with the coach.
+    'assistant_calls(coach_id)>auth.users:c',
+    -- A coach's Sova uses and cost per day go with the coach.
+    'assistant_coach_day(coach_id)>auth.users:c',
+    -- A thumbs up or down on a Sova answer goes with the coach who gave it.
+    'assistant_feedback(coach_id)>auth.users:c',
+    'automation_runs(client_id)>auth.users:c', 'automation_settings(client_id)>auth.users:c', 'automation_settings(updated_by)>auth.users:n',
     'award_bonus_queue(client_id)>auth.users:c', 'awards(client_id)>auth.users:c',
     'billing_cancel_requests(requested_by)>auth.users:n', 'billing_checkout_attempts(created_by)>auth.users:n',
     -- The proof of what was agreed is kept like the payments, with the name at that time.
@@ -38,6 +47,7 @@ select is(
     'chat_reports(target_author_id)>auth.users:c',
     'checkin_schedules(client_id)>auth.users:c', 'checkin_schedules(updated_by)>auth.users:n',
     'client_added_workouts(client_id)>auth.users:c', 'client_added_workouts(removed_by)>auth.users:n',
+    'client_assistant_choices(client_id)>auth.users:c',
     'client_documents(client_id)>auth.users:c', 'client_documents(uploaded_by)>auth.users:n',
     'client_energy_settings(client_id)>auth.users:c', 'client_energy_settings(updated_by)>auth.users:n',
     'client_flags(client_id)>auth.users:c', 'client_flags(created_by)>auth.users:n',
@@ -61,6 +71,8 @@ select is(
     'client_weekly_drafts(sent_by)>auth.users:n',
     'closed_workspace_clients(user_id)>auth.users:c',
     'coach_home_prefs(coach_id)>auth.users:c',
+    -- One recipe list: a Meal shared with picked clients; the share goes with the client, who shared it is cleared.
+    'coach_meal_shares(client_id)>auth.users:c', 'coach_meal_shares(shared_by)>auth.users:n',
     'coach_meals(created_by)>auth.users:n',
     'coach_notifications(client_id)>auth.users:c', 'coach_notifications(recipient_id)>auth.users:c',
     -- Coach sign-in security: a coach's own rows; erased with the account (coach_signin_security.test.sql checks).
@@ -77,7 +89,7 @@ select is(
     'community_members(removed_by)>auth.users:n', 'community_members(workspace_id,user_id)>workspace_members:c',
     'community_notifications(actor_id)>auth.users:c', 'community_notifications(recipient_id)>auth.users:c',
     'community_posts(author_id)>profiles:c', 'community_posts(pinned_by)>auth.users:n',
-    'community_reactions(user_id)>profiles:c',
+    'community_reactions(user_id)>profiles:c', 'community_recipes(stopped_by)>auth.users:n',
     'community_reports(reporter_id)>auth.users:c', 'community_reports(resolved_by)>auth.users:n',
     'community_reports(target_author_id)>auth.users:c',
     'conversation_reads(user_id)>auth.users:c',
@@ -132,6 +144,7 @@ select is(
     -- own recipe is then hidden and emptied by recipes_owner_gone).
     'recipe_shares(client_id)>auth.users:c', 'recipe_shares(shared_by)>auth.users:n',
     'recipe_versions(created_by)>auth.users:n', 'recipes(owner_id)>auth.users:n',
+    'recipes(saved_from_user_id)>auth.users:n',
     'scan_field_settings(updated_by)>auth.users:n', 'scanned_foods(user_id)>auth.users:c',
     -- Shopping lists: the client's own; erased with the account (items go with their list).
     'shopping_lists(client_id)>auth.users:c',
@@ -246,6 +259,7 @@ insert into public.billing_renewal_consents (user_id, user_name, workspace_id, w
 values (:'vic', 'Vic Leaves', :'ws', 'DR', 'test-1', 'solo', 'month', 2900, 'USD', 'dr_sub_vic');
 insert into public.coach_meals (workspace_id, name, calories, created_by)
 values (:'ws', 'DR Oats', 400, :'coach') returning id as coach_meal \gset
+insert into public.coach_meal_shares (coach_meal_id, workspace_id, client_id, shared_by) values (:'coach_meal', :'ws', :'vic', :'coach');
 insert into public.client_invite_plan_items (invite_id, workspace_id, program_id, start_on)
 values (:'inv', :'ws', :'prog', current_date);
 
@@ -308,6 +322,11 @@ values (:'ws', :'vic', date_trunc('week', current_date)::date, 'Hi', 'draft', nu
 -- Vic's own Metrics layout, and the coach's default last saved under Vic's id (a user column the delete must clear).
 insert into public.metric_layouts (workspace_id, client_id, tile_order, updated_by) values (:'ws', :'vic', array['weight_kg'], :'coach'),
   (:'ws', null, array['waist_cm'], :'vic');
+-- Vic's answer about the coach's assistant.
+insert into public.client_assistant_choices (workspace_id, client_id, allowed) values (:'ws', :'vic', false);
+-- A thumbs down on a Sova answer saved under Vic's id (goes with the account).
+insert into public.assistant_feedback (workspace_id, coach_id, answer_kind, thumb, reason, question)
+values (:'ws', :'vic', 'which', 'down', 'wrong_client', 'Which client?');
 -- Vic's own Metrics prefs, and another client's row last changed by Vic (a user column the delete must clear).
 insert into public.client_metric_prefs (workspace_id, client_id, hidden, updated_by) values (:'ws', :'vic', array['vo2_max'], :'vic'),
   (:'ws', :'kay', '{}', :'vic');
@@ -423,6 +442,12 @@ insert into public.messages (conversation_id, workspace_id, sender_id, body) val
 insert into public.meals (workspace_id, client_id, eaten_on, calories) values (:'ws', :'kay', current_date, 300);
 insert into public.body_measurements (workspace_id, client_id, measured_on, source) values (:'ws', :'kay', current_date, 'client');
 insert into public.sticker_awards (client_id, workspace_id, sticker_key) values (:'kay', :'ws', 'cat');
+
+-- Vic's recipe shared with the community (a live copy): it goes with the account.
+insert into public.community_recipes (community_id, workspace_id, author_id, recipe_id, post_id, name, how_to,
+  how_to_marks, categories, yield_servings, ingredients, numbers, source_updated_at, fingerprint)
+values (:'comm', :'ws', :'vic', :'dr_vr', gen_random_uuid(), 'DR Vic recipe', 'Vic secret steps', '[]', '{}', 1, '[]',
+  '{}', now(), 'x');
 
 -- Community: a post each; Vic comments and reacts on Kay's post and Kay on Vic's; blocks and reports both ways;
 -- a notification to Vic and one from Vic.
@@ -550,6 +575,8 @@ select is((select row(p.created_by is null, v.created_by is null)::text from pub
   '(t,t)', 'the meal plan and its version stay, Vic''s id cleared (the version''s immutability allows only that)');
 select is((select count(*)::int from public.recipes where id = :'dr_cr' and deleted_at is null)
   + (select count(*)::int from public.recipe_shares where recipe_id = :'dr_cr'), 1, 'the coach recipe stays; Vic''s share goes');
+select is((select count(*)::int from public.coach_meals where id = :'coach_meal')
+  + (select count(*)::int from public.coach_meal_shares where coach_meal_id = :'coach_meal'), 1, 'the coach Meal stays; Vic''s Meal share goes');
 
 -- Every user column in public (with or without a foreign key), counted for Vic. Zero everywhere.
 create function pg_temp.rows_for(p_user uuid) returns table (col text, n bigint)

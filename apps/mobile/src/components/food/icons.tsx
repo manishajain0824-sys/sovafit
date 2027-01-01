@@ -59,9 +59,9 @@ export function BackIcon({ size = 20 }: { size?: number }) {
   );
 }
 
-export function SearchIcon({ size = 18 }: { size?: number }) {
+export function SearchIcon({ size = 18, color = palette.ink }: { size?: number; color?: ColorValue }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2.4} {...hidden}>
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.4} {...hidden}>
       <Circle cx={11} cy={11} r={7} />
       <Path d="M20 20l-3.5-3.5" />
     </Svg>
@@ -104,6 +104,26 @@ export function CalendarIcon({ size = 20 }: { size?: number }) {
   );
 }
 
+/** A plain clock: the recipe's total time on its page. */
+export function ClockIcon({ size = 16, color = palette.text2 }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2} {...hidden}>
+      <Circle cx="12" cy="12" r="9" />
+      <Path d="M12 7v5l3 2" />
+    </Svg>
+  );
+}
+
+/** Head and shoulders: "From your coach" on a recipe. */
+export function PersonIcon({ size = 15, color = palette.text2 }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.1} {...hidden}>
+      <Circle cx="12" cy="8" r="3.6" />
+      <Path d="M5 20c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5" />
+    </Svg>
+  );
+}
+
 export function CaretIcon({ size = 14 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2.8} {...hidden}>
@@ -134,15 +154,6 @@ export function HeartIcon({ size = 22, filled = false, color = palette.ink }: { 
 }
 
 /** Recipe star: outline when off, filled (ink) when on. */
-/** Bookmark: the Saved pill on the add-food sheet (the app had no Saved icon). */
-export function BookmarkIcon({ size = 14, color = palette.ink }: { size?: number; color?: ColorValue }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2} {...hidden}>
-      <Path d="M6 3h12v18l-6-4.5L6 21z" />
-    </Svg>
-  );
-}
-
 export function StarIcon({ size = 22, filled = false }: { size?: number; filled?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={palette.ink} strokeWidth={2} fill={filled ? palette.ink : 'none'} {...hidden}>
@@ -225,6 +236,17 @@ export function RedoIcon({ size = 18, color = palette.text2 }: { size?: number; 
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2.4} {...hidden}>
       <Path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" />
+    </Svg>
+  );
+}
+
+/** The cart on the recipe page's "Add to shopping list" button. */
+export function CartIcon({ size = 20, color = palette.ink }: { size?: number; color?: ColorValue }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" {...line} stroke={color} strokeWidth={2} {...hidden}>
+      <Path d="M3 4h2l2.2 11h10.3L20 7H6" />
+      <Circle cx={9} cy={19} r={1.3} />
+      <Circle cx={16} cy={19} r={1.3} />
     </Svg>
   );
 }

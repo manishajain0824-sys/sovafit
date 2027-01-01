@@ -162,6 +162,7 @@ export type Database = {
           billing_lock_min_build: number | null
           billing_usd_checkout: boolean
           coach_db_two_step: boolean
+          community_recipes_min_build: number | null
           id: boolean
           ios_latest_build: number
           ios_min_build: number
@@ -191,6 +192,7 @@ export type Database = {
           billing_lock_min_build?: number | null
           billing_usd_checkout?: boolean
           coach_db_two_step?: boolean
+          community_recipes_min_build?: number | null
           id?: boolean
           ios_latest_build?: number
           ios_min_build?: number
@@ -220,6 +222,7 @@ export type Database = {
           billing_lock_min_build?: number | null
           billing_usd_checkout?: boolean
           coach_db_two_step?: boolean
+          community_recipes_min_build?: number | null
           id?: boolean
           ios_latest_build?: number
           ios_min_build?: number
@@ -696,6 +699,207 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      assistant_access: {
+        Row: {
+          added_at: string
+          added_by: string | null
+          coach_id: string
+          workspace_id: string
+        }
+        Insert: {
+          added_at?: string
+          added_by?: string | null
+          coach_id: string
+          workspace_id: string
+        }
+        Update: {
+          added_at?: string
+          added_by?: string | null
+          coach_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_access_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assistant_call_log: {
+        Row: {
+          at: string
+          cache_read_tokens: number
+          cache_write_tokens: number
+          call_no: number
+          id: number
+          input_tokens: number
+          micro_usd: number
+          output_tokens: number
+          question_id: string | null
+          stop: string
+        }
+        Insert: {
+          at?: string
+          cache_read_tokens: number
+          cache_write_tokens: number
+          call_no: number
+          id?: never
+          input_tokens: number
+          micro_usd: number
+          output_tokens: number
+          question_id?: string | null
+          stop: string
+        }
+        Update: {
+          at?: string
+          cache_read_tokens?: number
+          cache_write_tokens?: number
+          call_no?: number
+          id?: never
+          input_tokens?: number
+          micro_usd?: number
+          output_tokens?: number
+          question_id?: string | null
+          stop?: string
+        }
+        Relationships: []
+      }
+      assistant_calls: {
+        Row: {
+          coach_id: string
+          id: string
+          reserved_micro_usd: number
+          started_at: string
+          workspace_id: string
+        }
+        Insert: {
+          coach_id: string
+          id?: string
+          reserved_micro_usd: number
+          started_at?: string
+          workspace_id: string
+        }
+        Update: {
+          coach_id?: string
+          id?: string
+          reserved_micro_usd?: number
+          started_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_calls_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assistant_coach_day: {
+        Row: {
+          calls: number
+          coach_id: string
+          day: string
+          micro_usd: number
+        }
+        Insert: {
+          calls?: number
+          coach_id: string
+          day: string
+          micro_usd?: number
+        }
+        Update: {
+          calls?: number
+          coach_id?: string
+          day?: string
+          micro_usd?: number
+        }
+        Relationships: []
+      }
+      assistant_feedback: {
+        Row: {
+          answer_kind: string
+          coach_id: string
+          created_at: string
+          id: string
+          question: string | null
+          reason: string | null
+          thumb: string
+          workspace_id: string
+        }
+        Insert: {
+          answer_kind: string
+          coach_id: string
+          created_at?: string
+          id?: string
+          question?: string | null
+          reason?: string | null
+          thumb: string
+          workspace_id: string
+        }
+        Update: {
+          answer_kind?: string
+          coach_id?: string
+          created_at?: string
+          id?: string
+          question?: string | null
+          reason?: string | null
+          thumb?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_feedback_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assistant_spend: {
+        Row: {
+          micro_usd: number
+          month: string
+          stopped_at: string | null
+        }
+        Insert: {
+          micro_usd: number
+          month: string
+          stopped_at?: string | null
+        }
+        Update: {
+          micro_usd?: number
+          month?: string
+          stopped_at?: string | null
+        }
+        Relationships: []
+      }
+      assistant_usage: {
+        Row: {
+          bucket: string
+          calls: number
+          scope: string
+          subject: string
+        }
+        Insert: {
+          bucket: string
+          calls: number
+          scope: string
+          subject: string
+        }
+        Update: {
+          bucket?: string
+          calls?: number
+          scope?: string
+          subject?: string
+        }
+        Relationships: []
       }
       automation_runs: {
         Row: {
@@ -2014,6 +2218,35 @@ export type Database = {
           },
         ]
       }
+      client_assistant_choices: {
+        Row: {
+          allowed: boolean
+          client_id: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          allowed: boolean
+          client_id: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          allowed?: boolean
+          client_id?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_assistant_choices_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_documents: {
         Row: {
           client_id: string
@@ -3202,8 +3435,48 @@ export type Database = {
           },
         ]
       }
+      coach_meal_shares: {
+        Row: {
+          client_id: string
+          coach_meal_id: string
+          created_at: string
+          shared_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          client_id: string
+          coach_meal_id: string
+          created_at?: string
+          shared_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          client_id?: string
+          coach_meal_id?: string
+          created_at?: string
+          shared_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coach_meal_shares_workspace_id_coach_meal_id_fkey"
+            columns: ["workspace_id", "coach_meal_id"]
+            isOneToOne: false
+            referencedRelation: "coach_meals"
+            referencedColumns: ["workspace_id", "id"]
+          },
+          {
+            foreignKeyName: "coach_meal_shares_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       coach_meals: {
         Row: {
+          audience: string
           calories: number | null
           carbs_g: number | null
           created_at: string
@@ -3219,10 +3492,12 @@ export type Database = {
           photo_thumb_path: string | null
           photo_width: number | null
           protein_g: number | null
+          shared_all_at: string | null
           updated_at: string
           workspace_id: string
         }
         Insert: {
+          audience?: string
           calories?: number | null
           carbs_g?: number | null
           created_at?: string
@@ -3238,10 +3513,12 @@ export type Database = {
           photo_thumb_path?: string | null
           photo_width?: number | null
           protein_g?: number | null
+          shared_all_at?: string | null
           updated_at?: string
           workspace_id: string
         }
         Update: {
+          audience?: string
           calories?: number | null
           carbs_g?: number | null
           created_at?: string
@@ -3257,6 +3534,7 @@ export type Database = {
           photo_thumb_path?: string | null
           photo_width?: number | null
           protein_g?: number | null
+          shared_all_at?: string | null
           updated_at?: string
           workspace_id?: string
         }
@@ -4364,6 +4642,128 @@ export type Database = {
           },
         ]
       }
+      community_recipes: {
+        Row: {
+          author_id: string
+          categories: string[] | null
+          community_id: string
+          cook_minutes: number | null
+          cooked_weight_g: number | null
+          description: string | null
+          fingerprint: string
+          how_to: string | null
+          how_to_marks: Json | null
+          id: string
+          ingredients: Json | null
+          name: string | null
+          numbers: Json | null
+          photo_height: number | null
+          photo_path: string | null
+          photo_thumb_path: string | null
+          photo_width: number | null
+          post_id: string
+          prep_minutes: number | null
+          recipe_id: string
+          shared_at: string
+          source_updated_at: string
+          stop_reason: string | null
+          stopped_at: string | null
+          stopped_by: string | null
+          updated_at: string
+          workspace_id: string
+          yield_servings: number | null
+        }
+        Insert: {
+          author_id: string
+          categories?: string[] | null
+          community_id: string
+          cook_minutes?: number | null
+          cooked_weight_g?: number | null
+          description?: string | null
+          fingerprint: string
+          how_to?: string | null
+          how_to_marks?: Json | null
+          id?: string
+          ingredients?: Json | null
+          name?: string | null
+          numbers?: Json | null
+          photo_height?: number | null
+          photo_path?: string | null
+          photo_thumb_path?: string | null
+          photo_width?: number | null
+          post_id: string
+          prep_minutes?: number | null
+          recipe_id: string
+          shared_at?: string
+          source_updated_at: string
+          stop_reason?: string | null
+          stopped_at?: string | null
+          stopped_by?: string | null
+          updated_at?: string
+          workspace_id: string
+          yield_servings?: number | null
+        }
+        Update: {
+          author_id?: string
+          categories?: string[] | null
+          community_id?: string
+          cook_minutes?: number | null
+          cooked_weight_g?: number | null
+          description?: string | null
+          fingerprint?: string
+          how_to?: string | null
+          how_to_marks?: Json | null
+          id?: string
+          ingredients?: Json | null
+          name?: string | null
+          numbers?: Json | null
+          photo_height?: number | null
+          photo_path?: string | null
+          photo_thumb_path?: string | null
+          photo_width?: number | null
+          post_id?: string
+          prep_minutes?: number | null
+          recipe_id?: string
+          shared_at?: string
+          source_updated_at?: string
+          stop_reason?: string | null
+          stopped_at?: string | null
+          stopped_by?: string | null
+          updated_at?: string
+          workspace_id?: string
+          yield_servings?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "community_recipes_community_id_author_id_fkey"
+            columns: ["community_id", "author_id"]
+            isOneToOne: false
+            referencedRelation: "community_members"
+            referencedColumns: ["community_id", "user_id"]
+          },
+          {
+            foreignKeyName: "community_recipes_community_id_workspace_id_fkey"
+            columns: ["community_id", "workspace_id"]
+            isOneToOne: false
+            referencedRelation: "communities"
+            referencedColumns: ["id", "workspace_id"]
+          },
+          {
+            foreignKeyName: "community_recipes_recipe_id_fkey"
+            columns: ["recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_recipes_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       community_reports: {
         Row: {
           comment_id: string | null
@@ -4377,6 +4777,7 @@ export type Database = {
           resolution: string | null
           resolved_at: string | null
           resolved_by: string | null
+          share_id: string | null
           target_author_id: string | null
           target_body: string
           target_image_count: number
@@ -4395,6 +4796,7 @@ export type Database = {
           resolution?: string | null
           resolved_at?: string | null
           resolved_by?: string | null
+          share_id?: string | null
           target_author_id?: string | null
           target_body?: string
           target_image_count?: number
@@ -4413,6 +4815,7 @@ export type Database = {
           resolution?: string | null
           resolved_at?: string | null
           resolved_by?: string | null
+          share_id?: string | null
           target_author_id?: string | null
           target_body?: string
           target_image_count?: number
@@ -4439,6 +4842,13 @@ export type Database = {
             columns: ["post_id"]
             isOneToOne: false
             referencedRelation: "community_posts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "community_reports_share_id_fkey"
+            columns: ["share_id"]
+            isOneToOne: false
+            referencedRelation: "community_recipes"
             referencedColumns: ["id"]
           },
           {
@@ -7940,6 +8350,7 @@ export type Database = {
       }
       recipes: {
         Row: {
+          audience: string
           categories: string[]
           cook_minutes: number | null
           cooked_weight_g: number | null
@@ -7950,6 +8361,7 @@ export type Database = {
           how_to: string
           how_to_marks: Json
           id: string
+          is_saved_copy: boolean
           name: string
           notes: string | null
           owner_id: string | null
@@ -7959,11 +8371,15 @@ export type Database = {
           photo_thumb_path: string | null
           photo_width: number | null
           prep_minutes: number | null
+          saved_from_share_id: string | null
+          saved_from_user_id: string | null
+          shared_all_at: string | null
           updated_at: string
           workspace_id: string
           yield_servings: number
         }
         Insert: {
+          audience?: string
           categories?: string[]
           cook_minutes?: number | null
           cooked_weight_g?: number | null
@@ -7974,6 +8390,7 @@ export type Database = {
           how_to?: string
           how_to_marks?: Json
           id?: string
+          is_saved_copy?: boolean
           name: string
           notes?: string | null
           owner_id?: string | null
@@ -7983,11 +8400,15 @@ export type Database = {
           photo_thumb_path?: string | null
           photo_width?: number | null
           prep_minutes?: number | null
+          saved_from_share_id?: string | null
+          saved_from_user_id?: string | null
+          shared_all_at?: string | null
           updated_at?: string
           workspace_id: string
           yield_servings: number
         }
         Update: {
+          audience?: string
           categories?: string[]
           cook_minutes?: number | null
           cooked_weight_g?: number | null
@@ -7998,6 +8419,7 @@ export type Database = {
           how_to?: string
           how_to_marks?: Json
           id?: string
+          is_saved_copy?: boolean
           name?: string
           notes?: string | null
           owner_id?: string | null
@@ -8007,6 +8429,9 @@ export type Database = {
           photo_thumb_path?: string | null
           photo_width?: number | null
           prep_minutes?: number | null
+          saved_from_share_id?: string | null
+          saved_from_user_id?: string | null
+          shared_all_at?: string | null
           updated_at?: string
           workspace_id?: string
           yield_servings?: number
@@ -8017,6 +8442,13 @@ export type Database = {
             columns: ["current_version_id"]
             isOneToOne: false
             referencedRelation: "recipe_versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recipes_saved_from_share_id_fkey"
+            columns: ["saved_from_share_id"]
+            isOneToOne: false
+            referencedRelation: "community_recipes"
             referencedColumns: ["id"]
           },
           {
@@ -8320,6 +8752,45 @@ export type Database = {
             columns: ["list_id"]
             isOneToOne: false
             referencedRelation: "shopping_lists"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shopping_list_recipes: {
+        Row: {
+          created_at: string
+          list_id: string
+          recipe_id: string
+          servings: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          list_id: string
+          recipe_id: string
+          servings: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          list_id?: string
+          recipe_id?: string
+          servings?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shopping_list_recipes_list_id_fkey"
+            columns: ["list_id"]
+            isOneToOne: false
+            referencedRelation: "shopping_lists"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shopping_list_recipes_recipe_id_fkey"
+            columns: ["recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
             referencedColumns: ["id"]
           },
         ]
@@ -9337,6 +9808,42 @@ export type Database = {
         Args: { p_client: string; p_day: string; p_workspace: string }
         Returns: boolean
       }
+      admin_assistant_access_add: {
+        Args: { p_coach: string; p_workspace: string }
+        Returns: boolean
+      }
+      admin_assistant_access_list: {
+        Args: never
+        Returns: {
+          added_at: string
+          added_by_email: string
+          coach_email: string
+          coach_id: string
+          coach_name: string
+          coach_role: string
+          workspace_id: string
+          workspace_name: string
+        }[]
+      }
+      admin_assistant_access_remove: {
+        Args: { p_coach: string; p_workspace: string }
+        Returns: boolean
+      }
+      admin_assistant_client_switch_live: { Args: never; Returns: boolean }
+      admin_assistant_feedback: {
+        Args: { p_limit?: number }
+        Returns: {
+          answer_kind: string
+          coach_id: string
+          created_at: string
+          id: string
+          question: string
+          reason: string
+          thumb: string
+          workspace_id: string
+        }[]
+      }
+      admin_assistant_usage: { Args: never; Returns: Json }
       admin_audit: {
         Args: { p_limit?: number }
         Returns: {
@@ -9697,6 +10204,245 @@ export type Database = {
           p_program_id: string
           p_start_date: string
         }
+        Returns: string
+      }
+      assistant_assign_meal_plan: {
+        Args: {
+          p_clients: Json
+          p_plan: Json
+          p_starts_on: string
+          p_weeks: number
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_client_allowed: {
+        Args: { p_client: string; p_workspace: string }
+        Returns: boolean
+      }
+      assistant_client_swaps: {
+        Args: { p_client: string; p_workspace: string }
+        Returns: Json
+      }
+      assistant_clients_off: {
+        Args: { p_workspace: string }
+        Returns: {
+          client_id: string
+          first_name: string
+          last_name: string
+        }[]
+      }
+      assistant_create_workout: {
+        Args: {
+          p_date: string
+          p_doc: Json
+          p_targets: Json
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_end_meal_plan: {
+        Args: {
+          p_assignment: string
+          p_client: string
+          p_last_day: string
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_ids_off: {
+        Args: { p_ids: string[]; p_workspace: string }
+        Returns: string[]
+      }
+      assistant_log_call: {
+        Args: {
+          p_cache_read: number
+          p_cache_write: number
+          p_call_no: number
+          p_input: number
+          p_micro_usd: number
+          p_output: number
+          p_question: string
+          p_stop: string
+        }
+        Returns: undefined
+      }
+      assistant_meal_clients: {
+        Args: { p_clients: string[]; p_workspace: string }
+        Returns: {
+          cannot_eat: string[]
+          cannot_eat_own: string[]
+          client_id: string
+          diet: string[]
+          leave_out: string[]
+          leave_out_own: string[]
+          mark: string
+          min_calories: number
+          runs: Json
+        }[]
+      }
+      assistant_meal_foods: {
+        Args: { p_names: string[]; p_workspace: string }
+        Returns: {
+          asked: string
+          carbs_g: number
+          fat_g: number
+          food_id: string
+          kcal: number
+          name: string
+          own: boolean
+          protein_g: number
+          serving_label: string
+          version_id: string
+        }[]
+      }
+      assistant_meal_recipes: {
+        Args: { p_workspace: string }
+        Returns: {
+          carbs_g: number
+          categories: string[]
+          fat_g: number
+          ingredients: Json
+          kcal: number
+          name: string
+          protein_g: number
+          recipe_id: string
+          version_id: string
+        }[]
+      }
+      assistant_my_units: { Args: { p_workspace: string }; Returns: Json }
+      assistant_quota: {
+        Args: { p_coach: string; p_workspace: string }
+        Returns: Json
+      }
+      assistant_reaches_me: { Args: never; Returns: boolean }
+      assistant_read_clients: {
+        Args: { p_workspace: string }
+        Returns: {
+          client_id: string
+          first_name: string
+          joined_at: string
+          last_name: string
+        }[]
+      }
+      assistant_read_finished: {
+        Args: { p_since: string; p_workspace: string }
+        Returns: {
+          client_id: string
+          finished_at: string
+        }[]
+      }
+      assistant_read_inbox: {
+        Args: { p_workspace: string }
+        Returns: {
+          client_id: string
+          last_from_client: boolean
+          last_message_at: string
+          unread: number
+        }[]
+      }
+      assistant_read_messages: {
+        Args: { p_client: string; p_limit: number; p_workspace: string }
+        Returns: {
+          body: string
+          from_client: boolean
+          sent_at: string
+        }[]
+      }
+      assistant_read_week: {
+        Args: {
+          p_client: string
+          p_from: string
+          p_to: string
+          p_workspace: string
+        }
+        Returns: {
+          done: boolean
+          name: string
+          scheduled_on: string
+        }[]
+      }
+      assistant_refund_call: { Args: { p_call: string }; Returns: boolean }
+      assistant_send_feedback: {
+        Args: {
+          p_kind: string
+          p_question?: string
+          p_reason?: string
+          p_thumb: string
+          p_workspace: string
+        }
+        Returns: undefined
+      }
+      assistant_set_calories: {
+        Args: {
+          p_calories: number
+          p_checked: boolean
+          p_client: string
+          p_mark: string
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_set_client_swaps: {
+        Args: { p_client: string; p_on: boolean; p_workspace: string }
+        Returns: Json
+      }
+      assistant_set_my_units: {
+        Args: {
+          p_distance: string
+          p_mark: string
+          p_weight: string
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_set_temporary_goal: {
+        Args: {
+          p_calories: number
+          p_checked: boolean
+          p_client: string
+          p_ends_on: string
+          p_mark: string
+          p_starts_on: string
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_set_week_plan: {
+        Args: {
+          p_checked: boolean
+          p_client: string
+          p_extra_carbs_g: number
+          p_high_days: number[]
+          p_mark: string
+          p_starts_on: string
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_settings_client: {
+        Args: { p_client: string; p_workspace: string }
+        Returns: Json
+      }
+      assistant_settle_call: {
+        Args: { p_call: string; p_micro_usd: number }
+        Returns: boolean
+      }
+      assistant_start_call: {
+        Args: {
+          p_coach: string
+          p_reserve_micro_usd: number
+          p_workspace: string
+        }
+        Returns: Json
+      }
+      assistant_swaps_on_for_all: {
+        Args: { p_mark: string; p_new_clients: boolean; p_workspace: string }
+        Returns: Json
+      }
+      assistant_swaps_overview: { Args: { p_workspace: string }; Returns: Json }
+      assistant_take_call: {
+        Args: { p_coach: string; p_workspace: string }
         Returns: string
       }
       attach_client_form: {
@@ -10132,6 +10878,10 @@ export type Database = {
         Args: { p_community_id: string }
         Returns: number
       }
+      community_recipe_reshare_blocked: {
+        Args: { p_recipe: string }
+        Returns: boolean
+      }
       copy_client_workout: {
         Args: {
           p_client_id: string
@@ -10401,6 +11151,7 @@ export type Database = {
       is_client_in: { Args: { uid: string; ws: string }; Returns: boolean }
       is_coach_anywhere: { Args: never; Returns: boolean }
       is_coach_of: { Args: { ws: string }; Returns: boolean }
+      is_group_admin: { Args: { p_group_id: string }; Returns: boolean }
       is_library_workout_of: {
         Args: { w: string; ws: string }
         Returns: boolean
@@ -10408,6 +11159,14 @@ export type Database = {
       is_member_of: { Args: { ws: string }; Returns: boolean }
       is_system_write: { Args: never; Returns: boolean }
       is_visible_in_community: { Args: { p_user: string }; Returns: boolean }
+      join_confirmed_coach: {
+        Args: { p_token?: string; p_workspace_id?: string }
+        Returns: {
+          outcome: string
+          workspace_id: string
+          workspace_name: string
+        }[]
+      }
       json_number_ok: {
         Args: {
           hi: number
@@ -10537,6 +11296,15 @@ export type Database = {
         Returns: undefined
       }
       my_access: { Args: never; Returns: Json }
+      my_assistant_choices: {
+        Args: never
+        Returns: {
+          allowed: boolean
+          decided: boolean
+          workspace_id: string
+        }[]
+      }
+      my_assistant_workspace: { Args: never; Returns: string }
       my_automation_nudges: {
         Args: never
         Returns: {
@@ -10604,7 +11372,10 @@ export type Database = {
       my_client_today: { Args: { p_workspace: string }; Returns: string }
       my_client_workspaces: { Args: never; Returns: string[] }
       my_coach_workspaces: { Args: never; Returns: string[] }
+      my_community_recipes: { Args: never; Returns: string[] }
+      my_group_avatar_files: { Args: never; Returns: string[] }
       my_group_ids: { Args: never; Returns: string[] }
+      my_group_people: { Args: never; Returns: string[] }
       my_i1_card_switches: { Args: never; Returns: Json }
       my_locked_workspaces: { Args: never; Returns: string[] }
       my_metric_layout: { Args: { p_workspace: string }; Returns: Json }
@@ -10747,6 +11518,7 @@ export type Database = {
         Args: { p_limit?: number }
         Returns: string[]
       }
+      recipe_source_line: { Args: { p_recipe: string }; Returns: string }
       reclaim_workout_log: { Args: { p_log_id: string }; Returns: Json }
       record_agreements_for: {
         Args: { p_agreements: Json; p_source: string; p_user_id: string }
@@ -10771,6 +11543,7 @@ export type Database = {
         Args: { p_community_id: string; p_user_id: string }
         Returns: undefined
       }
+      remove_community_recipe: { Args: { p_id: string }; Returns: undefined }
       remove_group_member: {
         Args: { p_group_id: string; p_user_id: string }
         Returns: undefined
@@ -10795,6 +11568,10 @@ export type Database = {
           p_post_id?: string
           p_reason: string
         }
+        Returns: string
+      }
+      report_community_recipe: {
+        Args: { p_note?: string; p_reason: string; p_share: string }
         Returns: string
       }
       report_group_message: {
@@ -10927,6 +11704,10 @@ export type Database = {
         Args: { p_doc: Json; p_expected_revision: number; p_workspace: string }
         Returns: number
       }
+      save_community_recipe: {
+        Args: { p_new_id: string; p_photo?: Json; p_share_id: string }
+        Returns: Json
+      }
       save_corrective_exercise: {
         Args: {
           p_direction: string
@@ -10998,6 +11779,21 @@ export type Database = {
         }
         Returns: string
       }
+      save_nutrition_goal_and_week_plan: {
+        Args: {
+          p_client_id: string
+          p_effective_from: string
+          p_goal: Json
+          p_high_days_from?: string
+          p_hints_on?: boolean
+          p_manual_high_dates?: string[]
+          p_note?: string
+          p_plan: Json
+          p_positive_on?: boolean
+          p_workspace_id: string
+        }
+        Returns: Json
+      }
       save_nutrition_temp_goal: {
         Args: {
           p_calories: number
@@ -11024,7 +11820,7 @@ export type Database = {
           p_positive_on?: boolean
           p_workspace_id: string
         }
-        Returns: string
+        Returns: Json
       }
       save_nutrition_week_plan_days: {
         Args: {
@@ -11139,12 +11935,20 @@ export type Database = {
         Args: { p_client: string; p_required: string[]; p_workspace: string }
         Returns: undefined
       }
+      set_coach_meal_audience: {
+        Args: { p_audience: string; p_meal_id: string }
+        Returns: undefined
+      }
       set_community_post_pinned: {
         Args: { p_pinned: boolean; p_post_id: string }
         Returns: undefined
       }
       set_form_pin_order: {
         Args: { p_ids: string[]; p_workspace: string }
+        Returns: undefined
+      }
+      set_group_admin: {
+        Args: { p_admin: boolean; p_group_id: string; p_user_id: string }
         Returns: undefined
       }
       set_group_chat_icon: {
@@ -11180,6 +11984,10 @@ export type Database = {
       }
       set_message_reaction: {
         Args: { p_message_id: string; p_reaction: string }
+        Returns: undefined
+      }
+      set_my_assistant_choice: {
+        Args: { p_allowed: boolean; p_workspace: string }
         Returns: undefined
       }
       set_my_client_flag_healed: {
@@ -11249,14 +12057,70 @@ export type Database = {
         Args: { p_program_id: string; p_weeks: number }
         Returns: number
       }
+      set_recipe_audience: {
+        Args: { p_audience: string; p_recipe_id: string }
+        Returns: undefined
+      }
       set_required_metrics_for_all: {
         Args: { p_required: string[]; p_workspace: string }
         Returns: number
       }
       set_share_usage: { Args: { p_on: boolean }; Returns: undefined }
+      set_shopping_recipe: {
+        Args: {
+          p_list: string
+          p_recipe: string
+          p_servings: number
+          p_untick: string[]
+        }
+        Returns: undefined
+      }
       set_workout_swap_for_all: {
         Args: { p_new_clients?: boolean; p_on: boolean; p_workspace: string }
         Returns: number
+      }
+      share_coach_meal: {
+        Args: { p_client_ids: string[]; p_meal_id: string }
+        Returns: number
+      }
+      share_community_recipe: {
+        Args: { p_body?: string; p_post_id: string; p_recipe: string }
+        Returns: {
+          author_id: string
+          categories: string[] | null
+          community_id: string
+          cook_minutes: number | null
+          cooked_weight_g: number | null
+          description: string | null
+          fingerprint: string
+          how_to: string | null
+          how_to_marks: Json | null
+          id: string
+          ingredients: Json | null
+          name: string | null
+          numbers: Json | null
+          photo_height: number | null
+          photo_path: string | null
+          photo_thumb_path: string | null
+          photo_width: number | null
+          post_id: string
+          prep_minutes: number | null
+          recipe_id: string
+          shared_at: string
+          source_updated_at: string
+          stop_reason: string | null
+          stopped_at: string | null
+          stopped_by: string | null
+          updated_at: string
+          workspace_id: string
+          yield_servings: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "community_recipes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       share_new_workout_any_time: {
         Args: { p_client_id: string; p_doc: Json; p_workspace_id: string }
@@ -11275,6 +12139,15 @@ export type Database = {
       share_recipe: {
         Args: { p_client_ids: string[]; p_recipe_id: string }
         Returns: number
+      }
+      share_recipes_and_meals: {
+        Args: {
+          p_all: boolean
+          p_client_ids: string[]
+          p_meal_ids: string[]
+          p_recipe_ids: string[]
+        }
+        Returns: Json
       }
       share_workout_any_time: {
         Args: { p_client_id: string; p_new_id: string; p_workout_id: string }
@@ -11336,6 +12209,7 @@ export type Database = {
         Returns: string
       }
       sticker_set2_on: { Args: never; Returns: boolean }
+      stop_community_recipe: { Args: { p_id: string }; Returns: undefined }
       storage_objects_for_user: {
         Args: { p_user: string }
         Returns: {
@@ -11421,11 +12295,54 @@ export type Database = {
         Returns: string[]
       }
       unregister_push_device: { Args: { p_token: string }; Returns: undefined }
+      unshare_coach_meal: {
+        Args: { p_client_ids: string[]; p_meal_id: string }
+        Returns: number
+      }
       unshare_recipe: {
         Args: { p_client_ids: string[]; p_recipe_id: string }
         Returns: number
       }
       untouched_library_copies: { Args: { p_ids: string[] }; Returns: string[] }
+      update_community_recipe: {
+        Args: { p_id: string }
+        Returns: {
+          author_id: string
+          categories: string[] | null
+          community_id: string
+          cook_minutes: number | null
+          cooked_weight_g: number | null
+          description: string | null
+          fingerprint: string
+          how_to: string | null
+          how_to_marks: Json | null
+          id: string
+          ingredients: Json | null
+          name: string | null
+          numbers: Json | null
+          photo_height: number | null
+          photo_path: string | null
+          photo_thumb_path: string | null
+          photo_width: number | null
+          post_id: string
+          prep_minutes: number | null
+          recipe_id: string
+          shared_at: string
+          source_updated_at: string
+          stop_reason: string | null
+          stopped_at: string | null
+          stopped_by: string | null
+          updated_at: string
+          workspace_id: string
+          yield_servings: number | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "community_recipes"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       update_meal_item: {
         Args: {
           p_item_id: string

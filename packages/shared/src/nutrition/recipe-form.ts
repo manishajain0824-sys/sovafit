@@ -237,13 +237,23 @@ export function recipeTimesLine(prep: number | null, cook: number | null): strin
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+/** The recipe page's one time: prep and cook together, "30 min" or "1 h 30 min"; null when neither is set. */
+export function recipeTotalTimeLine(prep: number | null, cook: number | null): string | null {
+  const total = (prep ?? 0) + (cook ?? 0);
+  return total > 0 ? minutesLine(total).replace(/^about /, '') : null;
+}
+
 /** "Whole recipe: 1,828 kcal, 1,397 g, 4 servings". */
 export function recipeWholeLine(totals: { kcal: number; grams: number; servings: number }): string {
   const s = Math.round(totals.servings * 100) / 100;
   return `Whole recipe: ${group(totals.kcal)} kcal, ${group(totals.grams)} g, ${s} ${s === 1 ? 'serving' : 'servings'}`;
 }
 
-/** "Shared with 3 clients" / "Not shared yet" for a list row. */
-export function recipeSharedLabel(count: number): string {
-  return count === 0 ? 'Not shared yet' : count === 1 ? 'Shared with 1 client' : `Shared with ${count} clients`;
+/** Who gets a recipe or coach Meal: the clients picked for it, or every client. */
+export type RecipeAudience = 'picked' | 'all';
+
+/** "All clients" / "Shared with 3" / "Not shared" for a list row. */
+export function recipeSharedLabel(count: number, audience: RecipeAudience = 'picked'): string {
+  if (audience === 'all') return 'All clients';
+  return count === 0 ? 'Not shared' : `Shared with ${count}`;
 }

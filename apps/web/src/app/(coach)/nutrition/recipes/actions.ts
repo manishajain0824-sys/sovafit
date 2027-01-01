@@ -16,6 +16,7 @@ import {
   saveRecipeArgs,
   type FoodHit,
   type FoodVersionRow,
+  type LibraryKind,
   type LoggableFood,
   type RecipeCategory,
   type RecipeFoodHit,
@@ -140,7 +141,7 @@ export async function shareRecipe(recipeId: string, clientIds: string[]): Promis
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc('share_recipe', { p_recipe_id: recipeId, p_client_ids: ids });
   if (error) return fail(isRateLimited(error) ? 'rate_limited' : 'recipe_share_failed', where);
-  revalidatePath(`/nutrition/recipes/${recipeId}`);
+  revalidatePath('/nutrition/recipes', 'layout');
   return { ok: true, count: Number(data ?? 0) };
 }
 
@@ -153,7 +154,110 @@ export async function unshareRecipe(recipeId: string, clientIds: string[]): Prom
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc('unshare_recipe', { p_recipe_id: recipeId, p_client_ids: ids });
   if (error) return fail(isRateLimited(error) ? 'rate_limited' : 'recipe_unshare_failed', where);
-  revalidatePath(`/nutrition/recipes/${recipeId}`);
+  revalidatePath('/nutrition/recipes', 'layout');
+  return { ok: true, count: Number(data ?? 0) };
+}
+
+// ---- One recipe list: recipes and coach Meals shared together ------------------------------------------------------
+
+const MAX_ITEMS = 100; // MAX_SHARE_ITEMS: what share_recipes_and_meals takes
+const uniqueUuids = (ids: readonly string[], max: number): string[] | null => {
+  const unique = [...new Set(ids)];
+  return unique.length <= max && unique.every(isUuid) ? unique : null;
+};
+
+export type ShareRequest = { recipeIds: string[]; mealIds: string[]; clientIds: string[]; all: boolean };
+export type DoneOutcome = { ok: true } | ActionFailure;
+
+/** Shares the chosen recipes and Meals with the picked clients, or with all clients. It only adds; safe to repeat. */
+export async function shareSeveral(request: ShareRequest): Promise<DoneOutcome> {
+  await requireCoach();
+  const where = 'action:recipes.shareSeveral';
+  const recipes = uniqueUuids(request.recipeIds, MAX_ITEMS);
+  const meals = uniqueUuids(request.mealIds, MAX_ITEMS);
+  const clients = request.all ? [] : uniqueUuids(request.clientIds, MAX_SHARE_IDS);
+  if (!recipes || !meals || !clients) return fail('request_invalid', where);
+  const items = recipes.length + meals.length;
+  if (items === 0 || items > MAX_ITEMS || (!request.all && clients.length === 0)) return fail('request_invalid', where);
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc('share_recipes_and_meals', { p_recipe_ids: recipes, p_meal_ids: meals, p_client_ids: clients, p_all: request.all });
+  if (error) return fail(isRateLimited(error) ? 'rate_limited' : 'recipe_share_failed', where);
+  revalidatePath('/nutrition/recipes', 'layout');
+  return { ok: true };
+}
+
+async function setPicked(kind: LibraryKind, id: string) {
+  const supabase = await createServerSupabase();
+  return kind === 'recipe'
+    ? supabase.rpc('set_recipe_audience', { p_recipe_id: id, p_audience: 'picked' })
+    : supabase.rpc('set_coach_meal_audience', { p_meal_id: id, p_audience: 'picked' });
+}
+
+/** Turns "All clients" off. The ticked clients get their own share first, so they never lose it on the way. */
+export async function turnAllOff(kind: LibraryKind, id: string, keepClientIds: string[]): Promise<DoneOutcome> {
+  await requireCoach();
+  const where = 'action:recipes.turnAllOff';
+  const keep = uniqueUuids(keepClientIds, MAX_SHARE_IDS);
+  if (!isUuid(id) || !keep) return fail('request_invalid', where);
+  if (keep.length > 0) {
+    const shared = await shareSeveral({ recipeIds: kind === 'recipe' ? [id] : [], mealIds: kind === 'meal' ? [id] : [], clientIds: keep, all: false });
+    if (!shared.ok) return shared;
+  }
+  const { error } = await setPicked(kind, id);
+  if (error) return fail(isRateLimited(error) ? 'rate_limited' : 'recipe_unshare_failed', where);
+  revalidatePath('/nutrition/recipes', 'layout');
+  return { ok: true };
+}
+
+const MAX_SHARE_PASSES = 5; // each pass reads up to 1,000 rows (the API's row limit)
+
+/** The clients with their own share of this item right now, or null when that cannot be read. */
+async function readShareClientIds(workspaceId: string, kind: LibraryKind, id: string): Promise<string[] | null> {
+  const supabase = await createServerSupabase();
+  const query =
+    kind === 'recipe'
+      ? supabase.from('recipe_shares').select('client_id').eq('workspace_id', workspaceId).eq('recipe_id', id)
+      : supabase.from('coach_meal_shares').select('client_id').eq('workspace_id', workspaceId).eq('coach_meal_id', id);
+  const { data, error } = await query.order('client_id').limit(1000);
+  return error || !data ? null : data.map((row) => row.client_id);
+}
+
+/**
+ * Unshare for an item all clients have: all clients off, then every client share removed.
+ * The shares are read here, after the switch, and read again until none are left.
+ */
+export async function unshareEveryone(kind: LibraryKind, id: string): Promise<DoneOutcome> {
+  const { workspaceId } = await requireCoach();
+  const where = 'action:recipes.unshareEveryone';
+  if (!isUuid(id)) return fail('request_invalid', where);
+  const { error } = await setPicked(kind, id);
+  if (error) return fail(isRateLimited(error) ? 'rate_limited' : 'recipe_unshare_failed', where);
+  for (let pass = 0; pass < MAX_SHARE_PASSES; pass++) {
+    const ids = await readShareClientIds(workspaceId, kind, id);
+    if (!ids) break;
+    if (ids.length === 0) {
+      revalidatePath('/nutrition/recipes', 'layout');
+      return { ok: true };
+    }
+    for (let from = 0; from < ids.length; from += MAX_SHARE_IDS) {
+      const chunk = ids.slice(from, from + MAX_SHARE_IDS);
+      const gone = kind === 'recipe' ? await unshareRecipe(id, chunk) : await unshareMeal(id, chunk);
+      if (!gone.ok) return gone;
+    }
+  }
+  return fail('recipe_unshare_failed', where);
+}
+
+/** Stops sharing a coach Meal with the picked clients. Meals they already logged keep their numbers. */
+export async function unshareMeal(mealId: string, clientIds: string[]): Promise<ShareOutcome> {
+  await requireCoach();
+  const where = 'action:recipes.unshareMeal';
+  const ids = asIds(clientIds);
+  if (!isUuid(mealId) || !ids) return fail('request_invalid', where);
+  const supabase = await createServerSupabase();
+  const { data, error } = await supabase.rpc('unshare_coach_meal', { p_meal_id: mealId, p_client_ids: ids });
+  if (error) return fail(isRateLimited(error) ? 'rate_limited' : 'recipe_unshare_failed', where);
+  revalidatePath('/nutrition/recipes', 'layout');
   return { ok: true, count: Number(data ?? 0) };
 }
 

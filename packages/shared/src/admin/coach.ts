@@ -41,6 +41,8 @@ export const AdminCoachResponse = z.union([
     clientsEmailed: z.number(),
     emailsFailed: z.number(),
     accountsNotDeleted: z.number(),
+    /** Some files could not be removed: the same request again removes them. */
+    filesLeft: z.boolean().default(false),
   }),
   z.object({
     reset: z.literal(true),

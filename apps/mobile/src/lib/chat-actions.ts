@@ -11,7 +11,7 @@ export type ChatKind = 'group' | 'private';
 
 /**
  * Why an action did not happen. `offline`: no answer (today's no-connection banner shows). `too_late`: the 15 minutes
- * to edit are over. `gone`: the database says the message was deleted or removed meanwhile (the thread is read
+ * to edit, or the 2 days to delete, are over. `gone`: the database says the message was deleted or removed meanwhile (the thread is read
  * again). `archived`: the group was archived meanwhile. `denied`: I am not allowed, and the database does not say the
  * message is gone (I left or was removed, I blocked its sender, or my account is paused): the thread is read again and
  * an edit stays open. `refused`: anything else. `message` says what to show.
@@ -38,6 +38,7 @@ export function toActionError(error: unknown, fallback: ErrorCode, status?: unkn
   if (isNetworkFailure(error) || isSignedOutAnswer(status)) return new ChatActionError('offline', errorMessage(fallback));
   const e = (typeof error === 'object' && error !== null ? error : {}) as { code?: string; message?: string; hint?: string | null };
   if (e.hint === 'edit_too_late') return new ChatActionError('too_late', errorMessage('message_edit_too_late'));
+  if (e.hint === 'delete_too_late') return new ChatActionError('too_late', errorMessage('message_delete_too_late'));
   // Only the database saying so: a plain "not allowed" also comes for a paused account or a group I am no longer in.
   if (e.hint === 'message_gone') return new ChatActionError('gone', errorMessage('message_gone'));
   if (e.hint === 'group_archived') return new ChatActionError('archived', errorMessage('group_archived'));

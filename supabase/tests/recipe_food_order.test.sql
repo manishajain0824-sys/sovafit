@@ -20,7 +20,9 @@ update public.foods f set current_version_id = v.id from public.food_versions v,
 -- A hidden alias that starts with the word doesn't lift the loaf over a plain food that only has the word.
 insert into public.food_aliases (food_id, alias, lang) select id, 'qzorbian bread', 'en' from rfo where name = 'Flat qzorbian loaf';
 
-select ok((select p.prosecdef and p.proconfig @> array['search_path=""', 'enable_seqscan=off', 'plan_cache_mode=force_custom_plan', 'pg_trgm.similarity_threshold=0.29']
+-- The 0.29 similarity threshold is set inside the body (hosted Supabase refuses a pg_trgm SET clause).
+select ok((select p.prosecdef and p.proconfig @> array['search_path=""', 'enable_seqscan=off', 'plan_cache_mode=force_custom_plan']
+    and not exists (select 1 from unnest(p.proconfig) c where c like 'pg_trgm.%')
   from pg_proc p where p.oid = 'public.search_recipe_foods(uuid, text, integer, integer)'::regprocedure),
   'still security definer with its pinned settings');
 select ok(has_function_privilege('authenticated', 'public.search_recipe_foods(uuid, text, integer, integer)', 'execute')

@@ -1,14 +1,15 @@
-/** The Nutrition page's tabs (N2 PR6). Meals is the existing /meals page; Recipes and Meal plans live under /nutrition. */
-export type NutritionTab = 'meals' | 'recipes' | 'plans';
+/** The Nutrition page's tabs. Quick recipes (coach Meals) keep their pages under /meals and belong to Recipes. */
+export type NutritionTab = 'recipes' | 'plans';
 
 export const NUTRITION_TABS: ReadonlyArray<{ id: NutritionTab; label: string; href: string }> = [
-  { id: 'meals', label: 'Meals', href: '/meals' },
   { id: 'recipes', label: 'Recipes', href: '/nutrition/recipes' },
   { id: 'plans', label: 'Meal plans', href: '/nutrition/plans' },
 ];
 
 /** Which tab a path belongs to (recipe pages included); null outside Nutrition. */
 export function nutritionTabFor(pathname: string): NutritionTab | null {
-  const hit = NUTRITION_TABS.find((t) => pathname === t.href || pathname.startsWith(`${t.href}/`));
+  const under = (base: string) => pathname === base || pathname.startsWith(`${base}/`);
+  if (under('/meals')) return 'recipes';
+  const hit = NUTRITION_TABS.find((t) => under(t.href));
   return hit?.id ?? null;
 }

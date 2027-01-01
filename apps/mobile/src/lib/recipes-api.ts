@@ -7,6 +7,7 @@ import {
   type FoodVersionRow,
   type LoggableFood,
   RECIPE_PHOTO_BUCKET,
+  clientShareTimes,
   coachMealPhotoPaths,
   isAlreadyUploaded,
   saveRecipeArgs,
@@ -26,23 +27,61 @@ function toError(e: { code?: string | undefined; message?: string } | null | und
   return new FoodCallError(e?.code ?? null, isNetworkFailure(e), isNoSignal(e));
 }
 
-/** Every recipe I can see, with its current version and (for coach recipes) when it was shared with me. */
+/** When I joined this workspace; null when unknown (the list then shows without it). */
+async function fetchJoinedAt(userId: string, workspaceId: string): Promise<string | null> {
+  const { data } = await supabase.from('workspace_members').select('created_at').eq('workspace_id', workspaceId).eq('user_id', userId).maybeSingle();
+  return data?.created_at ?? null;
+}
+
+async function fetchRecipeShares(userId: string, workspaceId: string): Promise<{ id: string; at: string }[]> {
+  const { data, error } = await supabase.from('recipe_shares').select('recipe_id, created_at').eq('client_id', userId).eq('workspace_id', workspaceId);
+  if (error) throw toError(error);
+  return data.map((s) => ({ id: s.recipe_id, at: s.created_at }));
+}
+
+/** Every recipe I can see, with its current version and (for coach recipes) when it became mine. */
 export async function fetchRecipes(userId: string, workspaceId: string): Promise<RecipeItem[]> {
-  const [recipes, shares] = await Promise.all([
-    supabase.from('recipes').select(RECIPE_COLUMNS).eq('workspace_id', workspaceId).is('deleted_at', null).limit(500),
-    supabase.from('recipe_shares').select('recipe_id, created_at').eq('client_id', userId).eq('workspace_id', workspaceId),
+  const [recipes, shares, joinedAt] = await Promise.all([
+    supabase.from('recipes').select(`${RECIPE_COLUMNS}, audience, shared_all_at` as const).eq('workspace_id', workspaceId).is('deleted_at', null).limit(500),
+    fetchRecipeShares(userId, workspaceId),
+    fetchJoinedAt(userId, workspaceId),
   ]);
   if (recipes.error) throw toError(recipes.error);
-  if (shares.error) throw toError(shares.error);
   const versionIds = recipes.data.flatMap((r) => (r.current_version_id ? [r.current_version_id] : []));
   const versions = versionIds.length === 0 ? { data: [], error: null } : await supabase.from('recipe_versions').select(RECIPE_VERSION_COLUMNS).in('id', versionIds);
   if (versions.error) throw toError(versions.error);
   const byVersion = new Map(versions.data.map((v) => [v.id, v]));
-  const sharedAt = new Map(shares.data.map((s) => [s.recipe_id, s.created_at]));
+  const sharedAt = clientShareTimes(recipes.data, shares, joinedAt);
   return recipes.data.flatMap((r) => {
-    const item = recipeFromRows(r, r.current_version_id ? byVersion.get(r.current_version_id) : undefined, sharedAt.get(r.id) ?? null);
+    const item = recipeFromRows(r, r.current_version_id ? byVersion.get(r.current_version_id) : undefined, sharedAt[r.id] ?? null);
     return item ? [item] : [];
   });
+}
+
+/** When each of my coach's Meals (quick recipes) became mine, by Meal id. */
+export async function fetchMealShareTimes(userId: string, workspaceId: string): Promise<Record<string, string>> {
+  const [meals, shares, joinedAt] = await Promise.all([
+    supabase.from('coach_meals').select('id, audience, shared_all_at').eq('workspace_id', workspaceId).is('deleted_at', null).limit(500),
+    supabase.from('coach_meal_shares').select('coach_meal_id, created_at').eq('client_id', userId).eq('workspace_id', workspaceId),
+    fetchJoinedAt(userId, workspaceId),
+  ]);
+  if (meals.error) throw toError(meals.error);
+  if (shares.error) throw toError(shares.error);
+  return clientShareTimes(meals.data, shares.data.map((s) => ({ id: s.coach_meal_id, at: s.created_at })), joinedAt);
+}
+
+/** How many coach recipes (not Meals) are shared with me. */
+export async function fetchCoachRecipeCount(workspaceId: string): Promise<number> {
+  const { count, error } = await supabase
+    .from('recipes')
+    .select('id', { count: 'exact' })
+    .eq('workspace_id', workspaceId)
+    .eq('owner_role', 'coach')
+    .is('deleted_at', null)
+    .not('current_version_id', 'is', null)
+    .limit(1);
+  if (error) throw toError(error);
+  return count ?? 0;
 }
 
 export type RecipeIngredientRow = { id: string; name: string; brand: string | null; servingLabel: string; quantity: number; grams: number; foodVersionId: string };
@@ -58,11 +97,18 @@ export async function fetchRecipeIngredients(recipeId: string): Promise<RecipeIn
   return data.map((r) => ({ id: r.id, name: r.name, brand: r.brand, servingLabel: r.serving_label, quantity: Number(r.quantity), grams: Number(r.grams), foodVersionId: r.food_version_id }));
 }
 
-/** When my coach shared recipes with me, newest first (the bell reads this; no push). */
+/** When my coach shared recipes and Meals with me, newest first (the bell reads this; no push). */
 export async function fetchShareTimes(userId: string, workspaceId: string): Promise<string[]> {
-  const { data, error } = await supabase.from('recipe_shares').select('created_at').eq('client_id', userId).eq('workspace_id', workspaceId).order('created_at', { ascending: false }).limit(200);
-  if (error) throw toError(error);
-  return data.map((r) => r.created_at);
+  const [recipes, shares, joinedAt, meals] = await Promise.all([
+    supabase.from('recipes').select('id, audience, shared_all_at').eq('workspace_id', workspaceId).eq('owner_role', 'coach').is('deleted_at', null).limit(500),
+    fetchRecipeShares(userId, workspaceId),
+    fetchJoinedAt(userId, workspaceId),
+    // Meals that cannot be read must not silence the recipes.
+    fetchMealShareTimes(userId, workspaceId).catch((): Record<string, string> => ({})),
+  ]);
+  if (recipes.error) throw toError(recipes.error);
+  const times = [...Object.values(clientShareTimes(recipes.data, shares, joinedAt)), ...Object.values(meals)];
+  return times.sort((a, b) => Date.parse(b) - Date.parse(a));
 }
 
 /** Short-lived links to recipe photos, by path. Missing ones are left out (a plain tile shows). */

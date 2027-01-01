@@ -144,6 +144,25 @@ describe('group thread actions', () => {
     expect(names('[role="menuitem"]')).toEqual(['Copy', 'Delete message']);
   });
 
+  it('drops Delete message after the 2 days to delete; Copy stays', async () => {
+    await mount([msg({ id: 'a', senderId: ME, createdAt: ago(2 * 24 * 60 - 5) }), msg({ id: 'b', senderId: ME, createdAt: ago(2 * 24 * 60 + 1) })], actions());
+    click(tool('a', 'more'));
+    expect(names('[role="menuitem"]')).toEqual(['Copy', 'Delete message']);
+    act(() => void document.querySelector('[role="menu"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    click(tool('b', 'more'));
+    expect(names('[role="menuitem"]')).toEqual(['Copy']);
+  });
+
+  it('a server refusal of a late delete keeps the question open with the plain 2-days line', async () => {
+    const late = actions({ delete: vi.fn(async () => ({ ok: false as const, code: 'message_delete_too_late' as const })) });
+    await mount([msg({ id: 'm1', senderId: ME })], late);
+    click(tool('m1', 'more'));
+    click([...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent?.includes('Delete message'))!);
+    const q = ask.mock.calls[0]![0] as { onConfirm: () => Promise<{ ok: boolean; code?: string }> };
+    expect(await q.onConfirm()).toEqual({ ok: false, code: 'message_delete_too_late' });
+    expect(item('m1').textContent).not.toContain('You deleted this message');
+  });
+
   it('leaves a private thread exactly as it was: no buttons, no wrapper, no extra attributes', async () => {
     await mount([msg({ id: 'm1', senderId: ME, body: 'Mine' }), msg({ id: 'm2', body: 'Theirs' })], undefined);
     expect(host.querySelector('[data-tool], [data-reaction-pill], [data-bubble], [data-message-id], [data-mine], [data-lifted]')).toBeNull();
@@ -1040,5 +1059,34 @@ describe('"Seen" and a deleted message', () => {
     );
     expect(item('b').textContent).not.toContain('Seen');
     expect(item('a').textContent).toContain('Seen');
+  });
+});
+
+describe('thread history', () => {
+  const at = (n: number) => msg({ id: `m${n}`, createdAt: ago(100 - n) });
+  /** Newest first, as the server answers. */
+  const page = (...ns: number[]) => ns.map(at).reverse();
+  const shown = () => [...host.querySelectorAll('[data-message-id]')].map((e) => e.getAttribute('data-message-id'));
+  const earlier = () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Show earlier'))!;
+
+  it('after a reconnect with more new messages than a page, earlier messages continue from the latest page', async () => {
+    const load = vi.fn(async (before?: string) => (before ? page(5, 6) : page(7, 8)));
+    await mount([at(1), at(2)], actions(), undefined, { load }, { pageSize: 2 });
+    await act(async () => live.onReady?.());
+    expect(shown()).toEqual(['m7', 'm8']);
+    click(earlier());
+    await act(async () => {});
+    expect(load).toHaveBeenLastCalledWith(at(7).createdAt);
+  });
+
+  it('a change to an older message not on screen leaves the place to continue from alone', async () => {
+    const load = vi.fn(async () => page(2, 3));
+    fromChange = () => ({ message: { ...at(1), body: '', selfDeleted: true, deletedAt: new Date().toISOString() } });
+    await mount([at(3), at(4)], actions(), undefined, { load }, { pageSize: 2 });
+    await act(async () => live.onChange?.('group_messages', {}));
+    expect(shown()).toEqual(['m3', 'm4']);
+    click(earlier());
+    await act(async () => {});
+    expect(load).toHaveBeenLastCalledWith(at(3).createdAt);
   });
 });

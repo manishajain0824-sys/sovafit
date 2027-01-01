@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateWeekPlan, type NutritionGoal } from '@caltracker/shared';
-import { manualIssueLine, nextRadioIndex, weekHasNoPreview, planSummary, applyFix, draftFromRow, draftToPlan, fixChoices, floorFor, newDraft, planFromRow, planIssueLines, previewOf, type WeekPlanRow } from './week-plan-editor';
+import { manualIssueLine, nextRadioIndex, weekHasNoPreview, planSummary, draftFromRow, draftToPlan, shownHighDays, toggleManualDate, typedExtra, floorFor, newDraft, planFromRow, planIssueLines, previewOf, type WeekPlanRow } from './week-plan-editor';
 
 const base: NutritionGoal = { calories: 1990, protein: 150, carbs: 190, fat: 60 };
 const MON = '2026-12-07';
@@ -66,7 +66,7 @@ describe('draftToPlan', () => {
       },
     });
   });
-  it('training / rest macros must stay within 300 g of the daily goal', () => {
+  it('training / rest macros must stay within 300 g of the daily calories', () => {
     const d = { ...newDraft(base), pattern: 'training_rest' as const, training: { protein: '150', carbs: '500', fat: '60' } };
     expect(draftToPlan(d, base)).toMatchObject({ ok: false, errors: { training_carbs: expect.stringContaining('490') as string } });
   });
@@ -87,7 +87,7 @@ describe('base goal changes flow through a saved training / rest plan', () => {
 });
 
 describe('previewOf', () => {
-  it('zigzag: seven tiles, higher days first-class, and the week adds to 7 x the daily goal', () => {
+  it('zigzag: seven tiles, higher days first-class, and the week adds to 7 x the daily calories', () => {
     const p = previewOf(base, { pattern: 'zigzag', highDays: [6, 7], extra: { protein: 0, carbs: 60, fat: 10 } }, MON, new Set(), 1200);
     expect(p.days.map((d) => d.kind)).toEqual(['lower', 'lower', 'lower', 'lower', 'lower', 'higher', 'higher']);
     expect(p.total).toBe(1990 * 7);
@@ -105,62 +105,49 @@ describe('previewOf', () => {
   });
 });
 
-describe('floor errors and their fixes', () => {
-  const lowBase: NutritionGoal = { calories: 1500, protein: 110, carbs: 150, fat: 45 };
-  const draft = { ...newDraft(lowBase), pattern: 'zigzag' as const, highDays: [4, 5, 6], extra: { protein: '0', carbs: '120', fat: '40' } };
+describe('errors that still stop a save', () => {
+  const lowBase: NutritionGoal = { ...base, calories: 1500, protein: 150, carbs: 110, fat: 50 };
 
-  it('words the error like the mockup', () => {
-    const plan = (draftToPlan(draft, lowBase) as { plan: Parameters<typeof validateWeekPlan>[1] }).plan;
-    const v = validateWeekPlan(lowBase, plan, 1200);
-    expect(planIssueLines(v.errors)[0]).toMatch(/^Lower days would be [\d,]+ kcal, below the 1,200 kcal floor\./);
+  it('says nothing about a minimum: under it is a warning, not an error', () => {
+    const draft = { ...newDraft(lowBase), highDays: [5, 6, 7], extra: { protein: '0', carbs: '100', fat: '0' } };
+    const parsed = draftToPlan(draft, lowBase);
+    if (!parsed.ok) throw new Error('parse');
+    expect(validateWeekPlan(lowBase, parsed.plan, 0).errors).toEqual([]);
   });
 
-  it('offers reduce extras, fewer days, raise the average and switch pattern', () => {
-    const plan = (draftToPlan(draft, lowBase) as { plan: Parameters<typeof validateWeekPlan>[1] }).plan;
-    const v = validateWeekPlan(lowBase, plan, 1200);
-    const ids = fixChoices(draft, lowBase, v.errors).map((c) => c.id);
-    expect(ids).toEqual(expect.arrayContaining(['reduce_extra', 'raise_base', 'to_training_rest']));
+  it('plain lines for a day under 0', () => {
+    expect(planIssueLines([{ code: 'floor_day', kinds: ['rest'], floorKcal: 0, lowestKcal: -10, options: [] }])[0]).toBe('Rest day would go below 0 kcal. Lower the cut.');
+  });
+});
+
+describe('the level works on typed grams and the shown week', () => {
+  const zig = { ...newDraft(base), highDays: [6, 7] };
+  const monday = '2026-12-28';
+
+  it('a blank or unreadable box counts as 0', () => {
+    expect(typedExtra({ protein: '', carbs: ' 45 ', fat: 'x' })).toEqual({ protein: 0, carbs: 45, fat: 0 });
   });
 
-  it('applying reduce extras clears the error and lists what changed', () => {
-    const plan = (draftToPlan(draft, lowBase) as { plan: Parameters<typeof validateWeekPlan>[1] }).plan;
-    const v = validateWeekPlan(lowBase, plan, 1200);
-    const choice = fixChoices(draft, lowBase, v.errors).find((c) => c.id === 'reduce_extra')!;
-    const out = applyFix(draft, choice, lowBase);
-    expect(out.changes.length).toBeGreaterThan(0);
-    const next = draftToPlan(out.draft, lowBase) as { ok: true; plan: Parameters<typeof validateWeekPlan>[1] };
-    expect(validateWeekPlan(lowBase, next.plan, 1200).errors).toEqual([]);
-    expect(Number(out.draft.extra.carbs)).toBeLessThan(300);
+  it('chosen weekdays are the higher days of every week', () => {
+    expect(shownHighDays(zig, monday, new Set())).toEqual([6, 7]);
   });
 
-  it('applying fewer higher days keeps the first days', () => {
-    const fewer = { ...draft, extra: { protein: '0', carbs: '120', fat: '0' } };
-    const plan = (draftToPlan(fewer, lowBase) as { plan: Parameters<typeof validateWeekPlan>[1] }).plan;
-    const v = validateWeekPlan(lowBase, plan, 1200);
-    const choice = fixChoices(fewer, lowBase, v.errors).find((c) => c.id === 'fewer_high_days');
-    if (choice) expect(applyFix(fewer, choice, lowBase).draft.highDays.length).toBeLessThan(3);
+  it('scheduled shows that week’s workout days, none when there are none', () => {
+    const d = { ...zig, highDaysFrom: 'scheduled' as const };
+    expect(shownHighDays(d, monday, new Set(['2026-12-29', '2027-01-01']))).toEqual([2, 5]);
+    expect(shownHighDays(d, monday, new Set())).toEqual([]);
   });
 
-  it('training / rest with the base at the floor: Raise to is offered and clears the error', () => {
-    const b = { ...base, calories: 1200 };
-    const d = { ...newDraft(b), pattern: 'training_rest' as const, rest: { protein: String(b.protein), carbs: String(b.carbs - 20), fat: String(b.fat) } };
-    const plan = (draftToPlan(d, b) as { plan: Parameters<typeof validateWeekPlan>[1] }).plan;
-    const v = validateWeekPlan(b, plan, 1200);
-    const choice = fixChoices(d, b, v.errors).find((c) => c.id === 'raise_override')!;
-    expect(choice.title).toBe('Raise to 1,200 kcal');
-    const next = draftToPlan(applyFix(d, choice, b).draft, b) as { ok: true; plan: Parameters<typeof validateWeekPlan>[1] };
-    expect(validateWeekPlan(b, next.plan, 1200).errors).toEqual([]);
+  it('the first tap on an unpicked week starts from the workout days still to come', () => {
+    expect(toggleManualDate([], '2027-01-02', monday, '2026-12-30', [1, 4])).toEqual(['2026-12-31', '2027-01-02']);
   });
 
-  it('training / rest under the floor: raise the day to the floor', () => {
-    const d = { ...newDraft(base), pattern: 'training_rest' as const, training: { protein: '150', carbs: '240', fat: '65' }, rest: { protein: '100', carbs: '60', fat: '40' } };
-    const plan = (draftToPlan(d, base) as { plan: Parameters<typeof validateWeekPlan>[1] }).plan;
-    const v = validateWeekPlan(base, plan, 1200);
-    expect(planIssueLines(v.errors)[0]).toBe('Rest day is 1,090 kcal, below the 1,200 kcal floor.');
-    const choice = fixChoices(d, base, v.errors).find((c) => c.id === 'raise_override')!;
-    const out = applyFix(d, choice, base);
-    const next = draftToPlan(out.draft, base) as { ok: true; plan: Parameters<typeof validateWeekPlan>[1] };
-    expect(validateWeekPlan(base, next.plan, 1200).errors).toEqual([]);
+  it('removes a picked day and keeps other weeks', () => {
+    expect(toggleManualDate(['2026-12-31', '2027-01-05'], '2026-12-31', monday, '2026-12-30', [])).toEqual(['2027-01-05']);
+  });
+
+  it('leaves a past day alone', () => {
+    expect(toggleManualDate(['2026-12-28'], '2026-12-28', monday, '2026-12-30', [1])).toEqual(['2026-12-28']);
   });
 });
 

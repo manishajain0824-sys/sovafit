@@ -8,7 +8,7 @@ import { AdaptiveDialog, Button, ButtonLink, ErrorText, PageHeader, type Adaptiv
 import type { ErrorCode } from '@caltracker/shared';
 import { removeCoachMeal } from './actions';
 import { loggedNote, mealEditHref, mealsListHref } from './meal-labels';
-import { MealTile } from './meal-list';
+import { MealTile } from './meal-tile';
 import styles from './meals.module.css';
 
 const MACRO_NAME: Record<MacroKey, string> = { calories: 'Calories', protein: 'Protein', carbs: 'Carbs', fat: 'Fat' };
@@ -39,7 +39,7 @@ export function MealDetail({ meal, query }: { meal: MealDetailValue; query: stri
         className={styles.panelHeader}
         titleId="meal-title"
         title={meal.name}
-        back={{ href: mealsListHref(query), label: 'Meals' }}
+        back={{ href: mealsListHref(query), label: 'Recipes' }}
         subtitle={logged}
         action={
           <ButtonLink href={mealEditHref(meal.id, query)} size="compact" phSafe>

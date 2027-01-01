@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { chatInStack, COACH_CHAT_HREF, COACH_PROFILE_HREF, coachProfileHint, openChatFrom, type NavState } from './coach-nav';
+import { chatInStack, COACH_CHAT_HREF, COACH_INFO_HREF, COACH_MEDIA_HREF, COACH_PROFILE_HREF, COACH_SEARCH_HREF, chatInfoHint, coachProfileHint, openChatFrom, type NavState } from './coach-nav';
 
 describe('coach navigation (build 13: chat first)', () => {
   it('the chat is the root of the coach stack, so Back from the Coach screen lands on it', () => {
@@ -24,6 +24,14 @@ describe('coach navigation (build 13: chat first)', () => {
     expect(openChatFrom('/coach-meals/0b0f6a1e-2c55-4f7e-9d4e-3a1b2c3d4e5f', false)).toBe('push');
   });
 
+  it('treats the one recipe list, which the Coach screen opens, the same way (no second chat)', () => {
+    for (const path of ['/recipes', '/recipes/0b0f6a1e-2c55-4f7e-9d4e-3a1b2c3d4e5f', '/recipes/edit']) {
+      expect(openChatFrom(path)).toBe('dismissTo');
+      expect(openChatFrom(path, false)).toBe('push');
+    }
+    expect(openChatFrom('/recipes-archive')).toBe('navigate');
+  });
+
   it('finds the chat in the open stacks', () => {
     const tabs = { name: '(tabs)' };
     const meals = { name: 'coach-meals' };
@@ -43,5 +51,15 @@ describe('coach navigation (build 13: chat first)', () => {
   it("the header hint names the coach's first name", () => {
     expect(coachProfileHint('Maya')).toBe('Opens Maya’s profile');
     expect(coachProfileHint(null)).toBe('Opens your coach’s profile');
+  });
+
+  it('Chat info, Search and Media sit above the chat, so Show in chat goes back down to it', () => {
+    expect([COACH_INFO_HREF, COACH_SEARCH_HREF, COACH_MEDIA_HREF]).toEqual(['/coach/info', '/coach/search', '/coach/media']);
+    for (const path of [COACH_INFO_HREF, COACH_SEARCH_HREF, COACH_MEDIA_HREF]) expect(openChatFrom(path)).toBe('dismissTo');
+  });
+
+  it("the header hint says the coach's name opens Chat info", () => {
+    expect(chatInfoHint('Maya')).toBe('Opens chat info: search, photos and Maya’s profile');
+    expect(chatInfoHint(null)).toBe('Opens chat info: search, photos and your coach’s profile');
   });
 });

@@ -3,10 +3,15 @@
 .inner { display: flex; flex-direction: column; gap: var(--ct-space-4-5); }
 .narrow { max-width: 760px; }
 .empty { margin: 0; font-size: var(--ct-size-body); color: var(--ct-ink-muted); }
+/* The recipe list on a desktop: the whole page stops short of the shell's bell (not only the header row), so "+ New" and
+   the search box end on one right edge. --coach-bell-room is 0 below 1200. */
+.listPage { max-width: min(1100px, calc(100% - var(--coach-bell-room, 0px))); }
+.listPage header > div { padding-right: 0; }
+/* Meal plans' title row is as high as the recipe list's (its + New), so the tabs sit at the same height on both. */
+.plansPage header > div { min-height: var(--ct-button-min-height); }
 .num { font-variant-numeric: lining-nums tabular-nums; }
 
-/* ---------- Tabs ---------- */
-.tabs { display: flex; gap: var(--ct-space-2); overflow-x: auto; scrollbar-width: none; }
+/* ---------- The recipe page's Ingredients / Instructions / Nutrition pills ---------- */
 .tab {
   display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--ct-space-4);
   border-radius: 999px; background: var(--ct-surface); color: var(--ct-ink-muted); text-decoration: none; white-space: nowrap;
@@ -15,8 +20,49 @@
 .tab:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
 .tabCurrent { background: var(--ct-card, var(--ct-bg)); color: var(--ct-ink); font-weight: 800; outline: var(--ct-border-width-secondary-button) solid var(--ct-ink); outline-offset: -1px; }
 
+@container (max-width: 599.98px) {
+  .tab { flex: 1; justify-content: center; }
+}
+
+/* ---------- Tabs ---------- */
+/* Recipes / Meal plans, on every Nutrition page: one bar of equal segments, the current one a raised pill. As wide as its
+   words on a wide page, the whole width on a phone. */
+.segTabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-self: flex-start; padding: 4px; border-radius: 26px; background: var(--ct-fill); border: 1px solid var(--ct-border); }
+.segTab {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; margin: -2px 0; padding: 0 calc(var(--ct-space-4) + 1px);
+  border: 0 solid transparent; border-block-width: 2px; background-clip: padding-box; border-radius: 20px / 22px;
+  color: var(--ct-text2); text-decoration: none; white-space: nowrap; font-size: 14px; font-weight: 800;
+}
+/* 40 px to look at (the link's colour stops inside its clear top and bottom edges), 46 px to press. */
+.segTab::after { content: ''; position: absolute; inset: -3px 0; }
+.segTab:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.segCurrent { background-color: var(--ct-card); color: var(--ct-text); }
+.segCurrent svg { color: var(--ct-primary); }
+/* The raised pill's edge and shadow, on the 40 px it is drawn on. */
+.segCurrent::before { content: ''; position: absolute; inset: 0; border: 1px solid var(--ct-card-edge); border-radius: 20px; box-shadow: var(--ct-shadow-sm); }
+@container (max-width: 599.98px) {
+  .segTabs { align-self: stretch; }
+}
+
 /* ---------- List ---------- */
 .listColumn { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
+.countRow { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); }
+.textButton { min-height: 44px; padding: 0; border: 0; background: none; color: var(--ct-copper-text); font: inherit; font-weight: 800; cursor: pointer; }
+.textButton:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); border-radius: var(--ct-radius-input); }
+.cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-3); }
+.card { gap: var(--ct-space-3); }
+.cardMain { display: flex; flex: 1; min-width: 0; min-height: 48px; align-items: center; gap: var(--ct-space-3); padding-inline-start: var(--ct-space-2); color: inherit; text-decoration: none; cursor: pointer; }
+.cardMain:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); border-radius: var(--ct-radius-input); }
+.cardText { display: flex; flex-direction: column; min-width: 0; }
+.cardName { font-weight: var(--ct-weight-button); overflow-wrap: anywhere; }
+.cardLine { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); font-variant-numeric: lining-nums tabular-nums; }
+.cardCheck { width: 22px; height: 22px; flex: none; accent-color: var(--ct-primary); }
+.shareChosen { flex: 1; }
+@media (max-width: 599.98px) {
+  .shareBar > div { flex: 1; }
+}
+/* The card's Share: an outlined pill as drawn, in every theme (the kit's action pill is filled or tinted). */
+.shareOutline > span { background: var(--ct-card); border: 1.5px solid var(--ct-control-edge); color: var(--ct-text); box-shadow: none; }
 .thumb { width: 48px; height: 48px; flex-shrink: 0; border-radius: var(--ct-radius-input); object-fit: cover; box-sizing: border-box; }
 .thumbInitial { display: flex; background: var(--ct-surface); align-items: center; justify-content: center; font-size: 20px; font-weight: var(--ct-weight-button); color: var(--ct-ink-muted); }
 
@@ -64,12 +110,17 @@
 .footerRow { display: flex; flex-wrap: wrap; gap: var(--ct-space-2); justify-content: flex-end; }
 
 /* ---------- Share picker ---------- */
-.pickList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ct-space-1); }
-.pick { display: flex; align-items: center; gap: var(--ct-space-3); min-height: 48px; padding: var(--ct-space-2) var(--ct-space-3); border-radius: var(--ct-radius-input); background: var(--ct-surface); }
+.allBox { display: flex; align-items: center; gap: var(--ct-space-3); min-height: 56px; padding: var(--ct-space-3) var(--ct-space-4); border: var(--ct-border-width-secondary-button) solid var(--ct-border-strong); border-radius: var(--ct-radius-input); background: var(--ct-surface); cursor: pointer; }
+.allBox input { width: 20px; height: 20px; flex: none; accent-color: var(--ct-primary); }
+.allText { display: flex; flex-direction: column; min-width: 0; }
+.pickList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.dimmed { opacity: 0.5; }
+.pick { display: flex; align-items: center; gap: var(--ct-space-3); min-height: 48px; padding: var(--ct-space-2) 0; border-bottom: 1px solid var(--ct-divider, var(--ct-border)); }
 .pick[data-locked] { opacity: 0.6; }
 .pick label { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--ct-space-3); cursor: pointer; }
 .pick[data-locked] label { cursor: not-allowed; }
-.pick input { width: 20px; height: 20px; flex: none; accent-color: var(--ct-ink); }
+.pick input { width: 20px; height: 20px; flex: none; accent-color: var(--ct-primary); }
+.pickGrow { flex: 1; }
 .pickName { min-width: 0; overflow-wrap: anywhere; font-weight: var(--ct-weight-button); }
 .pickNote { font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .tools { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); flex-wrap: wrap; }
@@ -79,7 +130,25 @@
 /* ---------- Recipe page (read-only view) ---------- */
 .view { container-type: inline-size; display: flex; flex-direction: column; gap: var(--ct-space-4-5); min-width: 0; }
 .viewBar { display: flex; align-items: center; gap: var(--ct-space-2); flex-wrap: wrap; }
-.viewBarGap { flex: 1; }
+/* The recipe page's action row: all 44 px. Back on the left, the rest on the right. */
+.roundButton, .viewMore > button {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; width: 44px; height: 44px; padding: 0;
+  border-radius: 50%; background: var(--ct-card); border: 1px solid var(--ct-card-edge); color: var(--ct-text); box-shadow: var(--ct-shadow-sm);
+}
+.viewMore > button:hover, .viewMore > button[aria-expanded='true'] { background: var(--ct-fill); }
+.roundButton:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: var(--ct-focus-ring-offset); }
+.viewBack { margin-right: auto; }
+.topButton { box-sizing: border-box; gap: 7px; height: 44px; min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 14.5px; font-weight: 800; white-space: nowrap; text-decoration: none; }
+.topOutline { background: var(--ct-card); border: 1.5px solid var(--ct-control-edge); color: var(--ct-text); box-shadow: none; }
+/* The narrowest phones: keep the row on one line. */
+@container (max-width: 339.98px) {
+  .viewBar { gap: 6px; }
+  .topButton { padding: 0 11px; }
+}
+/* Large text (the em follows the text size): the icons go, so ⋯ stays on the row. */
+@container (max-width: 17em) {
+  .topButton svg { display: none; }
+}
 .viewHero { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ct-space-6); min-width: 0; }
 .viewPhoto { width: 100%; aspect-ratio: 4 / 3; border-radius: var(--ct-radius-card); object-fit: cover; box-sizing: border-box; background: var(--ct-surface); }
 .viewPhotoEmpty { display: flex; align-items: center; justify-content: center; color: var(--ct-ink-muted); }
@@ -137,3 +206,15 @@
   .viewTitle { font-size: var(--ct-size-screen-title); }
   .viewMacros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* The search with the Filters button beside it, both on the card colour. */
+.searchRow { display: flex; gap: 8px; }
+.searchRow > .searchGrow { flex: 1; --search-border: var(--ct-control-edge); --ctx-input: var(--ct-card); }
+.searchGrow input { border-radius: 14px; }
+
+/* Who has it: a small tag on the card. Not shared: dashed, no dot. */
+.who { display: inline-flex; align-self: flex-start; align-items: center; gap: 5px; height: 22px; margin-top: 5px; padding: 0 9px; border: 1px solid transparent; border-radius: 11px; background: var(--ct-fill); color: var(--ct-text2); font-size: 12px; font-weight: 800; }
+.who > i { width: 7px; height: 7px; border-radius: 4px; background: var(--ct-primary); }
+.whoNone { border: 1px dashed var(--ct-control-edge); background: none; }
+/* The same tag under the recipe's name: 8 px under it, 12 px above the chips. */
+.who.viewWho { height: 24px; padding: 0 10px; gap: 6px; border-radius: 12px; margin: calc(8px - var(--ct-space-4)) 0 calc(12px - var(--ct-space-4)); }

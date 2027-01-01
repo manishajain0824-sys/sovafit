@@ -8,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
-import { mergeOutbox, unreadCount, type OutboxItem, type ReactionKey } from '@caltracker/shared';
+import { mergeOutbox, unreadCount, type OutboxItem, type ReactionKey, type QuoteChange } from '@caltracker/shared';
 import { deleteOwnMessage, editMessage, setReaction } from './chat-actions';
 import { seenCoachMessageId, type CoachMessage } from './coach-chat-logic';
 
@@ -34,7 +34,7 @@ import { useCoachReactions } from './use-coach-reactions';
 import { useCoachThread } from './use-coach-thread';
 
 export type ThreadItem = CoachMessage | OutboxItem;
-export type Draft = { body: string; photos: OutboxPhoto[] };
+export type Draft = { body: string; photos: OutboxPhoto[]; replyToId?: string | undefined };
 
 type MessagesState = {
   /** 'offline' when the thread could not be read; messages written meanwhile still wait in the outbox. */
@@ -56,6 +56,15 @@ type MessagesState = {
   unread: number;
   seenId: string | null;
   hasMore: boolean;
+  /** Goes up when a message that isn't held changed (use-coach-thread). */
+  offPage: number;
+  quoteChanges: readonly QuoteChange[];
+  /** Opened at one message (search, "Show in chat"): newer messages are still to come. */
+  hasNewer: boolean;
+  /** Opens the chat at one message; false when it is deleted or out of reach (the latest are shown then). */
+  jumpTo: (messageId: string) => Promise<boolean>;
+  /** "Show newer messages". Throws when it fails. */
+  loadNewer: () => Promise<void>;
   send: (draft: Draft) => void;
   retry: (clientMsgId: string) => void;
   /** Deletes a failed message (it will never be sent). */
@@ -108,7 +117,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
 
   // The messages held, with both read marks (use-coach-thread): a fresh read replaces them, so a missed edit or delete
   // still arrives, and of two copies of one message the newer edit or delete stays.
-  const { messages, hasMore, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier: readEarlier } = useCoachThread(me);
+  const { messages, offPage, quoteChanges, hasMore, hasNewer, awayFromLatest, myReadAt, theirReadAt, live, heardRead, readAgain, loadEarlier: readEarlier, jumpTo: readAround, leaveAway, loadNewer: readNewer } = useCoachThread(me);
 
   // Reactions: read and heard only while the chat is on screen (use-coach-reactions).
   const { reactions, reactMine, syncReactions } = useCoachReactions(conversationId, viewing, messages);
@@ -274,7 +283,8 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
 
   // Mark read only while the Coach tab is on screen AND the app is in the foreground (never from a locked phone).
   useEffect(() => {
-    if (markingRef.current) return;
+    // Not while a jump loads or newer messages are still to come: the server marks everything up to now as read.
+    if (markingRef.current || awayFromLatest) return;
     if (!shouldMarkRead({ viewing, appActive, conversationId, latestFromCoach, myReadAt }) || !conversationId || latestFromCoach === null) return;
     markingRef.current = true;
     serverMarkRead(conversationId)
@@ -283,13 +293,15 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       .finally(() => {
         markingRef.current = false;
       });
-  }, [viewing, appActive, conversationId, latestFromCoach, myReadAt, me, heardRead]);
+  }, [viewing, appActive, conversationId, latestFromCoach, myReadAt, me, heardRead, awayFromLatest]);
 
   const send = useCallback(
     (draft: Draft) => {
       const id = convRef.current;
       const box = boxRef.current;
       if (!id || !box) return;
+      // Sent while away from the latest (opened at a search result): back to the latest, where it will be.
+      void leaveAway(id).then(syncReactions, () => undefined);
       const clientMsgId = randomUUID();
       const createdAt = new Date().toISOString();
       void (async () => {
@@ -307,11 +319,12 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
           createdAt,
           photos: queued,
           state: 'sending',
+          ...(draft.replyToId ? { replyToId: draft.replyToId } : null),
         });
         await box.flush();
       })();
     },
-    [],
+    [leaveAway, syncReactions],
   );
   const retry = useCallback((clientMsgId: string) => void boxRef.current?.retry(clientMsgId), []);
   const remove = useCallback((clientMsgId: string) => void boxRef.current?.remove(clientMsgId), []);
@@ -324,6 +337,31 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
     if (ids.length > 0) syncReactions(ids);
   }, [readEarlier, syncReactions]);
 
+  const jumpTo = useCallback(
+    async (messageId: string) => {
+      const id = convRef.current;
+      if (!id) return false;
+      const read = await readAround(id, messageId);
+      if (read.ids.length > 0) syncReactions(read.ids);
+      return read.found;
+    },
+    [readAround, syncReactions],
+  );
+  const loadNewer = useCallback(async () => {
+    const id = convRef.current;
+    if (!id) return;
+    const ids = await readNewer(id);
+    if (ids.length > 0) syncReactions(ids);
+  }, [readNewer, syncReactions]);
+  // Off the chat screen the newest messages are held again: the badges count from them.
+  const viewingChanged = useCallback(
+    (on: boolean) => {
+      setViewing(on);
+      if (!on && convRef.current) void leaveAway(convRef.current).then(syncReactions, () => undefined);
+    },
+    [leaveAway, syncReactions],
+  );
+
   const value = useMemo<MessagesState>(() => {
     const outbox: OutboxItem[] = entries.map((e) => ({
       clientMsgId: e.clientMsgId,
@@ -331,6 +369,7 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       imagePaths: e.photos.map((p) => photoUri(p.thumbUri)),
       createdAt: e.createdAt,
       state: e.state,
+      ...(e.replyToId ? { replyToId: e.replyToId } : null),
     }));
     return {
       status,
@@ -348,14 +387,19 @@ function Loaded({ me, workspaceId, children }: { me: string; workspaceId: string
       // Never on a message I deleted: it moves to my last seen message that is still there.
       seenId: seenCoachMessageId(messages, me, theirReadAt),
       hasMore,
+      offPage,
+      quoteChanges,
+      hasNewer,
+      jumpTo,
+      loadNewer,
       send,
       retry,
       remove,
       reload,
       loadEarlier,
-      setViewing,
+      setViewing: viewingChanged,
     };
-  }, [status, busy, conversationId, me, messages, reactions, reactTo, editOwn, deleteOwn, entries, myReadAt, theirReadAt, hasMore, send, retry, remove, reload, loadEarlier]);
+  }, [status, busy, conversationId, me, messages, reactions, reactTo, editOwn, deleteOwn, entries, myReadAt, theirReadAt, hasMore, offPage, quoteChanges, hasNewer, jumpTo, loadNewer, send, retry, remove, reload, loadEarlier, viewingChanged]);
 
   return <MessagesContext.Provider value={value}>{children}</MessagesContext.Provider>;
 }

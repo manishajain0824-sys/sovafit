@@ -1,0 +1,142 @@
+# Food tab > Recipes: the tabs, the one Filters button and its sheet. The coach shares "E2E Rice bowl" (65 kcal, 1 g
+# protein, 14 g carbs a serving, 30 minutes), "Protein oats" (450 kcal, 35 g protein, 52 g carbs) and "E2E Plain snack"
+# (a meal with no numbers, so no quick pick matches it). Screenshots: the list, the sheet, a filter on, each tab.
+# They are taken in the simulator's current look; run once in Light and once in Dark.
+# Run via `pnpm --filter mobile e2e` (starts the helper bridge and passes HELPER_URL).
+appId: app.sovafit.client
+env:
+  EMAIL: client@demo.local
+  PASSWORD: demo-password-123
+---
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-food-targets, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-coach-recipe, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: seed-filter-meals, EMAIL: '${EMAIL}' }
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/sign-in.yaml
+    env: { EMAIL: '${EMAIL}', PASSWORD: '${PASSWORD}' }
+- extendedWaitUntil:
+    visible:
+      id: tab-food
+    timeout: 20000
+- tapOn:
+    id: tab-food
+- extendedWaitUntil:
+    visible:
+      id: food-add-recipes
+    timeout: 10000
+- tapOn:
+    id: food-add-recipes
+- extendedWaitUntil:
+    visible:
+      id: recipes-title
+    timeout: 10000
+
+# 1. The list: icons on the tabs, one Filters button beside the search, no quick pills.
+- extendedWaitUntil:
+    visible:
+      id: 'coach-meal-Protein oats'
+    timeout: 10000
+- assertVisible: 'E2E Rice bowl.*'
+- assertVisible:
+    id: 'coach-meal-E2E Plain snack'
+- assertVisible:
+    id: recipes-filter-open
+- assertNotVisible:
+    id: recipes-filter-chicken
+- takeScreenshot: recipe-filters-list
+
+# 2. The sheet: Quick picks first, in their box.
+- tapOn:
+    id: recipes-filter-open
+- assertVisible:
+    id: recipes-filter-sheet-high_protein
+- assertVisible:
+    id: recipes-filter-sheet-under_500
+- assertVisible:
+    id: recipes-filter-sheet-low_carb
+- tapOn:
+    id: recipes-filter-sheet-high_protein
+- takeScreenshot: recipe-filters-sheet
+# The rest of the sheet: Dish type and Per serving, down to the last slider above the pinned buttons.
+- scrollUntilVisible:
+    element:
+      id: recipes-filter-range-fat
+    direction: DOWN
+    visibilityPercentage: 100
+- swipe:
+    start: '3%, 80%'
+    end: '3%, 25%'
+- takeScreenshot: recipe-filters-sheet-end
+- tapOn:
+    id: recipes-filter-sheet-show
+
+# 3. A filter on: High protein keeps only the oats.
+- assertVisible:
+    id: recipes-filter-count
+- assertVisible:
+    id: recipes-filter-active-quick-high_protein
+- assertVisible: '1 recipe matches'
+- assertVisible:
+    id: 'coach-meal-Protein oats'
+- assertNotVisible: 'E2E Rice bowl.*'
+- assertNotVisible:
+    id: 'coach-meal-E2E Plain snack'
+- takeScreenshot: recipe-filters-on
+- tapOn:
+    id: recipes-filter-clear
+
+# Under 500 kcal keeps both with numbers.
+- tapOn:
+    id: recipes-filter-open
+- tapOn:
+    id: recipes-filter-sheet-under_500
+- tapOn:
+    id: recipes-filter-sheet-show
+- assertVisible:
+    id: 'coach-meal-Protein oats'
+- assertVisible: 'E2E Rice bowl.*'
+- assertNotVisible:
+    id: 'coach-meal-E2E Plain snack'
+- tapOn:
+    id: recipes-filter-clear
+
+# Low carb keeps only the rice bowl.
+- tapOn:
+    id: recipes-filter-open
+- tapOn:
+    id: recipes-filter-sheet-low_carb
+- tapOn:
+    id: recipes-filter-sheet-show
+- assertVisible: 'E2E Rice bowl.*'
+- assertNotVisible:
+    id: 'coach-meal-Protein oats'
+- tapOn:
+    id: recipes-filter-clear
+
+# 4. Each tab.
+- takeScreenshot: recipe-filters-tab-coach
+- tapOn:
+    id: recipes-tab-mine
+- assertNotVisible:
+    id: 'coach-meal-Protein oats'
+- takeScreenshot: recipe-filters-tab-mine
+- tapOn:
+    id: recipes-tab-favourites
+- takeScreenshot: recipe-filters-tab-favorites
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-food, EMAIL: '${EMAIL}' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-coach-recipe, EMAIL: '-' }
+- runScript:
+    file: helpers/call.js
+    env: { ACTION: cleanup-coach-meals, EMAIL: '-' }

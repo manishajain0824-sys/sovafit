@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 // Called as a function (no renderer): React Native's primitives are plain tags, and the one piece of state (the
 // held message's full height, measured on layout) is set from here.
-const measured = vi.hoisted(() => ({ height: 0 }));
-vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), useState: () => [measured.height, () => undefined] }));
+const measured = vi.hoisted(() => ({ height: 0, wrappedFor: null as string | null, fontScale: 1 }));
+vi.mock('react', async (orig) => ({ ...(await orig<typeof import('react')>()), useState: (initial: unknown) => [initial === null ? measured.wrappedFor : measured.height, () => undefined] }));
 vi.mock('react-native', () => ({
   Image: 'Image',
   Linking: { openURL: () => undefined },
@@ -11,23 +11,28 @@ vi.mock('react-native', () => ({
   Pressable: 'Pressable',
   Text: 'Text',
   View: 'View',
+  useWindowDimensions: () => ({ fontScale: measured.fontScale }),
 }));
 vi.mock('@/theme/theme', () => ({ palette: { text2: 'text2', primary: 'primary' }, pressedOpacity: 0.75, radius: {}, space: {} }));
+vi.mock('@caltracker/design-tokens', () => ({ cardLevels: { light: { edge: 'edge' } }, colors: { light: {} } }));
 vi.mock('@/theme/pressed', () => ({ withPressed: (s: unknown) => s }));
 vi.mock('@/theme/italic', () => ({ italicFont: () => ({ fontStyle: 'italic' }) }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: () => 'sans' }));
+vi.mock('@/theme/unseen-ink', () => ({ unseenInk: 'unseen-ink' }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ text: () => ({}), scheme: 'light' }) }));
+vi.mock('@/components/messages/quote-box', () => ({ QuoteBox: 'QuoteBox' }));
 vi.mock('@/components/photo/sharp-photo', () => ({ SharpPhoto: 'SharpPhoto', }));
 vi.mock('@/lib/workouts', () => ({ initials: (name: string) => name.slice(0, 1) }));
 vi.mock('@/components/ui/painter-coach', () => ({
   bubbleFill: (mine: boolean) => (mine ? 'mine-fill' : 'their-fill'),
+  bubbleEdge: (mine: boolean) => (mine ? 'mine-edge' : 'their-edge'),
   bubbleStyle: (mine: boolean, _scheme: string, tail: boolean) => ({ bubble: mine ? 'mine' : 'theirs', tail }),
   chatAvatarStyle: () => ({}),
   litBubbleStyle: () => ({ lit: true }),
   reactionPillStyle: (mine: boolean) => ({ face: { mine }, count: {} }),
 }));
-vi.mock('react-native-svg', () => ({ default: 'Svg', Defs: 'Defs', LinearGradient: 'LinearGradient', Rect: 'Rect', Stop: 'Stop' }));
-vi.mock('@/lib/chat-format', () => ({ clockTime: () => '5:32 pm' }));
+vi.mock('react-native-svg', () => ({ default: 'Svg', Defs: 'Defs', LinearGradient: 'LinearGradient', Path: 'Path', Rect: 'Rect', Stop: 'Stop' }));
+vi.mock('@/lib/chat-format', async () => ({ ...(await import('../../lib/chat-format')), clockTime: () => '5:32 pm' }));
 
 const { Bubble } = await import('./bubble');
 
@@ -239,14 +244,50 @@ describe('Bubble: press and hold, and the ways in (chat actions PR 9, pictures h
 describe('Bubble: runs of messages (pictures 2 and 5)', () => {
   const flat = (e: El | undefined) => Object.assign({}, ...[e?.props.style].flat(3).filter(Boolean)) as Record<string, unknown>;
 
-  it('a new sender stands 7 apart, the same sender 2', () => {
-    expect(flat(byId(draw({ first: true }), 'message')).marginTop).toBe(7);
-    expect(flat(byId(draw({ first: false }), 'message')).marginTop).toBe(2);
+  it('a new sender stands 13 apart, the same sender 6', () => {
+    expect(flat(byId(draw({ first: true }), 'message')).marginTop).toBe(13);
+    expect(flat(byId(draw({ first: false }), 'message')).marginTop).toBe(6);
   });
 
-  it('the small corner is on the last bubble of a run only', () => {
+  it('the tail is on the last bubble of a run only, on the sender\'s side', () => {
     expect(flat(byId(draw({ last: true }), 'message-bubble')).tail).toBe(true);
     expect(flat(byId(draw({ last: false }), 'message-bubble')).tail).toBe(false);
+    expect(byId(draw({ last: true }), 'bubble-tail')).toBeDefined();
+    expect(byId(draw({ last: false }), 'bubble-tail')).toBeUndefined();
+    expect(flat(byId(draw({ mine: true }), 'bubble-tail')).right).toBe(-9);
+    expect(flat(byId(draw({}), 'bubble-tail')).left).toBe(-9);
+  });
+
+  it('the tail is drawn under the words and the time, so it never cuts off the last letter of the time', () => {
+    const els = draw({ mine: true, seen: true });
+    const at = (id: string) => els.findIndex((e) => e.props.testID === id);
+    expect(at('bubble-tail')).toBeLessThan(at('message-meta'));
+  });
+
+  it('the initials are the person\'s own, not the "Coach" in front of the name', () => {
+    const shown = words(draw({ group: true, sender: 'Coach Sam', initialsOf: 'Sam Taylor' }));
+    // (initials() is mocked to the first letter: "S" of the person, never "C" of "Coach".)
+    expect(shown).toContain('S');
+    expect(shown).not.toContain('C');
+  });
+
+  it('the time takes a short row of its own only when it did not fit after the words', () => {
+    measured.wrappedFor = 'I’ll bring the bands|5:32 pm|1';
+    const els = draw({});
+    measured.wrappedFor = null;
+    expect(byId(els, 'message-time-room')).toBeUndefined();
+    expect(flat(byId(els, 'message-meta')).marginTop).toBe(2);
+    expect(words(els)).toEqual(['I’ll bring the bands', '5:32 pm']);
+    expect(flat(byId(draw({}), 'message-meta')).position).toBe('absolute');
+  });
+
+  it('largest text: no initials column, and the rows are wider', () => {
+    measured.fontScale = 3.12;
+    const els = draw({ group: true, sender: 'Lena' });
+    measured.fontScale = 1;
+    expect(byId(els, 'message-initials')).toBeUndefined();
+    expect(flat(byId(els, 'message')).maxWidth).toBe('92%');
+    expect(flat(byId(draw({}), 'message')).maxWidth).toBe('84%');
   });
 
   it('group: the name only in the first bubble, and still read out with the later ones', () => {
@@ -272,5 +313,42 @@ describe('Bubble: runs of messages (pictures 2 and 5)', () => {
   it('a photo is 220 x 170 and fills it', () => {
     const photo = draw({ item: { ...message, imagePaths: ['p'] }, urls: { p: 'u' } }).find((e) => e.type === 'SharpPhoto');
     expect(photo?.props).toMatchObject({ size: { width: 220, height: 170 }, fit: 'cover' });
+  });
+});
+
+describe('Bubble: an answer to another message', () => {
+  const quote = { replyToId: '0', who: 'Sam', words: 'Log your protein', camera: false, italic: false, thumbUrl: undefined };
+  const onOpenQuote = () => undefined;
+
+  it('draws the quote above the words; a tap goes to it', () => {
+    const els = draw({ quote, onOpenQuote });
+    const box = els.find((e) => e.type === 'QuoteBox');
+    expect(box?.props.onPress).toBe(onOpenQuote);
+    expect(els.indexOf(box as El)).toBeLessThan(els.findIndex((e) => e.type === 'Text' && e.props.testID !== 'message-time-room' && JSON.stringify(e.props.children).includes('bands')));
+  });
+
+  it('keeps a bubble with a quote inside its column, however long the quote is (it ran off screen at the largest text)', () => {
+    const flat = (els: El[]) => Object.assign({}, ...[byId(els, 'message-bubble')?.props.style].flat(3).filter(Boolean)) as Record<string, unknown>;
+    expect(flat(draw({ quote, onOpenQuote })).maxWidth).toBe('100%');
+    expect(flat(draw({})).maxWidth).toBeUndefined();
+  });
+
+  it('a held bubble keeps the quote but cannot jump', () => {
+    expect(draw({ quote, onOpenQuote, heldMaxHeight: 400 }).find((e) => e.type === 'QuoteBox')?.props.onPress).toBeUndefined();
+  });
+
+  it('a deleted answer keeps no quote', () => {
+    expect(draw({ item: { ...message, removed: true }, quote, onOpenQuote }).some((e) => e.type === 'QuoteBox')).toBe(false);
+  });
+
+  it('lights up like the edited one after a jump', () => {
+    expect(JSON.stringify(byId(draw({ flash: true }), 'message-bubble')?.props.style)).toContain('"lit":true');
+  });
+});
+
+describe('Bubble: the room kept for the time is never seen', () => {
+  it('is drawn in the unseen ink, which differs on Android (theme/unseen-ink)', () => {
+    const room = byId(draw({}), 'message-time-room');
+    expect([room?.props.style].flat(3).some((s) => (s as { color?: string } | undefined)?.color === 'unseen-ink')).toBe(true);
   });
 });

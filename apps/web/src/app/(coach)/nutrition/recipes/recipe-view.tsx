@@ -15,12 +15,12 @@ import {
   type RecipeNutritionView,
 } from '@caltracker/shared';
 import { MoreMenu } from '@/components/more-menu';
-import { AdaptiveDialog, Button, Chip, ErrorText, PageHeader, PainterCard, Segment, SectionLabel } from '@/components/ui';
+import { AdaptiveDialog, Button, ButtonLink, Chip, ErrorText, PageHeader, PainterCard, Segment, SectionLabel } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import type { RecipeDetail } from '@/lib/recipes';
 import { NutritionTabs } from '../nutrition-tabs';
 import styles from '../nutrition.module.css';
-import { deleteRecipe, unshareRecipe } from './actions';
+import { deleteRecipe, unshareEveryone, unshareRecipe } from './actions';
 import { RemoveDialog } from './recipe-editor';
 import { ShareDialog } from './share-dialog';
 
@@ -31,12 +31,25 @@ const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
   { id: 'nutrition', label: 'Nutrition' },
 ];
 
+const icon = (d: string, size: number, stroke: number) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d={d} />
+  </svg>
+);
+const BACK_ICON = icon('M15 5l-7 7 7 7', 20, 2.2);
+const PENCIL_ICON = icon('M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4', 17, 2);
+const SHARE_ICON = icon('M12 15V4M8 8l4-4 4 4M5 13v6h14v-6', 17, 2.1);
+
+const UNSHARE_ICON = icon('M9 11.7a3.2 3.2 0 100-6.4 3.2 3.2 0 000 6.4zM3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6M16 8.5l5 5M21 8.5l-5 5', 20, 2);
+const REMOVE_ICON = icon('M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.5 11v5M13.5 11v5', 20, 2);
+
 const group = (n: number) => n.toLocaleString('en-GB');
 const quantityText = (n: number) => String(Math.round(n * 100) / 100);
 
 /**
  * The coach's recipe page (Log meal and recipe page mockups, B): photo, name, times, per-serving numbers and the
- * Ingredients / Instructions / Nutrition tabs. Edit opens the editor; Share / Unshare and ⋯ sit in the top bar.
+ * Ingredients / Instructions / Nutrition tabs. The top is the one segmented tab bar, then back, Edit, Share and ⋯
+ * in one 44 px row (approved 29 and 31 Dec); whether it is shared is a tag under the name.
  * Everything on the Nutrition tab is worked out from the ingredients, never typed.
  */
 export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail; openShare?: boolean }) {
@@ -54,7 +67,9 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
   const steps = useMemo(() => recipeSteps(recipe.howTo), [recipe.howTo]);
   const per = totals.perServing;
   const sharedWith = recipe.clients.filter((c) => c.hasIt);
-  const shared = sharedWith.length > 0;
+  const forAll = recipe.audience === 'all';
+  const shared = forAll || sharedWith.length > 0;
+  const unshareCount = forAll ? recipe.clients.length : sharedWith.length;
   const editHref = `/nutrition/recipes/${recipe.id}/edit`;
 
   async function confirmRemove() {
@@ -65,10 +80,12 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
     return null;
   }
 
+  // Only what is not already a button: Edit and Share are in the row.
   const menu = [
-    { label: 'Edit recipe', onSelect: () => router.push(editHref) },
-    { label: 'Share with clients', onSelect: () => setSharing(true) },
-    { label: 'Remove recipe…', onSelect: () => setRemoving(true), danger: true },
+    ...(shared
+      ? [{ label: 'Unshare…', hint: `Shared with ${unshareCount} ${unshareCount === 1 ? 'client' : 'clients'} now`, icon: UNSHARE_ICON, onSelect: () => setUnsharing(true) }]
+      : []),
+    { label: 'Remove recipe…', icon: REMOVE_ICON, onSelect: () => setRemoving(true), danger: true },
   ];
 
   return (
@@ -77,23 +94,18 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
         <PageHeader title="Nutrition" titleAs="p" />
         <NutritionTabs current="recipes" />
         <div className={styles.viewBar}>
-          <Link href="/nutrition/recipes" className={cx('pill-action')} data-testid="recipe-back">
-            ‹ Recipes
+          <Link href="/nutrition/recipes" className={cx(styles.roundButton, styles.viewBack)} aria-label="Recipes" data-testid="recipe-back">
+            {BACK_ICON}
           </Link>
-          <span className={styles.viewBarGap} />
-          <Link href={editHref} className={cx('pill-action')} data-testid="recipe-edit">
+          <ButtonLink href={editHref} size="compact" className={styles.topButton} data-testid="recipe-edit" phSafe>
+            {PENCIL_ICON}
             Edit
-          </Link>
-          {shared ? (
-            <Button variant="secondary" size="compact" onClick={() => setUnsharing(true)} data-testid="recipe-unshare" phSafe>
-              Unshare
-            </Button>
-          ) : (
-            <Button variant="secondary" size="compact" onClick={() => setSharing(true)} aria-label="Share with clients" data-testid="recipe-share" phSafe>
-              Share
-            </Button>
-          )}
-          <MoreMenu label="More for this recipe" items={menu} sheetOnPhone />
+          </ButtonLink>
+          <Button variant="secondary" size="compact" className={cx(styles.topButton, styles.topOutline)} onClick={() => setSharing(true)} aria-label="Share with clients" data-testid="recipe-share" phSafe>
+            {SHARE_ICON}
+            Share
+          </Button>
+          <MoreMenu label="More for this recipe" items={menu} sheetOnPhone sheetRows className={styles.viewMore} />
         </div>
 
         <div className={styles.viewHero}>
@@ -110,6 +122,10 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
           )}
           <div className={styles.viewBody}>
             <h1 className={styles.viewTitle} data-testid="recipe-title">{recipe.name}</h1>
+            <span className={cx(styles.who, !shared && styles.whoNone, styles.viewWho)} data-testid="recipe-shared-label">
+              {shared ? <i aria-hidden="true" /> : null}
+              {recipeSharedLabel(sharedWith.length, recipe.audience)}
+            </span>
             {recipe.categories.length > 0 ? (
               <div className={styles.chips}>
                 {recipe.categories.map((c) => <Chip key={c}>{RECIPE_CATEGORY_LABELS[c]}</Chip>)}
@@ -130,7 +146,6 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
                 <div className={styles.viewMacro}><dt>Fat</dt><dd>{Math.round(per.fat)}<small>g</small></dd></div>
               </dl>
             </PainterCard>
-            <p className={styles.hint} data-testid="recipe-shared-label">{recipeSharedLabel(sharedWith.length)}</p>
           </div>
         </div>
 
@@ -255,9 +270,8 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
 
         {sharing ? (
           <ShareDialog
-            recipeId={recipe.id}
-            recipeName={recipe.name}
-            kcalPerServing={recipe.ingredients.length > 0 ? per.kcal : null}
+            mode="one"
+            items={[{ kind: 'recipe', id: recipe.id, name: recipe.name, kcal: recipe.ingredients.length > 0 ? per.kcal : null, audience: recipe.audience, sharedWith: sharedWith.map((c) => c.id) }]}
             clients={recipe.clients}
             sharedAt={recipe.sharedAt}
             onClose={() => {
@@ -270,9 +284,9 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
         {unsharing ? (
           <UnshareDialog
             name={recipe.name}
-            count={sharedWith.length}
+            count={unshareCount}
             onConfirm={async () => {
-              const out = await unshareRecipe(recipe.id, sharedWith.map((c) => c.id));
+              const out = forAll ? await unshareEveryone('recipe', recipe.id) : await unshareRecipe(recipe.id, sharedWith.map((c) => c.id));
               if (!out.ok) return out.code;
               router.refresh();
               return null;

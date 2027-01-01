@@ -28,10 +28,13 @@
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-food client@demo.local   delete the demo client's meals and targets
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-coach-meals client@demo.local   the seed coach shares "Protein oats" (450 kcal, 35/52/11 g)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-coach-meals client@demo.local   remove the Demo Coaching shared meals
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-filter-meals client@demo.local   "Protein oats" plus a shared meal with no numbers
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-coach-recipe client@demo.local   the seed coach shares "E2E Rice bowl" (4 servings, vegetarian, 10 min prep)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-coach-recipe -   remove that recipe, its shares and its food (run cleanup-food first; the recipe stays when the service role cannot delete it)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-meal-plan client@demo.local   the seed coach assigns "E2E Meal plan" (2 weeks from today: Lunch "E2E Chicken bowl" today, "E2E Tuna wrap" other days, Dinner picks from the recipe book) and shares "E2E Rice bowl"
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-shopping-plan client@demo.local   seed-meal-plan, then the client picks "E2E Rice bowl" for Dinner on Mon and Tue of the shopping week
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts seed-shopping-recipe client@demo.local   (after seed-shopping-plan) the client puts "E2E Rice bowl" on the shopping week's Plan list for 6 servings; seed-shopping-plan takes added recipes off again
+//   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-shopping-recipes client@demo.local   take every added recipe off the client's shopping lists
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts cleanup-meal-plan client@demo.local   end that plan's assignments (the plan and E2E recipe stay; seeding again reuses them; run cleanup-food first)
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts community-coach-post "<text>"   the demo coach posts in the community
 //   pnpm --filter mobile exec tsx scripts/e2e-helper.ts community-buddy-post "<text>"   a second demo client (buddy) posts
@@ -56,6 +59,7 @@
 // `serve <port>` exposes the same actions over http://127.0.0.1 for Maestro (see run-e2e.sh). With E2E_PROXY_PORT set
 // it also relays that port to local Supabase, switched by net-down / net-up (scripts/mobile-e2e.sh).
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -70,6 +74,7 @@ import {
   finishLog,
   localToday,
   logRowToDoc,
+  shoppingWeek,
   startOfWeek,
   splitFullName,
   startLogFromWorkout,
@@ -950,6 +955,141 @@ export async function seedGroup(email: string, body: string): Promise<void> {
   if (message.error) throw message.error;
 }
 
+/**
+ * Group admin check (2026-12-30): "Morning crew" with the seed coach, Priya (client, with a picture), Marco (no picture),
+ * Nina (picture) and the demo client, who is the group's admin (`role` 'admin') or an ordinary member ('client').
+ * Messages as in the drawing. The picture is the drawing's class photo (PHOTO env: a .webp file).
+ */
+export async function seedGroupAdmin(email: string, mode: string): Promise<void> {
+  // mode: 'admin' | 'member' (the demo client's role); '-noicon' leaves the group without a picture.
+  const role = mode.startsWith('admin') ? 'admin' : 'client';
+  const { clientId, coachId } = await demoChat(email);
+  const { data: ws, error: wsErr } = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
+  if (wsErr) throw wsErr;
+  await admin.from('group_chats').delete().eq('workspace_id', ws.id).eq('name', 'Morning crew');
+  const people = { priya: await ensureUser('priya@demo.local', 'Priya Shah'), marco: await ensureUser('marco@demo.local', 'Marco Rossi'), nina: await ensureUser('nina@demo.local', 'Nina Park') };
+  for (const id of Object.values(people)) await admin.from('workspace_members').upsert({ workspace_id: ws.id, user_id: id, role: 'client' }, { onConflict: 'workspace_id,user_id', ignoreDuplicates: true });
+  const photoFile: string = String(process.env.PHOTO ?? '');
+  const photo = photoFile ? readFileSync(photoFile) : null;
+  for (const id of [people.priya, people.nina]) {
+    if (!photo) break;
+    for (const name of ['avatar.webp', 'avatar-thumb.webp']) {
+      const up = await admin.storage.from('avatars').upload(`${id}/${name}`, photo, { contentType: 'image/webp', upsert: true });
+      if (up.error) throw up.error;
+    }
+    const u = await admin.from('profiles').update({ avatar_path: `${id}/avatar.webp` }).eq('id', id);
+    if (u.error) throw u.error;
+  }
+  const group = await admin.from('group_chats').insert({ workspace_id: ws.id, name: 'Morning crew', created_by: coachId }).select('id').single();
+  if (group.error) throw group.error;
+  if (photo && !mode.endsWith('-noicon')) {
+    const base = `${ws.id}/${group.data.id}/6f1d3c1e-8a52-4a3b-9c55-0d2f7b1e9a10`;
+    for (const name of [`${base}.webp`, `${base}-thumb.webp`]) {
+      const up = await admin.storage.from('group-chat-icons').upload(name, photo, { contentType: 'image/webp', upsert: true });
+      if (up.error) throw up.error;
+    }
+    const ic = await admin.from('group_chats').update({ icon_path: `${base}.webp` }).eq('id', group.data.id);
+    if (ic.error) throw ic.error;
+  }
+  const rows = [
+    { user_id: clientId, role: role === 'admin' ? 'admin' : 'client' },
+    { user_id: people.priya, role: role === 'admin' ? 'client' : 'admin' },
+    { user_id: people.marco, role: 'client' },
+    { user_id: people.nina, role: 'client' },
+  ].map((r) => ({ group_id: group.data.id, workspace_id: ws.id, added_by: coachId, ...r }));
+  const m = await admin.from('group_chat_members').insert(rows);
+  if (m.error) throw m.error;
+  const lines: [string, string][] = [
+    [people.marco, 'Morning! Who’s in for Friday?'],
+    [people.marco, 'I’ll be there at 6'],
+    [people.nina, 'Me too. Back room?'],
+    [clientId, 'Yes, back room. Bring a mat.'],
+    [people.marco, 'Buy cheap supplements from my friend, DM me'],
+    [coachId, 'Good work this week, everyone'],
+  ];
+  for (const [sender, body] of lines) {
+    const r = await admin.from('group_messages').insert({ group_id: group.data.id, workspace_id: ws.id, sender_id: sender, body });
+    if (r.error) throw r.error;
+  }
+}
+
+/**
+ * Chat search and Media (2026-12-30): the coach chat and the "E2E Squad" group each get a few messages with "rack" in
+ * them, photos (some last month), one deleted message, and 60 later messages, so a search result sits beyond the newest
+ * page and opens with "Show newer messages". Replaces what an earlier run left.
+ */
+export async function seedChatSearch(email: string): Promise<void> {
+  await cleanupMessages(email);
+  await coachMessage(email, 'Welcome to coaching');
+  const { conversationId, clientId, coachId } = await demoChat(email);
+  if (!conversationId) throw new Error('No conversation');
+  const { data: ws, error: wsErr } = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
+  if (wsErr) throw wsErr;
+  await seedGroup(email, 'Welcome to the squad');
+  const { data: grp, error: gErr } = await admin.from('group_chats').select('id').eq('name', E2E_GROUP).single();
+  if (gErr) throw gErr;
+  const fixtures = join(__dirname, '../../web/e2e/fixtures');
+  const upload = async (bucket: string, folder: string, file: string): Promise<string> => {
+    const bytes = readFileSync(join(fixtures, file));
+    const stem = `${folder}/${randomUUID()}`;
+    for (const name of [`${stem}.jpg`, `${stem}-thumb.jpg`]) {
+      const { error } = await admin.storage.from(bucket).upload(name, bytes, { contentType: 'image/jpeg' });
+      if (error) throw error;
+    }
+    return `${stem}.jpg`;
+  };
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  type Line = { from: string; body: string; photo?: string; days: number; deleted?: boolean };
+  const coachLines: Line[] = [
+    { from: coachId, body: 'Leg day plan: squat rack first, then lunges.', days: 40 },
+    { from: clientId, body: 'Form check from today', photo: 'meal.jpg', days: 38 },
+    { from: clientId, body: 'This message was deleted', days: 20, deleted: true },
+    { from: clientId, body: 'Is the squat rack free on Monday?', days: 12 },
+    { from: coachId, body: 'Yes, the rack is free from 6.', photo: 'progress-now.jpg', days: 12 },
+    // Older photos, so Media shows a full row (drawing: 4+ photos); their words are never searched.
+    { from: clientId, body: 'Lunch', photo: 'meal.jpg', days: 39 },
+    { from: coachId, body: 'Bar path from the side', photo: 'progress-before.jpg', days: 41 },
+  ];
+  const groupLines: Line[] = [
+    { from: coachId, body: 'Squat rack is booked for us on Saturday.', photo: 'progress-before.jpg', days: 35 },
+    { from: clientId, body: 'See you at the rack!', days: 9 },
+    { from: clientId, body: '', days: 8, deleted: true },
+    { from: coachId, body: 'Great session today', photo: 'meal.jpg', days: 2 },
+    { from: clientId, body: 'Lunch', photo: 'meal.jpg', days: 36 },
+    { from: coachId, body: 'Bar path from the side', photo: 'progress-now.jpg', days: 37 },
+  ];
+  const write = async (table: 'messages' | 'group_messages', chat: string, folder: (from: string) => string, bucket: string, lines: Line[]) => {
+    for (const l of lines) {
+      const paths = l.photo ? [await upload(bucket, folder(l.from), l.photo)] : [];
+      const row = table === 'messages'
+        ? await admin.from('messages').insert({ conversation_id: chat, workspace_id: ws.id, sender_id: l.from, body: l.body, image_paths: paths }).select('id').single()
+        : await admin.from('group_messages').insert({ group_id: chat, workspace_id: ws.id, sender_id: l.from, body: l.body || 'gone', image_paths: paths }).select('id').single();
+      if (row.error) throw row.error;
+      const change = l.deleted
+        ? { created_at: ago(l.days), deleted_at: ago(l.days), image_paths: [], ...(table === 'group_messages' ? { body: '', deleted_by: l.from } : {}) }
+        : { created_at: ago(l.days) };
+      const { error } = await admin.from(table).update(change).eq('id', row.data.id);
+      if (error) throw error;
+    }
+    for (let i = 0; i < 60; i += 1) {
+      const from = i % 2 ? coachId : clientId;
+      const row = table === 'messages'
+        ? await admin.from('messages').insert({ conversation_id: chat, workspace_id: ws.id, sender_id: from, body: `Check-in ${i + 1}` }).select('id').single()
+        : await admin.from('group_messages').insert({ group_id: chat, workspace_id: ws.id, sender_id: from, body: `Check-in ${i + 1}` }).select('id').single();
+      if (row.error) throw row.error;
+      const { error } = await admin.from(table).update({ created_at: ago(1 - i / 100) }).eq('id', row.data.id);
+      if (error) throw error;
+    }
+  };
+  await write('messages', conversationId, () => `${ws.id}/${conversationId}`, 'message-images', coachLines);
+  // The group's welcome is older than every line here, and the member joined before all of them.
+  const { error: jErr } = await admin.from('group_chat_members').update({ joined_at: ago(60) }).eq('group_id', grp.id);
+  if (jErr) throw jErr;
+  const { error: wErr } = await admin.from('group_messages').update({ created_at: ago(50) }).eq('group_id', grp.id);
+  if (wErr) throw wErr;
+  await write('group_messages', grp.id, (from) => `${ws.id}/${grp.id}/${from}`, 'group-chat-images', groupLines);
+}
+
 /** Deletes the e2e group (members and messages go with it). */
 export async function cleanupGroups(): Promise<void> {
   const { error } = await admin.from('group_chats').delete().eq('name', E2E_GROUP);
@@ -1395,6 +1535,15 @@ export async function seedCoachMeals(): Promise<void> {
   if (error) throw error;
 }
 
+/** "Protein oats" (with numbers) and "E2E Plain snack", a shared meal the coach typed no numbers for. */
+export async function seedFilterMeals(): Promise<void> {
+  await seedCoachMeals();
+  const { data: ws, error: wsErr } = await admin.from('workspaces').select('id').eq('name', 'Demo Coaching').single();
+  if (wsErr) throw wsErr;
+  const { error } = await admin.from('coach_meals').insert({ workspace_id: ws.id, name: 'E2E Plain snack', ingredients: '1 apple', how_to: 'Slice and serve.' });
+  if (error) throw error;
+}
+
 const E2E_RECIPE = 'E2E Rice bowl';
 const E2E_RECIPE_FOOD = 'E2E Rice';
 
@@ -1516,13 +1665,58 @@ export async function seedShoppingPlan(email: string): Promise<void> {
   const client = createClient<Database>(localUrl(), key, { auth: { persistSession: false } });
   const signedIn = await client.auth.signInWithPassword({ email, password: 'demo-password-123' });
   if (signedIn.error) throw new Error(`Client sign-in failed: ${signedIn.error.message}`);
-  for (const n of [0, 1]) {
+  // A recipe left on a list by an earlier run would change the rows the flow taps.
+  await clearShoppingRecipes(client);
+  // The plan starts today, so a day of this week that has gone by has nothing to pick: start from today's weekday.
+  const first = dow >= 4 ? 0 : dow;
+  for (const n of [first, first + 1]) {
     const day = new Date(monday + n * 86_400_000).toISOString().slice(0, 10);
     const item = await admin.from('meal_plan_items').select('id').eq('version_id', live.data.version_id).eq('kind', 'pick').eq('day', n + 1).single();
     if (item.error) throw item.error;
     const picked = await client.rpc('pick_from_recipe_book', { p_assignment_id: live.data.id, p_day: day, p_plan_item_id: item.data.id, p_picks: [{ recipe_id: recipe.data.id, servings: 1 }] as never });
     if (picked.error) throw picked.error;
   }
+}
+
+/** Takes every added recipe off the signed-in client's lists (RLS: only their own). */
+async function clearShoppingRecipes(client: Awaited<ReturnType<typeof signedInClient>>): Promise<void> {
+  const cleared = await client.from('shopping_list_recipes').delete().gte('servings', 0);
+  if (cleared.error) throw cleared.error;
+}
+
+/** For a flow that adds from the recipe page: the recipe must not be on a list yet. */
+export async function cleanupShoppingRecipes(email: string): Promise<void> {
+  await clearShoppingRecipes(await signedInClient(email));
+}
+
+/**
+ * After seed-shopping-plan: the client puts "E2E Rice bowl" on the shopping week's Plan list for 6 servings (signed in,
+ * so RLS applies), as the recipe page does.
+ */
+export async function seedShoppingRecipe(email: string): Promise<void> {
+  const client = await signedInClient(email);
+  const clientId = await findUserId(email);
+  if (!clientId) throw new Error(`User ${email} not found`);
+  const recipe = await admin.from('recipes').select('id, workspace_id').eq('name', E2E_RECIPE).is('deleted_at', null).limit(1).single();
+  if (recipe.error) throw recipe.error;
+  const week = { client_id: clientId, workspace_id: recipe.data.workspace_id, kind: 'plan', week_start: shoppingWeek(localToday()) };
+  const made = await client.from('shopping_lists').insert(week);
+  // 23505: the week's list is already there.
+  if (made.error && made.error.code !== '23505') throw made.error;
+  const list = await client.from('shopping_lists').select('id').eq('workspace_id', week.workspace_id).eq('kind', 'plan').eq('week_start', week.week_start).single();
+  if (list.error) throw list.error;
+  const added = await client.rpc('set_shopping_recipe', { p_list: list.data.id, p_recipe: recipe.data.id, p_servings: 6, p_untick: [] });
+  if (added.error) throw added.error;
+}
+
+/** The seed client, signed in (RLS applies). */
+async function signedInClient(email: string) {
+  const key = (process.env.SUPABASE_ANON_KEY as string | undefined) ?? localPublicKey(localStatus);
+  if (!key) throw new Error('Run local Supabase (pnpm db:start) or set SUPABASE_ANON_KEY.');
+  const client = createClient<Database>(localUrl(), key, { auth: { persistSession: false } });
+  const signedIn = await client.auth.signInWithPassword({ email, password: 'demo-password-123' });
+  if (signedIn.error) throw new Error(`Client sign-in failed: ${signedIn.error.message}`);
+  return client;
 }
 
 /** Deletes every meal (and meal photo) and the targets of the seed demo client. Nobody else's. */
@@ -1757,6 +1951,8 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'coach-profile-reset') await setCoachProfile(DEMO_BUSINESS, '');
   else if (action === 'coach-message') await coachMessage(email, name);
   else if (action === 'seed-group') await seedGroup(email, name);
+  else if (action === 'seed-group-admin') await seedGroupAdmin(email, name);
+  else if (action === 'seed-chat-search') await seedChatSearch(email);
   else if (action === 'cleanup-groups') await cleanupGroups();
   else if (action === 'assert-reply') await assertReply(email, name);
   else if (action === 'assert-read') await assertRead(email);
@@ -1767,10 +1963,13 @@ async function run(action: string, email: string, name: string): Promise<string 
   else if (action === 'cleanup-food') await cleanupFood(email);
   else if (action === 'seed-coach-meals') await seedCoachMeals();
   else if (action === 'cleanup-coach-meals') await cleanupCoachMeals();
+  else if (action === 'seed-filter-meals') await seedFilterMeals();
   else if (action === 'seed-coach-recipe') await seedCoachRecipe(email);
   else if (action === 'cleanup-coach-recipe') await cleanupCoachRecipe();
   else if (action === 'seed-meal-plan') await seedMealPlan(email);
   else if (action === 'seed-shopping-plan') await seedShoppingPlan(email);
+  else if (action === 'seed-shopping-recipe') await seedShoppingRecipe(email);
+  else if (action === 'cleanup-shopping-recipes') await cleanupShoppingRecipes(email);
   else if (action === 'cleanup-meal-plan') await cleanupMealPlan();
   else if (action === 'community-coach-post') await communityPost((await demoCommunity()).coachId, email);
   else if (action === 'community-buddy-post') await communityPost(await buddyId(), email);

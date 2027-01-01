@@ -1,22 +1,43 @@
+import { joinMessage, type JoinFailure } from './join-invite';
 import { HEALTH_APP } from './platform-copy';
 import { supabase } from './supabase';
 
 export type ClaimedWorkspace = { workspaceId: string; workspaceName: string };
 
+/** What the "Join <business>?" the client tapped was about: the invite link they opened, or the coach pendingInvite() named. */
+export type JoinTarget = { token: string } | { workspaceId: string };
+export type JoinRefusal = JoinFailure['reason'];
+export type JoinAnswer = { ok: true; workspace: ClaimedWorkspace } | { ok: false; reason: JoinRefusal };
+
+const REFUSALS: readonly string[] = ['not_found', 'used', 'expired', 'coach_account', 'other_coach'] satisfies JoinRefusal[];
+
 /**
- * Links the signed-in user to the coach who invited their email. Null when there is no valid invite.
- * Only on the client's say-so: tapping "Join <coach>" (after pendingInvite() named them) or opening an invite link.
+ * Links the signed-in user to the coach they said yes to, and only that one: when that invite can't be used the answer
+ * says why, and no other invite is taken instead. Only on a tap on "Join <business>". Throws when the call fails.
  */
-export async function claimWorkspace(): Promise<ClaimedWorkspace | null> {
-  const { data, error } = await supabase.rpc('claim_invites');
+export async function joinConfirmedCoach(target: JoinTarget): Promise<JoinAnswer> {
+  const { data, error } = await supabase.rpc(
+    'join_confirmed_coach',
+    'token' in target ? { p_token: target.token } : { p_workspace_id: target.workspaceId },
+  );
   if (error) throw error;
   const row = data[0];
-  return row ? { workspaceId: row.workspace_id, workspaceName: row.workspace_name } : null;
+  if (row?.outcome === 'ok') return { ok: true, workspace: { workspaceId: row.workspace_id, workspaceName: row.workspace_name } };
+  return { ok: false, reason: row && REFUSALS.includes(row.outcome) ? (row.outcome as JoinRefusal) : 'server' };
 }
 
 /**
- * The coach whose invite is waiting for this client, read only (my_pending_invite: the invite claim_invites() would
- * accept). The app shows "Join <business>?" and joins only when the client taps Join. Null on any failure.
+ * Why joining `asked` didn't work, for Home. The check after a refused join can bring up another coach's invite: then the
+ * text names the coach it is about, so it is never read as being about the new question.
+ */
+export function refusedMessage(refused: { asked: ClaimedWorkspace; reason: JoinRefusal }, shown: ClaimedWorkspace | null): string {
+  const message = joinMessage(refused.reason, refused.asked.workspaceName);
+  return shown && shown.workspaceId !== refused.asked.workspaceId ? `${refused.asked.workspaceName}: ${message}` : message;
+}
+
+/**
+ * The coach whose invite is waiting for this client, read only (my_pending_invite: the most recently sent
+ * one). The app shows "Join <business>?" and joins only when the client taps Join. Null on any failure.
  */
 export async function pendingInvite(): Promise<ClaimedWorkspace | null> {
   const { data, error } = await supabase.rpc('my_pending_invite');
@@ -33,7 +54,7 @@ export async function removedFrom(): Promise<string | null> {
 }
 
 /**
- * The coach this client is linked to right now, read only: unlike claimWorkspace() it never joins anyone.
+ * The coach this client is linked to right now, read only: unlike joinConfirmedCoach() it never joins anyone.
  * Used when the app returns to the foreground, so a removed client is never moved to another coach without
  * asking (joining happens only when they tap "Join" or open an invite link).
  */

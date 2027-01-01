@@ -40,10 +40,26 @@ select is(
   (select array_agg(p.proname::text order by p.proname::text collate "C")
    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
-     and p.prosrc !~ '(is_coach_of|is_client_in|coach_session_ok|coach_secure_session|coach_locked_workspaces|admin_require|can_view_community|can_read_conversation|can_post_to_conversation|can_read_group|can_post_group|group_for_coach|can_see_group_message)'),
+     and p.prosrc !~ '(is_coach_of|is_client_in|coach_session_ok|coach_secure_session|coach_locked_workspaces|admin_require|can_view_community|can_read_conversation|can_post_to_conversation|can_read_group|can_post_group|group_for_coach|group_for_manager|can_see_group_message)'),
   array[
     'admin_me',                    -- the caller's own admin row
     'analytics_internal',          -- yes/no about the caller's own email (internal analytics list); reads no workspace data
+    'assistant_client_allowed',    -- yes/no for a client of a workspace in my_coach_workspaces (two-step built in)
+    'assistant_client_swaps',      -- one client's swap switch; private.assistant_settings_guard, and assistant_client_allowed
+    'assistant_clients_off',       -- refuses unless the workspace is in my_coach_workspaces (two-step built in)
+    'assistant_ids_off',           -- refuses unless the workspace is in my_coach_workspaces (two-step built in)
+    'assistant_meal_foods',        -- shared foods and the workspace's own, only for my_assistant_workspace (two-step built in)
+    'assistant_my_units',          -- the caller's own units; private.assistant_coach_guard: is_coach_of, my_assistant_workspace (two-step built in)
+    'assistant_reaches_me',        -- yes/no about the caller as a client: does their coach have Sova; reads no rows back
+    'assistant_read_clients',      -- names only for a workspace in my_coach_workspaces (two-step built in)
+    'assistant_set_calories',      -- one client's calories; private.assistant_settings_guard: is_coach_of, my_assistant_workspace (two-step built in)
+    'assistant_set_client_swaps',  -- one client's swap switch; private.assistant_settings_guard, and assistant_client_allowed
+    'assistant_set_my_units',      -- the caller's own units only; private.assistant_coach_guard
+    'assistant_set_temporary_goal', -- same guard
+    'assistant_set_week_plan',     -- same guard
+    'assistant_settings_client',   -- same guard, and assistant_client_allowed
+    'assistant_swaps_on_for_all',  -- swap switches of the coach's workspace; private.assistant_coach_guard
+    'assistant_swaps_overview',    -- same guard; names only of clients who allow the assistant
     'can_delete_progress_photo_file', -- storage policy: only files in the caller's own folder that no photo uses
     'can_read_progress_photo_file',   -- storage policy: own folder, or coach via my_coach_workspaces (two-step built in)
     'claim_invites',               -- a client claiming invites to their own email; refuses coaches
@@ -62,11 +78,17 @@ select is(
     'has_blocked',                 -- the caller's own blocks
     'has_progress_photos',         -- client-only yes/no on the caller's own consent/photos (auth.uid()); not coach-callable, reads nobody else's
     'is_coach_anywhere',           -- yes/no about the caller
+    'is_group_admin',              -- yes/no about the caller's own admin role in a group (as the client; my_group_ids)
     'is_member_of',                -- yes/no about the caller's membership (policies; tables are restricted)
+    'join_confirmed_coach',        -- a client joining the coach they confirmed, by an invite to their own email; refuses coaches
     'leave_group_chat',            -- the caller's own group membership (as the client)
     'log_planned_item',            -- the caller logging a meal from their own plan assignment (as the client)
     'my_access',                   -- the caller's own pause status as a client (active / paused / none)
+    'my_assistant_choices',        -- the caller's own "AI assistant may read my data" answer (as the client)
+    'my_assistant_workspace',      -- the caller's own Sova access, only in a workspace in my_coach_workspaces (two-step built in)
+    'my_group_avatar_files',       -- current picture files of people in the caller's own current groups (as the client); avatars policy
     'my_group_ids',                -- the caller's own current group memberships (as the client); used by policies
+    'my_group_people',             -- people in the caller's own current groups (as the client; my_group_ids); avatars policy
     'my_locked_workspaces',        -- the caller's own locked-out workspaces (billing step 4); used by the set helpers
     'my_pending_invite',           -- the invite to the caller's own email (read only); nothing for coaches
     'my_removal',                  -- the caller's own removal (a past client)
@@ -79,6 +101,7 @@ select is(
     'set_group_mute',              -- the caller's own group membership (as the client)
     'set_group_reaction',          -- same gate as edit_group_message: can_read_group / can_post_group (two-step built in)
     'set_message_reaction',        -- same gate as edit_message: can_see_message / can_post_to_conversation (two-step built in)
+    'set_my_assistant_choice',     -- the caller's own answer only, as a current client of that workspace; refuses coaches
     'set_share_usage',             -- the caller's own usage-statistics switch
     'swap_planned_item',           -- the caller swapping a meal in their own plan assignment (as the client)
     'unregister_push_device'       -- the caller's own device

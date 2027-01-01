@@ -47,9 +47,11 @@ const BY_HINT: Record<string, ErrorCode> = {
   bad_icon: 'group_icon_invalid',
   too_many_files: 'group_icon_limit',
   not_a_client: 'group_not_client',
+  not_a_member: 'group_not_member',
   archived: 'group_archived',
   group_archived: 'group_archived',
   edit_too_late: 'message_edit_too_late',
+  delete_too_late: 'message_delete_too_late',
   message_gone: 'message_gone',
   no_recipients: 'broadcast_no_recipients',
   too_many_recipients: 'broadcast_too_many',
@@ -83,4 +85,29 @@ export function unreadGroupTotal(groups: readonly { unread: number }[]): number 
 export function sortGroups<T extends { name: string; lastMessageAt: string | null }>(groups: readonly T[]): T[] {
   const at = (g: T) => (g.lastMessageAt ? Date.parse(g.lastMessageAt) : -Infinity);
   return [...groups].sort((a, b) => at(b) - at(a) || a.name.localeCompare(b.name));
+}
+
+/** The name over a group bubble: a coach is "Coach Sam" (first name), as in the header. Empty without a name. */
+export function groupSenderLabel({ name, role }: { name: string; role: 'coach' | 'admin' | 'client' }): string {
+  if (role !== 'coach') return name;
+  const [first = '', second] = name.trim().split(/\s+/);
+  if (first === 'Coach') return second ? `Coach ${second}` : first;
+  return first ? `Coach ${first}` : '';
+}
+
+/**
+ * The group chat header's second line: first names, clients A to Z, then coaches ("Coach Sam"), then "You" when the
+ * reader is a member. A member without a name is left out.
+ */
+export function groupMemberLine(members: readonly { userId: string; name: string; role: 'coach' | 'admin' | 'client' }[], me: string): string {
+  const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? '';
+  const others = members.filter((m) => m.userId !== me);
+  const clients = others.filter((m) => m.role !== 'coach').map((m) => firstOf(m.name)).filter(Boolean);
+  const coaches = others
+    .filter((m) => m.role === 'coach')
+    .map((m) => groupSenderLabel({ name: m.name, role: 'coach' }))
+    .filter(Boolean);
+  const names = [...clients.sort((a, b) => a.localeCompare(b)), ...coaches.sort((a, b) => a.localeCompare(b))];
+  if (others.length < members.length) names.push('You');
+  return names.join(', ');
 }

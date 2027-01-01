@@ -41,9 +41,11 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ['127.0.0.1'],
   // Don't announce the framework in an x-powered-by header.
   poweredByHeader: false,
-  // Corrective and Forms moved from Library to Assessments (AS1): old links, bookmarks and notifications keep working.
+  // Moved pages: old links, bookmarks and notifications keep working. Corrective and Forms moved to Assessments (AS1).
   redirects() {
     return Promise.resolve([
+      // The Meals list is part of the one recipe list (a meal's own pages stay under /meals). Not permanent: browsers keep those.
+      { source: '/meals', destination: '/nutrition/recipes', permanent: false },
       { source: '/corrective', destination: '/assessments/corrective', permanent: true },
       { source: '/corrective/:path*', destination: '/assessments/corrective/:path*', permanent: true },
       { source: '/forms', destination: '/assessments/forms', permanent: true },

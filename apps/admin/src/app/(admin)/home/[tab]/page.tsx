@@ -3,10 +3,12 @@ import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { LinkRow, ScreenHeader } from '@/components/ds';
 import { BusinessHome } from '@/components/homes/business-home';
+import { loadSovaUsage, SovaStoppedBanner } from '@/components/sova-stopped';
 import { BillingHome, ContentHome, GrowthHome, HealthHome, SupportHome } from '@/components/homes/simple-homes';
 import { requireAdmin } from '@/lib/admin';
 import { menuFor, parseTab, whoSees } from '@/lib/nav';
 import { parsePeriod, PERIOD_COOKIE } from '@/lib/period';
+import { createServerSupabase } from '@/lib/supabase/server';
 
 type Params = { params: Promise<{ tab: string }> };
 type Props = Params & { searchParams: Promise<{ period?: string }> };
@@ -24,6 +26,8 @@ export default async function HomePage({ params, searchParams }: Props) {
   if (!group) redirect('/not-authorised?reason=role');
   const { tab, links } = group;
   const period = parsePeriod((await searchParams).period ?? (await cookies()).get(PERIOD_COOKIE)?.value);
+  // Health: Sova stopped for every coach is an outage for them (drawing admin-usage-v2, screen 7).
+  const sovaUsage = id === 'health' ? await loadSovaUsage(await createServerSupabase()) : null;
   const home = {
     business: <BusinessHome role={admin.role} period={period} />,
     support: <SupportHome />,
@@ -35,6 +39,7 @@ export default async function HomePage({ params, searchParams }: Props) {
   return (
     <>
       <ScreenHeader title={tab.label} subtitle={`Who sees this: ${whoSees(tab.id)}`} />
+      <SovaStoppedBanner usage={sovaUsage} />
       {home}
       {/* The same pages as this tab's menu group: also reachable where the menu is small. */}
       {links.length > 0 ? <LinkRow links={links} /> : null}

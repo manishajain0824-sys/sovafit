@@ -1,20 +1,14 @@
-/* Coach shared meals. Colours, radii and sizes via var(--ct-*). The page adapts to its own width (container query):
-   wide (iPad landscape, desktop) = list and panel side by side; narrow (phone, iPad portrait) = list, then a meal or
-   the form full screen with "‹ Meals". */
+/* Coach Meals (quick recipes): a meal's page and its form. Colours, radii and sizes via var(--ct-*). The page adapts to
+   its own width (container query): narrow (phone, iPad portrait) = the panel without its card, the header without a bell. */
 .page { container-type: inline-size; max-width: 1100px; }
 .inner { display: flex; flex-direction: column; gap: var(--ct-space-4-5); }
-
-.columns { display: flex; flex-direction: column; gap: var(--ct-space-6); }
-.listColumn { display: flex; flex-direction: column; gap: var(--ct-space-3); min-width: 0; }
-.empty { margin: 0; font-size: var(--ct-size-body); color: var(--ct-ink-muted); }
 
 .thumb { width: 48px; height: 48px; flex-shrink: 0; border-radius: var(--ct-radius-input); object-fit: cover; box-sizing: border-box; }
 /* No photo: the meal's first letter on a calm grey tile (not an empty square that looks like a broken image). */
 .thumbInitial { display: flex; background: var(--ct-surface); align-items: center; justify-content: center; font-size: 20px; font-weight: var(--ct-weight-button); color: var(--ct-ink-muted); }
 
-/* The panel beside the list (wide) or the whole screen (narrow): a meal, the form, or the hint. */
-.panel { display: flex; flex-direction: column; gap: var(--ct-space-4); min-width: 0; box-sizing: border-box; }
-.panelQuiet { padding: var(--ct-space-6); border: var(--ct-border-width-card) solid var(--ct-border); border-radius: var(--ct-radius-card); }
+/* A meal or the form. */
+.panel { display: flex; flex-direction: column; gap: var(--ct-space-4); min-width: 0; max-width: 760px; box-sizing: border-box; }
 .panelHeader { min-width: 0; }
 
 /* ---------- Meal (read-only) ---------- */
@@ -61,19 +55,15 @@
 .caption { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
 .fileInput { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-/* ---------- Wide: list and panel side by side ---------- */
+/* ---------- Title and tabs ---------- */
+.header { display: flex; flex-direction: column; gap: var(--ct-space-4-5); }
 @container (min-width: 900px) {
-  .columns { display: grid; grid-template-columns: minmax(300px, 2fr) minmax(0, 3fr); align-items: start; }
-  .panel:not(.panelQuiet) { padding: var(--ct-space-6); border: var(--ct-border-width-card) solid var(--ct-border); border-radius: var(--ct-radius-card); }
-  /* The list is right there, so no "‹ Meals" in the panel. A meal's edit form keeps "‹ <meal>". */
-  .page[data-open] section.panel [data-back-link] { display: none; }
+  .panel { padding: var(--ct-space-6); border: var(--ct-border-width-card) solid var(--ct-border); border-radius: var(--ct-radius-card); }
 }
-
-/* ---------- Narrow: one screen at a time ---------- */
+.wideBell { display: contents; }
+/* A narrow page (phone, iPad portrait) keeps its bell where it was: the rail's on an iPad, none on a phone. */
 @container (max-width: 899.98px) {
-  .hintPanel { display: none; }
-  .page[data-open] .header,
-  .page[data-open] .listColumn { display: none; }
+  .wideBell { display: none; }
 }
 @container (max-width: 519.98px) {
   .macros, .macroTiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -81,7 +71,6 @@
 }
 
 /* ---------- Painter G9 (P28): panel and form cards with a hairline edge, nested macro tiles, photo tiles. Style only. ---------- */
-.panelQuiet { border-color: var(--ct-card-edge); box-shadow: var(--ct-shadow-sm), inset 0 1px 0 var(--ct-card-highlight); }
 .macroTile { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
 .macroTile dt { color: var(--ct-text2); }
 .thumb { box-shadow: var(--ct-shadow-sm); }
@@ -90,5 +79,5 @@
 .photoInitial { border: 1px solid var(--ct-card-nest-bd); }
 .label, .macroLabel, .detailHeading { font-weight: 800; }
 @container (min-width: 900px) {
-  .panel:not(.panelQuiet) { border-color: var(--ct-card-edge); background: var(--ct-card); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
+  .panel { border-color: var(--ct-card-edge); background: var(--ct-card); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
 }

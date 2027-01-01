@@ -22,10 +22,11 @@ export function useThreadReactions(load: (messageIds: readonly string[]) => Prom
   // meanwhile: a live change to my row (my other phone) and a read. A stored tap sets it too, unless its own echo has
   // already come in (what arrived after the echo is newer than the tap).
   const stored = useRef(new Map<string, MessageReactionRow | null>());
-  // My taps the server has stored, counted, and the count at each row's last one: a read that began before a tap was
-  // stored may not have it, so it must not take that row back.
+  // My taps the server has stored, counted, and for each message the count at the last one and the row it stored: a
+  // read that began before a tap was stored may not have it, so it must not take that row back. No row when the echo
+  // had already come in (what is held, and any read after it, is the server's).
   const storedCount = useRef(0);
-  const storedAt = useRef(new Map<string, number>());
+  const storedAt = useRef(new Map<string, { n: number; row: GroupReactionRow | null }>());
   // The live changes, numbered, so a read applies only what arrived while it was on its way.
   const reacted = useRef<{ n: number; row: GroupReactionRow }[]>([]);
   const reactedCount = useRef(0);
@@ -65,14 +66,17 @@ export function useThreadReactions(load: (messageIds: readonly string[]) => Prom
       // began: the read may have been answered before that.
       for (const key of stored.current.keys()) {
         const [messageId = '', userId = ''] = key.split('\n');
-        if (!ids.includes(messageId) || (storedAt.current.get(key) ?? 0) > storedSince) continue;
+        if (!ids.includes(messageId) || (storedAt.current.get(key)?.n ?? 0) > storedSince) continue;
         const mine = (r: GroupReactionRow) => r.message_id === messageId && r.user_id === userId;
         const row = live.filter(mine).at(-1) ?? rows.find(mine);
         stored.current.set(key, row ? toReaction(row) : null);
       }
+      // My taps stored since the read began, in place of the read's older rows for me.
+      const saved = [...storedAt.current.values()].flatMap((x) => (x.n > storedSince && x.row && ids.includes(x.row.message_id) ? [x.row] : []));
+      const fresh = rows.filter((r) => !saved.some((s) => s.message_id === r.message_id && s.user_id === r.user_id));
       // A tap of mine still on its way stays shown: the read may have been answered before the server stored it.
-      const during = [...live, ...flying.current];
-      put((prev) => replaceReactions(prev, ids, rows, during));
+      const during = [...saved, ...live, ...flying.current];
+      put((prev) => replaceReactions(prev, ids, fresh, during));
     },
     [load, put],
   );
@@ -111,7 +115,7 @@ export function useThreadReactions(load: (messageIds: readonly string[]) => Prom
             (x) => x.n > sentAt && x.row.message_id === messageId && x.row.user_id === userId && toReaction(x.row).reaction === reaction,
           );
           if (!echoed) stored.current.set(key, reaction === null ? null : { userId, reaction, updatedAt: row.updated_at, name: '' });
-          storedAt.current.set(key, ++storedCount.current);
+          storedAt.current.set(key, { n: ++storedCount.current, row: echoed ? null : row });
           landed();
         },
         (e: unknown) => {
