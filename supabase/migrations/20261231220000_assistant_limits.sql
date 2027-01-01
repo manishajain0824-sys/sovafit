@@ -1,7 +1,9 @@
 -- Coach assistant (Sova) rate and spend limits (design spec, section 2 item 20).
 --
--- The assistant-proxy Edge Function calls assistant_take_call(workspace) with the coach's own token before every model
--- call. It counts the call and refuses it when any limit is reached:
+-- The assistant-proxy Edge Function calls assistant_take_call(workspace, coach) with the service-role key before every
+-- model call, after checking the caller with their own token (a coach with a secure session, in a workspace on the
+-- allowlist). Website users can't call it: otherwise any coach of any workspace could use up the shared daily limit.
+-- It counts the call and refuses it when any limit is reached:
 --   per coach:      20 a minute, 120 a day
 --   per workspace:  200 a day
 --   everyone:       250 a day
@@ -15,8 +17,7 @@
 -- global day), so two calls can't deadlock.
 --
 -- The table has row-level security on, no policies and no grants for website users: only this function (security
--- definer) writes it. A coach can only ever raise counters: their own (from auth.uid(), never a parameter), the
--- workspace's (only one they coach, with a secure two-step session: is_coach_of) and the global one.
+-- definer, service role only) writes it.
 
 create table public.assistant_usage (
   scope text not null check (scope in ('coach_minute', 'coach_day', 'workspace_day', 'global_day')),
@@ -36,7 +37,7 @@ grant select, delete on table public.assistant_usage to service_role;
 comment on table public.assistant_usage is
   'Coach assistant call counters (assistant_take_call). No direct access for website users.';
 
-create function public.assistant_take_call(p_workspace uuid) returns text
+create function public.assistant_take_call(p_workspace uuid, p_coach uuid) returns text
 language plpgsql volatile security definer set search_path = '' as $$
 declare
   per_coach_minute constant integer := 20;
@@ -44,23 +45,25 @@ declare
   per_workspace_day constant integer := 200;
   global_day constant integer := 250;
   everyone constant uuid := '00000000-0000-0000-0000-000000000000';
-  me uuid := (select auth.uid());
   minute_at timestamptz := date_trunc('minute', now());
   day_at timestamptz := date_trunc('day', now() at time zone 'UTC') at time zone 'UTC';
   counted integer;
 begin
-  if me is null or p_workspace is null or not public.is_coach_of(p_workspace) then
+  if not exists (
+    select 1 from public.workspace_members m
+    where m.workspace_id = p_workspace and m.user_id = p_coach and m.role in ('owner', 'staff')
+  ) then
     raise exception 'not_coach' using errcode = '42501';
   end if;
 
   -- Any refusal below undoes this block's increments (the exception handler rolls back to its start).
   begin
-    insert into public.assistant_usage as u (scope, subject, bucket, calls) values ('coach_minute', me, minute_at, 1)
+    insert into public.assistant_usage as u (scope, subject, bucket, calls) values ('coach_minute', p_coach, minute_at, 1)
       on conflict (scope, subject, bucket) do update set calls = u.calls + 1 where u.calls < per_coach_minute;
     get diagnostics counted = row_count;
     if counted = 0 then raise exception 'rate_limited' using errcode = 'SV429'; end if;
 
-    insert into public.assistant_usage as u (scope, subject, bucket, calls) values ('coach_day', me, day_at, 1)
+    insert into public.assistant_usage as u (scope, subject, bucket, calls) values ('coach_day', p_coach, day_at, 1)
       on conflict (scope, subject, bucket) do update set calls = u.calls + 1 where u.calls < per_coach_day;
     get diagnostics counted = row_count;
     if counted = 0 then raise exception 'coach_daily_limit' using errcode = 'SV429'; end if;
@@ -84,9 +87,9 @@ begin
 end;
 $$;
 
-revoke execute on function public.assistant_take_call(uuid) from public, anon;
-grant execute on function public.assistant_take_call(uuid) to authenticated, service_role;
+revoke execute on function public.assistant_take_call(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.assistant_take_call(uuid, uuid) to service_role;
 
-comment on function public.assistant_take_call(uuid) is
-  'Counts one coach assistant model call for the caller in a workspace they coach: ok, rate_limited, coach_daily_limit, '
-  'workspace_daily_limit or global_daily_limit. 42501 when the caller is not a coach of the workspace with a secure session.';
+comment on function public.assistant_take_call(uuid, uuid) is
+  'Counts one coach assistant model call for a coach of a workspace (assistant-proxy only, service role): ok, '
+  'rate_limited, coach_daily_limit, workspace_daily_limit or global_daily_limit. 42501 when not a coach there.';

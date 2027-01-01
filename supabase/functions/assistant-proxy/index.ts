@@ -13,8 +13,8 @@
 // and tool list, output and size caps, a per-request spend bound. Nothing from the browser is passed through except
 // the cleaned conversation turns. No request body, key or provider error text is logged or returned: only codes.
 //
-// Limits: before every model call the proxy asks the database to count it, with the coach's own token
-// (assistant_take_call, 20261231220000_assistant_limits.sql): per coach a minute and a day, per workspace a day and
+// Limits: before every model call the proxy asks the database to count it, with the service role: the function is not
+// callable by website users (assistant_take_call, 20261231220000_assistant_limits.sql): per coach a minute and a day, per workspace a day and
 // a global day ceiling. Over a limit, or if that check errors or is missing, no model call is made (fails closed).
 
 import Anthropic from '@anthropic-ai/sdk';
@@ -28,7 +28,7 @@ import {
   type AssistantRequestError,
 } from '@caltracker/shared';
 import { withErrorReporting } from '../_shared/report-error.ts';
-import { publishableKey } from '../_shared/keys.ts';
+import { publishableKey, secretKey } from '../_shared/keys.ts';
 
 const PROVIDER_URL = 'https://api.anthropic.com';
 const TIMEOUT_MS = 60_000;
@@ -48,6 +48,8 @@ export type HandlerDeps = {
   environment?: string | undefined;
   /** A database client acting as the caller (their token, publishable key: row-level security applies). */
   asCaller: (token: string) => SupabaseClient;
+  /** A service-role client, used only to count a call (assistant_take_call) for a caller already checked. */
+  asService: () => SupabaseClient;
   fetch?: typeof globalThis.fetch;
   now?: () => Date;
   maxRetries?: number;
@@ -65,7 +67,7 @@ const REQUEST_ERROR_STATUS: Record<AssistantRequestError, number> = {
   spend_cap: 413,
 };
 
-type Caller = { kind: 'ok'; db: SupabaseClient; workspaces: string[] } | { kind: 'sign_in' } | { kind: 'error' };
+type Caller = { kind: 'ok'; userId: string; workspaces: string[] } | { kind: 'sign_in' } | { kind: 'error' };
 
 async function caller(req: Request, deps: HandlerDeps): Promise<Caller> {
   const token = req.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];
@@ -75,7 +77,7 @@ async function caller(req: Request, deps: HandlerDeps): Promise<Caller> {
   if (authError || !auth.user) return { kind: 'sign_in' };
   const { data, error } = await db.rpc('my_coach_workspaces');
   if (error || !Array.isArray(data)) return { kind: 'error' };
-  return { kind: 'ok', db, workspaces: data.filter((ws): ws is string => typeof ws === 'string') };
+  return { kind: 'ok', userId: auth.user.id, workspaces: data.filter((ws): ws is string => typeof ws === 'string') };
 }
 
 /** What assistant_take_call answers when a limit is reached, and the code the website gets. */
@@ -87,8 +89,8 @@ const LIMIT_CODES: Record<string, string> = {
 };
 
 /** Counts one model call in the database. Anything but 'ok' refuses it, an error or a missing function too. */
-async function takeCall(db: SupabaseClient, workspaceId: string): Promise<Response | null> {
-  const { data, error } = await db.rpc('assistant_take_call', { p_workspace: workspaceId });
+async function takeCall(db: SupabaseClient, workspaceId: string, coachId: string): Promise<Response | null> {
+  const { data, error } = await db.rpc('assistant_take_call', { p_workspace: workspaceId, p_coach: coachId });
   if (error) {
     console.error(`assistant-proxy: limit check failed ${typeof error.code === 'string' ? error.code : ''}`);
     return fail(503, 'server_error');
@@ -163,7 +165,7 @@ export function createHandler(deps: HandlerDeps) {
     const built = buildAssistantRequest(raw, { now: deps.now?.() ?? new Date() });
     if (!built.ok) return fail(REQUEST_ERROR_STATUS[built.code], built.code);
 
-    const refused = await takeCall(who.db, workspaceId);
+    const refused = await takeCall(deps.asService(), workspaceId, who.userId);
     if (refused) return refused;
 
     let response: unknown;
@@ -194,6 +196,7 @@ if (import.meta.main) {
         apiKey: Deno.env.get('SOVA_ANTHROPIC_API_KEY'),
         environment: Deno.env.get('SOVAFIT_ENV'),
         asCaller,
+        asService: () => createClient(SUPABASE_URL, secretKey(), { auth: { persistSession: false, autoRefreshToken: false } }),
       }),
       // Off, no key and provider outages are expected states, not bugs to report.
       { ignoreStatus: [503, 504] },

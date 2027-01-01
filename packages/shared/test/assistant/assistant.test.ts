@@ -298,6 +298,11 @@ describe('assistant workspace switch', () => {
   });
 
 
+  it('picks the same workspace whatever order the database returns them in', () => {
+    const two = parseAssistantWorkspaces(`${A},${B}`);
+    expect(assistantWorkspaceFor(two, [B, A])).toBe(assistantWorkspaceFor(two, [A, B]));
+  });
+
   it("names the caller's workspace that is on the list, or null", () => {
     const list = parseAssistantWorkspaces(A);
     expect(assistantWorkspaceFor(list, [B, A.toUpperCase()])).toBe(A);

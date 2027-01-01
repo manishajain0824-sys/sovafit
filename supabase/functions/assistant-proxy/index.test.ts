@@ -42,7 +42,10 @@ function fakeCaller({ user = true, userId = 'u1', coachOf = [WS] as string[], rp
         return { data: take === 'odd' ? null : take, error: null };
       },
     }) as unknown as SupabaseClient;
-  return { asCaller, calls };
+  // The same fake, marked, so a test can see which client counted the call.
+  const asService = () =>
+    ({ rpc: (fn: string, args?: Record<string, unknown>) => (calls.push('service'), asCaller('').rpc(fn, args)) }) as unknown as SupabaseClient;
+  return { asCaller, asService, calls };
 }
 
 const message = (content: unknown[], stop_reason = 'end_turn') => ({
@@ -72,6 +75,7 @@ function handler(over: Partial<HandlerDeps> = {}, provider = fakeProvider(ok), c
     workspaceAllowlist: WS,
     apiKey: KEY,
     asCaller: caller.asCaller,
+    asService: caller.asService,
     fetch: provider.fetch,
     now: () => NOW,
     maxRetries: 0,
@@ -314,7 +318,7 @@ Deno.test('status names the workspace Sova is on for, from the database, never a
 Deno.test('counts every model call in the database first, for the workspace from the database', async () => {
   const { handle, provider, caller } = handler({}, fakeProvider(ok), fakeCaller({ coachOf: [OTHER_WS, WS] }));
   assertEquals((await handle(ask({ workspaceId: OTHER_WS, today: TODAY, messages: [{ role: 'user', content: 'hi' }] }))).status, 200);
-  assertEquals(caller.calls, ['getUser:true', 'rpc:my_coach_workspaces', `rpc:assistant_take_call:{"p_workspace":"${WS}"}`]);
+  assertEquals(caller.calls, ['getUser:true', 'rpc:my_coach_workspaces', 'service', `rpc:assistant_take_call:{"p_workspace":"${WS}","p_coach":"u1"}`]);
   assertEquals(provider.seen.length, 1);
   // Status checks and refused requests never count.
   assertEquals((await handle(status())).status, 200);

@@ -22,6 +22,7 @@ export function assistantOnFor(allowed: ReadonlySet<string>, callerCoachWorkspac
 }
 
 /** The caller's own coach workspace that is on the list (the one the website scopes every read and send to), or null. */
+// Sorted: the database gives no order, and a coach in two allowed workspaces must get the same one every time.
 export function assistantWorkspaceFor(allowed: ReadonlySet<string>, callerCoachWorkspaces: readonly string[]): string | null {
-  return callerCoachWorkspaces.map((ws) => ws.toLowerCase()).find((ws) => allowed.has(ws)) ?? null;
+  return callerCoachWorkspaces.map((ws) => ws.toLowerCase()).sort().find((ws) => allowed.has(ws)) ?? null;
 }
