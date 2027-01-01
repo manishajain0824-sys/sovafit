@@ -199,6 +199,15 @@ export const localAnswerWords = {
     (planned === 0 ? `${name} has no workouts planned this week` : `${name} did ${done} of ${planned} workout${s(planned)} this week`) +
     (lastTrainedDays === null ? '.' : ` and last trained ${ago(lastTrainedDays)}.`),
   openPage: 'Open their page',
+  /** The week's number tiles (the drawing's Check-in tile has no data behind it yet, so it is not shown). */
+  tiles: {
+    workouts: 'Workouts',
+    lastTrained: 'Last trained',
+    done: (done: number, planned: number) => `${done} of ${planned}`,
+    days: (days: number | null) => (days === null ? '30+ days' : days <= 0 ? 'Today' : `${days} day${s(days)}`),
+  },
+  /** The line under a client's name in "Which one?" and "Which client?". */
+  lastTrained: (days: number | null) => (days === null ? 'No workouts in 30 days' : `Last trained ${ago(days)}`),
   which: (name: string, count: number) => `${COUNT[count - 2] ?? count} clients are called ${name}. Which one?`,
   pickClient: 'Which client?',
   searchClients: 'Search clients',

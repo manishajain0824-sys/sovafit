@@ -800,6 +800,47 @@ export type Database = {
           },
         ]
       }
+      assistant_feedback: {
+        Row: {
+          answer_kind: string
+          coach_id: string
+          created_at: string
+          id: string
+          question: string | null
+          reason: string | null
+          thumb: string
+          workspace_id: string
+        }
+        Insert: {
+          answer_kind: string
+          coach_id: string
+          created_at?: string
+          id?: string
+          question?: string | null
+          reason?: string | null
+          thumb: string
+          workspace_id: string
+        }
+        Update: {
+          answer_kind?: string
+          coach_id?: string
+          created_at?: string
+          id?: string
+          question?: string | null
+          reason?: string | null
+          thumb?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_feedback_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assistant_spend: {
         Row: {
           micro_usd: number
@@ -9765,6 +9806,19 @@ export type Database = {
         Returns: boolean
       }
       admin_assistant_client_switch_live: { Args: never; Returns: boolean }
+      admin_assistant_feedback: {
+        Args: { p_limit?: number }
+        Returns: {
+          answer_kind: string
+          coach_id: string
+          created_at: string
+          id: string
+          question: string
+          reason: string
+          thumb: string
+          workspace_id: string
+        }[]
+      }
       admin_audit: {
         Args: { p_limit?: number }
         Returns: {
@@ -10219,6 +10273,16 @@ export type Database = {
       assistant_refund_call: {
         Args: { p_call: string }
         Returns: boolean
+      }
+      assistant_send_feedback: {
+        Args: {
+          p_kind: string
+          p_question?: string
+          p_reason?: string
+          p_thumb: string
+          p_workspace: string
+        }
+        Returns: undefined
       }
       assistant_settle_call: {
         Args: { p_call: string; p_micro_usd: number }

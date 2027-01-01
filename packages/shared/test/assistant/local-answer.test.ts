@@ -222,6 +222,19 @@ describe('localAnswerWords (drawing free-v1)', () => {
     expect(words.openPage).toBe('Open their page');
   });
 
+  it('week tiles and pick rows', () => {
+    expect(words.tiles.workouts).toBe('Workouts');
+    expect(words.tiles.lastTrained).toBe('Last trained');
+    expect(words.tiles.done(3, 4)).toBe('3 of 4');
+    expect(words.tiles.days(2)).toBe('2 days');
+    expect(words.tiles.days(1)).toBe('1 day');
+    expect(words.tiles.days(0)).toBe('Today');
+    expect(words.tiles.days(null)).toBe('30+ days');
+    expect(words.lastTrained(12)).toBe('Last trained 12 days ago');
+    expect(words.lastTrained(1)).toBe('Last trained yesterday');
+    expect(words.lastTrained(null)).toBe('No workouts in 30 days');
+  });
+
   it('which one and off', () => {
     expect(words.which('Jordan', 2)).toBe('Two clients are called Jordan. Which one?');
     expect(words.which('Sam', 12)).toBe('12 clients are called Sam. Which one?');
