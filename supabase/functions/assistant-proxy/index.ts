@@ -5,10 +5,10 @@
 // POST -> one model call for the conversation in the body; the browser runs the tool loop (read tools run in the
 //         browser with the coach's own token, under row-level security) and sends the next turn back here.
 //
-// Switched off unless the secret SOVA_WORKSPACE_ALLOWLIST holds a plain comma-separated list of workspace ids (no
-// wildcard; missing, empty or malformed = off for everyone), and the secret SOVA_ANTHROPIC_API_KEY is set. The
-// caller's workspaces come from the database with the caller's own token (my_coach_workspaces(), which is empty
-// unless the coach's session passed two-step), never from the request.
+// Switched off for everyone unless the secret SOVA_ANTHROPIC_API_KEY is set. Then on per coach: an admin adds the
+// coach on the admin dashboard (assistant_access, 20261231240000_assistant_access.sql; at most 2 workspaces). Access
+// and the caller's workspaces come from the database with the caller's own token (my_assistant_workspace(), null
+// unless the coach's session passed two-step), never from the request. Any error in that check = off.
 //
 // The request to the provider is built entirely here (packages/shared/src/assistant): fixed model, fixed system prompt
 // and tool list, output and size caps, a per-request spend bound. Nothing from the browser is passed through except
@@ -16,18 +16,12 @@
 //
 // Limits: before every model call the proxy asks the database to count it, with the service role: the function is not
 // callable by website users (assistant_take_call, 20261231220000_assistant_limits.sql): per coach a minute and a day, per workspace a day and
-// a global day ceiling. Over a limit, or if that check errors or is missing, no model call is made (fails closed).
+// a global day ceiling; it also refuses a coach without access. Over a limit, or if that check errors or is missing, no
+// model call is made (fails closed).
 
 import Anthropic from '@anthropic-ai/sdk';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import {
-  ASSISTANT_LIMITS,
-  assistantReply,
-  assistantWorkspaceFor,
-  buildAssistantRequest,
-  parseAssistantWorkspaces,
-  type AssistantRequestError,
-} from '@caltracker/shared';
+import { ASSISTANT_LIMITS, assistantReply, buildAssistantRequest, type AssistantRequestError } from '@caltracker/shared';
 import { withErrorReporting } from '../_shared/report-error.ts';
 import { publishableKey, secretKey } from '../_shared/keys.ts';
 import { clientSwitch, sovaReachesClient } from './client-switch.ts';
@@ -42,12 +36,8 @@ const CORS = {
 };
 
 export type HandlerDeps = {
-  /** SOVA_WORKSPACE_ALLOWLIST: comma-separated workspace ids. Anything else is off for everyone. */
-  workspaceAllowlist: string | undefined;
-  /** SOVA_ANTHROPIC_API_KEY. */
+  /** SOVA_ANTHROPIC_API_KEY. Missing or empty = off for everyone. */
   apiKey: string | undefined;
-  /** SOVAFIT_ENV. In production the workspace list may hold two ids at most; more is off for everyone. */
-  environment?: string | undefined;
   /** A database client acting as the caller (their token, publishable key: row-level security applies). */
   asCaller: (token: string) => SupabaseClient;
   /** A service-role client, used only to count a call (assistant_take_call) for a caller already checked. */
@@ -90,6 +80,16 @@ const LIMIT_CODES: Record<string, string> = {
   global_daily_limit: 'daily_limit',
 };
 
+/**
+ * The caller's own coach workspace with Sova, from the database (their token). 'error' when the database can't say:
+ * the caller then treats it as off.
+ */
+async function accessWorkspace(db: SupabaseClient): Promise<string | null | 'error'> {
+  const { data, error } = await db.rpc('my_assistant_workspace');
+  if (error) return 'error';
+  return typeof data === 'string' ? data.toLowerCase() : null;
+}
+
 /** Counts one model call in the database. Anything but 'ok' refuses it, an error or a missing function too. */
 async function takeCall(db: SupabaseClient, workspaceId: string, coachId: string): Promise<Response | null> {
   const { data, error } = await db.rpc('assistant_take_call', { p_workspace: workspaceId, p_coach: coachId });
@@ -98,6 +98,8 @@ async function takeCall(db: SupabaseClient, workspaceId: string, coachId: string
     return fail(503, 'server_error');
   }
   if (data === 'ok') return null;
+  // Access removed between the check and the count.
+  if (data === 'no_access') return fail(403, 'assistant_off');
   const code = typeof data === 'string' ? LIMIT_CODES[data] : undefined;
   return code ? fail(429, code) : fail(503, 'server_error');
 }
@@ -115,7 +117,6 @@ function providerFailure(error: unknown): Response {
 }
 
 export function createHandler(deps: HandlerDeps) {
-  const allowed = parseAssistantWorkspaces(deps.workspaceAllowlist, { production: deps.environment === 'production' });
   const doFetch = deps.fetch ?? globalThis.fetch;
   const client = deps.apiKey
     ? new Anthropic({
@@ -133,21 +134,19 @@ export function createHandler(deps: HandlerDeps) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     if (req.method !== 'GET' && req.method !== 'POST') return fail(405, 'method');
 
-    // Fails closed before any other work: no list (or no key) means off for everyone.
-    const switchedOn = allowed.size > 0 && client !== null;
+    // Fails closed before any other work: no key means off for everyone.
     if (req.method === 'GET') {
-      if (!switchedOn) return json(200, { on: false });
+      if (!client) return json(200, { on: false });
       const who = await caller(req, deps);
       if (who.kind === 'sign_in') return fail(401, 'sign_in');
       if (new URL(req.url).searchParams.get('for') === 'client') {
-        return json(200, { on: who.kind === 'ok' && (await sovaReachesClient(who.db, allowed)) });
+        return json(200, { on: who.kind === 'ok' && (await sovaReachesClient(who.db)) });
       }
-      // The website scopes every read tool and the send to this workspace.
-      const workspaceId = who.kind === 'ok' ? assistantWorkspaceFor(allowed, who.workspaces) : null;
-      return json(200, workspaceId ? { on: true, workspaceId } : { on: false });
+      // The website scopes every read tool and the send to this workspace. Same checks as a send, so both agree.
+      const workspaceId = who.kind === 'ok' && who.workspaces.length > 0 ? await accessWorkspace(who.db) : null;
+      return json(200, workspaceId && workspaceId !== 'error' ? { on: true, workspaceId } : { on: false });
     }
-    if (allowed.size === 0) return fail(503, 'assistant_off');
-    if (!client) return fail(503, 'assistant_unavailable');
+    if (!client) return fail(503, 'assistant_off');
 
     const length = Number(req.headers.get('content-length') ?? '0');
     if (length > ASSISTANT_LIMITS.maxRequestBytes) return fail(413, 'too_large');
@@ -156,7 +155,8 @@ export function createHandler(deps: HandlerDeps) {
     if (who.kind === 'sign_in') return fail(401, 'sign_in');
     if (who.kind === 'error') return fail(503, 'server_error');
     if (who.workspaces.length === 0) return fail(403, 'not_coach');
-    const workspaceId = assistantWorkspaceFor(allowed, who.workspaces);
+    const workspaceId = await accessWorkspace(who.db);
+    if (workspaceId === 'error') return fail(503, 'server_error');
     if (!workspaceId) return fail(403, 'assistant_off');
 
     const text = await req.text();
@@ -201,9 +201,7 @@ if (import.meta.main) {
     withErrorReporting(
       'fn:assistant-proxy',
       createHandler({
-        workspaceAllowlist: Deno.env.get('SOVA_WORKSPACE_ALLOWLIST'),
         apiKey: Deno.env.get('SOVA_ANTHROPIC_API_KEY'),
-        environment: Deno.env.get('SOVAFIT_ENV'),
         asCaller,
         asService: () => createClient(SUPABASE_URL, secretKey(), { auth: { persistSession: false, autoRefreshToken: false } }),
       }),
