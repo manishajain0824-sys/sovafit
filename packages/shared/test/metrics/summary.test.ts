@@ -3,6 +3,7 @@ import {
   METRIC_RANGES,
   canDeleteMetricEntry,
   canEditMetricEntry,
+  metricChartEntries,
   metricDailyEntries,
   metricSummary,
   metricsSummary,
@@ -242,5 +243,30 @@ describe('a day both the iPhone and Android give (steps and sleep)', () => {
       day('weight_kg', 'health_connect', 81, '2026-11-01T20:00:00Z'),
     ];
     expect(shown(entries, 'weight_kg')).toEqual([81]);
+  });
+});
+
+describe('metricChartEntries (what a chart averages)', () => {
+  it('gives a steps chart one value per day, the higher phone total, never the two averaged', () => {
+    const got = metricChartEntries(
+      [
+        entry({ id: 'i', metricKey: 'steps_count', value: 9100, source: 'apple_health', measuredOn: today }),
+        entry({ id: 'a', metricKey: 'steps_count', value: 4200, source: 'health_connect', measuredOn: today }),
+      ],
+      'steps_count',
+    );
+    expect(got.map((e) => e.value)).toEqual([9100]);
+  });
+
+  it('keeps every reading of a metric that is not a day total', () => {
+    const got = metricChartEntries(
+      [
+        entry({ id: 'm', metricKey: 'weight_kg', value: 80, measuredOn: today }),
+        entry({ id: 'n', metricKey: 'weight_kg', value: 81, measuredOn: today }),
+        entry({ id: 'o', metricKey: 'steps_count', value: 10, measuredOn: today }),
+      ],
+      'weight_kg',
+    );
+    expect(got.map((e) => e.id)).toEqual(['m', 'n']);
   });
 });
