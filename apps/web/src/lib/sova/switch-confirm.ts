@@ -18,7 +18,8 @@ function write(supabase: SupabaseClient<Database>, workspaceId: string, clientId
     case 'swap_all':
       return supabase.rpc('assistant_swaps_on_for_all', { p_workspace: workspaceId, p_new_clients: ticked, p_mark: mark ?? '' });
     case 'units':
-      return supabase.rpc('assistant_set_my_units', { p_workspace: workspaceId, p_weight: ask.weight ?? null, p_distance: ask.distance ?? null, p_mark: mark ?? '' });
+      // Null means "leave this one as it is"; the generated types never say an argument may be null.
+      return supabase.rpc('assistant_set_my_units', { p_workspace: workspaceId, p_weight: (ask.weight ?? null) as string, p_distance: (ask.distance ?? null) as string, p_mark: mark ?? '' });
   }
 }
 

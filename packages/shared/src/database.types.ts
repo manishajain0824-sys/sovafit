@@ -10310,10 +10310,7 @@ export type Database = {
           version_id: string
         }[]
       }
-      assistant_my_units: {
-        Args: { p_workspace: string }
-        Returns: Json
-      }
+      assistant_my_units: { Args: { p_workspace: string }; Returns: Json }
       assistant_quota: {
         Args: { p_coach: string; p_workspace: string }
         Returns: Json
@@ -10392,9 +10389,9 @@ export type Database = {
       }
       assistant_set_my_units: {
         Args: {
-          p_distance: string | null
+          p_distance: string
           p_mark: string
-          p_weight: string | null
+          p_weight: string
           p_workspace: string
         }
         Returns: Json
@@ -10443,10 +10440,7 @@ export type Database = {
         Args: { p_mark: string; p_new_clients: boolean; p_workspace: string }
         Returns: Json
       }
-      assistant_swaps_overview: {
-        Args: { p_workspace: string }
-        Returns: Json
-      }
+      assistant_swaps_overview: { Args: { p_workspace: string }; Returns: Json }
       assistant_take_call: {
         Args: { p_coach: string; p_workspace: string }
         Returns: string
