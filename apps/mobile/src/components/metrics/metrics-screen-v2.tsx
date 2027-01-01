@@ -14,7 +14,7 @@ import { useDeleteOwnMetric } from '@/components/metrics/delete-own-metric';
 import { InBodyScanSheet } from '@/components/metrics/inbody-scan-sheet';
 import { LogMetricSheet } from '@/components/metrics/log-metric-sheet';
 import { MetricGroupHeader } from '@/components/metrics/metric-group-header';
-import { MetricMeaning, MetricTrend } from '@/components/metrics/metric-meaning';
+import { MetricTrend, MetricTypical } from '@/components/metrics/metric-meaning';
 import { HeartTile, LinkRow, Sparkline } from '@/components/metrics/parts';
 import { LineChart } from '@/components/charts/line-chart';
 import { Badge } from '@/components/ui/badge';
@@ -505,10 +505,10 @@ function MetricRowView({
               yTick={chart.yTick}
               variant={chart.variant}
               xLabel={chart.xLabel}
-              readout
+              bubbleShown
             />
           ) : null}
-          <MetricMeaning def={row.def} age={age} sex={sex} />
+          <MetricTypical def={row.def} age={age} sex={sex} />
           {row.owner ? (
             <View style={[styles.row, styles.entry, { gap: space[2.5] }]}>
               <Text style={[text('caption'), styles.flex]} testID={`metric-owner-${row.key}`}>
