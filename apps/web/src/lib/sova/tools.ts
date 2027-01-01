@@ -1,4 +1,5 @@
 import { assistantTool, stripInvisible } from '@caltracker/shared';
+import { howToSteps } from './how-to';
 import { clientLink, messagesLink, pageLink } from './routes';
 
 // Sova's read tools, run in the coach's browser with the coach's own sign-in (plan 3.1 D.2): row-level security and the
@@ -97,9 +98,11 @@ export async function runReadTool(name: string, input: unknown, reads: SovaReads
         });
       }
       case 'find_page': {
-        const link = pageLink(args.topic ?? '');
+        const topic = args.topic ?? '';
+        const link = pageLink(topic);
         if (!link) return refuse('unknown_topic');
-        return result({ page: link.label.replace(/^Open /, ''), route: link.href }, [], { view: { kind: 'link', ...link } });
+        const steps = howToSteps(topic);
+        return result({ page: link.label.replace(/^Open /, ''), route: link.href, ...(steps && { help_steps: steps }) }, [], { view: { kind: 'link', ...link } });
       }
       default:
         return refuse('unknown_tool');

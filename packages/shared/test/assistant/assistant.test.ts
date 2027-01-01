@@ -87,7 +87,7 @@ describe('assistant tools', () => {
     expect(t.args.safeParse({ topic: 'units' }).success).toBe(true);
     expect(t.args.safeParse({ topic: 'https://evil.example' }).success).toBe(false);
     expect(t.inputSchema.properties.topic!.enum).toEqual(Object.keys(ASSISTANT_PAGES));
-    for (const p of Object.values(ASSISTANT_PAGES)) expect(p.route).toMatch(/^\/[a-z]+$/);
+    for (const p of Object.values(ASSISTANT_PAGES)) expect(p.route).toMatch(/^(\/[a-z]+(-[a-z]+)*)+$/);
   });
 
   it('maps confirm-tool arguments onto the existing sendMessage action input, with ids fixed by our card', () => {
