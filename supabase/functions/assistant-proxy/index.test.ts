@@ -14,6 +14,11 @@ const TODAY = '2027-01-05';
 const NOW = new Date('2027-01-05T10:00:00Z');
 const URL_ = 'https://proxy.test/functions/v1/assistant-proxy';
 
+const CALL = '0c000000-0000-4000-8000-00000000000c';
+// As the database answers, and as the website gets it.
+const QUOTA_ROW = { limit: 120, left: 84, reached: null as string | null, resets_at: '2027-01-06T00:00:00+00:00' };
+const QUOTA = { limit: 120, left: 84, reached: null as string | null, resetsAt: '2027-01-06T00:00:00+00:00' };
+
 type Seen = { url: string; init: RequestInit; body: Record<string, unknown> };
 
 type Take = 'ok' | 'no_access' | 'rate_limited' | 'coach_daily_limit' | 'workspace_daily_limit' | 'global_daily_limit' | 'error' | 'missing' | 'odd';
@@ -21,10 +26,10 @@ type Take = 'ok' | 'no_access' | 'rate_limited' | 'coach_daily_limit' | 'workspa
 /**
  * The caller as the database sees them, with their own token: my_coach_workspaces() (empty without a secure session),
  * my_assistant_workspace() (their coach workspace with a row in assistant_access, lowest id first, or null) and
- * assistant_reaches_me() (a client whose coach has Sova); and assistant_take_call(workspace), the call counter.
+ * assistant_reaches_me() (a client whose coach has Sova); and the call counter: assistant_start_call, assistant_refund_call and assistant_quota.
  * `access` is the workspaces where this caller (or, for a client, their coach) has a row.
  */
-function fakeCaller({ user = true, userId = 'u1', coachOf = [WS] as string[], access = [WS] as string[], accessError = false, rpcError = false, take = 'ok' as Take, off = [] as string[], offError = false, clientOf = [] as string[] } = {}) {
+function fakeCaller({ user = true, userId = 'u1', coachOf = [WS] as string[], access = [WS] as string[], accessError = false, rpcError = false, take = 'ok' as Take, refundError = false, off = [] as string[], offError = false, clientOf = [] as string[] } = {}) {
   const calls: string[] = [];
   const asCaller = (token: string) =>
     ({
@@ -47,10 +52,14 @@ function fakeCaller({ user = true, userId = 'u1', coachOf = [WS] as string[], ac
           if (fn === 'assistant_reaches_me') return { data: clientOf.some((ws) => access.includes(ws)), error: null };
           return { data: coachOf.filter((ws) => access.includes(ws)).sort()[0] ?? null, error: null };
         }
-        if (fn !== 'assistant_take_call') return { data: null, error: null };
+        if (fn === 'assistant_quota') return { data: QUOTA_ROW, error: null };
+        if (fn === 'assistant_refund_call') return refundError ? { data: null, error: { code: '57014', message: 'timeout' } } : { data: true, error: null };
+        if (fn !== 'assistant_start_call') return { data: null, error: null };
         if (take === 'error') return { data: null, error: { code: '42501', message: 'not_coach' } };
         if (take === 'missing') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
-        return { data: take === 'odd' ? null : take, error: null };
+        if (take === 'odd') return { data: null, error: null };
+        const reached = ({ coach_daily_limit: 'coach_day', workspace_daily_limit: 'workspace_day', global_daily_limit: 'global_day' } as Record<string, string>)[take] ?? null;
+        return { data: { result: take, call_id: take === 'ok' ? CALL : null, quota: take === 'no_access' ? null : { ...QUOTA_ROW, reached } }, error: null };
       },
     }) as unknown as SupabaseClient;
   // The same fake, marked, so a test can see which client counted the call.
@@ -99,6 +108,9 @@ const ask = (body: unknown = { today: TODAY, messages: [{ role: 'user', content:
   new Request(URL_, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
 const status = (headers: Record<string, string> = AUTH) => new Request(URL_, { method: 'GET', headers });
 
+const refunds = (caller: { calls: string[] }) =>
+  caller.calls.filter((c) => c.startsWith('rpc:assistant_refund_call:')).map((c) => JSON.parse(c.slice('rpc:assistant_refund_call:'.length)));
+
 async function errorOf(res: Response) {
   return ((await res.json()) as { error: string }).error;
 }
@@ -139,7 +151,7 @@ Deno.test('a coach without access is refused, whatever workspace the request nam
     const res = await handle(ask({ workspaceId: WS, today: TODAY, messages: [{ role: 'user', content: 'hi' }] }));
     assertEquals([res.status, await errorOf(res)], [403, 'assistant_off']);
     assertEquals(provider.seen.length, 0);
-    assertEquals(caller.calls.filter((x) => x.startsWith('rpc:assistant_take_call')).length, 0);
+    assertEquals(caller.calls.filter((x) => x.startsWith('rpc:assistant_start_call')).length, 0);
   }
 });
 
@@ -150,7 +162,7 @@ Deno.test('fails closed when the access check errors or is missing: nothing sent
   assertEquals(await (await handle(status())).json(), { on: false });
   assertEquals(await (await handle(new Request(`${URL_}?for=client`, { method: 'GET', headers: AUTH }))).json(), { on: false });
   assertEquals(provider.seen.length, 0);
-  assertEquals(caller.calls.filter((x) => x.startsWith('rpc:assistant_take_call')).length, 0);
+  assertEquals(caller.calls.filter((x) => x.startsWith('rpc:assistant_start_call')).length, 0);
 });
 
 Deno.test('status and send agree for every answer the database can give', async () => {
@@ -196,7 +208,7 @@ Deno.test('a signed-in user with no coach workspace (a client, or a coach withou
 Deno.test('status says whether Sova is on for this caller, without a model request', async () => {
   const on = handler();
   const res = await on.handle(status());
-  assertEquals([res.status, await res.json()], [200, { on: true, workspaceId: WS }]);
+  assertEquals([res.status, await res.json()], [200, { on: true, workspaceId: WS, quota: QUOTA }]);
   assertEquals(res.headers.get('cache-control'), 'no-store');
   assertEquals(on.provider.seen.length, 0);
   const onFor = async (h: ReturnType<typeof handler>) => (await (await h.handle(status())).json()).on;
@@ -338,36 +350,77 @@ Deno.test('a successful call logs nothing about the question or the key', async 
 
 Deno.test('status names the workspace Sova is on for, from the database, never another one', async () => {
   const both = handler({}, fakeProvider(ok), fakeCaller({ coachOf: [OTHER_WS, WS] }));
-  assertEquals(await (await both.handle(status())).json(), { on: true, workspaceId: WS });
+  assertEquals(await (await both.handle(status())).json(), { on: true, workspaceId: WS, quota: QUOTA });
   const two = handler({}, fakeProvider(ok), fakeCaller({ coachOf: [WS, OTHER_WS], access: [OTHER_WS, WS] }));
-  assertEquals(await (await two.handle(status())).json(), { on: true, workspaceId: WS }, 'the same one every time');
+  assertEquals(await (await two.handle(status())).json(), { on: true, workspaceId: WS, quota: QUOTA }, 'the same one every time');
 });
 
 Deno.test('counts every model call in the database first, for the workspace from the database', async () => {
   const { handle, provider, caller } = handler({}, fakeProvider(ok), fakeCaller({ coachOf: [OTHER_WS, WS] }));
   assertEquals((await handle(ask({ workspaceId: OTHER_WS, today: TODAY, messages: [{ role: 'user', content: 'hi' }] }))).status, 200);
-  assertEquals(caller.calls, ['getUser:true', 'rpc:my_coach_workspaces', 'rpc:my_assistant_workspace', 'service', `rpc:assistant_take_call:{"p_workspace":"${WS}","p_coach":"u1"}`]);
+  assertEquals(caller.calls, ['getUser:true', 'rpc:my_coach_workspaces', 'rpc:my_assistant_workspace', 'service', `rpc:assistant_start_call:{"p_workspace":"${WS}","p_coach":"u1"}`]);
   assertEquals(provider.seen.length, 1);
   // Status checks and refused requests never count.
   assertEquals((await handle(status())).status, 200);
   assertEquals((await handle(ask('not json'))).status, 400);
-  assertEquals(caller.calls.filter((c) => c.startsWith('rpc:assistant_take_call')).length, 1);
+  assertEquals(caller.calls.filter((c) => c.startsWith('rpc:assistant_start_call')).length, 1);
 });
 
 Deno.test('over a limit, or access removed since the check: refused before the provider, with a fixed code', async () => {
   const cases: [Take, number, string][] = [
     ['no_access', 403, 'assistant_off'],
     ['rate_limited', 429, 'rate_limited'],
-    ['coach_daily_limit', 429, 'daily_limit'],
-    ['workspace_daily_limit', 429, 'daily_limit'],
-    ['global_daily_limit', 429, 'daily_limit'],
+    ['coach_daily_limit', 429, 'coach_daily_limit'],
+    ['workspace_daily_limit', 429, 'workspace_daily_limit'],
+    ['global_daily_limit', 429, 'global_daily_limit'],
   ];
   for (const [take, code, error] of cases) {
-    const { handle, provider } = handler({}, fakeProvider(ok), fakeCaller({ take }));
+    const { handle, provider, caller } = handler({}, fakeProvider(ok), fakeCaller({ take }));
     const res = await handle(ask());
-    assertEquals([res.status, await errorOf(res)], [code, error], take);
+    const body = await res.json();
+    assertEquals([res.status, body.error], [code, error], take);
+    const reached = { coach_daily_limit: 'coach_day', workspace_daily_limit: 'workspace_day', global_daily_limit: 'global_day' }[take as string] ?? null;
+    assertEquals(body.quota, take === 'no_access' ? undefined : { ...QUOTA, reached }, take);
     assertEquals(provider.seen.length, 0, take);
+    // Nothing was counted, so nothing is given back.
+    assertEquals(refunds(caller), [], take);
   }
+});
+
+Deno.test('an answer says how many questions are left and is never given back', async () => {
+  const { handle, caller } = handler();
+  const res = await handle(ask());
+  assertEquals((await res.json()).quota, QUOTA);
+  assertEquals(refunds(caller), []);
+});
+
+Deno.test('a call the provider failed is given back once; the everyone ceiling keeps one it may have billed', async () => {
+  const error = (status: number) => () => Response.json({ type: 'error', error: { type: 'x', message: 'no' } }, { status });
+  const cases: [string, () => Response, number, boolean][] = [
+    ['busy', error(429), 429, false],
+    ['down', error(529), 503, false],
+    ['bad key', error(401), 503, false],
+    ['rejected', error(400), 502, false],
+    ['connection dropped', () => { throw new TypeError('reset'); }, 504, true],
+    ['unknown tool', () => Response.json(message([{ type: 'tool_use', id: 'toolu_1', name: 'run_sql', input: {} }], 'tool_use')), 502, true],
+    ['empty answer', () => Response.json(message([])), 502, true],
+  ];
+  for (const [name, answer, code, charged] of cases) {
+    const { handle, caller } = handler({}, fakeProvider(answer));
+    let res!: Response;
+    await captureLogs(async () => { res = await handle(ask()); });
+    assertEquals(res.status, code, name);
+    await res.body?.cancel();
+    assertEquals(refunds(caller), [{ p_call: CALL, p_charged: charged }], name);
+  }
+});
+
+Deno.test('a refund that fails changes nothing in the answer', async () => {
+  const { handle, caller } = handler({}, fakeProvider(() => Response.json({}, { status: 500 })), fakeCaller({ refundError: true }));
+  let res!: Response;
+  await captureLogs(async () => { res = await handle(ask()); });
+  assertEquals([res.status, await errorOf(res)], [503, 'provider_unavailable']);
+  assertEquals(refunds(caller).length, 1);
 });
 
 Deno.test('fails closed when the counter errors, is missing or answers something unknown', async () => {
@@ -422,7 +475,7 @@ Deno.test('a client who switched Sova off: refused from every read tool, a list,
     const res = await handle(ask(body));
     assertEquals([res.status, await errorOf(res)], [403, 'client_off'], name);
     assertEquals(provider.seen.length, 0, name);
-    assertEquals(caller.calls.filter((c) => c.startsWith('rpc:assistant_take_call')).length, 0, name); // not counted
+    assertEquals(caller.calls.filter((c) => c.startsWith('rpc:assistant_start_call')).length, 0, name); // not counted
   }
 });
 
