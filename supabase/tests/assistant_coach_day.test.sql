@@ -2,7 +2,7 @@
 -- when a call is counted and settled, taken back on a refund, 35 days, gone with the coach), assistant_spend.stopped_at
 -- and the admin-only read admin_assistant_usage(). 20261231300000_assistant_coach_day.sql
 begin;
-select plan(46);
+select plan(51);
 
 update public.app_config set coach_db_two_step = true;
 
@@ -64,7 +64,7 @@ select is(pg_temp.day_row(:'other'), array[2, 1000], 'each coach has their own c
 select is(pg_temp.day_row(:'coach'), array[1, 240], 'and another coach''s calls do not touch it');
 select is((select sum(micro_usd)::int from public.assistant_spend), 1300, 'the month total is the sum of the coaches');
 
--- 35 days, then the same clean-up as the other counters (on the next counted call).
+-- 35 days, then deleted on the next counted call (and by the daily job below).
 insert into public.assistant_coach_day (coach_id, day, calls, micro_usd) values
   (:'coach', (now() at time zone 'UTC')::date - 36, 5, 50), (:'coach', (now() at time zone 'UTC')::date - 35, 7, 70);
 set local role service_role;
@@ -73,7 +73,16 @@ select public.assistant_refund_call(:'o3');
 reset role;
 select is((select array_agg(calls order by day) from public.assistant_coach_day where coach_id = :'coach'), array[7, 1],
   'a day older than 35 days is deleted, the 35th is kept');
-delete from public.assistant_coach_day where coach_id = :'coach' and day < (now() at time zone 'UTC')::date;
+-- A daily job deletes old days too, also when nobody uses Sova: exactly 35 days, like the call.
+select is((select count(*)::int from cron.job where jobname = 'assistant-coach-day-cleanup'), 1, 'one daily clean-up job');
+select is((select command from cron.job where jobname = 'assistant-coach-day-cleanup'), 'select private.assistant_coach_day_delete_old()',
+  'it runs the clean-up');
+insert into public.assistant_coach_day (coach_id, day, calls, micro_usd) values
+  (:'other', (now() at time zone 'UTC')::date - 36, 5, 50), (:'other', (now() at time zone 'UTC')::date - 35, 9, 90);
+select is(private.assistant_coach_day_delete_old(), 1, 'the job deletes the day older than 35 days');
+select is((select array_agg(calls order by day) from public.assistant_coach_day where coach_id = :'other' and day < (now() at time zone 'UTC')::date),
+  array[9], 'and keeps the 35th');
+delete from public.assistant_coach_day where day < (now() at time zone 'UTC')::date;
 
 -- Coaches, clients, anon and admins without a checked two-step session get nothing.
 select tests.act_as(:'coach');
@@ -108,6 +117,15 @@ select is(:'u'::jsonb -> 'limits', '{"coach_day": 120, "global_day": 250, "budge
 select is(:'u'::jsonb ->> 'stopped', 'false', 'not stopped');
 select is((:'u'::jsonb ->> 'resets_at')::timestamptz, (date_trunc('month', now() at time zone 'UTC') + interval '1 month') at time zone 'UTC', 'resets at the next month, 00:00 UTC');
 select ok(not (:'u'::jsonb::text ~* 'cd-coach@|question|answer'), 'no email, question or answer');
+
+-- A coach who used Sova this month and has since left every workspace: listed, Sova off (never null).
+select tests.create_user('cd-left@t.local', 'Lee Left') as left_coach \gset
+insert into public.assistant_coach_day (coach_id, day, calls, micro_usd) values (:'left_coach', (now() at time zone 'UTC')::date, 1, 10);
+select tests.act_as_aal(:'adm', 'aal2');
+select is((select r -> 'sova_on' from jsonb_array_elements(public.admin_assistant_usage() -> 'coaches') r where r ->> 'coach_id' = :'left_coach'),
+  'false'::jsonb, 'a coach with no workspace has Sova off, not null');
+reset role;
+delete from public.assistant_coach_day where coach_id = :'left_coach';
 
 -- Turned off: still listed this month, with when.
 delete from public.assistant_access where coach_id = :'other';

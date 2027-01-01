@@ -5,7 +5,7 @@
 --   assistant_start_call   one use and the call's worst case are added, in the same statement as the month total;
 --   assistant_settle_call  the real cost replaces the worst case, on the day the call was counted;
 --   assistant_refund_call  the use and the worst case are taken back.
--- Kept 35 days (a whole month and some slack), then deleted on the next counted call like the other counters; deleted at
+-- Kept 35 days (a whole month and some slack), then deleted on the next counted call and by a daily pg_cron job; deleted at
 -- once with the coach's account. The month total (assistant_spend) has no person in it and keeps a deleted coach's cost.
 --
 -- assistant_spend.stopped_at: when this month's total first left no room for a full-size call (Sova stopped for
@@ -166,8 +166,8 @@ begin
       'name', nullif(btrim(concat_ws(' ', pr.first_name, pr.last_name)), ''),
       'workspace_name', ws.name,
       'is_test', coalesce(ws.is_test, false),
-      'sova_on', ws.on_access,
-      'off_since', case when not ws.on_access then (
+      'sova_on', coalesce(ws.on_access, false),
+      'off_since', case when not coalesce(ws.on_access, false) then (
         select max(l.at) from public.admin_audit_log l
         where l.action = 'assistant_access_remove' and l.target_user_id = p.coach_id) end,
       'today', coalesce(t.today, 0),
@@ -207,6 +207,24 @@ end;
 $$;
 
 revoke execute on function private.assistant_month_full(bigint) from public, anon, authenticated, service_role;
+
+-- Runs from pg_cron as the migration owner, so days go after 35 days also when nobody uses Sova.
+-- Same cut-off as assistant_start_call: the days before today minus 35.
+create function private.assistant_coach_day_delete_old() returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_deleted integer;
+begin
+  delete from public.assistant_coach_day d where d.day < (now() at time zone 'UTC')::date - 35;
+  get diagnostics v_deleted = row_count;
+  return v_deleted;
+end;
+$$;
+revoke execute on function private.assistant_coach_day_delete_old() from public, anon, authenticated, service_role;
+
+-- Re-running this migration must not duplicate the job.
+select cron.unschedule(jobid) from cron.job where jobname = 'assistant-coach-day-cleanup';
+select cron.schedule('assistant-coach-day-cleanup', '41 3 * * *', 'select private.assistant_coach_day_delete_old()');
 revoke execute on function public.admin_assistant_usage() from public, anon, service_role;
 grant execute on function public.admin_assistant_usage() to authenticated;
 
