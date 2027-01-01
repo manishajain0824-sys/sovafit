@@ -1,5 +1,6 @@
 // Search in one chat (drawing 2026-12-30, 2-search): the field in the header, then the matching messages, newest
 // first, the words found underlined. A tap opens the chat at that message.
+import { selectionProps } from '../../theme/selection';
 import { useMemo, useRef, type ComponentRef, type ReactNode } from 'react';
 import { useOnReturn } from '@/lib/use-on-return';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -53,6 +54,7 @@ export function ChatSearchView({ chat, me, nameOf, fallback, onOpen }: { chat: C
               placeholderTextColor={colors.text2}
               cursorColor={colors.selectedEdge}
               selectionColor={colors.selectedEdge}
+              {...selectionProps}
               accessibilityLabel="Search messages"
               autoFocus
               autoCorrect={false}
