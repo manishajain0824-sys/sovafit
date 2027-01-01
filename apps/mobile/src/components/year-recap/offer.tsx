@@ -47,7 +47,7 @@ export function YearRecapOffer({ greetingClosed }: { greetingClosed: boolean }) 
   if (state.status !== 'ready') return null;
   const o = recapSummary(state.recap).offer;
   return (
-    <BottomSheet visible={open} onClose={() => setOpen(false)} dragToDismiss
+    <BottomSheet visible={open} dragToDismiss onClose={() => setOpen(false)}
       sheetStyle={[bottomSheetStyle(scheme), { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, maxHeight: sheetMaxHeight(height, insets.top), padding: space[6], paddingBottom: insets.bottom + space[4] }]}
     >
       <SheetScrollView contentContainerStyle={styles.body} testID="year-recap-offer">

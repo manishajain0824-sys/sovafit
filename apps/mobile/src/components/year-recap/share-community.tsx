@@ -6,6 +6,7 @@ import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PixelRatio, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { captureRef } from 'react-native-view-shot';
 import { BottomSheet, Button, ErrorText, SheetScrollView } from '@/components/ui';
 import { sheetMaxHeight } from '@/components/log-v2/history-sheet';
@@ -75,6 +76,7 @@ export function ShareToCommunity({ year, ink, preview }: { year: number; ink: Re
         accessibilityState={{ disabled: shared }}
         testID="year-recap-share-community"
       >
+        {shared ? null : <PersonIcon color={ink.text} />}
         <Text maxFontSizeMultiplier={TITLE_MAX_SCALE} style={[styles.buttonText, { color: shared ? ink.text2 : ink.text }]}>
           {shared ? '✓ Shared to community' : 'Share to community'}
         </Text>
@@ -120,9 +122,19 @@ export function ShareToCommunity({ year, ink, preview }: { year: number; ink: Re
   );
 }
 
+/** The outline person in front of "Share to community" (share-v2). */
+function PersonIcon({ color }: { color: string }) {
+  return (
+    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" accessible={false}>
+      <Circle cx={12} cy={8} r={4} stroke={color} strokeWidth={2} />
+      <Path d="M4 21c0-4.2 3.6-7 8-7s8 2.8 8 7" stroke={color} strokeWidth={2} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 const styles = StyleSheet.create({
-  button: { alignSelf: 'stretch', minHeight: 48, borderRadius: 999, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 10, marginHorizontal: 22 },
-  buttonText: { fontFamily: fontFamilyFor('sans', 800), fontSize: 15, textAlign: 'center' },
+  button: { alignSelf: 'stretch', minHeight: 48, borderRadius: 999, borderWidth: 1.5, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 10 },
+  buttonText: { fontFamily: fontFamilyFor('sans', 800), fontSize: 15, textAlign: 'center', flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
   preview: { alignSelf: 'center' },

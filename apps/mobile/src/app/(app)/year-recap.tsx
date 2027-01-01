@@ -255,7 +255,15 @@ function Story({ recap }: { recap: YearRecap }) {
             </>
           )}
         </View>
-        {stage === 'card' ? <ShareToCommunity year={recap.year} ink={ink} preview={(w) => <TrailCard card={card} width={w} />} /> : null}
+        {stage === 'card' ? (
+          // share-v2: the buttons, then Share to community, then the note under them.
+          <View style={styles.cardFoot}>
+            <ShareToCommunity year={recap.year} ink={ink} preview={(w) => <TrailCard card={card} width={w} />} />
+            <RText style={[styles.fine, { color: ink.text2 }]}>
+              {Platform.OS === 'ios' ? 'Save · Share · Watch again. No name, photos, body numbers or dates on it.' : 'Save · Watch again. On Android, share from Photos. No name, photos, body numbers or dates on it.'}
+            </RText>
+          </View>
+        ) : null}
         {story.paused ? (
           <Pressable style={styles.paused} onPress={() => setStory((s) => storyPause(s, false))} accessibilityRole="button" accessibilityLabel="Paused. Tap to go on">
             <View style={styles.pausedPill}>
@@ -449,9 +457,6 @@ function StageBody({ stage, words, card, recap, ink, scheme, revealed, onNext }:
       return (
         <ScrollView contentContainerStyle={{ alignItems: 'center', gap: 12 }} showsVerticalScrollIndicator={false}>
           <TrailCard card={card} width={Math.min(340, width - 40)} />
-          <RText style={[styles.fine, { color: ink.text2 }]}>
-            {Platform.OS === 'ios' ? 'Save · Share · Watch again. No name, photos, body numbers or dates on it.' : 'Save · Watch again. On Android, share from Photos. No name, photos, body numbers or dates on it.'}
-          </RText>
         </ScrollView>
       );
   }
@@ -726,6 +731,7 @@ const styles = StyleSheet.create({
   gnum: { position: 'absolute', right: -18, top: 150, fontFamily: SANS8, fontSize: 300, lineHeight: 300, letterSpacing: -18 },
   body: { flex: 1, zIndex: 3 },
   stageBody: { flex: 1, alignItems: 'center', gap: 10, paddingTop: 20, paddingHorizontal: 26 },
+  cardFoot: { gap: 10, paddingBottom: 12, paddingHorizontal: 22, alignItems: 'center' },
   stageScroll: { flexGrow: 1, alignItems: 'center', gap: 10, paddingTop: 20, paddingHorizontal: 26, paddingBottom: 8 },
   line: { fontFamily: SERIF, fontSize: 30, lineHeight: 35, textAlign: 'center' },
   headBig: { fontFamily: SERIF, fontSize: 46, lineHeight: 52, textAlign: 'center' },
