@@ -19,7 +19,7 @@ import {
   sectionRuns,
   substituteStatus,
   substitutesIfTakenLine,
-  tickNote,
+  blockTickNote,
   upNext,
   whereTheyAre,
   type LogExerciseDoc,
@@ -345,7 +345,7 @@ export function LiveView({ pane, units, joined }: { pane: WatchPane; units: Unit
                           {shown.map((exercise) => {
                             const here = hereBlock && position?.exerciseId === exercise.id;
                             const last = position?.lastTicked;
-                            const note = here && last && last.exerciseId === exercise.id && now !== null ? tickNote(exercise, last.setIndex, now, units) : null;
+                            const note = here && last && last.exerciseId === exercise.id && now !== null ? blockTickNote(block, exercise, last.setIndex, now, units) : null;
                             return (
                               <ExerciseRow
                                 key={exercise.id}

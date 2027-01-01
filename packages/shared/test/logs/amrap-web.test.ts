@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { endAmrap, startAmrap, tapRound } from '../../src/logs/amrap';
 import { amrapHistoryOf, amrapOnlyText, logCountFacts } from '../../src/logs/amrap-view';
+import { blockTickNote, tickNote } from '../../src/logs/live';
 import { finishLog } from '../../src/logs/ops';
 import type { WorkoutLogDoc } from '../../src/logs/schema';
 import { duplicateWorkoutDoc } from '../../src/workouts/duplicate';
@@ -44,5 +45,18 @@ describe('the website counts an AMRAP by its rounds, never as sets', () => {
     const doc = amrapWorkout();
     const copy = duplicateWorkoutDoc(doc, () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`);
     expect(copy.blocks.map((b) => b.amrap)).toEqual(doc.blocks.map((b) => b.amrap));
+  });
+});
+
+describe('the live view row under an AMRAP exercise', () => {
+  it('has no "Set 1 ticked" line: an AMRAP is not a set', () => {
+    const log = done([60_000]);
+    const block = amrapBlockOf(log);
+    const ex = block.exercises[0]!;
+    const now = Date.parse(ex.sets[0]!.completedAt!) + 60_000;
+    const units = { weight: 'lb', distance: 'mi' } as const;
+    expect(tickNote(ex, 0, now, units)).toContain('ticked');
+    expect(blockTickNote(block, ex, 0, now, units)).toBeNull();
+    expect(blockTickNote({ ...block, amrap: undefined }, ex, 0, now, units)).toContain('ticked');
   });
 });
