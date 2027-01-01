@@ -25,7 +25,6 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
-  vi.unstubAllEnvs();
 });
 
 const render = async () => {
@@ -36,15 +35,7 @@ const render = async () => {
 };
 
 describe('Sova launcher', () => {
-  it('Sova off at build time: no request and nothing drawn', async () => {
-    vi.stubEnv('NEXT_PUBLIC_SOVA', '');
-    await render();
-    expect(invoke).not.toHaveBeenCalled();
-    expect(host.innerHTML).toBe('');
-  });
-
-  it('on at build time but off for this coach: nothing drawn', async () => {
-    vi.stubEnv('NEXT_PUBLIC_SOVA', 'on');
+  it('off for this coach: nothing drawn', async () => {
     invoke.mockResolvedValue({ data: { on: false }, error: null });
     await render();
     expect(invoke).toHaveBeenCalledWith('assistant-proxy', { method: 'GET' });
@@ -52,7 +43,6 @@ describe('Sova launcher', () => {
   });
 
   it('on for this coach: the launcher shows', async () => {
-    vi.stubEnv('NEXT_PUBLIC_SOVA', 'on');
     invoke.mockResolvedValue({ data: { on: true, workspaceId: WS }, error: null });
     await render();
     expect(host.querySelector('button[aria-label="Ask Sova"]')).not.toBeNull();
@@ -64,7 +54,6 @@ describe('Sova launcher', () => {
     expect(readStatus({ on: 'yes', workspaceId: WS }, WS)).toEqual({ on: false });
     expect(readStatus(null, WS)).toEqual({ on: false });
     expect(readStatus({ on: true, workspaceId: WS.toUpperCase() }, WS)).toEqual({ on: true, workspaceId: WS });
-    vi.stubEnv('NEXT_PUBLIC_SOVA', 'on');
     invoke.mockResolvedValue({ data: null, error: new Error('down') });
     await render();
     expect(host.innerHTML).toBe('');

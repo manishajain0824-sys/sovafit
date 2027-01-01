@@ -9,9 +9,6 @@ type Db = SupabaseClient<Database>;
 const FN = 'assistant-proxy';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Build-time switch: without it the website never even asks the proxy (Sova off: nothing changes for anyone). */
-export const sovaBuildFlag = (): boolean => process.env.NEXT_PUBLIC_SOVA === 'on';
-
 export type SovaStatus = { on: true; workspaceId: string } | { on: false };
 
 /** On only when the proxy says so for this coach and names the coach's own current workspace. */

@@ -1,14 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { sovaBuildFlag, sovaStatus, type SovaStatus } from '@/lib/sova/proxy';
+import { sovaStatus, type SovaStatus } from '@/lib/sova/proxy';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { SOVA_OWL_SMALL, SovaPanel } from './sova-panel';
 import styles from './sova.module.css';
 
-// Sova's launcher. Nothing at all (not even a request) unless the site was built with NEXT_PUBLIC_SOVA=on, and then
-// only when the assistant-proxy's status says Sova is on for this coach and names this coach's own workspace: every
-// read and the send are scoped to that workspace.
+// Sova's launcher. Drawn only when the assistant-proxy's status says Sova is on for this coach and names this coach's
+// own workspace: every read and the send are scoped to that workspace. The server's list is the only switch.
 
 export function SovaLauncher({ userId, workspaceId }: { userId: string; workspaceId: string }) {
   const [status, setStatus] = useState<SovaStatus>({ on: false });
@@ -16,7 +15,6 @@ export function SovaLauncher({ userId, workspaceId }: { userId: string; workspac
   const close = useCallback(() => setOpen(false), []);
 
   useEffect(() => {
-    if (!sovaBuildFlag()) return;
     let live = true;
     void sovaStatus(createBrowserSupabase(), workspaceId).then((s) => live && setStatus(s));
     return () => {
