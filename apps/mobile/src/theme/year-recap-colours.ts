@@ -16,3 +16,14 @@ export type RecapInk = (typeof RECAP_INK)['light'] | (typeof RECAP_INK)['dark'];
 
 /** The trail card: always dark slate to copper, white words (the same in Light and Dark). */
 export const RECAP_CARD = { stops: ['#1A2129', '#3F5061', '#6E3C23'], kicker: '#FFC196', glow: 'rgba(255,178,122,0.45)', ridge: 'rgba(246,238,230,0.14)' } as const;
+
+/** Fixed colours on the recap: words on a dark button or the card, the paused veil and the saved toast. */
+export const RECAP_FIXED = {
+  white: '#FFFFFF',
+  onLightButton: '#FFFFFF',
+  onDarkButton: '#141A20',
+  veil: 'rgba(0,0,0,0.35)',
+  pausedPill: 'rgba(20,22,24,0.85)',
+  toast: '#292D32',
+  toastText: '#F6EEE6',
+} as const;

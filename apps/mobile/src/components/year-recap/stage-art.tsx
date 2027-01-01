@@ -4,7 +4,7 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path, Polygon, Rect } from 'react-native-svg';
 import { stickerImage } from '@/lib/sticker-assets';
 import { fontFamilyFor } from '@/theme/fonts';
-import type { RecapInk } from '@/theme/year-recap-colours';
+import { RECAP_FIXED, type RecapInk } from '@/theme/year-recap-colours';
 
 type Art = { width: number; height: number; ink: RecapInk };
 
@@ -155,5 +155,5 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', gap: 8, justifyContent: 'center' },
   rings: { position: 'absolute', top: -4, flexDirection: 'row', justifyContent: 'space-between' },
   ring: { width: 4, height: 9, borderRadius: 2 },
-  tileNum: { color: '#FFFFFF', fontFamily: fontFamilyFor('sans', 800) },
+  tileNum: { color: RECAP_FIXED.white, fontFamily: fontFamilyFor('sans', 800) },
 });

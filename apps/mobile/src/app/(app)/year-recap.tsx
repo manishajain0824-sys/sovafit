@@ -26,7 +26,7 @@ import { readMuted, saveMuted } from '@/lib/year-recap-api';
 import { startRecapMusic, type RecapMusic } from '@/lib/year-recap-sound';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
-import { RECAP_CARD, RECAP_INK, RECAP_SKIES, type RecapInk, type RecapSky } from '@/theme/year-recap-colours';
+import { RECAP_CARD, RECAP_FIXED, RECAP_INK, RECAP_SKIES, type RecapInk, type RecapSky } from '@/theme/year-recap-colours';
 import owlHead from '../../../assets/images/sova/sova.png';
 import summitOwl from '../../../assets/images/sova/coach-new-year.png';
 
@@ -416,7 +416,7 @@ function StageBody({ stage, words, card, recap, ink, scheme, revealed, onNext }:
       return (
         <>
           <Text style={[styles.p, { color: ink.text2 }]}>{a.kicker}</Text>
-          <Obj>{src ? <Image source={src} style={{ width: artW, height: artW, tintColor: revealed ? undefined : ink.dim }} resizeMode="contain" accessible={false} /> : null}</Obj>
+          <Obj>{src ? <Image key={revealed ? 'shown' : 'locked'} source={src} style={{ width: artW, height: artW, tintColor: revealed ? undefined : ink.dim }} resizeMode="contain" accessible={false} /> : null}</Obj>
           {revealed ? (
             <>
               <Heading ink={ink} heading={a.heading} accent={a.accent} />
@@ -613,12 +613,12 @@ function CardActions({ ink, onSave, onShare, onAgain }: { ink: RecapInk; onSave:
         <>
           <IconCircle ink={ink} label="↓" a11y="Save" onPress={onSave} />
           <Pressable onPress={onShare} style={[styles.darkPill, { backgroundColor: ink.text }]} accessibilityRole="button">
-            <Text style={[styles.darkPillText, { color: ink === RECAP_INK.dark ? '#141A20' : '#FFFFFF' }]}>Share</Text>
+            <Text style={[styles.darkPillText, { color: ink === RECAP_INK.dark ? RECAP_FIXED.onDarkButton : RECAP_FIXED.onLightButton }]}>Share</Text>
           </Pressable>
         </>
       ) : (
         <Pressable onPress={onSave} style={[styles.darkPill, { backgroundColor: ink.text }]} accessibilityRole="button">
-          <Text style={[styles.darkPillText, { color: ink === RECAP_INK.dark ? '#141A20' : '#FFFFFF' }]}>Save</Text>
+          <Text style={[styles.darkPillText, { color: ink === RECAP_INK.dark ? RECAP_FIXED.onDarkButton : RECAP_FIXED.onLightButton }]}>Save</Text>
         </Pressable>
       )}
       <IconCircle ink={ink} label="↻" a11y="Watch again" onPress={onAgain} />
@@ -665,7 +665,7 @@ const Pill = ({ ink, label, onPress }: { ink: RecapInk; label: string; onPress: 
 
 const BigButton = ({ ink, label, onPress }: { ink: RecapInk; label: string; onPress: () => void }) => (
   <Pressable onPress={onPress} style={[styles.btn, { backgroundColor: ink.text }]} accessibilityRole="button">
-    <Text style={[styles.btnText, { color: ink === RECAP_INK.dark ? '#141A20' : '#FFFFFF' }]}>{label}</Text>
+    <Text style={[styles.btnText, { color: ink === RECAP_INK.dark ? RECAP_FIXED.onDarkButton : RECAP_FIXED.onLightButton }]}>{label}</Text>
   </Pressable>
 );
 
@@ -732,21 +732,21 @@ const styles = StyleSheet.create({
   cardActs: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   darkPill: { height: 44, paddingHorizontal: 22, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   darkPillText: { fontFamily: SANS8, fontSize: 15 },
-  paused: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 5, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
-  pausedPill: { backgroundColor: 'rgba(20,22,24,0.85)', borderRadius: 999, paddingVertical: 12, paddingHorizontal: 20 },
-  pausedText: { color: '#FFFFFF', fontFamily: SANS8, fontSize: 15 },
-  toast: { position: 'absolute', alignSelf: 'center', zIndex: 6, backgroundColor: '#292D32', borderRadius: 999, paddingVertical: 11, paddingHorizontal: 18 },
-  toastText: { color: '#F6EEE6', fontFamily: SANS8, fontSize: 14 },
+  paused: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 5, backgroundColor: RECAP_FIXED.veil, alignItems: 'center', justifyContent: 'center' },
+  pausedPill: { backgroundColor: RECAP_FIXED.pausedPill, borderRadius: 999, paddingVertical: 12, paddingHorizontal: 20 },
+  pausedText: { color: RECAP_FIXED.white, fontFamily: SANS8, fontSize: 15 },
+  toast: { position: 'absolute', alignSelf: 'center', zIndex: 6, backgroundColor: RECAP_FIXED.toast, borderRadius: 999, paddingVertical: 11, paddingHorizontal: 18 },
+  toastText: { color: RECAP_FIXED.toastText, fontFamily: SANS8, fontSize: 14 },
   pc: { borderRadius: 28, overflow: 'hidden' },
   pcText: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 14, alignItems: 'center' },
   pcKicker: { fontFamily: SANS8, fontSize: 11.5, letterSpacing: 1.6 },
-  pcName: { fontFamily: SERIF, fontSize: 32, lineHeight: 36, color: '#FFFFFF', textAlign: 'center', marginTop: 2, marginBottom: 4 },
-  pcAbout: { fontFamily: SANS7, fontSize: 13.5, color: '#FFFFFF', textAlign: 'center', maxWidth: 280 },
+  pcName: { fontFamily: SERIF, fontSize: 32, lineHeight: 36, color: RECAP_FIXED.white, textAlign: 'center', marginTop: 2, marginBottom: 4 },
+  pcAbout: { fontFamily: SANS7, fontSize: 13.5, color: RECAP_FIXED.white, textAlign: 'center', maxWidth: 280 },
   pcGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 20, rowGap: 10 },
   pcCell: { width: '50%', paddingRight: 8 },
-  pcValue: { fontFamily: SANS8, fontSize: 20, color: '#FFFFFF' },
-  pcLabel: { fontFamily: SANS8, fontSize: 11.5, color: '#FFFFFF', letterSpacing: 0.6 },
+  pcValue: { fontFamily: SANS8, fontSize: 20, color: RECAP_FIXED.white },
+  pcLabel: { fontFamily: SANS8, fontSize: 11.5, color: RECAP_FIXED.white, letterSpacing: 0.6 },
   pcFoot: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 16 },
-  pcBrand: { fontFamily: SANS8, fontSize: 13, color: '#FFFFFF' },
+  pcBrand: { fontFamily: SANS8, fontSize: 13, color: RECAP_FIXED.white },
   savedFoot: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingBottom: 24 },
 });
