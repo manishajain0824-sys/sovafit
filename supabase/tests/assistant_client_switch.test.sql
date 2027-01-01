@@ -1,5 +1,5 @@
 begin;
-select plan(49);
+select plan(53);
 
 -- 20261231230000_assistant_client_switch.sql: a client can stop their coach's assistant (Sova) from reading their data
 -- (design spec, section 2 item 20). One choice per client and workspace, on until the client turns it off; only the
@@ -48,6 +48,18 @@ select tests.act_as(:'coach_a');
 select is((select count(*)::int from public.assistant_read_clients(:'ws_a')), 3, 'on by default: every current client is readable');
 select is((select count(*)::int from public.assistant_clients_off(:'ws_a')), 0, 'nobody is off');
 select is((select count(*)::int from public.assistant_read_messages(:'ws_a', :'c_off', 20)), 1, 'messages are readable while on');
+
+-- One client can never read another client's week or messages, even while both are on (the coach reads the same rows below).
+select tests.act_as(:'c_off');
+select throws_ok(format('select * from public.assistant_read_week(%L, %L, current_date - 6, current_date)', :'ws_a', :'c_on'), '42501', 'client_not_allowed',
+  'another client of the same coach cannot read a client''s week');
+select throws_ok(format('select * from public.assistant_read_messages(%L, %L, 20)', :'ws_a', :'c_on'), '42501', 'client_not_allowed',
+  'another client of the same coach cannot read a client''s messages');
+select tests.act_as(:'c_b');
+select throws_ok(format('select * from public.assistant_read_week(%L, %L, current_date - 6, current_date)', :'ws_a', :'c_on'), '42501', 'client_not_allowed',
+  'a client of another workspace cannot read a client''s week');
+select throws_ok(format('select * from public.assistant_read_messages(%L, %L, 20)', :'ws_a', :'c_on'), '42501', 'client_not_allowed',
+  'a client of another workspace cannot read a client''s messages');
 
 -- The client's own choice, per workspace.
 select tests.act_as(:'c_off');
