@@ -414,11 +414,11 @@ describe('choices (swap and pick are stored, not logged)', () => {
 });
 
 describe('addMealRoute', () => {
-  it('sends search, scan and recipes to their screens and type-macros to the Add sheet with a start step', () => {
+  it('sends search, scan and recipes to their screens and Type to the one Create form', () => {
     expect(addMealRoute('search', '2026-12-20')).toEqual({ pathname: '/food/search', params: { day: '2026-12-20' } });
     expect(addMealRoute('scan', '2026-12-20')).toEqual({ pathname: '/food/scan', params: { day: '2026-12-20' } });
     expect(addMealRoute('recipes', '2026-12-20')).toEqual({ pathname: '/recipes', params: { day: '2026-12-20' } });
-    expect(addMealRoute('manual', '2026-12-20')).toEqual({ pathname: '/food/add', params: { day: '2026-12-20', start: 'manual' } });
+    expect(addMealRoute('manual', '2026-12-20')).toEqual({ pathname: '/food/create', params: { day: '2026-12-20' } });
   });
 });
 

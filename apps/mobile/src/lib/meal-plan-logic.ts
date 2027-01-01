@@ -529,10 +529,10 @@ export function planErrorText(code: string | null, offline: boolean): string {
 
 export type AddMealKind = 'search' | 'scan' | 'manual' | 'recipes';
 
-/** Where each "Add a meal" icon on the Food tab goes. Type calories and macros opens the Add sheet already on that step. */
-export function addMealRoute(kind: AddMealKind, day: string): { pathname: '/food/search' | '/food/scan' | '/food/add' | '/recipes'; params: Record<string, string> } {
+/** Where each "Add a meal" icon on the Food tab goes. Type opens the one Create form ("New meal"). */
+export function addMealRoute(kind: AddMealKind, day: string): { pathname: '/food/search' | '/food/scan' | '/food/create' | '/recipes'; params: Record<string, string> } {
   if (kind === 'search') return { pathname: '/food/search', params: { day } };
   if (kind === 'scan') return { pathname: '/food/scan', params: { day } };
   if (kind === 'recipes') return { pathname: '/recipes', params: { day } };
-  return { pathname: '/food/add', params: { day, start: kind } };
+  return { pathname: '/food/create', params: { day } };
 }

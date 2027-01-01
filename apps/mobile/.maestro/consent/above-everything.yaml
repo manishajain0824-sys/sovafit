@@ -75,10 +75,10 @@ onFlowComplete:
       id: add-meal-create
     timeout: 30000
 - tapOn:
-    id: add-meal-create
+    id: add-meal-when
 - extendedWaitUntil:
     visible:
-      id: create-menu
+      id: when-scroll
     timeout: 20000
 - runFlow: parts/leave-and-return.yaml
 - runFlow:
@@ -100,7 +100,7 @@ onFlowComplete:
     timeout: 20000
 - waitForAnimationToEnd
 - assertNotVisible:
-    id: create-menu
+    id: when-scroll
 - assertNotVisible:
     id: add-meal-bar
 - takeScreenshot: top-3-delete-account

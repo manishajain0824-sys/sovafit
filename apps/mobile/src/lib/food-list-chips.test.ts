@@ -68,7 +68,8 @@ describe('Add food screen wiring', () => {
     expect(src).toMatch(/renderRow\('fav', r, r\.food\.snapshot\.name, rowMeta\([^\n]*r\.amount\)\)\)/);
     expect(src).toContain('searching ? undefined : () => removeRow(kind, r, name)');
     expect(src).toContain('{add && !picking ? <FoodSmallPlusButton');
-    expect(src.match(/picking/g)).toHaveLength(3);
+    // The fourth: "+ Create a food" keeps Create a food while picking (searchCreateRoute).
+    expect(src.match(/picking/g)).toHaveLength(4);
   });
 
   it("the food page's own heart is waited for by the lists too", () => {

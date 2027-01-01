@@ -28,6 +28,7 @@ import { searchErrorText, useFoodSearch } from '@/lib/use-food-search';
 import { SearchSteps } from '@/components/food/search-steps';
 import { markFoodRegionAsked, useFoodRegions } from '@/lib/use-food-regions';
 import { setPickedFood } from '@/lib/food-pick';
+import { searchCreateRoute } from '@/lib/create-form';
 import { DEFAULT_FOOD_LIST, FOOD_LIST_CHIPS, FOOD_LIST_EMPTY, foodListEmpty, shownFoodLists, type FoodListKey } from '@/lib/food-list-chips';
 import { tidyBrand } from '@/lib/food-brand';
 import { removedMessage } from '@/lib/log-meal-logic';
@@ -382,7 +383,7 @@ export default function SearchFoodScreen() {
             <ErrorText testID="food-region-save-error" code="form_save_failed" />
           ) : null}
           <View style={styles.createRow}>
-            <FoodPill title="+ Create a food" label="Create a food" testID="food-create" onPress={() => router.push({ pathname: '/food/custom', params: day })} />
+            <FoodPill title="+ Create a food" label="Create a food" testID="food-create" onPress={() => router.push(searchCreateRoute(picking, day))} />
           </View>
           {listError ? (
             <ErrorText testID="food-list-error" code="food_list_failed">
