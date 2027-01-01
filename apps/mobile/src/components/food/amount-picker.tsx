@@ -1,7 +1,7 @@
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { numericInputProps } from '@/lib/numeric-keyboard';
 import { servingDisplay, stepAmountFor, type ServingOption } from '@caltracker/shared';
-import { inputFill, palette, pressedOpacity } from '@/theme/theme';
+import { inputFill, palette, pressedOpacity, space } from '@/theme/theme';
 import { FoodInput } from './food-input';
 import { FoodChip } from './food-ui';
 import { font, foodText } from './food-type';
@@ -30,39 +30,64 @@ export function AmountPicker({
   oneHeading?: boolean;
 }) {
   const step = (d: 1 | -1) => onQuantityText(String(stepAmountFor(quantity ?? 0, d, serving.label)));
+  const chips = (
+    <View style={styles.chips}>
+      {choices.map((c) => {
+        const on = c.label === serving.label;
+        return (
+          <FoodChip
+            key={c.label}
+            label={servingDisplay(c.label)}
+            selected={on}
+            onPress={() => onServing(c)}
+            accessibilityLabel={`${servingDisplay(c.label)}, ${c.grams} grams`}
+            testID={`serving-${c.label}`}
+          />
+        );
+      })}
+    </View>
+  );
+  const amountHeading = (
+    <Text style={foodText.overline} accessibilityRole="header">
+      Amount
+    </Text>
+  );
+  const stepper = <AmountStepper label={`Amount of ${servingDisplay(serving.label)}`} value={quantityText} onChange={onQuantityText} onStep={step} />;
+  const hint =
+    quantity === null ? (
+      <Text style={[font(500, 13), foodText.muted]} testID="amount-hint">
+        Enter an amount above 0 (up to 5,000 g in total).
+      </Text>
+    ) : null;
+  if (oneHeading) {
+    return (
+      <View style={styles.group}>
+        {amountHeading}
+        {chips}
+        {stepper}
+        {hint}
+      </View>
+    );
+  }
   return (
     <View style={styles.wrap}>
-      <Text style={foodText.overline} accessibilityRole="header">
-        {oneHeading ? 'Amount' : 'Serving'}
-      </Text>
-      <View style={styles.chips}>
-        {choices.map((c) => {
-          const on = c.label === serving.label;
-          return (
-            <FoodChip
-              key={c.label}
-              label={servingDisplay(c.label)}
-              selected={on}
-              onPress={() => onServing(c)}
-              accessibilityLabel={`${servingDisplay(c.label)}, ${c.grams} grams`}
-              testID={`serving-${c.label}`}
-            />
-          );
-        })}
-      </View>
-      {oneHeading ? null : (
+      <View style={styles.group}>
         <Text style={foodText.overline} accessibilityRole="header">
-          Amount
+          Serving
         </Text>
-      )}
-      <AmountStepper label={`Amount of ${servingDisplay(serving.label)}`} value={quantityText} onChange={onQuantityText} onStep={step} />
-      {quantity === null ? (
-        <Text style={[font(500, 13), foodText.muted]} testID="amount-hint">
-          Enter an amount above 0 (up to 5,000 g in total).
-        </Text>
-      ) : oneHeading ? null : (
-        <Text style={[font(500, 13), foodText.muted]} testID="amount-grams">{`${Math.round(quantity * serving.grams * 10) / 10} g in total`}</Text>
-      )}
+        {chips}
+      </View>
+      <View style={styles.group}>
+        {/* The total sits on the heading's row; at large text it may drop under it. */}
+        <View style={styles.headingRow}>
+          {amountHeading}
+          {quantity === null ? null : (
+            <Text style={[font(500, 13), foodText.muted]} testID="amount-grams">{`${Math.round(quantity * serving.grams * 10) / 10} g in total`}</Text>
+          )}
+        </View>
+        {stepper}
+        {hint}
+      </View>
     </View>
   );
 }
@@ -91,7 +116,9 @@ export function AmountStepper({ label, value, onChange, onStep }: { label: strin
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 10 },
+  wrap: { gap: space[6] },
+  group: { gap: 10 },
+  headingRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12, rowGap: 2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   round: { width: 48, height: 48, borderRadius: 24, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider, alignItems: 'center', justifyContent: 'center' },
