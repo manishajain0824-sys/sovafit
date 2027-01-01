@@ -14,6 +14,9 @@ select tests.create_workspace('AL WS A', :'coach') as ws \gset
 select tests.create_workspace('AL WS B', :'other') as ws_b \gset
 insert into public.workspace_members (workspace_id, user_id, role) values (:'ws', :'staff', 'staff');
 select tests.add_client(:'ws', :'cl');
+-- Every coach here has Sova (20261231240000_assistant_access.sql; a coach without it gets 'no_access', tested in
+-- assistant_access.test.sql).
+insert into public.assistant_access (workspace_id, coach_id) values (:'ws', :'coach'), (:'ws', :'staff'), (:'ws_b', :'other');
 
 -- The table: row-level security on, no policies, no grants for website users.
 select ok((select relrowsecurity from pg_class where oid = 'public.assistant_usage'::regclass), 'assistant_usage has RLS on');
