@@ -31,6 +31,8 @@ const files = sourceFiles(SRC).map((path) => ({ path: relative(SRC, path), text:
  */
 const KNOWN_NAMES = new Set([
   'caltracker.',
+  // The year the Happy New Year greeting last played: a phone-wide setting (once a year per phone).
+  'caltracker.newYearGreeted',
   // Billing step 4: the last my_access answer per account (forgotten on Sign out, like every account key).
   'caltracker.access.',
   // Join consent: a yes to the terms and health data not sent yet, per account (forgotten on Sign out; asked again).
@@ -118,6 +120,7 @@ const KNOWN_NAMES = new Set([
  * encrypted session store, whose keys supabase signOut removes). Add it here once you've checked that.
  */
 const KNOWN_WRITERS = new Set([
+  'components/new-year-greeting.tsx',
   'lib/meal-sizes.ts',
   'lib/logger-v2-flag.ts',
   'lib/use-access.ts',
