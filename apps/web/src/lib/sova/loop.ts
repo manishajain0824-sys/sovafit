@@ -1,5 +1,5 @@
-import { ASSISTANT_LIMITS, assistantTool, type AssistantBlock, type AssistantReply, type AssistantTurn, type SendMessageToolArgs } from '@caltracker/shared';
-import { runReadTool, type SovaReads, type SovaView, type ToolScope } from './tools';
+import { ASSISTANT_LIMITS, assistantTool, offClientNamed, type AssistantBlock, type AssistantReply, type AssistantTurn, type SendMessageToolArgs } from '@caltracker/shared';
+import { offView, runReadTool, type SovaClient, type SovaReads, type SovaView, type ToolScope } from './tools';
 
 // Sova's loop runs in the coach's browser (plan 3.1 D): it sends the conversation to the proxy, runs read tools here
 // with the coach's own sign-in, and stops a `send_message` call at a card. This module never imports an action, a
@@ -27,6 +27,7 @@ export type SovaAnswer = {
 
 const ERRORS: Record<string, string> = {
   rate_limited: 'That’s a lot of questions in a minute. Wait a moment, then ask again.',
+  daily_limit: 'Sova has answered a lot of questions today. Try again tomorrow.',
   call_cap: 'That took too many steps. Try a simpler question.',
   too_large: 'This chat is too long. Start a new chat with the + button.',
   spend_cap: 'This chat is too long. Start a new chat with the + button.',
@@ -49,6 +50,8 @@ type RunResult = {
   /** The first valid send_message call, with whether the context held client-written text then. */
   proposal: { args: ProposedSend; contextClients: Set<string>; clientText: boolean } | null;
   error: string | null;
+  /** The proxy's code behind `error`. */
+  code?: string;
 };
 
 const uniq = (xs: Iterable<string>) => [...new Set(xs)];
@@ -62,7 +65,7 @@ async function run(turns: AssistantTurn[], ctx: { today: string; proxy: ProxyCal
   const contextClients = new Set(ctx.known);
   for (let call = 0; call < ASSISTANT_LIMITS.maxCallsPerQuestion; call++) {
     const answer = await ctx.proxy({ today: ctx.today, messages: out.turns });
-    if (!answer.ok) return { ...out, error: errorText(answer.code) };
+    if (!answer.ok) return { ...out, error: errorText(answer.code), code: answer.code };
     const content: AssistantBlock[] = answer.reply.content;
     if (content.length === 0) return { ...out, error: errorText('empty') };
     out.turns.push({ role: 'assistant', content });
@@ -110,10 +113,25 @@ function trimmed(turns: AssistantTurn[]): AssistantTurn[] {
 }
 
 export async function askSova(input: { thread: SovaThread; question: string; today: string; proxy: ProxyCall; reads: SovaReads }): Promise<{ thread: SovaThread; answer: SovaAnswer }> {
-  const { thread, question, today, proxy, reads } = input;
+  const { question, today, proxy, reads } = input;
+  // Clients may switch the assistant off at any time, so this is asked afresh for every question, before anything is
+  // sent. A question that names one of them is answered here, without the model; a chat that already read one of them
+  // starts again from nothing. Not knowing who is off means not asking.
+  let off: SovaClient[];
+  let readable: SovaClient[];
+  try {
+    [off, readable] = await Promise.all([reads.off(), reads.clients()]);
+  } catch {
+    return { thread: input.thread, answer: { texts: [], views: [], read: [], card: null, error: errorText('unavailable') } };
+  }
+  const thread = input.thread.clients.some((id) => off.some((c) => c.id === id)) ? emptyThread() : input.thread;
+  const named = offClientNamed(question, off, readable);
+  if (named) return { thread, answer: { texts: [], views: [offView(named)], read: [], card: null, error: null } };
   const start: AssistantTurn[] = [...trimmed(thread.turns), { role: 'user', content: question }];
   const main = await run(start, { today, proxy, reads, scope: {}, known: new Set(thread.clients), clientText: thread.clientText });
   const answer: SovaAnswer = { texts: main.texts, views: main.views, read: uniq(main.read), card: null, error: main.error };
+  // Someone in this chat switched it off while it was open: the chat is dropped, so the next question starts clean.
+  if (main.code === 'client_off') return { thread: emptyThread(), answer: { ...answer, texts: [], views: [], read: [] } };
   if (main.error) return { thread, answer };
 
   const p = main.proposal;

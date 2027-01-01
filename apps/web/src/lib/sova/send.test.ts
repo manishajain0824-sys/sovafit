@@ -9,7 +9,7 @@ const MSG = '4d000000-0000-4000-8000-00000000000d';
 
 // A fake client: no conversation yet in the Sova workspace, so the rpc makes (or finds) one; `madeIn` is the workspace
 // that conversation really sits in.
-function fake(madeIn: string) {
+function fake(madeIn: string, off: { data: string[] | null; error: unknown } = { data: [], error: null }) {
   const insert = vi.fn(() => Promise.resolve({ error: null }));
   const from = vi.fn((table: string) => {
     if (table === 'messages') return { insert };
@@ -25,7 +25,7 @@ function fake(madeIn: string) {
     };
     return q;
   });
-  const rpc = vi.fn(() => Promise.resolve({ data: CONV, error: null }));
+  const rpc = vi.fn((fn: string) => Promise.resolve(fn === 'assistant_ids_off' ? off : { data: CONV, error: null }));
   return { supabase: { from, rpc } as never, insert };
 }
 
@@ -34,6 +34,15 @@ describe('sendSovaCard', () => {
     const { supabase, insert } = fake(WS);
     expect(await sendSovaCard(supabase, WS, { clientId: SAM, body: 'Hi Sam', clientMsgId: MSG })).toBe('sent');
     expect(insert).toHaveBeenCalledTimes(1);
+  });
+
+  it('never sends a draft for a client who switched Sova off, or when that can’t be checked', async () => {
+    const off = fake(WS, { data: [SAM], error: null });
+    expect(await sendSovaCard(off.supabase, WS, { clientId: SAM, body: 'Hi Sam', clientMsgId: MSG })).toBe('off');
+    const down = fake(WS, { data: null, error: { code: '500' } });
+    expect(await sendSovaCard(down.supabase, WS, { clientId: SAM, body: 'Hi Sam', clientMsgId: MSG })).toBe('failed');
+    expect(off.insert).not.toHaveBeenCalled();
+    expect(down.insert).not.toHaveBeenCalled();
   });
 
   it('never sends into a conversation of another workspace (the rpc picks the client’s first)', async () => {

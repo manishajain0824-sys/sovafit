@@ -86,6 +86,17 @@ describe('Sova Confirm card', () => {
     expect(ids[0]).toBe(ids[1]);
   });
 
+  it('a client who switched Sova off after the card was drawn: not sent, and it says why', async () => {
+    send.mockResolvedValueOnce('off');
+    act(() => root.render(<ConfirmCard card={card} workspaceId={WS} />));
+    await act(async () => {
+      button('Confirm').click();
+      await Promise.resolve();
+    });
+    expect(host.textContent).toContain('Sam has turned off AI for their data');
+    expect(button('Confirm')).toBeUndefined();
+  });
+
   it('Cancel sends nothing', async () => {
     act(() => root.render(<ConfirmCard card={card} workspaceId={WS} />));
     await act(async () => {

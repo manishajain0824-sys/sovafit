@@ -20,6 +20,7 @@ import type { DayTradeResult } from '@/lib/day-trade';
 import { useDayTrade } from '@/lib/use-day-trade';
 import { ResumeBanner } from '@/components/log/resume-banner';
 import { PushCard } from '@/components/today/push-card';
+import { AssistantNotice } from '@/components/today/assistant-notice';
 import { DobCard } from '@/components/today/dob-card';
 import { NoteBar, SCAN_SAVED_TEXT, TaskUndoBar, TasksTile } from '@/components/today/tasks-tile';
 import { FormTileCard } from '@/components/forms/form-tile';
@@ -270,7 +271,7 @@ export default function Today() {
 
 
   // A fresh open after more than 10 minutes away: read Today again (the day may have changed), under the welcome.
-  const { opens } = useWelcomeState();
+  const { opens, showing: welcoming } = useWelcomeState();
   const seenOpens = useRef(opens);
   useEffect(() => {
     if (opens === seenOpens.current) return;
@@ -893,6 +894,9 @@ export default function Today() {
         onClose={() => setScanTask(null)}
         onSaved={scanSaved.onSaved}
       />
+
+      {/* Once, when the coach gets Sova: never over the welcome, a workout going or another sheet. */}
+      <AssistantNotice clear={data?.kind === 'today' && !welcoming && !going && sheet === null && scanTask === null} />
     </Screen>
   );
 }

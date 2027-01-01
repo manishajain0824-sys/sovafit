@@ -700,6 +700,27 @@ export type Database = {
           },
         ]
       }
+      assistant_usage: {
+        Row: {
+          bucket: string
+          calls: number
+          scope: string
+          subject: string
+        }
+        Insert: {
+          bucket: string
+          calls: number
+          scope: string
+          subject: string
+        }
+        Update: {
+          bucket?: string
+          calls?: number
+          scope?: string
+          subject?: string
+        }
+        Relationships: []
+      }
       automation_runs: {
         Row: {
           body: string | null
@@ -2010,6 +2031,35 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "client_added_workouts_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_assistant_choices: {
+        Row: {
+          allowed: boolean
+          client_id: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          allowed: boolean
+          client_id: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          allowed?: boolean
+          client_id?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_assistant_choices_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -9940,6 +9990,72 @@ export type Database = {
         }
         Returns: string
       }
+      assistant_client_allowed: {
+        Args: { p_client: string; p_workspace: string }
+        Returns: boolean
+      }
+      assistant_clients_off: {
+        Args: { p_workspace: string }
+        Returns: {
+          client_id: string
+          first_name: string
+          last_name: string
+        }[]
+      }
+      assistant_ids_off: {
+        Args: { p_ids: string[]; p_workspace: string }
+        Returns: string[]
+      }
+      assistant_read_clients: {
+        Args: { p_workspace: string }
+        Returns: {
+          client_id: string
+          first_name: string
+          joined_at: string
+          last_name: string
+        }[]
+      }
+      assistant_read_finished: {
+        Args: { p_since: string; p_workspace: string }
+        Returns: {
+          client_id: string
+          finished_at: string
+        }[]
+      }
+      assistant_read_inbox: {
+        Args: { p_workspace: string }
+        Returns: {
+          client_id: string
+          last_from_client: boolean
+          last_message_at: string
+          unread: number
+        }[]
+      }
+      assistant_read_messages: {
+        Args: { p_client: string; p_limit: number; p_workspace: string }
+        Returns: {
+          body: string
+          from_client: boolean
+          sent_at: string
+        }[]
+      }
+      assistant_read_week: {
+        Args: {
+          p_client: string
+          p_from: string
+          p_to: string
+          p_workspace: string
+        }
+        Returns: {
+          done: boolean
+          name: string
+          scheduled_on: string
+        }[]
+      }
+      assistant_take_call: {
+        Args: { p_coach: string; p_workspace: string }
+        Returns: string
+      }
       attach_client_form: {
         Args: { p_client: string; p_form: string }
         Returns: boolean
@@ -10791,6 +10907,14 @@ export type Database = {
         Returns: undefined
       }
       my_access: { Args: never; Returns: Json }
+      my_assistant_choices: {
+        Args: never
+        Returns: {
+          allowed: boolean
+          decided: boolean
+          workspace_id: string
+        }[]
+      }
       my_automation_nudges: {
         Args: never
         Returns: {
@@ -11470,6 +11594,10 @@ export type Database = {
       }
       set_message_reaction: {
         Args: { p_message_id: string; p_reaction: string }
+        Returns: undefined
+      }
+      set_my_assistant_choice: {
+        Args: { p_allowed: boolean; p_workspace: string }
         Returns: undefined
       }
       set_my_client_flag_healed: {
