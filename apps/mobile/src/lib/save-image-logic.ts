@@ -6,17 +6,23 @@ export type SaveImageResult = 'saved' | 'denied' | 'failed';
 /** Every saved sticker card is this size (4:5, the Instagram portrait size), whatever the phone. */
 export const SAVED_CARD_PX = { width: 1080, height: 1350 } as const;
 
+/** The year recap's pictures: a whole story frame (9:16), ready to post as a story. */
+export const SAVED_STORY_PX = { width: 1080, height: 1920 } as const;
+
 /**
  * The width and height to give react-native-view-shot for a SAVED_CARD_PX picture. Its iOS side reads them as points
  * and draws at the screen's scale (1080 "wide" saved 3240 px on a 3x phone), its Android side as pixels.
  */
-export function captureSize(os: string, pixelRatio: number): { width: number; height: number } {
-  if (os !== 'ios') return { width: SAVED_CARD_PX.width, height: SAVED_CARD_PX.height };
-  return { width: SAVED_CARD_PX.width / pixelRatio, height: SAVED_CARD_PX.height / pixelRatio };
+export function captureSize(os: string, pixelRatio: number, px: { width: number; height: number } = SAVED_CARD_PX): { width: number; height: number } {
+  if (os !== 'ios') return { width: px.width, height: px.height };
+  return { width: px.width / pixelRatio, height: px.height / pixelRatio };
 }
 
-/** 'card': a sticker card, pinned to SAVED_CARD_PX. 'own': a picture as tall as what is on it (the summary). */
-export type SavedSize = 'card' | 'own';
+/**
+ * 'card': a sticker card, pinned to SAVED_CARD_PX. 'story': a year recap stage, pinned to SAVED_STORY_PX. 'own': a
+ * picture as tall as what is on it (the summary).
+ */
+export type SavedSize = 'card' | 'story' | 'own';
 
 /**
  * The options for react-native-view-shot. 'own' gives no width or height, so the file is the view's size at the screen's
@@ -28,7 +34,7 @@ export function captureOptions(size: SavedSize, fallback: boolean, os: string, p
     quality: 1,
     result: 'tmpfile' as const,
     useRenderInContext: fallback,
-    ...(size === 'card' ? captureSize(os, pixelRatio) : {}),
+    ...(size === 'card' ? captureSize(os, pixelRatio) : size === 'story' ? captureSize(os, pixelRatio, SAVED_STORY_PX) : {}),
   };
 }
 

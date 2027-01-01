@@ -52,6 +52,7 @@ export default async function CoachLayout({ children }: { children: React.ReactN
       limits={limits}
       now={renderedAt()}
       person={person}
+      units={coach.unitPrefs}
     >
       {children}
     </CoachChrome>

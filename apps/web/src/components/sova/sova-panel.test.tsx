@@ -36,7 +36,7 @@ describe('Sova answer: plain text, links only from our table', () => {
           texts: ['Here is a draft for Sam:\n\n> Great work this week, Sam.'],
           views: [
             { kind: 'clients', rows: [{ clientId: SAM, name: 'Sam Lee', line: 'Sent a message yesterday', href: `/clients/${SAM}` }] },
-            { kind: 'link', href: `/messages/${SAM}`, label: 'Open Sam’s messages' },
+            { kind: 'link', href: `/messages/${SAM}`, title: 'Sam Lee', sub: 'Open messages', person: true },
           ],
           read: [SAM],
         })}

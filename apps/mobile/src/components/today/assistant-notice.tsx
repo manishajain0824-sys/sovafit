@@ -86,6 +86,7 @@ export function AssistantNoticeSheet({
             </View>
           ))}
         </Card>
+        <Text testID="assistant-notice-plans" style={font(500, 13.5, 18, colors.text2)}>{words.noticePlans}</Text>
         <View style={styles.line}>
           <View style={styles.mark}>
             <CloseIcon size={17} color={colors.text3} />

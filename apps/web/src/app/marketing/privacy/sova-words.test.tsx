@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { assistantSwitchWords } from '@caltracker/shared';
 import { PRIVACY_LAST_UPDATED } from '../../(legal)/last-updated';
 
 // What the privacy policy says about Sova, the coach assistant: the wording the product owner approved on
@@ -16,11 +17,21 @@ const words = source
   .replace(/ ([.,:;)])/g, '$1');
 
 const SERVICES =
-  'Sova, the AI assistant for coaches: your coach can ask Sova, an AI assistant in Sovafit, about their clients. To answer, Sovafit sends what your coach types and the data needed for the question to Anthropic (the company behind Claude, in the United States): your name and whether you are active, when you joined and last trained, your workouts from the last 7 days (names, done or missed) and recent messages between you and your coach. Photos, documents, health app readings, body measurements, email addresses and phone numbers are not looked up by Sova. Anthropic says it does not train its models on this data by default and normally deletes it within 30 days; content it flags for misuse can be kept longer.';
+  'Sova, the AI assistant for coaches: your coach can ask Sova, an AI assistant in Sovafit, about their clients. To answer, Sovafit sends what your coach types and the data needed for the question to Anthropic (the company behind Claude, in the United States): your name and whether you are active, when you joined and last trained, your workouts from the last 7 days (names, done or missed) and recent messages between you and your coach. ' +
+  assistantSwitchWords.noticePlans +
+  ' Photos, documents, health app readings, body measurements, email addresses and phone numbers are not looked up by Sova. Anthropic says it does not train its models on this data by default and normally deletes it within 30 days; content it flags for misuse can be kept longer.';
 const TURNING_OFF =
   'Turning Sova off for your data: you can stop Sova looking up your data from then on, at any time in the app: Profile, then "My coach\'s AI assistant may read my data". What your coach types to Sova, or what is written in other people\'s messages that Sova reads, can still reach Anthropic and may mention you. Your coach can still see your data and help you as before.';
 const NOT_KEPT =
   "Sovafit does not save your coach's conversations with Sova. A message Sova drafts is sent to you only when your coach confirms it.";
+
+// Thumbs on Sova's answers (migration 20261231290000_assistant_feedback, drawing free-v1). Wording
+// approved by the product owner on 1 Jan 2027.
+const FEEDBACK =
+  "When your coach rates an answer from Sova with a thumb up or down, we keep the kind of answer, the thumb and any reason they pick, linked to your coach's account. Your coach's question is kept only if they choose to share it with Sovafit; it may mention you, and only Sovafit staff can read it. We delete all of this after 30 days, and at once if your coach deletes their account.";
+
+// A coach's own Sova use is coach account data (drawing admin-usage-v2, NOTES item 9, approved 1 Jan 2027).
+const SOVA_USE = 'Sova use: how many times you used Sova each day and what it cost, kept 35 days, never what you asked.';
 
 const section = (id: string) => {
   const from = source.indexOf(`id: '${id}'`);
@@ -36,6 +47,11 @@ describe('privacy policy: Sova', () => {
     expect(words).toContain(NOT_KEPT);
   });
 
+  it('says what is kept when a coach rates an answer, who reads it and for how long', () => {
+    expect(words).toContain(`${NOT_KEPT} ${FEEDBACK}`);
+    expect(section('service-providers')).toContain('When your coach rates an answer from Sova');
+  });
+
   it('puts each part where it belongs', () => {
     expect(section('service-providers')).toContain('<b>Sova, the AI assistant for coaches:</b>');
     expect(section('who-can-see-it')).toContain('<b>Turning Sova off for your data:</b>');
@@ -46,8 +62,14 @@ describe('privacy policy: Sova', () => {
     expect(words).not.toMatch(/no artificial-intelligence/i);
   });
 
+  it('tells coaches what is kept about their own Sova use, in the coach part', () => {
+    expect(words).toContain(SOVA_USE);
+    const coach = source.slice(source.indexOf('<h3>If you are a coach</h3>'), source.indexOf('<h3>From everyone</h3>'));
+    expect(coach).toContain('<b>Sova use:</b>');
+  });
+
   it('is dated the day the wording changed', () => {
-    expect(PRIVACY_LAST_UPDATED).toBe('31 December 2026');
+    expect(PRIVACY_LAST_UPDATED).toBe('1 January 2027');
   });
 });
 
@@ -66,5 +88,13 @@ describe('privacy page on sovafit.app/privacy: Sova', () => {
     expect(page).toContain(SERVICES);
     expect(page).toContain(TURNING_OFF);
     expect(page).toContain(NOT_KEPT);
+  });
+
+  it('says what is kept when a coach rates an answer', () => {
+    expect(page).toContain(`${NOT_KEPT} ${FEEDBACK}`);
+  });
+
+  it('tells coaches what is kept about their own Sova use', () => {
+    expect(page).toContain(`If you are a coach, Sovafit also keeps your ${SOVA_USE}`);
   });
 });

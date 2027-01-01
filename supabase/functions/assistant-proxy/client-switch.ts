@@ -20,11 +20,10 @@ export async function clientSwitch(db: SupabaseClient, workspaceId: string, mess
 }
 
 /**
- * For the phone's one-time notice and Profile row: is Sova on for the coach of this signed-in client? Their own
- * memberships, with their own token.
+ * For the phone's one-time notice and Profile row: does a coach of this signed-in client have Sova
+ * (assistant_reaches_me, their own memberships, with their own token)? Any error = no.
  */
-export async function sovaReachesClient(db: SupabaseClient, allowed: ReadonlySet<string>): Promise<boolean> {
-  const { data, error } = await db.rpc('my_assistant_choices');
-  if (error || !Array.isArray(data)) return false;
-  return (data as { workspace_id?: unknown }[]).some((r) => typeof r.workspace_id === 'string' && allowed.has(r.workspace_id.toLowerCase()));
+export async function sovaReachesClient(db: SupabaseClient): Promise<boolean> {
+  const { data, error } = await db.rpc('assistant_reaches_me');
+  return !error && data === true;
 }
