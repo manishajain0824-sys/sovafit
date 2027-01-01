@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MESSAGE_BODY_MAX } from '../messages/actions';
+import { BuildMealPlanArgs, EditMealPlanArgs, EndMealPlanArgs, FindFoodsArgs, FindMealsArgs } from './meal-args';
 import { stripInvisible } from './text';
 import { AskCoachArgs, BuildWorkoutArgs, EditWorkoutArgs, FindClientArgs, FindExercisesArgs } from './workout-args';
 
@@ -12,7 +13,7 @@ import { AskCoachArgs, BuildWorkoutArgs, EditWorkoutArgs, FindClientArgs, FindEx
 
 export type AssistantToolKind = 'read' | 'confirm';
 
-export type AssistantSkill = 'workout';
+export type AssistantSkill = 'workout' | 'meal';
 
 export interface FlatProperty {
   type: 'string' | 'integer' | 'number' | 'array';
@@ -36,9 +37,9 @@ export interface AssistantTool {
   inputSchema: FlatObjectSchema;
   args: z.ZodType;
   /** Confirm tools: the coach action the card's click calls. */
-  action?: 'sendMessage' | 'createWorkout';
+  action?: 'sendMessage' | 'createWorkout' | 'assignMealPlan' | 'endMealPlan';
   /** Sent to the model only while this skill is open. */
-  skill?: AssistantSkill;
+  skill?: AssistantSkill | 'any';
 }
 
 /**
@@ -101,6 +102,16 @@ const ROW: Record<string, FlatProperty> = {
 const rows = (description: string, items: FlatObjectSchema): FlatProperty => ({ type: 'array', description, items });
 const CLIENT_IDS = strings('Client ids from find_client');
 const DAY = str('today, tomorrow, a weekday like thursday, YYYY-MM-DD, or any_day. Only if the coach said one');
+
+const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
+const LEAVE_OUT = strings('Foods to leave out, as the coach said them, like peanuts');
+const DISH: Record<string, FlatProperty> = {
+  meal: str('Which meal', { enum: MEALS }),
+  name: str('Exact name from find_meals or find_foods'),
+  week: int('Week 1 to 4, only for one week'),
+  day: str('A weekday like friday, only for one day'),
+  portions: { type: 'number', description: 'Portions, like 1.5. Only if the coach said it' },
+};
 
 export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
   {
@@ -165,7 +176,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
   {
     name: 'find_client',
     kind: 'read',
-    skill: 'workout',
+    skill: 'any',
     description: 'Find one client by the name the coach used. Returns the client id.',
     inputSchema: flat({ name: str('The name as the coach wrote it') }, ['name']),
     args: FindClientArgs,
@@ -173,7 +184,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
   {
     name: 'ask_coach',
     kind: 'read',
-    skill: 'workout',
+    skill: 'any',
     description: 'Ask the coach one short question and wait for the answer, with up to two rows of answers to tap.',
     inputSchema: flat({ question: str('The question'), choices: strings('2 to 4 short answers'), more_choices: strings('2 to 4 short answers to a second part') }, ['question']),
     args: AskCoachArgs,
@@ -225,6 +236,87 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
     args: EditWorkoutArgs,
     action: 'createWorkout',
   },
+  {
+    name: 'open_meal_planner',
+    kind: 'read',
+    description: 'Open the meal plan tools. Call this first when the coach wants a meal plan built, assigned, changed or ended.',
+    inputSchema: flat({}, []),
+    args: z.strictObject({}),
+  },
+  {
+    name: 'find_meals',
+    kind: 'read',
+    skill: 'meal',
+    description: "Search the coach's own recipes. Returns exact names with calories per serving.",
+    inputSchema: flat({ meal: str('Which meal', { enum: MEALS }), search: str('Words in the recipe name'), leave_out: LEAVE_OUT }, []),
+    args: FindMealsArgs,
+  },
+  {
+    name: 'find_foods',
+    kind: 'read',
+    skill: 'meal',
+    description: 'Look up plain foods in the food database, up to 8 names at once. Returns exact names to use.',
+    inputSchema: flat({ names: strings('Food names, like banana') }, ['names']),
+    args: FindFoodsArgs,
+  },
+  {
+    name: 'build_meal_plan',
+    kind: 'confirm',
+    skill: 'meal',
+    description: 'Show the coach a new draft meal plan to check. Nothing is saved or assigned until the coach presses Confirm.',
+    inputSchema: flat(
+      {
+        name: str('Short plan name'),
+        client_ids: CLIENT_IDS,
+        calories: int('Calories a day, as the coach said'),
+        protein_g: int('Protein a day in grams. Only if the coach said one'),
+        repeats_weeks: { type: 'integer', description: 'Weeks before the meals repeat: 1, 2 or 4' },
+        meals_per_day: int('3, or 4 with a snack'),
+        leave_out: LEAVE_OUT,
+        dishes: rows('Dishes the coach asked for. Leave empty to use the coach’s recipes that fit', flat(DISH, ['meal', 'name'])),
+        note: str('Short note the client sees on the plan'),
+        start: DAY,
+        runs_weeks: int('How many weeks the plan runs. Only if the coach said it'),
+      },
+      ['name', 'client_ids', 'calories', 'repeats_weeks', 'meals_per_day'],
+    ),
+    args: BuildMealPlanArgs,
+    action: 'assignMealPlan',
+  },
+  {
+    name: 'edit_meal_plan',
+    kind: 'confirm',
+    skill: 'meal',
+    description: 'Change the current draft meal plan. Send only what changes; everything else stays as it is.',
+    inputSchema: flat(
+      {
+        changes: rows('Meals to change', flat({ ...DISH, name: str('New dish, exact name'), replace: str('Dish to replace everywhere, name from the draft') }, [])),
+        name: str('New plan name'),
+        client_ids: CLIENT_IDS,
+        calories: int('New calories a day'),
+        protein_g: int('New protein a day in grams'),
+        repeats_weeks: int('1, 2 or 4'),
+        meals_per_day: int('3, or 4 with a snack'),
+        leave_out: strings('More foods to leave out'),
+        allow_again: strings('Foods that no longer need to be left out'),
+        note: str('New note for the client'),
+        start: DAY,
+        runs_weeks: int('How many weeks the plan runs'),
+      },
+      [],
+    ),
+    args: EditMealPlanArgs,
+    action: 'assignMealPlan',
+  },
+  {
+    name: 'end_meal_plan',
+    kind: 'confirm',
+    skill: 'meal',
+    description: "Show a card to end one client's current meal plan today. Nothing ends until the coach presses Confirm.",
+    inputSchema: flat({ client_id: CLIENT_ID }, ['client_id']),
+    args: EndMealPlanArgs,
+    action: 'endMealPlan',
+  },
 ];
 
 const BY_NAME = new Map(ASSISTANT_TOOLS.map((t) => [t.name, t]));
@@ -237,7 +329,7 @@ export function assistantTool(name: string): AssistantTool | undefined {
 
 /** The tools as the model gets them: name, description and schema only. Skill tools only for the skills that are open. */
 export function assistantToolDefinitions(skills: readonly AssistantSkill[] = []): Array<{ name: string; description: string; input_schema: FlatObjectSchema }> {
-  return ASSISTANT_TOOLS.filter((t) => !t.skill || skills.includes(t.skill)).map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
+  return ASSISTANT_TOOLS.filter((t) => !t.skill || (t.skill === 'any' ? skills.length > 0 : skills.includes(t.skill))).map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
 }
 
 /** The existing messages sendMessage action's input (apps/web messages/data.ts NewMessage). */

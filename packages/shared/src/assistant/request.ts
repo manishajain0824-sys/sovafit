@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { IsoDateSchema, diffDays } from '../dates/dates';
-import { ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT } from './prompt';
+import { ASSISTANT_MEAL_PROMPT, ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT } from './prompt';
 import { stripInvisible } from './text';
 import { assistantTool, assistantToolDefinitions, type AssistantSkill, type FlatObjectSchema } from './tools';
 
@@ -135,24 +135,34 @@ function callsThisQuestion(messages: AssistantTurn[]): number {
   return calls;
 }
 
-/** The turn that opened the workout skill, or -1. */
-const workoutOpenedAt = (messages: AssistantTurn[]): number =>
-  messages.findIndex(
-    (m) => m.role === 'assistant' && m.content.some((b) => b.type === 'tool_use' && (b.name === 'open_workout_builder' || assistantTool(b.name)?.skill === 'workout')),
-  );
+const SKILLS = [
+  { skill: 'workout', prompt: ASSISTANT_WORKOUT_PROMPT },
+  { skill: 'meal', prompt: ASSISTANT_MEAL_PROMPT },
+] as const;
+/** The skill a tool opens or belongs to; null for the tools every chat has and the ones skills share. */
+export function skillOf(tool: string): AssistantSkill | null {
+  if (tool === 'open_workout_builder') return 'workout';
+  if (tool === 'open_meal_planner') return 'meal';
+  const skill = assistantTool(tool)?.skill;
+  return !skill || skill === 'any' ? null : skill;
+}
+
+/** The turn that opened a skill, or -1. */
+const openedAt = (messages: AssistantTurn[], skill: AssistantSkill): number =>
+  messages.findIndex((m) => m.role === 'assistant' && m.content.some((b) => b.type === 'tool_use' && skillOf(b.name) === skill));
 
 /** The skills opened in this chat: each one's tools and instructions are sent only from then on. */
-const openSkills = (messages: AssistantTurn[]): AssistantSkill[] => (workoutOpenedAt(messages) >= 0 ? ['workout'] : []);
+const openSkills = (messages: AssistantTurn[]): AssistantSkill[] => SKILLS.map((s) => s.skill).filter((s) => openedAt(messages, s) >= 0);
 
 /**
  * The API refuses a thinking block (400) unless the instructions, the tools and every earlier message are exactly as
  * they were when it was made. Opening a skill changes the first two; between questions the date, old drafts and dropped
- * old turns can change. So only this question's thinking goes back, and only from after the skill opened. Text and tool
- * calls always stay, and what is left out is always the oldest blocks, which the API allows.
+ * old turns can change. So only this question's thinking goes back, and only from after the last skill opened. Text and
+ * tool calls always stay, and what is left out is always the oldest blocks, which the API allows.
  */
 function withoutStaleThinking(messages: AssistantTurn[]): AssistantTurn[] {
   const asked = messages.map((m) => m.role === 'user' && typeof m.content === 'string').lastIndexOf(true);
-  const stale = Math.max(asked, workoutOpenedAt(messages));
+  const stale = Math.max(asked, ...SKILLS.map((s) => openedAt(messages, s.skill)));
   return messages.map((m, i) => {
     if (m.role !== 'assistant' || i > stale) return m;
     const content = m.content.filter((b) => b.type !== 'thinking' && b.type !== 'redacted_thinking');
@@ -183,7 +193,7 @@ export function buildAssistantRequest(
     max_tokens: limits.maxOutputTokens,
     system: [
       { type: 'text', text: ASSISTANT_SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } },
-      ...(skills.includes('workout') ? [{ type: 'text' as const, text: ASSISTANT_WORKOUT_PROMPT }] : []),
+      ...SKILLS.filter((k) => skills.includes(k.skill)).map((k) => ({ type: 'text' as const, text: k.prompt })),
       { type: 'text', text: `Today is ${today} (${weekday}).` },
     ],
     tools: assistantToolDefinitions(skills),

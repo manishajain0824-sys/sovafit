@@ -17,7 +17,7 @@ import {
   mealPlanPayload,
   mealRange,
   runningPlan,
-  swapChoices,
+  mealSwapChoices,
   swapMeal,
   weeksUntil,
   type MealDraft,
@@ -167,7 +167,7 @@ describe('changing the draft', () => {
   it('offers up to three swaps that fit, with the day they make', () => {
     const place = { week: 1, day: 1, slot: 'Dinner' } as const;
     const now = draftDayItems(d, 1, 1)[2]!.source.name;
-    const c = swapChoices(d, place, LIB);
+    const c = mealSwapChoices(d, place, LIB);
     expect(c.length).toBeGreaterThan(0);
     expect(c.length).toBeLessThanOrEqual(3);
     expect(c.map((x) => x.source.name)).not.toContain(now);

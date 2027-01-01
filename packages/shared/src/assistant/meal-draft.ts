@@ -325,7 +325,7 @@ export type SwapChoice = { source: MealSource; quantity: number; kcal: number; d
 const at = (p: MealPlace) => (i: MealItem) => i.week === p.week && i.day === p.day && i.slot === p.slot;
 
 /** A dish in one place, in the portion that keeps the day closest to what was asked. */
-export function swapChoice(d: MealDraft, place: MealPlace, source: MealSource): SwapChoice {
+export function mealSwapChoice(d: MealDraft, place: MealPlace, source: MealSource): SwapChoice {
   const rest = draftDayTotals({ ...d, items: d.items.filter((i) => !at(place)(i)) }, place.week, place.day).kcal;
   const off = (q: number) => Math.abs(rest + source.kcal * q - d.calories) / d.calories + Math.abs(q - 1) * 0.05;
   const quantity = STEPS.reduce((b, q) => (off(q) < off(b) ? q : b), 1);
@@ -333,12 +333,12 @@ export function swapChoice(d: MealDraft, place: MealPlace, source: MealSource): 
   return { source, quantity, kcal, dayKcal: rest + kcal };
 }
 /** Up to three other recipes for one place that fit everything left out, nearest to the day's calories first. */
-export function swapChoices(d: MealDraft, place: MealPlace, library: readonly MealSource[], saved: readonly LeaveOut[] = []): SwapChoice[] {
+export function mealSwapChoices(d: MealDraft, place: MealPlace, library: readonly MealSource[], saved: readonly LeaveOut[] = []): SwapChoice[] {
   const now = d.items.find(at(place));
   const day = draftDayItems(d, place.week, place.day).map((i) => sourceKey(i.source));
   return fittingRecipes(library, place.slot, d.calories, [...leaveOuts(d.leaveOut), ...saved])
     .filter((s) => (!now || sourceKey(s) !== sourceKey(now.source)) && !day.includes(sourceKey(s)))
-    .map((s) => swapChoice(d, place, s))
+    .map((s) => mealSwapChoice(d, place, s))
     .sort((a, b) => Math.abs(a.dayKcal - d.calories) - Math.abs(b.dayKcal - d.calories))
     .slice(0, 3);
 }
@@ -368,7 +368,7 @@ export function dropFlagged(d: MealDraft, library: readonly MealSource[], saved:
     if (!bad.has(sourceKey(i.source))) continue;
     const pool = pools.get(i.slot) ?? [];
     if (pool.length < 2) short.set(i.slot, pool[0] ?? null);
-    if (pool.length > 0) draft = swapMeal(draft, i, swapChoice(draft, i, pool[n++ % pool.length]!));
+    if (pool.length > 0) draft = swapMeal(draft, i, mealSwapChoice(draft, i, pool[n++ % pool.length]!));
   }
   return { draft, short: [...short].map(([slot, only]) => ({ slot, only })) };
 }
