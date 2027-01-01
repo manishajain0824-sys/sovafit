@@ -8,7 +8,7 @@ import { Animated, AppState, Image, Pressable, StyleSheet, Text, View, useWindow
 import Svg, { Circle, Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useReduceMotionSetting } from '@/components/ui';
 import { NEW_YEAR_KEY } from '@/lib/device-cache-keys';
-import { newYearLines, newYearToShow } from '@/lib/new-year-logic';
+import { greetingAlreadyDone, newYearLines, newYearToShow } from '@/lib/new-year-logic';
 import {
   NEW_YEAR_FRAME,
   NEW_YEAR_LEAVE_MS,
@@ -64,7 +64,14 @@ export function NewYearGreeting({ onDone }: { onDone?: (year: number) => void })
     // If the phone can't say whether it already played, it stays quiet rather than repeat.
     void (async () => {
       const saved = await AsyncStorage.getItem(NEW_YEAR_KEY);
-      const year = newYearToShow(new Date(), saved === null ? null : Number(saved));
+      const shown = saved === null ? null : Number(saved);
+      const now = new Date();
+      // Greeted in an earlier session (or not 1 January): tell whoever waits for it (the year recap offer).
+      if (greetingAlreadyDone(now, shown)) {
+        if (alive) onDone?.(now.getFullYear());
+        return;
+      }
+      const year = newYearToShow(now, shown);
       if (year === null) return;
       const name = await readCachedFirstName(userId).catch(() => null);
       if (!alive) return;
@@ -74,7 +81,7 @@ export function NewYearGreeting({ onDone }: { onDone?: (year: number) => void })
     return () => {
       alive = false;
     };
-  }, [ready, userId, foreground]);
+  }, [ready, userId, foreground, onDone]);
 
   const close = useCallback(() => {
     setGreeted(null);

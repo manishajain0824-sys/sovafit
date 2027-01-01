@@ -33,6 +33,13 @@ const KNOWN_NAMES = new Set([
   'caltracker.',
   // The year the Happy New Year greeting last played: a phone-wide setting (once a year per phone).
   'caltracker.newYearGreeted',
+  // The year recap (lib/year-recap-api.ts): its copy, the year it was offered, next year's goal and the mute choice.
+  // All per account under the app prefix, so Sign out forgets them.
+  'caltracker.yearRecap.',
+  'caltracker.yearRecapOffered.',
+  'caltracker.yearGoal.',
+  'caltracker.yearRecapMuted.',
+  'caltracker.yearRecapShared.',
   // Billing step 4: the last my_access answer per account (forgotten on Sign out, like every account key).
   'caltracker.access.',
   // Join consent: a yes to the terms and health data not sent yet, per account (forgotten on Sign out; asked again).
@@ -121,6 +128,7 @@ const KNOWN_NAMES = new Set([
  */
 const KNOWN_WRITERS = new Set([
   'components/new-year-greeting.tsx',
+  'lib/year-recap-api.ts',
   'lib/meal-sizes.ts',
   'lib/logger-v2-flag.ts',
   'lib/use-access.ts',
