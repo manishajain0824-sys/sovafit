@@ -10,6 +10,8 @@ import { supabaseReads } from '@/lib/sova/reads';
 import { assignFrom, currentMeal, mealCardFor, mealToLose, typedMealStep, type MealCard } from '@/lib/sova/meal-cards';
 import { supabaseMealReads } from '@/lib/sova/meal-reads';
 import { sovaPieces } from '@/lib/sova/render';
+import { openSettings, typedSettingsCancel, type SettingsChatCard } from '@/lib/sova/settings-cards';
+import { supabaseSettingsReads } from '@/lib/sova/settings-reads';
 import { peopleRows } from '@/lib/sova/skill-base';
 import { cardFor, confirmCard, currentDraft, draftToLose, isGiven, typedStep, type WorkoutCard } from '@/lib/sova/workout-cards';
 import { supabaseWorkoutReads } from '@/lib/sova/workout-reads';
@@ -19,6 +21,7 @@ import { Chips, Piece, Row, Tiles, WhatICanDo } from './reply-blocks';
 import { ChevronIcon, CloseIcon, EyeIcon, LockIcon, OffIcon, PlusIcon, UpIcon, WarnIcon } from './icons';
 import { ChipButton, ChipRow } from './chat-bits';
 import { MealTurn, type MealActions } from './meal-turn';
+import { SettingsTurn, type SettingsActions } from './settings-turn';
 import { WorkoutTurn, type WorkoutActions } from './workout-turn';
 import styles from './sova.module.css';
 
@@ -32,14 +35,19 @@ type New =
   /** `read`: how many clients Sova read for it. */
   | { kind: 'workout'; card: WorkoutCard; read: number }
   | { kind: 'meal'; card: MealCard; read: number }
+  | { kind: 'settings'; card: SettingsChatCard; read: number }
   | { kind: 'stop'; stop: SovaStop };
 type Item = New & { id: number };
 type WorkoutItem = Extract<Item, { kind: 'workout' }>;
 type MealItem = Extract<Item, { kind: 'meal' }>;
-type SkillItem = WorkoutItem | MealItem;
+type SettingsItem = Extract<Item, { kind: 'settings' }>;
+type SkillItem = WorkoutItem | MealItem | SettingsItem;
+/** The ones with a draft to lose. */
+type DraftItem = WorkoutItem | MealItem;
 const isWorkout = (it: Item): it is WorkoutItem => it.kind === 'workout';
 const isMeal = (it: Item): it is MealItem => it.kind === 'meal';
-const isSkill = (it: Item): it is SkillItem => isWorkout(it) || isMeal(it);
+const isSettings = (it: Item): it is SettingsItem => it.kind === 'settings';
+const isSkill = (it: Item): it is SkillItem => isWorkout(it) || isMeal(it) || isSettings(it);
 const isLeave = (it: Item) => isSkill(it) && it.card.kind === 'leave';
 
 export const SOVA_OWL_SMALL = '/sova/sova-96.png';
@@ -78,7 +86,7 @@ const clock = () => Date.now();
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** Cards that stay open while the coach asks something else; the others are questions, over once answered. */
-const NEEDS_DRAFT: readonly string[] = ['draft', 'day', 'confirm', 'leave', 'cancelled', 'done', 'more', 'swap', 'check', 'short', 'start', 'low', 'end', 'ended'];
+const NEEDS_DRAFT: readonly string[] = ['draft', 'day', 'confirm', 'leave', 'cancelled', 'done', 'more', 'swap', 'check', 'short', 'start', 'low', 'end', 'ended', 'card'];
 const MAX_CHIPS = 3;
 const NAME_CHARS = 30;
 
@@ -186,18 +194,21 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
   const input = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const supabase = useMemo(() => createBrowserSupabase(), []);
-  // The steps of the workout and the meal plan cards (workout-turn.tsx, meal-turn.tsx). Their taps change this list;
+  // The steps of the workout, meal plan and settings cards (workout-turn.tsx, meal-turn.tsx, settings-turn.tsx). Their taps change this list;
   // none of them counts as a question. Only the newest card of all takes taps.
   const workouts = items.filter(isWorkout);
   const cards = workouts.map((w) => w.card);
   const meals = items.filter(isMeal);
   const mealCards = meals.map((m) => m.card);
+  const settings = items.filter(isSettings);
+  const settingsCards = settings.map((m) => m.card);
   const newest = items.filter(isSkill).at(-1);
   const today = localToday();
   const workoutReads = useMemo(() => supabaseWorkoutReads(supabase, workspaceId, today), [supabase, workspaceId, today]);
   const mealReads = useMemo(() => supabaseMealReads(supabase, workspaceId, workoutReads), [supabase, workspaceId, workoutReads]);
+  const settingsReads = useMemo(() => supabaseSettingsReads(supabase, workspaceId, workoutReads), [supabase, workspaceId, workoutReads]);
   const [sending, setSending] = useState(false);
-  /** A tap on a meal card is reading what the next card needs: not a question. */
+  /** A tap on a meal or settings card is reading what the next card needs: not a question. */
   const [looking, setLooking] = useState(false);
 
   // Client names for the suggestions and for "What Sova read". Read with the coach's token, in the Sova workspace.
@@ -258,18 +269,21 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
   const goMeal = (me: string | null, card: MealCard) => add(...said(me), { kind: 'meal', card, read: 0 });
   /** "Discard this draft?" goes once the coach does something else. */
   const dropLeave = () => setItems((xs) => xs.filter((x) => !isLeave(x)));
-  /** A tap whose next card needs the coach's own recipes or a client's plans: read here, without the model. */
-  async function runMeal(me: string | null, next: () => Promise<MealCard>) {
+  const goSettings = (me: string | null, card: SettingsChatCard) => add(...said(me), { kind: 'settings', card, read: 0 });
+  /** A tap whose next card has to be read first (recipes, a client's plans or targets): done here, without the model. */
+  async function runCard(me: string | null, next: () => Promise<New>, error: string) {
     if (busy || looking) return;
     const mine = chat.current;
     add(...said(me));
     setLooking(true);
-    const card = await next().catch(() => null);
+    const item = await next().catch(() => null);
     if (mine !== chat.current) return;
     setLooking(false);
     dropLeave();
-    add(card ? { kind: 'meal', card, read: 0 } : { kind: 'sova', answer: { texts: [], views: [], read: [], card: null, error: 'Couldn’t read your recipes or clients. Nothing changed. Try that again.' } });
+    add(item ?? { kind: 'sova', answer: { texts: [], views: [], read: [], card: null, error } });
   }
+  const runMeal = (me: string | null, next: () => Promise<MealCard>) => runCard(me, async () => ({ kind: 'meal', card: await next(), read: 0 }), 'Couldn’t read your recipes or clients. Nothing changed. Try that again.');
+  const runSettings = (me: string | null, next: () => Promise<SettingsChatCard>) => runCard(me, async () => ({ kind: 'settings', card: await next(), read: 0 }), 'Couldn’t read their nutrition. Nothing changed. Try that again.');
 
   /** `shown`: the coach's words in the chat, when they differ from the question. */
   async function ask(raw: string, shown?: string) {
@@ -286,6 +300,12 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
     }
     if (mealStep === 'cancel') return goMeal(question, { kind: 'cancelled', draft: mealCards.filter((c) => c.kind !== 'leave').at(-1)?.kind === 'end' ? null : mealDraft });
     if (mealStep === 'assign' && mealDraft) return void runMeal(question, () => assignFrom(mealDraft, mealReads, today, () => crypto.randomUUID()));
+    const settingsStep = active === 'settings' ? typedSettingsCancel(question, settingsCards.at(-1)) : null;
+    if (settingsStep) {
+      setDraft('');
+      dropLeave();
+      return goSettings(question, settingsStep);
+    }
     const step = active === 'workout' ? typedStep(question, open.at(-1), today) : null;
     const sovaDraft = currentDraft(open);
     const local = step !== null && sovaDraft !== null;
@@ -301,7 +321,7 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
     asked.current++;
     add({ kind: 'me', text: shown ?? question });
     setBusy(true);
-    const out = await askSova({ thread, question, today, proxy: proxyCaller(supabase), reads: supabaseReads(supabase, workspaceId, today), workout: { reads: workoutReads, units, draft: sovaDraft }, meal: { reads: mealReads, draft: mealDraft }, active: active === 'workout' || active === 'meal' ? active : null }).catch(() => ({
+    const out = await askSova({ thread, question, today, proxy: proxyCaller(supabase), reads: supabaseReads(supabase, workspaceId, today), workout: { reads: workoutReads, units, draft: sovaDraft }, meal: { reads: mealReads, draft: mealDraft }, settings: { reads: settingsReads, card: active === 'settings' ? openSettings(settingsCards.at(-1)) : null }, active: active === 'workout' || active === 'meal' || active === 'settings' ? active : null }).catch(() => ({
       thread,
       quota: undefined,
       answer: { texts: [], views: [], read: [], card: null, error: 'Sova can’t answer right now. Try again in a minute.' } satisfies SovaAnswer,
@@ -318,6 +338,7 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
     const stopped = limitStop(out.quota ?? null, at);
     if (answer.workout) add({ kind: 'workout', card: cardFor(answer.workout), read: answer.read.length });
     else if (answer.meal) add({ kind: 'meal', card: mealCardFor(answer.meal, today), read: answer.read.length });
+    else if (answer.settings) add({ kind: 'settings', card: answer.settings, read: answer.read.length });
     else if (!stopped || !isEmpty(answer)) add({ kind: 'sova', answer });
     if (stopped) add({ kind: 'stop', stop: stopped });
     setBusy(false);
@@ -336,13 +357,13 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
   /** What closing would lose, the newest first: at most one workout and one meal plan. */
   const lostWorkout = draftToLose(cards);
   const lostMeal = mealToLose(mealCards);
-  const askDiscard = (kind: SkillItem['kind'], via: 'close' | 'new') => {
+  const askDiscard = (kind: DraftItem['kind'], via: 'close' | 'new') => {
     if (kind === 'meal' && lostMeal) goMeal(null, { kind: 'leave', draft: lostMeal, via });
     else if (kind === 'workout' && lostWorkout) go(null, { kind: 'leave', draft: lostWorkout, via });
     else return false;
     return true;
   };
-  const otherKind = (kind: SkillItem['kind']) => (kind === 'meal' ? 'workout' : 'meal');
+  const otherKind = (kind: DraftItem['kind']) => (kind === 'meal' ? 'workout' : 'meal');
   function leaveNow(via: 'close' | 'new') {
     newChat();
     if (via === 'close') onClose();
@@ -351,13 +372,13 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
   function leaveChat(via: 'close' | 'new') {
     if (sending) return via === 'close' ? onClose() : undefined;
     if (newest?.card.kind === 'leave') return dropLeave();
-    const kind = newest?.kind ?? 'workout';
+    const kind = newest && newest.kind !== 'settings' ? newest.kind : 'workout';
     if (askDiscard(kind, via) || askDiscard(otherKind(kind), via)) return;
     if (via === 'close') onClose();
     else newChat();
   }
   /** "Discard" on one draft; an unsaved one of the other kind is asked about next. */
-  function discard(item: SkillItem, via: 'close' | 'new') {
+  function discard(item: DraftItem, via: 'close' | 'new') {
     if (!(item.kind === 'meal' ? lostWorkout : lostMeal)) return leaveNow(via);
     dropLeave();
     if (item.kind === 'meal' && lostMeal) goMeal(null, { kind: 'cancelled', draft: lostMeal });
@@ -378,14 +399,14 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
   };
   const clients = async () => peopleRows(await supabaseReads(supabase, workspaceId, today).clients().catch(() => []), workoutReads, today);
   /** Takes a card and the coach's words above it away again, when the card before it can take over. */
-  const undo = (item: SkillItem, to: readonly string[]): boolean => {
+  const undo = (item: DraftItem, to: readonly string[]): boolean => {
     const i = items.findIndex((x) => x.id === item.id);
     const before = items[i - 2];
     if (items[i - 1]?.kind !== 'me' || !before || before.kind !== item.kind || !to.includes(before.card.kind)) return false;
     setItems((xs) => xs.filter((x) => x.id !== item.id && x.id !== items[i - 1]!.id));
     return true;
   };
-  const shared = (item: SkillItem) => ({ fill, clients, sending: setSending, leave: onClose, discard: (via: 'close' | 'new') => discard(item, via) });
+  const shared = (item: DraftItem) => ({ fill, clients, sending: setSending, leave: onClose, discard: (via: 'close' | 'new') => discard(item, via) });
   const actionsFor = (item: WorkoutItem): WorkoutActions => ({
     ...shared(item),
     go,
@@ -406,9 +427,11 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
       else if (!undo(item, ['draft', 'done', 'more']) && 'draft' in item.card && item.card.draft) goMeal('Back', mealCardFor({ kind: 'draft', draft: item.card.draft }, today));
     },
   });
+  const settingsActions: SettingsActions = { go: goSettings, run: (me, next) => void runSettings(me, next), fill, clients, sending: setSending, leave: onClose };
   const isLive = (it: SkillItem) => it === newest && (NEEDS_DRAFT.includes(it.card.kind) || it === items.at(-1));
   /** An unsaved draft the chat moved on from: its last card offers the way back to it. */
   const wayBack = (it: SkillItem): (() => void) | null => {
+    if (it.kind === 'settings') return null;
     const last = it.kind === 'workout' ? workouts.at(-1) : meals.at(-1);
     if (it !== last || (it === newest && it.card.kind !== 'ended' && it.card.kind !== 'cancelled')) return null;
     if (it.kind === 'workout') return lostWorkout ? () => go('Show the draft again', cardFor({ kind: 'draft', draft: lostWorkout })) : null;
@@ -481,6 +504,8 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
                       planned={workoutReads.planned}
                       actions={actionsFor(it)}
                     />
+                  ) : it.kind === 'settings' ? (
+                    <SettingsTurn card={it.card} next={settingsCards[settings.indexOf(it) + 1]} live={isLive(it)} busy={busy || looking} today={today} workspaceId={workspaceId} reads={settingsReads} actions={settingsActions} />
                   ) : (
                     <MealTurn card={it.card} next={mealCards[meals.indexOf(it) + 1]} live={isLive(it)} busy={busy || looking} today={today} workspaceId={workspaceId} reads={mealReads} actions={mealActionsFor(it)} />
                   )}
@@ -506,7 +531,7 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
           {busy || looking ? (
             <div className={styles.bot}>
               <Owl small />
-              <p className={`${styles.say} ${styles.thinking}`}>{looking ? 'One moment…' : answering === 'meal' ? 'Got it. Building it from your recipes and the food database…' : answering ? 'Got it. Writing a draft…' : 'Sova is thinking…'}</p>
+              <p className={`${styles.say} ${styles.thinking}`}>{looking ? 'One moment…' : answering === 'meal' ? 'Got it. Building it from your recipes and the food database…' : answering === 'workout' ? 'Got it. Writing a draft…' : 'Sova is thinking…'}</p>
             </div>
           ) : null}
         </div>

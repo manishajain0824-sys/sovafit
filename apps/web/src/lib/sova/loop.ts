@@ -1,7 +1,8 @@
-import { ASSISTANT_LIMITS, assistantTool, offClientNamed, skillOf, wantsMealPlan, wantsWorkout, type AssistantBlock, type AssistantReply, type AssistantTurn, type SendMessageToolArgs } from '@caltracker/shared';
+import { ASSISTANT_LIMITS, assistantTool, offClientNamed, skillOf, wantsMealPlan, wantsSettings, wantsWorkout, type AssistantBlock, type AssistantReply, type AssistantTurn, type SendMessageToolArgs } from '@caltracker/shared';
 import { UNAVAILABLE, type SovaQuota } from './limits';
 import { offView, runReadTool, type SovaClient, type SovaReads, type SovaView, type ToolScope } from './tools';
 import { mealOpenerTurns, mealSkill, type MealInput, type MealStep, type SovaMealDraft } from './meal';
+import { settingsOpenerTurns, settingsSkill, type SettingsInput, type SettingsStep } from './settings';
 import { askedSkill, coachWords, withoutOldDrafts, type SkillContext, type SovaSkill } from './skill-base';
 import { openerTurns, workoutSkill, type SovaDraft, type WorkoutInput, type WorkoutStep } from './workout';
 
@@ -43,6 +44,8 @@ export type SovaAnswer = {
   workout?: WorkoutStep;
   /** The meal plan skill's. */
   meal?: MealStep;
+  /** The settings skill's. */
+  settings?: SettingsStep;
   error: string | null;
 };
 
@@ -87,9 +90,11 @@ type RunResult = {
   quota?: SovaQuota;
 };
 
-export type SkillName = 'workout' | 'meal';
-type Skills = { workout: SovaSkill<WorkoutStep> | null; meal: SovaSkill<MealStep> | null };
-const stopped = (s: Skills) => (s.workout?.step || s.workout?.view ? 'workout' : s.meal?.step || s.meal?.view ? 'meal' : null);
+export type SkillName = 'workout' | 'meal' | 'settings';
+type Skills = { workout: SovaSkill<WorkoutStep> | null; meal: SovaSkill<MealStep> | null; settings: SovaSkill<SettingsStep> | null };
+const NO_SKILLS: Skills = { workout: null, meal: null, settings: null };
+const SKILL_NAMES: readonly SkillName[] = ['workout', 'meal', 'settings'];
+const stopped = (s: Skills): SkillName | null => SKILL_NAMES.find((n) => s[n]?.step || s[n]?.view) ?? null;
 
 /** Reads of more than a client's name. */
 const DETAIL_READS: readonly string[] = ['who_needs_me_today', 'get_client_week', 'get_client_messages'];
@@ -109,7 +114,7 @@ const uniq = (xs: Iterable<string>) => [...new Set(xs)];
 async function run(turns: AssistantTurn[], ctx: { today: string; id: string; proxy: ProxyCall; reads: SovaReads; scope: ToolScope; known: Set<string>; clientText: boolean; skills?: Skills; active?: SkillName | null; calls?: number }): Promise<RunResult> {
   const out: RunResult = { turns: [...turns], texts: [], views: [], read: new Set(), details: new Set(), messages: 0, clientText: ctx.clientText, proposal: null, error: null };
   const contextClients = new Set(ctx.known);
-  const skills: Skills = ctx.skills ?? { workout: null, meal: null };
+  const skills: Skills = ctx.skills ?? NO_SKILLS;
   // Finding a client and asking the coach belong to the skill used last.
   let active = ctx.active ?? null;
   /** So far only a page link or the list of what Sova can do was asked for, and each was shown. */
@@ -248,6 +253,15 @@ function mealAdapter(input: MealInput): Adapter<MealStep> {
   };
 }
 
+/** A settings card holds only the coach's own typed numbers and checked choices, no words: there is nothing to write again. */
+const settingsAdapter = (input: SettingsInput): Adapter<SettingsStep> => ({
+  skill: (ctx) => settingsSkill(input, ctx),
+  opener: (before) => settingsOpenerTurns(before, input.card),
+  writtenFor: () => null,
+  again: (_, second) => second,
+  tainted: (step) => step,
+});
+
 export async function askSova(input: {
   thread: SovaThread;
   question: string;
@@ -256,6 +270,7 @@ export async function askSova(input: {
   reads: SovaReads;
   workout?: WorkoutInput;
   meal?: MealInput;
+  settings?: SettingsInput;
   /** The skill whose draft is on screen. */
   active?: SkillName | null;
 }): Promise<{ thread: SovaThread; answer: SovaAnswer; quota?: SovaQuota | undefined }> {
@@ -275,8 +290,8 @@ export async function askSova(input: {
   if (named) return { thread, answer: { texts: [], views: [offView(named)], read: [], card: null, error: null } };
   // A draft for a client who switched the assistant off, or left, is not sent either.
   const canRead = (c: SovaClient) => readable.some((x) => x.id === c.id);
-  const adapters: { workout: Adapter<WorkoutStep> | null; meal: Adapter<MealStep> | null } = { workout: null, meal: null };
-  const drafts = { workout: false, meal: false };
+  const adapters: { workout: Adapter<WorkoutStep> | null; meal: Adapter<MealStep> | null; settings: Adapter<SettingsStep> | null } = { workout: null, meal: null, settings: null };
+  const drafts = { workout: false, meal: false, settings: false };
   if (input.workout) {
     const kept = input.workout.draft;
     const draft = kept?.clients.every(canRead) ? kept : null;
@@ -289,15 +304,21 @@ export async function askSova(input: {
     drafts.meal = !!draft;
     adapters.meal = mealAdapter({ ...input.meal, draft });
   }
+  if (input.settings) {
+    const kept = input.settings.card;
+    const card = kept && (!kept.client || canRead(kept.client)) ? kept : null;
+    drafts.settings = !!card;
+    adapters.settings = settingsAdapter({ ...input.settings, card });
+  }
   const asked: AssistantTurn[] = [...shortened(withoutOldDrafts(thread.turns)), { role: 'user', content: question }];
   // A skill's tools open here, before the first call: for the coach's own words, the answer to what Sova asked, or the
   // draft on screen. Opening them during a question costs a call and sends the whole prompt afresh.
-  const onScreen = input.active ?? (drafts.workout ? 'workout' : drafts.meal ? 'meal' : null);
-  const wanted: SkillName | null = wantsMealPlan(question) ? 'meal' : wantsWorkout(question) ? 'workout' : (askedSkill(thread.turns) ?? (onScreen && drafts[onScreen] ? onScreen : null));
+  const onScreen = input.active ?? (drafts.workout ? 'workout' : drafts.meal ? 'meal' : drafts.settings ? 'settings' : null);
+  const wanted: SkillName | null = adapters.settings && wantsSettings(question) ? 'settings' : wantsMealPlan(question) ? 'meal' : wantsWorkout(question) ? 'workout' : (askedSkill(thread.turns) ?? (onScreen && drafts[onScreen] ? onScreen : null));
   const opens = wanted && adapters[wanted] ? wanted : null;
   const opened = opens ? adapters[opens]!.opener(asked) : [];
   const people: SkillContext = { today, readable, off, words: coachWords(asked, 20_000) };
-  const skills: Skills = { workout: adapters.workout?.skill(people) ?? null, meal: adapters.meal?.skill(people) ?? null };
+  const skills: Skills = { workout: adapters.workout?.skill(people) ?? null, meal: adapters.meal?.skill(people) ?? null, settings: adapters.settings?.skill(people) ?? null };
   const lastUsed = asked.flatMap((t) => (t.role === 'assistant' ? t.content.flatMap((b) => (b.type === 'tool_use' ? (skillOf(b.name) ?? []) : [])) : [])).at(-1) ?? null;
   const id = crypto.randomUUID();
   const main = await run([...asked, ...opened], {
@@ -341,7 +362,7 @@ export async function askSova(input: {
         scope: { onlyClient: ids.length === 1 ? ids[0]! : NOBODY },
         known: new Set(),
         clientText: false,
-        skills: { workout: null, meal: null, [name]: only },
+        skills: { ...NO_SKILLS, [name]: only },
         active: name,
         calls: ASSISTANT_LIMITS.maxCallsPerQuestion - 1,
       });
@@ -359,9 +380,12 @@ export async function askSova(input: {
     if (card === 'workout') {
       const step = await settle('workout', adapters.workout!, skills.workout!);
       if (step) answer.workout = step;
-    } else {
+    } else if (card === 'meal') {
       const step = await settle('meal', adapters.meal!, skills.meal!);
       if (step) answer.meal = step;
+    } else {
+      const step = await settle('settings', adapters.settings!, skills.settings!);
+      if (step) answer.settings = step;
     }
     return { thread: { turns: main.turns, clients: uniq([...thread.clients, ...main.read]), details, clientText: main.clientText }, answer, quota };
   }

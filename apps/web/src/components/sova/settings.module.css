@@ -1,0 +1,8 @@
+/* Sova's settings card (drawing settings-v2, 31 Dec 2026: ~/sovafit-ops/feedback/2026-12-31-sova/settings-v2). App tokens only. */
+
+.days { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; }
+.days div { min-width: 0; padding: 5px 9px; border-radius: 12px; background: var(--ct-fill); font-size: 13px; }
+.days dt { font-weight: 800; }
+.days dd { margin: 0; font-weight: 700; font-size: 12.5px; color: var(--ct-text2); }
+.dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dates label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }

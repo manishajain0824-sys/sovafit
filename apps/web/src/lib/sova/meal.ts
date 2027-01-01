@@ -3,7 +3,6 @@ import {
   BuildMealPlanArgs,
   EditMealPlanArgs,
   EndMealPlanArgs,
-  FindClientArgs,
   FindFoodsArgs,
   FindMealsArgs,
   buildMealDraft,
@@ -16,7 +15,6 @@ import {
   mealSwapChoices,
   normalizeSearchText,
   resolveDay,
-  sameFirstName,
   savedLeaveOuts,
   searchDishes,
   stripInvisible,
@@ -32,8 +30,10 @@ import {
   type SavedFoodNotes,
   type SwapChoice,
 } from '@caltracker/shared';
-import { firstName, fix, offResult, ok, openedTurns, peopleRows, skillPeople, type PersonRow, type SkillContext, type SkillResult, type SovaSkill } from './skill-base';
+import { clientPicker, fix, offResult, ok, openedTurns, standIn, type NamePick, type PersonRow, type SkillContext, type SkillResult, type SovaSkill } from './skill-base';
 import type { SovaClient } from './tools';
+
+export { standIn };
 
 // Sova's meal plan skill in the browser (design spec, section 2 item 20). Like the workout skill: nothing here writes,
 // no AI provider is known here, and the first good draft or question ends the coach's question. Two things differ.
@@ -54,8 +54,7 @@ export type MealReads = {
   lastTrained(): Promise<Map<string, number>>;
 };
 
-/** A name the coach still has to put a person to. No people: nobody has that name. */
-export type MealPick = { typed: string; people: PersonRow[] };
+export type MealPick = NamePick;
 
 export type SovaMealDraft = {
   plan: MealDraft;
@@ -122,42 +121,18 @@ const openResult = (d: SovaMealDraft | null) =>
 /** Opens the meal plan tools, holding the draft as it is now. */
 export const mealOpenerTurns = (before: AssistantTurn[], draft: SovaMealDraft | null): AssistantTurn[] => openedTurns(before, 'open_meal_planner', openResult(draft));
 
-/** An id that stands for a name the coach has yet to put a person to: the same for the same name, and nobody's. */
-export function standIn(typed: string): string {
-  let h = 0;
-  for (const c of normalizeSearchText(typed)) h = (h * 31 + c.codePointAt(0)!) % 0xffffffffffff;
-  return `00000000-0000-4000-8000-${h.toString(16).padStart(12, '0')}`;
-}
-
 const MEALS_SENT = 12;
 
 export function mealSkill(input: MealInput, ctx: SkillContext): MealSkill {
   const { reads, draft } = input;
   const makeId = input.makeId ?? (() => crypto.randomUUID());
-  const people = skillPeople(ctx);
-  const waiting = new Map<string, MealPick>((draft?.pending ?? []).map((p) => [standIn(p.typed), p]));
+  const picker = clientPicker(ctx, reads, (c) => offResult(skill, c), draft?.pending);
+  const { people, targets } = picker;
 
   const end = (step: MealStep, clientIds: string[] = []): SkillResult => {
     skill.step = step;
     return ok({ result: step.kind === 'draft' ? 'The draft is shown to the coach. Nothing is saved until the coach presses Confirm.' : 'The coach was asked.' }, clientIds);
   };
-
-  /** The clients behind the ids, and the names still to be picked; two clients with one first name are asked about too. */
-  async function targets(ids: readonly string[], settled: readonly string[] = []): Promise<{ clients: SovaClient[]; pending: MealPick[] } | SkillResult> {
-    const pending = ids.flatMap((id) => waiting.get(id) ?? []);
-    const stale = ids.find((id) => id.startsWith('00000000-0000-4000-8000-') && !waiting.has(id));
-    if (stale) return fix([`client_ids: ${stale} is no longer known. Call find_client again.`]);
-    const found = people.byId(ids.filter((id) => !waiting.has(id)));
-    if ('off' in found) return offResult(skill, found.off);
-    if ('problem' in found) return fix([found.problem]);
-    const clients: SovaClient[] = [];
-    for (const c of found.clients) {
-      const twins = settled.includes(c.id) ? [] : sameFirstName(c, people.clients, ctx.words);
-      if (twins.length === 0) clients.push(c);
-      else pending.push({ typed: firstName(c.name), people: await peopleRows([c, ...twins], reads, ctx.today) });
-    }
-    return { clients, pending: pending.filter((p, i) => pending.findIndex((x) => x.typed === p.typed) === i) };
-  }
 
   /** Recipes, the draft's own dishes, and foods for the names that are neither. */
   async function dishes(names: readonly string[]): Promise<MealSource[]> {
@@ -235,19 +210,8 @@ export function mealSkill(input: MealInput, ctx: SkillContext): MealSkill {
         switch (name) {
           case 'open_meal_planner':
             return { content: openResult(draft), isError: false, clientIds: [] };
-          case 'find_client': {
-            const args = FindClientArgs.safeParse(raw);
-            if (!args.success) return fix(workoutProblems(args.error));
-            const typed = args.data.name;
-            const hits = people.named(typed);
-            if (hits.length === 1) return ok({ id: hits[0]!.id, client_name: hits[0]!.name }, [hits[0]!.id]);
-            const offOne = hits.length === 0 ? people.offNamed(typed) : undefined;
-            if (offOne) return offResult(skill, offOne);
-            const label = hits.length ? firstName(typed) : typed;
-            const id = standIn(label);
-            waiting.set(id, { typed: label, people: await peopleRows(hits, reads, ctx.today) });
-            return ok({ id, client_name: label, note: 'Go on with this id. The coach picks the exact client on the card.' }, hits.map((c) => c.id));
-          }
+          case 'find_client':
+            return await picker.find(raw);
           case 'ask_coach': {
             const args = AskCoachArgs.safeParse(raw);
             if (!args.success) return fix(workoutProblems(args.error));

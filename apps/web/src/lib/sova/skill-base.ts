@@ -1,7 +1,7 @@
-import { clientsNamed, normalizeSearchText, offClientNamed, skillOf, stripInvisible, type AssistantSkill, type AssistantTurn, type IsoDate } from '@caltracker/shared';
+import { clientsNamed, FindClientArgs, normalizeSearchText, offClientNamed, sameFirstName, skillOf, stripInvisible, workoutProblems, type AssistantSkill, type AssistantTurn, type IsoDate } from '@caltracker/shared';
 import { offView, type SovaClient, type SovaView } from './tools';
 
-// What Sova's skills share (workout.ts, meal.ts): who a draft may be for, what may be written about, and the answers a
+// What Sova's skills share (workout.ts, meal.ts, settings.ts): who a draft may be for, what may be written about, and the answers a
 // tool call gets back. The rules live here once, so a new skill cannot forget one.
 
 export type SkillResult = { content: string; isError: boolean; clientIds: string[] };
@@ -131,4 +131,59 @@ export function skillPeople(ctx: SkillContext) {
 export function offResult(skill: { view: SovaView | null }, c: SovaClient): SkillResult {
   skill.view = offView(c);
   return { content: JSON.stringify({ error: 'client_off' }), isError: true, clientIds: [] };
+}
+
+/** A name the coach still has to put a person to. No people: nobody has that name. */
+export type NamePick = { typed: string; people: PersonRow[] };
+
+/** An id that stands for a name the coach has yet to put a person to: the same for the same name, and nobody's. */
+export function standIn(typed: string): string {
+  let h = 0;
+  for (const c of normalizeSearchText(typed)) h = (h * 31 + c.codePointAt(0)!) % 0xffffffffffff;
+  return `${STAND_IN}${h.toString(16).padStart(12, '0')}`;
+}
+const STAND_IN = '00000000-0000-4000-8000-';
+
+/**
+ * For skills where the coach picks the person on a card: when a name fits two clients, or none, the model goes on with a
+ * stand-in id, so the pick never needs the model again. `off` answers for a client who switched the assistant off.
+ */
+export function clientPicker(ctx: SkillContext, reads: { lastTrained(): Promise<Map<string, number>> }, off: (c: SovaClient) => SkillResult, before: readonly NamePick[] = []) {
+  const people = skillPeople(ctx);
+  const waiting = new Map<string, NamePick>(before.map((p) => [standIn(p.typed), p]));
+  return {
+    people,
+
+    /** The clients behind the ids, and the names still to be picked; two clients with one first name are asked about too. */
+    async targets(ids: readonly string[], settled: readonly string[] = []): Promise<{ clients: SovaClient[]; pending: NamePick[] } | SkillResult> {
+      const pending = ids.flatMap((id) => waiting.get(id) ?? []);
+      const stale = ids.find((id) => id.startsWith(STAND_IN) && !waiting.has(id));
+      if (stale) return fix([`client_ids: ${stale} is no longer known. Call find_client again.`]);
+      const found = people.byId(ids.filter((id) => !waiting.has(id)));
+      if ('off' in found) return off(found.off);
+      if ('problem' in found) return fix([found.problem]);
+      const clients: SovaClient[] = [];
+      for (const c of found.clients) {
+        const twins = settled.includes(c.id) ? [] : sameFirstName(c, people.clients, ctx.words);
+        if (twins.length === 0) clients.push(c);
+        else pending.push({ typed: firstName(c.name), people: await peopleRows([c, ...twins], reads, ctx.today) });
+      }
+      return { clients, pending: pending.filter((p, i) => pending.findIndex((x) => x.typed === p.typed) === i) };
+    },
+
+    /** The `find_client` tool. */
+    async find(raw: unknown): Promise<SkillResult> {
+      const args = FindClientArgs.safeParse(raw);
+      if (!args.success) return fix(workoutProblems(args.error));
+      const typed = args.data.name;
+      const hits = people.named(typed);
+      if (hits.length === 1) return ok({ id: hits[0]!.id, client_name: hits[0]!.name }, [hits[0]!.id]);
+      const offOne = hits.length === 0 ? people.offNamed(typed) : undefined;
+      if (offOne) return off(offOne);
+      const label = hits.length ? firstName(typed) : typed;
+      const id = standIn(label);
+      waiting.set(id, { typed: label, people: await peopleRows(hits, reads, ctx.today) });
+      return ok({ id, client_name: label, note: 'Go on with this id. The coach picks the exact client on the card.' }, hits.map((c) => c.id));
+    },
+  };
 }
