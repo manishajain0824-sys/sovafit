@@ -1,4 +1,4 @@
-import type { AssistantBlock, AssistantTurn } from '@caltracker/shared';
+import { buildAssistantRequest, type AssistantBlock, type AssistantTurn } from '@caltracker/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { ALEX, JORDAN, JORDAN_E, MAYA, SAM, TODAY, countedIds, fakeReads, fakeWorkoutReads, lowerDraft } from './eval/fixtures';
 import { clientInfo, CUT, fakeMealReads, leanDraft, NO_NOTES, PLAN_ARGS } from './eval/meal-fixtures';
@@ -11,11 +11,13 @@ const text = (t: string): AssistantBlock => ({ type: 'text', text: t });
 
 function ask(question: string, replies: AssistantBlock[][], more: { thread?: SovaThread; reads?: SovaReads; mealReads?: Partial<MealReads>; draft?: SovaMealDraft; withWorkout?: boolean } = {}) {
   const sent: AssistantTurn[][] = [];
+  const questions: string[] = [];
   const proxy: ProxyCall = (body) => {
     sent.push(structuredClone(body.messages));
+    questions.push(body.question);
     const content = replies[sent.length - 1];
     if (!content) return Promise.resolve({ ok: false, code: 'provider_unavailable' });
-    return Promise.resolve({ ok: true, reply: { stop: content.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn', content, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } } });
+    return Promise.resolve({ ok: true, reply: { stop: content.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn', content, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }, quota: { limit: 120, left: 120 - sent.length, reached: null, resetsAt: null } });
   };
   return askSova({
     thread: more.thread ?? emptyThread(),
@@ -26,7 +28,7 @@ function ask(question: string, replies: AssistantBlock[][], more: { thread?: Sov
     workout: { reads: fakeWorkoutReads(), units: 'kg', draft: more.withWorkout ? lowerDraft() : null, makeId: countedIds('4001') },
     meal: { reads: fakeMealReads(more.mealReads), draft: more.draft ?? null, makeId: countedIds('4002') },
     active: more.draft ? 'meal' : null,
-  }).then((r) => ({ ...r, sent }));
+  }).then((r) => ({ ...r, sent, questions }));
 }
 
 describe('asking Sova for a meal plan', () => {
@@ -37,6 +39,51 @@ describe('asking Sova for a meal plan', () => {
     expect(answer.texts).toEqual([]);
     expect(answer.workout).toBeUndefined();
     expect(answer.meal).toMatchObject({ kind: 'draft', draft: { clients: [JORDAN], pending: [], revised: false, tainted: false } });
+  });
+
+  /** The tools the model would get with these messages. */
+  const toolsFor = (messages: AssistantTurn[]) => {
+    const built = buildAssistantRequest({ today: TODAY, messages }, { now: new Date(`${TODAY}T12:00:00Z`) });
+    if (!built.ok) throw new Error(built.code);
+    return built.body.tools.map((t) => t.name);
+  };
+
+  it('a question for the coach ends there, and the tools stay open from the first call until the plan is built', async () => {
+    const one = await ask('Build Jordan a 2200 kcal meal plan', [[call('a', 'ask_coach', { question: 'How many weeks before it repeats?' })]]);
+    expect(one.sent).toHaveLength(1);
+    const two = await ask('2 weeks', [[text('And anything to leave out?')]], { thread: one.thread });
+    const three = await ask('no peanuts', [[call('b', 'find_client', { name: 'Jordan' })], [call('c', 'build_meal_plan', PLAN_ARGS)]], { thread: two.thread });
+    for (const { sent } of [one, two, three]) for (const messages of sent) expect(toolsFor(messages)).toContain('build_meal_plan');
+    expect(three.sent).toHaveLength(2);
+    expect(three.answer.meal?.kind).toBe('draft');
+  });
+
+  it('the answer to a meal question stays with meals, even after a workout in the same chat', async () => {
+    const workout = await ask('Build a workout for Jordan', [[call('w', 'ask_coach', { question: 'How long?' })]]);
+    const meal = await ask('Build a meal plan for Jordan instead', [[call('a', 'ask_coach', { question: 'How many calories?' })]], { thread: workout.thread });
+    const last = await ask('2200', [[call('b', 'build_meal_plan', PLAN_ARGS)]], { thread: meal.thread });
+    expect(last.sent).toHaveLength(1);
+    expect(toolsFor(last.sent[0]!)).toContain('build_meal_plan');
+    expect(last.answer.meal?.kind).toBe('draft');
+  });
+
+  it('every call id in a long chat of meals and workouts is different: the provider refuses a repeated one', async () => {
+    let thread = emptyThread();
+    for (let i = 0; i < 12; i++) {
+      const r = i % 3 === 2
+        ? await ask('Build a workout for Jordan', [[call(`w${i}`, 'ask_coach', { question: 'How long?' })]], { thread })
+        : await ask('Build a meal plan for Jordan', [[call(`f${i}`, 'find_client', { name: 'Jordan' })], [call(`b${i}`, 'build_meal_plan', PLAN_ARGS)]], { thread });
+      thread = r.thread;
+      const ids = r.sent.at(-1)!.flatMap((t) => (t.role === 'assistant' ? t.content.flatMap((b) => (b.type === 'tool_use' ? [b.id] : [])) : []));
+      expect(new Set(ids).size, `question ${i + 1}`).toBe(ids.length);
+    }
+  });
+
+  it('all calls of one question carry one id, and the count comes back with the card', async () => {
+    const { questions, quota } = await ask('Build a meal plan for Jordan', [[call('a', 'find_client', { name: 'Jordan' })], [call('b', 'build_meal_plan', PLAN_ARGS)]]);
+    expect(questions).toHaveLength(2);
+    expect(new Set(questions).size).toBe(1);
+    expect(quota?.left).toBe(118);
   });
 
   it('a chat about something else never loads the tools, and a workout question never opens the planner', async () => {

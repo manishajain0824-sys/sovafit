@@ -130,7 +130,22 @@ describe('Sova meal plan card: from a draft to the client', () => {
     expect(text()).toContain('✓ Lean and steady is set for Jordan from Thursday 7 January.');
     expect([...host.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([`/nutrition/plans/${sent()[0]!.p_plan.id}`, `/clients/${JORDAN.id}/nutrition`]);
     expect(askSova).toHaveBeenCalledTimes(1);
-    expect(invoke).not.toHaveBeenCalled();
+    expect(invoke.mock.calls.filter(([, o]) => (o as { method: string }).method !== 'GET')).toEqual([]); // reading the count uses nothing
+  });
+
+  it('the last use of the day: the draft stays, and the card still saves', async () => {
+    answers(draftStep());
+    const given = (await askSova()) as object;
+    askSova.mockReset();
+    askSova.mockResolvedValueOnce({ ...given, quota: { limit: 120, left: 0, reached: 'coach_day', resetsAt: '2027-01-06T00:00:00Z' } });
+    await say('Build a 2200 kcal meal plan for Jordan');
+    expect(text()).toContain('That’s all 120 uses for today.');
+    await tap('Assign');
+    await tap('Thu 7');
+    await tap('Next');
+    await tap('Confirm');
+    expect(sent()).toHaveLength(1);
+    expect(askSova).toHaveBeenCalledTimes(1);
   });
 
   it('picking a client is a tap too: the model is not asked again', async () => {

@@ -1,4 +1,4 @@
-import { clientsNamed, normalizeSearchText, offClientNamed, stripInvisible, type AssistantTurn, type IsoDate } from '@caltracker/shared';
+import { clientsNamed, normalizeSearchText, offClientNamed, skillOf, stripInvisible, type AssistantSkill, type AssistantTurn, type IsoDate } from '@caltracker/shared';
 import { offView, type SovaClient, type SovaView } from './tools';
 
 // What Sova's skills share (workout.ts, meal.ts): who a draft may be for, what may be written about, and the answers a
@@ -47,11 +47,20 @@ const OLD_DRAFT = JSON.stringify({ note: 'An older draft. The current one is bel
  * at the proxy. `result` holds the draft as it is now: the coach may have changed it by hand.
  */
 export function openedTurns(before: AssistantTurn[], tool: string, result: string): AssistantTurn[] {
-  const id = `${OPEN}${before.length}`;
+  // One more than any still in the chat: the provider refuses a repeated id, and old turns are dropped as the chat grows.
+  const used = before.flatMap((t) => (t.role === 'assistant' ? t.content.flatMap((b) => (b.type === 'tool_use' && b.id.startsWith(OPEN) ? [Number(b.id.slice(OPEN.length))] : [])) : []));
+  const id = `${OPEN}${Math.max(0, ...used) + 1}`;
   return [
     { role: 'assistant', content: [{ type: 'tool_use', id, name: tool, input: {} }] },
     { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: result }] },
   ];
+}
+
+/** The skill behind the question Sova ended on: what the coach types next is the answer. Null when it asked nothing. */
+export function askedSkill(turns: readonly AssistantTurn[]): AssistantSkill | null {
+  const calls = (ts: readonly AssistantTurn[]) => ts.flatMap((t) => (t.role === 'assistant' ? t.content.flatMap((b) => (b.type === 'tool_use' ? [b.name] : [])) : []));
+  const last = turns.slice(turns.map((t) => t.role === 'user' && typeof t.content === 'string').lastIndexOf(true) + 1);
+  return calls(last).includes('ask_coach') ? (calls(turns).flatMap((n) => skillOf(n) ?? []).at(-1) ?? 'workout') : null;
 }
 
 /** Only the newest draft is worth sending again. */

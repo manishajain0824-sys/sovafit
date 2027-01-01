@@ -82,11 +82,17 @@ export type FindMealsArgs = z.infer<typeof FindMealsArgs>;
 export const FindFoodsArgs = z.strictObject({ names: z.array(words(60), 'must be a list of names').min(1, 'give at least one name').max(8, 'at most 8 names at once') });
 export const EndMealPlanArgs = z.strictObject({ client_id: z.string('must be an id from find_client').uuid('must be an id from find_client').transform((s) => s.toLowerCase()) });
 
-const MAKE = /\b(build|create|make|write|draft|plan|design|prepare|put together|turn|give|assign|end|stop|cancel)\b/i;
-const THING = /\b(meal[- ]?plan|food plan|diet plan|eating plan|nutrition plan|week of meals|weeks of meals)s?\b/i;
-const NOT_A_BUILD = /^\s*(how|where|when|why|what|who|did|does|do|is|are|has|have|can i)\b|\b(message|reply|write to|check-?in)\b/i;
+// The coach's own clear words, so the meal tools are open from the question's first call. A wrong yes only adds the
+// tools; a wrong no costs a call, and the whole prompt is sent afresh.
+const MAKE = /\b(build|create|make|write|draft|plan|design|prepare|put|turn|give|assign|set|schedule|start|change|update|extend|replace|end|stop|cancel|finish)\b/i;
+const THING = /\b((meal|food|diet|eating|nutrition)[- ]?plan|(day|week)s? of (meals|eating|food)|(meals|menu) for (the|this|next|a|one|two|three|four|\d) ?\w* ?weeks?)s?\b/i;
+// "Give Sam 2,200 kcal a day, no fish": calories are a plan unless they are about training or a target.
+const CALORIES = /\b\d[\d,.]*\s*(k?cals?|calories)\b/i;
+const NOT_FOOD = /\b(workout|session|circuit|training|burn\w*|targets?|goals?|recipes?)\b/i;
+const NOT_A_BUILD = /^\s*(how|where|when|why|what|which|who|did|does|do|is|are|has|have|can i)\b|\b(message|reply|write to|check-?in|summar\w+)\b/i;
 /** "Build … a meal plan", "End Jordan's meal plan": clear enough to open the meal tools without asking the model. */
 export function wantsMealPlan(question: string): boolean {
   const make = MAKE.exec(question);
-  return make !== null && THING.test(question.slice(make.index)) && !NOT_A_BUILD.test(question);
+  if (make === null || NOT_A_BUILD.test(question)) return false;
+  return THING.test(question.slice(make.index)) || (CALORIES.test(question) && !NOT_FOOD.test(question));
 }

@@ -9,10 +9,13 @@ import {
   ASSISTANT_TOOLS,
   ASSISTANT_MEAL_PROMPT,
   ASSISTANT_WORKOUT_PROMPT,
+  assistantCallUsage,
+  assistantCostMicroUsd,
   skillOf,
   assistantReply,
   assistantTool,
   assistantToolDefinitions,
+  assistantWorstCaseMicroUsd,
   buildAssistantRequest,
   sendMessageActionInput,
   stripInvisible,
@@ -215,6 +218,7 @@ describe('buildAssistantRequest', () => {
       ],
       tools: assistantToolDefinitions(),
       tool_choice: { type: 'auto' },
+      output_config: { effort: 'low' },
       cache_control: { type: 'ephemeral' },
       messages: [{ role: 'user', content: 'Who missed workouts this week?' }],
     });
@@ -236,7 +240,7 @@ describe('buildAssistantRequest', () => {
       mcp_servers: [{ type: 'url', url: 'https://evil.example' }],
       messages: [{ role: 'user', content: 'hi', cache_control: { type: 'ephemeral' }, extra: 1 }],
     }) as unknown as Record<string, unknown>;
-    expect(Object.keys(body).sort()).toEqual(['cache_control', 'max_tokens', 'messages', 'model', 'system', 'tool_choice', 'tools']);
+    expect(Object.keys(body).sort()).toEqual(['cache_control', 'max_tokens', 'messages', 'model', 'output_config', 'system', 'tool_choice', 'tools']);
     expect(body.max_tokens).toBe(ASSISTANT_LIMITS.maxOutputTokens);
     expect(JSON.stringify(body)).not.toMatch(/evil|web_search|stream|user_id/);
     expect(body.messages).toEqual([{ role: 'user', content: 'hi' }]);
@@ -284,14 +288,61 @@ describe('buildAssistantRequest', () => {
   it('refuses a request whose worst-case cost is over the per-call spend bound', () => {
     expect(failCode(question(), { ...ASSISTANT_LIMITS, maxCostPerCallUsd: 0.0001 })).toBe('spend_cap');
     const r = buildAssistantRequest(question(), { now: NOW });
-    expect(r.ok && r.worstCaseUsd).toBeLessThanOrEqual(ASSISTANT_LIMITS.maxCostPerCallUsd);
+    expect(r.ok && r.worstCaseMicroUsd).toBeLessThanOrEqual(ASSISTANT_LIMITS.maxCostPerCallUsd * 1e6);
   });
 
   it('keeps the worst case under the per-call bound at the size cap (limits are consistent)', () => {
     const L = ASSISTANT_LIMITS;
-    const worst = (L.maxUpstreamBytes * 0.125 + L.maxOutputTokens * 0.5) / 1e6;
-    expect(worst).toBeLessThanOrEqual(L.maxCostPerCallUsd);
-    expect(L.maxUpstreamBytes).toBeLessThan(100_000); // under the long-prompt price step
+    const worst = assistantWorstCaseMicroUsd(L.maxUpstreamBytes, L.maxOutputTokens);
+    expect(worst).toBe(Math.ceil((91_000 * 0.125 + 4096 * 0.5) * 1.1));
+    expect(worst).toBeLessThanOrEqual(L.maxCostPerCallUsd * 1e6);
+    expect(L.maxUpstreamBytes + 1000).toBeLessThan(100_000); // under the long-prompt price step
+  });
+
+  it('prices a call from the reported tokens, each kind at its own price, rounded up', () => {
+    const cost = (usage: Record<string, unknown>) => assistantCostMicroUsd({ usage: { input_tokens: 0, output_tokens: 0, ...usage } });
+    expect(cost({ input_tokens: 1000 })).toBe(100);
+    expect(cost({ cache_creation_input_tokens: 1000 })).toBe(125);
+    expect(cost({ cache_creation_input_tokens: 1000, cache_creation: { ephemeral_1h_input_tokens: 1000 } })).toBe(200);
+    expect(cost({ cache_read_input_tokens: 1000 })).toBe(10);
+    expect(cost({ output_tokens: 1000 })).toBe(500);
+    expect(cost({ input_tokens: 1000, output_tokens: 1000, inference_geo: 'us' })).toBe(660);
+    expect(cost({ input_tokens: 1 })).toBe(1);
+    expect(cost({})).toBe(0);
+    // The long-prompt step counts cached tokens too, and changes every price.
+    expect(cost({ input_tokens: 1000, cache_read_input_tokens: 99_000 })).toBe(1090);
+    expect(cost({ input_tokens: 1001, cache_read_input_tokens: 99_000, output_tokens: 1000 })).toBe(Math.ceil(500.5 + 4950 + 2500));
+  });
+
+  it('gives no price when the tokens can’t be read, so the worst case stays', () => {
+    for (const bad of [null, 'x', {}, { usage: {} }, { usage: { input_tokens: 5 } }, { usage: { input_tokens: -1, output_tokens: 1 } }, { usage: { input_tokens: '5', output_tokens: 1 } }])
+      expect(assistantCostMicroUsd(bad)).toBeNull();
+  });
+
+  it('reads what a call used as numbers only, for the log', () => {
+    const usage = { input_tokens: 120, output_tokens: 8, cache_read_input_tokens: 2000, cache_creation_input_tokens: 100 };
+    const answer = { content: [{ type: 'text', text: 'Sam did 3 of 4.' }], stop_reason: 'end_turn', usage };
+    expect(assistantCallUsage(answer)).toEqual({ stop: 'end_turn', input: 120, cacheRead: 2000, cacheWrite: 100, output: 8, microUsd: 49 });
+    expect(assistantCallUsage({ usage, stop_reason: 'Sam did 3 of 4.' })!.stop).toBe('other');
+    expect(assistantCallUsage({ usage: { input_tokens: 1, output_tokens: 1 } })).toEqual({ stop: 'other', input: 1, cacheRead: 0, cacheWrite: 0, output: 1, microUsd: 1 });
+    expect(assistantCallUsage({ usage: {} })).toBeNull();
+  });
+
+  it('says which call of which question this is, and never sends that to the model', () => {
+    const question = '0c000000-0000-4000-8000-00000000000c';
+    const now = new Date('2027-01-05T10:00:00Z');
+    const first = [{ role: 'user', content: 'Who needs me?' }];
+    const second = [...first, { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'list_clients', input: {} }] }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: '{}' }] }];
+    const build = (body: object) => {
+      const r = buildAssistantRequest({ today: '2027-01-05', ...body }, { now });
+      if (!r.ok) throw new Error(r.code);
+      return r;
+    };
+    expect(build({ messages: first, question })).toMatchObject({ questionId: question, callNumber: 1 });
+    expect(build({ messages: second, question })).toMatchObject({ questionId: question, callNumber: 2 });
+    expect(JSON.stringify(build({ messages: first, question }).body)).not.toContain(question);
+    // An older website sends none, and anything but an id is dropped, not refused.
+    for (const bad of [undefined, null, 'Who needs me?', 5, {}]) expect(build({ messages: first, question: bad }).questionId).toBeNull();
   });
 
   // A thinking block is only valid after the exact instructions, tools and messages it was made with.

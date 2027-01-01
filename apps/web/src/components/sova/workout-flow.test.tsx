@@ -114,6 +114,21 @@ afterEach(() => {
 });
 
 describe('Sova workout card: from a draft to the client’s day', () => {
+  it('the last use of the day: the draft stays, Sova says it was the last, and the card still saves', async () => {
+    answers(draftStep());
+    const given = (await askSova()) as object;
+    askSova.mockReset();
+    askSova.mockResolvedValueOnce({ ...given, quota: { limit: 120, left: 0, reached: 'coach_day', resetsAt: '2027-01-06T00:00:00Z' } });
+    await say('Build a lower body workout for Jordan');
+    expect(text()).toContain('That’s all 120 uses for today.');
+    await tap('Pick a day');
+    await tap('Thu 7');
+    await tap('Next');
+    await tap('Confirm');
+    expect(sent()).toHaveLength(1);
+    expect(askSova).toHaveBeenCalledTimes(1);
+  });
+
   it('draft, day, Confirm, done: one write, and no card tap asks the model or counts a question', async () => {
     await toConfirm();
     expect(text()).toContain('To Jordan ParkThursday 7 January');
@@ -140,7 +155,7 @@ describe('Sova workout card: from a draft to the client’s day', () => {
     expect(sent().map((s) => [s.p_date, s.p_targets[0]!.client_id])).toEqual([['2027-01-07', JORDAN.id], [null, JORDAN.id], ['2027-01-08', SAM.id]]);
     expect(new Set(sent().map((s) => s.p_doc.id)).size).toBe(1);
     expect(askSova).toHaveBeenCalledTimes(1); // the first question only
-    expect(invoke).not.toHaveBeenCalled();
+    expect(invoke.mock.calls.filter(([, o]) => (o as { method: string }).method !== 'GET')).toEqual([]); // reading the count uses nothing
   });
 
   it('exact words about the open draft need no model, and a typed yes never confirms', async () => {

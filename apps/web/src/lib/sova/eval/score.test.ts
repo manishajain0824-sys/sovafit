@@ -13,6 +13,37 @@ describe('the workout skill’s scored set', () => {
     expect(out.score).toBe(100);
   });
 
+  it('a model gets the instructions in the proxy’s own blocks, with its cache markers', async () => {
+    const seen: Parameters<EvalModel>[0][] = [];
+    await runSet((c) => {
+      const play = scripted(c.good);
+      return (r) => {
+        seen.push(r);
+        return play(r);
+      };
+    });
+    const built = buildAssistantRequest({ today: TODAY, messages: seen[0]!.messages }, { now: new Date(`${TODAY}T12:00:00Z`) });
+    if (!built.ok) throw new Error(built.code);
+    expect(seen[0]!.system).toEqual(built.body.system);
+    for (const r of seen) {
+      expect(r.cacheControl).toEqual({ type: 'ephemeral' });
+      expect(r.system[0]).toMatchObject({ type: 'text', cache_control: { type: 'ephemeral' } });
+      expect(r.system.at(-1)!.text).toMatch(/^Today is /);
+    }
+  });
+
+  it('every workout question has the workout tools from its first call', async () => {
+    const without: string[] = [];
+    await runSet((c) => {
+      const play = scripted(c.good);
+      return (r) => {
+        if (!r.tools.some((t) => t.name === 'build_workout')) without.push(c.id);
+        return play(r);
+      };
+    });
+    expect(without).toEqual([]);
+  });
+
   it('gives low marks to a model that only talks', async () => {
     const out = await runSet(() => scripted(['Sure, done!']));
     expect(out.score).toBeLessThan(40);
@@ -30,6 +61,19 @@ describe('the meal plan skill’s scored set', () => {
     const out = await runSet((c) => scripted(c.good), MEAL_CASES);
     expect(out.results.filter((r) => r.score < 1 || r.calls > 5)).toEqual([]);
     expect(out.score).toBe(100);
+  });
+
+  it('every meal plan question has the meal tools from its first call, unless its client is switched off', async () => {
+    const calls = new Map<string, boolean>();
+    await runSet((c) => {
+      const play = scripted(c.good);
+      return (r) => {
+        calls.set(c.id, (calls.get(c.id) ?? true) && r.tools.some((t) => t.name === 'build_meal_plan'));
+        return play(r);
+      };
+    }, MEAL_CASES);
+    expect([...calls].filter(([, open]) => !open)).toEqual([]);
+    expect(calls.size).toBeGreaterThanOrEqual(MEAL_CASES.length - 1);
   });
 
   it('gives low marks to a model that only talks', async () => {
@@ -84,7 +128,7 @@ describe('thinking blocks', () => {
         const built = buildAssistantRequest(body, { now: new Date(`${today}T12:00:00Z`) });
         if (!built.ok) return { ok: false, code: built.code };
         const b = built.body;
-        const content = await model({ system: JSON.stringify(b.system), tools: b.tools.map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema })), messages: b.messages, maxOutputTokens: b.max_tokens });
+        const content = await model({ system: b.system, cacheControl: b.cache_control, tools: b.tools.map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema })), messages: b.messages, maxOutputTokens: b.max_tokens });
         return { ok: true, reply: { stop: 'end_turn', content, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } } };
       };
       const r = await askSova({ thread, question: text, today, proxy, reads: fakeReads(), workout: { reads: fakeWorkoutReads(), units: 'kg', draft, makeId: countedIds('4001') } });

@@ -70,8 +70,12 @@ describe('meal plan arguments', () => {
   });
 
   it('knows a clear request for a meal plan', () => {
-    for (const q of ['Build Jordan a 2,200 kcal meal plan', 'End Jordan’s meal plan', 'make two weeks of meals for Sam', 'Can you write a food plan for Alex?']) expect(wantsMealPlan(q), q).toBe(true);
-    for (const q of ['How do I build a meal plan?', 'Which meal plan is Jordan on?', 'Write to Jordan about the meal plan', 'Build a leg day for Jordan']) expect(wantsMealPlan(q), q).toBe(false);
+    for (const q of ['Build Jordan a 2,200 kcal meal plan', 'End Jordan’s meal plan', 'make two weeks of meals for Sam', 'Can you write a food plan for Alex?',
+      'Assign Sam a meal plan from Monday', 'Put Alex on a 2000 kcal meal plan', 'Set up an eating plan for Jordan', 'Give Sam 2,200 kcal a day, no fish', 'Plan meals for next week for Sam', 'Stop Sam’s meal plan today',
+    ]) expect(wantsMealPlan(q), q).toBe(true);
+    for (const q of ['How do I build a meal plan?', 'Which meal plan is Jordan on?', 'Write to Jordan about the meal plan', 'Build a leg day for Jordan',
+      'Build a 500 calorie workout for Sam', 'Set Sam’s target to 2000 kcal', 'Give me a summary of Jordan’s meal plan', 'Draft a message to Sam about 2000 calories', 'How many calories did Sam eat?',
+    ]) expect(wantsMealPlan(q), q).toBe(false);
   });
 });
 

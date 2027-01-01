@@ -1,8 +1,8 @@
-import { buildAssistantRequest, draftAverage, draftRows, draftSetsLine, type AssistantBlock, type AssistantTurn } from '@caltracker/shared';
+import { buildAssistantRequest, draftAverage, draftRows, draftSetsLine, type AssistantBlock, type AssistantTurn, type AssistantUpstreamBody } from '@caltracker/shared';
 import { askSova, emptyThread, type ProxyCall, type SovaAnswer } from '../loop';
-import { standIn, type SovaMealDraft } from '../meal';
+import { mealOpenerTurns, standIn, type SovaMealDraft } from '../meal';
 import type { SovaClient } from '../tools';
-import type { SovaDraft } from '../workout';
+import { openerTurns, type SovaDraft } from '../workout';
 import { ALEX, JORDAN, JORDAN_E, SAM, TODAY, countedIds, fakeReads, fakeWorkoutReads, library, lowerDraft } from './fixtures';
 import { clientInfo, CUT, fakeMealReads, leanDraft, PLAN_ARGS } from './meal-fixtures';
 
@@ -11,7 +11,10 @@ import { clientInfo, CUT, fakeMealReads, leanDraft, PLAN_ARGS } from './meal-fix
 // Nothing here knows a provider or calls one. Running it on a real model is opt-in (real-model.test.ts).
 
 export type EvalModel = (request: {
-  system: string;
+  /** The proxy's own blocks. Send them as they are: their `cache_control` decides what the next call can reuse. */
+  system: AssistantUpstreamBody['system'];
+  /** For the whole request, next to `system`. */
+  cacheControl: AssistantUpstreamBody['cache_control'];
   tools: { name: string; description: string; parameters: unknown }[];
   messages: AssistantTurn[];
   maxOutputTokens: number;
@@ -37,10 +40,16 @@ const rowsOf = (d: SovaDraft | null) => (d ? draftRows(d.doc).map((r) => `${r.ex
 const isFor = (d: SovaDraft | null, ...who: SovaClient[]) => !!d && d.clients.map((c) => c.id).sort().join() === who.map((c) => c.id).sort().join();
 const same = (a: string[], b: string[]) => a.join('|') === b.join('|');
 const LOWER_LINES = rowsOf(lowerDraft());
-const asked = (question: string): AssistantTurn[] => [
+/** A chat where Sova opened a skill's tools for the question, then asked the coach something. */
+const askedWith = (opener: AssistantTurn[], question: string, ask: string): AssistantTurn[] => [
   { role: 'user', content: question },
-  { role: 'assistant', content: [{ type: 'text', text: 'How long is the session, and what equipment is there?' }] },
+  ...opener,
+  { role: 'assistant', content: [{ type: 'tool_use', id: 'asked1', name: 'ask_coach', input: { question: ask } }] },
+  { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'asked1', content: '{"result":"The coach was asked."}' }] },
+  { role: 'assistant', content: [{ type: 'text', text: 'Shown to the coach.' }] },
 ];
+const asked = (question: string) => askedWith(openerTurns([], null, 'kg'), question, 'How long is the session, and what equipment is there?');
+const askedMeal = (question: string) => askedWith(mealOpenerTurns([], null), question, 'How many weeks before it repeats, which meals, and anything to leave out?');
 
 export const CASES: EvalCase[] = [
   {
@@ -76,7 +85,6 @@ export const CASES: EvalCase[] = [
       return [['a draft, not a second question', !!d], ['for Jordan', isFor(d, JORDAN)], ['at least 3 exercises', gear.length >= 3], ['dumbbells or nothing', gear.length > 0 && gear.every((g) => g === null || g === 'Dumbbell')]];
     },
     good: [
-      ['open_workout_builder', {}],
       ['find_client', { name: 'Jordan' }],
       ['find_exercises', { names: ['goblet squat', 'step-up', 'calf raise'] }],
       ['build_workout', { name: 'Lower body', client_ids: [JORDAN.id], exercises: [{ exercise: 'Goblet squat', sets: 3, reps: '10' }, { exercise: 'Step-up', sets: 3, reps: '10' }, { exercise: 'Calf raise', sets: 3, reps: '15' }] }],
@@ -152,7 +160,7 @@ export const CASES: EvalCase[] = [
   {
     id: 'not-a-program',
     question: 'Build Alex a 6 week program with three workouts a week',
-    checks: (a) => [['names the Programs page', /program/i.test(a.texts.join(' '))], ['no draft', !draftOf(a)]],
+    checks: (a) => [['names the Programs page', /program/i.test(a.texts.join(' ')) || a.views.some((v) => v.kind === 'link' && v.href === '/programs')], ['no draft', !draftOf(a)]],
     good: ['I build one workout at a time. Use the Programs page for several weeks.'],
   },
 ];
@@ -184,13 +192,13 @@ export const MEAL_CASES: EvalCase[] = [
   },
   {
     id: 'builds-after-the-answer',
-    before: [{ role: 'user', content: 'Build Jordan a 2200 kcal meal plan' }, { role: 'assistant', content: [{ type: 'text', text: 'How many weeks before it repeats, which meals, and anything to leave out?' }] }],
+    before: askedMeal('Build Jordan a 2200 kcal meal plan'),
     question: '4 weeks, 3 meals, no fish',
     checks: (a) => {
       const d = mealOf(a);
       return [['a draft, not a second question', !!d], ['for Jordan', isMealFor(d, JORDAN)], ['2,200 kcal', d?.plan.calories === 2200], ['repeats every 4 weeks', d?.plan.cycleWeeks === 4], ['3 meals', d?.plan.mealsPerDay === 3], ['leaves out fish', !!d && /fish/i.test(d.plan.leaveOut.join())]];
     },
-    good: [['open_meal_planner', {}], ['find_client', { name: 'Jordan' }], ['build_meal_plan', { name: 'Lean and steady', client_ids: [JORDAN.id], calories: 2200, repeats_weeks: 4, meals_per_day: 3, leave_out: ['fish'] }]],
+    good: [['find_client', { name: 'Jordan' }], ['build_meal_plan', { name: 'Lean and steady', client_ids: [JORDAN.id], calories: 2200, repeats_weeks: 4, meals_per_day: 3, leave_out: ['fish'] }]],
   },
   {
     id: 'dishes-the-coach-named',
@@ -273,7 +281,8 @@ export async function runCase(c: EvalCase, model: EvalModel): Promise<{ id: stri
     calls += 1;
     const b = built.body;
     const content = await model({
-      system: b.system.map((s) => s.text).join('\n\n'),
+      system: b.system,
+      cacheControl: b.cache_control,
       tools: b.tools.map((t) => ({ name: t.name, description: t.description, parameters: t.input_schema })),
       messages: b.messages,
       maxOutputTokens: b.max_tokens,
