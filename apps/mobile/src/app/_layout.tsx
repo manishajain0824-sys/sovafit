@@ -7,6 +7,7 @@ import { ActivityIndicator, Platform, View } from 'react-native';
 import { EdgeBack } from '@/components/edge-back';
 import { PausedGate } from '@/components/paused-gate';
 import { UpdateGate } from '@/components/update-gate';
+import { NewYearGreeting } from '@/components/new-year-greeting';
 import { WelcomeOverlay } from '@/components/welcome-overlay';
 import { AnalyticsProvider } from '@/lib/analytics/provider';
 import { installGlobalErrorHandlers } from '@/lib/error-reporting';
@@ -150,6 +151,7 @@ export default function RootLayout() {
               </EdgeBack>
             </PausedGate>
           </UpdateGate>
+          <NewYearGreeting />
           <WelcomeOverlay />
         </View>
       </AnalyticsProvider>

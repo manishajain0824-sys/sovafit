@@ -47,6 +47,7 @@ select is(
     'assistant_client_allowed',    -- yes/no for a client of a workspace in my_coach_workspaces (two-step built in)
     'assistant_clients_off',       -- refuses unless the workspace is in my_coach_workspaces (two-step built in)
     'assistant_ids_off',           -- refuses unless the workspace is in my_coach_workspaces (two-step built in)
+    'assistant_reaches_me',        -- yes/no about the caller as a client: does their coach have Sova; reads no rows back
     'assistant_read_clients',      -- names only for a workspace in my_coach_workspaces (two-step built in)
     'can_delete_progress_photo_file', -- storage policy: only files in the caller's own folder that no photo uses
     'can_read_progress_photo_file',   -- storage policy: own folder, or coach via my_coach_workspaces (two-step built in)
@@ -73,6 +74,7 @@ select is(
     'log_planned_item',            -- the caller logging a meal from their own plan assignment (as the client)
     'my_access',                   -- the caller's own pause status as a client (active / paused / none)
     'my_assistant_choices',        -- the caller's own "AI assistant may read my data" answer (as the client)
+    'my_assistant_workspace',      -- the caller's own Sova access, only in a workspace in my_coach_workspaces (two-step built in)
     'my_group_avatar_files',       -- current picture files of people in the caller's own current groups (as the client); avatars policy
     'my_group_ids',                -- the caller's own current group memberships (as the client); used by policies
     'my_group_people',             -- people in the caller's own current groups (as the client; my_group_ids); avatars policy
