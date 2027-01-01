@@ -265,6 +265,20 @@ Deno.test('sends exactly the server-built body to the allowlisted URL with the k
   assertEquals(res.headers.get('cache-control'), 'no-store');
 });
 
+Deno.test('leaves out thinking made before the workout tools opened, which the provider would refuse', async () => {
+  const { handle, provider } = handler();
+  const opened = { type: 'tool_use', id: 't1', name: 'open_workout_builder', input: {} };
+  const messages = [
+    { role: 'user', content: 'Hi' },
+    { role: 'assistant', content: [{ type: 'text', text: 'Hello' }] },
+    { role: 'user', content: 'Build a workout' },
+    { role: 'assistant', content: [{ type: 'thinking', thinking: '', signature: 'sig' }, opened] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: '{}' }] },
+  ];
+  assertEquals((await handle(ask({ today: TODAY, messages }))).status, 200);
+  assertEquals((provider.seen[0]!.body as { messages: unknown }).messages, messages.with(3, { role: 'assistant', content: [opened] }));
+});
+
 Deno.test('returns tool calls for registry tools, refuses a reply calling anything else', async () => {
   const good = handler({}, fakeProvider(() => Response.json(message([{ type: 'tool_use', id: 'toolu_1', name: 'who_needs_me_today', input: {} }], 'tool_use'))));
   const res = await good.handle(ask());

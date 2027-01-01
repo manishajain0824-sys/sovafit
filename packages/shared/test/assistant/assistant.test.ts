@@ -259,6 +259,52 @@ describe('buildAssistantRequest', () => {
     expect(L.maxUpstreamBytes).toBeLessThan(100_000); // under the long-prompt price step
   });
 
+  // A thinking block is only valid after the exact instructions, tools and messages it was made with.
+  describe('thinking blocks', () => {
+    const think = (n: number) => ({ type: 'thinking', thinking: '', signature: `sig${n}` });
+    const call = (n: number, name: string, ...before: unknown[]) => [
+      { role: 'assistant', content: [...before, { type: 'tool_use', id: `t${n}`, name, input: {} }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: `t${n}`, content: '{}' }] },
+    ];
+    const say = (text: string, ...before: unknown[]) => ({ role: 'assistant', content: [...before, { type: 'text', text }] });
+    const ask = (content: string) => ({ role: 'user', content });
+    const sent = (...messages: unknown[]) => okBody({ today: TODAY, messages }).messages;
+    const signatures = (...messages: unknown[]) => JSON.stringify(sent(...messages)).match(/sig\d/g) ?? [];
+
+    it('go back unchanged while one question uses the same instructions and tools', () => {
+      const messages = [ask('Who is behind?'), ...call(1, 'list_clients', think(1)), ...call(2, 'who_needs_me_today', think(2))];
+      expect(sent(...messages)).toEqual(messages);
+    });
+
+    it('are left out of the turn that opened the workout tools, and the call itself stays', () => {
+      const messages = [ask('Hi'), say('Hello'), ask('Build a workout for Sam'), ...call(1, 'open_workout_builder', think(1))];
+      expect(sent(...messages)).toEqual([...messages.slice(0, 3), ...call(1, 'open_workout_builder')]);
+    });
+
+    it('made before the workout tools opened are left out; those made after stay', () => {
+      const messages = [ask('Build it'), ...call(1, 'list_clients', think(1)), ...call(2, 'open_workout_builder', think(2)), ...call(3, 'find_client', think(3)), ...call(4, 'find_exercises', think(4))];
+      expect(signatures(...messages)).toEqual(['sig3', 'sig4']);
+    });
+
+    it('of earlier questions are left out: the date, old drafts and dropped old turns may have changed since', () => {
+      const redacted = { type: 'redacted_thinking', data: 'sig2' };
+      const messages = [ask('Build it'), ...call(1, 'open_workout_builder', think(1)), say('Which Sam?', redacted), ask('Sam Lee'), ...call(3, 'find_client', think(3))];
+      expect(signatures(...messages)).toEqual(['sig3']);
+    });
+
+    it('leave no empty turn behind', () => {
+      const out = sent(ask('Hi'), { role: 'assistant', content: [think(1)] }, ask('Hello?'));
+      expect(out.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
+      expect(out[1]!.content).toEqual([{ type: 'text', text: '(No answer.)' }]);
+    });
+
+    it('still count for what the client switch reads', () => {
+      const messages = [ask('Hi'), say('Hello', think(1)), ask('Go on')];
+      const r = buildAssistantRequest({ today: TODAY, messages }, { now: NOW });
+      expect(r.ok && r.received).toEqual(messages);
+    });
+  });
+
   it("accepts only the coach's today within a day of the server date", () => {
     expect(failCode({ ...question(), today: '2027-01-04' })).toBe('ok');
     expect(failCode({ ...question(), today: '2027-01-06' })).toBe('ok');

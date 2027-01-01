@@ -60,7 +60,8 @@ export interface AssistantUpstreamBody {
 }
 
 export type BuildAssistantRequestResult =
-  | { ok: true; body: AssistantUpstreamBody; worstCaseUsd: number }
+  /** `received` is the whole checked conversation from the browser, for checks on everything in it. */
+  | { ok: true; body: AssistantUpstreamBody; received: AssistantTurn[]; worstCaseUsd: number }
   | { ok: false; code: AssistantRequestError };
 
 const ToolId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
@@ -134,12 +135,30 @@ function callsThisQuestion(messages: AssistantTurn[]): number {
   return calls;
 }
 
-/** The skills opened in this chat: each one's tools and instructions are sent only from then on. */
-function openSkills(messages: AssistantTurn[]): AssistantSkill[] {
-  const workout = messages.some(
+/** The turn that opened the workout skill, or -1. */
+const workoutOpenedAt = (messages: AssistantTurn[]): number =>
+  messages.findIndex(
     (m) => m.role === 'assistant' && m.content.some((b) => b.type === 'tool_use' && (b.name === 'open_workout_builder' || assistantTool(b.name)?.skill === 'workout')),
   );
-  return workout ? ['workout'] : [];
+
+/** The skills opened in this chat: each one's tools and instructions are sent only from then on. */
+const openSkills = (messages: AssistantTurn[]): AssistantSkill[] => (workoutOpenedAt(messages) >= 0 ? ['workout'] : []);
+
+/**
+ * The API refuses a thinking block (400) unless the instructions, the tools and every earlier message are exactly as
+ * they were when it was made. Opening a skill changes the first two; between questions the date, old drafts and dropped
+ * old turns can change. So only this question's thinking goes back, and only from after the skill opened. Text and tool
+ * calls always stay, and what is left out is always the oldest blocks, which the API allows.
+ */
+function withoutStaleThinking(messages: AssistantTurn[]): AssistantTurn[] {
+  const asked = messages.map((m) => m.role === 'user' && typeof m.content === 'string').lastIndexOf(true);
+  const stale = Math.max(asked, workoutOpenedAt(messages));
+  return messages.map((m, i) => {
+    if (m.role !== 'assistant' || i > stale) return m;
+    const content = m.content.filter((b) => b.type !== 'thinking' && b.type !== 'redacted_thinking');
+    // A reply cut off while thinking: an empty turn would be refused.
+    return { ...m, content: content.length > 0 ? content : [{ type: 'text', text: '(No answer.)' }] };
+  });
 }
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -170,13 +189,13 @@ export function buildAssistantRequest(
     tools: assistantToolDefinitions(skills),
     tool_choice: { type: 'auto' },
     cache_control: { type: 'ephemeral' },
-    messages,
+    messages: withoutStaleThinking(messages),
   };
   const bytes = new TextEncoder().encode(JSON.stringify(body)).length;
   if (bytes > limits.maxUpstreamBytes || bytes >= ASSISTANT_PRICE.longPromptTokens) return { ok: false, code: 'too_large' };
   const worstCaseUsd = (bytes * ASSISTANT_PRICE.cacheWritePerM + limits.maxOutputTokens * ASSISTANT_PRICE.outputPerM) / 1e6;
   if (worstCaseUsd > limits.maxCostPerCallUsd) return { ok: false, code: 'spend_cap' };
-  return { ok: true, body, worstCaseUsd };
+  return { ok: true, body, received: messages, worstCaseUsd };
 }
 
 export type AssistantStop = 'end_turn' | 'tool_use' | 'max_tokens' | 'refusal' | 'stop_sequence' | 'pause_turn' | 'other';

@@ -171,7 +171,7 @@ export function createHandler(deps: HandlerDeps) {
     if (!built.ok) return fail(REQUEST_ERROR_STATUS[built.code], built.code);
 
     // A client who switched the assistant off: nothing about them leaves, from any part of the conversation.
-    const gate = await clientSwitch(who.db, workspaceId, built.body.messages);
+    const gate = await clientSwitch(who.db, workspaceId, built.received);
     if (gate !== 'ok') return gate === 'client_off' ? fail(403, 'client_off') : fail(503, 'server_error');
 
     const refused = await takeCall(deps.asService(), workspaceId, who.userId);
