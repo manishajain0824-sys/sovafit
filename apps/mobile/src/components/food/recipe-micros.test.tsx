@@ -75,6 +75,6 @@ describe('the same list on every recipe page', () => {
 
   it('is on my own and my coach\'s recipes, and on a shared one', () => {
     expect(page('[id].tsx')).toContain('micros={recipe.microRows}');
-    expect(page('shared/[id].tsx')).toContain('micros={recipeMicroRows(share.perServing, share.perServing.unknown ?? [])}');
+    expect(page('shared/[id].tsx')).toContain('micros={recipeMicroRows(share.perServing, share.unsureMicros)}');
   });
 });
