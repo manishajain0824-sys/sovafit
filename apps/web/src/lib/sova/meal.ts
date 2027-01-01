@@ -9,8 +9,11 @@ import {
   buildMealDraft,
   checkAll,
   editMealDraft,
+  isOpenSwap,
   leaveOuts,
   mealDraftForModel,
+  mealSlots,
+  mealSwapChoices,
   normalizeSearchText,
   resolveDay,
   sameFirstName,
@@ -21,10 +24,13 @@ import {
   type AssistantTurn,
   type IsoDate,
   type LeaveOut,
+  type MealChangeArgs,
   type MealDraft,
+  type MealPlace,
   type MealRun,
   type MealSource,
   type SavedFoodNotes,
+  type SwapChoice,
 } from '@caltracker/shared';
 import { firstName, fix, offResult, ok, openedTurns, peopleRows, skillPeople, type PersonRow, type SkillContext, type SkillResult, type SovaSkill } from './skill-base';
 import type { SovaClient } from './tools';
@@ -76,6 +82,8 @@ export type MealThen = { to: 'draft'; draft: SovaMealDraft } | { to: 'end' };
 export type MealStep =
   /** `go`: the coach only named a start or a length, so the next card comes straight away. */
   | { kind: 'draft'; draft: SovaMealDraft; go?: boolean }
+  /** One meal to swap, with up to three dishes that fit. `without`: what the coach wants out of this one swap. */
+  | { kind: 'swap'; draft: SovaMealDraft; place: MealPlace; choices: SwapChoice[]; without: string[] }
   | { kind: 'ask'; question: string; rows: string[][] }
   | { kind: 'which'; typed: string; people: PersonRow[]; then: MealThen }
   | { kind: 'nobody'; typed: string; then: MealThen }
@@ -87,6 +95,15 @@ export type MealSkill = SovaSkill<MealStep>;
 
 /** What these clients' own food notes leave out. */
 export const savedOuts = (info: readonly MealClientInfo[]): LeaveOut[] => [...new Map(info.flatMap((i) => savedLeaveOuts(i.notes)).map((l) => [l.label, l])).values()];
+
+/** Up to three other dishes for one place, leaving out everything the plan, the clients' notes and this swap leave out. */
+export const swapStep = (draft: SovaMealDraft, place: MealPlace, library: readonly MealSource[], without: string[] = []): MealStep => ({
+  kind: 'swap',
+  draft,
+  place,
+  without,
+  choices: mealSwapChoices(draft.plan, place, library, [...savedOuts(draft.info), ...leaveOuts(without)]),
+});
 
 /** The card for the next name that needs a person, if any. */
 export function pickStep(pick: MealPick, then: MealThen): MealStep {
@@ -185,14 +202,28 @@ export function mealSkill(input: MealInput, ctx: SkillContext): MealSkill {
     const at = when({ start, runs_weeks });
     if ('content' in at) return at;
     const info = await reads.clients(to.clients.map((c) => c.id));
-    const next: SovaMealDraft = { ...draft, ...to, info, ...at };
-    if (!Object.values(change).some((v) => v !== undefined && (!Array.isArray(v) || v.length > 0))) return show(next, start !== undefined || runs_weeks !== undefined);
+    let next: SovaMealDraft = { ...draft, ...to, info, ...at };
+    // A swap with no dish named: the coach picks from three on a card.
+    const swap = (change.changes ?? []).find(isOpenSwap);
+    if (swap) {
+      if ((change.changes ?? []).filter(isOpenSwap).length > 1) return fix(['one meal at a time: the coach picks the new dish on a card'], now);
+      change.changes = change.changes!.filter((c: MealChangeArgs) => c !== swap);
+    }
+    const nothing = !Object.values(change).some((v) => v !== undefined && (!Array.isArray(v) || v.length > 0));
+    const pickDish = async (d: SovaMealDraft): Promise<SkillResult> => {
+      const place = { week: swap!.week ?? 1, day: swap!.day, slot: swap!.meal };
+      if (place.week > d.plan.cycleWeeks || !mealSlots(d.plan.mealsPerDay).includes(place.slot)) return fix(['that meal is not in the draft'], now);
+      return end(swapStep(d, place, await reads.recipes(), swap!.without ? [swap!.without] : []), d.clients.map((c) => c.id));
+    };
+    if (nothing && swap) return await pickDish(next);
+    if (nothing) return show(next, start !== undefined || runs_weeks !== undefined);
     const all = await dishes((change.changes ?? []).flatMap((c) => (c.name ? [c.name] : [])));
-    const made = editMealDraft(draft.plan, args.data, all, savedOuts(info));
+    const made = editMealDraft(draft.plan, change, all, savedOuts(info));
     if (!made.ok) return fix(made.problems, now);
     const named = people.namesSomeoneElse([made.draft.name, made.draft.note], [draft.plan.name, draft.plan.note], to.clients, 'meal plan');
     if (named) return fix([named]);
-    return show({ ...next, plan: made.draft, revised: true });
+    next = { ...next, plan: made.draft, revised: true };
+    return swap ? await pickDish(next) : show(next);
   }
 
   const skill: MealSkill = {

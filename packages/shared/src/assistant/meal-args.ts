@@ -27,11 +27,16 @@ const where = { week: num(1, MEAL_PLAN_LIMITS.maxCycleWeeks, true).optional(), d
 const DishShape = z.strictObject({ meal: Slot, name: words(120), ...where });
 export type MealDishArgs = z.infer<typeof DishShape>;
 
-const MealChangeShape = z.strictObject({ meal: Slot.optional(), replace: words(120).optional(), name: words(120).optional(), ...where }).superRefine((c, ctx) => {
+const MealChangeShape = z.strictObject({ meal: Slot.optional(), replace: words(120).optional(), name: words(120).optional(), without: words(80).optional(), ...where }).superRefine((c, ctx) => {
   if (!c.meal && !c.replace && c.day === undefined) ctx.addIssue({ code: 'custom', message: 'say which meal: give meal, day or replace' });
-  if (!c.name && c.portions === undefined) ctx.addIssue({ code: 'custom', message: 'give the new dish name or portions' });
+  if (c.name || c.portions !== undefined) {
+    if (c.without) ctx.addIssue({ code: 'custom', message: 'without is only for a swap with no new dish name' });
+  } else if (!c.meal || c.day === undefined) ctx.addIssue({ code: 'custom', message: 'give the new dish name or portions; to let the coach pick, give meal and day' });
 });
 export type MealChangeArgs = z.infer<typeof MealChangeShape>;
+
+/** A meal to change without a new dish: the coach picks from three. */
+export const isOpenSwap = (c: MealChangeArgs): c is MealChangeArgs & { meal: MealPlanSlot; day: number } => !c.name && c.portions === undefined && !!c.meal && c.day !== undefined;
 
 export const BuildMealPlanArgs = z.preprocess(
   blankless,

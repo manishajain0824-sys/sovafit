@@ -290,7 +290,7 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
     description: 'Change the current draft meal plan. Send only what changes; everything else stays as it is.',
     inputSchema: flat(
       {
-        changes: rows('Meals to change', flat({ ...DISH, name: str('New dish, exact name'), replace: str('Dish to replace everywhere, name from the draft') }, [])),
+        changes: rows('Meals to change', flat({ ...DISH, name: str('New dish, exact name'), replace: str('Dish to replace everywhere, name from the draft'), without: str('Foods to avoid in this swap only') }, [])),
         name: str('New plan name'),
         client_ids: CLIENT_IDS,
         calories: int('New calories a day'),

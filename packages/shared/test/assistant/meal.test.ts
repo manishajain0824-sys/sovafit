@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BuildMealPlanArgs, EditMealPlanArgs, EndMealPlanArgs, FindMealsArgs, wantsMealPlan } from '../../src/assistant/meal-args';
+import { BuildMealPlanArgs, EditMealPlanArgs, EndMealPlanArgs, FindMealsArgs, isOpenSwap, wantsMealPlan } from '../../src/assistant/meal-args';
 import {
   buildMealDraft,
   draftAverage,
@@ -63,6 +63,8 @@ describe('meal plan arguments', () => {
     expect(EditMealPlanArgs.safeParse({}).success).toBe(false);
     expect(EditMealPlanArgs.safeParse({ changes: [{ name: 'Tofu curry' }] }).success).toBe(false);
     expect(EditMealPlanArgs.safeParse({ changes: [{ day: 'monday' }] }).success).toBe(false);
+    expect(EditMealPlanArgs.safeParse({ changes: [{ meal: 'dinner', day: 'monday', name: 'Tofu curry', without: 'fish' }] }).success).toBe(false);
+    expect(edit({ changes: [{ meal: 'dinner', day: 'monday', without: 'fish' }] }).changes!.map(isOpenSwap)).toEqual([true]);
     expect(FindMealsArgs.parse({ meal: 'snack', search: '' })).toEqual({ meal: 'Snack' });
     expect(EndMealPlanArgs.safeParse({ client_id: 'Jordan' }).success).toBe(false);
   });

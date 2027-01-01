@@ -75,7 +75,7 @@ export {
   type DraftStep,
   type ExerciseLibrary,
 } from './workout-draft';
-export { BuildMealPlanArgs, EditMealPlanArgs, EndMealPlanArgs, FindFoodsArgs, FindMealsArgs, wantsMealPlan } from './meal-args';
+export { BuildMealPlanArgs, EditMealPlanArgs, EndMealPlanArgs, FindFoodsArgs, FindMealsArgs, isOpenSwap, wantsMealPlan, type MealChangeArgs } from './meal-args';
 export { checkAll, foodIngredients, leaveOuts, savedLeaveOuts, type LeaveOut, type MealIngredient, type SavedFoodNotes } from './meal-leave-out';
 export {
   buildMealDraft,
@@ -91,6 +91,7 @@ export {
   lowCalories,
   mealDate,
   mealDraftForModel,
+  mealSlots,
   mealFlags,
   mealPlanEffect,
   mealPlanEnd,

@@ -189,7 +189,7 @@ function workoutAdapter(input: WorkoutInput): Adapter<WorkoutStep> {
 }
 
 function mealAdapter(input: MealInput): Adapter<MealStep> {
-  const draftIn = (x: MealStep | null): SovaMealDraft | null => (x?.kind === 'draft' ? x.draft : (x?.kind === 'which' || x?.kind === 'nobody') && x.then.to === 'draft' ? x.then.draft : null);
+  const draftIn = (x: MealStep | null): SovaMealDraft | null => (x?.kind === 'draft' || x?.kind === 'swap' ? x.draft : (x?.kind === 'which' || x?.kind === 'nobody') && x.then.to === 'draft' ? x.then.draft : null);
   const written = (x: MealStep | null) => {
     const d = draftIn(x);
     return d && d.plan !== input.draft?.plan ? d : null;
@@ -206,7 +206,7 @@ function mealAdapter(input: MealInput): Adapter<MealStep> {
       const d = written(step);
       if (!d) return step;
       const draft = { ...d, tainted: true };
-      return step.kind === 'draft' ? { ...step, draft } : ({ ...step, then: { to: 'draft', draft } } as MealStep);
+      return step.kind === 'draft' || step.kind === 'swap' ? { ...step, draft } : ({ ...step, then: { to: 'draft', draft } } as MealStep);
     },
   };
 }
