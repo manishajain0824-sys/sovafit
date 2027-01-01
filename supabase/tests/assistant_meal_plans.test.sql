@@ -1,5 +1,5 @@
 begin;
-select plan(57);
+select plan(60);
 
 -- 20261231270000_assistant_meal_plans.sql: what Sova's meal cards read, and what their two Confirm presses write, as
 -- the coach. All or nothing; never for another workspace's client, recipe or food, a client who turned Sova off, a card
@@ -184,6 +184,9 @@ select is((select count(*)::int from public.meal_plans where id = :'p1' and arch
 -- Who may press Confirm.
 select tests.act_as(:'coach_b');
 select throws_ok(pg_temp.call(:'ws_a', :'d3', pg_temp.raw(:'c_1'), current_date, 2), '42501', 'no_access', 'another coach cannot assign');
+select throws_ok(format('select * from public.assistant_meal_recipes(%L)', :'ws_a'), '42501', 'no_access', 'or read its recipes');
+select throws_ok(format('select * from public.assistant_meal_foods(%L, %L)', :'ws_a', '{zzquark}'), '42501', 'no_access', 'or its foods');
+select throws_ok(format('select * from public.assistant_meal_clients(%L, array[%L]::uuid[])', :'ws_a', :'c_1'), '42501', 'no_access', 'or its clients');
 select throws_ok(pg_temp.end_call(:'ws_b', :'c_b', :'run_next', current_date), '42501', 'That plan is not this client''s', 'or end another workspace''s run');
 select tests.act_as(:'coach_c');
 select throws_ok(pg_temp.call(:'ws_c', :'d3', pg_temp.raw(:'c_1'), current_date, 2), '42501', 'no_access', 'a coach without Sova is refused');
