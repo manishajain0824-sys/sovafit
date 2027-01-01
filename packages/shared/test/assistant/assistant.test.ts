@@ -6,6 +6,7 @@ import {
   ASSISTANT_PAGES,
   ASSISTANT_REFUSAL,
   ASSISTANT_SYSTEM_PROMPT,
+  ASSISTANT_NOTES_PROMPT,
   ASSISTANT_TOOLS,
   ASSISTANT_MEAL_PROMPT,
   ASSISTANT_WORKOUT_PROMPT,
@@ -61,11 +62,11 @@ describe('assistant tools', () => {
   it('has the read tools the approved screens need, and every confirm tool maps to a coach action', () => {
     const reads = ASSISTANT_TOOLS.filter((t) => t.kind === 'read').map((t) => t.name);
     const confirms = ASSISTANT_TOOLS.filter((t) => t.kind === 'confirm');
-    expect(reads).toEqual(['list_clients', 'who_needs_me_today', 'get_client_week', 'get_client_messages', 'find_page', 'what_i_can_do', 'open_workout_builder', 'find_client', 'ask_coach', 'find_exercises', 'open_meal_planner', 'find_meals', 'find_foods', 'open_settings', 'cannot_change']);
+    expect(reads).toEqual(['list_clients', 'who_needs_me_today', 'get_client_week', 'get_client_messages', 'find_page', 'what_i_can_do', 'open_workout_builder', 'find_client', 'ask_coach', 'find_exercises', 'open_meal_planner', 'find_meals', 'find_foods', 'open_settings', 'cannot_change', 'read_note_lines']);
     expect(confirms.map((t) => [t.name, t.action])).toEqual([['send_message', 'sendMessage'], ['build_workout', 'createWorkout'], ['edit_workout', 'createWorkout'], ['build_meal_plan', 'assignMealPlan'], ['edit_meal_plan', 'assignMealPlan'], ['end_meal_plan', 'endMealPlan'], ['set_daily_calories', 'setCalories'], ['set_temporary_goal', 'setTemporaryGoal'], ['set_week_plan', 'setWeekPlan'], ['set_client_swaps', 'setClientSwaps'], ['swaps_on_for_all', 'swapsOnForAll'], ['set_my_units', 'setMyUnits']]);
   });
 
-  it('uses flat schemas only: no refs or unions, no extra properties; only a workout has one list of flat rows', () => {
+  it('uses flat schemas only: no refs or unions, no extra properties; only a workout and pasted notes have one list of flat rows', () => {
     for (const t of ASSISTANT_TOOLS) {
       const s = t.inputSchema;
       expect(s.type).toBe('object');
@@ -77,7 +78,7 @@ describe('assistant tools', () => {
         if (prop.items!.type === 'string') continue;
         const row = prop.items as FlatObjectSchema;
         expect(row.additionalProperties).toBe(false);
-        for (const cell of Object.values(row.properties)) expect(['string', 'integer', 'number']).toContain(cell.type);
+        for (const cell of Object.values(row.properties)) expect(['string', 'integer', 'number', 'boolean']).toContain(cell.type);
       }
       for (const key of s.required) expect(Object.keys(s.properties)).toContain(key);
       expect(t.name).toMatch(/^[a-z_]{3,40}$/);
@@ -119,8 +120,29 @@ describe('assistant tools', () => {
   it('gives the API name, description and schema only (no code, no server tools)', () => {
     const defs = assistantToolDefinitions();
     expect(defs.map((d) => d.name)).toEqual(ASSISTANT_TOOLS.filter((t) => !t.skill).map((t) => t.name));
-    expect(assistantToolDefinitions(['workout', 'meal', 'settings']).map((d) => d.name)).toEqual(ASSISTANT_TOOLS.map((t) => t.name));
+    expect(assistantToolDefinitions(['workout', 'meal', 'settings']).map((d) => d.name)).toEqual(ASSISTANT_TOOLS.filter((t) => t.skill !== 'notes').map((t) => t.name));
+    expect(assistantToolDefinitions(['notes']).map((d) => d.name).filter((n) => assistantTool(n)?.skill)).toEqual(['read_note_lines']);
     for (const d of defs) expect(Object.keys(d).sort()).toEqual(['description', 'input_schema', 'name']);
+  });
+});
+
+describe('pasted notes are a request of their own', () => {
+  const CLIENT = '1b000000-0000-4000-8000-000000000002';
+  const lines = { today: TODAY, notes: { client_id: CLIENT }, messages: [{ role: 'user', content: '1. last set of pushdowns to failure' }] };
+  it('one narrow tool, its own instructions, no chat, and the client only for the switch check', () => {
+    const body = okBody(lines);
+    expect(body.tools.map((t) => t.name)).toEqual(['read_note_lines']);
+    expect(body.system.map((b) => b.text)).toEqual([ASSISTANT_NOTES_PROMPT]);
+    expect(JSON.stringify(body)).not.toContain(CLIENT);
+    expect(buildAssistantRequest(lines, { now: NOW })).toMatchObject({ ok: true, notesFor: CLIENT });
+    expect(JSON.stringify(okBody(question()))).not.toContain('read_note_lines');
+  });
+  it('needs a client, one message and the question size of today', () => {
+    const bad = (raw: unknown) => expect(buildAssistantRequest(raw, { now: NOW })).toEqual({ ok: false, code: 'bad_request' });
+    bad({ ...lines, notes: {} });
+    bad({ ...lines, notes: { client_id: 'Jordan' } });
+    bad({ ...lines, messages: [...lines.messages, { role: 'assistant', content: [{ type: 'text', text: 'Hi' }] }, { role: 'user', content: 'more' }] });
+    bad({ ...lines, messages: [{ role: 'user', content: 'x'.repeat(2001) }] });
   });
 });
 
@@ -141,7 +163,7 @@ describe('the workout skill is loaded only when needed', () => {
 
   it('once the builder is opened in this chat, the tools and instructions come with it', () => {
     const body = okBody({ today: TODAY, messages: opened });
-    expect(names(body)).toEqual(ASSISTANT_TOOLS.filter((t) => t.skill !== 'meal' && t.skill !== 'settings').map((t) => t.name));
+    expect(names(body)).toEqual(ASSISTANT_TOOLS.filter((t) => t.skill !== 'meal' && t.skill !== 'settings' && t.skill !== 'notes').map((t) => t.name));
     expect(body.system.map((b) => b.text)).toEqual([ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT, 'Today is 2027-01-05 (Tuesday).']);
   });
 
@@ -172,7 +194,7 @@ describe('the meal plan skill is loaded only when needed', () => {
 
   it('comes with its own tools and instructions, and without the workout ones', () => {
     const body = okBody({ today: TODAY, messages: [ask, ...open('open_meal_planner')] });
-    expect(names(body)).toEqual(ASSISTANT_TOOLS.filter((t) => t.skill !== 'workout' && t.skill !== 'settings').map((t) => t.name));
+    expect(names(body)).toEqual(ASSISTANT_TOOLS.filter((t) => t.skill !== 'workout' && t.skill !== 'settings' && t.skill !== 'notes').map((t) => t.name));
     expect(body.system.map((b) => b.text)).toEqual([ASSISTANT_SYSTEM_PROMPT, ASSISTANT_MEAL_PROMPT, 'Today is 2027-01-05 (Tuesday).']);
     expect(names(okBody(question()))).toContain('open_meal_planner');
     for (const n of ['find_client', 'ask_coach', 'find_meals', 'find_foods', 'build_meal_plan', 'edit_meal_plan', 'end_meal_plan']) expect(names(okBody(question()))).not.toContain(n);
@@ -181,7 +203,7 @@ describe('the meal plan skill is loaded only when needed', () => {
   it('a tool both skills share opens neither; both can be open in one chat', () => {
     expect([skillOf('find_client'), skillOf('ask_coach'), skillOf('send_message')]).toEqual([null, null, null]);
     const body = okBody({ today: TODAY, messages: [ask, ...open('open_meal_planner'), ...open('open_workout_builder', 'w1')] });
-    expect(names(body)).toEqual(ASSISTANT_TOOLS.filter((t) => t.skill !== 'settings').map((t) => t.name));
+    expect(names(body)).toEqual(ASSISTANT_TOOLS.filter((t) => t.skill !== 'settings' && t.skill !== 'notes').map((t) => t.name));
     expect(body.system).toHaveLength(4);
   });
 

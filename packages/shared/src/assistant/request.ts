@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { IsoDateSchema, diffDays } from '../dates/dates';
-import { ASSISTANT_MEAL_PROMPT, ASSISTANT_SETTINGS_PROMPT, ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT } from './prompt';
+import { ASSISTANT_MEAL_PROMPT, ASSISTANT_NOTES_PROMPT, ASSISTANT_SETTINGS_PROMPT, ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT } from './prompt';
 import { stripInvisible } from './text';
 import { assistantTool, assistantToolDefinitions, type AssistantSkill, type FlatObjectSchema } from './tools';
 
@@ -73,7 +73,7 @@ export interface AssistantUpstreamBody {
 
 export type BuildAssistantRequestResult =
   /** `received` is the whole checked conversation from the browser, for checks on everything in it. */
-  | { ok: true; body: AssistantUpstreamBody; received: AssistantTurn[]; worstCaseMicroUsd: number; /** For the token log only. */ questionId: string | null; callNumber: number }
+  | { ok: true; body: AssistantUpstreamBody; received: AssistantTurn[]; worstCaseMicroUsd: number; /** The client pasted notes are for. */ notesFor: string | null; /** For the token log only. */ questionId: string | null; callNumber: number }
   | { ok: false; code: AssistantRequestError };
 
 const ToolId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
@@ -117,6 +117,11 @@ function schemaFor(L: AssistantLimits) {
     messages: z.array(turn).min(1).max(L.maxMessages),
     /** A random id per question, for the token log. Anything else is dropped. */
     question: z.uuid().optional().catch(undefined),
+    /**
+     * Lines from a coach's pasted notes that the app couldn't read: a request of its own, outside the chat, with one
+     * tool. It always names the client they are for, so the switch check covers them (index.ts).
+     */
+    notes: z.strictObject({ client_id: z.uuid() }).optional(),
   });
 }
 
@@ -201,25 +206,27 @@ export function buildAssistantRequest(
 ): BuildAssistantRequestResult {
   const parsed = schemaFor(limits).safeParse(raw);
   if (!parsed.success) return { ok: false, code: 'bad_request' };
-  const { model = ASSISTANT_MODEL, today, messages, question } = parsed.data;
+  const { model = ASSISTANT_MODEL, today, messages, question, notes } = parsed.data;
   if (!ASSISTANT_MODELS.includes(model)) return { ok: false, code: 'model_not_allowed' };
   // The coach's own today (time zones), never more than a day from the server's.
   if (Math.abs(diffDays(now.toISOString().slice(0, 10), today)) > 1) return { ok: false, code: 'bad_request' };
   if (!wellFormed(messages)) return { ok: false, code: 'bad_request' };
+  // Pasted notes are one call: the lines, nothing from the chat and no second round.
+  if (notes && messages.length !== 1) return { ok: false, code: 'bad_request' };
   const callsMade = callsThisQuestion(messages);
   if (callsMade >= limits.maxCallsPerQuestion) return { ok: false, code: 'call_cap' };
 
   const weekday = WEEKDAYS[new Date(`${today}T00:00:00Z`).getUTCDay()];
-  const skills = openSkills(messages);
+  const skills: AssistantSkill[] = notes ? ['notes'] : openSkills(messages);
   const body: AssistantUpstreamBody = {
     model,
     max_tokens: limits.maxOutputTokens,
-    system: [
+    system: notes ? [{ type: 'text', text: ASSISTANT_NOTES_PROMPT, cache_control: { type: 'ephemeral' } }] : [
       { type: 'text', text: ASSISTANT_SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } },
       ...SKILLS.filter((k) => skills.includes(k.skill)).map((k) => ({ type: 'text' as const, text: k.prompt })),
       { type: 'text', text: `Today is ${today} (${weekday}).` },
     ],
-    tools: assistantToolDefinitions(skills),
+    tools: notes ? assistantToolDefinitions(skills).filter((t) => assistantTool(t.name)?.skill === 'notes') : assistantToolDefinitions(skills),
     tool_choice: { type: 'auto' },
     // Fixed for every call: changing it mid-question breaks the thinking blocks and the cache.
     output_config: { effort: 'low' },
@@ -230,7 +237,7 @@ export function buildAssistantRequest(
   if (bytes > limits.maxUpstreamBytes || bytes + ASSISTANT_PRICE.addedTokens >= ASSISTANT_PRICE.longPromptTokens) return { ok: false, code: 'too_large' };
   const worstCaseMicroUsd = assistantWorstCaseMicroUsd(bytes, limits.maxOutputTokens);
   if (worstCaseMicroUsd > limits.maxCostPerCallUsd * 1e6) return { ok: false, code: 'spend_cap' };
-  return { ok: true, body, received: messages, worstCaseMicroUsd, questionId: question ?? null, callNumber: callsMade + 1 };
+  return { ok: true, body, received: messages, notesFor: notes?.client_id ?? null, worstCaseMicroUsd, questionId: question ?? null, callNumber: callsMade + 1 };
 }
 
 const Tokens = z.number().int().min(0);

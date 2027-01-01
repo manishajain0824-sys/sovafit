@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { MESSAGE_BODY_MAX } from '../messages/actions';
 import { BuildMealPlanArgs, EditMealPlanArgs, EndMealPlanArgs, FindFoodsArgs, FindMealsArgs } from './meal-args';
 import { CANNOT_CHANGE, CannotChangeArgs, SetCaloriesArgs, SetClientSwapsArgs, SetMyUnitsArgs, SwapsOnForAllArgs, SetTemporaryGoalArgs, SetWeekPlanArgs } from './settings-args';
+import { ReadNoteLinesArgs } from './notes-ai';
 import { stripInvisible } from './text';
 import { AskCoachArgs, BuildWorkoutArgs, EditWorkoutArgs, FindClientArgs, FindExercisesArgs } from './workout-args';
 
@@ -14,10 +15,11 @@ import { AskCoachArgs, BuildWorkoutArgs, EditWorkoutArgs, FindClientArgs, FindEx
 
 export type AssistantToolKind = 'read' | 'confirm';
 
-export type AssistantSkill = 'workout' | 'meal' | 'settings';
+/** 'notes' is never opened in a chat: it is the whole of a pasted-notes request (request.ts), with only its own tool. */
+export type AssistantSkill = 'workout' | 'meal' | 'settings' | 'notes';
 
 export interface FlatProperty {
-  type: 'string' | 'integer' | 'number' | 'array';
+  type: 'string' | 'integer' | 'number' | 'boolean' | 'array';
   description: string;
   enum?: readonly string[];
   /** Lists only: of short strings, or of flat rows. */
@@ -411,6 +413,40 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
     ),
     args: CannotChangeArgs,
   },
+  {
+    name: 'read_note_lines',
+    kind: 'read',
+    skill: 'notes',
+    description: "Answer with what the coach's numbered lines say. At least one row for every line.",
+    inputSchema: flat(
+      {
+        rows: {
+          type: 'array',
+          description: 'One row per exercise in a line, in order',
+          items: flat(
+            {
+              line: int("The line's number"),
+              reading: str('exercise: sets of one exercise. last_set_max: only says that the last set of an exercise from another line goes to failure. unclear: anything else, or any doubt', { enum: ['exercise', 'last_set_max', 'unclear'] }),
+              exercise: str("The exercise, copied from the line in the coach's own words. Never a fuller or corrected name"),
+              sets: int('Sets, as written'),
+              reps_min: int('Reps, as written; the lower number of a range'),
+              reps_max: int('The higher number of a range'),
+              to_failure: { type: 'boolean', description: 'True only if every set goes to failure, max or AMRAP' },
+              seconds: int('Length of each set in seconds, for a timed exercise'),
+              distance_m: { type: 'number', description: 'Distance of each set in metres' },
+              weight: { type: 'number', description: 'Weight, as written' },
+              weight_unit: str('Only if the line says it', { enum: ['kg', 'lb'] }),
+              rest_s: int('Rest in seconds, only if the line gives it'),
+              warmup: { type: 'boolean', description: 'True only if the line calls these warm-up sets' },
+            },
+            ['line', 'reading'],
+          ),
+        },
+      },
+      ['rows'],
+    ),
+    args: ReadNoteLinesArgs,
+  },
 ];
 
 const BY_NAME = new Map(ASSISTANT_TOOLS.map((t) => [t.name, t]));
@@ -423,7 +459,7 @@ export function assistantTool(name: string): AssistantTool | undefined {
 
 /** The tools as the model gets them: name, description and schema only. Skill tools only for the skills that are open. */
 export function assistantToolDefinitions(skills: readonly AssistantSkill[] = []): Array<{ name: string; description: string; input_schema: FlatObjectSchema }> {
-  return ASSISTANT_TOOLS.filter((t) => !t.skill || (t.skill === 'any' ? skills.length > 0 : skills.includes(t.skill))).map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
+  return ASSISTANT_TOOLS.filter((t) => !t.skill || (t.skill === 'any' ? skills.some((s) => s !== 'notes') : skills.includes(t.skill))).map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
 }
 
 /** The existing messages sendMessage action's input (apps/web messages/data.ts NewMessage). */

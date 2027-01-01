@@ -42,6 +42,35 @@ export function offClientNamed<T extends NamedClient>(question: string, off: rea
   );
 }
 
+/** The known clients a text names, by full name; else by first name (everyone who shares it). */
+export function clientsSaid<T extends NamedClient>(text: string, clients: readonly T[]): T[] {
+  const q = plain(text);
+  const full = clients.filter((c) => /\s/.test(c.name.trim()) && says(q, plain(c.name.trim()), false));
+  const taken = new Set(full.map((c) => plain(firstOf(c.name)).toLowerCase()));
+  const byFirst = clients.filter((c) => {
+    const first = plain(firstOf(c.name));
+    return !taken.has(first.toLowerCase()) && says(q, first, WORD_NAMES.has(first.toLowerCase()));
+  });
+  return [...full, ...byFirst];
+}
+
+/** A text with every known client's name taken out: full names, then first and last names on their own. */
+export function withoutClientNames(text: string, clients: readonly NamedClient[], instead = 'the client'): string {
+  let out = text.normalize('NFC');
+  const swap = (name: string, flags: string) => {
+    if (name.length > 1) out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escape(name.normalize('NFC')).replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, flags), instead);
+  };
+  for (const c of clients) for (const n of new Set([c.name.trim(), plain(c.name.trim())])) if (/\s/.test(n)) swap(n, 'giu');
+  for (const c of clients) {
+    for (const part of c.name.trim().split(/\s+/)) {
+      // "Will" and "press" are names and words: with a capital only, and everyday words are taken out either way.
+      const word = WORD_NAMES.has(plain(part).toLowerCase());
+      for (const n of new Set([part, plain(part)])) swap(n, word || part !== firstOf(c.name) ? 'gu' : 'giu');
+    }
+  }
+  return out;
+}
+
 /** A coach whose name isn't known (never in the drawing): "Your coach" at the start of a sentence, "your coach" inside one. */
 const start = (coach: string | null) => coach || 'Your coach';
 const mid = (coach: string | null) => coach || 'your coach';
