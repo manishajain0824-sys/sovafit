@@ -25,21 +25,3 @@ export function assistantOnFor(allowed: ReadonlySet<string>, callerCoachWorkspac
 export function assistantWorkspaceFor(allowed: ReadonlySet<string>, callerCoachWorkspaces: readonly string[]): string | null {
   return callerCoachWorkspaces.map((ws) => ws.toLowerCase()).find((ws) => allowed.has(ws)) ?? null;
 }
-
-/**
- * Per-user rate limit over a sliding 60 seconds: true (and the call is counted) while the user has made fewer than
- * `perMinute` calls in the last 60 seconds. `log` is the caller's own memory (the proxy keeps one per running instance,
- * so the limit is best effort: separate instances count separately).
- */
-export function takeAssistantRateSlot(log: Map<string, number[]>, user: string, nowMs: number, perMinute: number): boolean {
-  const recent = (log.get(user) ?? []).filter((t) => nowMs - t < 60_000);
-  if (recent.length >= perMinute) {
-    log.set(user, recent);
-    return false;
-  }
-  recent.push(nowMs);
-  log.set(user, recent);
-  // Drop users with nothing recent so the map can't grow without bound.
-  if (log.size > 1000) for (const [k, ts] of log) if (ts.every((t) => nowMs - t >= 60_000)) log.delete(k);
-  return true;
-}

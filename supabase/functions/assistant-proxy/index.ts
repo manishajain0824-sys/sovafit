@@ -12,6 +12,10 @@
 // The request to the provider is built entirely here (packages/shared/src/assistant): fixed model, fixed system prompt
 // and tool list, output and size caps, a per-request spend bound. Nothing from the browser is passed through except
 // the cleaned conversation turns. No request body, key or provider error text is logged or returned: only codes.
+//
+// Limits: before every model call the proxy asks the database to count it, with the coach's own token
+// (assistant_take_call, 20261231220000_assistant_limits.sql): per coach a minute and a day, per workspace a day and
+// a global day ceiling. Over a limit, or if that check errors or is missing, no model call is made (fails closed).
 
 import Anthropic from '@anthropic-ai/sdk';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -21,7 +25,6 @@ import {
   assistantWorkspaceFor,
   buildAssistantRequest,
   parseAssistantWorkspaces,
-  takeAssistantRateSlot,
   type AssistantRequestError,
 } from '@caltracker/shared';
 import { withErrorReporting } from '../_shared/report-error.ts';
@@ -29,8 +32,6 @@ import { publishableKey } from '../_shared/keys.ts';
 
 const PROVIDER_URL = 'https://api.anthropic.com';
 const TIMEOUT_MS = 60_000;
-/** Model calls per user per minute (plan 3.15 G12: about 20). */
-const PER_MINUTE = 20;
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -45,13 +46,6 @@ export type HandlerDeps = {
   apiKey: string | undefined;
   /** SOVAFIT_ENV. In production the workspace list may hold two ids at most; more is off for everyone. */
   environment?: string | undefined;
-  /** Model calls per user per minute. */
-  perMinute?: number;
-  /**
-   * Calls per user in the last minute. In memory, so best effort: each running instance of the function counts on its
-   * own, and a cold start forgets. The provider's own spend limit and the per-request caps still hold.
-   */
-  rateLog?: Map<string, number[]>;
   /** A database client acting as the caller (their token, publishable key: row-level security applies). */
   asCaller: (token: string) => SupabaseClient;
   fetch?: typeof globalThis.fetch;
@@ -71,7 +65,7 @@ const REQUEST_ERROR_STATUS: Record<AssistantRequestError, number> = {
   spend_cap: 413,
 };
 
-type Caller = { kind: 'ok'; userId: string; workspaces: string[] } | { kind: 'sign_in' } | { kind: 'error' };
+type Caller = { kind: 'ok'; db: SupabaseClient; workspaces: string[] } | { kind: 'sign_in' } | { kind: 'error' };
 
 async function caller(req: Request, deps: HandlerDeps): Promise<Caller> {
   const token = req.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];
@@ -81,7 +75,27 @@ async function caller(req: Request, deps: HandlerDeps): Promise<Caller> {
   if (authError || !auth.user) return { kind: 'sign_in' };
   const { data, error } = await db.rpc('my_coach_workspaces');
   if (error || !Array.isArray(data)) return { kind: 'error' };
-  return { kind: 'ok', userId: auth.user.id, workspaces: data.filter((ws): ws is string => typeof ws === 'string') };
+  return { kind: 'ok', db, workspaces: data.filter((ws): ws is string => typeof ws === 'string') };
+}
+
+/** What assistant_take_call answers when a limit is reached, and the code the website gets. */
+const LIMIT_CODES: Record<string, string> = {
+  rate_limited: 'rate_limited',
+  coach_daily_limit: 'daily_limit',
+  workspace_daily_limit: 'daily_limit',
+  global_daily_limit: 'daily_limit',
+};
+
+/** Counts one model call in the database. Anything but 'ok' refuses it, an error or a missing function too. */
+async function takeCall(db: SupabaseClient, workspaceId: string): Promise<Response | null> {
+  const { data, error } = await db.rpc('assistant_take_call', { p_workspace: workspaceId });
+  if (error) {
+    console.error(`assistant-proxy: limit check failed ${typeof error.code === 'string' ? error.code : ''}`);
+    return fail(503, 'server_error');
+  }
+  if (data === 'ok') return null;
+  const code = typeof data === 'string' ? LIMIT_CODES[data] : undefined;
+  return code ? fail(429, code) : fail(503, 'server_error');
 }
 
 /** Maps a provider failure to a fixed code. Only the status number is ever looked at, never the message. */
@@ -98,8 +112,6 @@ function providerFailure(error: unknown): Response {
 
 export function createHandler(deps: HandlerDeps) {
   const allowed = parseAssistantWorkspaces(deps.workspaceAllowlist, { production: deps.environment === 'production' });
-  const rateLog = deps.rateLog ?? new Map<string, number[]>();
-  const perMinute = deps.perMinute ?? PER_MINUTE;
   const doFetch = deps.fetch ?? globalThis.fetch;
   const client = deps.apiKey
     ? new Anthropic({
@@ -137,8 +149,8 @@ export function createHandler(deps: HandlerDeps) {
     if (who.kind === 'sign_in') return fail(401, 'sign_in');
     if (who.kind === 'error') return fail(503, 'server_error');
     if (who.workspaces.length === 0) return fail(403, 'not_coach');
-    if (!assistantWorkspaceFor(allowed, who.workspaces)) return fail(403, 'assistant_off');
-    if (!takeAssistantRateSlot(rateLog, who.userId, (deps.now?.() ?? new Date()).getTime(), perMinute)) return fail(429, 'rate_limited');
+    const workspaceId = assistantWorkspaceFor(allowed, who.workspaces);
+    if (!workspaceId) return fail(403, 'assistant_off');
 
     const text = await req.text();
     if (new TextEncoder().encode(text).length > ASSISTANT_LIMITS.maxRequestBytes) return fail(413, 'too_large');
@@ -150,6 +162,9 @@ export function createHandler(deps: HandlerDeps) {
     }
     const built = buildAssistantRequest(raw, { now: deps.now?.() ?? new Date() });
     if (!built.ok) return fail(REQUEST_ERROR_STATUS[built.code], built.code);
+
+    const refused = await takeCall(who.db, workspaceId);
+    if (refused) return refused;
 
     let response: unknown;
     try {
