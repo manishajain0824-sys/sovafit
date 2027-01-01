@@ -5,7 +5,7 @@
 --   assistant_start_call   one use and the call's worst case are added, in the same statement as the month total;
 --   assistant_settle_call  the real cost replaces the worst case, on the day the call was counted;
 --   assistant_refund_call  the use and the worst case are taken back.
--- Kept 35 days (a whole month and some slack), then deleted on the next counted call and by a daily pg_cron job; deleted at
+-- Kept 35 days, today included (a whole month and some slack), then deleted on the next counted call and by a daily pg_cron job; deleted at
 -- once with the coach's account. The month total (assistant_spend) has no person in it and keeps a deleted coach's cost.
 --
 -- assistant_spend.stopped_at: when this month's total first left no room for a full-size call (Sova stopped for
@@ -66,7 +66,7 @@ begin
       insert into public.assistant_coach_day as d (coach_id, day, calls, micro_usd)
         values (p_coach, v_day, 1, p_reserve_micro_usd)
         on conflict (coach_id, day) do update set calls = d.calls + 1, micro_usd = d.micro_usd + excluded.micro_usd;
-      delete from public.assistant_coach_day d where d.day < v_day - 35;
+      delete from public.assistant_coach_day d where d.day <= v_day - 35;
     end if;
   exception when sqlstate 'SV429' then
     v_result := sqlerrm;
@@ -209,13 +209,13 @@ $$;
 revoke execute on function private.assistant_month_full(bigint) from public, anon, authenticated, service_role;
 
 -- Runs from pg_cron as the migration owner, so days go after 35 days also when nobody uses Sova.
--- Same cut-off as assistant_start_call: the days before today minus 35.
+-- Same cut-off as assistant_start_call: today and the 34 days before it are kept.
 create function private.assistant_coach_day_delete_old() returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
   v_deleted integer;
 begin
-  delete from public.assistant_coach_day d where d.day < (now() at time zone 'UTC')::date - 35;
+  delete from public.assistant_coach_day d where d.day <= (now() at time zone 'UTC')::date - 35;
   get diagnostics v_deleted = row_count;
   return v_deleted;
 end;

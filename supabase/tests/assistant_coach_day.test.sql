@@ -64,15 +64,15 @@ select is(pg_temp.day_row(:'other'), array[2, 1000], 'each coach has their own c
 select is(pg_temp.day_row(:'coach'), array[1, 240], 'and another coach''s calls do not touch it');
 select is((select sum(micro_usd)::int from public.assistant_spend), 1300, 'the month total is the sum of the coaches');
 
--- 35 days, then deleted on the next counted call (and by the daily job below).
+-- 35 days (today and the 34 before it), then deleted on the next counted call (and by the daily job below).
 insert into public.assistant_coach_day (coach_id, day, calls, micro_usd) values
-  (:'coach', (now() at time zone 'UTC')::date - 36, 5, 50), (:'coach', (now() at time zone 'UTC')::date - 35, 7, 70);
+  (:'coach', (now() at time zone 'UTC')::date - 35, 5, 50), (:'coach', (now() at time zone 'UTC')::date - 34, 7, 70);
 set local role service_role;
 select public.assistant_start_call(:'ws_b', :'other', 15000) ->> 'call_id' as o3 \gset
 select public.assistant_refund_call(:'o3');
 reset role;
 select is((select array_agg(calls order by day) from public.assistant_coach_day where coach_id = :'coach'), array[7, 1],
-  'a day older than 35 days is deleted, the 35th is kept');
+  'the 36th day is deleted, the 35th is kept');
 -- A daily job deletes old days too, also when nobody uses Sova: exactly 35 days, like the call.
 select is((select count(*)::int from cron.job where jobname = 'assistant-coach-day-cleanup'), 1, 'one daily clean-up job');
 select results_eq($$select schedule, command from cron.job where jobname = 'assistant-coach-day-cleanup'$$,
@@ -80,8 +80,8 @@ select results_eq($$select schedule, command from cron.job where jobname = 'assi
 select ok(not has_function_privilege(r, 'private.assistant_coach_day_delete_old()', 'execute'), r || ' cannot run the clean-up')
   from unnest(array['anon', 'authenticated', 'service_role']) r;
 insert into public.assistant_coach_day (coach_id, day, calls, micro_usd) values
-  (:'other', (now() at time zone 'UTC')::date - 36, 5, 50), (:'other', (now() at time zone 'UTC')::date - 35, 9, 90);
-select is(private.assistant_coach_day_delete_old(), 1, 'the job deletes the day older than 35 days');
+  (:'other', (now() at time zone 'UTC')::date - 35, 5, 50), (:'other', (now() at time zone 'UTC')::date - 34, 9, 90);
+select is(private.assistant_coach_day_delete_old(), 1, 'the job deletes the 36th day');
 select is((select array_agg(calls order by day) from public.assistant_coach_day where coach_id = :'other' and day < (now() at time zone 'UTC')::date),
   array[9], 'and keeps the 35th');
 delete from public.assistant_coach_day where day < (now() at time zone 'UTC')::date;
