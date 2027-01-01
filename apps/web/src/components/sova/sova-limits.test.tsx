@@ -53,16 +53,16 @@ const open = async (initialQuota: SovaQuota | null = null) => {
   await settle();
 };
 
-describe('Sova questions left, in the drawer', () => {
+describe('Sova uses left, in the drawer', () => {
   it('the line above the box describes it, and follows each answer', async () => {
     await open();
     const line = () => document.getElementById(box().getAttribute('aria-describedby')!)!.textContent;
-    expect(line()).toBe('84 of 120 questions left today');
+    expect(line()).toBe('84 of 120 uses left today');
     answers = [reply(quota({ left: 8 }))];
     act(() => chips()[0]!.click());
     await settle();
     expect(host.textContent).toContain('Three clients.');
-    expect(line()).toBe('8 questions left today');
+    expect(line()).toBe('8 uses left today');
     expect(box().readOnly).toBe(false);
   });
 
@@ -71,11 +71,11 @@ describe('Sova questions left, in the drawer', () => {
     await open();
     expect(box().disabled).toBe(false);
     expect([box().readOnly, box().getAttribute('aria-disabled')]).toEqual([true, 'true']);
-    expect(box().placeholder).toMatch(/^More questions at /);
-    expect(document.getElementById(box().getAttribute('aria-describedby')!)!.textContent).toMatch(/^No questions left\. More at .*, in 5 h\.$/);
+    expect(box().placeholder).toMatch(/^More uses at /);
+    expect(document.getElementById(box().getAttribute('aria-describedby')!)!.textContent).toMatch(/^No uses left\. More at .*, in 5 h\.$/);
     expect(chips().length).toBe(4);
     expect(chips().every((c) => c.disabled)).toBe(true);
-    expect(host.textContent).toMatch(/These are off until .*: no questions left\./);
+    expect(host.textContent).toMatch(/These are off until .*: no uses left\./);
     expect(send().disabled).toBe(true);
     act(() => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
     await settle();
@@ -91,7 +91,7 @@ describe('Sova questions left, in the drawer', () => {
     act(() => chips()[2]!.click());
     await settle();
     expect(host.textContent).toContain('Check it, then press Confirm.');
-    expect(host.textContent).toContain('That’s all 120 questions for today.');
+    expect(host.textContent).toContain('That’s all 120 uses for today.');
     expect(box().readOnly).toBe(true);
     const confirm = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Confirm')!;
     expect(confirm.disabled).toBe(false);
@@ -101,13 +101,13 @@ describe('Sova questions left, in the drawer', () => {
     expect(posts()).toBe(before);
   });
 
-  it('a refusal by the team or the everyone limit says so, with no empty answer beside it', async () => {
+  it('a refusal by the team, the everyone or the monthly limit says so, with no empty answer beside it', async () => {
     const { FunctionsHttpError } = await import('@supabase/supabase-js');
-    for (const [reached, words] of [['workspace_day', 'Your team has used all its questions for today.'], ['global_day', 'Sova has reached today’s limit for all coaches.']] as const) {
+    for (const [reached, words] of [['workspace_day', 'Your team has no uses left today.'], ['global_day', 'Sova has reached today’s limit for all coaches.'], ['global_month', 'Sova has reached this month’s limit for all coaches.']] as const) {
       act(() => root.unmount());
       root = createRoot(host);
       await open();
-      answers = [{ data: null, error: new FunctionsHttpError(Response.json({ error: `${reached === 'global_day' ? 'global' : 'workspace'}_daily_limit`, quota: quota({ reached }) }, { status: 429 })) }];
+      answers = [{ data: null, error: new FunctionsHttpError(Response.json({ error: { workspace_day: 'workspace_daily_limit', global_day: 'global_daily_limit', global_month: 'monthly_limit' }[reached], quota: quota({ reached }) }, { status: 429 })) }];
       act(() => chips()[0]!.click());
       await settle();
       expect(host.textContent).toContain(words);
@@ -123,7 +123,7 @@ describe('Sova questions left, in the drawer', () => {
     act(() => chips()[0]!.click());
     await settle();
     expect(host.textContent).toContain('Sova can’t answer right now.');
-    expect(host.textContent).toContain('84 of 120 questions left today');
+    expect(host.textContent).toContain('84 of 120 uses left today');
   });
 
   it('comes back by itself when the day resets', async () => {
@@ -135,6 +135,6 @@ describe('Sova questions left, in the drawer', () => {
     act(() => { vi.advanceTimersByTime(60_000); });
     await settle();
     expect(box().readOnly).toBe(false);
-    expect(host.textContent).toContain('120 of 120 questions left today');
+    expect(host.textContent).toContain('120 of 120 uses left today');
   });
 });
