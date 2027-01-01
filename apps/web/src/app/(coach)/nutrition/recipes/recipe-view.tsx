@@ -22,6 +22,7 @@ import { NutritionTabs } from '../nutrition-tabs';
 import styles from '../nutrition.module.css';
 import { deleteRecipe, unshareEveryone, unshareRecipe } from './actions';
 import { RemoveDialog } from './recipe-editor';
+import { RecipeSplitCard } from './recipe-split-card';
 import { ShareDialog } from './share-dialog';
 
 type Tab = 'ingredients' | 'instructions' | 'nutrition';
@@ -149,7 +150,7 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
           </div>
         </div>
 
-        <div role="tablist" aria-label="Recipe sections" className={styles.viewTabs}>
+        <div role="tablist" aria-label="Recipe sections" className={cx('seg', styles.sectionBar, styles.sectionTabs)}>
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -158,7 +159,6 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
               id={`recipe-tab-${t.id}`}
               aria-selected={tab === t.id}
               aria-controls="recipe-panel"
-              className={cx(styles.tab, tab === t.id && styles.tabCurrent)}
               onClick={() => setTab(t.id)}
               data-testid={`recipe-tab-${t.id}`}
             >
@@ -208,34 +208,17 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
 
           {tab === 'nutrition' ? (
             <>
-              <div className={styles.splitHead}>
-                <Segment
-                  aria-label="Show numbers"
-                  value={view}
-                  onChange={setView}
-                  options={[
-                    { value: 'serving', label: 'Per serving' },
-                    { value: 'recipe', label: `Whole recipe · ${quantityText(recipe.yieldServings)} servings` },
-                  ]}
-                />
-                <span className={styles.hint}>Worked out from the ingredients</span>
-              </div>
-              <PainterCard variant="l1" className={styles.block} aria-label="Where the calories come from" data-testid="recipe-split">
-                <div className={styles.splitHead}>
-                  <b>Where the calories come from</b>
-                  <span className={cx(styles.num, styles.hint)}>{group(table.totals.kcal)} kcal</span>
-                </div>
-                <div className={styles.splitBar} role="img" aria-label={`Protein ${split.protein.percent}%, carbs ${split.carbs.percent}%, fat ${split.fat.percent}%`}>
-                  {split.protein.percent > 0 ? <i className={styles.splitProtein} style={{ flexGrow: split.protein.percent }} /> : null}
-                  {split.carbs.percent > 0 ? <i className={styles.splitCarbs} style={{ flexGrow: split.carbs.percent }} /> : null}
-                  {split.fat.percent > 0 ? <i className={styles.splitFat} style={{ flexGrow: split.fat.percent }} /> : null}
-                </div>
-                <div className={styles.splitLegend}>
-                  <span><i className={styles.splitProtein} />Protein <b>{split.protein.percent}%</b> · {split.protein.grams} g</span>
-                  <span><i className={styles.splitCarbs} />Carbs <b>{split.carbs.percent}%</b> · {split.carbs.grams} g</span>
-                  <span><i className={styles.splitFat} />Fat <b>{split.fat.percent}%</b> · {split.fat.grams} g</span>
-                </div>
-              </PainterCard>
+              <Segment
+                className={cx(styles.sectionBar)}
+                aria-label="Show numbers"
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: 'serving', label: 'Per serving' },
+                  { value: 'recipe', label: 'Whole recipe' },
+                ]}
+              />
+              <RecipeSplitCard view={view} servings={recipe.yieldServings} kcal={table.totals.kcal} split={split} />
               <PainterCard variant="l1" className={cx(styles.block, styles.nutScroll)}>
                 <table className={styles.nutTable} data-testid="recipe-nutrition-table">
                   <caption className={styles.srOnly}>{view === 'serving' ? 'Per serving' : 'Whole recipe'}</caption>
