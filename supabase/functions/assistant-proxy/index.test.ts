@@ -283,17 +283,18 @@ Deno.test('a successful call logs nothing about the question or the key', async 
   assertFalse(logs.includes(QUESTION));
 });
 
-Deno.test('in production a list of more than one workspace is off for everyone; one workspace stays on', async () => {
+Deno.test('in production a list of more than two workspaces is off for everyone; two stay on', async () => {
   const two = `${WS},${OTHER_WS}`;
-  const prod = handler({ workspaceAllowlist: two, environment: 'production' });
+  const three = `${two},0c000000-0000-4000-8000-000000000003`;
+  const prod = handler({ workspaceAllowlist: three, environment: 'production' });
   const res = await prod.handle(ask());
   assertEquals([res.status, await errorOf(res)], [503, 'assistant_off']);
   assertEquals(await (await prod.handle(status())).json(), { on: false });
   assertEquals(prod.provider.seen.length, 0);
   assertEquals(prod.caller.calls.length, 0);
-  assertEquals((await handler({ workspaceAllowlist: WS, environment: 'production' }).handle(ask())).status, 200);
-  assertEquals((await handler({ workspaceAllowlist: two, environment: 'staging' }).handle(ask())).status, 200);
-  assertEquals((await handler({ workspaceAllowlist: two }).handle(ask())).status, 200);
+  assertEquals((await handler({ workspaceAllowlist: two, environment: 'production' }).handle(ask())).status, 200);
+  assertEquals((await handler({ workspaceAllowlist: three, environment: 'staging' }).handle(ask())).status, 200);
+  assertEquals((await handler({ workspaceAllowlist: three }).handle(ask())).status, 200);
 });
 
 Deno.test('status names the workspace Sova is on for, from the database, never another one', async () => {

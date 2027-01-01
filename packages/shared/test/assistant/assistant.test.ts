@@ -289,12 +289,15 @@ describe('assistant workspace switch', () => {
     expect([...parseAssistantWorkspaces(` ${A} , ${B.toUpperCase()} `)]).toEqual([A, B]);
   });
 
-  it('in production, a list of more than one workspace is off for everyone (one pilot workspace only)', () => {
+  it('in production, a list of more than two workspaces is off for everyone (two pilot workspaces only)', () => {
+    const three = `${A},${B},0c000000-0000-4000-8000-000000000003`;
     expect([...parseAssistantWorkspaces(A, { production: true })]).toEqual([A]);
-    expect(parseAssistantWorkspaces(`${A},${B}`, { production: true }).size).toBe(0);
-    expect(parseAssistantWorkspaces(`${A},${B}`, { production: false }).size).toBe(2);
-    expect(parseAssistantWorkspaces(`${A},${B}`).size).toBe(2);
+    expect(parseAssistantWorkspaces(`${A},${B}`, { production: true }).size).toBe(2);
+    expect(parseAssistantWorkspaces(three, { production: true }).size).toBe(0);
+    expect(parseAssistantWorkspaces(three, { production: false }).size).toBe(3);
+    expect(parseAssistantWorkspaces(three).size).toBe(3);
   });
+
 
   it("names the caller's workspace that is on the list, or null", () => {
     const list = parseAssistantWorkspaces(A);

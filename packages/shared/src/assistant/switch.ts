@@ -5,14 +5,14 @@
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * In production the list may hold one workspace only (the pilot): a longer list is off for everyone, so a mistyped or
- * widened secret can't switch Sova on for several coaches at once.
+ * In production the list may hold two workspaces at most (the pilot coaches): a longer list is off for everyone, so a
+ * mistyped or widened secret can't switch Sova on for many coaches at once.
  */
 export function parseAssistantWorkspaces(raw: string | undefined, { production = false }: { production?: boolean } = {}): ReadonlySet<string> {
   const ids = (raw ?? '').split(',').map((s) => s.trim().toLowerCase());
   if (ids.length === 0 || ids.some((id) => !UUID.test(id))) return new Set();
   const set = new Set(ids);
-  if (production && set.size > 1) return new Set();
+  if (production && set.size > 2) return new Set();
   return set;
 }
 

@@ -43,7 +43,7 @@ export type HandlerDeps = {
   workspaceAllowlist: string | undefined;
   /** SOVA_ANTHROPIC_API_KEY. */
   apiKey: string | undefined;
-  /** SOVAFIT_ENV. In production the workspace list may hold one id only; more is off for everyone. */
+  /** SOVAFIT_ENV. In production the workspace list may hold two ids at most; more is off for everyone. */
   environment?: string | undefined;
   /** Model calls per user per minute. */
   perMinute?: number;
