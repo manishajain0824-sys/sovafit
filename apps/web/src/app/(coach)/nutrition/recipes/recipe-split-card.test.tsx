@@ -31,4 +31,10 @@ describe('where the calories come from', () => {
     expect(view).not.toContain('Whole recipe ·');
     expect(view).not.toContain('>Worked out from the ingredients<');
   });
+
+  it('drops a column to the next line at large text, never drawing one over another', () => {
+    const css = readFileSync(join(__dirname, '../nutrition.module.css'), 'utf8');
+    expect(css).toContain('.splitColumns { display: flex; flex-wrap: wrap;');
+    expect(css).toContain('.splitColumns > div { flex: 1 1 5rem; min-width: max-content;');
+  });
 });
