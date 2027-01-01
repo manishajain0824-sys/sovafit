@@ -1,0 +1,52 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { PRIVACY_LAST_UPDATED } from '../../(legal)/last-updated';
+
+// What the privacy policy says about Sova, the coach assistant: the wording the product owner approved on
+// 31 Dec 2026, word for word (the page uses curly quotes and apostrophes; straight ones compare equal here).
+const source = readFileSync(join(import.meta.dirname, 'page.tsx'), 'utf8');
+/** The page's words: tags and JSX spacing removed, curly quotes made straight, white space collapsed. */
+const words = source
+  .replace(/\{' '\}/g, ' ')
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/[‘’]/g, "'")
+  .replace(/[“”]/g, '"')
+  .replace(/\s+/g, ' ')
+  .replace(/ ([.,:;)])/g, '$1');
+
+const SERVICES =
+  'Sova, the AI assistant for coaches: your coach can ask Sova, an AI assistant in Sovafit, about their clients. To answer, Sovafit sends what your coach types and the data needed for the question to Anthropic (the company behind Claude, in the United States): your name and whether you are active, when you joined and last trained, your workouts from the last 7 days (names, done or missed) and recent messages between you and your coach. Photos, documents, health app readings, body measurements, email addresses and phone numbers are not looked up by Sova. Anthropic says it does not train its models on this data by default and normally deletes it within 30 days; content it flags for misuse can be kept longer.';
+const TURNING_OFF =
+  'Turning Sova off for your data: you can stop Sova reading your data at any time in the app: Profile, then "My coach\'s AI assistant may read my data". Your coach can still see your data and help you as before.';
+const NOT_KEPT =
+  "Sovafit does not save your coach's conversations with Sova. A message Sova drafts is sent to you only when your coach confirms it.";
+
+const section = (id: string) => {
+  const from = source.indexOf(`id: '${id}'`);
+  expect(from, id).toBeGreaterThan(-1);
+  const next = source.indexOf("id: '", from + 1);
+  return source.slice(from, next === -1 ? undefined : next).replace(/\s+/g, ' ');
+};
+
+describe('privacy policy: Sova', () => {
+  it('says word for word what Sova sends to Anthropic, how to turn it off and what is not kept', () => {
+    expect(words).toContain(SERVICES);
+    expect(words).toContain(TURNING_OFF);
+    expect(words).toContain(NOT_KEPT);
+  });
+
+  it('puts each part where it belongs', () => {
+    expect(section('service-providers')).toContain('<b>Sova, the AI assistant for coaches:</b>');
+    expect(section('who-can-see-it')).toContain('<b>Turning Sova off for your data:</b>');
+    expect(section('service-providers')).toContain('does not save your coach’s conversations with Sova');
+  });
+
+  it('no longer says Sovafit uses no artificial-intelligence services', () => {
+    expect(words).not.toMatch(/no artificial-intelligence/i);
+  });
+
+  it('is dated the day the wording changed', () => {
+    expect(PRIVACY_LAST_UPDATED).toBe('31 December 2026');
+  });
+});
