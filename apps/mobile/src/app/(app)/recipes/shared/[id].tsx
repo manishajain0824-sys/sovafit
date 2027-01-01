@@ -209,7 +209,7 @@ export default function SharedRecipeScreen() {
               </View>
               <CategoryChips categories={share.categories} outlined />
             </Card>
-            <RecipeNutritionCard kcal={share.perServing.kcal} protein={share.perServing.protein} carbs={share.perServing.carbs} fat={share.perServing.fat} micros={recipeMicroRows(share.perServing, share.perServing.unknown ?? [])} />
+            <RecipeNutritionCard kcal={share.perServing.kcal} protein={share.perServing.protein} carbs={share.perServing.carbs} fat={share.perServing.fat} micros={recipeMicroRows(share.perServing, share.unsureMicros)} />
             {share.ingredients.length > 0 ? (
               <IngredientList title={`Ingredients for ${share.yieldServings}`} rows={share.ingredients.map((i, k) => ({ key: `${k}-${i.foodVersionId}`, name: i.name, brand: i.brand, grams: i.grams }))} />
             ) : null}
