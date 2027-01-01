@@ -1,22 +1,23 @@
 'use client';
 
 import Link from 'next/link';
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ASSISTANT_LIMITS, assistantSwitchWords, localToday, stripInvisible } from '@caltracker/shared';
+import { limitLine, limitStop, quotaExpired, type SovaQuota, type SovaStop } from '@/lib/sova/limits';
 import { askSova, emptyThread, type SovaAnswer, type SovaThread } from '@/lib/sova/loop';
-import { proxyCaller } from '@/lib/sova/proxy';
+import { proxyCaller, sovaStatus } from '@/lib/sova/proxy';
 import { supabaseReads } from '@/lib/sova/reads';
 import { sovaPieces } from '@/lib/sova/render';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { ConfirmCard } from './confirm-card';
-import { ChevronIcon, CloseIcon, EyeIcon, LockIcon, OffIcon, PlusIcon, UpIcon } from './icons';
+import { ChevronIcon, CloseIcon, EyeIcon, LockIcon, OffIcon, PlusIcon, UpIcon, WarnIcon } from './icons';
 import styles from './sova.module.css';
 
 // Sova's drawer (drawing v3, screens 1 to 3: welcome, a conversation, the Confirm card). The chat lives in this page
 // only: nothing is saved (saved chats come later with their own database change). Model text is rendered as plain
 // text; links and client rows are drawn by our code from the read tools' results (lib/sova/routes.ts).
 
-type Item = { id: number; kind: 'me'; text: string } | { id: number; kind: 'sova'; answer: SovaAnswer };
+type Item = { id: number; kind: 'me'; text: string } | { id: number; kind: 'sova'; answer: SovaAnswer } | { id: number; kind: 'stop'; stop: SovaStop };
 
 export const SOVA_OWL_SMALL = '/sova/sova-96.png';
 export const SOVA_OWL_LARGE = '/sova/sova-320.png';
@@ -29,6 +30,27 @@ function Owl({ small = false }: { small?: boolean }) {
     </span>
   );
 }
+
+/** What Sova says in the chat when a daily limit is reached (drawing limits-v1, screens 3 to 5). */
+export function SovaStopView({ stop }: { stop: SovaStop }) {
+  return (
+    <div className={styles.bot}>
+      <Owl small />
+      <div className={styles.say}>
+        <p>
+          <b>{stop.lead}</b> {stop.rest}
+        </p>
+        {stop.more ? <p>{stop.more}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+/** Nothing to draw: the question was refused before Sova said or found anything. */
+const isEmpty = (a: SovaAnswer) => a.texts.length === 0 && a.views.length === 0 && a.read.length === 0 && !a.card && !a.error;
+
+/** The time when a question is asked or answered (only ever called from `ask`, never while drawing). */
+const clock = () => Date.now();
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -107,12 +129,16 @@ export function SovaAnswerView({ answer, workspaceId, names, onLeave }: { answer
   );
 }
 
-export function SovaPanel({ open, workspaceId, onClose }: { open: boolean; workspaceId: string; onClose: () => void }) {
+export function SovaPanel({ open, workspaceId, initialQuota = null, onClose }: { open: boolean; workspaceId: string; initialQuota?: SovaQuota | null; onClose: () => void }) {
   const [items, setItems] = useState<Item[]>([]);
   const [thread, setThread] = useState<SovaThread>(emptyThread);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState('');
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
+  const [quota, setQuota] = useState<SovaQuota | null>(initialQuota);
+  const [now, setNow] = useState(() => Date.now());
+  const asked = useRef(0);
+  const lineId = useId();
   const nextId = useRef(1);
   const chat = useRef(0);
   const input = useRef<HTMLInputElement>(null);
@@ -136,13 +162,40 @@ export function SovaPanel({ open, workspaceId, onClose }: { open: boolean; works
     };
   }, [open, supabase, workspaceId, onClose]);
 
+  // The clock behind "in 5 h", and the moment the box comes back.
+  useEffect(() => {
+    if (!open) return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const t = setInterval(tick, 30_000);
+    return () => clearInterval(t);
+  }, [open]);
+
+  // The count is asked afresh when the drawer opens and when the day resets. An answer given meanwhile is newer.
+  const expired = quotaExpired(quota, now);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    const before = asked.current;
+    void sovaStatus(supabase, workspaceId).then((s) => {
+      if (live && before === asked.current && s.on && s.quota) setQuota(s.quota);
+    });
+    return () => {
+      live = false;
+    };
+  }, [open, expired, supabase, workspaceId]);
+
+  const stop = limitStop(quota, now);
+  const line = stop ? { text: stop.line, strong: true } : limitLine(quota, now);
+
   useEffect(() => {
     body.current?.scrollTo({ top: body.current.scrollHeight });
   }, [items, busy]);
 
   async function ask(raw: string) {
     const question = stripInvisible(raw).trim().slice(0, ASSISTANT_LIMITS.maxQuestionChars);
-    if (!question || busy) return;
+    if (!question || busy || limitStop(quota, clock())) return;
+    asked.current++;
     const mine = chat.current;
     setDraft('');
     setItems((xs) => [...xs, { id: nextId.current++, kind: 'me', text: question }]);
@@ -150,11 +203,21 @@ export function SovaPanel({ open, workspaceId, onClose }: { open: boolean; works
     const today = localToday();
     const out = await askSova({ thread, question, today, proxy: proxyCaller(supabase), reads: supabaseReads(supabase, workspaceId, today) }).catch(() => ({
       thread,
+      quota: undefined,
       answer: { texts: [], views: [], read: [], card: null, error: 'Sova can’t answer right now. Try again in a minute.' } satisfies SovaAnswer,
     }));
+    const at = clock();
+    if (out.quota) {
+      setQuota(out.quota);
+      setNow(at);
+    }
     if (mine !== chat.current) return; // a new chat was started meanwhile
     setThread(out.thread);
-    setItems((xs) => [...xs, { id: nextId.current++, kind: 'sova', answer: out.answer }]);
+    const stopped = limitStop(out.quota ?? null, at);
+    const next: Item[] = [];
+    if (!stopped || !isEmpty(out.answer)) next.push({ id: nextId.current++, kind: 'sova', answer: out.answer });
+    if (stopped) next.push({ id: nextId.current++, kind: 'stop', stop: stopped });
+    setItems((xs) => [...xs, ...next]);
     setBusy(false);
   }
 
@@ -201,11 +264,12 @@ export function SovaPanel({ open, workspaceId, onClose }: { open: boolean; works
           <p>Ask about your clients, find a page, or have me draft a plan.</p>
           <div className={styles.chips}>
             {chips.map((c) => (
-              <button key={c} type="button" className={`${styles.row} ${styles.chip}`} onClick={() => void ask(c)}>
+              <button key={c} type="button" className={`${styles.row} ${styles.chip}`} disabled={stop !== null} onClick={() => void ask(c)}>
                 {c}
               </button>
             ))}
           </div>
+          {stop ? <p className={styles.chipsOff}>{stop.chips}</p> : null}
         </div>
       ) : (
         <div className={styles.body} ref={body} aria-live="polite">
@@ -214,6 +278,8 @@ export function SovaPanel({ open, workspaceId, onClose }: { open: boolean; works
               <div key={it.id} className={styles.me}>
                 {it.text}
               </div>
+            ) : it.kind === 'stop' ? (
+              <SovaStopView key={it.id} stop={it.stop} />
             ) : (
               <SovaAnswerView key={it.id} answer={it.answer} workspaceId={workspaceId} names={names} onLeave={onClose} />
             ),
@@ -227,17 +293,27 @@ export function SovaPanel({ open, workspaceId, onClose }: { open: boolean; works
         </div>
       )}
       <form className={styles.foot} onSubmit={onSubmit}>
-        <div className={styles.in}>
+        {line ? (
+          <p id={lineId} className={`${styles.left} ${line.strong ? styles.low : ''}`}>
+            {line.strong ? <WarnIcon /> : null}
+            <span>{line.text}</span>
+          </p>
+        ) : null}
+        {/* At a limit the box is read-only, not disabled: it keeps focus, and the reason above is read out with it. */}
+        <div className={`${styles.in} ${stop ? styles.inOff : ''}`}>
           <input
             ref={input}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="Ask Sova…"
+            placeholder={stop ? stop.placeholder : 'Ask Sova…'}
             aria-label="Ask Sova"
+            aria-describedby={line ? lineId : undefined}
+            aria-disabled={stop ? true : undefined}
+            readOnly={stop !== null}
             maxLength={ASSISTANT_LIMITS.maxQuestionChars}
             autoComplete="off"
           />
-          <button type="submit" className={styles.go} aria-label="Send question" disabled={busy || draft.trim() === ''}>
+          <button type="submit" className={styles.go} aria-label="Send question" disabled={busy || stop !== null || draft.trim() === ''}>
             <UpIcon />
           </button>
         </div>

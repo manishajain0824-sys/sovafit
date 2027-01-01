@@ -215,6 +215,19 @@ describe('Sova loop', () => {
     expect(answer.error).toBe('Sova has answered a lot of questions today. Try again tomorrow.');
   });
 
+  it('a daily limit with its reset time is not an error: the panel says it in full', async () => {
+    const quota = { limit: 120, left: 0, reached: 'coach_day' as const, resetsAt: '2027-01-06T00:00:00+00:00' };
+    const proxy = (): Promise<ProxyAnswer> => Promise.resolve({ ok: false, code: 'coach_daily_limit', quota });
+    const before: SovaThread = { turns: [{ role: 'user', content: 'Hi' }, { role: 'assistant', content: [text('Hello')] }], clients: [], clientText: false };
+    const out = await askSova({ thread: before, question: 'Hi', today: TODAY, proxy, reads });
+    expect(out).toEqual({ thread: before, answer: { texts: [], views: [], read: [], card: null, error: null }, quota });
+    // Each limit by name, from a proxy that gave no count.
+    for (const code of ['coach_daily_limit', 'workspace_daily_limit', 'global_daily_limit']) {
+      const { answer } = await askSova({ thread: emptyThread(), question: 'Hi', today: TODAY, proxy: () => Promise.resolve({ ok: false, code }), reads });
+      expect(answer.error, code).toBe('Sova has answered a lot of questions today. Try again tomorrow.');
+    }
+  });
+
   it('a chat "yes" never confirms anything', async () => {
     const { proxy } = fakeProxy([[text('Sent!')]]);
     const { answer } = await askSova({ thread: emptyThread(), question: 'yes, send it', today: TODAY, proxy, reads });

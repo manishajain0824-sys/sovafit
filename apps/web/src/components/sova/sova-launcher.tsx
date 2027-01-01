@@ -47,7 +47,7 @@ export function SovaLauncher({ workspaceId }: { workspaceId: string }) {
           <img src={SOVA_OWL_SMALL} alt="" width={44} height={44} />
         </button>
       )}
-      <SovaPanel open={open} workspaceId={status.workspaceId} onClose={close} />
+      <SovaPanel open={open} workspaceId={status.workspaceId} initialQuota={status.quota ?? null} onClose={close} />
     </>
   );
 }
