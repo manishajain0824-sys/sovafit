@@ -50,6 +50,17 @@ describe('Sova answer: plain text, links only from our table', () => {
     expect(html).toContain('title="Sam Lee"');
   });
 
+  it('a client who switched Sova off: the drawn words, a link to Messages, and nothing read', () => {
+    const html = renderToStaticMarkup(
+      <SovaAnswerView answer={answer({ views: [{ kind: 'off', clientId: SAM, firstName: 'Maya', href: `/messages/${SAM}` }] })} workspaceId={WS} names={new Map()} />,
+    );
+    expect(html).toContain('Maya has turned off AI for their data, so I can’t read their workouts or messages or draft a reply for them. You can write to them yourself.');
+    expect(html.replace(/<[^>]+>/g, '')).toContain('Open Maya’s messages');
+    expect(html).toContain(`href="/messages/${SAM}"`);
+    expect(html).toContain('What Sova read: nothing for Maya');
+    expect(html).not.toContain('What Sova read: 0');
+  });
+
   it('the send button stays solid primary as drawn, even while there is nothing to send', () => {
     const css = readFileSync(join(__dirname, 'sova.module.css'), 'utf8');
     const disabled = /\.go:disabled \{([^}]*)\}/.exec(css)?.[1] ?? '';

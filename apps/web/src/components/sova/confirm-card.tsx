@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { assistantSwitchWords } from '@caltracker/shared';
 import type { SovaCardSpec } from '@/lib/sova/loop';
 import { sendSovaCard } from '@/lib/sova/send';
 import { createBrowserSupabase } from '@/lib/supabase/client';
@@ -12,7 +13,7 @@ import styles from './sova.module.css';
 // only caller of the send (sova-imports.test.ts): a chat "yes" or anything the model says never sends. No autofocus,
 // no form (Enter never confirms), and a second click while sending, or after it was sent, does nothing.
 
-type State = 'ready' | 'sending' | 'sent' | 'failed' | 'not_client' | 'cancelled';
+type State = 'ready' | 'sending' | 'sent' | 'failed' | 'not_client' | 'off' | 'cancelled';
 
 export function ConfirmCard({ card, workspaceId }: { card: SovaCardSpec; workspaceId: string }) {
   const [state, setState] = useState<State>('ready');
@@ -62,7 +63,7 @@ export function ConfirmCard({ card, workspaceId }: { card: SovaCardSpec; workspa
         </>
       ) : (
         <p className={styles.done} role="status">
-          {state === 'sent' ? `Sent to ${card.clientName}.` : state === 'not_client' ? `Not sent: ${card.clientName} is no longer your client.` : 'Cancelled. Nothing was sent.'}
+          {state === 'sent' ? `Sent to ${card.clientName}.` : state === 'not_client' ? `Not sent: ${card.clientName} is no longer your client.` : state === 'off' ? assistantSwitchWords.answer(card.clientName.split(' ')[0] || card.clientName) : 'Cancelled. Nothing was sent.'}
         </p>
       )}
     </section>

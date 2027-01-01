@@ -71,7 +71,13 @@ describe('Sova: sending is reachable only from the Confirm button', () => {
       const text = readFileSync(f, 'utf8');
       expect(text, f).not.toMatch(/\.(insert|update|upsert|delete)\(/);
       // Read-only database functions only, called as GET.
-      for (const m of text.matchAll(/\.rpc\(\s*'([a-z_]+)'[^)]*\)/g)) expect([m[1], m[0].includes('{ get: true }')], f).toEqual(['coach_inbox', true]);
+      for (const m of text.matchAll(/\.rpc\(\s*'([a-z_]+)', \{[^}]*\}(?:, \{[^}]*\})?\)/g)) {
+        expect(['assistant_read_clients', 'assistant_clients_off', 'assistant_read_finished', 'assistant_read_inbox', 'assistant_read_week', 'assistant_read_messages'], f).toContain(m[1]);
+        expect(m[0], f).toContain('{ get: true }');
+      }
+      expect(text.match(/\.rpc\(/g)?.length ?? 0, f).toBe([...text.matchAll(/\.rpc\(\s*'[a-z_]+', \{[^}]*\}, \{ get: true \}\)/g)].length);
+      // Every read goes through those functions: a table read would not know who switched Sova off.
+      expect(text, f).not.toMatch(/\.from\(\s*'/);
     }
     // The drawer reaches no server action either (shell pages are served without Next.js).
     for (const f of graph(join(UI, 'sova-launcher.tsx'))) expect(isServerAction(f), f).toBe(false);

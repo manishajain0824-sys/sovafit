@@ -22,7 +22,7 @@ type Take = 'ok' | 'rate_limited' | 'coach_daily_limit' | 'workspace_daily_limit
  * The caller as the database sees them: my_coach_workspaces() with their own token (empty without a secure session),
  * and assistant_take_call(workspace), the per-coach, per-workspace and global call counter.
  */
-function fakeCaller({ user = true, userId = 'u1', coachOf = [WS] as string[], rpcError = false, take = 'ok' as Take } = {}) {
+function fakeCaller({ user = true, userId = 'u1', coachOf = [WS] as string[], rpcError = false, take = 'ok' as Take, off = [] as string[], offError = false, clientOf = [] as string[] } = {}) {
   const calls: string[] = [];
   const asCaller = (token: string) =>
     ({
@@ -36,6 +36,11 @@ function fakeCaller({ user = true, userId = 'u1', coachOf = [WS] as string[], rp
         calls.push(args ? `rpc:${fn}:${JSON.stringify(args)}` : `rpc:${fn}`);
         if (rpcError) return { data: null, error: { code: '500', message: 'db down' } };
         if (fn === 'my_coach_workspaces') return { data: coachOf, error: null };
+        if (fn === 'assistant_ids_off') {
+          if (offError || args?.p_workspace !== WS) return { data: null, error: { code: '42501', message: 'not_coach' } };
+          return { data: off.filter((id) => (args.p_ids as string[]).includes(id)), error: null };
+        }
+        if (fn === 'my_assistant_choices') return { data: clientOf.map((workspace_id) => ({ workspace_id, allowed: true, decided: false })), error: null };
         if (fn !== 'assistant_take_call') return { data: null, error: null };
         if (take === 'error') return { data: null, error: { code: '42501', message: 'not_coach' } };
         if (take === 'missing') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
@@ -348,4 +353,70 @@ Deno.test('fails closed when the counter errors, is missing or answers something
     assertEquals([res.status, await errorOf(res)], [503, 'server_error'], take);
     assertEquals(provider.seen.length, 0, take);
   }
+});
+
+// "My coach's AI assistant may read my data" off: the client's id anywhere in the conversation stops the whole call.
+const OFF = '1a000000-0000-4000-8000-0000000000aa';
+const ON = '1b000000-0000-4000-8000-0000000000bb';
+const withResult = (tool: string, input: Record<string, unknown>, result: unknown) => ({
+  today: TODAY,
+  messages: [
+    { role: 'user', content: QUESTION },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: tool, input }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: JSON.stringify(result) }] },
+  ],
+});
+
+Deno.test('a client who switched Sova off: refused from every read tool, a list, an aggregate, old turns and typed text', async () => {
+  const cases: Record<string, unknown> = {
+    list_clients: withResult('list_clients', {}, { clients: [{ id: ON, client_name: 'Ben' }, { id: OFF, client_name: 'Maya' }] }),
+    who_needs_me_today: withResult('who_needs_me_today', {}, { clients: [{ id: OFF, reason: 'No workout for 6 days' }] }),
+    get_client_week: withResult('get_client_week', { client_id: OFF }, { week: { planned: 3 } }),
+    get_client_messages: withResult('get_client_messages', { client_id: ON }, { client_id: OFF, messages: [] }),
+    upper_case: withResult('get_client_week', { client_id: OFF.toUpperCase() }, {}),
+    history: {
+      today: TODAY,
+      messages: [
+        ...withResult('get_client_week', { client_id: OFF }, { client_id: OFF }).messages,
+        { role: 'assistant', content: [{ type: 'text', text: 'Three planned.' }] },
+        { role: 'user', content: 'And what about Ben?' },
+      ],
+    },
+    send_message: withResult('send_message', { client_id: OFF, body: 'Hi' }, { result: 'card' }),
+    thinking: {
+      today: TODAY,
+      messages: [
+        { role: 'user', content: 'Hi' },
+        { role: 'assistant', content: [{ type: 'thinking', thinking: `look at ${OFF}`, signature: 's' }, { type: 'text', text: 'Hello' }] },
+        { role: 'user', content: 'Go on' },
+      ],
+    },
+    typed: { today: TODAY, messages: [{ role: 'user', content: `What did ${OFF} do?` }] },
+  };
+  for (const [name, body] of Object.entries(cases)) {
+    const { handle, provider, caller } = handler({}, fakeProvider(ok), fakeCaller({ off: [OFF] }));
+    const res = await handle(ask(body));
+    assertEquals([res.status, await errorOf(res)], [403, 'client_off'], name);
+    assertEquals(provider.seen.length, 0, name);
+    assertEquals(caller.calls.filter((c) => c.startsWith('rpc:assistant_take_call')).length, 0, name); // not counted
+  }
+});
+
+Deno.test('clients who are on still go through; a failed switch check sends nothing', async () => {
+  const body = withResult('get_client_week', { client_id: ON }, { client_id: ON, week: {} });
+  assertEquals((await handler({}, fakeProvider(ok), fakeCaller({ off: [OFF] })).handle(ask(body))).status, 200);
+  const down = handler({}, fakeProvider(ok), fakeCaller({ offError: true }));
+  const res = await down.handle(ask(body));
+  assertEquals([res.status, await errorOf(res)], [503, 'server_error']);
+  assertEquals(down.provider.seen.length, 0);
+});
+
+Deno.test('the phone app can ask whether Sova reaches the signed-in client: yes or no only, for their own coach', async () => {
+  const get = () => new Request(`${URL_}?for=client`, { method: 'GET', headers: AUTH });
+  const answer = async (over: Partial<HandlerDeps>, c: Parameters<typeof fakeCaller>[0]) => await (await handler(over, fakeProvider(ok), fakeCaller(c)).handle(get())).json();
+  assertEquals(await answer({}, { coachOf: [], clientOf: [WS] }), { on: true });
+  assertEquals(await answer({}, { coachOf: [], clientOf: [OTHER_WS] }), { on: false });
+  assertEquals(await answer({}, { coachOf: [], clientOf: [] }), { on: false });
+  assertEquals(await answer({ workspaceAllowlist: undefined }, { coachOf: [], clientOf: [WS] }), { on: false });
+  assertEquals(await answer({}, { rpcError: true }), { on: false });
 });

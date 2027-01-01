@@ -1,6 +1,7 @@
 // assistant-proxy: the only path from the coach website to the model provider for the coach assistant (Sova).
 //
 // GET  -> { on: true, workspaceId } or { on: false } for the signed-in caller, so the website can show or hide the launcher. No model request.
+//         With ?for=client (the phone app): { on } for the signed-in client's own coach, no workspace id.
 // POST -> one model call for the conversation in the body; the browser runs the tool loop (read tools run in the
 //         browser with the coach's own token, under row-level security) and sends the next turn back here.
 //
@@ -29,6 +30,7 @@ import {
 } from '@caltracker/shared';
 import { withErrorReporting } from '../_shared/report-error.ts';
 import { publishableKey, secretKey } from '../_shared/keys.ts';
+import { clientSwitch, sovaReachesClient } from './client-switch.ts';
 
 const PROVIDER_URL = 'https://api.anthropic.com';
 const TIMEOUT_MS = 60_000;
@@ -67,7 +69,7 @@ const REQUEST_ERROR_STATUS: Record<AssistantRequestError, number> = {
   spend_cap: 413,
 };
 
-type Caller = { kind: 'ok'; userId: string; workspaces: string[] } | { kind: 'sign_in' } | { kind: 'error' };
+type Caller = { kind: 'ok'; userId: string; workspaces: string[]; db: SupabaseClient } | { kind: 'sign_in' } | { kind: 'error' };
 
 async function caller(req: Request, deps: HandlerDeps): Promise<Caller> {
   const token = req.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];
@@ -77,7 +79,7 @@ async function caller(req: Request, deps: HandlerDeps): Promise<Caller> {
   if (authError || !auth.user) return { kind: 'sign_in' };
   const { data, error } = await db.rpc('my_coach_workspaces');
   if (error || !Array.isArray(data)) return { kind: 'error' };
-  return { kind: 'ok', userId: auth.user.id, workspaces: data.filter((ws): ws is string => typeof ws === 'string') };
+  return { kind: 'ok', db, userId: auth.user.id, workspaces: data.filter((ws): ws is string => typeof ws === 'string') };
 }
 
 /** What assistant_take_call answers when a limit is reached, and the code the website gets. */
@@ -137,6 +139,9 @@ export function createHandler(deps: HandlerDeps) {
       if (!switchedOn) return json(200, { on: false });
       const who = await caller(req, deps);
       if (who.kind === 'sign_in') return fail(401, 'sign_in');
+      if (new URL(req.url).searchParams.get('for') === 'client') {
+        return json(200, { on: who.kind === 'ok' && (await sovaReachesClient(who.db, allowed)) });
+      }
       // The website scopes every read tool and the send to this workspace.
       const workspaceId = who.kind === 'ok' ? assistantWorkspaceFor(allowed, who.workspaces) : null;
       return json(200, workspaceId ? { on: true, workspaceId } : { on: false });
@@ -164,6 +169,10 @@ export function createHandler(deps: HandlerDeps) {
     }
     const built = buildAssistantRequest(raw, { now: deps.now?.() ?? new Date() });
     if (!built.ok) return fail(REQUEST_ERROR_STATUS[built.code], built.code);
+
+    // A client who switched the assistant off: nothing about them leaves, from any part of the conversation.
+    const gate = await clientSwitch(who.db, workspaceId, built.body.messages);
+    if (gate !== 'ok') return gate === 'client_off' ? fail(403, 'client_off') : fail(503, 'server_error');
 
     const refused = await takeCall(deps.asService(), workspaceId, who.userId);
     if (refused) return refused;

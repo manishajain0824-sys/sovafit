@@ -38,6 +38,7 @@ select is(
     'chat_reports(target_author_id)>auth.users:c',
     'checkin_schedules(client_id)>auth.users:c', 'checkin_schedules(updated_by)>auth.users:n',
     'client_added_workouts(client_id)>auth.users:c', 'client_added_workouts(removed_by)>auth.users:n',
+    'client_assistant_choices(client_id)>auth.users:c',
     'client_documents(client_id)>auth.users:c', 'client_documents(uploaded_by)>auth.users:n',
     'client_energy_settings(client_id)>auth.users:c', 'client_energy_settings(updated_by)>auth.users:n',
     'client_flags(client_id)>auth.users:c', 'client_flags(created_by)>auth.users:n',
@@ -312,6 +313,8 @@ values (:'ws', :'vic', date_trunc('week', current_date)::date, 'Hi', 'draft', nu
 -- Vic's own Metrics layout, and the coach's default last saved under Vic's id (a user column the delete must clear).
 insert into public.metric_layouts (workspace_id, client_id, tile_order, updated_by) values (:'ws', :'vic', array['weight_kg'], :'coach'),
   (:'ws', null, array['waist_cm'], :'vic');
+-- Vic's answer about the coach's assistant.
+insert into public.client_assistant_choices (workspace_id, client_id, allowed) values (:'ws', :'vic', false);
 -- Vic's own Metrics prefs, and another client's row last changed by Vic (a user column the delete must clear).
 insert into public.client_metric_prefs (workspace_id, client_id, hidden, updated_by) values (:'ws', :'vic', array['vo2_max'], :'vic'),
   (:'ws', :'kay', '{}', :'vic');
