@@ -109,8 +109,7 @@ test('a coach builds a recipe and shares it; a client who already has it is lock
   await expect(page.getByRole('heading', { name: 'Nutrition', level: 1 })).toBeVisible();
 
   // Build: 2 x 100 g of the food makes 260 kcal; two servings = 130 kcal each.
-  await page.getByRole('button', { name: 'New recipe' }).click();
-  await page.getByRole('menuitem', { name: 'Recipe', exact: true }).click();
+  await page.getByRole('link', { name: 'New recipe' }).click();
   await page.getByTestId('recipe-name').fill(recipe);
   await page.getByTestId('recipe-yield').fill('2');
   await page.getByTestId('recipe-description').fill('Quick and filling.');
@@ -314,7 +313,7 @@ test('the list is as drawn: an outlined Share, "+ New" in line with the end of t
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInAsCoach(page);
     await page.goto('/nutrition/recipes');
-    const add = page.getByRole('button', { name: 'New recipe' });
+    const add = page.getByRole('link', { name: 'New recipe' });
     const filters = page.getByTestId('recipes-filter-open');
     const box = async (l: Locator) => (await l.boundingBox())!;
     const right = async (l: Locator) => Math.round((await box(l)).x + (await box(l)).width);

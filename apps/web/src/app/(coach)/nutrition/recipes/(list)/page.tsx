@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { requireCoach } from '@/lib/auth';
 import { listLibrary } from '@/lib/recipe-library';
-import { CreateLink, PageHeader } from '@/components/ui';
+import { ButtonLink, PageHeader } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
 import { NutritionTabs } from '../../nutrition-tabs';
@@ -16,7 +16,7 @@ export default async function RecipesPage() {
   return (
     <div className={cx(styles.page, styles.listPage)}>
       <div className={styles.inner}>
-        <PageHeader title="Nutrition" action={<><NotificationBell placement="phone" /><CreateLink href="/nutrition/recipes/new" thing="recipe" /></>} />
+        <PageHeader title="Nutrition" action={<><NotificationBell placement="phone" /><ButtonLink href="/nutrition/recipes/new" variant="create" aria-label="New recipe">+ New</ButtonLink></>} />
         <NutritionTabs current="recipes" />
         <RecipeList items={items} clients={clients} />
       </div>

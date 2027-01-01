@@ -22,7 +22,7 @@ describe('the one recipe list as drawn', () => {
   });
 
   it('has one kind of new recipe: "+ New" opens the recipe form, and the meal form only edits', () => {
-    expect(read('./(list)/page.tsx')).toContain('<CreateLink href="/nutrition/recipes/new" thing="recipe" />');
+    expect(read('./(list)/page.tsx')).toContain('<ButtonLink href="/nutrition/recipes/new" variant="create" aria-label="New recipe">+ New</ButtonLink>');
     const form = read('../../meals/meal-form.tsx');
     expect(form).not.toContain('Quick recipe');
     expect(form).toContain('title="Edit meal"');
