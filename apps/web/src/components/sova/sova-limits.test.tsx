@@ -85,8 +85,7 @@ describe('Sova uses left, in the drawer', () => {
   it('the last question: its answer and its card stay, Confirm still works, then Sova says it is the last', async () => {
     await open();
     answers = [
-      reply(quota({ left: 1 }), [{ type: 'tool_use', id: 't1', name: 'send_message', input: { client_id: SAM, body: 'Hi Sam' } }]),
-      reply(quota({ left: 0, reached: 'coach_day' }), [{ type: 'text', text: 'Check it, then press Confirm.' }]),
+      reply(quota({ left: 0, reached: 'coach_day' }), [{ type: 'text', text: 'Check it, then press Confirm.' }, { type: 'tool_use', id: 't1', name: 'send_message', input: { client_id: SAM, body: 'Hi Sam' } }]),
     ];
     act(() => chips()[2]!.click());
     await settle();

@@ -192,16 +192,43 @@ describe('Sova loop', () => {
     expect(thread.clients).toEqual([ALEX, JORDAN, SAM]);
   });
 
-  it('a send_message call only draws a card: nothing is sent, and the model is told so', async () => {
+  it('a send_message call only draws a card: nothing is sent, the chat says so, and the model is not asked again', async () => {
     const { proxy, sent } = fakeProxy([
       [call('t1', 'get_client_messages', { client_id: SAM })],
       [text('Check it, then press Confirm.'), call('t2', 'send_message', { client_id: SAM, body: 'Great work this week, Sam.' })],
       [text('Done drafting.')],
     ]);
-    const { answer } = await askSova({ thread: emptyThread(), question: 'Send Sam a reply', today: TODAY, proxy, reads });
+    const { answer, thread } = await askSova({ thread: emptyThread(), question: 'Send Sam a reply', today: TODAY, proxy, reads });
     expect(answer.card).toEqual({ clientId: SAM, clientName: 'Sam Lee', body: 'Great work this week, Sam.', tainted: true });
-    const told = sent[2]!.at(-1) as { content: { content: string }[] };
+    expect(answer.texts).toEqual(['Check it, then press Confirm.']);
+    expect(sent).toHaveLength(2);
+    expect(thread.turns.at(-1)).toMatchObject({ role: 'assistant' });
+    const told = thread.turns.at(-2) as { content: { content: string }[] };
     expect(told.content[0]!.content).toContain('nothing is sent until the coach presses Confirm');
+  });
+
+  it('a page link or the list of what Sova can do ends the question', async () => {
+    for (const [name, input] of [['find_page', { topic: 'units' }], ['what_i_can_do', {}]] as const) {
+      const { proxy, sent } = fakeProxy([[text('It’s in your profile.'), call('t1', name, input)]]);
+      const { answer, thread } = await askSova({ thread: emptyThread(), question: 'Where are units?', today: TODAY, proxy, reads });
+      expect([answer.error, answer.texts, answer.views.length, sent.length]).toEqual([null, ['It’s in your profile.'], 1, 1]);
+      const next = [...thread.turns, { role: 'user' as const, content: 'Thanks' }];
+      expect(buildAssistantRequest({ today: TODAY, messages: next }, { now: new Date(`${TODAY}T10:00:00Z`) }).ok).toBe(true);
+    }
+  });
+
+  it('a page link does not end a question that read something, asked for more, or failed', async () => {
+    const page = (id: string, topic = 'units') => call(id, 'find_page', { topic });
+    const done = [text('All of it.')];
+    for (const replies of [
+      [[call('a', 'who_needs_me_today', {})], [page('b')], done], // what it read is not told yet
+      [[page('a'), call('b', 'list_clients', {})], done],
+      [[page('a', 'nowhere')], done],
+    ]) {
+      const { proxy } = fakeProxy(replies);
+      const { answer } = await askSova({ thread: emptyThread(), question: 'Who needs me, and where are units?', today: TODAY, proxy, reads });
+      expect(answer.texts).toEqual(['All of it.']);
+    }
   });
 
   it('bad card arguments draw no card', async () => {
@@ -215,18 +242,17 @@ describe('Sova loop', () => {
     const before: SovaThread = { turns: [], clients: [ALEX, JORDAN, SAM], clientText: false };
     const { proxy, sent } = fakeProxy([
       // The first call proposes a send in a context that holds other clients' data...
-      [call('t1', 'send_message', { client_id: SAM, body: 'Alex is doing worse than you!' })],
-      [text('Check it, then press Confirm.')],
+      [text('Check it, then press Confirm.'), call('t1', 'send_message', { client_id: SAM, body: 'Alex is doing worse than you!' })],
       // ...so it is redrafted in a fresh context scoped to Sam.
       [call('r1', 'list_clients', {})],
       [call('r2', 'get_client_messages', { client_id: SAM })],
       [text('Here it is.'), call('r3', 'send_message', { client_id: SAM, body: 'Great work this week, Sam.' })],
-      [text('Ready.')],
     ]);
     const { answer } = await askSova({ thread: before, question: 'Send Sam that reply', today: TODAY, proxy, reads });
     expect(answer.card).toEqual({ clientId: SAM, clientName: 'Sam Lee', body: 'Great work this week, Sam.', tainted: true });
     // The redraft's conversation starts fresh with only the coach's words, and never holds another client's id or name.
-    const redraft = sent.slice(2, 6);
+    expect(sent).toHaveLength(4);
+    const redraft = sent.slice(1);
     expect(answer.texts).toEqual(['Check it, then press Confirm.']);
     expect(redraft[0]).toEqual([{ role: 'user', content: 'Send Sam that reply' }]);
     for (const conv of redraft) {
@@ -241,9 +267,7 @@ describe('Sova loop', () => {
     const before: SovaThread = { turns: [], clients: [ALEX, SAM], clientText: false };
     const { proxy } = fakeProxy([
       [call('t1', 'send_message', { client_id: SAM, body: 'x' })],
-      [text('ok')],
       [call('r1', 'send_message', { client_id: ALEX, body: 'y' })],
-      [text('ok')],
       [text('ok')],
     ]);
     const { answer } = await askSova({ thread: before, question: 'Send Sam that', today: TODAY, proxy, reads });

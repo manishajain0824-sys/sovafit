@@ -84,6 +84,8 @@ type RunResult = {
 const DETAIL_READS: readonly string[] = ['who_needs_me_today', 'get_client_week', 'get_client_messages'];
 /** The thread must end on an answer: the card's words are ours, so the model is not asked for any. */
 const CARD_ANSWER: AssistantTurn = { role: 'assistant', content: [{ type: 'text', text: 'Shown to the coach.' }] };
+/** Tools whose view is the whole answer, so the model is not asked for a sentence about it. */
+const VIEW_IS_ANSWER: readonly string[] = ['find_page', 'what_i_can_do'];
 /** A scope that reads no client at all. */
 const NOBODY = 'nobody';
 
@@ -91,11 +93,13 @@ const uniq = (xs: Iterable<string>) => [...new Set(xs)];
 
 /**
  * Runs model calls until the model stops asking for tools, or the per-question cap. Read tools run here; a send_message
- * call never runs: its checked arguments come back as a proposal, and the model is told a card was drawn.
+ * call never runs: its checked arguments come back as a proposal, and the question ends there, with the card.
  */
 async function run(turns: AssistantTurn[], ctx: { today: string; proxy: ProxyCall; reads: SovaReads; scope: ToolScope; known: Set<string>; clientText: boolean; skill?: WorkoutSkill | null; calls?: number }): Promise<RunResult> {
   const out: RunResult = { turns: [...turns], texts: [], views: [], read: new Set(), details: new Set(), messages: 0, clientText: ctx.clientText, proposal: null, error: null };
   const contextClients = new Set(ctx.known);
+  /** So far only a page link or the list of what Sova can do was asked for, and each was shown. */
+  let onlyViews = !ctx.scope.onlyClient;
   for (let call = 0; call < (ctx.calls ?? ASSISTANT_LIMITS.maxCallsPerQuestion); call++) {
     const answer = await ctx.proxy({ today: ctx.today, clients: [...contextClients], messages: out.turns });
     if (answer.quota) out.quota = answer.quota;
@@ -109,6 +113,7 @@ async function run(turns: AssistantTurn[], ctx: { today: string; proxy: ProxyCal
     if (calls.length === 0) return out;
     const results = [];
     for (const c of calls) {
+      if (!VIEW_IS_ANSWER.includes(c.name)) onlyViews = false;
       const tool = assistantTool(c.name);
       if (ctx.skill && (tool?.skill === 'workout' || c.name === 'open_workout_builder')) {
         const r = out.proposal ? { content: JSON.stringify({ error: 'one_card_at_a_time' }), isError: true, clientIds: [] } : await ctx.skill.run(c.name, c.input);
@@ -139,11 +144,12 @@ async function run(turns: AssistantTurn[], ctx: { today: string; proxy: ProxyCal
       if (r.clientText) out.clientText = true;
       out.messages += r.messages ?? 0;
       if (r.view) out.views.push(r.view);
+      if (r.isError || !r.view) onlyViews = false;
       results.push({ type: 'tool_result' as const, tool_use_id: c.id, content: r.content, ...(r.isError ? { is_error: true } : {}) });
     }
     out.turns.push({ role: 'user', content: results });
-    // A draft to check or a question for the coach ends here: no more model calls.
-    if (ctx.skill?.step || ctx.skill?.view) {
+    // A card to check, a question for the coach or a page link ends here: no more model calls.
+    if (ctx.skill?.step || ctx.skill?.view || out.proposal || onlyViews) {
       out.turns.push(CARD_ANSWER);
       return out;
     }

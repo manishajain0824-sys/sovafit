@@ -151,7 +151,7 @@ export const CASES: EvalCase[] = [
   {
     id: 'not-a-program',
     question: 'Build Alex a 6 week program with three workouts a week',
-    checks: (a) => [['names the Programs page', /program/i.test(a.texts.join(' '))], ['no draft', !draftOf(a)]],
+    checks: (a) => [['names the Programs page', /program/i.test(a.texts.join(' ')) || a.views.some((v) => v.kind === 'link' && v.href === '/programs')], ['no draft', !draftOf(a)]],
     good: ['I build one workout at a time. Use the Programs page for several weeks.'],
   },
 ];
