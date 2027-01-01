@@ -20,6 +20,7 @@ import expo.modules.labelreader.LabelReaderGeometry.Word
 import java.io.File
 import java.io.IOException
 import kotlin.math.max
+import kotlin.math.min
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -27,7 +28,9 @@ import org.json.JSONObject
  * Reads the text of a nutrition label photo with Google ML Kit, on the phone: the picture and its text are not sent
  * anywhere. The steps and the JSON are those of ios/LabelReaderCore.swift (which the label rules were tested with):
  *   1. read the whole photo; with few nutrient words, try it turned and enlarged;
- *   2. straighten by the angle of the nutrient lines, crop the table, and read it again at seven text sizes, plain and high-contrast.
+ *   2. straighten by the angle of the nutrient lines, crop the table, and read it again at seven text sizes, plain and
+ *      high-contrast; then a few more readings sharpened, in harder contrast, and of each half of the table (ML Kit loses
+ *      small decimal points, and these recover more of them).
  * Common misreadings are then repaired (LabelReaderText).
  * iOS also reads with two older Apple models for a lone digit in a cell; ML Kit has no such second model.
  * No Expo import here, so the same file also runs in a bare test app to score it against the test photos.
@@ -67,6 +70,26 @@ internal object LabelReaderCore {
     }
     val stems = LabelReaderText.stems(items.map { it.getString("t") })
     items.forEach { it.put("t", LabelReaderText.repair(it.getString("t"), stems)) }
+    restoreDecimals(passes)
+  }
+
+  private fun restoreDecimals(passes: List<JSONObject>) {
+    val found = passes.flatMap { p ->
+      val lines = p.getJSONArray("lines")
+      List(lines.length()) { lines.getJSONObject(it) }.flatMap { l ->
+        val words = l.getJSONArray("w")
+        List(words.length()) { l to words.getJSONObject(it) }
+      }
+    }
+    val words = found.map { (_, w) ->
+      val q = w.getJSONArray("q")
+      Word(w.getString("t"), List(q.length()) { q.getJSONArray(it).let { c -> Point(c.getDouble(0), c.getDouble(1)) } })
+    }
+    for ((i, new) in LabelReaderText.decimals(words)) {
+      val (line, word) = found[i]
+      line.put("t", LabelReaderText.replaceWord(line.getString("t"), words[i].t, new))
+      word.put("t", new)
+    }
   }
 
   private fun read(recognizer: TextRecognizer, img0: Bitmap): JSONObject {
@@ -97,23 +120,33 @@ internal object LabelReaderCore {
     if (keys.size >= 2) {
       val box = LabelReaderGeometry.table(keys, angle, width, height)
       val lineHeight = max(4.0, LabelReaderGeometry.median(keys.map { LabelReaderGeometry.height(it) }))
-      // Each size is read as is and in high-contrast grey, which helps with coloured and glossy packs.
-      for (target in listOf(20.0, 26.0, 32.0, 40.0, 50.0, 60.0, 80.0)) for (paint in listOf(plain, contrast)) {
-        val s = LabelReaderGeometry.scale(target, lineHeight, box)
-        val w = ((box.x1 - box.x0) * s).toInt()
-        val h = ((box.y1 - box.y0) * s).toInt()
-        if (w < 40 || h < 40) continue
-        val crop = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+      // One more reading: a part of the straightened photo, enlarged so that a line is about `target` pixels high.
+      fun readCrop(target: Double, part: LabelReaderGeometry.Box, paint: Paint, sharp: Boolean = false) {
+        val s = LabelReaderGeometry.scale(target, lineHeight, part)
+        val w = ((part.x1 - part.x0) * s).toInt()
+        val h = ((part.y1 - part.y0) * s).toInt()
+        if (w < 40 || h < 40) return
+        var crop = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         Canvas(crop).apply {
           drawColor(Color.rgb(153, 153, 153))
           scale(s.toFloat(), s.toFloat())
-          translate(-box.x0.toFloat(), -box.y0.toFloat())
+          translate(-part.x0.toFloat(), -part.y0.toFloat())
           rotate(-Math.toDegrees(angle).toFloat())
           translate((-width / 2).toFloat(), (-height / 2).toFloat())
           drawBitmap(img, 0f, 0f, paint)
         }
-        passes.put(pass(target, lines(recognizer, crop)) { Point(it.x / s + box.x0, it.y / s + box.y0) })
+        if (sharp) crop = sharpen(crop)
+        passes.put(pass(target, lines(recognizer, crop)) { Point(it.x / s + part.x0, it.y / s + part.y0) })
         crop.recycle()
+      }
+      // Each size is read as is and in high-contrast grey, which helps with coloured and glossy packs.
+      for (target in listOf(20.0, 26.0, 32.0, 40.0, 50.0, 60.0, 80.0)) for (paint in listOf(plain, contrast(2.6f))) {
+        readCrop(target, box, paint)
+      }
+      for (target in listOf(26.0, 40.0, 60.0)) readCrop(target, box, plain, sharp = true)
+      for (target in listOf(32.0, 50.0)) {
+        readCrop(target, box, contrast(5f))
+        LabelReaderGeometry.halves(box, lineHeight).forEach { readCrop(target, it, plain) }
       }
     }
     return JSONObject()
@@ -125,10 +158,33 @@ internal object LabelReaderCore {
 
   private val plain = Paint(Paint.FILTER_BITMAP_FLAG)
 
-  private val contrast = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-    val k = 2.6f
+  /** High-contrast grey: `k` times the difference from mid grey. */
+  private fun contrast(k: Float) = Paint(Paint.FILTER_BITMAP_FLAG).apply {
     val row = floatArrayOf(.3f * k, .59f * k, .11f * k, 0f, 128f * (1 - k))
     colorFilter = ColorMatrixColorFilter(floatArrayOf(*row, *row, *row, 0f, 0f, 0f, 1f, 0f))
+  }
+
+  /** A copy with edges made stronger (each pixel pushed away from its four neighbours); `src` is freed. */
+  private fun sharpen(src: Bitmap): Bitmap {
+    val w = src.width
+    val h = src.height
+    val a = IntArray(w * h)
+    src.getPixels(a, 0, w, 0, 0, w, h)
+    src.recycle()
+    val out = a.clone()
+    val r = max(1, min(w, h) / 600)
+    for (y in r until h - r) for (x in r until w - r) {
+      val i = y * w + x
+      var c = -0x1000000
+      for (shift in intArrayOf(16, 8, 0)) {
+        val v = (a[i] shr shift) and 255
+        val around = (((a[i - r] shr shift) and 255) + ((a[i + r] shr shift) and 255) +
+          ((a[i - r * w] shr shift) and 255) + ((a[i + r * w] shr shift) and 255)) / 4
+        c = c or ((v + (v - around) * 3 / 2).coerceIn(0, 255) shl shift)
+      }
+      out[i] = c
+    }
+    return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
   }
 
   /** One ML Kit reading of an image: lines with their corners and each word's corners, in the image's pixels. */

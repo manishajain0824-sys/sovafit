@@ -59,4 +59,11 @@ class LabelReaderGeometryTest {
     assertEquals(5.0, LabelReaderGeometry.scale(60.0, 4.0, box), 1e-9)
     assertEquals(1.0, LabelReaderGeometry.scale(40.0, 20.0, LabelReaderGeometry.Box(0.0, 0.0, 4500.0, 100.0)), 1e-9)
   }
+
+  @Test
+  fun `the two halves of the table overlap by a line and a half each way`() {
+    val (top, bottom) = LabelReaderGeometry.halves(LabelReaderGeometry.Box(0.0, 0.0, 100.0, 200.0), 10.0)
+    assertEquals(LabelReaderGeometry.Box(0.0, 0.0, 100.0, 115.0), top)
+    assertEquals(LabelReaderGeometry.Box(0.0, 85.0, 100.0, 200.0), bottom)
+  }
 }

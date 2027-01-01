@@ -90,6 +90,13 @@ internal object LabelReaderGeometry {
     return Box(max(x0, cs.minOf { it.x }), max(y0, cs.minOf { it.y }), min(x1, cs.maxOf { it.x }), min(y1, cs.maxOf { it.y }))
   }
 
+  /** The top and bottom halves of the table, each reaching a line and a half past the middle so no row is cut. */
+  fun halves(box: Box, lineHeight: Double): List<Box> {
+    val mid = (box.y0 + box.y1) / 2
+    val over = 1.5 * lineHeight
+    return listOf(Box(box.x0, box.y0, box.x1, min(box.y1, mid + over)), Box(box.x0, max(box.y0, mid - over), box.x1, box.y1))
+  }
+
   /** How much to enlarge the table so a line is about `target` pixels high (at most 5 times, 4500 px long side). */
   fun scale(target: Double, lineHeight: Double, box: Box): Double =
     minOf(target / lineHeight, 4500 / max(box.x1 - box.x0, box.y1 - box.y0), 5.0)
