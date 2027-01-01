@@ -11,7 +11,7 @@ vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s }, Pres
 vi.mock('@caltracker/design-tokens', () => ({ tapTarget: { min: 44 } }));
 vi.mock('@caltracker/shared', () => import('../../../../../packages/shared/src/nutrition/food-nutrients'));
 vi.mock('@/components/ui/icons', () => ({ ChevronIcon: 'ChevronIcon' }));
-vi.mock('@/lib/large-text', () => ({ isLargeText: (s: number) => s >= 1.5 }));
+vi.mock('@/lib/large-text', () => ({ isLargeText: (s: number) => s >= 1.5, numberFit: (large: boolean) => (large ? { numberOfLines: 1 } : {}) }));
 vi.mock('@/theme/theme', () => ({ palette: { line: 'l', text: 't', text2: 't2', accentText: 'a' }, pressedOpacity: 0.75 }));
 vi.mock('./food-type', () => ({ font: (w: number, size: number) => ({ w, size }) }));
 
@@ -49,6 +49,14 @@ describe('RecipeMicros', () => {
     expect(find('recipe-micro-sugar')!.props.accessibilityLabel).toBe('Sugar no number');
     expect(find('recipe-micro-iron')!.props.accessibilityLabel).toBe('Iron no number');
     expect(els().filter((e) => e.props.testID?.startsWith('recipe-micro-') && e.props.testID !== 'recipe-micros-toggle')).toHaveLength(11);
+  });
+
+  it('keeps the word "Micronutrients" on one line at the largest text', () => {
+    const word = () => els().find((e) => e.props.children === 'Micronutrients')!.props.numberOfLines;
+    fontScale = 2;
+    expect(word()).toBe(1);
+    fontScale = 1;
+    expect(word()).toBeUndefined();
   });
 
   it('is two columns, and one at the largest text', () => {

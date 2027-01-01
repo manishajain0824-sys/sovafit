@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-na
 import { tapTarget } from '@caltracker/design-tokens';
 import { microText, type recipeMicroRows } from '@caltracker/shared';
 import { ChevronIcon } from '@/components/ui/icons';
-import { isLargeText } from '@/lib/large-text';
+import { isLargeText, numberFit } from '@/lib/large-text';
 import { palette, pressedOpacity } from '@/theme/theme';
 import { font } from './food-type';
 
@@ -27,7 +27,7 @@ export function RecipeMicros({ rows }: { rows: readonly RecipeMicroRow[] }) {
         testID="recipe-micros-toggle"
         style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}
       >
-        <Text style={[font(800, 13.5), styles.text, styles.title]}>Micronutrients</Text>
+        <Text style={[font(800, 13.5), styles.text, styles.title]} {...numberFit(large)}>Micronutrients</Text>
         <ChevronIcon size={18} direction={open ? 'up' : 'down'} color={palette.accentText} />
       </Pressable>
       {open ? (

@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { titleFit } from '@/lib/large-text';
+import { LARGE_TEXT_SCALE, titleFit } from '@/lib/large-text';
 import { useLargeText } from '@/lib/use-large-text';
 import { useFocusEffect } from '@/lib/use-focus-effect';
 import { usePushOnce } from '@/lib/use-push-once';
@@ -142,7 +142,7 @@ export default function RecipesScreen() {
       <View style={styles.header}>
         <BackButton testID="recipes-back" accessibilityLabel="Back" fallback="/food" />
         <View style={styles.flex}>
-          <Text style={[font(700, 13), foodText.muted]}>Food</Text>
+          <Text style={[font(700, 13), foodText.muted]} maxFontSizeMultiplier={LARGE_TEXT_SCALE}>Food</Text>
           <Text style={foodText.title} accessibilityRole="header" testID="recipes-title" {...titleFit('Recipes', large)}>
             Recipes
           </Text>
