@@ -1,5 +1,5 @@
 begin;
-select plan(75);
+select plan(95);
 
 -- 20270101030000_assistant_chats.sql: a coach's saved Sova chats. Only the coach who had the chat can read or delete it,
 -- from a secure session; written only through assistant_save_chat; gone after 90 days, with the client, with the
@@ -16,6 +16,8 @@ select table_privs_are('public', 'assistant_chat_notices', 'authenticated', arra
 select table_privs_are('public', 'assistant_threads', 'anon', array[]::text[], 'anon: no access to threads');
 select table_privs_are('public', 'assistant_messages', 'anon', array[]::text[], 'anon: no access to messages');
 select table_privs_are('public', 'assistant_thread_clients', 'anon', array[]::text[], 'anon: no access to links');
+select table_privs_are('public', t, 'service_role', array[]::text[], 'service_role: no access to ' || t)
+from unnest(array['assistant_threads', 'assistant_messages', 'assistant_thread_clients', 'assistant_chat_notices']) t;
 select is((select count(*)::int from pg_proc p where p.proname in ('assistant_save_chat', 'assistant_take_chat_notices')
   and p.prosecdef and p.proconfig = array['search_path=""'] and not has_function_privilege('anon', p.oid, 'execute')
   and has_function_privilege('authenticated', p.oid, 'execute')), 2, 'both functions: definer, fixed search path, not for anon');
@@ -187,6 +189,112 @@ reset role;
 select is((select count(*)::int from public.assistant_threads where user_id = :'coach'), 0, 'and all of them');
 select lives_ok(format('delete from auth.users where id = %L', :'coach_b'), 'a coach''s account is deleted');
 select is((select count(*)::int from public.assistant_threads) + (select count(*)::int from public.assistant_messages), 0, 'with every chat');
+
+-- ---------- The clock runs from the last message ----------
+update public.app_config set assistant_chat_days = 90;
+-- Only two workspaces can have Sova at once.
+delete from public.assistant_access;
+select tests.create_user('ch-pat@t.local', 'Pat Owner') as pat \gset
+select tests.create_user('ch-quin@t.local', 'Quin Owner') as quin \gset
+select tests.create_user('ch-uma@t.local', 'Uma Vale') as uma \gset
+select tests.create_user('ch-nia@t.local', 'Nia Wood') as nia \gset
+select tests.create_user('ch-ola@t.local', 'Ola Park') as ola \gset
+select tests.create_user('ch-sol@t.local', 'Sol Staff') as sol \gset
+select tests.create_workspace('CH P', :'pat') as wp \gset
+select tests.create_workspace('CH Q', :'quin') as wq \gset
+select tests.add_client(:'wp', :'uma');
+select tests.add_client(:'wp', :'nia');
+select tests.add_client(:'wp', :'ola');
+insert into public.workspace_members (workspace_id, user_id, role) values (:'wp', :'sol', 'staff'), (:'wq', :'pat', 'staff');
+insert into public.assistant_access (workspace_id, coach_id) values (:'wp', :'pat'), (:'wp', :'sol');
+-- Things that are not chats: no clean-up may touch them.
+insert into public.conversations (workspace_id, client_id) values (:'wp', :'ola') returning id as conv \gset
+select tests.act_as(:'ola');
+insert into public.messages (conversation_id, body) values (:'conv', 'Hi');
+reset role;
+create function pg_temp.others() returns text language sql volatile as $$
+  select concat_ws('/', (select count(*) from auth.users), (select count(*) from public.profiles), (select count(*) from public.workspaces),
+    (select count(*) from public.workspace_members), (select count(*) from public.conversations), (select count(*) from public.messages));
+$$;
+
+select gen_random_uuid() as r_kept, gen_random_uuid() as r_due, gen_random_uuid() as r_card, gen_random_uuid() as r_more,
+  gen_random_uuid() as card2 \gset
+select tests.act_as(:'pat');
+select pg_temp.save(:'wp', x.id, true, null, jsonb_build_array(pg_temp.msg('coach', 'q')))
+from unnest(array[:'r_kept', :'r_due', :'r_more']::uuid[]) x(id) \g /dev/null
+select pg_temp.save(:'wp', :'r_card', true, null,
+  jsonb_build_array(jsonb_build_object('id', :'card2', 'role', 'card', 'text', '', 'card', pg_temp.card('open')))) \g /dev/null
+reset role;
+update public.assistant_threads set created_at = now() - interval '200 days', last_at = now() - interval '89 days 23 hours'
+where id in (:'r_kept', :'r_card', :'r_more');
+update public.assistant_threads set last_at = now() - interval '90 days' where id = :'r_due';
+select tests.act_as(:'pat');
+select pg_temp.save(:'wp', :'r_card', false, null,
+  jsonb_build_array(jsonb_build_object('id', :'card2', 'role', 'card', 'text', '', 'card', pg_temp.card('confirmed')))) \g /dev/null
+select pg_temp.save(:'wp', :'r_more', false, null, jsonb_build_array(pg_temp.msg('coach', 'again'))) \g /dev/null
+select ok(not exists (select 1 from public.assistant_threads where id = :'r_due'), '90 days after the last message a chat is hidden');
+reset role;
+select is((select last_at from public.assistant_threads where id = :'r_card'), now() - interval '89 days 23 hours',
+  'a card''s outcome alone does not restart the 90 days');
+select is((select last_at from public.assistant_threads where id = :'r_more'), now(), 'a new message does');
+select pg_temp.others() as before_purge \gset
+select private.assistant_chats_delete_old();
+select set_eq(format('select id from public.assistant_threads where user_id = %L', :'pat'),
+  format('select unnest(array[%L, %L, %L]::uuid[])', :'r_kept', :'r_card', :'r_more'),
+  'the clean-up deletes at 90 days after the last message, however old the chat');
+select is(pg_temp.others(), :'before_purge', 'the clean-up touches nothing but chats');
+
+-- ---------- 30 chats a coach, across workspaces ----------
+delete from public.assistant_threads where user_id = :'pat';
+-- A coach uses Sova in one workspace at a time: 15 chats in one, then 15 after it moved to the other.
+select tests.act_as(:'pat');
+select pg_temp.save(:'wp', gen_random_uuid(), true, null, jsonb_build_array(pg_temp.msg('coach', 'q' || n)))
+from generate_series(1, 15) n \g /dev/null
+reset role;
+delete from public.assistant_access where workspace_id = :'wp' and coach_id = :'pat';
+insert into public.assistant_access (workspace_id, coach_id) values (:'wq', :'pat');
+select tests.act_as(:'pat');
+select pg_temp.save(:'wq', gen_random_uuid(), true, null, jsonb_build_array(pg_temp.msg('coach', 'q' || n)))
+from generate_series(1, 15) n \g /dev/null
+reset role;
+update public.assistant_threads set last_at = now() - interval '2 days'
+where id = (select id from public.assistant_threads where user_id = :'pat' and workspace_id = :'wp' limit 1);
+select pg_temp.others() as before_cap \gset
+select tests.act_as(:'pat');
+select is(pg_temp.save(:'wq', gen_random_uuid(), true, null, jsonb_build_array(pg_temp.msg('coach', 'one more'))), '{"dropped": 1}'::jsonb,
+  'the limit is per coach, not per workspace');
+reset role;
+select results_eq(format('select count(*) filter (where workspace_id = %L)::int, count(*) filter (where workspace_id = %L)::int
+  from public.assistant_threads where user_id = %L', :'wp', :'wq', :'pat'), 'values (14, 16)', 'the oldest went, from the other workspace');
+select is((select dropped from public.assistant_chat_notices where workspace_id = :'wp' and user_id = :'pat'), 1,
+  'and is counted where it was');
+select is(pg_temp.others(), :'before_cap', 'the limit touches nothing but chats');
+
+-- ---------- A change of role ----------
+delete from public.assistant_threads where user_id = :'pat';
+delete from public.assistant_access where workspace_id = :'wq';
+insert into public.assistant_access (workspace_id, coach_id) values (:'wp', :'pat');
+select gen_random_uuid() as r_uma, gen_random_uuid() as r_nia, gen_random_uuid() as r_sol \gset
+select tests.act_as(:'pat');
+select pg_temp.save(:'wp', :'r_uma', true, array[:'uma']::uuid[], jsonb_build_array(pg_temp.msg('coach', 'q'))) \g /dev/null
+select pg_temp.save(:'wp', :'r_nia', true, array[:'nia']::uuid[], jsonb_build_array(pg_temp.msg('coach', 'q'))) \g /dev/null
+select tests.act_as(:'sol');
+select pg_temp.save(:'wp', :'r_sol', true, null, jsonb_build_array(pg_temp.msg('coach', 'q'))) \g /dev/null
+reset role;
+update public.workspace_members set role = 'staff' where workspace_id = :'wp' and user_id = :'uma';
+select ok(not exists (select 1 from public.assistant_threads where id = :'r_uma'), 'a client made staff: the chats about them go');
+select ok((select count(*) from public.assistant_threads where id in (:'r_nia', :'r_sol')) = 2, 'and no others');
+update public.workspace_members set role = 'client' where workspace_id = :'wp' and user_id = :'sol';
+select ok(not exists (select 1 from public.assistant_threads where id = :'r_sol'), 'staff made a client: their own chats there go');
+select ok(exists (select 1 from public.assistant_threads where id = :'r_nia'), 'the owner''s stay');
+select pg_temp.others() as before_remove \gset
+select tests.act_as(:'pat');
+select public.remove_client(:'wp', :'nia') \g /dev/null
+reset role;
+select ok(not exists (select 1 from public.assistant_threads where id = :'r_nia'), 'a removed client''s chat goes');
+select is((select count(*)::int from public.messages where conversation_id = :'conv'), 1, 'another client''s messages stay');
+select is((select count(*)::int from public.workspace_members), split_part(:'before_remove', '/', 4)::int - 1,
+  'only the removed client leaves the members');
 
 select * from finish();
 rollback;
