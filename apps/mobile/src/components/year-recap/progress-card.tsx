@@ -7,6 +7,7 @@ import { goalProgress, localToday, recapSummary } from '@caltracker/shared';
 import { Card } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { useRecapGoal, useYearRecap } from '@/lib/use-year-recap';
+import { TITLE_MAX_SCALE } from '@/lib/large-text';
 import { countDoneSince } from '@/lib/year-recap-api';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
@@ -22,10 +23,10 @@ export function YearRecapProgressCard() {
       <View style={styles.row}>
         <View style={styles.flex}>
           <View style={[styles.chip, { backgroundColor: colors.ink }]}>
-            <Text style={[styles.chipText, { color: colors.bg }]}>{p.chip.toUpperCase()}</Text>
-            <Text style={[styles.chipText, { color: colors.bg, opacity: 0.8 }]}>{p.chipText.toUpperCase()}</Text>
+            <Text maxFontSizeMultiplier={TITLE_MAX_SCALE} style={[styles.chipText, { color: colors.bg }]}>{p.chip.toUpperCase()}</Text>
+            <Text maxFontSizeMultiplier={TITLE_MAX_SCALE} style={[styles.chipText, { color: colors.bg, opacity: 0.8 }]}>{p.chipText.toUpperCase()}</Text>
           </View>
-          <Text style={[text('sectionHeading'), styles.title]} accessibilityRole="header">
+          <Text style={[text('sectionHeading'), styles.title]} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
             {p.title}
           </Text>
           <Text style={text('caption')}>{p.line}</Text>

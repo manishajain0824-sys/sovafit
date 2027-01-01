@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ActivityIndicator, Animated, Image, PixelRatio, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
-import Svg, { Circle, Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { barStages, goalLine, recapStages, recapSummary, recapTrailCard, recapWords, stepGoal, type RecapStage, type RecapTrailCard, type RecapWords, type YearRecap } from '@caltracker/shared';
 import { OffScreen } from '@/components/stickers/share-card';
 import { mascotImage } from '@/components/year-recap/mascots';
@@ -18,12 +18,13 @@ import { CloseIcon } from '@/components/ui/icons';
 import { captureOptions, SAVED_STORY_PX } from '@/lib/save-image-logic';
 import { SAVE_MESSAGES, saveCardToPhotos } from '@/lib/save-image';
 import { stickerImage } from '@/lib/sticker-assets';
-import { storyBack, storyBar, storyDuration, storyNext, storyPause, storyStart, storyTick, type StoryState } from '@/lib/story-player';
+import { storyBack, storyBar, storyDuration, storyNext, storyPause, storyClock, storyStart, type StoryState } from '@/lib/story-player';
 import { useSession } from '@/lib/session';
 import { useUnits } from '@/lib/use-units';
 import { useRecapGoal, useYearRecap } from '@/lib/use-year-recap';
 import { readMuted, saveMuted } from '@/lib/year-recap-api';
 import { startRecapMusic, type RecapMusic } from '@/lib/year-recap-sound';
+import { TITLE_MAX_SCALE } from '@/lib/large-text';
 import { fontFamilyFor } from '@/theme/fonts';
 import { useTheme } from '@/theme/use-theme';
 import { RECAP_CARD, RECAP_FIXED, RECAP_INK, RECAP_SKIES, type RecapInk, type RecapSky } from '@/theme/year-recap-colours';
@@ -33,6 +34,12 @@ import summitOwl from '../../../assets/images/sova/coach-new-year.png';
 const SERIF = fontFamilyFor('serif', 700);
 const SANS7 = fontFamilyFor('sans', 700);
 const SANS8 = fontFamilyFor('sans', 800);
+// The story is a fixed-size picture (like the New Year greeting): its words grow with the phone's text size only up to
+// the heading cap, so nothing splits mid-word or runs under Save (phone check, AX XXXL).
+function RText(props: React.ComponentProps<typeof Text>) {
+  return <Text maxFontSizeMultiplier={TITLE_MAX_SCALE} {...props} />;
+}
+
 const SKY_ORDER: RecapSky[] = ['dawn', 'day', 'dusk'];
 const ignore = () => {};
 const NO_SAVE: readonly RecapStage[] = ['goal', 'summit', 'animal'];
@@ -50,7 +57,7 @@ export default function YearRecapScreen() {
             <ActivityIndicator color={ink.text} accessibilityLabel="Loading your year" />
           ) : (
             <>
-              <Text style={[styles.p, { color: ink.text2 }]}>{state.status === 'error' ? 'Your year can’t load right now. Check your connection.' : 'There’s no year to show here.'}</Text>
+              <RText style={[styles.p, { color: ink.text2 }]}>{state.status === 'error' ? 'Your year can’t load right now. Check your connection.' : 'There’s no year to show here.'}</RText>
               {state.status === 'error' ? <Pill ink={ink} label="Try again" onPress={state.retry} /> : null}
               <Pill ink={ink} label="Close" onPress={() => router.back()} />
             </>
@@ -109,12 +116,7 @@ function Story({ recap }: { recap: YearRecap }) {
   // The clock: stops while paused, on the goal and the card, and with a screen reader.
   useEffect(() => {
     if (!started || story.paused || duration === null) return;
-    let last = Date.now();
-    const t = setInterval(() => {
-      const now = Date.now();
-      setStory((s) => storyTick(s, now - last, duration));
-      last = now;
-    }, 100);
+    const t = setInterval(storyClock(setStory, duration), 100);
     return () => clearInterval(t);
   }, [started, story.paused, duration]);
 
@@ -172,11 +174,11 @@ function Story({ recap }: { recap: YearRecap }) {
           <TopRow ink={ink} title={words.title} onClose={close} />
           <View style={styles.introBody}>
             <View style={[styles.stagePill, { backgroundColor: ink.chip }]}>
-              <Text style={[styles.stageNum, { backgroundColor: ink.text, color: RECAP_SKIES[dark ? 'dark' : 'light'].dawn[0] }]}>{intro.chip}</Text>
-              <Text style={[styles.stageText, { color: ink.text }]}>{intro.chipText}</Text>
+              <RText style={[styles.stageNum, { backgroundColor: ink.text, color: RECAP_SKIES[dark ? 'dark' : 'light'].dawn[0] }]}>{intro.chip}</RText>
+              <RText style={[styles.stageText, { color: ink.text }]}>{intro.chipText}</RText>
             </View>
             <Heading ink={ink} heading={intro.heading} accent={intro.accent} />
-            <Text style={[styles.p, { color: ink.text2 }]}>{intro.line}</Text>
+            <RText style={[styles.p, { color: ink.text2 }]}>{intro.line}</RText>
             <Image source={owlHead} style={{ width: 150, height: 150, marginTop: 20 }} resizeMode="contain" accessible={false} />
           </View>
           <View style={styles.padX}>
@@ -214,22 +216,18 @@ function Story({ recap }: { recap: YearRecap }) {
           onMute={toggleMute}
         />
         <View style={[styles.stagePill, { backgroundColor: ink.chip }]} accessibilityRole="header">
-          <Text style={[styles.stageNum, { backgroundColor: ink.text, color: RECAP_SKIES[dark ? 'dark' : 'light'][skyFor(stage)][0] }]}>{words.marker(stage).toUpperCase()}</Text>
-          <Text style={[styles.stageText, { color: ink.text }]}>{words.stage[stage].toUpperCase()}</Text>
+          <RText style={[styles.stageNum, { backgroundColor: ink.text, color: RECAP_SKIES[dark ? 'dark' : 'light'][skyFor(stage)][0] }]}>{words.marker(stage).toUpperCase()}</RText>
+          <RText style={[styles.stageText, { color: ink.text }]}>{words.stage[stage].toUpperCase()}</RText>
         </View>
-        <Text style={[styles.gnum, { color: ink.num }]} accessible={false}>
+        <RText style={[styles.gnum, { color: ink.num }]} accessible={false}>
           {String(story.index + 1).padStart(2, '0')}
-        </Text>
+        </RText>
         <Pressable
           style={styles.body}
           onPress={(e) => onTap(e.nativeEvent.pageX)}
           onLongPress={() => setStory((s) => storyPause(s, true))}
           delayLongPress={250}
-          accessibilityRole="button"
-          accessibilityLabel="Next"
-          accessibilityHint="Tap the left side to go back. Hold to pause."
-          accessibilityActions={[{ name: 'activate' }, { name: 'magicTap' }]}
-          onAccessibilityAction={() => setStory(storyNext)}
+          accessible={false}
         >
           <Animated.View style={[styles.stageBody, { opacity: fade }]}>
             <StageBody stage={stage} words={words} card={card} recap={recap} ink={ink} scheme={scheme} revealed={revealed || reduceMotion} onNext={() => setStory(storyNext)} />
@@ -239,20 +237,24 @@ function Story({ recap }: { recap: YearRecap }) {
         <View style={styles.act}>
           {stage === 'card' ? (
             <CardActions ink={ink} onSave={save} onShare={share} onAgain={() => setStory(storyStart(stages.length))} />
-          ) : canSave ? (
-            <Pill ink={ink} label="Save" onPress={save} />
-          ) : null}
+          ) : (
+            <>
+              {screenReader && story.index > 0 ? <Pill ink={ink} label="Back" onPress={() => setStory(storyBack)} /> : null}
+              {canSave ? <Pill ink={ink} label="Save" onPress={save} /> : null}
+              {screenReader && stage !== 'goal' ? <Pill ink={ink} label="Next" onPress={() => setStory(storyNext)} /> : null}
+            </>
+          )}
         </View>
         {story.paused ? (
           <Pressable style={styles.paused} onPress={() => setStory((s) => storyPause(s, false))} accessibilityRole="button" accessibilityLabel="Paused. Tap to go on">
             <View style={styles.pausedPill}>
-              <Text style={styles.pausedText}>Paused · tap to go on</Text>
+              <RText style={styles.pausedText}>Paused · tap to go on</RText>
             </View>
           </Pressable>
         ) : null}
         {toast ? (
           <View style={[styles.toast, { bottom: insets.bottom + 70 }]} accessibilityLiveRegion="polite">
-            <Text style={styles.toastText}>{toast}</Text>
+            <RText style={styles.toastText}>{toast}</RText>
           </View>
         ) : null}
       </View>
@@ -272,12 +274,12 @@ function StageBody({ stage, words, card, recap, ink, scheme, revealed, onNext }:
     case 'base':
       return (
         <>
-          <Text style={[styles.p, { color: ink.text2 }]}>{words.base.kicker}</Text>
+          <RText style={[styles.p, { color: ink.text2 }]}>{words.base.kicker}</RText>
           <Heading ink={ink} heading={words.base.heading} accent={words.base.accent} big />
           <Obj>
             <FlagArt width={artW} height={artW * 0.7} ink={ink} />
           </Obj>
-          <Text style={[styles.p, { color: ink.text2 }]}>{words.base.line}</Text>
+          <RText style={[styles.p, { color: ink.text2 }]}>{words.base.line}</RText>
         </>
       );
     case 'trail':
@@ -286,9 +288,9 @@ function StageBody({ stage, words, card, recap, ink, scheme, revealed, onNext }:
           <Heading ink={ink} heading={words.trail.heading} accent={words.trail.accent} />
           <Big ink={ink} big={words.trail.big} unit={words.trail.unit} />
           {words.trail.line ? (
-            <Text style={[styles.p, { color: ink.text2 }]}>
-              {words.trail.line} <Text style={{ color: ink.text, fontFamily: SANS8 }}>{words.trail.bold}</Text>
-            </Text>
+            <RText style={[styles.p, { color: ink.text2 }]}>
+              {words.trail.line} <RText style={{ color: ink.text, fontFamily: SANS8 }}>{words.trail.bold}</RText>
+            </RText>
           ) : null}
           <Obj>
             <RidgeArt width={width - 52} height={150} ink={ink} months={words.trail.months} top={words.trail.top} />
@@ -300,7 +302,7 @@ function StageBody({ stage, words, card, recap, ink, scheme, revealed, onNext }:
         <>
           <Heading ink={ink} heading={words.streak.heading} accent={null} />
           <Big ink={ink} big={words.streak.big} unit={words.streak.unit} />
-          <Text style={[styles.p, { color: ink.text2 }]}>{words.streak.line}</Text>
+          <RText style={[styles.p, { color: ink.text2 }]}>{words.streak.line}</RText>
           <Obj>
             <CairnArt width={artW} height={170} ink={ink} stones={words.streak.stones} />
           </Obj>
@@ -310,12 +312,12 @@ function StageBody({ stage, words, card, recap, ink, scheme, revealed, onNext }:
     case 'hours':
       return (
         <>
-          <Text style={[styles.line, { color: ink.text }]} accessibilityRole="header">
-            {words.hours.heading} <Text style={{ color: ink.accent }}>{words.hours.accent}</Text>
+          <RText style={[styles.line, { color: ink.text }]} accessibilityRole="header">
+            {words.hours.heading} <RText style={{ color: ink.accent }}>{words.hours.accent}</RText>
             {words.hours.after}
-          </Text>
+          </RText>
           <Big ink={ink} big={words.hours.big} unit={words.hours.unit} />
-          <Text style={[styles.p, { color: ink.text2 }]}>{words.hours.line}</Text>
+          <RText style={[styles.p, { color: ink.text2 }]}>{words.hours.line}</RText>
           <Obj>
             <DaysArt width={artW} ink={ink} days={words.hours.days} />
           </Obj>
@@ -327,8 +329,8 @@ function StageBody({ stage, words, card, recap, ink, scheme, revealed, onNext }:
         <>
           <Heading ink={ink} heading={words.carried.heading} accent={null} left />
           <Big ink={ink} big={words.carried.big} unit={words.carried.unit} left />
-          {hippo ? <Text style={[styles.line, styles.left, { color: ink.accent }]}>{words.carried.accent}</Text> : <Text style={[styles.line, { color: ink.accent }]}>{words.carried.accent}</Text>}
-          <Text style={[styles.p, hippo ? styles.left : null, { color: ink.text2 }]}>{words.carried.line}</Text>
+          {hippo ? <RText style={[styles.line, styles.left, { color: ink.accent }]}>{words.carried.accent}</RText> : <RText style={[styles.line, { color: ink.accent }]}>{words.carried.accent}</RText>}
+          <RText style={[styles.p, hippo ? styles.left : null, { color: ink.text2 }]}>{words.carried.line}</RText>
           <Obj>{hippo ? <Image source={hippo} style={styles.hippo} resizeMode="contain" accessible={false} /> : <PackArt width={170} height={170} ink={ink} />}</Obj>
         </>
       );
@@ -345,10 +347,10 @@ function StageBody({ stage, words, card, recap, ink, scheme, revealed, onNext }:
             {words.bests.rows.map((r) => (
               <View key={r.name} style={[styles.jump, { backgroundColor: ink.chip }]}>
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.jumpName, { color: ink.text }]}>{r.name}</Text>
-                  <Text style={[styles.small, { color: ink.text2 }]}>{r.fromTo}</Text>
+                  <RText style={[styles.jumpName, { color: ink.text }]}>{r.name}</RText>
+                  <RText style={[styles.small, { color: ink.text2 }]}>{r.fromTo}</RText>
                 </View>
-                <Text style={[styles.jumpGain, { color: ink.accent }]}>{r.gain}</Text>
+                <RText style={[styles.jumpGain, { color: ink.accent }]}>{r.gain}</RText>
               </View>
             ))}
           </View>
@@ -357,14 +359,14 @@ function StageBody({ stage, words, card, recap, ink, scheme, revealed, onNext }:
     case 'goto':
       return words.goto ? (
         <>
-          <Text style={[styles.p, { color: ink.text2 }]}>{words.goto.kicker}</Text>
-          <Text style={[styles.line, { color: ink.accent }]} accessibilityRole="header">
+          <RText style={[styles.p, { color: ink.text2 }]}>{words.goto.kicker}</RText>
+          <RText style={[styles.line, { color: ink.accent }]} accessibilityRole="header">
             {words.goto.name}
-          </Text>
+          </RText>
           <Obj>
             <BarbellArt width={artW} ink={ink} />
           </Obj>
-          {words.goto.line ? <Text style={[styles.p, { color: ink.text2 }]}>{words.goto.line}</Text> : null}
+          {words.goto.line ? <RText style={[styles.p, { color: ink.text2 }]}>{words.goto.line}</RText> : null}
         </>
       ) : null;
     case 'strong':
@@ -375,14 +377,14 @@ function StageBody({ stage, words, card, recap, ink, scheme, revealed, onNext }:
             {words.strong.rows.map((r, i) => (
               <View key={r.group} accessible accessibilityLabel={`${r.group}, ${r.pct}%`}>
                 <View style={styles.rowBetween}>
-                  <Text style={[styles.jumpName, { color: ink.text }]}>{r.group}</Text>
-                  <Text style={[styles.jumpName, { color: ink.accent }]}>{r.pct}%</Text>
+                  <RText style={[styles.jumpName, { color: ink.text }]}>{r.group}</RText>
+                  <RText style={[styles.jumpName, { color: ink.accent }]}>{r.pct}%</RText>
                 </View>
                 <View style={{ height: 30, borderRadius: 10, marginTop: 6, width: `${Math.max(8, (r.pct / (words.strong?.rows[0]?.pct ?? 100)) * 100)}%`, backgroundColor: i === 0 ? ink.copper : ink.object }} />
               </View>
             ))}
           </View>
-          <Text style={[styles.p, { color: ink.text2 }]}>{words.strong.line}</Text>
+          <RText style={[styles.p, { color: ink.text2 }]}>{words.strong.line}</RText>
         </>
       ) : null;
     case 'finds':
@@ -393,7 +395,7 @@ function StageBody({ stage, words, card, recap, ink, scheme, revealed, onNext }:
           <Obj>
             <StickerFan keys={words.finds.keys} size={Math.min(140, artW * 0.5)} />
           </Obj>
-          <Text style={[styles.p, { color: ink.text2 }]}>{words.finds.line}</Text>
+          <RText style={[styles.p, { color: ink.text2 }]}>{words.finds.line}</RText>
         </>
       );
     case 'goal':
@@ -402,7 +404,7 @@ function StageBody({ stage, words, card, recap, ink, scheme, revealed, onNext }:
       return (
         <>
           <Heading ink={ink} heading={words.summit.heading} accent={words.summit.accent} />
-          <Text style={[styles.p, { color: ink.text2 }]}>{words.summit.line}</Text>
+          <RText style={[styles.p, { color: ink.text2 }]}>{words.summit.line}</RText>
           <Obj>
             <Image source={summitOwl} style={{ width: artW * 0.8, height: artW * 0.8 }} resizeMode="contain" accessible={false} />
           </Obj>
@@ -415,18 +417,18 @@ function StageBody({ stage, words, card, recap, ink, scheme, revealed, onNext }:
       if (!a) return null;
       return (
         <>
-          <Text style={[styles.p, { color: ink.text2 }]}>{a.kicker}</Text>
+          <RText style={[styles.p, { color: ink.text2 }]}>{a.kicker}</RText>
           <Obj>{src ? <Image key={revealed ? 'shown' : 'locked'} source={src} style={{ width: artW, height: artW, tintColor: revealed ? undefined : ink.dim }} resizeMode="contain" accessible={false} /> : null}</Obj>
           {revealed ? (
             <>
               <Heading ink={ink} heading={a.heading} accent={a.accent} />
-              <Text style={[styles.p, { color: ink.text2 }]}>{a.line}</Text>
-              <Text style={[styles.fine, { color: ink.text2 }]}>{a.fine}</Text>
+              <RText style={[styles.p, { color: ink.text2 }]}>{a.line}</RText>
+              <RText style={[styles.fine, { color: ink.text2 }]}>{a.fine}</RText>
             </>
           ) : (
             <>
-              <Text style={[styles.line, { color: ink.text }]}>{a.locked}</Text>
-              <Text style={[styles.p, { color: ink.text2 }]}>{a.lockedLine}</Text>
+              <RText style={[styles.line, { color: ink.text }]}>{a.locked}</RText>
+              <RText style={[styles.p, { color: ink.text2 }]}>{a.lockedLine}</RText>
             </>
           )}
         </>
@@ -436,9 +438,9 @@ function StageBody({ stage, words, card, recap, ink, scheme, revealed, onNext }:
       return (
         <ScrollView contentContainerStyle={{ alignItems: 'center', gap: 12 }} showsVerticalScrollIndicator={false}>
           <TrailCard card={card} width={Math.min(340, width - 40)} />
-          <Text style={[styles.fine, { color: ink.text2 }]}>
+          <RText style={[styles.fine, { color: ink.text2 }]}>
             {Platform.OS === 'ios' ? 'Save · Share · Watch again. No name, photos, body numbers or dates on it.' : 'Save · Watch again. On Android, share from Photos. No name, photos, body numbers or dates on it.'}
-          </Text>
+          </RText>
         </ScrollView>
       );
   }
@@ -456,13 +458,13 @@ function GoalStage({ words, recap, ink, onNext }: { words: RecapWords; recap: Ye
       <Heading ink={ink} heading={words.goal.heading} accent={words.goal.accent} />
       <View style={styles.goalRow}>
         <RoundButton ink={ink} label="−" a11y="Fewer" onPress={() => step(-1)} />
-        <Text style={[styles.big, { color: ink.text }]} accessibilityLiveRegion="polite">
+        <RText style={[styles.big, { color: ink.text }]} accessibilityLiveRegion="polite">
           {goal}
-        </Text>
+        </RText>
         <RoundButton ink={ink} label="+" a11y="More" onPress={() => step(1)} />
       </View>
-      <Text style={[styles.p, { color: ink.text2 }]}>{words.goal.unit}</Text>
-      <Text style={[styles.p, { color: ink.text2 }]}>{goalLine(goal, recap.workouts)}</Text>
+      <RText style={[styles.p, { color: ink.text2 }]}>{words.goal.unit}</RText>
+      <RText style={[styles.p, { color: ink.text2 }]}>{goalLine(goal, recap.workouts)}</RText>
       <View style={{ flex: 1 }} />
       <BigButton
         ink={ink}
@@ -473,9 +475,9 @@ function GoalStage({ words, recap, ink, onNext }: { words: RecapWords; recap: Ye
         }}
       />
       <Pressable onPress={onNext} style={styles.btn2} accessibilityRole="button">
-        <Text style={[styles.btn2Text, { color: ink.text2 }]}>{words.goal.skip}</Text>
+        <RText style={[styles.btn2Text, { color: ink.text2 }]}>{words.goal.skip}</RText>
       </Pressable>
-      <Text style={[styles.fine, { color: ink.text2 }]}>{words.goal.fine}</Text>
+      <RText style={[styles.fine, { color: ink.text2 }]}>{words.goal.fine}</RText>
     </>
   );
 }
@@ -498,22 +500,22 @@ function TrailCard({ card, width, saved }: { card: RecapTrailCard; width: number
       </Svg>
       <View style={{ height: width * 0.6, alignItems: 'center', justifyContent: 'center' }}>{src ? <Image source={src} style={{ width: width * 0.55, height: width * 0.55 }} resizeMode="contain" /> : null}</View>
       <View style={styles.pcText}>
-        <Text style={[styles.pcKicker, { color: RECAP_CARD.kicker }]}>{card.kicker.toUpperCase()}</Text>
-        <Text style={styles.pcName}>{card.name}</Text>
-        <Text style={styles.pcAbout}>{card.about}</Text>
+        <RText style={[styles.pcKicker, { color: RECAP_CARD.kicker }]}>{card.kicker.toUpperCase()}</RText>
+        <RText style={styles.pcName}>{card.name}</RText>
+        <RText style={styles.pcAbout}>{card.about}</RText>
       </View>
       <View style={styles.pcGrid}>
         {card.cells.map((c) => (
           <View key={c.label} style={styles.pcCell}>
-            <Text style={styles.pcValue}>{c.value}</Text>
-            <Text style={styles.pcLabel}>{c.label}</Text>
+            <RText style={styles.pcValue}>{c.value}</RText>
+            <RText style={styles.pcLabel}>{c.label}</RText>
           </View>
         ))}
       </View>
       <View style={styles.pcFoot}>
         <Image source={owlHead} style={{ width: 20, height: 20, borderRadius: 5 }} />
-        <Text style={styles.pcBrand}>{card.brand}</Text>
-        <Text style={[styles.pcBrand, { marginLeft: 'auto', fontSize: 11, letterSpacing: 1.5 }]}>{saved ? card.site.toUpperCase() : card.footer}</Text>
+        <RText style={styles.pcBrand}>{card.brand}</RText>
+        <RText style={[styles.pcBrand, { marginLeft: 'auto', fontSize: 11, letterSpacing: 1.5 }]}>{saved ? card.site.toUpperCase() : card.footer}</RText>
       </View>
     </View>
   );
@@ -531,17 +533,17 @@ function SavedFrame({ ref, stage, words, card, recap, ink, scheme, sky }: SavedP
         <View style={[styles.fill, { padding: 26, paddingTop: 70, alignItems: 'center', gap: 12 }]}>
           {stage === 'base' ? (
             <>
-              <Text style={[styles.p, { color: ink.text2 }]}>{words.base.saved.kicker}</Text>
+              <RText style={[styles.p, { color: ink.text2 }]}>{words.base.saved.kicker}</RText>
               <Heading ink={ink} heading={words.base.saved.heading} accent={words.base.saved.accent} big />
               <Obj>
                 <FlagArt width={w - 100} height={(w - 100) * 0.7} ink={ink} />
               </Obj>
-              <Text style={[styles.p, { color: ink.text2 }]}>{words.base.saved.line}</Text>
+              <RText style={[styles.p, { color: ink.text2 }]}>{words.base.saved.line}</RText>
             </>
           ) : stage === 'card' ? (
             <>
               <TrailCard card={card} width={w - 40} saved />
-              {card.savedNote ? <Text style={[styles.fine, { color: ink.text2 }]}>{card.savedNote}</Text> : null}
+              {card.savedNote ? <RText style={[styles.fine, { color: ink.text2 }]}>{card.savedNote}</RText> : null}
             </>
           ) : (
             <View style={styles.stageBody}>
@@ -551,7 +553,7 @@ function SavedFrame({ ref, stage, words, card, recap, ink, scheme, sky }: SavedP
           {stage === 'card' ? null : (
             <View style={styles.savedFoot}>
               <Image source={owlHead} style={{ width: 20, height: 20, borderRadius: 5 }} />
-              <Text style={[styles.small, { color: ink.text, fontFamily: SANS8 }]}>Sovafit · my {recap.year} climb</Text>
+              <RText style={[styles.small, { color: ink.text, fontFamily: SANS8 }]}>Sovafit · my {recap.year} climb</RText>
             </View>
           )}
         </View>
@@ -583,9 +585,13 @@ function TopRow({ ink, title, onClose, paused, onPause, muted, onMute }: { ink: 
     <View style={styles.vtop}>
       <View style={styles.who}>
         <Image source={owlHead} style={[styles.whoImg, { backgroundColor: ink.chip }]} accessible={false} />
-        <Text style={[styles.whoText, { color: ink.text }]}>{title}</Text>
+        <RText style={[styles.whoText, { color: ink.text }]}>{title}</RText>
       </View>
-      {onMute ? <IconCircle ink={ink} label={muted ? '♪̸' : '♪'} a11y={muted ? 'Sound off. Turn on' : 'Sound on. Mute'} onPress={onMute} /> : null}
+      {onMute ? (
+        <Pressable onPress={onMute} style={[styles.ib, { backgroundColor: ink.chip }]} accessibilityRole="button" accessibilityLabel={muted ? 'Sound off. Turn on' : 'Sound on. Mute'} hitSlop={6}>
+          <SoundIcon muted={muted === true} color={ink.text} />
+        </Pressable>
+      ) : null}
       {onPause ? <IconCircle ink={ink} label={paused ? '▶' : 'II'} a11y={paused ? 'Play' : 'Pause'} onPress={onPause} /> : null}
       <Pressable onPress={onClose} style={[styles.ib, { backgroundColor: ink.chip }]} accessibilityRole="button" accessibilityLabel="Close" hitSlop={6}>
         <CloseIcon size={14} color={ink.text} />
@@ -613,12 +619,12 @@ function CardActions({ ink, onSave, onShare, onAgain }: { ink: RecapInk; onSave:
         <>
           <IconCircle ink={ink} label="↓" a11y="Save" onPress={onSave} />
           <Pressable onPress={onShare} style={[styles.darkPill, { backgroundColor: ink.text }]} accessibilityRole="button">
-            <Text style={[styles.darkPillText, { color: ink === RECAP_INK.dark ? RECAP_FIXED.onDarkButton : RECAP_FIXED.onLightButton }]}>Share</Text>
+            <RText style={[styles.darkPillText, { color: ink === RECAP_INK.dark ? RECAP_FIXED.onDarkButton : RECAP_FIXED.onLightButton }]}>Share</RText>
           </Pressable>
         </>
       ) : (
         <Pressable onPress={onSave} style={[styles.darkPill, { backgroundColor: ink.text }]} accessibilityRole="button">
-          <Text style={[styles.darkPillText, { color: ink === RECAP_INK.dark ? RECAP_FIXED.onDarkButton : RECAP_FIXED.onLightButton }]}>Save</Text>
+          <RText style={[styles.darkPillText, { color: ink === RECAP_INK.dark ? RECAP_FIXED.onDarkButton : RECAP_FIXED.onLightButton }]}>Save</RText>
         </Pressable>
       )}
       <IconCircle ink={ink} label="↻" a11y="Watch again" onPress={onAgain} />
@@ -626,58 +632,67 @@ function CardActions({ ink, onSave, onShare, onAgain }: { ink: RecapInk; onSave:
   );
 }
 
+function SoundIcon({ muted, color }: { muted: boolean; color: string }) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" accessible={false}>
+      <Path d="M4 9h4l5-4v14l-5-4H4z" fill={color} />
+      {muted ? <Path d="M17 9l5 6M22 9l-5 6" /> : <Path d="M16.5 8.5a5 5 0 0 1 0 7M19.5 5.5a9 9 0 0 1 0 13" />}
+    </Svg>
+  );
+}
+
 const Obj = ({ children }: { children: ReactNode }) => <View style={styles.obj}>{children}</View>;
 
 function Heading({ ink, heading, accent, big, left }: { ink: RecapInk; heading: string; accent: string | null; big?: boolean; left?: boolean }) {
   return (
-    <Text style={[big ? styles.headBig : styles.line, left ? styles.left : null, { color: ink.text }]} accessibilityRole="header">
+    <RText style={[big ? styles.headBig : styles.line, left ? styles.left : null, { color: ink.text }]} accessibilityRole="header">
       {heading}
       {accent ? (
         <>
           {'\n'}
-          <Text style={{ color: ink.accent }}>{accent}</Text>
+          <RText style={{ color: ink.accent }}>{accent}</RText>
         </>
       ) : null}
-    </Text>
+    </RText>
   );
 }
 
 function Big({ ink, big, unit, left }: { ink: RecapInk; big: string; unit: string | null; left?: boolean }) {
   return (
-    <Text style={[styles.big, left ? styles.left : null, { color: ink.text }]} adjustsFontSizeToFit numberOfLines={1}>
+    <RText style={[styles.big, left ? styles.left : null, { color: ink.text }]} adjustsFontSizeToFit numberOfLines={1}>
       {big}
-      {unit ? <Text style={[styles.bigUnit, { color: ink.text2 }]}> {unit}</Text> : null}
-    </Text>
+      {unit ? <RText style={[styles.bigUnit, { color: ink.text2 }]}> {unit}</RText> : null}
+    </RText>
   );
 }
 
 const Chip = ({ ink, label }: { ink: RecapInk; label: string }) => (
   <View style={[styles.chip, { backgroundColor: ink.chip }]}>
-    <Text style={[styles.chipText, { color: ink.text }]}>{label}</Text>
+    <RText style={[styles.chipText, { color: ink.text }]}>{label}</RText>
   </View>
 );
 
 const Pill = ({ ink, label, onPress }: { ink: RecapInk; label: string; onPress: () => void }) => (
   <Pressable onPress={onPress} style={[styles.pill, { backgroundColor: ink.chip }]} accessibilityRole="button" hitSlop={6}>
-    <Text style={[styles.pillText, { color: ink.text }]}>{label === 'Save' ? `↓  ${label}` : label}</Text>
+    <RText style={[styles.pillText, { color: ink.text }]}>{label === 'Save' ? `↓  ${label}` : label}</RText>
   </Pressable>
 );
 
 const BigButton = ({ ink, label, onPress }: { ink: RecapInk; label: string; onPress: () => void }) => (
   <Pressable onPress={onPress} style={[styles.btn, { backgroundColor: ink.text }]} accessibilityRole="button">
-    <Text style={[styles.btnText, { color: ink === RECAP_INK.dark ? RECAP_FIXED.onDarkButton : RECAP_FIXED.onLightButton }]}>{label}</Text>
+    <RText style={[styles.btnText, { color: ink === RECAP_INK.dark ? RECAP_FIXED.onDarkButton : RECAP_FIXED.onLightButton }]}>{label}</RText>
   </Pressable>
 );
 
 const IconCircle = ({ ink, label, a11y, onPress }: { ink: RecapInk; label: string; a11y: string; onPress: () => void }) => (
   <Pressable onPress={onPress} style={[styles.ib, { backgroundColor: ink.chip }]} accessibilityRole="button" accessibilityLabel={a11y} hitSlop={6}>
-    <Text style={[styles.ibText, { color: ink.text }]}>{label}</Text>
+    <RText style={[styles.ibText, { color: ink.text }]}>{label}</RText>
   </Pressable>
 );
 
 const RoundButton = ({ ink, label, a11y, onPress }: { ink: RecapInk; label: string; a11y: string; onPress: () => void }) => (
   <Pressable onPress={onPress} style={[styles.round, { backgroundColor: ink.chip }]} accessibilityRole="button" accessibilityLabel={a11y} hitSlop={8}>
-    <Text style={[styles.roundText, { color: ink.text }]}>{label}</Text>
+    <RText style={[styles.roundText, { color: ink.text }]}>{label}</RText>
   </Pressable>
 );
 
@@ -722,7 +737,7 @@ const styles = StyleSheet.create({
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   roundText: { fontFamily: SANS8, fontSize: 22 },
   walk: { height: 40, marginHorizontal: 14, zIndex: 3 },
-  act: { flexDirection: 'row', justifyContent: 'center', paddingTop: 4, paddingBottom: 14, minHeight: 58, zIndex: 3 },
+  act: { flexDirection: 'row', justifyContent: 'center', gap: 10, paddingTop: 4, paddingBottom: 14, minHeight: 58, zIndex: 3 },
   pill: { height: 40, paddingHorizontal: 17, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   pillText: { fontFamily: SANS8, fontSize: 14 },
   btn: { height: 54, borderRadius: 999, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },

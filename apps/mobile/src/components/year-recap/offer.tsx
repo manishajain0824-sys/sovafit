@@ -3,9 +3,11 @@
 // other January day it shows on the first app open. Never over the welcome, a workout or a form.
 import { router, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text } from 'react-native';
 import { localToday, recapOfferDue, recapSummary } from '@caltracker/shared';
-import { BottomSheet, Button, TextButton } from '@/components/ui';
+import { BottomSheet, Button, SheetScrollView, TextButton } from '@/components/ui';
+import { sheetSurface } from '@/components/ui/painter-sheet';
+import { TITLE_MAX_SCALE } from '@/lib/large-text';
 import { useSession } from '@/lib/session';
 import { useYearRecap } from '@/lib/use-year-recap';
 import { useWelcomeState } from '@/lib/welcome-gate';
@@ -19,7 +21,7 @@ export function YearRecapOffer({ greetingClosed }: { greetingClosed: boolean }) 
   const userId = useSession().session?.user.id ?? null;
   const { showing: welcoming } = useWelcomeState();
   const pathname = usePathname();
-  const { text } = useTheme();
+  const { text, scheme, space } = useTheme();
   const [open, setOpen] = useState(false);
   const ready = state.status === 'ready' && userId !== null && !welcoming && pathname === '/today';
 
@@ -41,10 +43,10 @@ export function YearRecapOffer({ greetingClosed }: { greetingClosed: boolean }) 
   if (state.status !== 'ready') return null;
   const o = recapSummary(state.recap).offer;
   return (
-    <BottomSheet visible={open} onClose={() => setOpen(false)}>
-      <View style={styles.body} testID="year-recap-offer">
+    <BottomSheet visible={open} onClose={() => setOpen(false)} sheetStyle={[sheetSurface(scheme), { padding: space[6] }]}>
+      <SheetScrollView contentContainerStyle={styles.body} testID="year-recap-offer">
         <Image source={owl} style={styles.owl} resizeMode="contain" accessible={false} />
-        <Text style={[text('screenTitle'), styles.center]} accessibilityRole="header">
+        <Text style={[text('screenTitle'), styles.center]} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
           {o.heading} {o.accent}
         </Text>
         <Text style={[text('body'), styles.center]}>{o.line}</Text>
@@ -57,7 +59,7 @@ export function YearRecapOffer({ greetingClosed }: { greetingClosed: boolean }) 
         />
         <TextButton title={o.later} onPress={() => setOpen(false)} />
         <Text style={[text('caption'), styles.center]}>{o.fine}</Text>
-      </View>
+      </SheetScrollView>
     </BottomSheet>
   );
 }

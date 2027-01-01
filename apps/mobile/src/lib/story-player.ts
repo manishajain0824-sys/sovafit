@@ -36,3 +36,17 @@ export function storyBar(s: StoryState, i: number, durationMs: number | null): n
   if (i > s.index) return 0;
   return durationMs === null ? 1 : Math.min(1, s.elapsedMs / durationMs);
 }
+
+/**
+ * One tick of the auto-advance clock: the time since the last tick is worked out now, before the state update, so a
+ * lazy updater that React runs later still gets the real step (phone check 1 Jan 2027: it always got 0).
+ */
+export function storyClock(setStory: (update: (s: StoryState) => StoryState) => void, durationMs: number | null, now: () => number = Date.now) {
+  let last = now();
+  return () => {
+    const t = now();
+    const dt = t - last;
+    last = t;
+    setStory((s) => storyTick(s, dt, durationMs));
+  };
+}

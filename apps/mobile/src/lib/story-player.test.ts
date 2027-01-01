@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { storyBack, storyBar, storyDuration, storyNext, storyPause, storyStart, storyTick, STORY_CARD_MS } from './story-player';
+import { storyBack, storyBar, storyClock, storyDuration, storyNext, storyPause, storyStart, storyTick, STORY_CARD_MS, type StoryState } from './story-player';
 
 const cards = ['base', 'trail', 'goal', 'card'] as const;
 
@@ -43,5 +43,21 @@ describe('story player', () => {
     const s = storyTick({ ...storyStart(3), index: 1 }, STORY_CARD_MS / 2, STORY_CARD_MS);
     expect([0, 1, 2].map((i) => storyBar(s, i, STORY_CARD_MS))).toEqual([1, 0.5, 0]);
     expect(storyBar({ ...s, index: 2 }, 2, null)).toBe(1);
+  });
+});
+
+describe('storyClock: the auto-advance clock', () => {
+  it('moves the story on by the real time between ticks, even when React runs the updater later', () => {
+    let now = 1000;
+    let s = storyStart(3);
+    const queued: Array<(s: StoryState) => StoryState> = [];
+    const tick = storyClock((f) => queued.push(f), STORY_CARD_MS, () => now);
+    for (let i = 0; i < 51; i++) {
+      now += 100;
+      tick();
+    }
+    // React applies the updates after the ticks (lazy updaters): the steps must already be worked out.
+    for (const f of queued) s = f(s);
+    expect(s.index).toBe(1);
   });
 });
