@@ -126,7 +126,7 @@ describe('the draft', () => {
     expect(mealFlags(d, fish).map((f) => [f.source.name, f.check.state])).toEqual([['Salmon and potatoes', 'has'], ['House energy bites', 'unknown']]);
     const clean = dropFlagged(d, LIB, fish);
     expect(mealFlags(clean.draft, fish)).toEqual([]);
-    expect(clean.short).toEqual([{ slot: 'Snack', only: expect.objectContaining({ name: 'Yogurt and berries' }) }]);
+    expect(clean.short).toEqual([{ slot: 'Snack', only: expect.objectContaining({ name: 'Yogurt and berries' }) as unknown }]);
   });
 });
 

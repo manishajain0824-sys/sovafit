@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   checkAll,
   draftAverage,
@@ -277,7 +277,8 @@ export function MealSwapCard({
       </p>
       {live ? (
         <>
-          {choices.map((c) => (
+          {/* The results take their place, so they are in view above a phone's keyboard. */}
+          {(searching ? [] : choices).map((c) => (
             <DishRow key={c.source.id} name={c.source.name} sub={words(c)} onClick={() => onPick(place, c)} />
           ))}
           {searching ? <DishSearch draft={draft} reads={reads} without={card.without} sub={(s) => words(mealSwapChoice(draft.plan, place, s))} onPick={(s) => onPick(place, mealSwapChoice(draft.plan, place, s))} /> : null}
@@ -320,6 +321,10 @@ export function MealStartCard({
     return 0;
   });
   const [said, setSaid] = useState('');
+  const box = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    if (byEnd && live) box.current?.scrollIntoView?.({ block: 'end' });
+  }, [byEnd, live]);
   const days = draftWeek(today, turned);
   const turn = (by: number) => {
     setTurned((w) => Math.min(LAST_WEEK, Math.max(0, w + by)));
@@ -327,7 +332,7 @@ export function MealStartCard({
   };
   const end = start ? mealPlanEnd(start, weeks) : null;
   return (
-    <fieldset className={`${base.hero} ${styles.hero} ${live ? '' : styles.off}`} disabled={!live || inert} aria-label="Start and length">
+    <fieldset ref={box} className={`${base.hero} ${styles.hero} ${live ? '' : styles.off}`} disabled={!live || inert} aria-label="Start and length">
       {/* The week's Thursday names its month. */}
       <p className={base.lab}>Start and length · {draftMonthName(days[3]!.date)}</p>
       <div className={styles.days}>
