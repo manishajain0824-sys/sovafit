@@ -1493,6 +1493,7 @@ export {
   METRIC_RANGE_LABELS,
   canDeleteMetricEntry,
   canEditMetricEntry,
+  metricChartEntries,
   metricDailyEntries,
   metricRangeWindow,
   metricSummary,
@@ -1681,6 +1682,7 @@ export {
   suggestionNotes,
   roundCalories,
   safeRateLb,
+  SAFE_GAIN_PCT_PER_WEEK,
   setGoalCalories,
   typeIntoGoal,
   typedGoal,
@@ -2184,3 +2186,5 @@ export {
 export type { ReportVersionFacts, ReportVersionKind, ReportVersionLine, ReportVersionRow } from './messages/report-versions';
 export * from './nutrition/recipe-batch';
 export { LEVEL_STEP_KCAL, levelDays, levelExtra, levelExtraForLowest, levelLimits, levelRatio, levelStep, levelTarget, type LevelGroup } from './food/week-level';
+export { GOAL_MAX_GRAMS, GOAL_MAX_KCAL, dailyLimits, dailyStep, goalAtKcal, goalWithGrams, recommendedRange, sameGoal, type DailyLimits, type RecommendedRange } from './food/daily-calories';
+export * from './assistant/index';

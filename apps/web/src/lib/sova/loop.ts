@@ -1,0 +1,144 @@
+import { ASSISTANT_LIMITS, assistantTool, type AssistantBlock, type AssistantReply, type AssistantTurn, type SendMessageToolArgs } from '@caltracker/shared';
+import { runReadTool, type SovaReads, type SovaView, type ToolScope } from './tools';
+
+// Sova's loop runs in the coach's browser (plan 3.1 D): it sends the conversation to the proxy, runs read tools here
+// with the coach's own sign-in, and stops a `send_message` call at a card. This module never imports an action, a
+// write or the card's send (lib/sova/send.ts): the only way to send is the coach's click on the Confirm button
+// (components/sova/confirm-card.tsx). sova-imports.test.ts checks that.
+
+export type ProxyAnswer = { ok: true; reply: AssistantReply } | { ok: false; code: string };
+export type ProxyCall = (body: { today: string; messages: AssistantTurn[] }) => Promise<ProxyAnswer>;
+
+/** The conversation so far, and which clients' data it holds (every read is tagged). */
+export type SovaThread = { turns: AssistantTurn[]; clients: string[]; clientText: boolean };
+export const emptyThread = (): SovaThread => ({ turns: [], clients: [], clientText: false });
+
+/** What the card shows and sends: built from checked arguments, the recipient fixed to one id. */
+export type SovaCardSpec = { clientId: string; clientName: string; body: string; tainted: boolean };
+
+export type SovaAnswer = {
+  texts: string[];
+  views: SovaView[];
+  /** Client ids whose data this answer read ("What Sova read"). */
+  read: string[];
+  card: SovaCardSpec | null;
+  error: string | null;
+};
+
+const ERRORS: Record<string, string> = {
+  rate_limited: 'That’s a lot of questions in a minute. Wait a moment, then ask again.',
+  call_cap: 'That took too many steps. Try a simpler question.',
+  too_large: 'This chat is too long. Start a new chat with the + button.',
+  spend_cap: 'This chat is too long. Start a new chat with the + button.',
+  sign_in: 'Sign in again to use Sova.',
+  assistant_off: 'Sova is switched off.',
+  not_coach: 'Sova is switched off.',
+};
+const errorText = (code: string) => ERRORS[code] ?? 'Sova can’t answer right now. Try again in a minute.';
+
+const CARD_DRAWN = 'A card is shown to the coach to check; nothing is sent until the coach presses Confirm.';
+
+type ProposedSend = SendMessageToolArgs;
+
+type RunResult = {
+  turns: AssistantTurn[];
+  texts: string[];
+  views: SovaView[];
+  read: Set<string>;
+  clientText: boolean;
+  /** The first valid send_message call, with whether the context held client-written text then. */
+  proposal: { args: ProposedSend; contextClients: Set<string>; clientText: boolean } | null;
+  error: string | null;
+};
+
+const uniq = (xs: Iterable<string>) => [...new Set(xs)];
+
+/**
+ * Runs model calls until the model stops asking for tools, or the per-question cap. Read tools run here; a send_message
+ * call never runs: its checked arguments come back as a proposal, and the model is told a card was drawn.
+ */
+async function run(turns: AssistantTurn[], ctx: { today: string; proxy: ProxyCall; reads: SovaReads; scope: ToolScope; known: Set<string>; clientText: boolean }): Promise<RunResult> {
+  const out: RunResult = { turns: [...turns], texts: [], views: [], read: new Set(), clientText: ctx.clientText, proposal: null, error: null };
+  const contextClients = new Set(ctx.known);
+  for (let call = 0; call < ASSISTANT_LIMITS.maxCallsPerQuestion; call++) {
+    const answer = await ctx.proxy({ today: ctx.today, messages: out.turns });
+    if (!answer.ok) return { ...out, error: errorText(answer.code) };
+    const content: AssistantBlock[] = answer.reply.content;
+    if (content.length === 0) return { ...out, error: errorText('empty') };
+    out.turns.push({ role: 'assistant', content });
+    for (const b of content) if (b.type === 'text') out.texts.push(b.text);
+    const calls = content.filter((b): b is Extract<AssistantBlock, { type: 'tool_use' }> => b.type === 'tool_use');
+    if (calls.length === 0) return out;
+    const results = [];
+    for (const c of calls) {
+      const tool = assistantTool(c.name);
+      if (tool?.kind === 'confirm') {
+        const parsed = tool.args.safeParse(c.input);
+        const okFor = parsed.success && (!ctx.scope.onlyClient || (parsed.data as ProposedSend).client_id === ctx.scope.onlyClient);
+        if (!okFor || out.proposal) {
+          results.push({ type: 'tool_result' as const, tool_use_id: c.id, content: JSON.stringify({ error: out.proposal ? 'one_card_at_a_time' : 'bad_arguments' }), is_error: true });
+          continue;
+        }
+        out.proposal = { args: parsed.data as ProposedSend, contextClients: new Set(contextClients), clientText: out.clientText };
+        results.push({ type: 'tool_result' as const, tool_use_id: c.id, content: JSON.stringify({ result: CARD_DRAWN }) });
+        continue;
+      }
+      const r = await runReadTool(c.name, c.input, ctx.reads, ctx.scope);
+      for (const id of r.clientIds) {
+        out.read.add(id);
+        contextClients.add(id);
+      }
+      if (r.clientText) out.clientText = true;
+      if (r.view) out.views.push(r.view);
+      results.push({ type: 'tool_result' as const, tool_use_id: c.id, content: r.content, ...(r.isError ? { is_error: true } : {}) });
+    }
+    out.turns.push({ role: 'user', content: results });
+  }
+  // Still asking for tools after the cap: this question's turns are dropped (the thread must end on an answer).
+  return { ...out, error: errorText('call_cap') };
+}
+
+/** Keeps the thread under the proxy's message cap, dropping whole old questions from the start. */
+function trimmed(turns: AssistantTurn[]): AssistantTurn[] {
+  let t = turns;
+  while (t.length > ASSISTANT_LIMITS.maxMessages - 14) {
+    const next = t.findIndex((m, i) => i > 0 && m.role === 'user' && typeof m.content === 'string');
+    if (next < 0) return [];
+    t = t.slice(next);
+  }
+  return t;
+}
+
+export async function askSova(input: { thread: SovaThread; question: string; today: string; proxy: ProxyCall; reads: SovaReads }): Promise<{ thread: SovaThread; answer: SovaAnswer }> {
+  const { thread, question, today, proxy, reads } = input;
+  const start: AssistantTurn[] = [...trimmed(thread.turns), { role: 'user', content: question }];
+  const main = await run(start, { today, proxy, reads, scope: {}, known: new Set(thread.clients), clientText: thread.clientText });
+  const answer: SovaAnswer = { texts: main.texts, views: main.views, read: uniq(main.read), card: null, error: main.error };
+  if (main.error) return { thread, answer };
+
+  const p = main.proposal;
+  if (p) {
+    const names = new Map((await reads.clients().catch(() => [])).map((c) => [c.id, c.name]));
+    const name = names.get(p.args.client_id);
+    const others = [...p.contextClients].some((id) => id !== p.args.client_id);
+    if (!name) {
+      // Not a current client of this workspace: no card.
+    } else if (!others) {
+      answer.card = { clientId: p.args.client_id, clientName: name, body: p.args.body, tainted: p.clientText };
+    } else {
+      // The context held other clients' data: write the draft again in a fresh context that sees only this client's
+      // data and the coach's own words (plan 3.7, G18). Its texts are not shown; only its card is.
+      const redraft = await run([{ role: 'user', content: question }], { today, proxy, reads, scope: { onlyClient: p.args.client_id }, known: new Set(), clientText: false });
+      const q = redraft.proposal;
+      if (!redraft.error && q && q.args.client_id === p.args.client_id) {
+        answer.card = { clientId: q.args.client_id, clientName: name, body: q.args.body, tainted: q.clientText };
+        for (const id of redraft.read) if (!answer.read.includes(id)) answer.read.push(id);
+      }
+    }
+    if (!answer.card) answer.texts = [...answer.texts.filter((t) => t.trim()), 'I couldn’t prepare that card. Try asking again.'];
+  }
+  return {
+    thread: { turns: main.turns, clients: uniq([...thread.clients, ...main.read]), clientText: thread.clientText || main.clientText },
+    answer,
+  };
+}

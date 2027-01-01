@@ -318,3 +318,11 @@
 @media (max-width: 599.98px) {
   .inboxPane, .threadPane { border-width: 0; box-shadow: none; }
 }
+
+/* Sova's button sits bottom right: the write box and the note in its place stop short of it. */
+:global(html[data-sova]) .composer { padding-right: var(--sova-gutter); }
+:global(html[data-sova]) .readOnlyNote { padding-right: var(--sova-gutter); }
+/* On a phone the chat runs to the window's edge, so it needs the page gutter's width more. */
+@media (max-width: 599.98px) {
+  :global(html[data-sova]) .composer, :global(html[data-sova]) .readOnlyNote { padding-right: calc(var(--sova-gutter) + var(--ct-space-4)); }
+}

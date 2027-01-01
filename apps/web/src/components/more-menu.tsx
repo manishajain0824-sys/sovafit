@@ -37,6 +37,7 @@ export function MoreMenu({
   disabled = false,
   busy = false,
   sheetOnPhone = false,
+  sheetRows = false,
   title,
   trigger,
   className,
@@ -49,6 +50,8 @@ export function MoreMenu({
   busy?: boolean;
   /** On a phone the menu is an action sheet along the bottom of the screen, over a dimmed page (UI rules §5.5). */
   sheetOnPhone?: boolean;
+  /** With `sheetOnPhone`: a grab bar, each action a filled row with its icon in a box, and Cancel under them. */
+  sheetRows?: boolean;
   /** A short line at the top of the phone action sheet saying what it is for ("Biceps · only for Maya"). */
   title?: string | undefined;
   /**
@@ -68,6 +71,7 @@ export function MoreMenu({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLUListElement>(null);
   const itemsRef = useRef<(HTMLButtonElement | null)[]>([]);
+  const cancelRef = useRef<HTMLButtonElement>(null);
 
   useLayoutEffect(() => {
     const button = buttonRef.current;
@@ -89,7 +93,9 @@ export function MoreMenu({
   }, [open]);
 
   function onMenuKey(e: KeyboardEvent<HTMLUListElement>) {
-    const els = itemsRef.current.filter((x): x is HTMLButtonElement => x != null && !x.disabled);
+    // Cancel counts only where it is shown (the phone sheet).
+    const cancel = cancelRef.current?.offsetParent ? cancelRef.current : null;
+    const els = [...itemsRef.current, cancel].filter((x): x is HTMLButtonElement => x != null && !x.disabled);
     const at = els.indexOf(document.activeElement as HTMLButtonElement);
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -105,7 +111,7 @@ export function MoreMenu({
   }
 
   return (
-    <div ref={wrapRef} className={cx(styles.wrap, sheetOnPhone && styles.sheetOnPhone, className)}>
+    <div ref={wrapRef} className={cx(styles.wrap, sheetOnPhone && styles.sheetOnPhone, sheetRows && styles.sheetRows, className)}>
       <button
         type="button"
         ref={buttonRef}
@@ -134,6 +140,7 @@ export function MoreMenu({
       ) : null}
       {open ? (
         <ul id={menuId} ref={menuRef} role="menu" aria-label={label} className={styles.menu} onKeyDown={onMenuKey}>
+          {sheetRows ? <li role="none" className={styles.grab} aria-hidden="true" /> : null}
           {sheetOnPhone && title ? (
             // Seen on the phone sheet only; the menu's name already says what it is for.
             <li role="none" className={styles.sheetTitle}>
@@ -158,7 +165,7 @@ export function MoreMenu({
                   item.onSelect();
                 }}
               >
-                {item.icon}
+                {sheetRows && item.icon ? <span className={styles.iconBox}>{item.icon}</span> : item.icon}
                 {item.hint ? (
                   <span className={styles.itemText}>
                     <span>{item.label}</span>
@@ -170,6 +177,22 @@ export function MoreMenu({
               </button>
             </li>
           ))}
+          {sheetRows ? (
+            <li role="none" className={styles.cancelRow}>
+              <button
+                type="button"
+                role="menuitem"
+                ref={cancelRef}
+                className={styles.cancel}
+                onClick={() => {
+                  setOpen(false);
+                  buttonRef.current?.focus();
+                }}
+              >
+                Cancel
+              </button>
+            </li>
+          ) : null}
         </ul>
       ) : null}
     </div>

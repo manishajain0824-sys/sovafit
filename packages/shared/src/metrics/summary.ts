@@ -143,6 +143,14 @@ export function metricDailyEntries<K extends string>(entries: readonly MetricEnt
   return [...byDate.values()].sort((a, b) => (a.measuredOn < b.measuredOn ? -1 : a.measuredOn > b.measuredOn ? 1 : 0));
 }
 
+/**
+ * The readings a chart averages. A daily total (steps, sleep) is one value per day, the one the day shows, so two
+ * phones' totals are never averaged; any other metric keeps every reading.
+ */
+export function metricChartEntries<K extends string>(entries: readonly MetricEntry<K>[], key: K): MetricEntry<K>[] {
+  return isDailyTotalKey(key) ? metricDailyEntries(entries, key) : entries.filter((e) => e.metricKey === key);
+}
+
 export interface MetricSummary<K extends string = MetricKey> {
   key: K;
   /** The latest value of all time (not only the range), or null if never measured. */
