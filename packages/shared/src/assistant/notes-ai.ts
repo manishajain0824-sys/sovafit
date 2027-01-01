@@ -66,10 +66,10 @@ function numbersIn(text: string) {
     if (/^\s*(?:min|minute)/.test(s.slice(m.index + m[0].length))) seconds.add(n * 60);
   }
   for (const n of plain) seconds.add(n);
-  for (const m of s.matchAll(/(\d+(?:\.\d+)?)\s*(?:m|min|mins|minutes?)(?![a-z])/g)) seconds.add(Number(m[1]) * 60);
+  for (const m of s.matchAll(/(?<!\d)(\d+(?:\.\d+)?)\s*(?:m|min|mins|minutes?)(?![a-z])/g)) seconds.add(Number(m[1]) * 60);
   for (const m of s.matchAll(/(\d{1,2}):([0-5]\d)/g)) seconds.add(Number(m[1]) * 60 + Number(m[2]));
   for (const n of plain) metres.add(n);
-  for (const m of s.matchAll(/(\d+(?:\.\d+)?)\s*k(?:m|ms)?(?![a-z])/g)) metres.add(Math.round(Number(m[1]) * 1000));
+  for (const m of s.matchAll(/(?<!\d)(\d+(?:\.\d+)?)\s*k(?:m|ms)?(?![a-z])/g)) metres.add(Math.round(Number(m[1]) * 1000));
   return { plain, seconds, metres };
 }
 

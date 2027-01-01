@@ -19,7 +19,9 @@ function says(question: string, name: string, cautious: boolean): boolean {
   const found = question.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${escape(name).replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}])`, 'giu'));
   for (const m of found) {
     if (!cautious) return true;
-    const starts = /(^|[.!?\n])\s*$/.test(question.slice(0, m.index));
+    const before = question.slice(0, m.index);
+    const said = before.trimEnd();
+    const starts = said === '' || /[.!?]$/.test(said.slice(-1)) || before.slice(said.length).includes('\n');
     if (!starts && /^\p{Lu}/u.test(m[0])) return true;
   }
   return false;

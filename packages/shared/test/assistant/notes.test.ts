@@ -96,6 +96,50 @@ describe('a whole paste', () => {
   });
 });
 
+describe('headings, as they were read before the patterns were rewritten', () => {
+  const day = (line: string) => { const w = readNotes(`${line}\nBench 3x10`, [JORDAN, SAM]).weeks[0]!.workouts[0]!; return [w.day, w.weekday, w.title, w.optional]; };
+  it.each<[string, (string | number | boolean | null)[]]>([
+    ['Day 1 :- "Push"', ['Day 1', null, 'Push', false]],
+    ['Day 2 - Pull (on Monday): heavy', ['Day 2', 1, 'Pull heavy', false]],
+    ['Day 2 Carbon Friday', ['Day 2', 5, 'Carb', false]],
+    ['Day 3 (Optional): Legs', ['Day 3', null, 'Legs', true]],
+    ['Day 3 Legs (optional) - core', ['Day 3', null, 'Legs core', true]],
+    ['Day 1 Push (Jordan)', ['Day 1', null, 'Push', false]],
+    ["Day 1 Jordan Park's push with Sam", ['Day 1', null, 'Push', false]],
+    ['session b... Arms --', ['Session B', null, 'Arms', false]],
+    ['Tues: -', [null, 2, null, false]],
+  ])('reads %s', (line, want) => expect(day(line)).toEqual(want));
+  it('reads week ranges and lines that only say who it is for', () => {
+    expect(readNotes('Weeks 2 to 3: base\nBench 3x8\nWeek 4-5\nBench 3x8\nWeek 6\nBench 3x8').weeks.map((w) => w.label)).toEqual(['Weeks 2–3', 'Weeks 4–5', 'Week 6']);
+    for (const line of ['Client: Jordan Park', 'for Jordan', 'Name - Sam Lee', 'Jordan:']) expect(readNotes(`${line}\nBench 3x8`, [JORDAN, SAM]).weeks[0]!.workouts[0]).toMatchObject({ title: null, left: [] });
+    expect(readNotes('Athlete\nBench 3x8', [{ id: '9', name: 'Athlete' }]).weeks[0]!.workouts[0]!.left).toEqual([]);
+  });
+  it('reads loose spacing and signs around the sets', () => {
+    expect(words('Bench (  3  sets   of  10   reps   each   side  ) @ 20 kg')).toBe('Bench | 3 × 10 each · 20 kg');
+    expect(words('.. Row -- 3 sets, 8 - 10 | keep the back flat')).toBe('Row | 3 × 8–10 | keep the back flat');
+    expect(words('Bench 1x5    %')).toBeNull();
+  });
+});
+
+describe('the longest paste, made to be slow', () => {
+  const fill = (start: string, unit: string, end: string) => start + unit.repeat(Math.floor((6000 - start.length - end.length) / unit.length)) + end;
+  // Twenty reads take a few ms; with patterns that grow with the square of the text they took most of a second or more.
+  const ms = (read: () => unknown) => { const t = performance.now(); for (let i = 0; i < 20; i += 1) read(); return performance.now() - t; };
+  it.each([
+    ['brackets after sets', fill('3x10 a', '(', 'a')],
+    ['dots', fill('a', '.', 'a')],
+    ['dots and spaces', fill('a', '. ', 'a')],
+    ['quotes', fill('a', '"', 'a')],
+    ['closing brackets', fill('a', ')', 'a')],
+    ['colons after a day', fill('day 1', ':', 'a')],
+  ])('reads a paste of %s at once', (_, text) => expect(ms(() => readNotes(text, [JORDAN]))).toBeLessThan(100));
+  it.each([
+    ['sets', fill('1 sets', ' ', 'a')],
+    ['reps', fill('1x5', ' ', '%')],
+    ['each', fill('1x5 each', ' ', '%')],
+  ])('reads a line of spaces after %s at once', (_, text) => expect(ms(() => readExerciseLine(text))).toBeLessThan(100));
+});
+
 describe('clients', () => {
   it('finds who the notes name, and takes every known name out', () => {
     expect(clientsSaid('Push day for Jordan', [JORDAN, SAM])).toEqual([JORDAN]);

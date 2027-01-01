@@ -60,6 +60,31 @@ const tidy = (line: string) =>
     .replace(/^\s*(?:[-*•·▪◦‣]\s*|\d{1,2}[.)]\s+)/, '')
     .trim();
 
+// The reader runs on a coach's whole paste, on the server too, so its time must grow only in step with the text. Two
+// open-ended repeats of the same characters side by side, or one tied to the end of the line, can take the square of
+// it: those are read by the small steps below instead.
+
+/** `s` without the characters `lead` matches at its start, then those `trail` matches at its end. */
+function peel(s: string, lead: RegExp | null, trail: RegExp): string {
+  let from = 0;
+  let to = s.length;
+  while (lead && from < to && lead.test(s.charAt(from))) from += 1;
+  while (to > from && trail.test(s.charAt(to - 1))) to -= 1;
+  return s.slice(from, to);
+}
+/** `s` without the spaces, and then one `sign`, at its end or start. */
+function peelEnd(s: string, sign: RegExp): string {
+  const t = s.trimEnd();
+  const m = sign.exec(t);
+  return m ? t.slice(0, m.index) : t;
+}
+function peelStart(s: string, signs: string): string {
+  const t = s.trimStart();
+  return t && signs.includes(t.charAt(0)) ? t.slice(1) : t;
+}
+/** What follows a word taken out of a heading: "(optional): Push" leaves "Push". */
+const afterWord = (s: string) => peelStart(peelStart(s, ')'), ':-').trimStart();
+
 // ---------------------------------------------------------------------------------------------------------------------
 // One exercise line
 
@@ -67,10 +92,10 @@ const SECONDS = `(?:seconds?|secs?|s|")`;
 const MINUTES = `(?:minutes?|mins?|min)`;
 const AMOUNT =
   `(?:(?<clockM>\\d{1,2}):(?<clockS>[0-5]\\d)|(?<secs>\\d{1,4})\\s*${SECONDS}|(?<mins>\\d{1,3}(?:\\.5)?)\\s*${MINUTES}|(?<km>\\d{1,3}(?:\\.\\d{1,3})?)\\s*km|(?<metres>\\d{1,5})\\s*(?:metres?|meters?|m)` +
-  `|(?<lo>\\d{1,3})(?:\\s*(?:-|to)\\s*(?<hi>\\d{1,3}))?\\s*(?:reps?)?|(?:to\\s+)?(?<max>max(?:\\s+reps)?|failure|amrap))`;
-const EACH = `(?<each>\\s*(?:each|e\\/s|per|\\/)\\s*(?:side|leg|arm)?(?![a-z]))?`;
+  `|(?<lo>\\d{1,3})(?:\\s*(?:-|to)\\s*(?<hi>\\d{1,3}))?(?:\\s*reps?)?|(?:to\\s+)?(?<max>max(?:\\s+reps)?|failure|amrap))`;
+const EACH = `(?<each>\\s*(?:each|e\\/s|per|\\/)(?:\\s*(?:side|leg|arm))?(?![a-z]))?`;
 const END = `(?![a-z0-9%]|\\.\\d|\\s*(?:kgs?|kilos?|lbs?|pounds?|rir|rpe|%)(?![a-z]))`;
-const SETS = new RegExp(`(?<![a-z0-9./:])(?<sets>\\d{1,2})\\s*(?:x|\\*|sets?\\s*(?:of|x|,)?)\\s*${AMOUNT}${EACH}${END}`, 'gi');
+const SETS = new RegExp(`(?<![a-z0-9./:])(?<sets>\\d{1,2})\\s*(?:x|\\*|sets?(?:\\s*(?:of|x|,))?)\\s*${AMOUNT}${EACH}${END}`, 'gi');
 const WEIGHT = /(?:@\s*|(?<![a-z])(?:at|with|w\/)\s+)?(?<![a-z0-9./x-])(\d{1,4}(?:\.\d{1,2})?)\s*(kgs?|kilos?|lbs?|pounds?)(?![a-z])(\s*(?:each(?:\s+(?:side|hand|arm|db|dumbbell))?|(?:per|\/)\s*(?:side|hand|arm|db|dumbbell)|ea)(?![a-z]))?/gi;
 const REST_TIME = `(?:(\\d{1,2}):([0-5]\\d)|(\\d{1,4})\\s*${SECONDS}|(\\d{1,2}(?:\\.5)?)\\s*${MINUTES})`;
 const BETWEEN = `(?:\\s*(?:between|after)\\s+(?:each\\s+|every\\s+|all\\s+)?sets?)?`;
@@ -139,7 +164,7 @@ export function readExerciseLine(raw: string, known: (name: string) => boolean =
     s = s.replace(one[0]![0], GAP);
   }
   if (!sane(spec)) return null;
-  const parts = s.split(/[,;]|\s\|\s/).map((p) => p.replace(/^[\s:.\-–@)]+|[\s:.\-–@(]+$/g, '').trim()).filter((p) => p !== '');
+  const parts = s.split(/[,;]|\s\|\s/).map((p) => peel(p, /[\s:.\-–@)]/, /[\s:.\-–@(]/)).filter((p) => p !== '');
   const [name, ...rest] = parts;
   if (!name || name.length > NAME_MAX || !isHint(name)) return null;
   if (!known(name) && (/\d/.test(name) || NOT_A_NAME.test(name))) return null;
@@ -188,28 +213,50 @@ export function isInstruction(line: string): boolean {
 // ---------------------------------------------------------------------------------------------------------------------
 // Headings
 
-const WEEK = /^weeks?\s*(\d{1,2}(?:\s*(?:-|to)\s*\d{1,2})?)(?![a-z0-9])\s*[:.\-)]*\s*(.*)$/i;
-const DAY = /^(day|session|workout)\s*(\d{1,2}|[a-g])(?![a-z0-9])\s*[:.\-)]*\s*(.*)$/i;
-const WEEKDAY = /^(sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:s|nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?)(?![a-z])\s*[:.\-)]*\s*(.*)$/i;
+// Only the start of the line; `afterHeading` reads what follows.
+const WEEK = /^weeks?\s*(\d{1,2})(?:\s*(?:-|to)\s*(\d{1,2}))?(?![a-z0-9])/i;
+const DAY = /^(day|session|workout)\s*(\d{1,2}|[a-g])(?![a-z0-9])/i;
+const WEEKDAY = /^(sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:s|nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?)(?![a-z])/i;
+const afterHeading = (line: string, m: RegExpExecArray) => line.slice(m[0].length).trimStart().replace(/^[:.\-)]+/, '').trimStart();
 const SPLIT_WORD = '(?:push|pull|legs?|upper(?: body)?|lower(?: body)?|full body|chest|back|shoulders?|arms?|biceps|triceps|glutes?|hamstrings?|quads?|core|abs|cardio|conditioning|strength|recovery|mobility)';
 const SPLIT = new RegExp(`^(?:optional\\s+)?${SPLIT_WORD}(?:\\s*(?:&|and|\\+|/|,)\\s*${SPLIT_WORD})*(?:\\s+(?:day|workout|session))?(?:\\s+[a-d1-9])?(?:\\s*\\(optional\\))?$`, 'i');
 const SECTION = /^(?:warm-? ?up|cool-? ?down|main(?: lifts?| work)?|strength|accessor(?:y|ies)(?: work)?|finisher|conditioning|cardio|core|abs|mobility|stretch(?:es|ing)?)$/i;
 const TITLE = /(?:^|\s)(?:day|workout|session|program|programme|plan|block|split)$/i;
 const PROGRAM = /^(?:\d{1,2}[- ]?(?:week|day)s?\s+)?(?:[a-z'&/ -]{0,50}\s)?(?:program|programme|plan|block|split)$/i;
-const CLIENT = /^(?:client|for|name|athlete)\s*[:-]?\s*(.+)$/i;
+const CLIENT = /^(?:client|for|name|athlete)(?=.)/i;
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const heading = (s: string) => s.replace(/[\s:.\-–]+$/, '').replace(/^["(]+|[")]+$/g, '').trim();
+const heading = (s: string) => peel(peel(s, null, /[\s:.\-–]/), /["(]/, /[")]/).trim();
 const weekdayOf = (word: string) => WEEKDAY_WORDS.findIndex((w) => w.startsWith(word.toLowerCase().slice(0, 3)));
+
+/** "Push (on Monday)" without its first weekday. */
+function withoutWeekday(s: string): string {
+  const m = /sunday|monday|tuesday|wednesday|thursday|friday|saturday/i.exec(s);
+  if (!m) return s;
+  const before = s.slice(0, m.index);
+  const start = before.trimEnd();
+  const on = start !== before && /on$/i.test(start) ? start.slice(0, -2) : before;
+  return `${peelEnd(on, /\($/)} ${afterWord(s.slice(m.index + m[0].length))}`;
+}
 
 /** A heading without the client's name in it ("Push day for Jordan"): a workout's name is saved and shown to clients. */
 function titleOf(text: string, clients: readonly NamedClient[]): { title: string | null; optional: boolean } {
   const optional = /(?<![a-z])optional(?![a-z])/i.test(text);
   let s = heading(text);
   if (clientsSaid(s, clients).length > 0) {
-    s = withoutClientNames(s, clients, '\uE002').replace(/\uE002's/g, '\uE002').replace(/\s*(?:[-,:(]|for|with|client)?\s*\uE002(?:\s*\uE002)*\)?/gi, ' ');
+    // "Push day (for Jordan)": the word or sign before the name goes with it, and a bracket right after it.
+    const around = withoutClientNames(s, clients, '\uE002').replace(/\uE002's/g, '\uE002').split('\uE002');
+    s = around
+      .map((part, i) => (i > 0 && part.startsWith(')') ? part.slice(1) : part))
+      .map((part, i) => (i < around.length - 1 ? peelEnd(part, /(?:[-,:(]|for|with|client)$/i) : part))
+      .join(' ');
   }
-  s = heading(s.replace(/\(?\s*(?<![a-z])optional(?![a-z])\s*\)?\s*[:-]?/gi, ' ').replace(/\s+/g, ' '));
+  const parts = s.split(/(?<![a-z])optional(?![a-z])/i);
+  s = parts
+    .map((part, i) => (i > 0 ? afterWord(part) : part))
+    .map((part, i) => (i < parts.length - 1 ? peelEnd(part, /\($/) : part))
+    .join(' ');
+  s = heading(s.replace(/\s+/g, ' '));
   return { title: s ? capital(s).slice(0, NAME_MAX) : null, optional };
 }
 
@@ -254,7 +301,7 @@ export function readNotes(text: string, clients: readonly NamedClient[] = [], kn
     const sets = isSetsLine(line);
     const week = sets ? null : WEEK.exec(line);
     if (week) {
-      weeks.push({ label: `${/-|to/.test(week[1]!) ? 'Weeks' : 'Week'} ${week[1]!.replace(/\s*(?:-|to)\s*/, '–')}`, workouts: [] });
+      weeks.push({ label: week[2] ? `Weeks ${week[1]}–${week[2]}` : `Week ${week[1]}`, workouts: [] });
       // Until a day says otherwise, what follows is the week's one workout.
       const only = blank();
       w = only;
@@ -267,14 +314,14 @@ export function readNotes(text: string, clients: readonly NamedClient[] = [], kn
     const weekday = day ? null : WEEKDAY.exec(line);
     if ((day || weekday) && !(sets && weekday && !/^[a-z]+\s*[:.\-)]/i.test(line))) {
       const label = day ? `${capital(day[1]!.toLowerCase())} ${day[2]!.toUpperCase()}` : null;
-      let tail = day ? day[3]! : weekday![2]!;
+      let tail = afterHeading(line, (day ?? weekday)!);
       const next = blank(label);
       if (weekday) next.weekday = weekdayOf(weekday[1]!);
       else {
         const named = /(?<![a-z])(sunday|monday|tuesday|wednesday|thursday|friday|saturday)(?![a-z])/i.exec(tail);
         if (named && !isSetsLine(tail)) {
           next.weekday = weekdayOf(named[1]!);
-          tail = tail.replace(/\(?\s*(?:on\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\s*\)?\s*[:-]?/i, ' ');
+          tail = withoutWeekday(tail);
         }
       }
       const last = weeks.at(-1)!.workouts.at(-1);
@@ -309,7 +356,7 @@ export function readNotes(text: string, clients: readonly NamedClient[] = [], kn
     const who = clientsSaid(line, clients);
     if (who.length > 0) {
       // A line that only says who it is for.
-      const named = CLIENT.exec(line)?.[1] ?? line;
+      const named = line.replace(CLIENT, '');
       if (!/[a-z]/i.test(withoutClientNames(named, clients, ' ').replace(/'s\b|\b(?:for|client|name|notes?)\b/gi, ''))) continue;
     }
     const t = titleOf(line, clients);

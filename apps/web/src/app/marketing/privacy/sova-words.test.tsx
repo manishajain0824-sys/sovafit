@@ -22,8 +22,8 @@ const TURNING_OFF =
 const NOT_KEPT =
   "Sovafit does not save your coach's conversations with Sova. A message Sova drafts is sent to you only when your coach confirms it.";
 
-// Thumbs on Sova's answers (migration 20261231290000_assistant_feedback, drawing free-v1). Wording waits for the
-// product owner's yes.
+// Thumbs on Sova's answers (migration 20261231290000_assistant_feedback, drawing free-v1). Wording
+// approved by the product owner on 1 Jan 2027.
 const FEEDBACK =
   "When your coach rates an answer from Sova with a thumb up or down, we keep the kind of answer, the thumb and any reason they pick, linked to your coach's account. Your coach's question is kept only if they choose to share it with Sovafit; it may mention you, and only Sovafit staff can read it. We delete all of this after 30 days, and at once if your coach deletes their account.";
 
