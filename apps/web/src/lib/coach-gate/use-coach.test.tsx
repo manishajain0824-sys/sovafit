@@ -27,6 +27,7 @@ vi.mock('@/lib/supabase/client', () => ({
   },
 }));
 
+import { shellRefreshedCoach } from './refresh-coach';
 import { useCoachGate } from './use-coach';
 
 const replace = vi.fn();
@@ -98,6 +99,24 @@ describe('useCoachGate', () => {
     act(() => root.render(createElement(Probe)));
     await flush();
     expect(replace).not.toHaveBeenCalled();
+    expect(container.textContent).toBe('coach u1');
+  });
+  it('the coach’s own units changed: read again with the page left up, also when that read fails', async () => {
+    state.claims = { sub: 'u1', session_id: 's1' };
+    state.vouchStatus = 200;
+    state.vouchBody = { ok: true, expiresAt: new Date(Date.now() + 3600_000).toISOString() };
+    expect(shellRefreshedCoach()).toBe(false); // no shell page is open
+    act(() => root.render(createElement(Probe)));
+    await flush();
+    const calls = fetchMock.mock.calls.length;
+    seen = [];
+    act(() => expect(shellRefreshedCoach()).toBe(true));
+    await flush();
+    expect(fetchMock.mock.calls.length).toBe(calls + 1);
+    state.vouchStatus = 500;
+    act(() => void shellRefreshedCoach());
+    await flush();
+    expect(seen.every((k) => k === 'ready')).toBe(true);
     expect(container.textContent).toBe('coach u1');
   });
 });
