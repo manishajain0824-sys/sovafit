@@ -39,7 +39,7 @@ export function RidgeArt({ width, height, ink, months, top }: Art & { months: re
       </Svg>
       <View style={styles.monthRow}>
         {'JFMAMJJASOND'.split('').map((m, i) => (
-          <Text key={i} style={[styles.month, { width: step, color: i === top ? ink.accent : ink.text2 }]}>
+          <Text key={i} maxFontSizeMultiplier={1} numberOfLines={1} style={[styles.month, { width: step, color: i === top ? ink.accent : ink.text2 }]}>
             {m}
           </Text>
         ))}

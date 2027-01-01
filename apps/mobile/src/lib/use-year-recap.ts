@@ -1,4 +1,4 @@
-// The year recap for the signed-in client, in January only: the copy on the phone at once, then a fresh read.
+// The year recap for the signed-in client, in January only: the copy saved on this phone, else one read (and on Retry).
 // 'none' = no workout in the year (no offer, no card); 'error' = no copy and no signal (never zeros as facts).
 import { useCallback, useEffect, useState } from 'react';
 import { localToday, recapYearOn, type YearRecap } from '@caltracker/shared';
@@ -30,26 +30,21 @@ export function useYearRecap(): YearRecapState & { retry: () => void } {
       return;
     }
     let alive = true;
-    let shown = false;
     setState({ status: 'loading', year });
-    void readCachedRecap(userId, workspaceId, year).then((cached) => {
-      if (alive && cached && !shown) {
-        shown = true;
-        setState({ status: 'ready', year, recap: cached });
+    // Last year is finished: a copy saved on this phone is used as is (no new download); only Retry or no copy reads.
+    void (async () => {
+      const cached = attempt === 0 ? await readCachedRecap(userId, workspaceId, year).catch(() => null) : null;
+      if (cached) {
+        if (alive) setState({ status: 'ready', year, recap: cached });
+        return;
       }
-    });
-    recapRead
-      .get(`${userId}.${workspaceId}.${year}.${attempt}`, () => fetchRecap(userId, workspaceId, year))
-      .then((recap) => {
-        if (!alive) return;
-        shown = true;
-        setState(recap ? { status: 'ready', year, recap } : { status: 'none', year });
-      })
-      .catch(async () => {
-        if (!alive) return;
-        const cached = await readCachedRecap(userId, workspaceId, year);
-        if (alive) setState(cached ? { status: 'ready', year, recap: cached } : { status: 'error', year });
-      });
+      try {
+        const recap = await recapRead.get(`${userId}.${workspaceId}.${year}.${attempt}`, () => fetchRecap(userId, workspaceId, year));
+        if (alive) setState(recap ? { status: 'ready', year, recap } : { status: 'none', year });
+      } catch {
+        if (alive) setState({ status: 'error', year });
+      }
+    })();
     return () => {
       alive = false;
     };
