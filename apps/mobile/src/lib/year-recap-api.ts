@@ -137,3 +137,14 @@ export async function readMuted(userId: string): Promise<boolean> {
 export async function saveMuted(userId: string, muted: boolean): Promise<void> {
   await AsyncStorage.setItem(recapMutedKey(userId), muted ? '1' : '0');
 }
+
+/** The year's trail card was shared to the community from this phone (so the button can't post it twice). */
+export const recapSharedKey = (userId: string, year: number) => `caltracker.yearRecapShared.${userId}.${year}`;
+
+export async function readShared(userId: string, year: number): Promise<boolean> {
+  return (await AsyncStorage.getItem(recapSharedKey(userId, year)).catch(() => null)) === '1';
+}
+
+export async function saveShared(userId: string, year: number): Promise<void> {
+  await AsyncStorage.setItem(recapSharedKey(userId, year), '1');
+}

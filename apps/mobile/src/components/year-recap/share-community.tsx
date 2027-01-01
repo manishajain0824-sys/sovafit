@@ -1,0 +1,131 @@
+// "Share to community" on the recap's trail card (share-v2 drawing): a confirm sheet with the card, an optional
+// caption and Post. Nothing is sent until Post. The card goes up as an ordinary photo post through the existing
+// community flow (createPost: same upload, same RPC, same checks); no new card kind, no new database access.
+// Hidden when the client has no community.
+import { randomUUID } from 'expo-crypto';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { PixelRatio, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions, type HostInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { captureRef } from 'react-native-view-shot';
+import { BottomSheet, Button, ErrorText, SheetScrollView } from '@/components/ui';
+import { sheetMaxHeight } from '@/components/log-v2/history-sheet';
+import { CloseButton } from '@/components/ui/nav-buttons';
+import { bottomSheetStyle } from '@/components/ui/painter-logger';
+import { createPost } from '@/lib/community-api';
+import { preparePhoto } from '@/lib/community-photo';
+import { TITLE_MAX_SCALE } from '@/lib/large-text';
+import { useSession } from '@/lib/session';
+import { useCommunity } from '@/lib/use-community';
+import { readShared, saveShared } from '@/lib/year-recap-api';
+import { fontFamilyFor } from '@/theme/fonts';
+import { useTheme } from '@/theme/use-theme';
+import type { RecapInk } from '@/theme/year-recap-colours';
+
+const CAPTION_MAX = 500;
+
+/** `preview(width)` draws the trail card at that width; the picture posted is that card only, not the story frame. */
+export function ShareToCommunity({ year, ink, preview }: { year: number; ink: RecapInk; preview: (width: number) => ReactNode }) {
+  const { community } = useCommunity();
+  const userId = useSession().session?.user.id ?? null;
+  const { text, colors, scheme, space, radius } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const [open, setOpen] = useState(false);
+  const [shared, setShared] = useState(false);
+  const [caption, setCaption] = useState('');
+  const [posting, setPosting] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // One id per post, made once: Post again after a failure never posts twice.
+  const [postId] = useState(() => randomUUID());
+  const cardRef = useRef<HostInstance>(null);
+  const size = useRef({ width: 0, height: 0 });
+
+  useEffect(() => {
+    if (userId) void readShared(userId, year).then(setShared);
+  }, [userId, year]);
+
+  if (!community || !userId) return null;
+
+  const post = async () => {
+    setFailed(false);
+    setPosting(true);
+    try {
+      const px = PixelRatio.get();
+      const uri = await captureRef(cardRef, { format: 'png', quality: 1, result: 'tmpfile' });
+      const photo = await preparePhoto({ uri, width: Math.round(size.current.width * px), height: Math.round(size.current.height * px) });
+      await createPost({ postId, community, body: caption.trim(), card: null, photos: [photo] });
+      await saveShared(userId, year).catch(() => {});
+      setShared(true);
+      setOpen(false);
+    } catch {
+      // The sheet stays open with the caption kept; same words as a failed New post.
+      setFailed(true);
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  return (
+    <>
+      <Pressable
+        onPress={() => setOpen(true)}
+        disabled={shared}
+        style={[styles.button, shared ? { backgroundColor: ink.chip, borderColor: 'transparent' } : { borderColor: ink.text, backgroundColor: ink.chip }]}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: shared }}
+        testID="year-recap-share-community"
+      >
+        <Text maxFontSizeMultiplier={TITLE_MAX_SCALE} style={[styles.buttonText, { color: shared ? ink.text2 : ink.text }]}>
+          {shared ? '✓ Shared to community' : 'Share to community'}
+        </Text>
+      </Pressable>
+      <BottomSheet
+        visible={open}
+        onClose={() => (posting ? undefined : setOpen(false))}
+        sheetStyle={[bottomSheetStyle(scheme), { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, maxHeight: sheetMaxHeight(height, insets.top), padding: space[6], paddingBottom: insets.bottom + space[4] }]}
+      >
+        <SheetScrollView contentContainerStyle={{ gap: space[4] }} keyboardShouldPersistTaps="handled">
+          <View style={[styles.row, { gap: space[2] }]}>
+            <Text style={[text('screenTitle'), styles.flex]} maxFontSizeMultiplier={TITLE_MAX_SCALE} accessibilityRole="header">
+              Share to community
+            </Text>
+            <CloseButton testID="year-recap-share-cancel" onPress={() => setOpen(false)} />
+          </View>
+          <View
+            ref={cardRef}
+            collapsable={false}
+            style={styles.preview}
+            onLayout={(e) => {
+              size.current = { width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height };
+            }}
+          >
+            {preview(230)}
+          </View>
+          <TextInput
+            value={caption}
+            onChangeText={setCaption}
+            placeholder="Add a caption (optional)"
+            placeholderTextColor={colors.inkMuted}
+            multiline
+            maxLength={CAPTION_MAX}
+            style={[text('body'), styles.caption, { borderColor: colors.borderStrong, borderRadius: radius.input, color: colors.ink }]}
+            accessibilityLabel="Caption, optional"
+          />
+          {failed ? <ErrorText testID="year-recap-share-error" code="post_save_failed" /> : null}
+          <Text style={[text('caption'), styles.center]}>Only your coach’s group sees this</Text>
+          <Button title="Post" onPress={() => void post()} busy={posting} testID="year-recap-share-post" />
+        </SheetScrollView>
+      </BottomSheet>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  button: { alignSelf: 'stretch', minHeight: 48, borderRadius: 999, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 10, marginHorizontal: 22 },
+  buttonText: { fontFamily: fontFamilyFor('sans', 800), fontSize: 15, textAlign: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  flex: { flex: 1 },
+  preview: { alignSelf: 'center' },
+  caption: { minHeight: 84, borderWidth: 1.5, padding: 12, textAlignVertical: 'top' },
+  center: { textAlign: 'center' },
+});

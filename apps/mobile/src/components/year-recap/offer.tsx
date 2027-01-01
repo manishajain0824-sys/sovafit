@@ -3,10 +3,12 @@
 // other January day it shows on the first app open. Never over the welcome, a workout or a form.
 import { router, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, StyleSheet, Text } from 'react-native';
+import { Image, StyleSheet, Text, useWindowDimensions } from 'react-native';
 import { localToday, recapOfferDue, recapSummary } from '@caltracker/shared';
 import { BottomSheet, Button, SheetScrollView, TextButton } from '@/components/ui';
-import { sheetSurface } from '@/components/ui/painter-sheet';
+import { sheetMaxHeight } from '@/components/log-v2/history-sheet';
+import { bottomSheetStyle } from '@/components/ui/painter-logger';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TITLE_MAX_SCALE } from '@/lib/large-text';
 import { useSession } from '@/lib/session';
 import { useYearRecap } from '@/lib/use-year-recap';
@@ -21,7 +23,9 @@ export function YearRecapOffer({ greetingClosed }: { greetingClosed: boolean }) 
   const userId = useSession().session?.user.id ?? null;
   const { showing: welcoming } = useWelcomeState();
   const pathname = usePathname();
-  const { text, scheme, space } = useTheme();
+  const { text, scheme, space, radius, colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const [open, setOpen] = useState(false);
   const ready = state.status === 'ready' && userId !== null && !welcoming && pathname === '/today';
 
@@ -43,13 +47,18 @@ export function YearRecapOffer({ greetingClosed }: { greetingClosed: boolean }) 
   if (state.status !== 'ready') return null;
   const o = recapSummary(state.recap).offer;
   return (
-    <BottomSheet visible={open} onClose={() => setOpen(false)} sheetStyle={[sheetSurface(scheme), { padding: space[6] }]}>
+    <BottomSheet visible={open} onClose={() => setOpen(false)} dragToDismiss
+      sheetStyle={[bottomSheetStyle(scheme), { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, maxHeight: sheetMaxHeight(height, insets.top), padding: space[6], paddingBottom: insets.bottom + space[4] }]}
+    >
       <SheetScrollView contentContainerStyle={styles.body} testID="year-recap-offer">
+        {/* Approved v4 screen 1: owl top left, a left-aligned two-line heading with the accent, the line under it. */}
         <Image source={owl} style={styles.owl} resizeMode="contain" accessible={false} />
-        <Text style={[text('screenTitle'), styles.center]} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
-          {o.heading} {o.accent}
+        <Text style={text('screenTitle')} accessibilityRole="header" maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+          {o.heading}
+          {'\n'}
+          <Text style={{ color: colors.accentText }}>{o.accent}</Text>
         </Text>
-        <Text style={[text('body'), styles.center]}>{o.line}</Text>
+        <Text style={text('body')}>{o.line}</Text>
         <Button
           title={o.start}
           onPress={() => {
@@ -66,6 +75,6 @@ export function YearRecapOffer({ greetingClosed }: { greetingClosed: boolean }) 
 
 const styles = StyleSheet.create({
   body: { gap: 12, alignItems: 'stretch', paddingBottom: 8 },
-  owl: { width: 120, height: 120, alignSelf: 'center' },
+  owl: { width: 96, height: 96, alignSelf: 'flex-start' },
   center: { textAlign: 'center' },
 });

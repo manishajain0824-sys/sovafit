@@ -12,6 +12,7 @@ import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from 'react
 import { barStages, goalLine, recapStages, recapSummary, recapTrailCard, recapWords, stepGoal, type RecapStage, type RecapTrailCard, type RecapWords, type YearRecap } from '@caltracker/shared';
 import { OffScreen } from '@/components/stickers/share-card';
 import { mascotImage } from '@/components/year-recap/mascots';
+import { ShareToCommunity } from '@/components/year-recap/share-community';
 import { BarbellArt, CairnArt, DaysArt, FlagArt, PackArt, PeaksArt, RidgeArt, StickerFan } from '@/components/year-recap/stage-art';
 import { useReduceMotion, useScreenReaderSetting } from '@/components/ui';
 import { CloseIcon } from '@/components/ui/icons';
@@ -229,8 +230,17 @@ function Story({ recap }: { recap: YearRecap }) {
           delayLongPress={250}
           accessible={false}
         >
-          <Animated.View style={[styles.stageBody, { opacity: fade }]}>
-            <StageBody stage={stage} words={words} card={card} recap={recap} ink={ink} scheme={scheme} revealed={revealed || reduceMotion} onNext={() => setStory(storyNext)} />
+          <Animated.View style={[styles.fill, { opacity: fade }]}>
+            {/* Every stage scrolls when large text makes it taller than the screen (the card scrolls itself). */}
+            {stage === 'card' ? (
+              <View style={styles.stageBody}>
+                <StageBody stage={stage} words={words} card={card} recap={recap} ink={ink} scheme={scheme} revealed={revealed || reduceMotion} onNext={() => setStory(storyNext)} />
+              </View>
+            ) : (
+              <ScrollView contentContainerStyle={styles.stageScroll} showsVerticalScrollIndicator={false}>
+                <StageBody stage={stage} words={words} card={card} recap={recap} ink={ink} scheme={scheme} revealed={revealed || reduceMotion} onNext={() => setStory(storyNext)} />
+              </ScrollView>
+            )}
           </Animated.View>
         </Pressable>
         {stage === 'goal' ? null : <Walk ink={ink} progress={bars.length > 1 ? barIndex / (bars.length - 1) : 1} />}
@@ -245,6 +255,7 @@ function Story({ recap }: { recap: YearRecap }) {
             </>
           )}
         </View>
+        {stage === 'card' ? <ShareToCommunity year={recap.year} ink={ink} preview={(w) => <TrailCard card={card} width={w} />} /> : null}
         {story.paused ? (
           <Pressable style={styles.paused} onPress={() => setStory((s) => storyPause(s, false))} accessibilityRole="button" accessibilityLabel="Paused. Tap to go on">
             <View style={styles.pausedPill}>
@@ -715,6 +726,7 @@ const styles = StyleSheet.create({
   gnum: { position: 'absolute', right: -18, top: 150, fontFamily: SANS8, fontSize: 300, lineHeight: 300, letterSpacing: -18 },
   body: { flex: 1, zIndex: 3 },
   stageBody: { flex: 1, alignItems: 'center', gap: 10, paddingTop: 20, paddingHorizontal: 26 },
+  stageScroll: { flexGrow: 1, alignItems: 'center', gap: 10, paddingTop: 20, paddingHorizontal: 26, paddingBottom: 8 },
   line: { fontFamily: SERIF, fontSize: 30, lineHeight: 35, textAlign: 'center' },
   headBig: { fontFamily: SERIF, fontSize: 46, lineHeight: 52, textAlign: 'center' },
   left: { alignSelf: 'stretch', textAlign: 'left' },
@@ -723,7 +735,7 @@ const styles = StyleSheet.create({
   p: { fontFamily: SANS7, fontSize: 16.5, lineHeight: 22, textAlign: 'center', maxWidth: 330 },
   small: { fontFamily: SANS7, fontSize: 13 },
   fine: { fontFamily: SANS7, fontSize: 12.5, lineHeight: 17, textAlign: 'center', maxWidth: 320 },
-  obj: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center', minHeight: 0 },
+  obj: { flex: 1, width: '100%', alignItems: 'center', justifyContent: 'center', minHeight: 120 },
   hippo: { width: 260, height: 260, alignSelf: 'flex-end', marginRight: -60 },
   jumps: { alignSelf: 'stretch', gap: 8 },
   jump: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, paddingVertical: 10, paddingHorizontal: 14, gap: 10 },
@@ -737,15 +749,15 @@ const styles = StyleSheet.create({
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   roundText: { fontFamily: SANS8, fontSize: 22 },
   walk: { height: 40, marginHorizontal: 14, zIndex: 3 },
-  act: { flexDirection: 'row', justifyContent: 'center', gap: 10, paddingTop: 4, paddingBottom: 14, minHeight: 58, zIndex: 3 },
-  pill: { height: 40, paddingHorizontal: 17, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  act: { flexDirection: 'row', justifyContent: 'center', gap: 10, paddingTop: 4, paddingBottom: 10, minHeight: 58, zIndex: 3 },
+  pill: { minHeight: 40, paddingVertical: 8, paddingHorizontal: 17, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   pillText: { fontFamily: SANS8, fontSize: 14 },
-  btn: { height: 54, borderRadius: 999, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
+  btn: { minHeight: 54, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 999, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
   btnText: { fontFamily: SANS8, fontSize: 16.5 },
   btn2: { height: 44, alignItems: 'center', justifyContent: 'center' },
   btn2Text: { fontFamily: SANS8, fontSize: 15 },
   cardActs: { flexDirection: 'row', gap: 10, alignItems: 'center' },
-  darkPill: { height: 44, paddingHorizontal: 22, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  darkPill: { minHeight: 44, paddingVertical: 10, paddingHorizontal: 22, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   darkPillText: { fontFamily: SANS8, fontSize: 15 },
   paused: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 5, backgroundColor: RECAP_FIXED.veil, alignItems: 'center', justifyContent: 'center' },
   pausedPill: { backgroundColor: RECAP_FIXED.pausedPill, borderRadius: 999, paddingVertical: 12, paddingHorizontal: 20 },

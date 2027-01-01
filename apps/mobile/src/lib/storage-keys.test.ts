@@ -39,6 +39,7 @@ const KNOWN_NAMES = new Set([
   'caltracker.yearRecapOffered.',
   'caltracker.yearGoal.',
   'caltracker.yearRecapMuted.',
+  'caltracker.yearRecapShared.',
   // Billing step 4: the last my_access answer per account (forgotten on Sign out, like every account key).
   'caltracker.access.',
   // Join consent: a yes to the terms and health data not sent yet, per account (forgotten on Sign out; asked again).
