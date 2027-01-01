@@ -58,6 +58,19 @@ export const HIGH_DAY_MISSED = 'high_day_missed';
 /** The bell's meal kind: the client swapped or picked a meal in their plan (n4_meal_plans migration). */
 export const MEAL_PLAN_SWAPPED = 'meal_plan_swapped';
 
+/** The bell's food notes kinds (20270101010000_food_notes_alert.sql): a client sent their food notes, or changed them. */
+export const FOOD_NOTES_SENT = 'food_notes_sent';
+export const FOOD_NOTES_CHANGED = 'food_notes_changed';
+
+/** "Maya sent food notes". No diet or allergy answer is ever part of the line. */
+export function foodNotesLine(clientFirstName: string, kind: typeof FOOD_NOTES_SENT | typeof FOOD_NOTES_CHANGED): string {
+  const who = clientFirstName.trim() || 'A client';
+  return kind === FOOD_NOTES_SENT ? `${who} sent food notes` : `${who} changed their food notes`;
+}
+
+/** Where the line leads: the client's Nutrition tab, whose first card is Food notes. */
+export const foodNotesHref = (clientId: string): string => `/clients/${clientId}/nutrition`;
+
 /** Every kind the bell's list can show; the badge counts only these so it never counts a line nobody can see. */
 export const BELL_KINDS = [
   'metric_logged',
@@ -69,6 +82,8 @@ export const BELL_KINDS = [
   HIGH_DAY_MOVED,
   HIGH_DAY_MISSED,
   MEAL_PLAN_SWAPPED,
+  FOOD_NOTES_SENT,
+  FOOD_NOTES_CHANGED,
 ] as const;
 
 /** "Sam moved a higher day from Mon 14 Dec to Wed 16 Dec". Neutral. */
