@@ -39,6 +39,9 @@ const result = (data: unknown, clientIds: string[], extra: Partial<ToolOutcome> 
 });
 const firstName = (name: string) => name.split(' ')[0] || name;
 const clean = (s: string) => stripInvisible(s);
+/** A client types their own name, so the model gets it as client text too (plan 3.7). It does not raise the card's warning,
+ *  which speaks of messages. */
+const named = (name: string) => ({ client_text: clean(name) });
 
 export async function runReadTool(name: string, input: unknown, reads: SovaReads, scope: ToolScope): Promise<ToolOutcome> {
   const tool = assistantTool(name);
@@ -53,7 +56,7 @@ export async function runReadTool(name: string, input: unknown, reads: SovaReads
         // Current clients only; there is no paused list yet.
         if (args.status === 'paused') return result({ clients: [] }, []);
         const all = (await reads.clients()).filter((c) => !scope.onlyClient || c.id === scope.onlyClient);
-        return result({ clients: all.map((c) => ({ id: c.id, client_name: clean(c.name), status: 'active' })) }, all.map((c) => c.id));
+        return result({ clients: all.map((c) => ({ id: c.id, client_name: named(c.name), status: 'active' })) }, all.map((c) => c.id));
       }
       case 'who_needs_me_today': {
         if (scope.onlyClient) return refuse('only_this_client');
@@ -65,7 +68,7 @@ export async function runReadTool(name: string, input: unknown, reads: SovaReads
           return href && nm ? [{ clientId: n.clientId, name: nm, line: n.reason, href }] : [];
         });
         return result(
-          { clients: rows.map((r) => ({ id: r.clientId, client_name: r.name, reason: r.line })) },
+          { clients: rows.map((r) => ({ id: r.clientId, client_name: named(r.name), reason: r.line })) },
           rows.map((r) => r.clientId),
           { view: rows.length ? { kind: 'clients', rows } : null },
         );
