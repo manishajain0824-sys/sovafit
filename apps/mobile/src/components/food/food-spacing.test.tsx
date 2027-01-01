@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('react-native', () => ({ StyleSheet: { create: (s: unknown) => s }, Platform: { OS: 'ios' }, Pressable: 'Pressable', Text: 'Text', View: 'View' }));
 vi.mock('@/lib/numeric-keyboard', () => ({ numericInputProps: () => ({}) }));
 vi.mock('@/theme/theme', () => ({ palette: { copperText: 'copper' }, pressedOpacity: 0.75, inputFill: 'x', space: { 6: 24 } }));
+vi.mock('@/lib/large-text', () => ({ LARGE_TEXT_SCALE: 1.5 }));
 vi.mock('./food-input', () => ({ FoodInput: 'FoodInput' }));
 vi.mock('./food-ui', () => ({ FoodChip: 'FoodChip' }));
 vi.mock('./food-type', () => ({ font: () => ({}), foodText: { overline: {}, muted: {} } }));
