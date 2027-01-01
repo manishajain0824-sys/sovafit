@@ -21,6 +21,8 @@ const QUOTA = { limit: 120, left: 84, reached: null as string | null, resetsAt: 
 
 type Seen = { url: string; init: RequestInit; body: Record<string, unknown> };
 
+/** The money stop as the database says it. */
+const PAUSED_ROW = { reached: 'global_month', resets_at: '2027-02-01T00:00:00+00:00' };
 type Take = 'ok' | 'no_access' | 'rate_limited' | 'coach_daily_limit' | 'workspace_daily_limit' | 'global_daily_limit' | 'monthly_limit' | 'error' | 'missing' | 'odd';
 
 /**
@@ -29,7 +31,7 @@ type Take = 'ok' | 'no_access' | 'rate_limited' | 'coach_daily_limit' | 'workspa
  * assistant_reaches_me() (a client whose coach has Sova); and the call counter: assistant_start_call, assistant_settle_call, assistant_refund_call and assistant_quota.
  * `access` is the workspaces where this caller (or, for a client, their coach) has a row.
  */
-function fakeCaller({ user = true, userId = 'u1', coachOf = [WS] as string[], access = [WS] as string[], accessError = false, rpcError = false, take = 'ok' as Take, refundError = false, off = [] as string[], offError = false, clientOf = [] as string[] } = {}) {
+function fakeCaller({ user = true, userId = 'u1', coachOf = [WS] as string[], access = [WS] as string[], accessError = false, rpcError = false, take = 'ok' as Take, paused = false, refundError = false, off = [] as string[], offError = false, clientOf = [] as string[] } = {}) {
   const calls: string[] = [];
   const asCaller = (token: string) =>
     ({
@@ -52,13 +54,13 @@ function fakeCaller({ user = true, userId = 'u1', coachOf = [WS] as string[], ac
           if (fn === 'assistant_reaches_me') return { data: clientOf.some((ws) => access.includes(ws)), error: null };
           return { data: coachOf.filter((ws) => access.includes(ws)).sort()[0] ?? null, error: null };
         }
-        if (fn === 'assistant_quota') return { data: QUOTA_ROW, error: null };
+        if (fn === 'assistant_quota') return { data: { ...QUOTA_ROW, ...(paused ? PAUSED_ROW : {}) }, error: null };
         if (fn === 'assistant_refund_call' || fn === 'assistant_settle_call') return refundError ? { data: null, error: { code: '57014', message: 'timeout' } } : { data: true, error: null };
         if (fn !== 'assistant_start_call') return { data: null, error: null };
         if (take === 'error') return { data: null, error: { code: '42501', message: 'not_coach' } };
         if (take === 'missing') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
         if (take === 'odd') return { data: null, error: null };
-        const reached = ({ coach_daily_limit: 'coach_day', workspace_daily_limit: 'workspace_day', global_daily_limit: 'global_day', monthly_limit: 'global_month' } as Record<string, string>)[take] ?? null;
+        const reached = ({ coach_daily_limit: 'coach_day', workspace_daily_limit: 'workspace_day', global_daily_limit: 'global_day', monthly_limit: 'global_month' } as Record<string, string>)[take] ?? (paused ? 'global_month' : null);
         return { data: { result: take, call_id: take === 'ok' ? CALL : null, quota: take === 'no_access' ? null : { ...QUOTA_ROW, reached } }, error: null };
       },
     }) as unknown as SupabaseClient;
@@ -378,18 +380,31 @@ Deno.test('over a limit, or access removed since the check: refused before the p
     ['coach_daily_limit', 429, 'coach_daily_limit'],
     ['workspace_daily_limit', 429, 'workspace_daily_limit'],
     ['global_daily_limit', 429, 'global_daily_limit'],
-    ['monthly_limit', 429, 'monthly_limit'],
+    ['monthly_limit', 503, 'assistant_paused'],
   ];
   for (const [take, code, error] of cases) {
     const { handle, provider, caller } = handler({}, fakeProvider(ok), fakeCaller({ take }));
     const res = await handle(ask());
     const body = await res.json();
     assertEquals([res.status, body.error], [code, error], take);
-    const reached = { coach_daily_limit: 'coach_day', workspace_daily_limit: 'workspace_day', global_daily_limit: 'global_day', monthly_limit: 'global_month' }[take as string] ?? null;
-    assertEquals(body.quota, take === 'no_access' ? undefined : { ...QUOTA, reached }, take);
+    const reached = { coach_daily_limit: 'coach_day', workspace_daily_limit: 'workspace_day', global_daily_limit: 'global_day', monthly_limit: 'paused' }[take as string] ?? null;
+    assertEquals(body.quota, take === 'no_access' ? undefined : { ...QUOTA, reached, ...(reached === 'paused' ? { resetsAt: null } : {}) }, take);
     assertEquals(provider.seen.length, 0, take);
     // Nothing was counted, so nothing is given back.
     assertEquals([refunds(caller), settles(caller)], [[], []], take);
+  }
+});
+
+Deno.test('the money stop is neutral in every reply: no month, no limit name, no date', async () => {
+  const seen = async (caller: ReturnType<typeof fakeCaller>, req: Request) => await (await handler({}, fakeProvider(ok), caller).handle(req)).text();
+  const replies = [
+    await seen(fakeCaller({ take: 'monthly_limit' }), ask()),
+    await seen(fakeCaller({ paused: true }), ask()), // the answer that reaches it
+    await seen(fakeCaller({ paused: true }), status()),
+  ];
+  for (const text of replies) {
+    assertEquals(JSON.parse(text).quota, { ...QUOTA, reached: 'paused', resetsAt: null });
+    assertEquals(/month|global|_limit|2027-02/.test(text), false, text);
   }
 });
 

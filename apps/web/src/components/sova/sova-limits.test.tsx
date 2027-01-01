@@ -103,11 +103,11 @@ describe('Sova uses left, in the drawer', () => {
 
   it('a refusal by the team, the everyone limit or the money stop says so, with no empty answer beside it', async () => {
     const { FunctionsHttpError } = await import('@supabase/supabase-js');
-    for (const [reached, words] of [['workspace_day', 'Your team has no uses left today.'], ['global_day', 'Sova has reached today’s limit for all coaches.'], ['global_month', 'Sova can’t answer that right now. Please try again later.']] as const) {
+    for (const [reached, words] of [['workspace_day', 'Your team has no uses left today.'], ['global_day', 'Sova has reached today’s limit for all coaches.'], ['paused', 'Sova can’t answer that right now. Please try again later.']] as const) {
       act(() => root.unmount());
       root = createRoot(host);
       await open();
-      answers = [{ data: null, error: new FunctionsHttpError(Response.json({ error: { workspace_day: 'workspace_daily_limit', global_day: 'global_daily_limit', global_month: 'monthly_limit' }[reached], quota: quota({ reached }) }, { status: 429 })) }];
+      answers = [{ data: null, error: new FunctionsHttpError(Response.json({ error: { workspace_day: 'workspace_daily_limit', global_day: 'global_daily_limit', paused: 'assistant_paused' }[reached], quota: quota({ reached, ...(reached === 'paused' ? { resetsAt: null } : {}) }) }, { status: 429 })) }];
       act(() => chips()[0]!.click());
       await settle();
       expect(host.textContent).toContain(words);
@@ -122,12 +122,12 @@ describe('Sova uses left, in the drawer', () => {
     await open();
     answers = [
       reply(quota({ left: 50 }), [{ type: 'tool_use', id: 't1', name: 'send_message', input: { client_id: SAM, body: 'Hi Sam' } }]),
-      reply(quota({ left: 49, reached: 'global_month' }), [{ type: 'text', text: 'Check it, then press Confirm.' }]),
+      reply(quota({ left: 49, reached: 'paused', resetsAt: null }), [{ type: 'text', text: 'Check it, then press Confirm.' }]),
     ];
     act(() => chips()[2]!.click());
     await settle();
     expect(document.getElementById(box().getAttribute('aria-describedby')!)!.textContent).toBe(words);
-    expect([box().placeholder, box().readOnly]).toEqual([words, true]);
+    expect([box().placeholder, box().readOnly]).toEqual(['Try again later', true]);
     expect(host.textContent.split(words).length - 1).toBe(2); // the message and the line
     expect(host.textContent).not.toMatch(/month|limit|all coaches|uses left|back at/i);
     const confirm = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Confirm')!;
@@ -141,6 +141,18 @@ describe('Sova uses left, in the drawer', () => {
     await settle();
     expect(host.textContent).toContain('Sova can’t answer right now.');
     expect(host.textContent).toContain('84 of 120 uses left today');
+  });
+
+  it('the money stop has no time, so an open drawer asks again every 10 minutes and comes back', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    status = quota({ reached: 'paused', resetsAt: null });
+    await open(status);
+    expect(box().readOnly).toBe(true);
+    status = quota();
+    act(() => { vi.advanceTimersByTime(11 * 60_000); });
+    await settle();
+    expect(box().readOnly).toBe(false);
+    expect(posts()).toBe(0);
   });
 
   it('comes back by itself when the day resets', async () => {

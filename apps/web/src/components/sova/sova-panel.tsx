@@ -171,8 +171,16 @@ export function SovaPanel({ open, workspaceId, initialQuota = null, onClose }: {
     return () => clearInterval(t);
   }, [open]);
 
-  // The count is asked afresh when the drawer opens and when the day resets. An answer given meanwhile is newer.
+  // The count is asked afresh when the drawer opens and when the day resets; while Sova is paused, every 10 minutes
+  // (nothing says when that ends). An answer given meanwhile is newer.
   const expired = quotaExpired(quota, now);
+  const paused = quota?.reached === 'paused';
+  const [recheck, setRecheck] = useState(0);
+  useEffect(() => {
+    if (!open || !paused) return;
+    const t = setInterval(() => setRecheck((n) => n + 1), 600_000);
+    return () => clearInterval(t);
+  }, [open, paused]);
   useEffect(() => {
     if (!open) return;
     let live = true;
@@ -183,7 +191,7 @@ export function SovaPanel({ open, workspaceId, initialQuota = null, onClose }: {
     return () => {
       live = false;
     };
-  }, [open, expired, supabase, workspaceId]);
+  }, [open, expired, recheck, supabase, workspaceId]);
 
   const stop = limitStop(quota, now);
   const line = stop ? { text: stop.line, strong: true } : limitLine(quota, now);

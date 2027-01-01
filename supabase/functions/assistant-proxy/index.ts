@@ -78,17 +78,19 @@ async function caller(req: Request, deps: HandlerDeps): Promise<Caller> {
 }
 
 /** What assistant_start_call answers when a limit is reached: the website gets the same code. */
-const LIMIT_CODES = ['rate_limited', 'coach_daily_limit', 'workspace_daily_limit', 'global_daily_limit', 'monthly_limit'];
+const LIMIT_CODES = ['rate_limited', 'coach_daily_limit', 'workspace_daily_limit', 'global_daily_limit'];
 
 /** The coach's count today. `reached` names the limit that stops the next call, or null. */
-type Reached = 'coach_day' | 'workspace_day' | 'global_day' | 'global_month';
-type Quota = { limit: number; left: number; reached: Reached | null; resetsAt: string };
-const REACHED: readonly unknown[] = ['coach_day', 'workspace_day', 'global_day', 'global_month'] satisfies Reached[];
+type Reached = 'coach_day' | 'workspace_day' | 'global_day';
+/** 'paused' is the monthly money stop. Coaches are never told about it, so no reply names it or says when it ends. */
+type Quota = { limit: number; left: number; reached: Reached | 'paused' | null; resetsAt: string | null };
+const REACHED: readonly unknown[] = ['coach_day', 'workspace_day', 'global_day'] satisfies Reached[];
 
 function quotaOf(raw: unknown): Quota | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
   const q = raw as Record<string, unknown>;
   if (typeof q.limit !== 'number' || typeof q.left !== 'number' || typeof q.resets_at !== 'string') return undefined;
+  if (q.reached === 'global_month') return { limit: q.limit, left: q.left, reached: 'paused', resetsAt: null };
   const reached = REACHED.includes(q.reached) ? (q.reached as Reached) : null;
   return { limit: q.limit, left: q.left, reached, resetsAt: q.resets_at };
 }
@@ -121,6 +123,7 @@ async function startCall(db: SupabaseClient, workspaceId: string, coachId: strin
   if (answer.result === 'ok' && typeof answer.call_id === 'string') return { callId: answer.call_id, quota };
   // Access removed between the check and the count.
   if (answer.result === 'no_access') return { refused: fail(403, 'assistant_off') };
+  if (answer.result === 'monthly_limit') return { refused: json(503, { error: 'assistant_paused', quota }) };
   if (typeof answer.result === 'string' && LIMIT_CODES.includes(answer.result)) return { refused: json(429, { error: answer.result, quota }) };
   return { refused: fail(503, 'server_error') };
 }

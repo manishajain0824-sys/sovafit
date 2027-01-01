@@ -47,14 +47,15 @@ describe('Sova uses left', () => {
   });
 
   it('the money stop: one plain sentence everywhere, with no limit, date or "all coaches"', () => {
-    const month = quota({ reached: 'global_month', resetsAt: '2027-02-01T00:00:00+00:00' });
-    expect(readQuota(month)).toEqual(month);
-    expect(limitLine(month, NOW)).toBeNull();
+    const paused = quota({ reached: 'paused', resetsAt: null });
+    expect(readQuota(paused)).toEqual(paused);
+    expect(limitLine(paused, NOW)).toBeNull();
     const words = 'Sova can’t answer that right now. Please try again later.';
-    const stop = limitStop(month, NOW, 'UTC')!;
-    expect([stop.line, stop.placeholder, stop.chips, `${stop.lead} ${stop.rest}`]).toEqual([words, words, words, words]);
+    const stop = limitStop(paused, NOW, 'UTC')!;
+    expect([stop.line, stop.chips, `${stop.lead} ${stop.rest}`]).toEqual([words, words, words]);
+    expect(stop.placeholder).toBe('Try again later'); // the whole sentence does not fit the box
     expect(stop.more).toBeUndefined();
-    expect(limitStop(month, Date.parse(month.resetsAt), 'UTC')).toBeNull();
+    expect(readQuota({ ...quota(), resetsAt: null })).toBeNull(); // only the pause has no time
   });
 
   it('minutes in the last hour; open again once the reset has passed', () => {

@@ -36,7 +36,7 @@ const ERRORS: Record<string, string> = {
   coach_daily_limit: DAILY,
   workspace_daily_limit: DAILY,
   global_daily_limit: DAILY,
-  monthly_limit: UNAVAILABLE,
+  assistant_paused: UNAVAILABLE,
   call_cap: 'That took too many steps. Try a simpler question.',
   too_large: 'This chat is too long. Start a new chat with the + button.',
   spend_cap: 'This chat is too long. Start a new chat with the + button.',
