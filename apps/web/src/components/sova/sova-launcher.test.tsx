@@ -58,6 +58,21 @@ describe('Sova launcher', () => {
     expect(host.querySelector('button[aria-label="Ask Sova"]')).not.toBeNull();
   });
 
+  it('only while on is the page told to leave room for the button', async () => {
+    const marked = () => document.documentElement.hasAttribute('data-sova');
+    invoke.mockResolvedValue({ data: { on: false }, error: null });
+    await render();
+    expect(marked()).toBe(false);
+    act(() => root.unmount());
+    root = createRoot(host);
+    invoke.mockResolvedValue({ data: { on: true, workspaceId: WS }, error: null });
+    await render();
+    expect(marked()).toBe(true);
+    act(() => root.unmount());
+    expect(marked()).toBe(false);
+    root = createRoot(host);
+  });
+
   it('open, the drawer docks beside the page (the page narrows); closed or gone, the page is whole again', async () => {
     invoke.mockResolvedValue({ data: { on: true, workspaceId: WS }, error: null });
     await render();

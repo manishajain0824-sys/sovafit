@@ -475,7 +475,7 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
 .clashList { margin: 0; padding-left: var(--ct-space-4-5); max-height: 140px; overflow-y: auto; }
 
 /* ---------- Toast ---------- */
-.toastRegion { position: fixed; z-index: 20; right: var(--ct-space-4); bottom: calc(var(--ct-space-4) + var(--coach-menu-room, 0px)); max-width: min(420px, calc(100vw - 32px)); }
+.toastRegion { position: fixed; z-index: 20; right: var(--ct-space-4); bottom: max(calc(var(--ct-space-4) + var(--coach-menu-room, 0px)), var(--sova-clear, 0px)); max-width: min(420px, calc(100vw - 32px)); }
 .toast {
   display: flex;
   align-items: center;
@@ -493,12 +493,12 @@ a.assignmentLink:hover, a.assignmentLink:focus-visible { background: var(--ct-su
   .toastRegion {
     left: var(--ct-space-3);
     right: var(--ct-space-3);
-    bottom: calc(var(--ct-space-3) + max(var(--coach-menu-room, 0px), env(safe-area-inset-bottom)));
+    bottom: max(calc(var(--ct-space-3) + max(var(--coach-menu-room, 0px), env(safe-area-inset-bottom))), var(--sova-clear, 0px));
     max-width: none;
   }
   /* "Restored your unsaved changes." clears an editing screen's bottom bar (and an Undo inside it), never covers it. */
   .toastRegion[data-above-action-bar] {
-    bottom: calc(var(--ct-space-3) + max(var(--coach-menu-room, 0px), var(--action-bar-room, 0px), env(safe-area-inset-bottom)));
+    bottom: max(calc(var(--ct-space-3) + max(var(--coach-menu-room, 0px), var(--action-bar-room, 0px), env(safe-area-inset-bottom))), var(--sova-clear, 0px));
   }
   .toast { padding: var(--ct-space-2) var(--ct-space-2) var(--ct-space-2) var(--ct-space-4); }
   .toast > span:first-child { flex: 1; min-width: 0; font-weight: var(--ct-weight-section-heading); line-height: 1.3; }

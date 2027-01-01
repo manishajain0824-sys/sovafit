@@ -22,6 +22,14 @@ export function SovaLauncher({ userId, workspaceId }: { userId: string; workspac
     return () => html.removeAttribute('data-sova-dock');
   }, [open]);
 
+  // While on, pages leave room for the floating button (globals.css).
+  useEffect(() => {
+    if (!status.on) return;
+    const html = document.documentElement;
+    html.setAttribute('data-sova', '');
+    return () => html.removeAttribute('data-sova');
+  }, [status.on]);
+
   useEffect(() => {
     let live = true;
     void sovaStatus(createBrowserSupabase(), workspaceId).then((s) => live && setStatus(s));

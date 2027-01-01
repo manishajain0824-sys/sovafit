@@ -4,7 +4,7 @@
   position: fixed;
   right: 24px;
   bottom: 24px;
-  z-index: 60;
+  z-index: 35; /* above the page and its bars; menus, sheets and their backdrops cover it */
   width: 56px;
   height: 56px;
   border-radius: 50%;
@@ -104,6 +104,8 @@
 @media (max-width: 599.98px) {
   .drawer { width: 100%; border-left: 0; background-color: var(--ct-bg); padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
   .launcher { right: 16px; bottom: calc(env(safe-area-inset-bottom) + 84px); }
+  /* A chat has no tab bar: the button takes the end of the write box's row, left clear for it (messages.module.css). */
+  :global(html):has([data-fills-window][data-screen='thread']) .launcher { bottom: calc(env(safe-area-inset-bottom) + 24px); }
 }
 
 /* Very narrow (a phone at the largest text, 200% zoom): the header keeps the name and both buttons, not the avatar. */
