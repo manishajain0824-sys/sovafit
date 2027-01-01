@@ -102,6 +102,9 @@ describe('readyAnswer', () => {
     const out = await ask('Summarise a week');
     expect(out!.answer.ready).toMatchObject({ kind: 'pick_client', line: 'Which client?', search: '/clients', rate: false });
     expect(out!.answer.ready!.picks!.map((p) => p.name)).toEqual(['Alex Rivera', 'Jordan Ellis', 'Jordan Park', 'Sam Lee']);
+    // Riley turned off AI: never listed, only counted (RULES: on ready AND AI answers).
+    expect(out!.answer.ready!.picks!.map((p) => p.name)).not.toContain('Riley Chen');
+    expect(out!.answer.notIncluded).toBe(1);
   });
 
   it('a client who turned off AI: the off words and their page, nothing read', async () => {

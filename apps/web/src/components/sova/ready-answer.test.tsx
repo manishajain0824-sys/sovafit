@@ -172,5 +172,6 @@ describe('Sova ready answers in the drawer', () => {
     expect(host.textContent).toContain('Which client?');
     expect(buttons(/Last trained 2 days ago/)).toHaveLength(4);
     expect(host.querySelector('a[href="/clients"]')?.textContent).toBe('Search clients');
+    expect(host.textContent).toContain('Not included: 1 client who turned off AI.');
   });
 });

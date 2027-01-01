@@ -126,7 +126,7 @@ export async function readyAnswer(input: { thread: SovaThread; question: string;
         return { thread, answer: answer({ ...base, line: W.which(stripInvisible(intent.name), count), picks: await picks([...intent.clients].sort(byName), reads), rate: false }, [], [], intent.notIncluded) };
       }
       case 'pick_client':
-        return { thread, answer: answer({ ...base, line: W.pickClient, picks: await picks([...readable].sort(byName).slice(0, PICKS), reads), search: '/clients', rate: false }) };
+        return { thread, answer: answer({ ...base, line: W.pickClient, picks: await picks([...readable].sort(byName).slice(0, PICKS), reads), search: '/clients', rate: false }, [], [], off.length) };
       case 'where':
         return { thread, answer: answer({ ...base, line: intent.line, rate: true }, [{ kind: 'link', href: intent.route, title: intent.title, sub: intent.sub }]) };
       case 'how_to':
