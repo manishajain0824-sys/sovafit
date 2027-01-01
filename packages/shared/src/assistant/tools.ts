@@ -112,6 +112,13 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
     args: z.strictObject({ topic: z.enum(PAGE_TOPICS) }),
   },
   {
+    name: 'what_i_can_do',
+    kind: 'read',
+    description: 'Show what you can help with. Call this when the coach asks what you can do.',
+    inputSchema: flat({}, []),
+    args: z.strictObject({}),
+  },
+  {
     name: 'send_message',
     kind: 'confirm',
     description:

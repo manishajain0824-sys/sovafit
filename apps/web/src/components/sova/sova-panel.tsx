@@ -9,12 +9,13 @@ import { supabaseReads } from '@/lib/sova/reads';
 import { sovaPieces } from '@/lib/sova/render';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { ConfirmCard } from './confirm-card';
+import { Chips, Piece, Row, Tiles, WhatICanDo } from './reply-blocks';
 import { ChevronIcon, CloseIcon, EyeIcon, LockIcon, OffIcon, PlusIcon, UpIcon } from './icons';
 import styles from './sova.module.css';
 
 // Sova's drawer (drawing v3, screens 1 to 3: welcome, a conversation, the Confirm card). The chat lives in this page
-// only: nothing is saved (saved chats come later with their own database change). Model text is rendered as plain
-// text; links and client rows are drawn by our code from the read tools' results (lib/sova/routes.ts).
+// only: nothing is saved (saved chats come later with their own database change). Model text draws only headings,
+// lists and bold (lib/sova/render.ts); links and client rows are drawn by our code from the read tools' results (lib/sova/routes.ts).
 
 type Item = { id: number; kind: 'me'; text: string } | { id: number; kind: 'sova'; answer: SovaAnswer };
 
@@ -32,62 +33,77 @@ function Owl({ small = false }: { small?: boolean }) {
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-/** One answer: the model's plain text, then what our code drew (client rows, links, the card), then what Sova read. */
-export function SovaAnswerView({ answer, workspaceId, names, onLeave }: { answer: SovaAnswer; workspaceId: string; names: ReadonlyMap<string, string>; onLeave?: () => void }) {
+const MAX_CHIPS = 3;
+const NAME_CHARS = 30;
+
+/** The next steps offered under an answer, made from its tool results only (never from model text). */
+export function sovaChips(answer: SovaAnswer): string[] {
+  if (answer.card) return [];
+  const chips = answer.views.flatMap((v) => {
+    if (v.kind === 'week') return ['Draft the check-in'];
+    const first = v.kind === 'clients' ? v.rows[0]?.name.split(' ')[0]?.slice(0, NAME_CHARS) : undefined;
+    return first ? [`Draft a message to ${first}`] : [];
+  });
+  return [...new Set(chips)].slice(0, MAX_CHIPS);
+}
+
+/**
+ * One answer: the model's first lines, then the number tiles, the rest of its words, the rows, links and card our code
+ * draws, what Sova read, and the next-step chips.
+ */
+export function SovaAnswerView({ answer, workspaceId, names, onLeave, onAsk }: { answer: SovaAnswer; workspaceId: string; names: ReadonlyMap<string, string>; onLeave?: () => void; onAsk?: (question: string) => void }) {
   const leave = () => onLeave?.();
+  const ask = (question: string) => onAsk?.(question);
   const off = answer.views.find((v) => v.kind === 'off');
   const readNames = answer.read.map((id) => names.get(id)).filter((n): n is string => !!n);
+  const [lead, ...rest] = answer.texts.flatMap((t) => sovaPieces(t));
+  // With a card, the card is the next step: page and client links would only compete with it.
+  const views = answer.views.filter((v) => !answer.card || (v.kind !== 'link' && v.kind !== 'week'));
   return (
     <div className={styles.bot}>
       <Owl small />
       <div className={styles.say}>
-        {answer.texts.flatMap((t, i) =>
-          sovaPieces(t).map((p, j) =>
-            p.kind === 'quote' ? (
-              <div key={`${i}-${j}`} className={styles.quote}>
-                {p.text}
-              </div>
-            ) : (
-              <p key={`${i}-${j}`}>{p.text}</p>
-            ),
-          ),
-        )}
-        {/* With a card, the card is the next step: page links would only compete with it. */}
-        {answer.views.filter((v) => !answer.card || v.kind !== 'link').map((v, i) =>
-          v.kind === 'clients' ? (
-            v.rows.map((r) => (
-              <Link key={`${i}-${r.clientId}`} href={r.href} className={styles.row} onClick={leave}>
-                <span className={styles.grow}>
-                  <b>{r.name}</b>
-                  <small>{r.line}</small>
-                </span>
-                <span className={styles.chev}>
-                  <ChevronIcon />
-                </span>
-              </Link>
-            ))
-          ) : v.kind === 'off' ? (
-            <Fragment key={i}>
-              <div className={`card-nested ${styles.off}`}>
-                <span className={styles.offIcon}>
-                  <OffIcon size={16} />
-                </span>
-                <span>{assistantSwitchWords.answer(v.firstName)}</span>
-              </div>
-              {v.href ? (
-                <Link href={v.href} className={styles.link} onClick={leave}>
-                  Open {v.firstName}’s messages
-                  <ChevronIcon size={14} />
-                </Link>
-              ) : null}
-            </Fragment>
-          ) : (
-            <Link key={i} href={v.href} className={styles.link} onClick={leave}>
-              {v.label}
-              <ChevronIcon size={14} />
-            </Link>
-          ),
-        )}
+        {lead ? <Piece piece={lead} /> : null}
+        {views.map((v, i) => (v.kind === 'week' ? <Tiles key={i} tiles={v.tiles} /> : null))}
+        {rest.map((p, i) => (
+          <Piece key={i} piece={p} />
+        ))}
+        {views.map((v, i) => {
+          switch (v.kind) {
+            case 'clients':
+              return (
+                <Fragment key={i}>
+                  <h3 className={styles.head}>Needs attention</h3>
+                  {v.rows.map((r) => (
+                    <Row key={r.clientId} href={r.href} title={r.name} sub={r.line} person={r.name} onClick={leave} />
+                  ))}
+                </Fragment>
+              );
+            case 'week':
+              return <Row key={i} href={v.href} title={v.name} sub="Open client" person={v.name} onClick={leave} />;
+            case 'link':
+              return <Row key={i} href={v.href} title={v.title} sub={v.sub} person={v.person ? v.title : undefined} onClick={leave} />;
+            case 'can':
+              return <WhatICanDo key={i} onAsk={ask} />;
+            case 'off':
+              return (
+                <Fragment key={i}>
+                  <div className={`card-nested ${styles.off}`}>
+                    <span className={styles.offIcon}>
+                      <OffIcon size={16} />
+                    </span>
+                    <span>{assistantSwitchWords.answer(v.firstName)}</span>
+                  </div>
+                  {v.href ? (
+                    <Link href={v.href} className={styles.link} onClick={leave}>
+                      Open {v.firstName}’s messages
+                      <ChevronIcon size={14} />
+                    </Link>
+                  ) : null}
+                </Fragment>
+              );
+          }
+        })}
         {answer.card ? <ConfirmCard card={answer.card} workspaceId={workspaceId} /> : null}
         {answer.error ? <p className={styles.error}>{answer.error}</p> : null}
         {off ? (
@@ -100,8 +116,10 @@ export function SovaAnswerView({ answer, workspaceId, names, onLeave }: { answer
           <p className={styles.read} title={readNames.join(', ')}>
             <EyeIcon />
             What Sova read: {plural(answer.read.length, 'client')}
+            {answer.messages ? `, ${plural(answer.messages, 'message')}` : ''}
           </p>
         ) : null}
+        <Chips labels={sovaChips(answer)} onAsk={ask} />
       </div>
     </div>
   );
@@ -208,14 +226,14 @@ export function SovaPanel({ open, workspaceId, onClose }: { open: boolean; works
           </div>
         </div>
       ) : (
-        <div className={styles.body} ref={body} aria-live="polite">
+        <div className={`${styles.body} ${styles.talk}`} ref={body} aria-live="polite">
           {items.map((it) =>
             it.kind === 'me' ? (
               <div key={it.id} className={styles.me}>
                 {it.text}
               </div>
             ) : (
-              <SovaAnswerView key={it.id} answer={it.answer} workspaceId={workspaceId} names={names} onLeave={onClose} />
+              <SovaAnswerView key={it.id} answer={it.answer} workspaceId={workspaceId} names={names} onLeave={onClose} onAsk={(q) => void ask(q)} />
             ),
           )}
           {busy ? (

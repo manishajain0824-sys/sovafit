@@ -71,4 +71,15 @@ describe('Sova reads', () => {
   it('no table is read directly', () => {
     expect(readFileSync(join(__dirname, 'reads.ts'), 'utf8')).not.toMatch(/\.from\(/);
   });
+
+  it('a week carries the tile numbers: days since the last workout and this week’s messages', async () => {
+    const week = await setup().reads.week(SAM);
+    expect([week.planned, week.done, week.missed, week.lastTrained, week.messages]).toEqual([3, 1, 1, 6, 2]);
+  });
+  it('a week still answers when the tile numbers can’t be read', async () => {
+    const week = await setup(['assistant_read_finished', 'assistant_read_messages']).reads.week(SAM);
+    expect(week.planned).toBe(3);
+    expect(week).not.toHaveProperty('lastTrained');
+    expect(week).not.toHaveProperty('messages');
+  });
 });

@@ -60,13 +60,25 @@ export function supabaseReads(supabase: Db, workspaceId: string, today: IsoDate)
       return out.sort((a, b) => b.rank - a.rank).slice(0, MAX_NEEDS).map(({ clientId, reason }) => ({ clientId, reason }));
     },
     async week(clientId): Promise<SovaWeek> {
-      const { data, error } = await supabase.rpc('assistant_read_week', { p_workspace: workspaceId, p_client: clientId, p_from: addDays(today, -6), p_to: today }, { get: true });
+      const since = new Date(Date.now() - 31 * 86_400_000).toISOString();
+      const [{ data, error }, finished, recent] = await Promise.all([
+        supabase.rpc('assistant_read_week', { p_workspace: workspaceId, p_client: clientId, p_from: addDays(today, -6), p_to: today }, { get: true }),
+        supabase.rpc('assistant_read_finished', { p_workspace: workspaceId, p_since: since }, { get: true }),
+        supabase.rpc('assistant_read_messages', { p_workspace: workspaceId, p_client: clientId, p_limit: MESSAGES_READ }, { get: true }),
+      ]);
       if (error) throw new Error('week');
       const workouts = data.map((w) => {
         const status: 'done' | 'missed' | 'planned' = w.done ? 'done' : w.scheduled_on < today ? 'missed' : 'planned';
         return { on: w.scheduled_on, name: w.name, status };
       });
-      return { planned: workouts.length, done: workouts.filter((w) => w.status === 'done').length, missed: workouts.filter((w) => w.status === 'missed').length, workouts };
+      const week: SovaWeek = { planned: workouts.length, done: workouts.filter((w) => w.status === 'done').length, missed: workouts.filter((w) => w.status === 'missed').length, workouts };
+      // The two extra numbers are tiles: without them the week still answers.
+      if (!finished.error) {
+        const last = finished.data.filter((l) => l.client_id === clientId).map((l) => l.finished_at).sort().at(-1);
+        week.lastTrained = last ? diffDays(dayOf(last), today) : null;
+      }
+      if (!recent.error) week.messages = recent.data.filter((m) => dayOf(m.sent_at) >= addDays(today, -6)).length;
+      return week;
     },
     async messages(clientId): Promise<SovaMessage[]> {
       const { data, error } = await supabase.rpc('assistant_read_messages', { p_workspace: workspaceId, p_client: clientId, p_limit: MESSAGES_READ }, { get: true });

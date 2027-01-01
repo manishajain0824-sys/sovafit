@@ -8,7 +8,16 @@ import { clientLink, messagesLink, pageLink } from './routes';
 // No photos, documents, phone numbers or emails are ever read (G8).
 
 export type SovaClient = { id: string; name: string };
-export type SovaWeek = { planned: number; done: number; missed: number; workouts: { on: string; name: string; status: 'done' | 'missed' | 'planned' }[] };
+export type SovaWeek = {
+  planned: number;
+  done: number;
+  missed: number;
+  workouts: { on: string; name: string; status: 'done' | 'missed' | 'planned' }[];
+  /** For the coach's tiles only, never sent to the model: days since the last finished workout (null: none in 30 days). */
+  lastTrained?: number | null;
+  /** For the coach's tiles only: messages with this client in the last 7 days. */
+  messages?: number;
+};
 export type SovaMessage = { from: 'client' | 'coach'; at: string; text: string };
 
 /** The data reads, already scoped to the coach's Sova workspace. */
@@ -24,11 +33,15 @@ export interface SovaReads {
 
 export type SovaView =
   | { kind: 'clients'; rows: { clientId: string; name: string; line: string; href: string }[] }
-  | { kind: 'link'; href: string; label: string }
+  | { kind: 'link'; href: string; title: string; sub: string; person?: boolean }
+  /** One client's week: number tiles, then the row that opens the client. */
+  | { kind: 'week'; clientId: string; name: string; href: string; tiles: { label: string; value: string }[] }
+  /** "What can you do?": the grouped chips. */
+  | { kind: 'can' }
   /** This client switched the assistant off: our words and a link to Messages, nothing read. */
   | { kind: 'off'; clientId: string; firstName: string; href: string | null };
 
-export type ToolOutcome = { content: string; isError: boolean; clientIds: string[]; clientText: boolean; view: SovaView | null };
+export type ToolOutcome = { content: string; isError: boolean; clientIds: string[]; clientText: boolean; view: SovaView | null; /** Messages sent to the model by this read. */ messages?: number };
 
 /** `onlyClient`: a draft for this client: nothing about anyone else is read. */
 export type ToolScope = { onlyClient?: string };
@@ -46,6 +59,11 @@ const firstName = (name: string) => name.split(' ')[0] || name;
 /** What the coach sees for a client who switched the assistant off. */
 export const offView = (c: SovaClient): SovaView => ({ kind: 'off', clientId: c.id, firstName: stripInvisible(firstName(c.name)), href: messagesLink(c.id) });
 const clean = (s: string) => stripInvisible(s);
+
+/** The message read returns at most this many, so a full page means "this many or more". */
+const WEEK_MESSAGES_CAP = 20;
+
+const daysWord = (days: number | null) => (days === null ? '30+ days' : days <= 0 ? 'Today' : days === 1 ? '1 day' : `${days} days`);
 
 export async function runReadTool(name: string, input: unknown, reads: SovaReads, scope: ToolScope): Promise<ToolOutcome> {
   const tool = assistantTool(name);
@@ -83,7 +101,15 @@ export async function runReadTool(name: string, input: unknown, reads: SovaReads
       }
       case 'get_client_week': {
         const id = args.client_id!;
-        return result({ client_id: id, week: await reads.week(id) }, [id]);
+        const [{ lastTrained, messages, ...week }, clients] = await Promise.all([reads.week(id), reads.clients()]);
+        const nm = clients.find((c) => c.id === id)?.name;
+        const href = clientLink(id);
+        const tiles = [
+          ...(week.planned ? [{ label: 'Workouts', value: `${week.done} / ${week.planned}` }] : []),
+          ...(lastTrained === undefined ? [] : [{ label: 'Last trained', value: daysWord(lastTrained) }]),
+          ...(messages === undefined ? [] : [{ label: 'Messages', value: messages >= WEEK_MESSAGES_CAP ? `${WEEK_MESSAGES_CAP}+` : String(messages) }]),
+        ];
+        return result({ client_id: id, week }, [id], { view: href && nm ? { kind: 'week', clientId: id, name: clean(nm), href, tiles } : null });
       }
       case 'get_client_messages': {
         const id = args.client_id!;
@@ -93,15 +119,18 @@ export async function runReadTool(name: string, input: unknown, reads: SovaReads
         const messages = msgs.map((m) => (m.from === 'client' ? { from: 'client', at: m.at, client_text: clean(m.text) } : { from: 'coach', at: m.at, coach_text: clean(m.text) }));
         return result({ client_id: id, messages }, [id], {
           clientText: msgs.some((m) => m.from === 'client'),
-          view: href && nm ? { kind: 'link', href, label: `Open ${clean(firstName(nm))}’s messages` } : null,
+          messages: messages.length,
+          view: href && nm ? { kind: 'link', href, title: clean(nm), sub: 'Open messages', person: true } : null,
         });
       }
       case 'find_page': {
         const link = pageLink(args.topic ?? '');
         if (!link) return refuse('unknown_topic');
         // The link is drawn for the coach; the model gets the page's name only, so it has no address to repeat.
-        return result({ page: link.label.replace(/^Open /, ''), note: 'A link to it is shown to the coach.' }, [], { view: { kind: 'link', ...link } });
+        return result({ page: link.label.replace(/^Open /, ''), note: 'A link to it is shown to the coach.' }, [], { view: { kind: 'link', href: link.href, title: link.label.replace(/^Open /, ''), sub: 'Open the page' } });
       }
+      case 'what_i_can_do':
+        return result({ note: 'The list of things you can do is shown under your answer: add one short line only.' }, [], { view: { kind: 'can' } });
       default:
         return refuse('unknown_tool');
     }

@@ -55,7 +55,7 @@ describe('assistant tools', () => {
   it('has the read tools the approved screens need and one confirm tool that maps to the sendMessage coach action', () => {
     const reads = ASSISTANT_TOOLS.filter((t) => t.kind === 'read').map((t) => t.name);
     const confirms = ASSISTANT_TOOLS.filter((t) => t.kind === 'confirm');
-    expect(reads).toEqual(['list_clients', 'who_needs_me_today', 'get_client_week', 'get_client_messages', 'find_page']);
+    expect(reads).toEqual(['list_clients', 'who_needs_me_today', 'get_client_week', 'get_client_messages', 'find_page', 'what_i_can_do']);
     expect(confirms.map((t) => [t.name, t.action])).toEqual([['send_message', 'sendMessage']]);
   });
 

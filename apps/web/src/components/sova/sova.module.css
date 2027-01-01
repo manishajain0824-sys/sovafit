@@ -74,6 +74,29 @@
 .off.off { flex-direction: row; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 16px; font-weight: 700; font-size: 14px; line-height: 1.45; }
 .offIcon { width: 30px; height: 30px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; background: var(--ct-fill); color: var(--ct-text2); border: 1px solid var(--ct-divider); }
 
+/* Reply layout (feedback/2026-12-31-sova/reply-v2): headings, lists, number tiles, initials, chips. */
+.talk > :first-child { margin-top: auto; } /* a short chat sits by the write box; a long one still scrolls from the top */
+.say b { font-weight: 800; }
+.head { margin: 4px 0 -3px; font: 800 11.5px var(--ct-font-sans), system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ct-text3); }
+.list, .steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; overflow-wrap: anywhere; }
+.list li { position: relative; padding-left: 18px; }
+.list li::before { content: ''; position: absolute; left: 3px; top: 0.52em; width: 6px; height: 6px; border-radius: 50%; background: var(--ct-accent-small-line); }
+.steps { counter-reset: sova-step; }
+.steps li { position: relative; padding-left: 30px; counter-increment: sova-step; }
+.steps li::before { content: counter(sova-step); position: absolute; left: 0; top: -1px; min-width: 21px; height: 21px; border-radius: 999px; background: var(--ct-selected-tint); font-size: 12px; font-weight: 800; line-height: 21px; text-align: center; }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 7px; margin: 0; }
+.stats div { background: var(--ct-fill); border-radius: 14px; padding: 8px 10px; min-width: 0; }
+.stats dt { font-weight: 700; font-size: 11px; color: var(--ct-text3); }
+.stats dd { margin: 0; font-weight: 800; font-size: 17px; }
+.ini { width: 34px; height: 34px; border-radius: 50%; background: var(--ct-card); border: 1px solid var(--ct-hero-border); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; flex: none; }
+.group { display: flex; flex-direction: column; gap: 9px; }
+.wrap { display: flex; flex-wrap: wrap; gap: 7px; }
+.pill { border: 1.5px solid var(--ct-border-strong); border-radius: 999px; background: transparent; color: var(--ct-text); padding: 7px 13px; font: 800 13px var(--ct-font-sans), system-ui, sans-serif; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+.say .cannot { font-size: 12.5px; color: var(--ct-text3); }
+.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden; }
+.more { border: 0; background: transparent; padding: 6px 0 0; color: var(--ct-accent-text); font: 800 13px var(--ct-font-sans), system-ui, sans-serif; cursor: pointer; }
+.pill:focus-visible, .more:focus-visible { outline: 2px solid var(--ct-accent-text); outline-offset: 2px; }
+
 .quote, .msg { background: var(--ct-fill); border-radius: 14px; padding: 11px 13px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .hero { border-radius: 22px; border: 1px solid var(--ct-hero-border); background-color: var(--ct-card); background-image: radial-gradient(120% 70% at 0 0, var(--ct-hero-glow), transparent 65%); box-shadow: var(--ct-shadow-md); padding: 14px; display: flex; flex-direction: column; gap: 10px; }

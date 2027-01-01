@@ -21,6 +21,8 @@ export type SovaAnswer = {
   views: SovaView[];
   /** Client ids whose data this answer read ("What Sova read"). */
   read: string[];
+  /** Client messages and replies this answer sent to the model. */
+  messages?: number;
   card: SovaCardSpec | null;
   error: string | null;
 };
@@ -46,6 +48,8 @@ type RunResult = {
   texts: string[];
   views: SovaView[];
   read: Set<string>;
+  /** Messages sent to the model. */
+  messages: number;
   clientText: boolean;
   /** The first valid send_message call, with whether the context held client-written text then. */
   proposal: { args: ProposedSend; contextClients: Set<string>; clientText: boolean } | null;
@@ -61,7 +65,7 @@ const uniq = (xs: Iterable<string>) => [...new Set(xs)];
  * call never runs: its checked arguments come back as a proposal, and the model is told a card was drawn.
  */
 async function run(turns: AssistantTurn[], ctx: { today: string; proxy: ProxyCall; reads: SovaReads; scope: ToolScope; known: Set<string>; clientText: boolean }): Promise<RunResult> {
-  const out: RunResult = { turns: [...turns], texts: [], views: [], read: new Set(), clientText: ctx.clientText, proposal: null, error: null };
+  const out: RunResult = { turns: [...turns], texts: [], views: [], read: new Set(), messages: 0, clientText: ctx.clientText, proposal: null, error: null };
   const contextClients = new Set(ctx.known);
   for (let call = 0; call < ASSISTANT_LIMITS.maxCallsPerQuestion; call++) {
     const answer = await ctx.proxy({ today: ctx.today, messages: out.turns });
@@ -92,6 +96,7 @@ async function run(turns: AssistantTurn[], ctx: { today: string; proxy: ProxyCal
         contextClients.add(id);
       }
       if (r.clientText) out.clientText = true;
+      out.messages += r.messages ?? 0;
       if (r.view) out.views.push(r.view);
       results.push({ type: 'tool_result' as const, tool_use_id: c.id, content: r.content, ...(r.isError ? { is_error: true } : {}) });
     }
@@ -129,9 +134,9 @@ export async function askSova(input: { thread: SovaThread; question: string; tod
   if (named) return { thread, answer: { texts: [], views: [offView(named)], read: [], card: null, error: null } };
   const start: AssistantTurn[] = [...trimmed(thread.turns), { role: 'user', content: question }];
   const main = await run(start, { today, proxy, reads, scope: {}, known: new Set(thread.clients), clientText: thread.clientText });
-  const answer: SovaAnswer = { texts: main.texts, views: main.views, read: uniq(main.read), card: null, error: main.error };
+  const answer: SovaAnswer = { texts: main.texts, views: main.views, read: uniq(main.read), ...(main.messages ? { messages: main.messages } : {}), card: null, error: main.error };
   // Someone in this chat switched it off while it was open: the chat is dropped, so the next question starts clean.
-  if (main.code === 'client_off') return { thread: emptyThread(), answer: { ...answer, texts: [], views: [], read: [] } };
+  if (main.code === 'client_off') return { thread: emptyThread(), answer: { ...answer, texts: [], views: [], read: [], messages: 0 } };
   if (main.error) return { thread, answer };
 
   const p = main.proposal;
