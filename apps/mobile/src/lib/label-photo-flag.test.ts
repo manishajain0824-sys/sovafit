@@ -14,13 +14,13 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
 describe('label photo switch', () => {
   const iphone = { ios: true, reader: true };
 
-  it('is for internal accounts only for now (LABEL_PHOTO_EVERYONE is off)', () => {
-    expect(LABEL_PHOTO_EVERYONE).toBe(false);
+  it('is on for everyone (MJ 30 Dec 2026)', () => {
+    expect(LABEL_PHOTO_EVERYONE).toBe(true);
   });
 
-  it('internal accounts get "Photograph the label"; every other client keeps the scanner as it was', () => {
-    expect(labelPhotoOn({ everyone: LABEL_PHOTO_EVERYONE, internal: true, ...iphone })).toBe(true);
-    expect(labelPhotoOn({ everyone: LABEL_PHOTO_EVERYONE, internal: false, ...iphone })).toBe(false);
+  it('switched off again, only internal accounts on an iPhone with the reader get it', () => {
+    expect(labelPhotoOn({ everyone: false, internal: true, ...iphone })).toBe(true);
+    expect(labelPhotoOn({ everyone: false, internal: false, ...iphone })).toBe(false);
   });
 
   it('rolled out to everyone: every iPhone with the reader gets it, internal or not', () => {
@@ -46,8 +46,8 @@ describe('label photo switch', () => {
     expect(hook).toContain('return internalCache.get(userId) ?? false;');
   });
 
-  it('the scanner and the label camera ask the switch, never the reader by itself', () => {
-    for (const screen of ['../app/(app)/food/scan.tsx', '../app/(app)/food/label.tsx']) {
+  it('the scanner, Create a food and the label camera ask the switch, never the reader by itself', () => {
+    for (const screen of ['../app/(app)/food/scan.tsx', '../app/(app)/food/label.tsx', '../app/(app)/food/custom.tsx']) {
       const src = read(screen);
       expect(src).toContain('const labelPhoto = useLabelPhoto();');
       expect(src).not.toContain('labelReader');
