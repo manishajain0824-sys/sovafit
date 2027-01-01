@@ -1,0 +1,30 @@
+/* Saved chats (drawing feedback/2026-12-31-sova/history-v2). Shared pieces are in sova.module.css. */
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.view[hidden] { display: none; }
+.list, .group { display: flex; flex-direction: column; gap: 12px; }
+.note { padding: 9px 11px; }
+.over { padding: 16px 16px 0; display: flex; flex-direction: column; gap: 12px; }
+.chat { padding: 0 4px 0 0; }
+/* Above the row's accent line; the whole row but the bin opens the chat. */
+.openRow { position: relative; min-height: 44px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 10px 4px 10px 18px; border-radius: 16px; overflow-wrap: anywhere; }
+.openRow:disabled { cursor: default; }
+.bin { position: relative; flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--ct-text2); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.openRow:focus-visible, .bin:focus-visible { outline: 2px solid var(--ct-accent-text); outline-offset: -2px; }
+.all { flex: none; }
+.one { flex: none; width: 220px; max-width: 100%; }
+.skel { flex: none; height: 62px; border-radius: 16px; background: var(--ct-fill); }
+.out { margin: 0; display: flex; align-items: baseline; gap: 5px; font: 800 12.5px var(--ct-font-sans), system-ui, sans-serif; color: var(--ct-text2); }
+/* A chat opened again starts at the top, as drawn. */
+.again.again > :first-child { margin-top: 0; }
+.noOwl { flex: none; width: 30px; }
+
+.sheet { position: absolute; inset: 0; z-index: 5; background: rgba(0, 0, 0, 0.45); display: flex; flex-direction: column; justify-content: center; overflow-y: auto; }
+.ask { background: var(--ct-card); border: 1px solid var(--ct-hero-border); border-radius: 22px; padding: 22px; margin: 0 28px; display: flex; flex-direction: column; gap: 12px; }
+.ask h3 { margin: 0; font: 700 22px var(--ct-font-serif), Georgia, serif; }
+.ask p { margin: 0; font-size: 14.5px; color: var(--ct-text2); overflow-wrap: anywhere; }
+.no { background: var(--ct-danger); color: var(--ct-on-primary); border: 0; }
+
+@media (max-width: 599.98px) {
+  .sheet { justify-content: flex-end; }
+  .ask { margin: 0; border-radius: 28px 28px 0 0; padding: 22px 18px calc(28px + env(safe-area-inset-bottom)); }
+}

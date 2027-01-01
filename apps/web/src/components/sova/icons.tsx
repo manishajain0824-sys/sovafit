@@ -13,6 +13,16 @@ export const UpIcon = () => (
 export const ChevronIcon = ({ size = 18 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" {...S}><path d="M9 6l6 6-6 6" /></svg>
 );
+export const BackIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" {...S}><path d="M15 6l-6 6 6 6" /></svg>
+);
+/** Saved chats: a clock with an arrow going back (drawing history-v2). */
+export const HistoryIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" {...S}><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.3" /><path d="M3.5 3.8v4.5H8M12 7.5V12l3 2" /></svg>
+);
+export const BinIcon = () => (
+  <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" {...S}><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5" /></svg>
+);
 export const EyeIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" {...S}><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
 );
