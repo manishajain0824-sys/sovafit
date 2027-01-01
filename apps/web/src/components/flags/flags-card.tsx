@@ -118,7 +118,7 @@ export function FlagsCard({
       </div>
       <div ref={bodyRef} className={styles.cardBody} data-layout={layout}>
       <div className={styles.figures} data-figures="">
-      <div className={styles.maps}>
+      <div className={styles.maps} data-flag-maps="">
         {(['front', 'back'] as const).map((view) => (
           <FlagCalloutMap
             key={view}
