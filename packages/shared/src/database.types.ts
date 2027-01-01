@@ -10053,6 +10053,16 @@ export type Database = {
           last_name: string
         }[]
       }
+      assistant_assign_meal_plan: {
+        Args: {
+          p_clients: Json
+          p_plan: Json
+          p_starts_on: string
+          p_weeks: number
+          p_workspace: string
+        }
+        Returns: Json
+      }
       assistant_create_workout: {
         Args: {
           p_date: string
@@ -10062,9 +10072,61 @@ export type Database = {
         }
         Returns: Json
       }
+      assistant_end_meal_plan: {
+        Args: {
+          p_assignment: string
+          p_client: string
+          p_last_day: string
+          p_workspace: string
+        }
+        Returns: Json
+      }
       assistant_ids_off: {
         Args: { p_ids: string[]; p_workspace: string }
         Returns: string[]
+      }
+      assistant_meal_clients: {
+        Args: { p_clients: string[]; p_workspace: string }
+        Returns: {
+          cannot_eat: string[]
+          cannot_eat_own: string[]
+          client_id: string
+          diet: string[]
+          leave_out: string[]
+          leave_out_own: string[]
+          mark: string
+          min_calories: number | null
+          runs: Json
+        }[]
+      }
+      assistant_meal_foods: {
+        Args: { p_names: string[]; p_workspace: string }
+        Returns: {
+          asked: string
+          carbs_g: number
+          fat_g: number
+          food_id: string
+          kcal: number
+          name: string
+          own: boolean
+          protein_g: number
+          serving_label: string
+          version_id: string
+        }[]
+      }
+      assistant_meal_recipes: {
+        Args: { p_workspace: string }
+        Returns: {
+          carbs_g: number
+          categories: string[]
+          fat_g: number
+          ingredients: Json
+          kcal: number
+          name: string
+          protein_g: number
+          recipe_id: string
+          version_id: string
+        }[]
       }
       assistant_reaches_me: { Args: never; Returns: boolean }
       assistant_read_clients: {
