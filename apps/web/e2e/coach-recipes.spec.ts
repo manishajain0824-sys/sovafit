@@ -184,6 +184,15 @@ test('a coach builds a recipe and shares it; a client who already has it is lock
   await expect(page.getByTestId('recipe-view-for')).toHaveText('For 2 servings');
   await page.getByTestId('recipe-tab-nutrition').click();
   await expect(page.getByTestId('recipe-nutrition-total')).toContainText('Total per serving');
+  // The three sections stay on one row, none cut off, on the narrowest phone.
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 800 });
+  const parts = await page.getByRole('tablist', { name: 'Recipe sections' }).getByRole('tab').evaluateAll((tabs) =>
+    tabs.map((t) => ({ top: Math.round(t.getBoundingClientRect().top), right: t.getBoundingClientRect().right, cut: t.scrollWidth > t.clientWidth })));
+  expect(parts).toHaveLength(3);
+  expect(new Set(parts.map((p) => p.top)).size).toBe(1);
+  expect(parts.every((p) => p.right <= 320 && !p.cut)).toBe(true);
+  await page.setViewportSize(size);
   await expect(page.getByTestId('recipe-nutrition-total')).toContainText('130');
   await page.getByRole('tab', { name: /Whole recipe/ }).click();
   await expect(page.getByTestId('recipe-nutrition-total')).toContainText('260');

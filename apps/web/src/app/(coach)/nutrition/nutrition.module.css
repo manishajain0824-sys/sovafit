@@ -168,8 +168,8 @@
 .viewStepText { margin: 0; line-height: 1.5; overflow-wrap: anywhere; padding-top: var(--ct-space-1); }
 /* The Nutrition tab (approved 31 Dec): one bar for the sections, one the same width for serving / whole recipe, and the
    calories card. Each part of a bar keeps its word whole: at large text a part moves to a second line. */
-.sectionBar { width: 100%; max-width: 420px; flex-wrap: wrap; background: var(--ct-fill); border-color: var(--ct-border); flex: none; }
-.sectionBar.sectionBar > button { flex: 1 1 5.5rem; min-height: 44px; white-space: nowrap; font-size: var(--ct-size-body); }
+.sectionBar { width: 100%; max-width: 420px; gap: 0; flex-wrap: wrap; background: var(--ct-fill); border-color: var(--ct-border); flex: none; }
+.sectionBar.sectionBar > button { flex: 1 1 5rem; min-height: 44px; padding-inline: var(--ct-space-1); white-space: nowrap; font-size: var(--ct-size-body); }
 .sectionTabs.sectionTabs > button[aria-selected='true'] { background: var(--ct-card); color: var(--ct-text); box-shadow: inset 0 0 0 1px var(--ct-card-edge), var(--ct-shadow-sm); }
 .split { --p1: var(--ct-primary-pressed); --p2: var(--ct-photo-primary); --p3: var(--ct-shadow-edge); --fat-edge: var(--ct-control-edge); background-image: linear-gradient(90deg, var(--ct-accent-small-from), var(--ct-accent-small-to) 58%); }
 :global(:root[data-theme='dark']) .split { --p1: var(--ct-primary); --p2: color-mix(in srgb, var(--ct-primary) 45%, var(--ct-text)); --p3: color-mix(in srgb, var(--ct-primary) 8%, var(--ct-text)); --fat-edge: transparent; }
@@ -202,6 +202,10 @@
 .nutTable th { font-size: var(--ct-size-caption); font-weight: 800; color: var(--ct-ink-muted); }
 .nutTable th + th, .nutTable td + td { width: 1%; white-space: nowrap; padding-left: 12px; padding-right: 0; }
 .nutTable th:first-child, .nutTable td:first-child { padding-left: 0; }
+/* The narrowest phones: closer numbers, so an ingredient's words are not split. */
+@container (max-width: 339.98px) {
+  .nutTable th + th, .nutTable td + td { padding-left: 7px; }
+}
 @container (min-width: 600px) {
   .nutTable th + th, .nutTable td + td { width: 13.5%; }
 }
