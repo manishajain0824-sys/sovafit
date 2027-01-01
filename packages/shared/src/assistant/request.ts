@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { IsoDateSchema, diffDays } from '../dates/dates';
-import { ASSISTANT_SYSTEM_PROMPT } from './prompt';
+import { ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT } from './prompt';
 import { stripInvisible } from './text';
-import { assistantTool, assistantToolDefinitions, type FlatObjectSchema } from './tools';
+import { assistantTool, assistantToolDefinitions, type AssistantSkill, type FlatObjectSchema } from './tools';
 
 // The assistant-proxy Edge Function's pure half (design spec, section 2 item 20). The browser runs the tool loop and
 // sends only the conversation; this builds the whole Messages API body on the server: fixed model, our prompt and our
@@ -134,6 +134,14 @@ function callsThisQuestion(messages: AssistantTurn[]): number {
   return calls;
 }
 
+/** The skills opened in this chat: each one's tools and instructions are sent only from then on. */
+function openSkills(messages: AssistantTurn[]): AssistantSkill[] {
+  const workout = messages.some(
+    (m) => m.role === 'assistant' && m.content.some((b) => b.type === 'tool_use' && (b.name === 'open_workout_builder' || assistantTool(b.name)?.skill === 'workout')),
+  );
+  return workout ? ['workout'] : [];
+}
+
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export function buildAssistantRequest(
@@ -150,14 +158,16 @@ export function buildAssistantRequest(
   if (callsThisQuestion(messages) >= limits.maxCallsPerQuestion) return { ok: false, code: 'call_cap' };
 
   const weekday = WEEKDAYS[new Date(`${today}T00:00:00Z`).getUTCDay()];
+  const skills = openSkills(messages);
   const body: AssistantUpstreamBody = {
     model,
     max_tokens: limits.maxOutputTokens,
     system: [
       { type: 'text', text: ASSISTANT_SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } },
+      ...(skills.includes('workout') ? [{ type: 'text' as const, text: ASSISTANT_WORKOUT_PROMPT }] : []),
       { type: 'text', text: `Today is ${today} (${weekday}).` },
     ],
-    tools: assistantToolDefinitions(),
+    tools: assistantToolDefinitions(skills),
     tool_choice: { type: 'auto' },
     cache_control: { type: 'ephemeral' },
     messages,

@@ -1,4 +1,4 @@
-export { ASSISTANT_NAME, ASSISTANT_REFUSAL, ASSISTANT_SYSTEM_PROMPT } from './prompt';
+export { ASSISTANT_NAME, ASSISTANT_REFUSAL, ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT } from './prompt';
 export { stripInvisible } from './text';
 export { assistantSwitchWords, offClientNamed, type NamedClient } from './client-switch';
 export {
@@ -10,9 +10,10 @@ export {
   sendMessageActionInput,
   type AssistantPageTopic,
   type AssistantTool,
+  type AssistantSkill,
   type AssistantToolKind,
   type FlatObjectSchema,
-  type FlatStringProperty,
+  type FlatProperty,
   type SendMessageActionInput,
   type SendMessageToolArgs,
 } from './tools';

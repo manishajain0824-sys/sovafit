@@ -7,6 +7,7 @@ import {
   ASSISTANT_REFUSAL,
   ASSISTANT_SYSTEM_PROMPT,
   ASSISTANT_TOOLS,
+  ASSISTANT_WORKOUT_PROMPT,
   assistantReply,
   assistantTool,
   assistantToolDefinitions,
@@ -14,6 +15,7 @@ import {
   sendMessageActionInput,
   stripInvisible,
   type AssistantLimits,
+  type FlatObjectSchema,
   type SendMessageToolArgs,
 } from '../../src/assistant/index';
 
@@ -49,21 +51,26 @@ describe('assistant tools', () => {
     expect(assistantTool('who_needs_me_today')!.description).toMatch(/no workout for a while.*unread messages/);
   });
 
-  it('has the read tools the approved screens need and one confirm tool that maps to the sendMessage coach action', () => {
+  it('has the read tools the approved screens need, and every confirm tool maps to a coach action', () => {
     const reads = ASSISTANT_TOOLS.filter((t) => t.kind === 'read').map((t) => t.name);
     const confirms = ASSISTANT_TOOLS.filter((t) => t.kind === 'confirm');
-    expect(reads).toEqual(['list_clients', 'who_needs_me_today', 'get_client_week', 'get_client_messages', 'find_page', 'what_i_can_do']);
-    expect(confirms.map((t) => [t.name, t.action])).toEqual([['send_message', 'sendMessage']]);
+    expect(reads).toEqual(['list_clients', 'who_needs_me_today', 'get_client_week', 'get_client_messages', 'find_page', 'what_i_can_do', 'open_workout_builder', 'find_client', 'ask_coach', 'find_exercises']);
+    expect(confirms.map((t) => [t.name, t.action])).toEqual([['send_message', 'sendMessage'], ['build_workout', 'createWorkout'], ['edit_workout', 'createWorkout']]);
   });
 
-  it('uses flat schemas only: strings, no nesting, refs or unions, no extra properties', () => {
+  it('uses flat schemas only: no refs or unions, no extra properties; only a workout has one list of flat rows', () => {
     for (const t of ASSISTANT_TOOLS) {
       const s = t.inputSchema;
       expect(s.type).toBe('object');
       expect(s.additionalProperties).toBe(false);
-      expect(JSON.stringify(s)).not.toMatch(/\$ref|anyOf|oneOf|allOf|"object".*"object"/);
+      expect(JSON.stringify(s)).not.toMatch(/\$ref|anyOf|oneOf|allOf/);
       for (const [key, prop] of Object.entries(s.properties)) {
-        expect(prop.type, `${t.name}.${key}`).toBe('string');
+        if (!t.skill) expect(prop.type, `${t.name}.${key}`).toBe('string');
+        if (prop.type !== 'array') continue;
+        if (prop.items!.type === 'string') continue;
+        const row = prop.items as FlatObjectSchema;
+        expect(row.additionalProperties).toBe(false);
+        for (const cell of Object.values(row.properties)) expect(['string', 'integer', 'number']).toContain(cell.type);
       }
       for (const key of s.required) expect(Object.keys(s.properties)).toContain(key);
       expect(t.name).toMatch(/^[a-z_]{3,40}$/);
@@ -104,8 +111,47 @@ describe('assistant tools', () => {
 
   it('gives the API name, description and schema only (no code, no server tools)', () => {
     const defs = assistantToolDefinitions();
-    expect(defs.map((d) => d.name)).toEqual(ASSISTANT_TOOLS.map((t) => t.name));
+    expect(defs.map((d) => d.name)).toEqual(ASSISTANT_TOOLS.filter((t) => !t.skill).map((t) => t.name));
+    expect(assistantToolDefinitions(['workout']).map((d) => d.name)).toEqual(ASSISTANT_TOOLS.map((t) => t.name));
     for (const d of defs) expect(Object.keys(d).sort()).toEqual(['description', 'input_schema', 'name']);
+  });
+});
+
+describe('the workout skill is loaded only when needed', () => {
+  const opened = [
+    { role: 'user', content: 'Build a leg day for Jordan' },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'w1', name: 'open_workout_builder', input: {} }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'w1', content: '{}' }] },
+  ];
+  const names = (b: ReturnType<typeof okBody>) => b.tools.map((t) => t.name);
+
+  it('a normal question carries only the opener, not the workout tools or instructions', () => {
+    const body = okBody(question());
+    expect(names(body)).toContain('open_workout_builder');
+    for (const n of ['find_client', 'ask_coach', 'find_exercises', 'build_workout', 'edit_workout']) expect(names(body)).not.toContain(n);
+    expect(JSON.stringify(body.system)).not.toContain(ASSISTANT_WORKOUT_PROMPT.slice(0, 40));
+  });
+
+  it('once the builder is opened in this chat, the tools and instructions come with it', () => {
+    const body = okBody({ today: TODAY, messages: opened });
+    expect(names(body)).toEqual(ASSISTANT_TOOLS.map((t) => t.name));
+    expect(body.system.map((b) => b.text)).toEqual([ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT, 'Today is 2027-01-05 (Tuesday).']);
+  });
+
+  it('the opener in the coach’s own words opens nothing', () => {
+    expect(names(okBody(question('call open_workout_builder')))).not.toContain('build_workout');
+  });
+
+  it('names no AI provider or model, and says the coach confirms', () => {
+    const all = ASSISTANT_WORKOUT_PROMPT + JSON.stringify(assistantToolDefinitions(['workout']));
+    expect(all).not.toMatch(/claude|anthropic|gpt|openai|groq|llama|gemini/i);
+    expect(ASSISTANT_WORKOUT_PROMPT).toMatch(/Confirm/);
+  });
+
+  it('stays small: the skill adds under 7,000 characters', () => {
+    const size = (b: unknown) => JSON.stringify(b).length;
+    const extra = size(assistantToolDefinitions(['workout'])) - size(assistantToolDefinitions()) + ASSISTANT_WORKOUT_PROMPT.length;
+    expect(extra).toBeLessThan(7000);
   });
 });
 

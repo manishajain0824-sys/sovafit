@@ -1,24 +1,30 @@
 import { z } from 'zod';
 import { MESSAGE_BODY_MAX } from '../messages/actions';
 import { stripInvisible } from './text';
+import { AskCoachArgs, BuildWorkoutArgs, EditWorkoutArgs, FindClientArgs, FindExercisesArgs } from './workout-args';
 
 // The coach assistant's tool registry (design spec, section 2 item 20). The only reach the model has: no SQL, no
 // code, no web, no URLs. Read tools run in the coach's browser with the coach's own sign-in (RLS + two-step). A
 // confirm tool never writes: it only lets our code draw a card, and the coach's click on that card calls the existing
-// coach action named in `action`. Schemas are flat (strings only, no nesting, refs or unions) so small models fill
-// them reliably, and `args` re-checks every call strictly: ids are UUIDs, unknown keys are refused.
+// coach action named in `action`. Schemas are flat (no refs or unions; a workout has one list of flat rows) so small
+// models fill them reliably, and `args` re-checks every call strictly: ids are UUIDs, unknown keys are refused.
+// Tools with a `skill` are sent to the model only once that skill is opened in the chat (request.ts).
 
 export type AssistantToolKind = 'read' | 'confirm';
 
-export interface FlatStringProperty {
-  type: 'string';
+export type AssistantSkill = 'workout';
+
+export interface FlatProperty {
+  type: 'string' | 'integer' | 'number' | 'array';
   description: string;
   enum?: readonly string[];
+  /** Lists only: of short strings, or of flat rows. */
+  items?: { type: 'string' } | FlatObjectSchema;
 }
 
 export interface FlatObjectSchema {
   type: 'object';
-  properties: Record<string, FlatStringProperty>;
+  properties: Record<string, FlatProperty>;
   required: readonly string[];
   additionalProperties: false;
 }
@@ -29,8 +35,10 @@ export interface AssistantTool {
   description: string;
   inputSchema: FlatObjectSchema;
   args: z.ZodType;
-  /** Confirm tools: the existing coach action the card's click calls. */
-  action?: 'sendMessage';
+  /** Confirm tools: the coach action the card's click calls. */
+  action?: 'sendMessage' | 'createWorkout';
+  /** Sent to the model only while this skill is open. */
+  skill?: AssistantSkill;
 }
 
 /**
@@ -55,8 +63,10 @@ export const ASSISTANT_PAGES = {
 export type AssistantPageTopic = keyof typeof ASSISTANT_PAGES;
 const PAGE_TOPICS = Object.keys(ASSISTANT_PAGES) as [AssistantPageTopic, ...AssistantPageTopic[]];
 
-const str = (description: string, extra: Partial<FlatStringProperty> = {}): FlatStringProperty => ({ type: 'string', description, ...extra });
-const flat = (properties: Record<string, FlatStringProperty>, required: readonly string[]): FlatObjectSchema => ({
+const str = (description: string, extra: Partial<FlatProperty> = {}): FlatProperty => ({ type: 'string', description, ...extra });
+const int = (description: string): FlatProperty => ({ type: 'integer', description });
+const strings = (description: string): FlatProperty => ({ type: 'array', description, items: { type: 'string' } });
+const flat = (properties: Record<string, FlatProperty>, required: readonly string[]): FlatObjectSchema => ({
   type: 'object',
   properties,
   required,
@@ -73,6 +83,24 @@ const SendMessageArgs = z.strictObject({
   body: z.string().max(MESSAGE_BODY_MAX).transform(stripInvisible).pipe(z.string().trim().min(1)),
 });
 export type SendMessageToolArgs = z.infer<typeof SendMessageArgs>;
+
+/** What a workout row and a change to one have in common. */
+const ROW: Record<string, FlatProperty> = {
+  exercise: str('Exact exercise name from find_exercises'),
+  section: str('Section, like Warm-up or Strength'),
+  sets: int('Number of sets'),
+  reps: str('Reps per set: 8, 8-10 or max'),
+  weight: str('Weight with its unit: 40 kg or 95 lb. Leave out if the coach gave none'),
+  seconds: int('Time per set in seconds, for timed exercises'),
+  distance_m: { type: 'number', description: 'Distance per set in metres' },
+  rest_s: int('Rest after each set in seconds'),
+  type: str('Kind of set', { enum: ['normal', 'warmup', 'drop'] }),
+  note: str('Short note for the client on this exercise'),
+  set_note: str('Short note on the sets, like slow on the way down'),
+};
+const rows = (description: string, items: FlatObjectSchema): FlatProperty => ({ type: 'array', description, items });
+const CLIENT_IDS = strings('Client ids from find_client');
+const DAY = str('today, tomorrow, a weekday like thursday, YYYY-MM-DD, or any_day. Only if the coach said one');
 
 export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
   {
@@ -127,6 +155,76 @@ export const ASSISTANT_TOOLS: readonly AssistantTool[] = [
     args: SendMessageArgs,
     action: 'sendMessage',
   },
+  {
+    name: 'open_workout_builder',
+    kind: 'read',
+    description: 'Open the workout tools. Call this first when the coach wants a workout built, assigned or changed.',
+    inputSchema: flat({}, []),
+    args: z.strictObject({}),
+  },
+  {
+    name: 'find_client',
+    kind: 'read',
+    skill: 'workout',
+    description: 'Find one client by the name the coach used. Returns the client id.',
+    inputSchema: flat({ name: str('The name as the coach wrote it') }, ['name']),
+    args: FindClientArgs,
+  },
+  {
+    name: 'ask_coach',
+    kind: 'read',
+    skill: 'workout',
+    description: 'Ask the coach one short question and wait for the answer, with up to two rows of answers to tap.',
+    inputSchema: flat({ question: str('The question'), choices: strings('2 to 4 short answers'), more_choices: strings('2 to 4 short answers to a second part') }, ['question']),
+    args: AskCoachArgs,
+  },
+  {
+    name: 'find_exercises',
+    kind: 'read',
+    skill: 'workout',
+    description: "Look up exercises in the coach's library, up to 12 names at once. Returns exact names to use.",
+    inputSchema: flat({ names: strings('Exercise names, like goblet squat') }, ['names']),
+    args: FindExercisesArgs,
+  },
+  {
+    name: 'build_workout',
+    kind: 'confirm',
+    skill: 'workout',
+    description: 'Show the coach a new draft workout to check. Nothing is saved or assigned until the coach presses Confirm.',
+    inputSchema: flat(
+      {
+        name: str('Short workout name'),
+        client_ids: CLIENT_IDS,
+        exercises: rows('The exercises in order, one row each', flat({ ...ROW, superset: str('Same letter on rows done back to back, like A') }, ['exercise', 'sets'])),
+        notes: str('Note the client sees'),
+        day: DAY,
+      },
+      ['name', 'client_ids', 'exercises'],
+    ),
+    args: BuildWorkoutArgs,
+    action: 'createWorkout',
+  },
+  {
+    name: 'edit_workout',
+    kind: 'confirm',
+    skill: 'workout',
+    description: 'Change the current draft workout. Send only what changes; everything else stays as it is.',
+    inputSchema: flat(
+      {
+        changes: rows(
+          'The changes, one per exercise',
+          flat({ action: str('What to do', { enum: ['change', 'replace', 'add', 'remove'] }), row: int('Row number in the current draft. For add: the row it goes after'), ...ROW }, ['action']),
+        ),
+        name: str('New workout name'),
+        notes: str('New note the client sees'),
+        client_ids: CLIENT_IDS,
+        day: DAY,
+      },
+      [],
+    ),
+    args: EditWorkoutArgs,
+    action: 'createWorkout',
+  },
 ];
 
 const BY_NAME = new Map(ASSISTANT_TOOLS.map((t) => [t.name, t]));
@@ -137,9 +235,9 @@ export function assistantTool(name: string): AssistantTool | undefined {
   return BY_NAME.get(name);
 }
 
-/** The tools as the Messages API takes them: name, description and schema only. */
-export function assistantToolDefinitions(): Array<{ name: string; description: string; input_schema: FlatObjectSchema }> {
-  return ASSISTANT_TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
+/** The tools as the model gets them: name, description and schema only. Skill tools only for the skills that are open. */
+export function assistantToolDefinitions(skills: readonly AssistantSkill[] = []): Array<{ name: string; description: string; input_schema: FlatObjectSchema }> {
+  return ASSISTANT_TOOLS.filter((t) => !t.skill || skills.includes(t.skill)).map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
 }
 
 /** The existing messages sendMessage action's input (apps/web messages/data.ts NewMessage). */
