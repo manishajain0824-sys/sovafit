@@ -93,7 +93,7 @@ describe('Sova uses left, in the drawer', () => {
     expect(posts()).toBe(0);
     expect(host.textContent).toContain('You’ve used today’s questions. Drafting needs Sova’s AI, so try again tomorrow.');
     expect(host.querySelector(`a[href="/messages/${SAM}"]`)?.textContent).toContain('Write it yourself');
-    expect(host.textContent).toContain('0 of 120 questions left today. Ready answers still work.');
+    expect(host.textContent).toContain('0 of 120 uses left today. Ready answers still work.');
     expect(host.textContent).not.toMatch(/No uses left/);
     // A ready answer still works, is not counted, and offers no "Ask Sova instead".
     typeIn('Where do I change units?');

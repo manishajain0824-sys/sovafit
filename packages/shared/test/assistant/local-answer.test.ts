@@ -251,7 +251,7 @@ describe('localAnswerWords (drawing free-v1)', () => {
       'We keep the kind of answer, your thumb and the reason you pick, linked to your account. Your question is shared only if you tick this. It may include client names; Sovafit staff can read it for 30 days. Skip keeps only your thumb.',
     );
     expect([words.feedback.skip, words.feedback.send, words.feedback.thanks]).toEqual(['Skip', 'Send', 'Thanks for the feedback.']);
-    expect(words.limit.left(0, 120)).toBe('0 of 120 questions left today. Ready answers still work.');
+    expect(words.limit.left(0, 120)).toBe('0 of 120 uses left today. Ready answers still work.');
     expect(words.limit.used).toBe('You’ve used today’s questions. Drafting needs Sova’s AI, so try again tomorrow.');
     expect(words.limit.writeYourself).toBe('Write it yourself');
   });

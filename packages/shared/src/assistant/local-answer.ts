@@ -223,7 +223,7 @@ export const localAnswerWords = {
     thanks: 'Thanks for the feedback.',
   },
   limit: {
-    left: (left: number, total: number) => `${left} of ${total} questions left today. Ready answers still work.`,
+    left: (left: number, total: number) => `${left} of ${total} uses left today. Ready answers still work.`,
     used: 'You’ve used today’s questions. Drafting needs Sova’s AI, so try again tomorrow.',
     writeYourself: 'Write it yourself',
   },
