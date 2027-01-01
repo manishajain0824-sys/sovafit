@@ -16,6 +16,11 @@
 -- A client who turned Sova off is never named and never changed by it, also not by "everyone"; they are only counted.
 -- Answers: {"status": "saved"}, also when it is already so (a press sent twice); {"status": "off", "off": [client]}; and
 -- {"status": "changed"} when the clients with swaps off, or the coach's units, are not what the card showed (`mark`).
+-- The mark is not checked when no client is left with swaps off, or the units are already as asked: nothing the card
+-- showed is left to change.
+-- The two swap writes first lock the clients' own Sova switch (share mode: reads go on, a client switching it off waits
+-- for this short write) and, for everyone, the swap settings; then they check. So an "off" saved before the lock is seen,
+-- and one saved after it stays. A lock not had in 3 seconds is an error, with nothing written.
 
 set lock_timeout = '5s';
 
@@ -81,12 +86,13 @@ end;
 $$;
 
 create function public.assistant_set_client_swaps(p_workspace uuid, p_client uuid, p_on boolean) returns jsonb
-language plpgsql volatile security definer set search_path = '' as $$
+language plpgsql volatile security definer set search_path = '' set lock_timeout = '3s' as $$
 begin
   perform private.assistant_settings_guard(p_workspace, p_client);
   if p_on is null then
     raise exception 'Say on or off.' using errcode = '22023';
   end if;
+  lock table public.client_assistant_choices in share mode;
   if not public.assistant_client_allowed(p_workspace, p_client) then
     return jsonb_build_object('status', 'off', 'off', jsonb_build_array(p_client));
   end if;
@@ -99,14 +105,21 @@ $$;
 
 -- On only. Off for everyone stays on the client's Settings page (set_workout_swap_for_all).
 create function public.assistant_swaps_on_for_all(p_workspace uuid, p_new_clients boolean, p_mark text) returns jsonb
-language plpgsql volatile security definer set search_path = '' as $$
+language plpgsql volatile security definer set search_path = '' set lock_timeout = '3s' as $$
+declare
+  v_ids uuid[];
 begin
   perform private.assistant_coach_guard(p_workspace);
   perform pg_advisory_xact_lock(hashtextextended('assistant_swaps:' || p_workspace::text, 0));
-  if exists (select 1 from private.assistant_swap_states(p_workspace) s where s.allowed and not s.swaps) then
-    if p_mark is distinct from private.assistant_swaps_mark(p_workspace) then return '{"status": "changed"}'; end if;
+  lock table public.client_assistant_choices in share mode;
+  perform 1 from public.client_settings c where c.workspace_id = p_workspace order by c.user_id for update;
+  -- Checked and written from one list, so a client who joins in between is not changed unseen.
+  select array_agg(s.client_id order by s.client_id) into v_ids
+  from private.assistant_swap_states(p_workspace) s where s.allowed and not s.swaps;
+  if v_ids is not null then
+    if p_mark is distinct from md5(array_to_string(v_ids, ',')) then return '{"status": "changed"}'; end if;
     insert into public.client_settings (workspace_id, user_id, allow_workout_swap)
-    select p_workspace, s.client_id, true from private.assistant_swap_states(p_workspace) s where s.allowed and not s.swaps
+    select p_workspace, x.id, true from unnest(v_ids) as x(id)
     on conflict (workspace_id, user_id) do update set allow_workout_swap = true;
   end if;
   if coalesce(p_new_clients, false) then
@@ -151,5 +164,5 @@ comment on function public.assistant_client_swaps(uuid, uuid) is 'Sova''s card: 
 comment on function public.assistant_swaps_overview(uuid) is 'Sova''s card: clients with workout swaps off, by name, and how many have them on. Never sent to the model.';
 comment on function public.assistant_my_units(uuid) is 'Sova''s card: the caller''s own units. Never sent to the model.';
 comment on function public.assistant_set_client_swaps(uuid, uuid, boolean) is 'The coach''s Confirm press in Sova: one client''s workout swaps on or off.';
-comment on function public.assistant_swaps_on_for_all(uuid, boolean, text) is 'The coach''s Confirm press in Sova: workout swaps on for every client Sova may touch, and for new clients when ticked.';
+comment on function public.assistant_swaps_on_for_all(uuid, boolean, text) is 'The coach''s Confirm press in Sova: workout swaps on for every client Sova may touch, and for new clients when ticked. The card''s mark is not checked when no client is left with swaps off.';
 comment on function public.assistant_set_my_units(uuid, text, text, text) is 'The coach''s Confirm press in Sova: the caller''s own units, never anyone else''s.';

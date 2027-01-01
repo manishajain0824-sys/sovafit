@@ -15,7 +15,7 @@ select ok((select bool_and(has_function_privilege('authenticated', fn, 'execute'
   and not has_function_privilege('service_role', fn, 'execute')) from fns), 'signed-in users only');
 select ok((select not bool_or(has_function_privilege('authenticated', fn, 'execute') or has_function_privilege('anon', fn, 'execute')) from inner_fns),
   'the checks behind them cannot be called');
-select ok((select bool_and(p.proconfig = array['search_path=""']) from pg_proc p join (select * from fns union all select * from inner_fns) f on f.fn::regprocedure = p.oid),
+select ok((select bool_and(p.proconfig @> array['search_path=""']) from pg_proc p join (select * from fns union all select * from inner_fns) f on f.fn::regprocedure = p.oid),
   'fixed search path');
 select is((select string_agg(p.proname::text, ' ' order by p.proname) from pg_proc p join fns on fns.fn::regprocedure = p.oid where p.provolatile <> 'v'),
   'assistant_client_swaps assistant_my_units assistant_swaps_overview', 'the reads cannot write');
@@ -58,6 +58,12 @@ $$;
 select tests.act_as(:'c_off');
 select public.set_my_assistant_choice(:'ws_a', false);
 
+-- A lock is held until the end of the transaction, so it can be read after the call: on the clients' own Sova switch (any
+-- writer of it waits), and on a client's swap setting (xmax).
+create function pg_temp.switch_locked() returns boolean language sql volatile as $$
+  select exists (select 1 from pg_locks where pid = pg_backend_pid() and relation = 'public.client_assistant_choices'::regclass and mode = 'ShareLock' and granted);
+$$;
+
 -- Who may not.
 create function pg_temp.refused(p_ws uuid, p_client uuid, p_who text) returns setof text language plpgsql as $$
 declare v_sql text;
@@ -83,6 +89,9 @@ select pg_temp.refused(:'ws_c', :'c_1', 'a coach without Sova');
 select tests.act_as_session(:'coach_a', gen_random_uuid());
 select pg_temp.refused(:'ws_a', :'c_1', 'a session without two-step');
 
+reset role;
+select is(pg_temp.switch_locked(), false, 'someone refused locks nothing');
+
 -- One client.
 select tests.act_as(:'coach_a');
 select is(public.assistant_client_swaps(:'ws_a', :'c_1'), '{"on": false}', 'no row is off');
@@ -91,6 +100,10 @@ select throws_ok(format('select public.assistant_client_swaps(%L, %L)', :'ws_a',
 select is(pg_temp.run(pg_temp.one(:'ws_a', :'c_off', true)), 'off', 'nor changed');
 select throws_ok(pg_temp.one(:'ws_a', :'c_1', null), '22023', null, 'on or off');
 select is(pg_temp.run(pg_temp.one(:'ws_a', :'c_1', true)), 'saved', 'turned on');
+reset role;
+select ok(pg_temp.switch_locked(), 'one client: a client switching Sova off meanwhile waits, or is seen');
+select is((select xmax::text from public.client_settings where user_id = :'c_2'), '0', 'nobody else''s setting is locked');
+select tests.act_as(:'coach_a');
 select is(pg_temp.run(pg_temp.one(:'ws_a', :'c_1', true)), 'saved', 'sent again: still saved');
 select is(public.assistant_client_swaps(:'ws_a', :'c_1'), '{"on": true}', 'and it is on');
 select is(pg_temp.run(pg_temp.one(:'ws_a', :'c_1', false)), 'saved', 'turned off');
@@ -101,6 +114,10 @@ select public.assistant_swaps_overview(:'ws_a') as o \gset
 select is(:'o'::jsonb - 'mark', '{"names": ["Jo One", "Lee Three", "Pia Paused"], "already": 1, "ai_off": 1}', 'who changes, who is on, and a count of who turned Sova off');
 select is(pg_temp.run(pg_temp.everyone(:'ws_a', true, 'old')), 'changed', 'a card from before a change writes nothing');
 select is(pg_temp.run(pg_temp.everyone(:'ws_a', true, null)), 'changed', 'nor does one without a mark');
+reset role;
+select isnt((select xmax::text from public.client_settings where user_id = :'c_2'), '0', 'everyone: the settings are locked before the count, also of a client who has it on');
+select ok(pg_get_functiondef('public.assistant_swaps_on_for_all(uuid, boolean, text)'::regprocedure) ~* 'lock table public\.client_assistant_choices in share mode', 'and the clients'' own switch');
+select tests.act_as(:'coach_a');
 select is(public.assistant_swaps_overview(:'ws_a') ->> 'mark', :'o'::jsonb ->> 'mark', 'nothing was written');
 select is(pg_temp.run(pg_temp.one(:'ws_a', :'c_3', true)), 'saved', 'one is switched on meanwhile');
 select is(pg_temp.run(pg_temp.everyone(:'ws_a', false, :'o'::jsonb ->> 'mark')), 'changed', 'the card is counted again');
@@ -111,7 +128,8 @@ select is((select count(*)::int from public.client_settings where workspace_id =
 select ok(not exists (select 1 from public.client_settings where user_id = :'c_off' and allow_workout_swap), 'never for a client who turned Sova off');
 select ok(not exists (select 1 from public.client_settings where workspace_id = :'ws_b' and allow_workout_swap), 'never in another workspace');
 select tests.act_as(:'coach_a');
-select is(pg_temp.run(pg_temp.everyone(:'ws_a', true, :'o'::jsonb ->> 'mark')), 'saved', 'sent again with the tick: saved');
+select is(pg_temp.run(pg_temp.everyone(:'ws_a', true, :'o'::jsonb ->> 'mark')), 'saved', 'nobody left with swaps off: the mark is not checked, and the tick is saved');
+select is(pg_temp.run(pg_temp.everyone(:'ws_a', true, null)), 'saved', 'nor is a missing one');
 reset role;
 select is((select array_agg(new_clients_can_swap order by name) from public.workspaces where id in (:'ws_a', :'ws_b')), array[true, false], 'new clients of this workspace only');
 select tests.add_client(:'ws_a', :'c_new');
@@ -120,6 +138,7 @@ select is(public.assistant_client_swaps(:'ws_a', :'c_new'), '{"on": true}', 'a n
 
 -- The coach's own units.
 select is(public.assistant_my_units(:'ws_a'), '{"weight": "lb", "distance": null}', 'the caller''s own, as saved');
+select ok(obj_description('public.assistant_swaps_on_for_all(uuid, boolean, text)'::regprocedure) like '%mark is not checked when no client is left with swaps off%', 'and it says so');
 select is(pg_temp.run(pg_temp.units(:'ws_a', 'kg', null, 'kg|')), 'changed', 'a card from before a change writes nothing');
 select throws_ok(pg_temp.units(:'ws_a', null, null, 'lb|'), '22023', null, 'one of the two is needed');
 select throws_ok(pg_temp.units(:'ws_a', 'stone', null, 'lb|'), '22023', null, 'only kg or lb');
