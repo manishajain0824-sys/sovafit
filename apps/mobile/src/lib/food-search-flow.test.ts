@@ -611,7 +611,7 @@ describe('heldSearch: the Sovafit foods are asked sooner, USDA no sooner than be
   it('waits, then searches only if the text is still wanted', async () => {
     vi.useFakeTimers();
     try {
-      const search = vi.fn(async () => [1]);
+      const search = vi.fn(() => Promise.resolve([1]));
       let alive = true;
       const held = heldSearch(search, 150, () => alive)('rice');
       await vi.advanceTimersByTimeAsync(149);
