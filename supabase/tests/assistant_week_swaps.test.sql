@@ -1,7 +1,7 @@
 begin;
 select plan(13);
 
--- 20270101063000_assistant_week_swaps.sql: assistant_read_week calls a planned workout done when a swap was finished in
+-- 20270102050000_assistant_week_swaps.sql: assistant_read_week calls a planned workout done when a swap was finished in
 -- its place, and "left undone" only when no swap stands for it. Home's rules (packages/shared/src/coach-home/home.ts).
 -- The cases are packages/shared/test/assistant/missed-cases.ts, by name (the dates are the website's part).
 
