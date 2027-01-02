@@ -25,6 +25,8 @@ import { workoutLink } from '@/lib/sova/routes';
 import type { SovaDraft, WorkoutReads } from '@/lib/sova/workout';
 import { isChanged, isGiven, isSaved, whoWords } from '@/lib/sova/workout-cards';
 import { useDraftOwner } from '@/lib/use-page-draft';
+import { soreLine } from '@/lib/sova/sore';
+import type { SovaClient, SovaReads } from '@/lib/sova/tools';
 import { ChevronIcon, WarnIcon } from './icons';
 import base from './sova.module.css';
 import styles from './workout.module.css';
@@ -51,6 +53,26 @@ export function DraftName({ draft, pill }: { draft: SovaDraft; pill?: boolean })
       </span>
     </div>
   );
+}
+
+/** What the client wrote lately about something sore. Kept in this component only (lib/sova/sore.ts says why). */
+function SoreNote({ client, messages, today }: { client: SovaClient; messages: SovaReads['messages']; today: IsoDate }) {
+  const [line, setLine] = useState<string | null>(null);
+  useEffect(() => {
+    let on = true;
+    void soreLine(messages, client, today).then((l) => {
+      if (on) setLine(l);
+    });
+    return () => {
+      on = false;
+    };
+  }, [client, messages, today]);
+  return line ? (
+    <p className={base.warn} role="status">
+      <WarnIcon />
+      {line}
+    </p>
+  ) : null;
 }
 
 export function Stepper({ step, onStep, onType }: { step: DraftStep; onStep: (dir: -1 | 1) => void; onType: (n: number) => void }) {
@@ -103,6 +125,8 @@ export function WorkoutDraftCard({
   inert,
   stale,
   units,
+  today,
+  messages,
   onDraft,
   onChange,
   onPickDay,
@@ -114,6 +138,8 @@ export function WorkoutDraftCard({
   inert: boolean;
   stale: string;
   units: UnitsLike;
+  today: IsoDate;
+  messages: SovaReads['messages'];
   onDraft: (d: SovaDraft) => void;
   onChange: () => void;
   onPickDay: () => void;
@@ -220,6 +246,7 @@ export function WorkoutDraftCard({
           Suggested after reading client messages: check it
         </p>
       ) : null}
+      {draft.clients.length === 1 ? <SoreNote key={draft.clients[0]!.id} client={draft.clients[0]!} messages={messages} today={today} /> : null}
       {removedLine(lost)}
       {groups.map((g, i) => {
         const name = doc.sections.find((s) => s.id === g.id)?.name;

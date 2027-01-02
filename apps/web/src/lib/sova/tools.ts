@@ -45,7 +45,17 @@ export type SovaView =
 export type ToolOutcome = { content: string; isError: boolean; clientIds: string[]; clientText: boolean; view: SovaView | null; /** Messages sent to the model by this read. */ messages?: number };
 
 /** `onlyClient`: a draft for this client: nothing about anyone else is read. */
-export type ToolScope = { onlyClient?: string };
+export type ToolScope = { onlyClient?: string; /** The coach asked who is waiting for a reply: who stopped training is not an answer. */ waiting?: boolean };
+
+/** Between the reasons in one "who needs me" line (reads.ts). */
+export const REASONS = ' · ';
+/** The part of a reason about messages: "Sent a message yesterday", "2 unread messages". */
+const aboutMessages = (reason: string): string =>
+  reason
+    .split(REASONS)
+    .filter((r) => /\bmessages?\b/.test(r))
+    .join(REASONS);
+const ONLY_UNREAD = 'Only clients with unread messages. Messages read but not answered are not checked: say so if nobody is listed.';
 
 const refuse = (why: string): ToolOutcome => ({ content: JSON.stringify({ error: why }), isError: true, clientIds: [], clientText: false, view: null });
 const result = (data: unknown, clientIds: string[], extra: Partial<ToolOutcome> = {}): ToolOutcome => ({
@@ -72,6 +82,8 @@ const daysWord = (days: number | null) => (days === null ? '30+ days' : days <= 
 /** Message text sent per read. A longer message is cut and says so; the newest messages win when they don't all fit. */
 const MESSAGE_CHARS = 1500;
 const MESSAGES_CHARS = 9000;
+/** The "who needs me" rows sent per read. */
+const NEEDS_CHARS = 9000;
 
 /** Messages for the model, oldest first as read. The field name says who wrote it; times are to the minute, in UTC. */
 function messageRows(msgs: SovaMessage[]) {
@@ -116,10 +128,20 @@ export async function runReadTool(name: string, input: unknown, reads: SovaReads
         const rows = needs.flatMap((n) => {
           const href = clientLink(n.clientId);
           const nm = names.get(n.clientId);
-          return href && nm ? [{ clientId: n.clientId, name: nm, line: n.reason, href }] : [];
+          const line = scope.waiting ? aboutMessages(n.reason) : n.reason;
+          return href && nm && line ? [{ clientId: n.clientId, name: nm, line, href }] : [];
         });
+        // The coach sees every row; the model gets the true count, and as many rows as the proxy takes.
+        const listed: { id: string; client_name: { client_text: string }; reason: string }[] = [];
+        let room = NEEDS_CHARS;
+        for (const r of rows) {
+          const row = { id: r.clientId, client_name: nameForModel(r.name), reason: r.line };
+          room -= JSON.stringify(row).length + 1;
+          if (room < 0) break;
+          listed.push(row);
+        }
         return result(
-          { clients: rows.map((r) => ({ id: r.clientId, client_name: nameForModel(r.name), reason: r.line })) },
+          { total: rows.length, clients: listed, ...(listed.length < rows.length ? { more_not_listed: rows.length - listed.length } : {}), ...(scope.waiting ? { note: ONLY_UNREAD } : {}) },
           rows.map((r) => r.clientId),
           { view: rows.length ? { kind: 'clients', rows } : null },
         );
@@ -134,7 +156,7 @@ export async function runReadTool(name: string, input: unknown, reads: SovaReads
           ...(lastTrained === undefined ? [] : [{ label: 'Last trained', value: daysWord(lastTrained) }]),
           ...(messages === undefined ? [] : [{ label: 'Messages', value: messages >= MESSAGES_READ ? `${MESSAGES_READ}+` : String(messages) }]),
         ];
-        return result({ client_id: id, week }, [id], { view: href && nm ? { kind: 'week', clientId: id, name: clean(nm), href, tiles, stats: { done: week.done, planned: week.planned, lastTrained: lastTrained ?? null } } : null });
+        return result({ client_id: id, week, ...(week.missed ? { note: 'Missed means planned and not done. Say missed, never not logged.' } : {}) }, [id], { view: href && nm ? { kind: 'week', clientId: id, name: clean(nm), href, tiles, stats: { done: week.done, planned: week.planned, lastTrained: lastTrained ?? null } } : null });
       }
       case 'get_client_messages': {
         const id = args.client_id!;
@@ -154,7 +176,7 @@ export async function runReadTool(name: string, input: unknown, reads: SovaReads
         if (!link) return refuse('unknown_topic');
         const steps = howToSteps(topic);
         // The link is drawn for the coach; the model gets the page's name only, so it has no address to repeat.
-        return result({ page: link.label.replace(/^Open /, ''), note: 'A link to it is shown to the coach.', ...(steps && { help_steps: steps }) }, [], { view: { kind: 'link', href: link.href, title: link.label.replace(/^Open /, ''), sub: 'Open the page' } });
+        return result({ page: link.label.replace(/^Open /, ''), note: `A link to it is shown to the coach.${steps ? ' Words before this call are not shown: give the whole answer now.' : ''}`, ...(steps && { help_steps: steps }) }, [], { view: { kind: 'link', href: link.href, title: link.label.replace(/^Open /, ''), sub: 'Open the page' } });
       }
       case 'what_i_can_do':
         return result({ note: 'The list of things you can do is shown under your answer: add one short line only.' }, [], { view: { kind: 'can' } });

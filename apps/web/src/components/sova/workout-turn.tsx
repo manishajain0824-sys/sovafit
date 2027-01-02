@@ -4,7 +4,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { draftDayName, type IsoDate, type UnitsLike } from '@caltracker/shared';
 import { calendarLink, workoutLink } from '@/lib/sova/routes';
-import type { SovaClient } from '@/lib/sova/tools';
+import type { SovaClient, SovaReads } from '@/lib/sova/tools';
 import type { SovaDraft, WorkoutReads } from '@/lib/sova/workout';
 import { cancelWords, cardFor, confirmCard, dayWords, staleLine, whoWords, type WorkoutCard } from '@/lib/sova/workout-cards';
 import { AskRows, ChipButton, ChipRow, People, PickMore } from './chat-bits';
@@ -81,6 +81,7 @@ export function WorkoutTurn({
   units,
   workspaceId,
   planned,
+  messages,
   actions,
 }: {
   card: WorkoutCard;
@@ -93,6 +94,8 @@ export function WorkoutTurn({
   units: UnitsLike;
   workspaceId: string;
   planned: WorkoutReads['planned'];
+  /** Read in this page for a note to the coach, never for the AI. */
+  messages: SovaReads['messages'];
   actions: WorkoutActions;
 }) {
   const { go, update, back, fill, ask } = actions;
@@ -120,6 +123,8 @@ export function WorkoutTurn({
           inert={busy || !live}
           stale={stale}
           units={units}
+          today={today}
+          messages={messages}
           onDraft={(draft) => update({ ...card, draft })}
           onChange={() => fill('')}
           onPickDay={() => toDay('Looks good', card.draft)}

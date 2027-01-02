@@ -12,7 +12,9 @@ const rpc = vi.fn();
 const invoke = vi.fn();
 const askSova = vi.fn();
 const planned = vi.fn();
-vi.mock('@/lib/sova/history', () => ({ saveChat: () => Promise.resolve('saved') }));
+const messages = vi.fn();
+const saveChat = vi.fn<(...a: unknown[]) => Promise<string>>(() => Promise.resolve('saved'));
+vi.mock('@/lib/sova/history', () => ({ saveChat: (...a: unknown[]) => saveChat(...a) }));
 vi.mock('@/lib/supabase/client', () => {
   const client = { rpc: (...a: unknown[]) => rpc(...a) as unknown, functions: { invoke: (...a: unknown[]) => invoke(...a) as unknown } };
   return { createBrowserSupabase: () => client };
@@ -23,7 +25,7 @@ vi.mock('next/link', () => ({
   ),
 }));
 vi.mock('@/lib/sova/loop', () => ({ askSova: (...a: unknown[]) => askSova(...a) as unknown, emptyThread: () => ({ turns: [], clients: [], clientText: false }) }));
-vi.mock('@/lib/sova/reads', () => ({ supabaseReads: () => ({ clients: () => Promise.resolve([JORDAN, JORDAN_E, SAM]) }) }));
+vi.mock('@/lib/sova/reads', () => ({ supabaseReads: () => ({ clients: () => Promise.resolve([JORDAN, JORDAN_E, SAM]), messages: (...a: unknown[]) => messages(...a) as unknown }) }));
 vi.mock('@/lib/sova/workout-reads', () => ({ supabaseWorkoutReads: () => ({ planned: (...a: unknown[]) => planned(...a) as unknown, lastTrained: () => Promise.resolve(new Map()) }) }));
 
 import { DraftOwner } from '@/lib/use-page-draft';
@@ -96,7 +98,9 @@ const toConfirm = async () => {
 beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${TODAY}T10:00:00`) });
-  for (const f of [rpc, invoke, askSova, planned, onClose]) f.mockReset();
+  for (const f of [rpc, invoke, askSova, planned, onClose, messages]) f.mockReset();
+  saveChat.mockClear();
+  messages.mockResolvedValue([]);
   planned.mockResolvedValue([]);
   rpc.mockResolvedValue({ data: { status: 'assigned' }, error: null });
   Element.prototype.scrollTo = vi.fn();
@@ -115,6 +119,26 @@ afterEach(() => {
 });
 
 describe('Sova workout card: from a draft to the client’s day', () => {
+  it('a sore place the client wrote about is a note for the coach only: not in the next question, nor in the saved chat', async () => {
+    messages.mockResolvedValue([{ from: 'client', at: `${TODAY}T08:00:00Z`, text: 'Left wrist was a bit sore on the lunges.' }]);
+    answers(draftStep(), revised());
+    await say('Build a lower body workout for Jordan');
+    expect(text()).toContain('Jordan mentioned a sore left wrist in a message: check the exercises');
+    expect(messages).toHaveBeenCalledWith(JORDAN.id);
+    await say('Make it shorter');
+    expect(askSova).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(askSova.mock.calls)).not.toMatch(/sore|wrist/i);
+    expect(saveChat).toHaveBeenCalled();
+    expect(JSON.stringify(saveChat.mock.calls)).not.toMatch(/sore|wrist/i);
+  });
+
+  it('a draft for two clients reads no messages', async () => {
+    answers(draftStep({ clients: [JORDAN, SAM] }));
+    await say('Build a lower body workout for Jordan and Sam');
+    expect(text()).toContain('Draft workout');
+    expect(messages).not.toHaveBeenCalled();
+  });
+
   it('the last use of the day: the draft stays, Sova says it was the last, and the card still saves', async () => {
     answers(draftStep());
     const given = (await askSova()) as object;
