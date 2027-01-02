@@ -1,3 +1,4 @@
+import { selectionProps } from '../../theme/selection';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
@@ -239,6 +240,7 @@ export function FlagSheet({
                   <Text style={text('sectionHeading')}>{`Anything ${coach} should know? (optional)`}</Text>
                   <TextInput
                     selectionColor={caret}
+                    {...selectionProps}
                     testID="flag-note"
                     accessibilityLabel={`Anything ${coach} should know? Optional`}
                     value={note}

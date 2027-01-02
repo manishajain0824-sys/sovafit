@@ -13,6 +13,7 @@
 // other workout of the program) follows, with the choices above; with it off, only the coach's picks show.
 // A coming rest day (`forDay`, approved 24 Dec 2026): "Log a workout"'s choices as radio rows, one picked at a time, then
 // "Add Core to Sunday". Nothing starts; the workout waits on that day. A refusal shows above the button, the page stays.
+import { selectionProps } from '../../theme/selection';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
@@ -593,6 +594,7 @@ export function SwapSheet({
                 <SearchIcon />
                 <TextInput
                   selectionColor={caret}
+                  {...selectionProps}
                   testID="picker-search"
                   value={query}
                   onChangeText={setQuery}
