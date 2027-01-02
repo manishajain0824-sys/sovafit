@@ -277,6 +277,8 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
   const newest = items.filter(isSkill).at(-1);
   const today = localToday();
   const workoutReads = useMemo(() => supabaseWorkoutReads(supabase, workspaceId, today), [supabase, workspaceId, today]);
+  /** For the note on a workout draft (lib/sova/sore.ts): shown to the coach, never sent to the AI. */
+  const clientMessages = useMemo(() => (id: string) => supabaseReads(supabase, workspaceId, today).messages(id), [supabase, workspaceId, today]);
   const mealReads = useMemo(() => supabaseMealReads(supabase, workspaceId, workoutReads), [supabase, workspaceId, workoutReads]);
   const settingsReads = useMemo(() => supabaseSettingsReads(supabase, workspaceId, workoutReads), [supabase, workspaceId, workoutReads]);
   const [sending, setSending] = useState(false);
@@ -793,6 +795,7 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
                       units={units}
                       workspaceId={workspaceId}
                       planned={workoutReads.planned}
+                      messages={clientMessages}
                       actions={actionsFor(it)}
                     />
                   ) : it.kind === 'paste' ? (

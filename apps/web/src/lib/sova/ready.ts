@@ -43,7 +43,7 @@ function withRead(thread: SovaThread, question: string, name: string, input: Rec
     { role: 'assistant', content: [{ type: 'text', text: line }] },
   ];
   const uniq = (xs: string[]) => [...new Set(xs)];
-  return { ...thread, turns, clients: uniq([...thread.clients, ...ids]), details: uniq([...(thread.details ?? []), ...ids]) };
+  return { ...thread, turns, clients: uniq([...thread.clients, ...ids]), details: uniq([...(thread.details ?? []), ...ids]), data: uniq([...(thread.data ?? thread.clients), ...ids]) };
 }
 
 const answer = (ready: SovaReady, views: SovaView[] = [], read: string[] = [], notIncluded = 0): SovaAnswer => ({

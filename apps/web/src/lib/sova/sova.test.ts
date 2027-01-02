@@ -164,7 +164,7 @@ describe('Sova read tools (in the browser, with the coach token)', () => {
   it('a week: the model gets the workouts, the coach also gets tiles and a row to the client', async () => {
     const busy: SovaReads = { ...reads, week: () => Promise.resolve({ planned: 3, done: 1, missed: 1, workouts: [], lastTrained: 6, messages: 20 }) };
     const r = await runReadTool('get_client_week', { client_id: SAM }, busy, {});
-    expect(JSON.parse(r.content)).toEqual({ client_id: SAM, week: { planned: 3, done: 1, missed: 1, workouts: [] } });
+    expect(JSON.parse(r.content)).toEqual({ client_id: SAM, week: { planned: 3, done: 1, missed: 1, workouts: [] }, note: 'Missed means planned and not done. Say missed, never not logged.' });
     expect(r.view).toEqual({
       kind: 'week',
       clientId: SAM,
@@ -244,6 +244,46 @@ describe('Sova loop', () => {
     }
   });
 
+  it('a request answered with links alone says Sova can’t do it; a "where" question does not', async () => {
+    const pages = [call('a', 'find_page', { topic: 'clients' }), call('b', 'find_page', { topic: 'billing' })];
+    const no = await askSova({ thread: emptyThread(), question: 'Delete Sam’s account and stop billing them', today: TODAY, ...fakeProxy([pages]), reads });
+    expect(no.answer.texts).toEqual([expect.stringContaining('can’t do that for you')]);
+    expect(no.answer.views).toHaveLength(2);
+    expect(JSON.stringify(no.thread.turns.at(-1))).toContain('can’t do that for you');
+    const where = await askSova({ thread: emptyThread(), question: 'Where is billing for clients?', today: TODAY, ...fakeProxy([pages]), reads });
+    expect(where.answer.texts).toEqual([]);
+    const own = await askSova({ thread: emptyThread(), question: 'Delete Sam’s account', today: TODAY, ...fakeProxy([[text('I can’t delete clients.'), ...pages]]), reads });
+    expect(own.answer.texts).toEqual(['I can’t delete clients.']);
+  });
+
+  it('words written on the way to the answer are not shown, nor is talk of ids', async () => {
+    const first = await askSova({ thread: emptyThread(), question: 'Did Sam miss any?', today: TODAY, ...fakeProxy([[text('I need Sam’s client id first.'), call('a', 'list_clients', {})], [call('b', 'get_client_week', { client_id: SAM })], [text('Yes, one.')]]), reads });
+    expect(first.answer.texts).toEqual(['Yes, one.']);
+    // Said after reading something: that may be half of the answer.
+    const half = await askSova({ thread: emptyThread(), question: 'How are Sam and Alex?', today: TODAY, ...fakeProxy([[call('a', 'get_client_week', { client_id: SAM })], [text('Sam did 2 of 3. Now I need Alex’s client id.'), call('b', 'list_clients', {})], [text('Alex did none.')]]), reads });
+    expect(half.answer.texts).toEqual(['Sam did 2 of 3.', 'Alex did none.']);
+  });
+
+  it('a page with Help steps: what was said before it is not said twice, and the model knows', async () => {
+    const { proxy, sent } = fakeProxy([[text('I can’t see weight.'), call('a', 'find_page', { topic: 'body_scan' })], [text('I can’t see weight. Open Metrics.')]]);
+    const { answer } = await askSova({ thread: emptyThread(), question: 'Has Alex lost weight?', today: TODAY, proxy, reads });
+    expect(answer.texts).toEqual(['I can’t see weight. Open Metrics.']);
+    expect(JSON.stringify(sent[1])).toContain('not shown');
+  });
+
+  it('"is anyone waiting for a reply?" never lists someone who only stopped training', async () => {
+    const { proxy, sent } = fakeProxy([[call('t1', 'who_needs_me_today', {})], [text('Sam is.')]]);
+    const { answer } = await askSova({ thread: emptyThread(), question: 'Is anyone waiting for a reply from me?', today: TODAY, proxy, reads });
+    expect(answer.read).toEqual([SAM]);
+    expect(JSON.stringify(sent[1])).not.toContain('No workout');
+  });
+
+  it('a missed workout is called missed, not "not logged"', async () => {
+    expect((await runReadTool('get_client_week', { client_id: ALEX }, reads, {})).content).toContain('never not logged');
+    const none = { ...reads, week: () => Promise.resolve({ planned: 1, done: 1, missed: 0, workouts: [] }) };
+    expect((await runReadTool('get_client_week', { client_id: ALEX }, none, {})).content).not.toContain('logged');
+  });
+
   it('a page link does not end a question that read something, asked for more, or failed', async () => {
     const page = (id: string, topic = 'units') => call(id, 'find_page', { topic });
     const done = [text('All of it.')];
@@ -288,18 +328,107 @@ describe('Sova loop', () => {
       [call('r2', 'get_client_messages', { client_id: SAM })],
       [text('Here it is.'), call('r3', 'send_message', { client_id: SAM, body: 'Great work this week, Sam.' })],
     ]);
-    const { answer } = await askSova({ thread: before, question: 'Send Sam that reply', today: TODAY, proxy, reads });
+    const { answer } = await askSova({ thread: before, question: 'Sam needs that reply', today: TODAY, proxy, reads });
     expect(answer.card).toEqual({ clientId: SAM, clientName: 'Sam Lee', body: 'Great work this week, Sam.', tainted: true });
     // The redraft's conversation starts fresh with only the coach's words, and never holds another client's id or name.
     expect(sent).toHaveLength(4);
     const redraft = sent.slice(1);
     expect(answer.texts).toEqual(['Check it, then press Confirm.']);
-    expect(redraft[0]).toEqual([{ role: 'user', content: 'Send Sam that reply' }]);
+    expect(redraft[0]).toEqual([{ role: 'user', content: 'Sam needs that reply' }]);
     for (const conv of redraft) {
       const s = JSON.stringify(conv);
       expect(s).not.toContain(ALEX);
       expect(s).not.toContain(JORDAN);
       expect(s).not.toContain('Alex Rivera');
+    }
+  });
+
+  it('the client list holds only names: a draft after it is written once', async () => {
+    const { proxy, sent } = fakeProxy([[call('t1', 'list_clients', {})], [call('t2', 'get_client_messages', { client_id: SAM })], [call('t3', 'send_message', { client_id: SAM, body: 'Well done, Sam.' })]]);
+    const { answer, thread } = await askSova({ thread: emptyThread(), question: 'Message Sam', today: TODAY, proxy, reads });
+    expect(answer.card).toMatchObject({ clientId: SAM, body: 'Well done, Sam.' });
+    expect(sent).toHaveLength(3);
+    // The switch check still covers everyone in the list.
+    expect(thread.clients).toEqual([ALEX, JORDAN, SAM]);
+  });
+
+  it('a draft that names a client the coach did not is written again, even when only names were read', async () => {
+    for (const other of ['Alex', 'Maya']) {
+      const { proxy, sent } = fakeProxy([[call('t1', 'list_clients', {})], [call('t2', 'send_message', { client_id: SAM, body: `You beat ${other}!` })], [call('r1', 'send_message', { client_id: SAM, body: 'Well done!' })]]);
+      const { answer } = await askSova({ thread: emptyThread(), question: 'Message Sam', today: TODAY, proxy, reads });
+      expect([answer.card?.body, sent.length], other).toEqual(['Well done!', 3]);
+    }
+    const { proxy, sent } = fakeProxy([[call('t1', 'send_message', { client_id: SAM, body: 'Alex joins you on Friday.' })]]);
+    const { answer } = await askSova({ thread: emptyThread(), question: 'Tell Sam that Alex joins on Friday', today: TODAY, proxy, reads });
+    expect([answer.card?.body, sent.length]).toEqual(['Alex joins you on Friday.', 1]);
+  });
+
+  it('another client’s data read by a skill keeps a message apart too', async () => {
+    const held: SovaThread = { turns: [], clients: [ALEX, SAM], details: [], data: [ALEX], clientText: false };
+    const { proxy, sent } = fakeProxy([[call('t1', 'send_message', { client_id: SAM, body: 'dirty' })], [call('r1', 'send_message', { client_id: SAM, body: 'clean' })]]);
+    const { answer } = await askSova({ thread: held, question: 'And for Sam, the usual', today: TODAY, proxy, reads });
+    expect([answer.card?.body, sent.length]).toEqual(['clean', 2]);
+  });
+
+  it('after "who needs me", a message to one client is written once, with only that client’s data', async () => {
+    const before: SovaThread = { turns: [{ role: 'user', content: 'Who needs me today?' }, { role: 'assistant', content: [text('Alex: none for 6 days')] }], clients: [ALEX, JORDAN, SAM], details: [ALEX, JORDAN, SAM], data: [ALEX, JORDAN, SAM], clientText: false };
+    const clients: string[][] = [];
+    const { proxy, sent } = fakeProxy([[call('t1', 'list_clients', {})], [text('Check it.'), call('t2', 'send_message', { client_id: SAM, body: 'Hi Sam.' })]]);
+    const { answer, thread } = await askSova({ thread: before, question: 'Nudge Sam', today: TODAY, proxy: (b) => (clients.push(b.clients), proxy(b)), reads });
+    expect(answer).toMatchObject({ card: { clientId: SAM, body: 'Hi Sam.', tainted: false }, texts: ['Check it.'] });
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toEqual([{ role: 'user', content: 'Who needs me today?\nNudge Sam' }]);
+    expect(JSON.stringify(sent)).not.toMatch(new RegExp(`Alex|${ALEX}|${JORDAN}`));
+    expect(clients).toEqual([[SAM], [SAM]]);
+    // The chat itself keeps everything it held, and who it was about.
+    expect(thread.turns.slice(0, 3)).toEqual([...before.turns, { role: 'user', content: 'Nudge Sam' }]);
+    expect(thread.clients).toEqual([ALEX, JORDAN, SAM]);
+    expect(buildAssistantRequest({ today: TODAY, messages: [...thread.turns, { role: 'user', content: 'ok' }] }, { now: new Date(`${TODAY}T10:00:00Z`) }).ok).toBe(true);
+  });
+
+  it('"make it shorter" works on the draft the coach saw, and never on another client’s data', async () => {
+    const thinking = { type: 'thinking' as const, thinking: 'hm', signature: 's' };
+    const held: SovaThread = { turns: [], clients: [ALEX], details: [ALEX], data: [ALEX], clientText: false };
+    const first = fakeProxy([
+      [thinking, call('t1', 'send_message', { client_id: SAM, body: 'Dirty draft' })],
+      [call('r1', 'get_client_messages', { client_id: SAM })],
+      [call('r2', 'send_message', { client_id: SAM, body: 'A long clean draft.' })],
+    ]);
+    const one = await askSova({ thread: held, question: 'Something nice for Sam', today: TODAY, proxy: first.proxy, reads });
+    expect(one.answer.card).toMatchObject({ body: 'A long clean draft.', tainted: true });
+    // The chat holds the draft on the card, not the one thrown away.
+    expect(JSON.stringify(one.thread.turns)).toContain('A long clean draft.');
+    expect(JSON.stringify(one.thread.turns)).not.toContain('Dirty draft');
+
+    for (const question of ['Make it shorter', 'Same thing but for the weekend']) {
+      // The second is not a known edit: it goes the usual way first, then is written again with the draft.
+      const direct = question === 'Make it shorter';
+      const then = fakeProxy([...(direct ? [] : [[call('a', 'send_message', { client_id: SAM, body: 'x' })]]), [thinking, call('b', 'list_clients', {})], [call('c', 'send_message', { client_id: SAM, body: 'Short.' })]]);
+      const two = await askSova({ thread: one.thread, question, today: TODAY, proxy: then.proxy, reads });
+      // Made from a draft that read client messages, so it says so as well.
+      expect(two.answer.card).toEqual({ clientId: SAM, clientName: 'Sam Lee', body: 'Short.', tainted: true });
+      expect(then.sent).toHaveLength(direct ? 2 : 3);
+      const [clean, next] = then.sent.slice(-2);
+      expect(JSON.stringify(clean)).toContain('A long clean draft.');
+      expect(JSON.stringify(clean)).not.toMatch(new RegExp(`Alex|${ALEX}|Dirty`));
+      expect(clean![0]).toEqual({ role: 'user', content: 'Something nice for Sam' });
+      expect(clean!.at(-1)).toEqual({ role: 'user', content: question });
+      // Within the question nothing before the thinking changes.
+      expect(next!.slice(0, clean!.length)).toEqual(clean);
+      expect(next![clean!.length]).toMatchObject({ content: [thinking, { type: 'tool_use' }] });
+      for (const messages of then.sent) expect(buildAssistantRequest({ today: TODAY, messages }, { now: new Date(`${TODAY}T10:00:00Z`) }).ok).toBe(true);
+    }
+  });
+
+  it('a name that could be two people, or one who switched Sova off, is not guessed', async () => {
+    const twins: SovaReads = { ...reads, clients: async () => [...(await reads.clients()), { id: '1f000000-0000-4000-8000-000000000006', name: 'Sam Moss' }] };
+    const offSam: SovaReads = { ...reads, off: () => Promise.resolve([{ id: MAYA, name: 'Sam Torres' }]) };
+    const held: SovaThread = { turns: [], clients: [ALEX], details: [ALEX], data: [ALEX], clientText: false };
+    for (const r of [twins, offSam]) {
+      const { proxy, sent } = fakeProxy([[call('t1', 'list_clients', {})], [text('Which Sam?')]]);
+      await askSova({ thread: held, question: 'Message Sam', today: TODAY, proxy, reads: r });
+      // The usual way: the whole list is read.
+      expect(JSON.stringify(sent[1])).toContain(ALEX);
     }
   });
 
@@ -310,7 +439,7 @@ describe('Sova loop', () => {
       [call('r1', 'send_message', { client_id: ALEX, body: 'y' })],
       [text('ok')],
     ]);
-    const { answer } = await askSova({ thread: before, question: 'Send Sam that', today: TODAY, proxy, reads });
+    const { answer } = await askSova({ thread: before, question: 'Sam needs that', today: TODAY, proxy, reads });
     expect(answer.card).toBeNull();
   });
 

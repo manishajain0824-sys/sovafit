@@ -7,6 +7,7 @@ import {
   draftForModel,
   draftFromArgs,
   editDraft,
+  lengthHint,
   noMarks,
   resolveDay,
   sameFirstName,
@@ -20,7 +21,7 @@ import {
   type UnitsLike,
   type WorkoutDoc,
 } from '@caltracker/shared';
-import { firstName, fix, offResult, ok, openedTurns, peopleRows, skillPeople, type PersonRow, type SkillContext, type SkillResult, type SovaSkill } from './skill-base';
+import { askedSkill, coachWords, firstName, fix, offResult, ok, openedTurns, peopleRows, skillPeople, type PersonRow, type SkillContext, type SkillResult, type SovaSkill } from './skill-base';
 import { nameForModel, type SovaClient } from './tools';
 
 // Sova's workout skill in the browser (design spec, section 2 item 20): the workout tools' calls become a draft the
@@ -77,10 +78,15 @@ const textsOf = (doc: WorkoutDoc): string[] =>
   [doc.name, doc.notes, ...doc.blocks.flatMap((b) => b.exercises.flatMap((e) => [e.note, ...e.sets.map((s) => s.note)]))].filter((t): t is string => !!t);
 
 /** Opens the workout tools, holding the draft as it is now. */
-export const openerTurns = (before: AssistantTurn[], draft: SovaDraft | null, units: UnitsLike): AssistantTurn[] => openedTurns(before, 'open_workout_builder', openResult(draft, units));
-const openResult = (draft: SovaDraft | null, units: UnitsLike) =>
+export const openerTurns = (before: AssistantTurn[], draft: SovaDraft | null, units: UnitsLike): AssistantTurn[] => openedTurns(before, 'open_workout_builder', openResult(draft, units, sessionHint(before)));
+/** From this question; while the coach is answering Sova's own question, from what they typed before it too. */
+function sessionHint(before: AssistantTurn[]): string | null {
+  const now = before.slice(-1);
+  return lengthHint(coachWords(now, 20_000)) ?? (askedSkill(before.slice(0, -1)) ? lengthHint(coachWords(before, 20_000)) : null);
+}
+const openResult = (draft: SovaDraft | null, units: UnitsLike, hint: string | null = null) =>
   stripInvisible(
-    JSON.stringify(draft ? { current_draft: draftForModel(draft.doc, units), for_clients: draft.clients.map((c) => ({ id: c.id, client_name: nameForModel(c.name) })) } : { current_draft: null, note: 'The workout tools are ready.' }),
+    JSON.stringify(draft ? { current_draft: draftForModel(draft.doc, units), for_clients: draft.clients.map((c) => ({ id: c.id, client_name: nameForModel(c.name) })) } : { current_draft: null, note: ['The workout tools are ready.', hint].filter(Boolean).join(' ') }),
   );
 
 export function workoutSkill(input: WorkoutInput, ctx: SkillContext): WorkoutSkill {
@@ -119,6 +125,16 @@ export function workoutSkill(input: WorkoutInput, ctx: SkillContext): WorkoutSki
   /** An exercise the coach asked for by name that the library does not have at all. */
   function notInLibrary(names: readonly string[], lib: ExerciseLibrary): string | undefined {
     return names.find((n) => coachSaid(n) && !('row' in lib.find(n)) && lib.search(n, 1).length === 0);
+  }
+
+  /** "Bodyweight squat", not in the library: what "squat" finds, so the model need not look again. */
+  function closest(name: string, lib: ExerciseLibrary) {
+    const parts = name.trim().split(/\s+/);
+    for (let from = 1; from < parts.length; from++) {
+      const hits = lib.search(parts.slice(from).join(' '), 3);
+      if (hits.length) return hits;
+    }
+    return [];
   }
 
   async function build(raw: unknown): Promise<SkillResult> {
@@ -195,7 +211,8 @@ export function workoutSkill(input: WorkoutInput, ctx: SkillContext): WorkoutSki
             const found = args.data.names.map((n) => {
               const exact = lib.find(n);
               const hits = [...('row' in exact ? [exact.row] : []), ...lib.search(n, 4)].filter((r, i, all) => all.findIndex((x) => x.id === r.id) === i).slice(0, 4);
-              return { asked: n, matches: hits.map((r) => ({ name: r.name, equipment: r.equipment, measured_by: trackingTypeLabel(r.trackingType) })) };
+              const rows = (rs: typeof hits) => rs.map((r) => ({ name: r.name, equipment: r.equipment, measured_by: trackingTypeLabel(r.trackingType) }));
+              return hits.length ? { asked: n, matches: rows(hits) } : { asked: n, matches: [], closest: rows(closest(n, lib)) };
             });
             return ok({ exercises: found });
           }
