@@ -19,7 +19,7 @@ export default async function CoachLayout({ children }: { children: React.ReactN
   const [avatarUrl, unread, notificationCount, billing, limits, shareUsage] = await Promise.all([
     coachAvatarUrl(),
     // A failed count must not take the whole dashboard down; the sidebar badge refetches by itself in the browser.
-    supabase.then((s) => loadUnreadTotal(s, coach.workspaceId, coach.userId)).catch(() => 0),
+    supabase.then((s) => loadUnreadTotal(s, coach.workspaceId)).catch(() => 0),
     // The bell's count: the same (0 on failure, logged without ids); the bell refetches it in the browser.
     supabase.then((s) => loadNotificationCount(s, coach.userId, coach.workspaceId)).catch((e: unknown) => {
       console.warn(`[notifications] could not count notifications: ${errorSummary(e)}`);
