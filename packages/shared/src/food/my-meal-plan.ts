@@ -76,7 +76,7 @@ const joinAnd = (names: string[]) => (names.length < 2 ? (names[0] ?? '') : `${n
 export function mealCardText(items: readonly CardItem[]): MealCardText {
   if (items.length === 0) return { title: '', line: '', chip: null };
   const pick = items.find((i) => i.pick);
-  if (pick) return { title: 'Pick from your recipe book', line: `About ${fmt(pick.kcal)} kcal · ${fmt(pick.protein)} g protein`, chip: null };
+  if (pick) return { title: 'Pick from your recipe book', line: 'Any recipe, any servings', chip: null };
   const [only] = items;
   if (items.length === 1 && only) return { title: only.name, line: `${fmt(only.kcal)} kcal · ${fmt(only.protein)} g protein`, chip: null };
   if (items.some((i) => i.altGroup != null)) {

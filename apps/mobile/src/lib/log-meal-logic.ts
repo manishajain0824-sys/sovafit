@@ -1,25 +1,17 @@
 import { addDays, contentsLine, hiddenKey, laterOf, normalizeSearchText, searchMeals, servingCount, mealTypeOf, type DefaultMeal, type IsoDate, type LoggedItem, type MealSearchItem, type MealSize, type ServingCount } from '@caltracker/shared';
 import { searchRecipes, type RecipeItem } from './recipes-logic';
 
-/** Log meal (Log meal and recipe page mockups, A): four tabs, Search is the one that opens first. */
-export type LogTab = 'assigned' | 'favorites' | 'search' | 'manual' | 'saved';
+/** Log meal (Log meal and recipe page mockups, A): Search is the one that opens first. */
+export type LogTab = 'assigned' | 'favorites' | 'search' | 'saved';
 /**
- * The chips under the search box: Recent (the search list), Favorites, Assigned and Saved. Manual (type the calories) is
- * no chip any more: the Create menu opens it, and no chip is on while it is shown.
+ * The chips under the search box: Recent (the search list), Favorites, Assigned and Saved. Typing a meal in is no chip:
+ * Create opens its own form (food/create).
  */
-export const LOG_CHIPS: readonly { key: Exclude<LogTab, 'manual'>; label: string }[] = [
+export const LOG_CHIPS: readonly { key: LogTab; label: string }[] = [
   { key: 'search', label: 'Recent' },
   { key: 'favorites', label: 'Favorites' },
   { key: 'assigned', label: 'Assigned' },
   { key: 'saved', label: 'Saved' },
-];
-
-/** The Create menu: what each entry opens. Custom food and New meal open their screens; Type calories shows the Manual form. */
-export type CreateEntry = 'custom_food' | 'new_meal' | 'type_calories';
-export const CREATE_ENTRIES: readonly { key: CreateEntry; label: string; hint: string }[] = [
-  { key: 'custom_food', label: 'Custom food', hint: 'Add a food with its own nutrition' },
-  { key: 'new_meal', label: 'New meal', hint: 'Build a meal from foods, a photo or numbers' },
-  { key: 'type_calories', label: 'Type calories', hint: 'Log a name and calories without searching' },
 ];
 
 /** One day button in the When sheet: "Today / Sat 19", "Yesterday / Fri 18", "Thu / 17". */

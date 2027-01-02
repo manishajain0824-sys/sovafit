@@ -207,11 +207,17 @@ export async function finishSignup(prev: SignupState, form: FormData): Promise<S
     return fail(`We couldn’t create your account. ${TRY_AGAIN}`);
   }
   let done = await completeSignup(id, account.userId);
+  // No answer: the call may still be running. Asking again waits for it (signup_complete locks the sign-up's row), so
+  // the look-up below sees how it ended. Only these two refusals come from behind that lock; after anything else the
+  // first call may still be going.
+  const lost = !done.ok && done.reason === 'no_answer';
+  if (lost) done = await completeSignup(id, account.userId);
+  const settled = !lost || (!done.ok && (done.reason === 'not_verified' || done.reason === 'trial_used'));
   // The answer may have been lost after the database committed: never undo an account that has its workspace.
-  if (!done.ok && done.reason === 'unavailable') {
+  if (!done.ok && (lost || done.reason === 'unavailable')) {
     const found = await findCompletedSignup(id, account.userId);
     if (found.kind === 'done') done = found.result;
-    else if (found.kind === 'unknown') {
+    else if (found.kind === 'unknown' || !settled) {
       // Can't tell whether it committed: keep the account (deleting could orphan a real workspace). Admins follow up.
       console.error('[sign-up] completion unknown; account kept for an admin to check');
       reportServerError({ code: 'signup_complete_unknown', where: WHERE });
