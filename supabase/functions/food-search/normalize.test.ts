@@ -1,5 +1,5 @@
-import { assertEquals } from '@std/assert';
-import { cachePayload, canonicalBarcode, fdcSearchTerm, isUsdaSearchBody, normalizeQuery, offSnapshot, usdaBarcodeMatch, usdaSearchHits, usdaSnapshot } from './normalize.ts';
+import { assert, assertEquals } from '@std/assert';
+import { cachePayload, canonicalBarcode, fdcSearchTerm, isUsdaSearchBody, normalizeQuery, offSnapshot, usdaBarcodeMatch, usdaSearchHits, usdaSnapshot, offContradicts } from './normalize.ts';
 
 Deno.test('usda: search-shape nutrients, branded serving, brand and name cleaning', () => {
   const s = usdaSnapshot({
@@ -178,4 +178,19 @@ Deno.test('no carbs or no fat in the source means none of their parts; a missing
   assertEquals(off({ carbohydrates_100g: 0, fat_100g: 0, fiber_100g: 0.3, sugars_100g: 0.2, 'added-sugars_100g': 0.1, 'saturated-fat_100g': 0.1 }), [0.3, 0.2, 0.1, 0.1, null]);
   const usda = usdaSnapshot({ description: 'Food', dataType: 'Branded', foodNutrients: [{ nutrientId: 1008, unitName: 'KCAL', value: 100 }, { nutrientId: 1005, value: 0 }] })!.per100g;
   assertEquals([usda.fiber, usda.sugar, usda.micros.addedSugar, usda.satFat], [0, 0, 0, null]);
+});
+
+Deno.test('Open Food Facts entries that contradict themselves are recognised', () => {
+  const entry = (nutriments: Record<string, number>) => ({ product_name: 'x', nutriments });
+  // Per-serving numbers typed as per 100 g, while the kilojoules are per 100 g.
+  assert(offContradicts(entry({ 'energy-kcal_100g': 10, 'energy-kj_100g': 123.3, carbohydrates_100g: 3 })));
+  // The macros hold far more energy than the entry says.
+  assert(offContradicts(entry({ 'energy-kcal_100g': 60, proteins_100g: 20, carbohydrates_100g: 60, fat_100g: 10 })));
+  assert(!offContradicts(entry({ 'energy-kcal_100g': 370, 'energy-kj_100g': 1548, proteins_100g: 9, carbohydrates_100g: 62, fat_100g: 7 })));
+  // Wine (alcohol), a sugar-free sweet (polyols) and a fibre powder are not mistakes.
+  assert(!offContradicts(entry({ 'energy-kcal_100g': 83, 'energy_100g': 347, carbohydrates_100g: 2.6 })));
+  assert(!offContradicts(entry({ 'energy-kcal_100g': 180, carbohydrates_100g: 95, polyols_100g: 90 })));
+  assert(!offContradicts(entry({ 'energy-kcal_100g': 200, carbohydrates_100g: 85, fiber_100g: 70 })));
+  assert(!offContradicts(entry({ proteins_100g: 20 })));
+  assert(!offContradicts(null));
 });

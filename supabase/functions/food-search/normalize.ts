@@ -186,6 +186,11 @@ export function canonicalBarcode(code: string): string {
   return code.replace(/^0+/, '').padStart(13, '0');
 }
 
+/** A US (or Canadian) product code: UPC-A, so a 0 in front of its 13 digits. Short codes padded with zeros are not. */
+export function isUsBarcode(canonical: string): boolean {
+  return canonical.startsWith('0') && !canonical.startsWith('00000');
+}
+
 /** The trimmed list for the phone: at most `max` hits, ~100 bytes each. Unusable records are skipped. */
 export function usdaSearchHits(body: unknown, max = 25): { hits: SearchHit[]; total: number } {
   if (!isObj(body) || !Array.isArray(body.foods)) return { hits: [], total: 0 };
@@ -217,6 +222,24 @@ export function usdaBarcodeMatch(body: unknown, code: string): { id: string; sna
 
 /** The fields requested from OFF; keeps the response small. */
 export const OFF_FIELDS = 'code,product_name,brands,nutriments,serving_size,serving_quantity';
+
+/**
+ * True when an Open Food Facts product's own numbers disagree: the energy in kJ is not the energy in kcal, or the protein,
+ * carbohydrate and fat hold far more energy than it states (volunteers type label numbers into the wrong column). Less
+ * energy in the macros is normal (alcohol), and fibre and polyols are left out of the carbohydrate.
+ */
+export function offContradicts(p: unknown): boolean {
+  if (!isObj(p) || !isObj(p.nutriments)) return false;
+  const n = p.nutriments;
+  const v = (k: string) => num(n[`${k}_100g`]);
+  const kcal = v('energy-kcal');
+  if (kcal === null) return false;
+  const kj = v('energy-kj') ?? v('energy');
+  if (kj !== null && Math.abs(kj / 4.184 - kcal) > Math.max(15, 0.25 * Math.max(kj / 4.184, kcal))) return true;
+  const carbs = Math.max(0, (v('carbohydrates') ?? 0) - (v('fiber') ?? 0) - (v('polyols') ?? 0));
+  const macros = 4 * (v('proteins') ?? 0) + 4 * carbs + 9 * (v('fat') ?? 0);
+  return macros > kcal + Math.max(50, 0.5 * kcal);
+}
 
 /** An OFF product (the `product` of /api/v2/product/{code}) as a snapshot; null when it has no name or no energy. */
 export function offSnapshot(p: unknown): ImportedFood | null {
