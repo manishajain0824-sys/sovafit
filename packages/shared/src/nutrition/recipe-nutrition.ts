@@ -31,13 +31,15 @@ const round = (n: number, places = 0): number => {
   return v === 0 ? 0 : v;
 };
 
+/** Macro grams as shown: whole, but one decimal under 1 g, so a share of the calories never sits beside "0 g". */
+export const shownGrams = (n: number): number => round(n, n < 0.95 ? 1 : 0);
+
 /**
- * Per-ingredient kcal, protein, carbs and fat (whole numbers for kcal, one decimal for grams, then whole grams shown by the
- * screen) for the whole recipe, or for one serving (÷ servings; below 1 counts as 1). Rows keep the ingredient order.
+ * Per-ingredient kcal, protein, carbs and fat (whole numbers for kcal, one decimal for grams, then shown as shownGrams) for the whole recipe, or for one serving (÷ servings; below 1 counts as 1). Rows keep the ingredient order.
  */
 export function recipeNutritionTable(ingredients: readonly RecipeIngredient[], yieldServings: number, view: RecipeNutritionView): RecipeNutritionTable {
   const { rows, sum } = nutritionSums(ingredients, yieldServings, view);
-  return { view, rows, totals: { kcal: round(sum.kcal), protein: round(sum.protein), carbs: round(sum.carbs), fat: round(sum.fat) } };
+  return { view, rows, totals: { kcal: round(sum.kcal), protein: shownGrams(sum.protein), carbs: shownGrams(sum.carbs), fat: shownGrams(sum.fat) } };
 }
 
 /** The rows, and the unrounded sums they come from. */
@@ -51,7 +53,7 @@ function nutritionSums(ingredients: readonly RecipeIngredient[], yieldServings: 
     sum.protein += v.protein;
     sum.carbs += v.carbs;
     sum.fat += v.fat;
-    return { index, name: ing.snapshot.name, grams: round(ing.grams / by, 1), kcal: round(v.kcal), protein: round(v.protein), carbs: round(v.carbs), fat: round(v.fat) };
+    return { index, name: ing.snapshot.name, grams: round(ing.grams / by, 1), kcal: round(v.kcal), protein: shownGrams(v.protein), carbs: shownGrams(v.carbs), fat: shownGrams(v.fat) };
   });
   return { rows, sum };
 }
@@ -89,9 +91,9 @@ export function calorieSplit(macros: { protein: number; carbs: number; fat: numb
   const [p, c, f] = wholePercents([kcal.protein, kcal.carbs, kcal.fat]) as [number, number, number];
   return {
     kcal: round(kcal.protein + kcal.carbs + kcal.fat),
-    protein: { grams: round(g.protein), kcal: round(kcal.protein), percent: p },
-    carbs: { grams: round(g.carbs), kcal: round(kcal.carbs), percent: c },
-    fat: { grams: round(g.fat), kcal: round(kcal.fat), percent: f },
+    protein: { grams: shownGrams(g.protein), kcal: round(kcal.protein), percent: p },
+    carbs: { grams: shownGrams(g.carbs), kcal: round(kcal.carbs), percent: c },
+    fat: { grams: shownGrams(g.fat), kcal: round(kcal.fat), percent: f },
   };
 }
 

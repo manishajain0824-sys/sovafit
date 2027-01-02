@@ -2091,7 +2091,7 @@ export type {
   WeekPlannedDone,
   EnergyWeighIn,
 } from './nutrition/energy';
-export { KCAL_PER_G, calorieSplit, recipeCalorieSplit, recipeNutritionTable, recipeSteps } from './nutrition/recipe-nutrition';
+export { KCAL_PER_G, calorieSplit, recipeCalorieSplit, recipeNutritionTable, recipeSteps, shownGrams } from './nutrition/recipe-nutrition';
 export type { CalorieSplit, RecipeNutritionRow, RecipeNutritionTable, RecipeNutritionView } from './nutrition/recipe-nutrition';
 export * from './nutrition/recipe-filters';
 

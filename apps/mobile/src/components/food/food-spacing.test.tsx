@@ -95,6 +95,10 @@ describe('the food page at large text', () => {
 
 describe('the food name at large text', () => {
   const page = readFileSync(join(__dirname, '../../app/(app)/food/detail.tsx'), 'utf8');
+  it('wraps a long name to three lines at the heading size instead of shrinking it', () => {
+    expect(page).toContain('accessibilityRole="header" numberOfLines={3}');
+    expect(page).not.toContain('minimumFontScale');
+  });
   it('drops the fixed line height, so a name shrunk to fit has no gap between its two lines', () => {
     expect(page).toContain('largeText && { lineHeight: undefined }');
   });
