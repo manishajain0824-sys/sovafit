@@ -1,8 +1,8 @@
 -- Request quota for the food-search Edge Function (20261212300000_food_search_quota.sql): only the service role may call
--- it; per user 30 a minute and 400 a day; USDA 900 an hour and Open Food Facts 2 every 10 seconds for everyone together.
+-- it; per user 30 a minute and 400 a day; USDA 900 an hour and Open Food Facts 2 every 10 seconds for everyone together (4 a minute per user).
 -- The file runs in one transaction, so now() (and with it every rate window) is fixed.
 begin;
-select plan(19);
+select plan(25);
 
 select tests.create_user('fq-a@t.local', 'Fq A') as ua \gset
 select tests.create_user('fq-b@t.local', 'Fq B') as ub \gset
@@ -70,7 +70,30 @@ set local role service_role;
 select is(public.take_food_search_quota(:'ua', 'off'), true, 'the next 10 seconds start a fresh allowance');
 reset role;
 
+-- ---------- Open Food Facts per user: 4 a minute, so one account cannot hold the shared allowance ----------
+select tests.create_user('fq-d@t.local', 'Fq D') as ud \gset
+delete from private.rate_counters where key = private.rate_counter_key('food_global_off', interval '10 seconds');
+set local role service_role;
+select is((select count(*) filter (where r)::int from (select public.take_food_search_quota(:'ud', 'off') as r
+  from generate_series(1, 2)) s), 2, 'a user is allowed two Open Food Facts lookups');
+reset role;
+delete from private.rate_counters where key = private.rate_counter_key('food_global_off', interval '10 seconds');
+set local role service_role;
+select is((select count(*) filter (where r)::int from (select public.take_food_search_quota(:'ud', 'off') as r
+  from generate_series(1, 2)) s), 2, 'and two more in the same minute');
+reset role;
+delete from private.rate_counters where key = private.rate_counter_key('food_global_off', interval '10 seconds');
+set local role service_role;
+select is(public.take_food_search_quota(:'ud', 'off'), false, 'the 5th in the minute is refused');
+select is(public.take_food_search_quota(:'uc', 'off'), true, 'another user still gets Open Food Facts');
+reset role;
+select is((select hits from private.rate_counters where key = private.rate_counter_key('food_global_off', interval '10 seconds')), 1,
+  'a user over their own limit does not use the shared allowance');
+
 -- ---------- Shared USDA allowance ----------
+-- Allowed USDA calls so far: ua 30 + 1, ub 1 + 1. Refused ones did not count.
+select is((select hits from private.rate_counters where key = private.rate_counter_key('food_global_fdc', interval '1 hour')), 33,
+  'only allowed calls count against the shared USDA allowance');
 insert into private.rate_counters (key, window_start, hits)
   values (private.rate_counter_key('food_global_fdc', interval '1 hour'), to_timestamp(floor(extract(epoch from now()) / 3600) * 3600), 900)
   on conflict (key, window_start) do update set hits = 900;

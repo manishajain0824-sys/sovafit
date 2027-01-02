@@ -18,7 +18,7 @@ cached in our database. Plan: `~/sovafit-ops/plans/nutrition/n2-plan.md`. Cost: 
 3. Deploy order: migration `20261212200000_n2_food_db.sql` (PR 2), then `20261212300000_food_search_quota.sql`, then the function.
 
 ## Limits (`public.take_food_search_quota`, counted just before an outside call; cache hits never count)
-Per user 30 a minute and 400 a day; all users together USDA 900 an hour (key limit 1,000) and Open Food Facts 2 every 10 seconds (their limit is 15 a minute per address)
+Per user 30 a minute and 400 a day; all users together USDA 900 an hour (key limit 1,000) and Open Food Facts 2 every 10 seconds, 4 a minute per user (their limit is 15 a minute per address)
 (their limit 100). Over a limit the phone shows cached/local results, custom food and quick macros.
 Cached foods are fetched again after 365 days (USDA) or 90 days (Open Food Facts); the cached copy still answers if the provider is down.
 
