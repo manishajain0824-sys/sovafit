@@ -295,7 +295,7 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
       {selectedOutlines}
       <g aria-hidden="true" className={styles.pins}>
         {pins.map((p) => (
-          <circle key={`ring-${p.key}`} cx={p.x} cy={p.y} r={Math.max(ring, pillWidth(p.label) / 2 + 3) * k} strokeWidth={1.6 * k} strokeDasharray={`${3 * k} ${2 * k}`} className={styles.pinRing} />
+          <circle key={`ring-${p.key}`} cx={p.x} cy={p.y} r={Math.max(ring, pillWidth(p.label) / 2 + 3) * k} strokeWidth={1.6 * k} strokeDasharray={`${3 * k} ${2 * k}`} className={styles.pinRing} data-pin-ring="" />
         ))}
         {pins.map((p) => (
           <g key={`pin-${p.key}`} data-pin={p.label} className={p.title && !interactive && !tappable ? styles.pinTitled : undefined}>
@@ -314,7 +314,7 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
       </g>
       {showSides ? (
         /* At least 12 px on screen on a small map too. */
-        <g aria-hidden="true" className={styles.sides} fontSize={Math.max(15, 12 * k)}>
+        <g aria-hidden="true" data-sides="" className={styles.sides} fontSize={Math.max(15, 12 * k)}>
           <text x="20" y="412">{left}</text>
           <text x="170" y="412">{left === 'L' ? 'R' : 'L'}</text>
         </g>
@@ -338,7 +338,8 @@ export function BodyMap({ view, label, states, pins = [], selected = null, onSel
     if (!box || box.width === 0) return null;
     const unit = FIGURE_WIDTH / box.width;
     const at = { x: (clientX - box.left) * unit, y: (clientY - box.top) * unit };
-    const ringOf = (p: MapPin) => Math.max(ring, pillWidth(p.label) / 2 + 3) * k;
+    // A figure drawn smaller than its size (the phone Overview) keeps the same room for a finger on screen.
+    const ringOf = (p: MapPin) => Math.max(ring, pillWidth(p.label) / 2 + 3) * Math.max(k, unit);
     const near = pins.filter((p) => Math.hypot(p.x - at.x, p.y - at.y) <= ringOf(p));
     // Off every pin: no hit here (pinOrRegionAt would fall back to the shape; the click looks that up from the page).
     return near.length === 0 ? null : pinOrRegionAt(view, at, near, Math.max(...near.map(ringOf)));

@@ -40,7 +40,7 @@ function server(initial: FeedPost[]) {
     if (db.offline) throw new Error('offline');
     return answer();
   };
-  const matches = (p: FeedPost, only: FeedOnly | null) => !only || (only.filter === 'wins' ? p.card !== null : only.coachIds.includes(p.authorId));
+  const matches = (p: FeedPost, only: FeedOnly | null) => !only || (only.filter === 'coach' ? only.coachIds.includes(p.authorId) : p.card !== null);
   const source: FeedSource = {
     head: (limit, check) =>
       pass(`head ${limit}${check ? ' +check' : ''}`, () => {

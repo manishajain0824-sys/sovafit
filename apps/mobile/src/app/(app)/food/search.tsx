@@ -29,6 +29,7 @@ import { searchErrorText, useFoodSearch } from '@/lib/use-food-search';
 import { SearchSteps } from '@/components/food/search-steps';
 import { markFoodRegionAsked, useFoodRegions } from '@/lib/use-food-regions';
 import { setPickedFood } from '@/lib/food-pick';
+import { createFormRoute } from '@/lib/create-form';
 import { DEFAULT_FOOD_LIST, FOOD_LIST_CHIPS, FOOD_LIST_EMPTY, foodListEmpty, shownFoodLists, type FoodListKey } from '@/lib/food-list-chips';
 import { tidyBrand } from '@/lib/food-brand';
 import { removedMessage } from '@/lib/log-meal-logic';
@@ -159,7 +160,7 @@ export default function SearchFoodScreen() {
       dismissSuggest();
     }
   };
-  const day = params.day ? { day: params.day } : {};
+  const day: Record<string, string> = params.day ? { day: params.day } : {};
   // Picking an ingredient for my own recipe: foods open as usual, but nothing is quick-added to a meal, and the detail adds to the recipe.
   const picking = params.pick === 'recipe';
   const openParams = picking ? { ...day, pick: 'recipe' } : day;
@@ -383,7 +384,13 @@ export default function SearchFoodScreen() {
             <ErrorText testID="food-region-save-error" code="form_save_failed" />
           ) : null}
           <View style={styles.createRow}>
-            <FoodPill title="+ Create a food" label="Create a food" testID="food-create" onPress={() => router.push({ pathname: '/food/custom', params: openParams })} />
+            {/* A recipe's ingredient picker keeps the food form (it adds the food to the recipe); otherwise the one Create form. */}
+            <FoodPill
+              title="+ Create a food"
+              label="Create a food"
+              testID="food-create"
+              onPress={() => (picking ? router.push({ pathname: '/food/custom', params: openParams }) : router.push(createFormRoute(day)))}
+            />
           </View>
           {listError ? (
             <ErrorText testID="food-list-error" code="food_list_failed">

@@ -43,6 +43,8 @@ vi.mock('@/components/stickers/sticker', () => ({ Sticker: 'Sticker' }));
 vi.mock('../community/post-gallery', () => ({ PostGallery: 'PostGallery' }));
 vi.mock('@/lib/community-api', () => ({ signedUrls: vi.fn() }));
 vi.mock('@/lib/signed-url-cache', () => ({}));
+vi.mock('@/lib/use-new-stickers', () => ({ useCommunityRecipes: () => false }));
+vi.mock('../community/recipe-feed-card', () => ({ RecipeFeedCard: 'RecipeFeedCard' }));
 vi.mock('@/lib/community-share', () => ({ cardLinesShown: () => [] }));
 vi.mock('@/lib/post-gallery', () => ({}));
 vi.mock('@/lib/photo-carousel', () => import('../../lib/photo-carousel'));

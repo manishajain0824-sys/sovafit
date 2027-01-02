@@ -35,7 +35,7 @@ import { foodEmptyText, MAX_WEEKS_BACK, mealsOutsidePlan, msUntilMidnight, nutri
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
 import { foodDayReset } from '@/lib/food-day-reset';
 import { HeaderIcons } from '@/components/today/header-icons';
-import { heroSlot } from '@/lib/meal-plan-logic';
+import { addMealRoute, heroSlot } from '@/lib/meal-plan-logic';
 import { useFood } from '@/lib/use-food';
 import { useMealPlan } from '@/lib/use-meal-plan';
 import { contentMaxWidth, palette, pressedOpacity, radius, space, tileFill, TITLE_MAX_SCALE } from '@/theme/theme';
@@ -383,7 +383,7 @@ export default function FoodScreen() {
           <FreeDayActions
             onFromPlan={() => router.push({ pathname: '/meal-plan/from-plan', params: { day } })}
             onFromRecipes={() => router.push({ pathname: '/recipes', params: { day } })}
-            onType={() => router.push({ pathname: '/food/add', params: { day, start: 'manual' } })}
+            onType={() => router.push(addMealRoute('manual', day))}
           />
         </FreeDayCard>
       ) : null}

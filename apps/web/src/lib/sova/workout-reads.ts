@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { diffDays, exerciseLibrary, type Database, type IsoDate } from '@caltracker/shared';
+import { diffDays, exerciseLibrary, localDateOf, type Database, type IsoDate } from '@caltracker/shared';
 import { loadExerciseIndex } from '@/lib/exercise-index';
 import type { WorkoutReads } from './workout';
 
@@ -7,7 +7,7 @@ import type { WorkoutReads } from './workout';
 // uses (this workspace's own and the built-in ones), and through the assistant_read_* functions, which leave out every
 // client who switched the assistant off, when clients last trained and what is already planned.
 
-export function supabaseWorkoutReads(supabase: SupabaseClient<Database>, workspaceId: string, today: IsoDate): WorkoutReads {
+export function supabaseWorkoutReads(supabase: SupabaseClient<Database>, workspaceId: string, today: IsoDate, /** The coach's time zone; the browser's own when left out. */ timeZone?: string): WorkoutReads {
   return {
     async library() {
       const { index, favourites, recent } = await loadExerciseIndex(supabase, workspaceId);
@@ -19,7 +19,7 @@ export function supabaseWorkoutReads(supabase: SupabaseClient<Database>, workspa
       if (error) throw new Error('finished');
       const out = new Map<string, number>();
       for (const l of data) {
-        const days = diffDays(l.finished_at.slice(0, 10), today);
+        const days = diffDays(localDateOf(l.finished_at, timeZone), today);
         out.set(l.client_id, Math.min(days, out.get(l.client_id) ?? days));
       }
       return out;

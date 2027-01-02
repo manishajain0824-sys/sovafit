@@ -59,7 +59,7 @@ export function FlagList({
   const resolvedId = useId();
 
   return (
-    <div className={styles.list}>
+    <div className={styles.list} data-flag-list="">
       {open.length === 0 ? (
         <p className={styles.caption} data-ph-safe="">
           Nothing flagged.
@@ -68,7 +68,7 @@ export function FlagList({
         <ol className={styles.rows} aria-label="Open flags, newest first">
           {open.map((f, i) => (
             <li key={f.id} className={styles.row}>
-              <span className={styles.number} aria-hidden="true">
+              <span className={styles.number} data-flag-number="" aria-hidden="true">
                 {i + 1}
               </span>
               <div className={styles.rowText}>

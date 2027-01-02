@@ -16,6 +16,10 @@ import {
   pickCalls,
   planErrorText,
   reviewPicks,
+  dayWhen,
+  pickDayLabel,
+  pickLeft,
+  dayGoal,
   searchBook,
   setServings,
   slotChipLabel,
@@ -135,7 +139,7 @@ describe('dayView', () => {
     const v = dayView(d, '2026-12-24', '2026-12-24', [], undefined);
     expect(v.next).toBe('Next: Dinner, pick from your recipe book');
     expect(v.slots[2].pick).toBe(true);
-    expect(itemLine(d.items[d.items.length - 1])).toBe('650 kcal budget');
+    expect(itemLine(d.items[d.items.length - 1])).toBe('Any recipe, any servings');
   });
   it('a planned meal and a free meal at the same minute: the planned one leads, in either order of arrival', () => {
     const planned = eaten('p', '2026-12-23T19:00:00', 'd1', 640);
@@ -313,25 +317,47 @@ describe('picks', () => {
     expect(names(toggleQuickPick(NO_RECIPE_FILTERS, 'high_protein'))).toEqual(['Salmon, potatoes', 'Turkey chilli']);
     expect(names(toggleFilterDiet(NO_RECIPE_FILTERS, 'vegetarian'))).toEqual(['Chickpea curry']);
   });
-  it('reviews the day against the plan, with chips and a closer-recipe hint', () => {
-    const r = reviewPicks(day, book, togglePick({}, 'p1', 'r1'));
+  const goal = { kcal: 1500, protein: 100, carbs: 150, fat: 50 };
+
+  it('says what is left today: day goal minus planned meals minus picks, whatever budget an old plan had', () => {
+    const none = pickLeft(day, book, {}, goal, 'Today')!;
+    expect(none.line).toBe('Today · goal 1,500 · breakfast 400');
+    expect(none.left.items.map((i) => i.left)).toEqual([1100, 80, 100, 40]);
+    const two = pickLeft(day, book, setServings(togglePick({}, 'p1', 'r2'), 'p1', 'r2', 2), goal, 'Today')!;
+    expect(two.line).toBe('Today · goal 1,500 · with your picks');
+    expect(two.left.over.map((i) => i.key)).toEqual(['kcal', 'protein', 'carbs', 'fat']);
+  });
+  it('shows nothing left or over without a day goal', () => {
+    expect(pickLeft(day, book, {}, null, 'Today')).toBeNull();
+    expect(dayGoal(null)).toBeNull();
+    expect(dayGoal({ calories: 1500, protein: 100, carbs: null, fat: 50 })).toEqual({ kcal: 1500, protein: 100, carbs: null, fat: 50 });
+  });
+  it('reviews the day against the day goal, not the meal budget', () => {
+    const r = reviewPicks(day, book, togglePick({}, 'p1', 'r1'), goal);
     expect(r.any).toBe(true);
     expect(r.meals).toHaveLength(1);
-    expect(r.meals[0].fits).toBe(false);
-    expect(r.meals[0].hint?.text).toMatch(/^Low on protein\. /);
-    expect(r.meals[0].hint?.recipeId).toBe('r2');
+    expect(r.meals[0].total?.kcal).toBe(580);
+    expect(r.meals[0]).not.toHaveProperty('hint');
     const protein = r.rows.find((x) => x.key === 'protein')!;
-    expect(protein.plan).toBe(65);
+    expect(protein.goal).toBe(100);
     expect(protein.mine).toBe(42);
-    expect(protein.fit.kind).toBe('under');
-    expect(r.dayFits).toBe(false);
+    expect(protein.fit?.kind).toBe('under');
+    expect(reviewPicks(day, book, {}, goal).any).toBe(false);
   });
-  it('a pick that fits is collapsed and has no hint; nothing picked is not "any"', () => {
-    const fit = reviewPicks(day, [{ recipeId: 'r9', versionId: 'v', name: 'Plan twin', kcal: 650, protein: 45, carbs: 65, fat: 22, shared: true, categories: [], prepMinutes: null, cookMinutes: null }], togglePick({}, 'p1', 'r9'));
-    expect(fit.meals[0].fits).toBe(true);
-    expect(fit.meals[0].hint).toBeNull();
-    expect(fit.dayFits).toBe(true);
-    expect(reviewPicks(day, book, {}).any).toBe(false);
+  it('says over on Review whenever Pick says over, with no tick', () => {
+    const picks = togglePick({}, 'p1', 'r1');
+    // 400 planned + 580 picked = 980: 30 over a 950 goal, which the old 10 % rule ticked as "fits".
+    const tight = { kcal: 950, protein: 100, carbs: 150, fat: 60 };
+    const pick = pickLeft(day, book, picks, tight, 'Today')!;
+    const review = reviewPicks(day, book, picks, tight);
+    expect(review.left).toEqual(pick.left);
+    expect(pick.left.over.map((i) => i.key)).toContain('kcal');
+    expect(review.rows.find((r) => r.key === 'kcal')!.fit).toEqual({ kind: 'over', pct: 4 });
+    for (const i of pick.left.over) expect(review.rows.find((r) => r.key === i.key)!.fit?.kind).toBe('over');
+  });
+  it('reviews without a goal: your numbers only', () => {
+    const r = reviewPicks(day, book, togglePick({}, 'p1', 'r1'), null);
+    expect(r.rows.every((x) => x.goal === null && x.fit === null && x.goalPct === 0 && x.minePct === 100)).toBe(true);
   });
   it('makes one call per pick slot with picks', () => {
     expect(pickCalls(day, {})).toEqual([]);
@@ -414,11 +440,11 @@ describe('choices (swap and pick are stored, not logged)', () => {
 });
 
 describe('addMealRoute', () => {
-  it('sends search, scan and recipes to their screens and type-macros to the Add sheet with a start step', () => {
+  it('sends search, scan and recipes to their screens and Type to the one Create form', () => {
     expect(addMealRoute('search', '2026-12-20')).toEqual({ pathname: '/food/search', params: { day: '2026-12-20' } });
     expect(addMealRoute('scan', '2026-12-20')).toEqual({ pathname: '/food/scan', params: { day: '2026-12-20' } });
     expect(addMealRoute('recipes', '2026-12-20')).toEqual({ pathname: '/recipes', params: { day: '2026-12-20' } });
-    expect(addMealRoute('manual', '2026-12-20')).toEqual({ pathname: '/food/add', params: { day: '2026-12-20', start: 'manual' } });
+    expect(addMealRoute('manual', '2026-12-20')).toEqual({ pathname: '/food/create', params: { day: '2026-12-20' } });
   });
 });
 
@@ -448,5 +474,14 @@ describe('foodNamesByPosition', () => {
     const { foodNamesByPosition } = await import('./meal-plan-logic');
     expect(foodNamesByPosition([{ name: 'Eggs', position: 2 }, { name: 'Oats', position: 0 }, { name: 'Milk', position: 1 }])).toEqual(['Oats', 'Milk', 'Eggs']);
     expect(foodNamesByPosition([])).toEqual([]);
+  });
+});
+
+describe('pickDayLabel', () => {
+  it('says Today for today, else the weekday', () => {
+    expect(pickDayLabel('2026-12-30', '2026-12-30')).toBe('Today');
+    expect(pickDayLabel('2027-01-04', '2026-12-30')).toBe('Monday');
+    expect(dayWhen('Today')).toBe('today');
+    expect(dayWhen('Monday')).toBe('on Monday');
   });
 });

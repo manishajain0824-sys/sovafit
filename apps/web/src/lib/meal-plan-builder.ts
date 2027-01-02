@@ -217,17 +217,20 @@ export function copyWeek(items: readonly BuilderItem[], fromWeek: number, toWeek
   return out.sort(byPlace);
 }
 
+/** A client pick has no numbers of its own (30 Dec 2026): a budget on an older plan counts for nothing either. */
+const numbered = (items: readonly BuilderItem[]) => items.filter((i) => i.kind !== 'pick');
+
 /** The day's planned numbers (first option of each choice counts); null = a free day. */
 export function dayTotals(items: readonly BuilderItem[], week: number, day: number): PlanMacros | null {
   const here = items.filter((i) => i.week === week && i.day === day);
   if (here.length === 0) return null;
   const slots = new Set(here.map((i) => i.slot));
-  return sumMacros([...slots].flatMap((s) => countedItems(toPlanItems(here.filter((i) => i.slot === s)))));
+  return sumMacros([...slots].flatMap((s) => countedItems(toPlanItems(numbered(here.filter((i) => i.slot === s))))));
 }
 
 /** One meal's counted total (the first option of a choice counts, as in the day total); null when the meal is empty. */
 export function cellTotals(items: readonly BuilderItem[], cell: Cell): PlanMacros | null {
-  const here = cellItems(items, cell);
+  const here = numbered(cellItems(items, cell));
   return here.length === 0 ? null : sumMacros(countedItems(toPlanItems(here)));
 }
 
