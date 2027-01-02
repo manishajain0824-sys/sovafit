@@ -1,6 +1,6 @@
 // Add food search, local first: regional (ref) foods show as soon as they are in and never wait for USDA. USDA / branded
 // results are appended when (and if) they arrive. Pure orchestration (the two searches are passed in), so it is unit-tested.
-import { amountLabel, compactMacroLine, nutrientsForServings, defaultAmountFor, dropShownDuplicates, dropUsdaDuplicates, rankSearchResults, searchRowKeys, servingChoices, startingAmount, type FoodHit, IsoDate, LoggableFood, RefFood, type ServingOption } from '@caltracker/shared';
+import { amountLabel, compactMacroLine, nutrientsForServings, defaultAmountFor, dropShownDuplicates, dropUsdaDuplicates, foodTokens, matchesEveryWord, rankSearchResults, searchRowKeys, servingChoices, startingAmount, type FoodHit, IsoDate, LoggableFood, RefFood, type ServingOption } from '@caltracker/shared';
 import type { ListedFood, NewItem } from './food-items-api';
 import { createOneAtATime } from './one-at-a-time';
 
@@ -241,10 +241,29 @@ export function mergeSearchResults(term: string, refHits: readonly RefFood[], hi
   const shownKeys = shown.flatMap((f) => searchRowKeys({ versionId: f.versionId, name: f.snapshot.name, brand: f.snapshot.brand }, true));
   const keys = (m: MergedFood) => (m.ref ? searchRowKeys({ versionId: m.ref.versionId, sourceId: m.ref.sourceId, name: m.ref.snapshot.name, brand: m.ref.snapshot.brand }, true) : searchRowKeys({ fdcId: m.hit!.fdcId, name: m.hit!.name, brand: m.hit!.brand }, true));
   const kept = dropShownDuplicates(items, keys, shownKeys);
-  const pick = (m: MergedFood) => ({ name: m.ref?.snapshot.name ?? m.hit?.name ?? '', local: m.ref !== null, branded: m.hit?.brand != null });
+  const pick = (m: MergedFood) => ({ name: m.ref?.snapshot.name ?? m.hit?.name ?? '', brand: m.ref?.snapshot.brand ?? m.hit?.brand, local: m.ref !== null, branded: m.hit?.brand != null });
   const local = rankSearchResults(term, kept.filter((m) => m.ref !== null), pick);
   const usda = rankSearchResults(term, kept, pick).filter((m) => m.ref === null);
-  return [...local, ...usda];
+  const rows = [...local, ...usda];
+  if (foodTokens(term).length < 2) return rows;
+  // Two words or more: every food holding all of them first, from either source; Sovafit before USDA within each part.
+  // A Sovafit score of 1.5 or more means the database found every word (an alias counts); a part match never reaches it.
+  const full = (m: MergedFood) => (m.ref !== null && m.ref.score >= 1.5) || matchesEveryWord(term, pick(m).name, pick(m).brand);
+  return [...rows.filter(full), ...rows.filter((m) => !full(m))];
+}
+
+/** The last search's USDA rows that may stay while the next one loads: those still holding every word typed. */
+export function keptHits(term: string, prev: FoodHit[] | null): FoodHit[] | null {
+  return prev?.filter((h) => matchesEveryWord(term, h.name, h.brand)) ?? null;
+}
+
+/** The Sovafit search is cheap and starts this soon; USDA (a daily quota) waits as long as it did before. */
+export const REF_DELAY_MS = 150;
+
+/** `search`, started `holdMs` later, and not at all when the text was replaced meanwhile. */
+export function heldSearch<T>(search: (q: string) => Promise<T[]>, holdMs: number, alive: () => boolean): (q: string) => Promise<T[]> {
+  if (holdMs <= 0) return search;
+  return (q) => new Promise<void>((done) => setTimeout(done, holdMs)).then(() => (alive() ? search(q) : []));
 }
 
 /** A search still waiting for USDA after this long shows its steps ("Your foods", "Sovafit foods", "Checking USDA foods"). */
@@ -276,8 +295,7 @@ export type InlineFoodRow = { kind: 'used'; food: LoggableFood } | { kind: 'ref'
 export function inlineFoodRows(term: string, used: readonly LoggableFood[], refHits: readonly RefFood[], hits: readonly FoodHit[]): InlineFoodRow[] {
   const merged = mergeSearchResults(term, refHits, hits, used);
   const rows: InlineFoodRow[] = used.map((food) => ({ kind: 'used', food }));
-  for (const m of merged) if (m.ref) rows.push({ kind: 'ref', ref: m.ref });
-  for (const m of merged) if (m.hit) rows.push({ kind: 'hit', hit: m.hit });
+  for (const m of merged) rows.push(m.ref ? { kind: 'ref', ref: m.ref } : { kind: 'hit', hit: m.hit! });
   return rows;
 }
 
