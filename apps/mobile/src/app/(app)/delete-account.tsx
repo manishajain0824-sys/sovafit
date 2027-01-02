@@ -1,3 +1,4 @@
+import { selectionProps } from '../../theme/selection';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -148,6 +149,7 @@ export default function DeleteAccountScreen() {
         </Text>
         <TextInput
           selectionColor={caret}
+          {...selectionProps}
           testID="delete-account-input"
           value={typed}
           onChangeText={(v) => {
