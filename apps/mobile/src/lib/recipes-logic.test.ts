@@ -72,6 +72,13 @@ describe('recipeFromRows', () => {
   };
   const version = { id: 'v1', kcal: '457', protein_g: '43.6', carbs_g: '52', fat_g: '9.2', fiber_g: '5', grams_per_serving: '349' };
 
+  it('reads one serving\'s micronutrients, with a dash for a number nobody entered', () => {
+    const rows = recipeFromRows(recipe, { ...version, sugar_g: '5.2', sat_fat_g: '0', sodium_mg: '612', micros: { iron: 4.1, note: 'x' }, unknown_nutrients: ['satFat'] }, null)?.microRows;
+    const shown = Object.fromEntries((rows ?? []).map((r) => [r.key, r.known ? r.value : null]));
+    expect(shown).toMatchObject({ fiber: 5, sugar: 5.2, satFat: null, sodium: 612, iron: 4.1, calcium: null });
+    expect(recipeFromRows(recipe, version, null)?.microRows).toBeUndefined();
+  });
+
   it('turns a recipe and its current version into one item (numbers arrive as strings)', () => {
     const r = recipeFromRows(recipe, version, '2026-12-12T09:00:00Z');
     expect(r).toMatchObject({ id: 'r1', versionId: 'v1', gramsPerServing: 349, sharedAt: '2026-12-12T09:00:00Z', ownerRole: 'coach' });

@@ -1,6 +1,7 @@
 // Client recipes (N2 PR7): the list tabs, search, servings and the lines the screens show. Pure, so it is unit tested.
 // Wording: sovafit-ops/plans/nutrition/recipes-n4-wording.md (sections 6 and 7).
-import { cookAmountText, groupThousands, marksFromDb, normalizeRecipeCategories, scaleGrams, stepAmount, type RecipeCategory, type RecipeForm, type RecipeFormIngredient, type RecipePhoto, type TextMark } from '@caltracker/shared';
+import { cookAmountText, groupThousands, marksFromDb, normalizeRecipeCategories, scaleGrams, stepAmount, type RecipeCategory, type RecipeForm, type RecipeFormIngredient, type RecipePhoto, type TextMark, recipeMicroRows } from '@caltracker/shared';
+import type { RecipeMicroRow } from '@/components/food/recipe-micros';
 
 export type RecipeNumbers = { kcal: number; protein: number; carbs: number; fat: number; fiber: number };
 
@@ -30,6 +31,8 @@ export type RecipeItem = {
   updatedAt: string;
   /** When my coach shared it with me (null for my own recipes). */
   sharedAt: string | null;
+  /** One serving's micronutrients (missing on a recipe cached before they were read). */
+  microRows?: RecipeMicroRow[];
 };
 
 export type RecipeRow = {
@@ -55,10 +58,14 @@ export type RecipeRow = {
   deleted_at: string | null;
 };
 
-export type RecipeVersionRow = { id: string; kcal: number | string; protein_g: number | string; carbs_g: number | string; fat_g: number | string; fiber_g: number | string; grams_per_serving: number | string };
+export type RecipeVersionRow = { id: string; kcal: number | string; protein_g: number | string; carbs_g: number | string; fat_g: number | string; fiber_g: number | string; grams_per_serving: number | string; sugar_g?: number | string; sat_fat_g?: number | string; sodium_mg?: number | string; micros?: unknown; unknown_nutrients?: string[] | null };
 
 export const RECIPE_COLUMNS = 'id, name, owner_id, owner_role, yield_servings, how_to, how_to_marks, notes, description, cooked_weight_g, categories, prep_minutes, cook_minutes, photo_path, photo_thumb_path, photo_width, photo_height, updated_at, current_version_id, deleted_at';
-export const RECIPE_VERSION_COLUMNS = 'id, kcal, protein_g, carbs_g, fat_g, fiber_g, grams_per_serving';
+export const RECIPE_VERSION_COLUMNS = 'id, kcal, protein_g, carbs_g, fat_g, fiber_g, grams_per_serving, sugar_g, sat_fat_g, sodium_mg, micros, unknown_nutrients';
+
+/** The `micros` column: names with numbers, anything else left out. */
+const numbersOnly = (m: unknown): Record<string, number> =>
+  m && typeof m === 'object' ? Object.fromEntries(Object.entries(m).filter((e): e is [string, number] => typeof e[1] === 'number')) : {};
 
 /** One recipe with its current version; null when it has none yet or was removed. */
 export function recipeFromRows(r: RecipeRow, v: RecipeVersionRow | undefined, sharedAt: string | null): RecipeItem | null {
@@ -72,6 +79,11 @@ export function recipeFromRows(r: RecipeRow, v: RecipeVersionRow | undefined, sh
     yieldServings: Number(r.yield_servings),
     gramsPerServing: Number(v.grams_per_serving),
     perServing: { kcal: Number(v.kcal), protein: Number(v.protein_g), carbs: Number(v.carbs_g), fat: Number(v.fat_g), fiber: Number(v.fiber_g) },
+    // Only when the columns were read.
+    microRows: v.sugar_g === undefined ? undefined : recipeMicroRows(
+      { kcal: Number(v.kcal), protein: Number(v.protein_g), carbs: Number(v.carbs_g), fat: Number(v.fat_g), fiber: Number(v.fiber_g), sugar: Number(v.sugar_g), satFat: Number(v.sat_fat_g), sodium: Number(v.sodium_mg), micros: numbersOnly(v.micros) },
+      v.unknown_nutrients ?? null,
+    ),
     howTo: r.how_to,
     howToMarks: marksFromDb(r.how_to, r.how_to_marks),
     notes: r.notes?.trim() || null,

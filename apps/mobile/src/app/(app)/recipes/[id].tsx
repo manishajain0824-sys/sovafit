@@ -449,7 +449,7 @@ export default function RecipeDetailScreen() {
             </View>
           ) : null}
 
-          {one ? <RecipeNutritionCard kcal={one.kcal} protein={one.protein} carbs={one.carbs} fat={one.fat} /> : null}
+          {one ? <RecipeNutritionCard kcal={one.kcal} protein={one.protein} carbs={one.carbs} fat={one.fat} micros={recipe.microRows} /> : null}
 
           <PrepareServings gramsPerServing={recipe.gramsPerServing} cook={cook} onStep={(d) => setCookPicked(stepCook(cook, d))} />
 

@@ -8,7 +8,7 @@ vi.mock('@caltracker/design-tokens', () => ({ tapTarget: { min: 44 }, accentLarg
 vi.mock('@/theme/theme', () => ({ palette: { surface: 's', primary: 'p', onPrimary: 'on', accentText: 'accent' }, elevatedFill: 'w', pressedOpacity: 0.75, mealCardShadow: 'x', mealTileEdge: 'e' }));
 vi.mock('./food-type', () => ({ font: (w: number, size: number) => ({ w, size }) }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ scheme: 'light', restyled: true, lift: () => ({}) }) }));
-vi.mock('./icons', () => ({ ListTicksIcon: 'ListTicksIcon' }));
+vi.mock('./icons', () => ({ CartIcon: 'CartIcon' }));
 
 const { ShoppingListButton, SHOPPING_LIST_ROUTE } = await import('./shopping-list-button');
 
@@ -25,6 +25,11 @@ describe('ShoppingListButton (My meal plan, top right: MJ 20 Dec, Q2)', () => {
     expect(b.props.testID).toBe('meal-plan-shopping');
     const round = Object.assign({}, ...(b.props.style!({ pressed: false }).filter(Boolean) as object[])) as { width: number; height: number; borderRadius: number };
     expect([round.width, round.height, round.borderRadius]).toEqual([44, 44, 22]);
+  });
+
+  it('shows a cart, drawn big enough to read (Luis, 1 Jan 2027)', () => {
+    const icon = (el().props as { children?: unknown }).children as [{ type: unknown; props: { size: number } }, unknown];
+    expect([icon[0].type, icon[0].props.size]).toEqual(['CartIcon', 25]);
   });
 
   it('opens the shopping list', () => {
@@ -52,7 +57,7 @@ describe('ShoppingListButton on the recipe page', () => {
 
   it('accent: accent outline and icon', () => {
     expect(style(root({ accent: true }))).toMatchObject({ borderWidth: 1.5, borderColor: 'accentEdge', width: 44, height: 44 });
-    expect(els({ accent: true }).find((e) => e.type === 'ListTicksIcon')!.props.color).toBe('accent');
+    expect(els({ accent: true }).find((e) => e.type === 'CartIcon')!.props.color).toBe('accent');
     expect(style(root({})).borderColor).toBe('e');
   });
 

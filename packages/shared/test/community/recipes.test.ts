@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { recipeMicroRows } from '../../src/nutrition/food-nutrients';
 import {
   COACH_RECIPES_TAB,
   COMMUNITY_RECIPES_TAB,
@@ -150,6 +151,28 @@ describe('parseCommunityRecipe', () => {
   it('is null for something else', () => {
     expect(parseCommunityRecipe(null)).toBeNull();
     expect(parseCommunityRecipe({ ...liveRow, name: null })).toBeNull();
+  });
+});
+
+describe('a shared recipe made before unknown numbers were recorded', () => {
+  const zeros = { ...nutrients, fiber_g: 0, sugar_g: 5, sat_fat_g: 0, sodium_mg: 0 };
+  const parsed = (unknown_nutrients: string[] | null) => {
+    const row = parseCommunityRecipe({ ...liveRow, numbers: { ...liveRow.numbers, unknown_nutrients, per_serving: zeros, per_100g: zeros } });
+    if (row === null || row.stopReason !== null) throw new Error('expected a live recipe');
+    return row;
+  };
+  const known = (unknown: string[] | null) => {
+    const r = parsed(unknown);
+    return Object.fromEntries(recipeMicroRows(r.perServing, r.unsureMicros).map((m) => [m.key, m.known]));
+  };
+
+  it('dashes a zero it cannot vouch for and keeps a real total', () => {
+    expect(parsed(null).unsureMicros).toBeNull();
+    expect(known(null)).toMatchObject({ fiber: false, sugar: true, satFat: false, sodium: false });
+  });
+
+  it('shows a zero when the recipe says every number is known', () => {
+    expect(known([])).toMatchObject({ fiber: true, sugar: true, satFat: true, sodium: true });
   });
 });
 

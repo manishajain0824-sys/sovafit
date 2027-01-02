@@ -99,6 +99,8 @@ export type LiveCommunityRecipe = ShareBase & {
   gramsPerServing: number;
   perServing: Nutrients;
   per100g: Nutrients;
+  /** What the recipe could not add up; null when it was made before that was recorded (a zero then means nothing). */
+  unsureMicros: readonly string[] | null;
 };
 
 /** A share that ended: the copy is cleared; only its author and the coach can still read it. */
@@ -176,6 +178,7 @@ export function parseCommunityRecipe(row: unknown): CommunityRecipe | null {
     gramsPerServing: r.numbers.grams_per_serving,
     perServing: nutrientsOf(r.numbers.per_serving, unknown),
     per100g: nutrientsOf(r.numbers.per_100g, unknown),
+    unsureMicros: r.numbers.unknown_nutrients,
   };
 }
 

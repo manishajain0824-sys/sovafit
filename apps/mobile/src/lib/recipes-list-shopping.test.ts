@@ -11,4 +11,12 @@ describe('Recipes list: the way into the Shopping list', () => {
     expect(header).toContain('<ShoppingListButton testID="recipes-shopping-list" accent count={shoppingCount} />');
     expect(page).toContain('const shoppingCount = useShoppingCount();');
   });
+
+  it('has "+ New recipe" before it in the title row, outside every tab condition (Luis, 1 Jan 2027)', () => {
+    const header = page.slice(page.indexOf('<View style={styles.header}>'), page.indexOf('<Segmented'));
+    const pill = header.indexOf("<NewRecipePill onPress={() => push('/recipes/edit')} />");
+    expect(pill).toBeGreaterThan(-1);
+    expect(pill).toBeLessThan(header.indexOf('<ShoppingListButton'));
+    expect(header).not.toContain('tab ===');
+  });
 });

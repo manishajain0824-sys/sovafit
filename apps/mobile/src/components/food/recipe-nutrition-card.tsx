@@ -7,6 +7,7 @@ import { kcalNumber, macroTileText } from '@/lib/recipes-logic';
 import { palette } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { font, foodText } from './food-type';
+import { RecipeMicros, type RecipeMicroRow } from './recipe-micros';
 
 const MACROS = [
   ['protein', 'Protein'],
@@ -16,9 +17,10 @@ const MACROS = [
 
 /**
  * The recipe page's one nutrition card (drawing-v10, 29 Dec 2026), always for ONE serving: the calories, then Protein,
- * Carbs and Fat in three equal columns, each with its share of the calories and a bar filled to that share.
+ * Carbs and Fat in three equal columns, each with its share of the calories and a bar filled to that share. Under them,
+ * the micronutrients, closed (a recipe cached before they were read has none).
  */
-export function RecipeNutritionCard({ kcal, protein, carbs, fat }: { kcal: number; protein: number; carbs: number; fat: number }) {
+export function RecipeNutritionCard({ kcal, protein, carbs, fat, micros }: { kcal: number; protein: number; carbs: number; fat: number; micros?: readonly RecipeMicroRow[] }) {
   const { scheme } = useTheme();
   const { fontScale } = useWindowDimensions();
   const large = isLargeText(fontScale);
@@ -60,6 +62,7 @@ export function RecipeNutritionCard({ kcal, protein, carbs, fat }: { kcal: numbe
           </View>
         ))}
       </View>
+      {micros ? <RecipeMicros rows={micros} /> : null}
     </Card>
   );
 }

@@ -57,6 +57,7 @@ vi.mock('./icons', () => ({ StarIcon: 'StarIcon', ClockIcon: 'ClockIcon', Person
 vi.mock('@/components/food/icons', () => import('./icons'));
 vi.mock('@/components/food/cook-servings', () => import('./cook-servings'));
 vi.mock('@/components/food/recipe-nutrition-card', () => import('./recipe-nutrition-card'));
+vi.mock('@/components/ui/icons', () => ({ ChevronIcon: 'ChevronIcon' }));
 vi.mock('@/components/food/recipe-amount-sheet', () => ({ RecipeAmountSheet: 'RecipeAmountSheet' }));
 vi.mock('@/components/ui/painter-recipe', () => import('../ui/painter-recipe'));
 vi.mock('@/components/ui', () => ({ Button: 'Button', Card: 'Card', ErrorText: 'ErrorText', Screen: 'Screen', TextButton: 'TextButton' }));

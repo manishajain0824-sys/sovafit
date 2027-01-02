@@ -2,12 +2,12 @@ import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { canReport, communityRecipeProblem, recipeStepRuns, recipeTotalMinutes } from '@caltracker/shared';
+import { canReport, communityRecipeProblem, recipeMicroRows, recipeStepRuns, recipeTotalMinutes } from '@caltracker/shared';
 import { useContentMenu } from '@/components/community/post-item';
 import { CategoryChips } from '@/components/food/category-chips';
 import { font, foodText } from '@/components/food/food-type';
 import { InfoIcon, TickMark } from '@/components/food/icons';
-import { MacroCard } from '@/components/food/macro-card';
+import { RecipeNutritionCard } from '@/components/food/recipe-nutrition-card';
 import { FitName, IngredientList, RecipeSteps } from '@/components/food/recipe-parts';
 import { RecipeTag } from '@/components/food/recipe-tag';
 import { NoSignalIcon, StateCard } from '@/components/food/shared-states';
@@ -209,7 +209,7 @@ export default function SharedRecipeScreen() {
               </View>
               <CategoryChips categories={share.categories} outlined />
             </Card>
-            <MacroCard kcal={share.perServing.kcal} protein={share.perServing.protein} carbs={share.perServing.carbs} fat={share.perServing.fat} />
+            <RecipeNutritionCard kcal={share.perServing.kcal} protein={share.perServing.protein} carbs={share.perServing.carbs} fat={share.perServing.fat} micros={recipeMicroRows(share.perServing, share.unsureMicros)} />
             {share.ingredients.length > 0 ? (
               <IngredientList title={`Ingredients for ${share.yieldServings}`} rows={share.ingredients.map((i, k) => ({ key: `${k}-${i.foodVersionId}`, name: i.name, brand: i.brand, grams: i.grams }))} />
             ) : null}
