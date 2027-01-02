@@ -663,7 +663,6 @@ export {
   MISSED_LOOKBACK_DAYS,
   MISSED_RUN_LOOKBACK_DAYS,
   PLANNED_AHEAD_DAYS,
-  QUIET_DAYS,
   attentionGroups,
   checkClient,
   checkClients,

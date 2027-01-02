@@ -10492,6 +10492,7 @@ export type Database = {
         }
         Returns: {
           done: boolean
+          left_undone: boolean
           name: string
           scheduled_on: string
         }[]

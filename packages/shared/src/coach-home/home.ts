@@ -1,3 +1,4 @@
+import { isMissed } from '../assistant/meanings';
 import { addDays, diffDays, startOfWeek } from '../dates/dates';
 import type { IsoDate } from '../dates/dates';
 import type { LogStatus } from '../logs/schema';
@@ -136,6 +137,11 @@ export function swapLogIdsOnPlan(workouts: readonly { id: string }[], done: read
  */
 export function isDealtWith(w: HomeWorkout): boolean {
   return workoutStatus(w).kind === 'done' || Boolean(workoutSwap(w)?.logId);
+}
+
+/** Missed, as everywhere else (isMissed): a swapped workout never is, done or not done yet. */
+export function isMissedWorkout(w: HomeWorkout, today: IsoDate, joinedOn: IsoDate): boolean {
+  return isMissed({ scheduledOn: w.scheduledOn, leftUndone: !isDealtWith(w) && !workoutSwap(w) }, today, joinedOn);
 }
 
 export function todayRows(workouts: HomeWorkout[], clients: HomeClient[], today: IsoDate): TodayRow[] {

@@ -1,10 +1,11 @@
+import { QUIET_DAYS } from '../assistant/meanings';
 import { prsThisWeekByClient } from '../awards/week-prs';
 import type { PrEvent } from '../awards/week-prs';
 import { addDays, diffDays } from '../dates/dates';
 import type { IsoDate } from '../dates/dates';
 import { compareByLastName } from '../names';
 import type { PersonName } from '../names';
-import { LAST_WORKOUT_LOOKBACK_DAYS, endingPrograms, isDealtWith, weekProgress, workoutSwap } from './home';
+import { LAST_WORKOUT_LOOKBACK_DAYS, endingPrograms, isDealtWith, isMissedWorkout, weekProgress } from './home';
 import type { HomeAssignment, HomeClient, HomeWorkout } from './home';
 
 /**
@@ -21,8 +22,6 @@ export const MISSED_LOOKBACK_DAYS = 7;
 export const MISSED_RUN_LOOKBACK_DAYS = 14;
 /** "Nothing planned" looks this many days ahead (today plus the next 7). */
 export const PLANNED_AHEAD_DAYS = 7;
-/** A client with no finished workout for this many days is "quiet" (the design spec's "no workout in 5+ days"). */
-export const QUIET_DAYS = 5;
 
 export type CheckAssignment = HomeAssignment & { programName: string };
 
@@ -80,7 +79,7 @@ function missedReason(workouts: HomeWorkout[], today: IsoDate, joinedOn: IsoDate
   const isDone = isDealtWith;
   // Nothing before the client joined counts: a re-added client had no access to those days.
   const past = workouts
-    .filter((w) => w.scheduledOn < today && w.scheduledOn >= from && w.scheduledOn >= joinedOn && !(workoutSwap(w) && !isDone(w)))
+    .filter((w) => w.scheduledOn < today && w.scheduledOn >= from && w.scheduledOn >= joinedOn && (isDone(w) || isMissedWorkout(w, today, joinedOn)))
     // Newest day first; within a day, done workouts first, so a day with any workout done breaks the run.
     .sort((a, b) => (a.scheduledOn < b.scheduledOn ? 1 : a.scheduledOn > b.scheduledOn ? -1 : Number(isDone(b)) - Number(isDone(a))));
   const windowStart = addDays(today, -MISSED_LOOKBACK_DAYS);
