@@ -52,6 +52,24 @@ describe('ManualLabelFields', () => {
     expect(ids(els)).toContain('add-manual-sodium');
     expect(els.find((e) => e.props.testID === 'add-manual-more-toggle')?.props.accessibilityState).toEqual({ expanded: true, disabled: false });
   });
+  it('can carry the Create form\'s heading, read out in full', () => {
+    const els = tree({ heading: { strong: 'Sugar, fiber, sodium', soft: 'optional' } });
+    expect(els.find((e) => e.props.testID === 'add-manual-more-toggle')?.props.accessibilityLabel).toBe('Sugar, fiber, sodium, optional');
+    expect(tree().find((e) => e.props.testID === 'add-manual-more-toggle')?.props.accessibilityLabel).toBe('More from the label (optional)');
+  });
+  it('under the Create form\'s heading has a line above only, no second divider below (picture v9)', () => {
+    type Styled = { props: { style?: (s: { pressed: boolean }) => unknown } };
+    const edge = (els: El[]) => {
+      const head = els.find((e) => e.props.testID === 'add-manual-more-toggle') as unknown as Styled;
+      const style = [head.props.style?.({ pressed: false })].flat(Infinity) as ({ borderTopWidth?: number; borderBottomWidth?: number } | false)[];
+      return Object.assign({}, ...style.filter(Boolean)) as { borderTopWidth?: number; borderBottomWidth?: number };
+    };
+    const created = edge(tree({ heading: { strong: 'Sugar, fiber, sodium', soft: 'optional' } }));
+    expect(created.borderTopWidth).toBe(1);
+    expect(created.borderBottomWidth ?? 0).toBe(0);
+    expect(edge(tree()).borderBottomWidth).toBe(1);
+  });
+
   it('shows the natural sugar note only when open and worked out', () => {
     expect(ids(tree({ open: true, natural: 12 }))).toContain('add-manual-natural-sugar');
     expect(ids(tree({ open: false, natural: 12 }))).not.toContain('add-manual-natural-sugar');

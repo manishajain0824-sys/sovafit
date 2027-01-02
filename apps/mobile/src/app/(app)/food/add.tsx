@@ -6,14 +6,7 @@ import { Alert, AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet,
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import {
-  LABEL_KEYS,
   addDays,
-  labelNaturalSugar,
-  labelProblems,
-  parseLabelInput,
-  typedLabel,
-  type LabelFields,
-  type LabelKey,
   amountLabel,
   compactMacroLine,
   foodErrorMessage,
@@ -27,21 +20,14 @@ import {
   recentDayLabel,
   recentFrequentFoods,
   formatMacro,
-  MACRO_KEYS,
-  MACRO_NAMES,
-  MEAL_NAME_MAX,
   localToday,
-  mealProblems,
   mealSearchItems,
   assignedList,
-  parseMacroInput,
   mealSearchMeta,
   regionServingHint,
   titleCaseIfShouting,
   type LoggableFood,
   type ServingOption,
-  type MacroKey,
-  type MealMacros,
   type MealSearchItem,
   type IsoDate,
   type LoggedAmount,
@@ -66,10 +52,9 @@ import { SwipeRemoveRow, removeAction, useSwipeRemoveHost } from '@/components/f
 import { RowSwipeContext } from '@/components/log/set-table';
 import { groupSpace } from '@caltracker/design-tokens';
 import { Segmented } from '@/components/progress/parts';
-import { CreateMenu } from '@/components/food/create-menu';
-import { ManualLabelFields } from '@/components/food/manual-label-fields';
+import { createFormRoute } from '@/lib/create-form';
 import { LogWhenTitle } from '@/components/food/log-when-sheet';
-import { ErrorText, TextButton } from '@/components/ui';
+import { ErrorText } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { coachMealPhotoUrls } from '@/lib/coach-meals-api';
 import { recipePhotoUrls } from '@/lib/recipes-api';
@@ -97,10 +82,9 @@ import { tidyBrand } from '@/lib/food-brand';
 import { takeCreatedNote } from '@/lib/food-pick';
 import { favoriteMeta, lastNutrients, myFoodQuickAdd, recentQuickAdd, undoFoodsSafely, withPacketServing, withPacketsRead } from '@/lib/food-search-flow';
 import { useSession } from '@/lib/session';
-import { assignedMeals, savedFoodsEmptyTitle, kcalLabel, loggedMeals, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, SAVED_LIMIT, savedRecipes, savedFoodRows, searchTyped, FOOD_TAG_CHIPS, foodUses, lastLoggedByFood, removedMessage, sortSavedFoods, type FoodSort, type FoodTag, type CreateEntry, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
-import { numericInputProps } from '@/lib/numeric-keyboard';
+import { assignedMeals, savedFoodsEmptyTitle, kcalLabel, loggedMeals, chipTapped, recipeRowMeta, savedMealRows, SAVED_KINDS, SAVED_LIMIT, savedRecipes, savedFoodRows, searchTyped, FOOD_TAG_CHIPS, foodUses, lastLoggedByFood, removedMessage, sortSavedFoods, type FoodSort, type FoodTag, type LogTab, type SavedKind } from '@/lib/log-meal-logic';
 import { useRecipes } from '@/lib/use-recipes';
-import { addStartWhen, copyItem, msUntilMidnight, rolledToday, copyLabel, mealsToCopy, savedTime, whenNow, whenParams, type When } from '@/lib/food-logic';
+import { addStartWhen, copyItem, msUntilMidnight, rolledToday, copyLabel, mealsToCopy, whenNow, whenParams, type When } from '@/lib/food-logic';
 import type { MealRecord } from '@/lib/food-queue';
 import { prefillParams } from '@/lib/meal-prefill';
 import { photoParams, pickMealPhoto } from '@/lib/pick-meal-photo';
@@ -149,24 +133,10 @@ export default function AddMealScreen() {
   const [picked, setPicked] = useState<When | null>(() => addStartWhen(params, initialToday));
   const when = picked ?? whenNow();
   const [query, setQuery] = useState('');
-  // Recent (the search list) opens first; Manual (Type calories) opens from the Create menu.
+  // Recent (the search list) opens first; Create opens its own form (food/create).
   const [tab, setTab] = useState<LogTab>('search');
-  const [createOpen, setCreateOpen] = useState(false);
-  // "Add a meal" on the Food tab can open this sheet already on Type calories and macros.
-  const startedRef = useRef(false);
-  useEffect(() => {
-    if (startedRef.current) return;
-    startedRef.current = true;
-    if (params.start === 'manual') setTab('manual');
-  }, []);
   const [savedKind, setSavedKind] = useState<SavedKind>('meals');
   const [savedQuery, setSavedQuery] = useState('');
-  const [manualName, setManualName] = useState('');
-  const [manualText, setManualText] = useState<Record<MacroKey, string>>({ calories: '', protein: '', carbs: '', fat: '' });
-  const [manualProblems, setManualProblems] = useState<string[]>([]);
-  const noLabel: Record<LabelKey, string> = { sugar: '', addedSugar: '', fiber: '', satFat: '', sodium: '' };
-  const [labelText, setLabelText] = useState<Record<LabelKey, string>>(noLabel);
-  const [labelOpen, setLabelOpen] = useState(false);
   const recipesState = useRecipes();
   const [undo, setUndo] = useState<Undo | null>(null);
   const [error, setError] = useState<ShownError | null>(null);
@@ -473,13 +443,9 @@ export default function AddMealScreen() {
     setTab(next.tab);
   }
 
-  function pickCreate(entry: CreateEntry) {
-    setCreateOpen(false);
-    if (entry === 'custom_food') {
-      setFoodTarget(targetForWhen(when));
-      router.push({ pathname: '/food/custom', params: { day: when.day } });
-    } else if (entry === 'new_meal') router.push({ pathname: '/food/meal', params: formParams() });
-    else setTab('manual');
+  // Create opens the one form ("New meal") straight away, at this sheet's meal and day.
+  function openCreate() {
+    router.push(createFormRoute(formParams()));
   }
 
   function openScan() {
@@ -580,49 +546,6 @@ export default function AddMealScreen() {
       router.push('/food/logged-meal');
     };
     openFoodList({ busy: logging.current, close: closeBox, open }, card);
-  }
-
-  function logManual() {
-    if (!food || logging.current) return;
-    const macros = { calories: null, protein: null, carbs: null, fat: null } as MealMacros;
-    const errors: string[] = [];
-    for (const k of MACRO_KEYS) {
-      const r = parseMacroInput(k, manualText[k]);
-      if ('error' in r) errors.push(r.error);
-      else macros[k] = r.value;
-    }
-    const label: LabelFields = {};
-    const labelErrors: string[] = [];
-    for (const k of LABEL_KEYS) {
-      const r = parseLabelInput(k, labelText[k]);
-      if ('error' in r) labelErrors.push(r.error);
-      else if (r.value !== null) label[k] = r.value;
-    }
-    labelErrors.push(...labelProblems(label, macros));
-    if (labelErrors.length > 0) setLabelOpen(true); // and it stays open while the number is retyped
-    const all = [...errors, ...labelErrors, ...mealProblems({ macros, hasPhoto: false, name: manualName, note: '' })];
-    setManualProblems(all);
-    if (all.length > 0) return;
-    logging.current = true;
-    Keyboard.dismiss();
-    setIsLogging(true);
-    const touched = picked !== null;
-    const name = manualName.trim();
-    void food
-      .save(null, { ...savedTime({ isNew: true, touched, day: when.day, minutes: when.minutes, openedOn: today }), name, note: '', macros, coachMealId: null, label }, { kind: 'none' })
-      .then(() => {
-        tapHaptic();
-        setManualName('');
-        setManualText({ calories: '', protein: '', carbs: '', fat: '' });
-        setLabelText(noLabel);
-        setLabelOpen(false);
-        router.back();
-      })
-      .catch(() => setManualProblems(["Couldn't keep that meal on your phone. Free up some space and try again."]))
-      .finally(() => {
-        logging.current = false;
-        setIsLogging(false);
-      });
   }
 
   function copy() {
@@ -983,38 +906,30 @@ export default function AddMealScreen() {
             <CloseButton testID="add-meal-close" onPress={() => router.back()} />
           </View>
 
-          {tab !== 'manual' ? (
-            <>
-              <View style={styles.search}>
-                <SearchIcon />
-                <FoodInput
-                  value={tab === 'saved' ? savedQuery : query}
-                  onChangeText={searchChange}
-                  placeholder={tab === 'saved' ? 'Search saved' : 'Search foods and meals'}
-                  accessibilityLabel={tab === 'saved' ? 'Search saved' : 'Search foods and meals'}
-                  testID={tab === 'saved' ? 'add-saved-search' : 'meal-search'}
-                  autoCorrect={false}
-                  autoCapitalize="none"
-                  returnKeyType="search"
-                  wrapStyle={styles.flex}
-                  style={[font(500, 16), styles.searchInput]}
-                />
-              </View>
-              <FoodTabBar
-                value={tab}
-                assigned={assigned.length}
-                onPick={(key) => {
-                  const next = chipTapped(key);
-                  if (next.clearQuery) setQuery('');
-                  setTab(next.tab);
-                }}
-              />
-            </>
-          ) : (
-            <Pressable onPress={() => setTab('search')} accessibilityRole="button" accessibilityLabel="Back to search" testID="add-manual-back" style={({ pressed }) => [styles.back, pressed && { opacity: pressedOpacity }]}>
-              <Text style={font(700, 15)}>‹ Back to search</Text>
-            </Pressable>
-          )}
+          <View style={styles.search}>
+            <SearchIcon />
+            <FoodInput
+              value={tab === 'saved' ? savedQuery : query}
+              onChangeText={searchChange}
+              placeholder={tab === 'saved' ? 'Search saved' : 'Search foods and meals'}
+              accessibilityLabel={tab === 'saved' ? 'Search saved' : 'Search foods and meals'}
+              testID={tab === 'saved' ? 'add-saved-search' : 'meal-search'}
+              autoCorrect={false}
+              autoCapitalize="none"
+              returnKeyType="search"
+              wrapStyle={styles.flex}
+              style={[font(500, 16), styles.searchInput]}
+            />
+          </View>
+          <FoodTabBar
+            value={tab}
+            assigned={assigned.length}
+            onPick={(key) => {
+              const next = chipTapped(key);
+              if (next.clearQuery) setQuery('');
+              setTab(next.tab);
+            }}
+          />
 
           {createdName !== null ? (
             <Text style={[font(700, 13), { color: palette.copperText }]} accessibilityLiveRegion="polite" testID="add-created-note">
@@ -1066,7 +981,7 @@ export default function AddMealScreen() {
                   <Text style={[font(500, 14), foodText.muted]}>Meals your coach sets for you show up here. You can search for a food or type calories from Create.</Text>
                   <View style={styles.actions}>
                     <Pill title="Search" testID="add-assigned-search" ph="log_assigned_search" onPress={() => setTab('search')} />
-                    <Pill title="Type calories" testID="add-assigned-manual" ph="log_assigned_manual" onPress={() => setTab('manual')} />
+                    <Pill title="Type calories" testID="add-assigned-manual" ph="log_assigned_manual" onPress={openCreate} />
                   </View>
                 </View>
               ) : (
@@ -1076,83 +991,6 @@ export default function AddMealScreen() {
               )}
               {assigned.length > 0 ? <Text style={[font(500, 13), foodText.muted, styles.hint]}>Tap + to log it as eaten</Text> : null}
             </>
-          ) : null}
-
-          {tab === 'manual' ? (
-            <View style={styles.manual} testID="add-manual">
-              <Text style={foodText.heading} accessibilityRole="header">Type calories</Text>
-              <View style={styles.field}>
-                <Text style={font(700, 15)}>Meal name</Text>
-                <FoodInput
-                  testID="add-manual-name"
-                  accessibilityLabel="Meal name"
-                  value={manualName}
-                  onChangeText={setManualName}
-                  maxLength={MEAL_NAME_MAX}
-                  placeholder="e.g. Chicken rice bowl"
-                  style={[font(500, 17), styles.input]}
-                />
-              </View>
-              <View style={styles.nutritionHead}>
-                <Text style={font(700, 15)}>Nutrition</Text>
-                <TextButton title="Done" testID="add-manual-done" onPress={() => Keyboard.dismiss()} />
-              </View>
-              <View style={styles.grid}>
-                {MACRO_KEYS.map((k) => (
-                  <View key={k} style={[styles.field, styles.cell]}>
-                    <Text style={[font(500, 13), foodText.muted]}>{MACRO_NAMES[k]}</Text>
-                    <View style={[styles.input, styles.unitBox]}>
-                      <FoodInput
-                        testID={`add-manual-${k}`}
-                        accessibilityLabel={`${MACRO_NAMES[k]} in ${k === 'calories' ? 'kcal' : 'grams'}`}
-                        value={manualText[k]}
-                        onChangeText={(v) => {
-                          setManualText((t) => ({ ...t, [k]: v }));
-                          if (manualProblems.length > 0) setManualProblems([]);
-                        }}
-                        {...numericInputProps('decimal', Platform.OS === 'ios' && Platform.isPad)}
-                        // React Native adds its own "Done" bar above a number pad, which floated over the Log meal button next to the
-                        // Done beside Nutrition. An id with no InputAccessoryView behind it turns that bar off: one Done, nothing over Log meal.
-                        inputAccessoryViewID="add-manual-no-accessory"
-                        returnKeyType="done"
-                        onSubmitEditing={() => Keyboard.dismiss()}
-                        placeholder="0"
-                        wrapStyle={styles.flex}
-                        style={[font(800, 18), styles.number]}
-                      />
-                      <Text style={[font(700, 14), foodText.muted]}>{k === 'calories' ? 'kcal' : 'g'}</Text>
-                    </View>
-                  </View>
-                ))}
-              </View>
-              <ManualLabelFields
-                text={labelText}
-                onChange={(k, v) => {
-                  setLabelText((t) => ({ ...t, [k]: v }));
-                  if (manualProblems.length > 0) setManualProblems([]);
-                }}
-                open={labelOpen}
-                onToggle={() => setLabelOpen((o) => !o)}
-                natural={labelNaturalSugar(typedLabel(labelText))}
-              />
-              {manualProblems.map((p) => (
-                <ErrorText key={p} testID="add-manual-problem" code="meal_details_invalid">
-                  {p}
-                </ErrorText>
-              ))}
-              <Pressable
-                onPress={logManual}
-                disabled={isLogging}
-                accessibilityRole="button"
-                accessibilityLabel="Log meal"
-                accessibilityState={{ disabled: isLogging, busy: isLogging }}
-                testID="add-manual-log"
-                ph-label="log_meal_manual"
-                style={({ pressed }) => [styles.logButton, (pressed || isLogging) && { opacity: pressedOpacity }]}
-              >
-                <Text style={[font(800, 17), styles.onPrimary]}>{isLogging ? 'Logging…' : 'Log meal'}</Text>
-              </Pressable>
-            </View>
           ) : null}
 
           {tab === 'saved' ? (
@@ -1166,7 +1004,7 @@ export default function AddMealScreen() {
                 savedMeals.length === 0 ? (
                   <View style={styles.emptyBox} testID="add-saved-meals-empty">
                     <Text style={font(800, 16)}>{savedQuery.trim() ? 'No saved meals match' : 'No saved meals yet'}</Text>
-                    <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Meals you log in Manual show up here, so you can add them again in one tap.'}</Text>
+                    <Text style={[font(500, 14), foodText.muted]}>{savedQuery.trim() ? 'Try another name.' : 'Meals you log with Create show up here, so you can add them again in one tap.'}</Text>
                   </View>
                 ) : (
                   <FoodGroup insetRight clip testID="add-saved-meals-list">{savedMealList.map((r) => renderMealRow(r.item, r.meta, r.overline, r.title, () => removeRow('logged_meal', hiddenKey(r.item.key), r.item.lastLoggedAt ?? r.item.lastEatenAt, r.title, r.item.keys.flatMap((k) => food.queuedInRow(k, today))), r.item))}</FoodGroup>
@@ -1318,10 +1156,9 @@ export default function AddMealScreen() {
         <View style={styles.bar} testID="add-meal-bar">
           <BarButton title="Scan" label="Scan a barcode to add food" icon={<BarcodeIcon size={18} />} testID="add-meal-scan" ph="log_scan_barcode" onPress={openScan} />
           <BarButton title="Photo" label="Add a meal from a photo" icon={<CameraIcon size={18} />} testID="add-meal-photo" ph="log_add_meal_photo" disabled={busy} onPress={askPhoto} />
-          <BarButton title="Create" label="Create: custom food, new meal or type calories" icon={<PlusMark size={18} color={palette.ink} />} testID="add-meal-create" ph="log_create_menu" onPress={() => setCreateOpen(true)} />
+          <BarButton title="Create" label="Create a food or meal" icon={<PlusMark size={18} color={palette.ink} />} testID="add-meal-create" ph="log_create_menu" onPress={openCreate} />
         </View>
       </View>
-      <CreateMenu visible={createOpen} onPick={pickCreate} onClose={() => setCreateOpen(false)} />
       <ServingSheet
         target={box}
         mealWord={target.meal}
@@ -1436,7 +1273,6 @@ const styles = StyleSheet.create({
   emptyCard: { alignItems: 'center', gap: 8, paddingVertical: 22, paddingHorizontal: 16 },
   centerText: { textAlign: 'center' },
   emptyBox: { gap: groupSpace.insideRows, alignItems: 'flex-start' },
-  manual: { gap: 12, paddingTop: 16 },
   field: { gap: 6 },
   input: { minHeight: 50, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line, backgroundColor: inputFill, paddingHorizontal: 14, justifyContent: 'center' },
   unitBox: { flexDirection: 'row', alignItems: 'center', gap: 6 },

@@ -1869,6 +1869,7 @@ export {
 } from './nutrition/food-client';
 export { AMOUNT_MAX_GRAMS, ITEM_KCAL_MAX, itemTooLarge, amountStepFor, defaultAmountFor, gramsPerServingOf, moreExceedsCap, parseFoodAmount, stepAmountFor } from './nutrition/amount';
 export type { CustomFoodField, CustomFoodForm, CustomFoodPayloadResult, FoodHit, FoodVersionRow, LoggableFood, MealRef, PerUnit } from './nutrition/food-client';
+export { AMOUNT_EMPTY, AMOUNT_TOO_SMALL, SAVE_NEEDS_NAME, SAVE_NEEDS_NUMBERS, mealFoodPayload, saveFoodCheck, type SaveFoodCheck } from './nutrition/create-meal-food';
 export {
   BARCODE_PATTERN,
   barcodeLookupChain,

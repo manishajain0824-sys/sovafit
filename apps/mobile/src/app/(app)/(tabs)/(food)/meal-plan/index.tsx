@@ -11,7 +11,7 @@ import { Screen, Toast } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { COACH_CHAT_HREF } from '@/lib/coach-nav';
 import { foodDayReset } from '@/lib/food-day-reset';
-import { dayOf } from '@/lib/meal-plan-logic';
+import { addMealRoute, dayOf } from '@/lib/meal-plan-logic';
 import { mealCards, type MealCard } from '@/lib/my-meal-plan-cards';
 import { useMealPlan } from '@/lib/use-meal-plan';
 import { useFood } from '@/lib/use-food';
@@ -54,7 +54,7 @@ export default function MyMealPlanScreen() {
     <FreeDayButtons
       onFromPlan={() => router.push({ pathname: '/meal-plan/from-plan', params: { day } })}
       onFromRecipes={() => router.push({ pathname: '/recipes', params: { day } })}
-      onType={() => router.push({ pathname: '/food/add', params: { day, start: 'manual' } })}
+      onType={() => router.push(addMealRoute('manual', day))}
     />
   );
 
