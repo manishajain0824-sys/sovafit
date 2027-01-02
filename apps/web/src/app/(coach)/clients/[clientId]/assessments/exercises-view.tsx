@@ -355,7 +355,7 @@ export function ExercisesView({
                             <span className={styles.thumb} aria-hidden="true">
                               {o.imageUrl ? (
                                 // eslint-disable-next-line @next/next/no-img-element -- plain img keeps the app host-agnostic (no image optimizer)
-                                <img src={o.imageUrl} alt="" width={40} height={40} loading="lazy" />
+                                <img src={o.imageUrl} alt="" width={40} height={40} loading="lazy" decoding="async" />
                               ) : (
                                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12" /></svg>
                               )}

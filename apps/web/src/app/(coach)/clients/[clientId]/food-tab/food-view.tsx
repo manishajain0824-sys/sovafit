@@ -481,7 +481,7 @@ function MealRow({ meal, ctx, small = false, card = false }: { meal: CoachMeal; 
 function Thumb({ src }: { src: string }) {
   const [current, retry] = useStableSrc(src);
   // eslint-disable-next-line @next/next/no-img-element -- a private photo behind a signed URL
-  return <img src={current} alt="" className={styles.thumbImg} loading="lazy" onError={retry} data-ph-block="" />;
+  return <img src={current} alt="" className={styles.thumbImg} loading="lazy" decoding="async" onError={retry} data-ph-block="" />;
 }
 
 /** The whole photo of a meal, sharp, in a dialog (full screen on a phone). */

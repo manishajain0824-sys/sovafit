@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { PageHeader } from '@/components/ui';
 import { ButtonShape, HeadStrip, LoadingShapes, Lift, Shape, ShapeCard, ShapeRow, TextShape, rowHeights } from '@/components/ui/loading-shapes';
-import { COMMUNITY_SUBTITLE, WORKOUTS_SUBTITLE } from './page-subtitles';
+import { COMMUNITY_SUBTITLE, PLANNER_SUBTITLE, PROGRAMS_SUBTITLE, WORKOUTS_SUBTITLE } from './page-subtitles';
 import { NotificationBell } from './notifications/bell';
 import styles from './loading-screens.module.css';
 import messagesStyles from './messages/messages.module.css';
@@ -12,9 +12,13 @@ import workoutsStyles from './workouts/workouts.module.css';
 import exercisesStyles from './exercises/exercises.module.css';
 import assessmentsStyles from './assessments/assessments.module.css';
 import nutritionStyles from './nutrition/nutrition.module.css';
+import clientsStyles from './clients/clients.module.css';
+import programsStyles from './programs/programs.module.css';
+import plannerStyles from './planner/planner.module.css';
+import { MealsShell } from './meals/meals-shell';
 
 /**
- * What six coach pages show while they read (C7): the real page title, then grey shapes where the content goes, in
+ * What coach pages show while they read (C7): the real page title, then grey shapes where the content goes, in
  * the real page's own frame so nothing moves when the page lands. Sizes are the approved drawing's
  * (~/sovafit-ops/feedback/2026-12-24-p7-c7). No text but the title, no spinner, no motion.
  */
@@ -279,6 +283,119 @@ export function MessagesLoading() {
         </section>
         <section className={cx(messagesStyles.pane, messagesStyles.threadPane)} />
       </div>
+    </LoadingShapes>
+  );
+}
+
+/** `n` tabs of an underlined tab row. */
+const tabs = (widths: number[]) => (
+  <div className={styles.tabsRow} style={{ gap: 24, minHeight: 41, paddingTop: 9, overflow: 'hidden' }}>
+    {widths.map((w, i) => (
+      <Shape key={i} w={w} h={14} />
+    ))}
+  </div>
+);
+
+export function ClientsLoading() {
+  return (
+    <LoadingShapes>
+      <div className={clientsStyles.page}>
+        <PageHeader title="Clients" action={<>{bell}{both(<ButtonShape label="+ Invite" size="regular" />, <ButtonShape label="+ Invite client" size="regular" />)}</>} />
+        {tabs([70, 88])}
+        <Shape kind="block" w="100%" h={48} className={styles.searchShape} />
+        <div className={styles.wrap} style={{ flexWrap: 'nowrap', overflow: 'hidden' }}>
+          <Shape kind="pill" w={84} h={44} />
+          <Shape kind="pill" w={144} h={44} />
+        </div>
+        <Shape w={120} h={14} />
+        <Lift by={[8, 13, 13]}>
+          <Rows n={6} lead={40} leadKind="round" heights={[73, 63, 57]} inset head={[3, 3, 37]} />
+        </Lift>
+      </div>
+    </LoadingShapes>
+  );
+}
+
+export function ProgramsLoading() {
+  return (
+    <LoadingShapes>
+      <div className={programsStyles.page}>
+        <PageHeader
+          title="Programs"
+          subtitle={both(null, <TextShape text={PROGRAMS_SUBTITLE}><Shape w={520} h={10} /></TextShape>)}
+          action={<>{bell}{both(phonePill(84), <ButtonShape label="+ New program" size="regular" />)}</>}
+        />
+        {both(<Shape kind="pill" w="100%" h={54} />, <Shape kind="pill" w={579} h={53} />)}
+        <Shape kind="block" w="100%" h={48} className={styles.searchShape} />
+        <Lift by={[-4, 3, 2]}>
+          <Rows n={5} lead={0} heights={[60, 58, 57]} inset head={[4, 4, 39]} />
+        </Lift>
+      </div>
+    </LoadingShapes>
+  );
+}
+
+export function PlannerLoading() {
+  return (
+    <LoadingShapes>
+      <div className={plannerStyles.page}>
+        <PageHeader
+          title="Planner"
+          subtitle={
+            <TextShape text={PLANNER_SUBTITLE}>
+              {both(
+                <span className={styles.stack} style={{ gap: 9 }}>
+                  <Shape w={260} h={10} />
+                  <Shape w={70} h={10} />
+                </span>,
+                <Shape w={330} h={10} />,
+              )}
+            </TextShape>
+          }
+          action={bell}
+        />
+        <div data-shape-row="first">{both(<Shape kind="pill" w="100%" h={54} />, <Shape kind="pill" w={579} h={53} />)}</div>
+        {both(<Shape kind="pill" w="100%" h={54} />, <Shape kind="pill" w={184} h={54} />)}
+        <ShapeCard className={cx(styles.detailCard, styles.plannerCard)}>
+          <Shape w={180} h={13} />
+          <Shape kind="block" w="100%" h={48} />
+          <Shape w={90} h={13} />
+        </ShapeCard>
+      </div>
+    </LoadingShapes>
+  );
+}
+
+export function MealPlansLoading() {
+  return (
+    <LoadingShapes>
+      <div className={cx(nutritionStyles.page, nutritionStyles.plansPage)}>
+        <div className={nutritionStyles.inner}>
+          <PageHeader title="Nutrition" action={<>{bell}{both(phonePill(84), <ButtonShape label="+ New meal plan" size="regular" />)}</>} />
+          {both(<Shape kind="pill" w="100%" h={50} />, <Shape kind="pill" w={274} h={50} />)}
+          <Shape w={280} h={10} />
+          <Lift by={[12, 10, 10]}>
+            <Rows n={5} lead={0} heights={[60, 58, 58]} inset />
+          </Lift>
+        </div>
+      </div>
+    </LoadingShapes>
+  );
+}
+
+/** A meal's pages (view, edit, new) keep the shell they share: Nutrition and its tabs, then the panel. */
+export function MealLoading() {
+  return (
+    <LoadingShapes>
+      <MealsShell>
+        <ShapeCard className={cx(styles.detailCard, styles.mealCard)} cardMarker>
+          <Shape w={90} h={14} />
+          <Shape w="55%" h={20} />
+          <Shape kind="block" w="100%" h={200} className={styles.mealPhoto} />
+          <Shape w="92%" h={13} />
+          <Shape w="70%" h={13} />
+        </ShapeCard>
+      </MealsShell>
     </LoadingShapes>
   );
 }

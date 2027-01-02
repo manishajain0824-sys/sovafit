@@ -6,7 +6,7 @@ import styles from './meals.module.css';
 export function MealTile({ name, src, className }: { id?: string; name: string; src: string | null; className?: string | undefined }) {
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element -- a short-lived signed link; next/image can't cache it
-    <img src={src} alt={`${name} photo`} className={cx(styles.thumb, className)} />
+    <img loading="lazy" decoding="async" src={src} alt={`${name} photo`} className={cx(styles.thumb, className)} />
   ) : (
     <span className={cx(styles.thumb, styles.thumbInitial, className)} aria-hidden="true">
       {mealInitial(name)}

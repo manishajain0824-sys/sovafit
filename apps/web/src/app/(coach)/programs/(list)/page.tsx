@@ -2,10 +2,11 @@ import type { Metadata } from 'next';
 import { CreateLink, PageHeader } from '@/components/ui';
 import { requireCoach } from '@/lib/auth';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { escapeLike } from '../exercises/filters';
-import { ProgramList } from './program-list';
-import styles from './programs.module.css';
-import { LibraryTabs } from '../library-tabs';
+import { escapeLike } from '../../exercises/filters';
+import { ProgramList } from '../program-list';
+import { PROGRAMS_SUBTITLE } from '../../page-subtitles';
+import styles from '../programs.module.css';
+import { LibraryTabs } from '../../library-tabs';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
 
 export const metadata: Metadata = { title: 'Programs' };
@@ -49,7 +50,7 @@ export default async function ProgramsPage({ searchParams }: { searchParams: Pro
       <PageHeader
         title="Programs"
         // One line on what it is; the phone leaves it out to keep the list high (CSS).
-        subtitle={<span className={styles.intro}>A program arranges workouts into weeks. Assign it to a client and every workout lands on their calendar.</span>}
+        subtitle={<span className={styles.intro}>{PROGRAMS_SUBTITLE}</span>}
         action={<><NotificationBell placement="phone" /><CreateLink href="/programs/new" thing="program" data-ph-capture-attribute-label="program_new" /></>} />
       <LibraryTabs current="/programs" />
 

@@ -5,7 +5,7 @@ export function StickerImg({ stickerKey, size, alt, className }: { stickerKey: s
   const s = stickerSrc(stickerKey);
   if ('src' in s) {
     // eslint-disable-next-line @next/next/no-img-element -- small static WebP from /public, like the exercise images
-    return <img src={s.src} alt={alt} width={size} height={size} loading="lazy" className={className} />;
+    return <img src={s.src} alt={alt} width={size} height={size} loading="lazy" decoding="async" className={className} />;
   }
   return (
     <span

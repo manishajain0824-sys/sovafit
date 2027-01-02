@@ -57,7 +57,7 @@ export function ShapeCard({ children, className, style, first, second, inset, ca
 
 /**
  * One 72 px row: a round or square picture, two lines (a title bar 13 px high, a meta bar 10 px high) and optionally a
- * small round end mark. `lead` is the picture's size; `widths` are the two bars' widths.
+ * small round end mark. `lead` is the picture's size (0: a row without one); `widths` are the two bars' widths.
  */
 export function ShapeRow({
   lead = 40,
@@ -79,7 +79,7 @@ export function ShapeRow({
 }) {
   return (
     <div className={styles.row} data-shape-row={first ? 'first' : second ? 'second' : ''}>
-      <Shape kind={leadKind} w={lead} h={lead} first={first} />
+      {lead ? <Shape kind={leadKind} w={lead} h={lead} first={first} /> : null}
       <div className={styles.lines}>
         <Shape w={`${widths[0]}%`} h={titleHeight} />
         <Shape w={`${widths[1]}%`} h={10} />

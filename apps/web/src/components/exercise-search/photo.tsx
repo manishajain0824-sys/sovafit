@@ -19,6 +19,6 @@ export function Photo({ src, alt, width, height, className }: Props) {
   }
   return (
     // eslint-disable-next-line @next/next/no-img-element -- plain img keeps the app host-agnostic (no image optimizer)
-    <img src={src} alt={alt} width={width} height={height} loading="lazy" className={className} onError={() => setFailedSrc(src)} />
+    <img src={src} alt={alt} width={width} height={height} loading="lazy" decoding="async" className={className} onError={() => setFailedSrc(src)} />
   );
 }

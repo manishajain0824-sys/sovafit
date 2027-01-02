@@ -128,7 +128,7 @@ function Shot({ label, id, url, onExpired }: { label: string; id: string | undef
     <div className={styles.shot} data-state={src ? 'ready' : 'loading'}>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element -- a short-lived private link; the image optimiser would cache and re-serve it
-        <img src={src} alt={label} className={styles.img} referrerPolicy="no-referrer" decoding="async" onError={onExpired} />
+        <img loading="lazy" src={src} alt={label} className={styles.img} referrerPolicy="no-referrer" decoding="async" onError={onExpired} />
       ) : (
         <span className={styles.shotNote}>Loading…</span>
       )}

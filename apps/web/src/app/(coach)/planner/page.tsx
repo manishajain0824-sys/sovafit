@@ -7,6 +7,7 @@ import { createServerSupabase } from '@/lib/supabase/server';
 import { loadWorkoutDocs } from '@/lib/workouts';
 import { LibraryTabs } from '../library-tabs';
 import { PlannerView, type PlannerProgram, type PlannerSlot } from './planner-view';
+import { PLANNER_SUBTITLE } from '../page-subtitles';
 import styles from './planner.module.css';
 import { parseScope } from './scope';
 
@@ -118,7 +119,7 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
     <div className={styles.page}>
       <PageHeader
         title="Planner"
-        subtitle={<span className={styles.intro}>Build, organize, and optimize your training programs.</span>}
+        subtitle={<span className={styles.intro}>{PLANNER_SUBTITLE}</span>}
         action={<NotificationBell placement="phone" />}
       />
       <LibraryTabs current="/planner" />
