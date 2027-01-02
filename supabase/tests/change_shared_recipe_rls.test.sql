@@ -1,7 +1,7 @@
 begin;
 select plan(70);
 
--- "Change this recipe" (20270101060000_change_shared_recipe.sql): a member's shared recipe or a coach recipe becomes the
+-- "Change this recipe" (20270102020000_change_shared_recipe.sql): a member's shared recipe or a coach recipe becomes the
 -- caller's own copy only when the changed version is saved; the original never changes. Workspace A: coach A, clients
 -- A1 (sharer), A2 (saver), A3 (another member). Workspace B: coach B, client B1.
 select tests.create_user('ch-coach-a@t.local', 'Coach A') as coach_a \gset
