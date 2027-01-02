@@ -1,7 +1,7 @@
 begin;
 select plan(9);
 
--- 20270102050000_food_search_brand_words.sql: a brand word is never read as a food word, and a row that matches only a
+-- 20270102060000_food_search_brand_words.sql: a brand word is never read as a food word, and a row that matches only a
 -- corrected word is not listed for a search of two or more words.
 select tests.create_user('bw-a@t.local', 'Client BW') as a1 \gset
 
