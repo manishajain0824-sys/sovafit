@@ -21,10 +21,10 @@ export function useUnreadTotal(userId: string, workspaceId: string, initial: num
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const refetch = useCallback(() => {
-    loadUnreadTotal(supabase, workspaceId, userId).then(setCount, () => {
+    loadUnreadTotal(supabase, workspaceId).then(setCount, () => {
       // Keep the last number; the next event or focus tries again.
     });
-  }, [supabase, workspaceId, userId]);
+  }, [supabase, workspaceId]);
   const soon = useCallback(() => {
     clearTimeout(timer.current);
     timer.current = setTimeout(refetch, 150);
