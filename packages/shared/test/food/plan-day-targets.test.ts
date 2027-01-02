@@ -257,7 +257,7 @@ describe('fixed lines', () => {
     );
     expect(PLAN_DAY_WORDS.goalSaved(2000)).toBe('Goal saved: 2,000 kcal. Every day was recalculated. Higher days stay.');
     expect(PLAN_DAY_WORDS.savingChangesHers('Priya', '2026-12-22')).toBe(
-      'Saving also changes Priya’s weekly plan in her app from today (22 Dec).',
+      'Saving also changes Priya’s weekly plan in their app from today (22 Dec).',
     );
   });
 

@@ -256,9 +256,8 @@ test.describe('wider than a phone', () => {
       }
       await page.getByTestId('cell-2-Snack').click();
       await panel.getByTestId('let-choose').click();
-      await panel.getByTestId('book-toggle').check();
-      await panel.getByTestId('book-kcal').fill('250');
       await panel.getByTestId('book-add').click();
+      await page.getByRole('dialog').getByLabel('Close').click();
       await page.getByTestId('cell-2-Lunch').click();
       for (const width of [1440, 1280]) {
         await page.setViewportSize({ width, height: 900 });

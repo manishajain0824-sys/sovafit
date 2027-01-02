@@ -274,5 +274,5 @@ export const PLAN_DAY_WORDS = {
   goalSavedPlain: (kcal: number) => `Goal saved: ${group(kcal)} kcal. Every day was recalculated.`,
   followsSchedule: (name: string) => `Read only · ${name}${APOS}s higher days follow her scheduled workouts. Change it on the Nutrition tab`,
   followsManual: (name: string) => `Read only · ${name}${APOS}s higher days are picked week by week. Change it on the Nutrition tab`,
-  savingChangesHers: (name: string, today: IsoDate) => `Saving also changes ${name}${APOS}s weekly plan in her app from today (${dayMonth(today)}).`,
+  savingChangesHers: (name: string, today: IsoDate) => `Saving also changes ${name}${APOS}s weekly plan in their app from today (${dayMonth(today)}).`,
 } as const;

@@ -128,8 +128,8 @@ export async function setReaction(target: ReactionTarget, reaction: ReactionKey,
     type Insert = Tables['community_reactions']['Insert'];
     const row = (commentId ? { comment_id: commentId, reaction } : { post_id: postId!, reaction }) as Partial<Insert> as Insert;
     const { error } = await supabase.from('community_reactions').insert(row);
-    // Already there (a double click) is fine.
-    if (error && error.code !== '23505') return fail('reaction_add_failed', 'action:community.setReaction');
+    // Already there (a double click) is fine. Too many adds in a minute comes back as `rate_limited`.
+    if (error && error.code !== '23505') return failFor(error, 'reaction_add_failed', 'action:community.setReaction');
   } else {
     let del = supabase.from('community_reactions').delete().eq('user_id', coach.userId).eq('reaction', reaction);
     del = commentId ? del.eq('comment_id', commentId) : del.eq('post_id', postId!).is('comment_id', null);

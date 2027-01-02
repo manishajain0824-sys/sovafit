@@ -985,9 +985,12 @@ export type { ReportReason, ReportTarget } from './community/schema';
 export {
   COACH_RECIPES_TAB,
   COMMUNITY_RECIPES_TAB,
+  SHARED_RECIPES_TAB,
+  communityRecipeTag,
   RECIPE_SHARE_DAILY_CAP,
   communityRecipeByLine,
   communityRecipeProblem,
+  communityRecipesOn,
   parseCommunityRecipe,
   recipeShareState,
   recipeSourceLine,
@@ -1869,6 +1872,7 @@ export {
 } from './nutrition/food-client';
 export { AMOUNT_MAX_GRAMS, ITEM_KCAL_MAX, itemTooLarge, amountStepFor, defaultAmountFor, gramsPerServingOf, moreExceedsCap, parseFoodAmount, stepAmountFor } from './nutrition/amount';
 export type { CustomFoodField, CustomFoodForm, CustomFoodPayloadResult, FoodHit, FoodVersionRow, LoggableFood, MealRef, PerUnit } from './nutrition/food-client';
+export { AMOUNT_EMPTY, AMOUNT_TOO_SMALL, SAVE_NEEDS_NAME, SAVE_NEEDS_NUMBERS, mealFoodPayload, saveFoodCheck, type SaveFoodCheck } from './nutrition/create-meal-food';
 export {
   BARCODE_PATTERN,
   barcodeLookupChain,
@@ -2087,7 +2091,7 @@ export type {
   WeekPlannedDone,
   EnergyWeighIn,
 } from './nutrition/energy';
-export { KCAL_PER_G, calorieSplit, recipeCalorieSplit, recipeNutritionTable, recipeSteps } from './nutrition/recipe-nutrition';
+export { KCAL_PER_G, calorieSplit, recipeCalorieSplit, recipeNutritionTable, recipeSteps, shownGrams } from './nutrition/recipe-nutrition';
 export type { CalorieSplit, RecipeNutritionRow, RecipeNutritionTable, RecipeNutritionView } from './nutrition/recipe-nutrition';
 export * from './nutrition/recipe-filters';
 
@@ -2166,6 +2170,7 @@ export type { ResultLineInput, UnitSystem } from './food/food-result-line';
 export { PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEntry, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, weekTotalLine } from './food/plan-day-targets';
 export type { BelowMinimumWords, DiffersBox, PlanBase, PlanDayRow, PlanIssueWords } from './food/plan-day-targets';
 export { KCAL_LEFT_MEETS_SHARE, goalDifference, mealLeft, withinShare } from './food/kcal-left';
+export { DAY_CLOSE_SHARE, dayLeft, leftList, type DayLeft, type DayLeftGoal, type DayLeftItem } from './food/day-left';
 export type { GoalDifference, MealLeft, MealLeftInput } from './food/kcal-left';
 export { formatIntakeProjection, intakeChangeOver, intakeProjection } from './nutrition/intake-projection';
 export type { IntakeProjection, IntakeProjectionText, ProjectionDirection, ProjectionUnit } from './nutrition/intake-projection';

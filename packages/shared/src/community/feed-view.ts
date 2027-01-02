@@ -2,12 +2,16 @@
 // The database decides what may be seen (RLS); these only pick and word it.
 import { posterFirstName } from './cards';
 
-export type FeedFilter = 'all' | 'coach' | 'wins';
+export type FeedFilter = 'all' | 'coach' | 'wins' | 'recipes';
 
-/** All posts; only the coach's; or "wins": posts carrying a shared workout, PR or sticker card. */
+/**
+ * All posts; only the coach's; "wins": posts carrying a card; or "recipes": shared recipe posts only (the pill that
+ * takes Wins' place once recipes can be shared).
+ */
 export function filterFeed<T extends { authorId: string; card: unknown }>(posts: readonly T[], filter: FeedFilter, coaches: ReadonlySet<string>): T[] {
   if (filter === 'coach') return posts.filter((p) => coaches.has(p.authorId));
   if (filter === 'wins') return posts.filter((p) => p.card !== null && p.card !== undefined);
+  if (filter === 'recipes') return posts.filter((p) => (p.card as { kind?: unknown } | null | undefined)?.kind === 'recipe');
   return [...posts];
 }
 

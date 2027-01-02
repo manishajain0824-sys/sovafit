@@ -4,6 +4,7 @@ import { palette, white } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { useReduceMotion } from './button';
 import { toastFade } from './toast-logic';
+import { useLargeText } from '@/lib/use-large-text';
 
 /** How long a toast stays up before it fades away. */
 export const TOAST_MS = 2600;
@@ -16,6 +17,7 @@ export const TOAST_MS = 2600;
  */
 export function Toast({ message, onHide, testID }: { message: string | null; onHide: () => void; testID?: string }) {
   const { text, space, radius } = useTheme();
+  const large = useLargeText();
   const reduceMotion = useReduceMotion();
   const opacity = useRef(new Animated.Value(0)).current;
   const hide = useRef(onHide);
@@ -43,12 +45,13 @@ export function Toast({ message, onHide, testID }: { message: string | null; onH
   }, [message, opacity, reduceMotion]);
 
   if (!shown) return null;
+  // Words that wrap would be cut by the oval's ends: a card with normal corners at large text.
   return (
     <Animated.View
       testID={message ? testID : undefined}
       pointerEvents="none"
       accessibilityLiveRegion="polite"
-      style={[styles.pill, { opacity, borderRadius: radius.pill, paddingVertical: space[2], paddingHorizontal: space[4] }]}
+      style={[styles.pill, { opacity, borderRadius: large ? radius.card : radius.pill, paddingVertical: space[2], paddingHorizontal: space[4] }]}
     >
       <Text style={[text('button'), styles.label]}>✓ {shown}</Text>
     </Animated.View>

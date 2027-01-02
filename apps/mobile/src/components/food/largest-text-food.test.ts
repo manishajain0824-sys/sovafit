@@ -10,7 +10,7 @@ describe('Recipes list at the largest text', () => {
   const src = read('recipes/index.tsx');
 
   it('the tabs keep "From coach" and "Favorites" on one line each, shrinking to fit', () => {
-    expect(src).toContain('<Segmented options={TABS} value={tab} onChange={setTab} label="Recipes" testIDPrefix="recipes-tab" kit fit />');
+    expect(src).toContain('<Segmented options={tabsFor(sharing)} value={tab} onChange={setTab} label="Recipes" testIDPrefix="recipes-tab" kit fit />');
   });
 
   it('the one-word title shrinks instead of breaking', () => {
@@ -36,5 +36,28 @@ describe("The coach's meal page at the largest text", () => {
     expect(src).toContain("tileLarge: { flexBasis: '45%', flexGrow: 1 }");
     expect(src).toContain('<Text style={styles.tileNumber} {...numberFit(large)}>{t.value}</Text>');
     expect(src).toContain("<Text style={text('caption')} {...numberFit(large)}>{t.unit}</Text>");
+  });
+});
+
+describe('Another member’s recipe at the largest text', () => {
+  const src = read('recipes/shared/[id].tsx');
+
+  it('the line about your own copy scrolls with the page, so the pinned part leaves room to read', () => {
+    expect(src).toContain('const large = useLargeText();');
+    expect(src).toContain('{footer.note && !large ? note : null}');
+    expect(src).toContain('{canSave && large && footer.note ? note : null}');
+  });
+});
+
+describe('The share sheet with the keyboard up', () => {
+  const src = readFileSync(join(__dirname, 'recipe-share-sheet.tsx'), 'utf8');
+
+  it('scrolls to the words box when the keyboard shrinks the sheet, so what you type is in view', () => {
+    expect(src).toContain('const scroll = useRef<ScrollViewInstance>(null);');
+    expect(src).toContain('<ScrollView ref={scroll}');
+    // Scrolled once the keyboard has finished moving: a scroll during the layout itself does nothing on the phone.
+    expect(src).toContain('const t = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), KEYBOARD_SETTLE_MS);');
+    expect(src).toContain('return () => clearTimeout(t);');
+    expect(src).toContain('}, [keyboard]);');
   });
 });

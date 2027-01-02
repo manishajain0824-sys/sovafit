@@ -32,6 +32,9 @@ import { UndoToast } from '@/components/food/undo-toast';
 import { recipeStepRuns, recipeTotalTimeLine } from '@caltracker/shared';
 import { font, foodText, runFont } from '@/components/food/food-type';
 import { ClockIcon, PersonIcon, StarIcon } from '@/components/food/icons';
+import { PeopleIcon } from '@/components/coach/icons';
+import { RecipeTag } from '@/components/food/recipe-tag';
+import { useRecipeSharing } from '@/components/food/recipe-sharing';
 import { Button, Card, ErrorText, Screen, TextButton } from '@/components/ui';
 import { recipePageLook } from '@/components/ui/painter-recipe';
 import { accentWashImage } from '@/components/ui/painter-style';
@@ -62,6 +65,8 @@ import {
 } from '@/lib/recipes-logic';
 import { STEP_NUMBER_MAX_SCALE, breakLongWords, isLargeText, stackWhenLarge, stackedFill, stepDotSize, stepLayout } from '@/lib/large-text';
 import { useRecipes } from '@/lib/use-recipes';
+import { useCommunityRecipes } from '@/lib/use-new-stickers';
+import { useSourceLine } from '@/lib/use-source-line';
 import { useRecipeOnList, useShoppingCount } from '@/lib/use-shopping-count';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
@@ -227,7 +232,13 @@ export default function RecipeDetailScreen() {
     }
   }
 
+  const sharing = useRecipeSharing(recipe, me);
+
   const mine = recipe?.ownerRole === 'client';
+  // Once recipes can be shared (drawing v3): the coach's carry the "Coach" tag, and a copy I saved says whose it was.
+  const shareOn = useCommunityRecipes();
+  const coachTag = shareOn && !mine;
+  const sourceLine = useSourceLine(shareOn && mine && recipe ? recipe.id : null);
   const steps = recipe ? recipeStepRuns(recipe.howTo, recipe.howToMarks) : [];
   const one = recipe ? scaledNumbers(recipe, 1) : null;
   const look = recipePageLook(scheme);
@@ -248,6 +259,7 @@ export default function RecipeDetailScreen() {
   );
   return (
     <Screen
+      toast={sharing.toast}
       footerLine={false}
       footer={
         recipe ? (
@@ -345,10 +357,14 @@ export default function RecipeDetailScreen() {
             </View>
           ) : null}
           <Card variant="l1" testID="recipe-hero" style={look.hero}>
-            <View style={styles.from} testID="recipe-from">
-              {mine ? null : <PersonIcon color={palette.accentText} />}
-              <Text style={[foodText.overline, styles.fromText]}>{mine ? 'Your recipe' : 'From your coach'}</Text>
-            </View>
+            {coachTag ? (
+              <RecipeTag kind="coach" label="Coach" />
+            ) : (
+              <View style={styles.from} testID="recipe-from">
+                {mine ? null : <PersonIcon color={palette.accentText} />}
+                <Text style={[foodText.overline, styles.fromText]}>{mine ? 'Your recipe' : 'From your coach'}</Text>
+              </View>
+            )}
             {/* Measures the name's words, one to a line on a line wide enough for any word. Never shown, read out or tapped. */}
             <View style={styles.nameMeasure} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
               <Text
@@ -410,6 +426,13 @@ export default function RecipeDetailScreen() {
                 <CategoryChips categories={recipe.categories} outlined page />
               </View>
             ) : null}
+            {sourceLine ? (
+              <View style={styles.source} testID="recipe-source">
+                <PeopleIcon size={16} color={palette.text2} />
+                <Text style={[font(700, 13), foodText.muted, styles.flex]}>{sourceLine}</Text>
+              </View>
+            ) : null}
+            {sharing.row}
           </Card>
 
           {error ? (
@@ -521,6 +544,7 @@ export default function RecipeDetailScreen() {
         onPick={(m) => void add(m, quantity.current)}
         onClose={() => setCardOpen(false)}
       />
+      {sharing.sheet}
       {recipe ? (
         <RecipeAmountSheet
           visible={sheetOpen}
@@ -566,6 +590,7 @@ const styles = StyleSheet.create({
   // Every card's words start at the same left edge (20).
   notes: { gap: 6, paddingLeft: 20 },
   notesText: { lineHeight: 22 },
+  source: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   // The drawing's link: bold accent words, no underline; 44 pt tall to tap.
   // Its 20 pt line sits 18 under the card above and 20 over the button bar (drawn), so the 44 pt box reaches into both gaps.
   edit: { alignSelf: 'center', minHeight: 44, paddingHorizontal: 12, justifyContent: 'center', marginTop: -8, marginBottom: -16 },
