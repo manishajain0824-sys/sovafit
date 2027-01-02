@@ -33,13 +33,25 @@ export function nameMatchScore(query: string, name: string): number {
   return hits === tokens.length ? 2 : hits / tokens.length;
 }
 
+/** Every searched word is in the brand or the name: the food the person named ("Eggo" + "Protein waffles"). */
+export function matchesEveryWord(query: string, name: string, brand?: string | null): boolean {
+  const tokens = foodTokens(query);
+  const words = foodNorm(`${brand ?? ''} ${name}`).split(' ');
+  return tokens.length > 0 && tokens.every((t) => wordFound(t, words));
+}
+
 /** Ranks and trims search results (see the file header). Stable: equal scores keep local-first, then the incoming order. */
-export function rankSearchResults<T>(query: string, items: readonly T[], pick: (item: T) => { name: string; local: boolean; branded?: boolean }): T[] {
+export function rankSearchResults<T>(query: string, items: readonly T[], pick: (item: T) => { name: string; local: boolean; branded?: boolean; brand?: string | null }): T[] {
+  const multi = foodTokens(query).length > 1;
+  // Two words or more: a word held by the brand counts too ("eggo waffles" against Eggo's "Protein waffles").
+  const score = (p: { name: string; brand?: string | null }) => {
+    const s = nameMatchScore(query, p.name);
+    return multi && s < 2 && matchesEveryWord(query, p.name, p.brand) ? 2 : s;
+  };
   const scored = items.map((item, i) => {
     const p = pick(item);
-    return { item, i, local: p.local, branded: p.branded === true, len: foodNorm(p.name).length, s: nameMatchScore(query, p.name) };
+    return { item, i, local: p.local, branded: p.branded === true, len: foodNorm(p.name).length, s: score(p) };
   });
-  const multi = foodTokens(query).length > 1;
   const full = scored.filter((x) => x.s >= 2);
   const kept = multi && full.length > 0 ? full : scored;
   // Generic exact match first; a branded exact match also first unless a generic food starts with the query (the whole query at the start of the name, s >= 3: "Cake, ... dietary" is only a word-by-word match for "diet coke"); then a prefix/exact match above a partial one; then generic above branded; then best match; among prefix matches the shortest name ("Banana, raw") first.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TACO_CREDIT, dropShownDuplicates, foodSourceLine, searchRowKeys, nameMatchScore, rankSearchResults, titleCaseIfShouting } from '../../src';
+import { TACO_CREDIT, dropShownDuplicates, foodSourceLine, searchRowKeys, nameMatchScore, matchesEveryWord, rankSearchResults, titleCaseIfShouting } from '../../src';
 
 type R = { name: string; local: boolean };
 const r = (name: string, local = false): R => ({ name, local });
@@ -56,6 +56,31 @@ describe('rankSearchResults', () => {
     expect(nameMatchScore('chicken breast', 'Roast chicken breast')).toBe(2);
     expect(nameMatchScore('diet coke', 'Roll, diet')).toBe(0.5);
     expect(nameMatchScore('', 'x')).toBe(0);
+  });
+});
+
+describe('matchesEveryWord: every searched word is in the brand or the name', () => {
+  it('counts the brand', () => {
+    expect(matchesEveryWord('eggo waffles protein', 'Protein waffles', 'Eggo')).toBe(true);
+    expect(matchesEveryWord('eggo waffles protein', 'Protein waffles', null)).toBe(false);
+  });
+  it('a plural typed for a brand still matches it', () => {
+    expect(matchesEveryWord('eggos waffles', 'Waffles', 'Eggo')).toBe(true);
+  });
+  it('one word of two is not enough, and an empty search matches nothing', () => {
+    expect(matchesEveryWord('greek yogurt', 'Yogurt, plain')).toBe(false);
+    expect(matchesEveryWord('  ', 'Yogurt')).toBe(false);
+  });
+});
+
+describe('two words or more: a food whose brand holds a word is a full match', () => {
+  const b = (name: string, brand: string | null) => ({ name, brand, local: false, branded: brand !== null });
+  const names = (q: string, items: ReturnType<typeof b>[]) => rankSearchResults(q, items, (x) => x).map((x) => x.name);
+  it('is not dropped for a food with every word in its name', () => {
+    expect(names('eggo protein waffles', [b('Protein waffles', 'Eggo'), b('Eggo style protein waffles', null), b('Waffles', null)]).sort()).toEqual(['Eggo style protein waffles', 'Protein waffles']);
+  });
+  it('one word is ranked by the name alone, as before', () => {
+    expect(names('banana', [b('Chips', 'Banana Co'), b('Banana, raw', null)])).toEqual(['Banana, raw', 'Chips']);
   });
 });
 

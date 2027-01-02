@@ -1912,7 +1912,7 @@ export {
   toggleFoodRegion,
 } from './food/ref-food';
 export type { RefFood, RefFoodRow } from './food/ref-food';
-export { dropShownDuplicates, foodSourceLine, nameMatchScore, rankSearchResults, searchRowKeys, titleCaseIfShouting } from './food/search-rank';
+export { dropShownDuplicates, foodSourceLine, matchesEveryWord, nameMatchScore, rankSearchResults, searchRowKeys, titleCaseIfShouting } from './food/search-rank';
 export {
   REGION_HOUSEHOLD_UNITS,
   formatMeasure,

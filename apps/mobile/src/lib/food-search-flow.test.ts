@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FoodHit, LoggableFood, RefFood } from '@caltracker/shared';
-import { inlineFoodRows, LOCAL_GIVE_UP_MS, searchFailureLine, usdaState as stateOf, initialQuery, mergeSearchResults, searchStepsShown, SEARCH_STEPS_AFTER_MS, type MergedFood, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, undoQuickAddSafely, undoFoodsSafely, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing, withPacketsRead } from './food-search-flow';
+import { inlineFoodRows, LOCAL_GIVE_UP_MS, searchFailureLine, usdaState as stateOf, initialQuery, mergeSearchResults, heldSearch, keptHits, searchStepsShown, SEARCH_STEPS_AFTER_MS, type MergedFood, keepSameRegions, myFoodQuickAdd, quickAddDay, recentQuickAdd, favoriteMeta, undoQuickAdd, undoQuickAddSafely, undoFoodsSafely, regionsKey, runLocalFirstSearch, usdaState, isRetryableSearchError, withPacketServing, withPacketsRead } from './food-search-flow';
 
 const ref = (name: string): RefFood =>
   ({ versionId: name, source: 'ref', attribution: null, foodId: null, snapshot: { name } as never, regions: ['IN'], sourceId: 'sov-in:x', score: 1 });
@@ -524,7 +524,7 @@ describe('withPacketServing', () => {
   });
 });
 
-describe('mergeSearchResults (search steps, MJ 24 Dec): USDA rows always sit below the foods already found', () => {
+describe('mergeSearchResults: foods holding every word first, then Sovafit before USDA', () => {
   const names = (rows: MergedFood[]) => rows.map((x) => x.ref?.snapshot.name ?? `usda:${x.hit?.name}`);
   const local = (name: string, id: string): RefFood => ({ ...ref(name), sourceId: `sov-in:${id}` });
   const usda = (name: string, id: string): FoodHit => ({ ...hit(name), fdcId: id });
@@ -541,14 +541,21 @@ describe('mergeSearchResults (search steps, MJ 24 Dec): USDA rows always sit bel
     expect(after.slice(0, before.length)).toEqual(before);
     expect(after.slice(before.length).every((x) => x.hit !== null)).toBe(true);
   });
-  it('two words: Sovafit rows that match one word stay when a USDA row matches both (they were on screen first)', () => {
+  it('two words: a USDA row matching both goes above Sovafit rows that match only one, which stay below', () => {
     const rows = [local('Peanut, raw', 'a'), local('Butter, salted', 'b')];
-    const before = mergeSearchResults('peanut butter', rows, [], []);
-    expect(names(before)).toEqual(['Peanut, raw', 'Butter, salted']);
-    const after = mergeSearchResults('peanut butter', rows, [usda('Peanut butter, smooth', '11'), usda('Butter cookies', '12')], []);
-    expect(after.slice(0, 2)).toEqual(before);
+    expect(names(mergeSearchResults('peanut butter', rows, [], []))).toEqual(['Peanut, raw', 'Butter, salted']);
     // The USDA rows are still trimmed as before: one that matches a single word goes when another matches both.
-    expect(names(after)).toEqual(['Peanut, raw', 'Butter, salted', 'usda:Peanut butter, smooth']);
+    const after = mergeSearchResults('peanut butter', rows, [usda('Peanut butter, smooth', '11'), usda('Butter cookies', '12')], []);
+    expect(names(after)).toEqual(['usda:Peanut butter, smooth', 'Peanut, raw', 'Butter, salted']);
+  });
+  it('two words: a Sovafit row matching both keeps its place when USDA arrives', () => {
+    const rows = [local('Peanut butter', 'a'), local('Butter, salted', 'b')];
+    const after = mergeSearchResults('peanut butter', rows, [usda('Peanut butter, smooth', '11')], []);
+    expect(names(after)[0]).toBe('Peanut butter');
+  });
+  it('a Sovafit row the database scored as holding every word counts as full, whatever its name says', () => {
+    const rows = [{ ...local('Curd', 'a'), score: 1.5 }];
+    expect(names(mergeSearchResults('greek dahi', rows, [usda('Greek dahi', '11')], []))).toEqual(['Curd', 'usda:Greek dahi']);
   });
   it('two words: a Sovafit row matching both still drops the USDA rows that match only one', () => {
     const after = mergeSearchResults('peanut butter', [local('Peanut butter', 'a')], [usda('Butter cookies', '12')], []);
@@ -569,5 +576,55 @@ describe('searchStepsShown: the steps show only when USDA is the one thing still
   it('never ticks a step that has not finished: no steps while your foods or Sovafit foods are still loading', () => {
     expect(searchStepsShown({ ...on, ownReady: false })).toBe(false);
     expect(searchStepsShown({ ...on, localDone: false })).toBe(false);
+  });
+});
+
+describe('the product named is in the first three rows (Luis, 2 Jan: "Eggos waffles protein")', () => {
+  const noise = ['Egg curry', 'Waffles, plain', 'Yogurt, plain', 'Protein powder', 'Greek salad'].map((n) => ({ ...ref(n), sourceId: `sov-in:${n}` }));
+  const cases: [string, string, string][] = [
+    ['eggos waffles protein', 'Protein waffles', 'Eggo'],
+    ['eggo waffles', 'Homestyle waffles', 'Eggo'],
+    ['chobani greek yogurt', 'Greek yogurt, vanilla', 'Chobani'],
+    ['oikos triple zero', 'Triple Zero nonfat yogurt', 'Oikos'],
+    ['quest protein bar', 'Protein bar, cookie dough', 'Quest'],
+  ];
+  it.each(cases)('%s', (term, name, brand) => {
+    const rows = inlineFoodRows(term, [], noise, [{ ...hit(name), fdcId: '77', brand }]);
+    expect(rows.findIndex((r) => r.kind === 'hit' && r.hit.fdcId === '77')).toBeLessThan(3);
+    expect(rows.findIndex((r) => r.kind === 'hit' && r.hit.fdcId === '77')).toBeGreaterThanOrEqual(0);
+  });
+  it('one word keeps the old order: Sovafit rows first, then USDA', () => {
+    expect(inlineFoodRows('egg', [], [{ ...ref('Egg curry'), sourceId: 'sov-in:e' }], [{ ...hit('Egg, raw'), fdcId: '9' }]).map((r) => r.kind)).toEqual(['ref', 'hit']);
+  });
+});
+
+describe('old rows while the next search loads', () => {
+  const h = (name: string, brand: string | null = null): FoodHit => ({ ...hit(name), fdcId: name, brand });
+  it('keeps the USDA rows that still hold every word, and drops the rest', () => {
+    expect(keptHits('eggo waf', [h('Waffles', 'Eggo'), h('Egg, raw')])?.map((x) => x.name)).toEqual(['Waffles']);
+    expect(keptHits('rice', [h('Waffles', 'Eggo')])).toEqual([]);
+    expect(keptHits('rice', null)).toBeNull();
+  });
+});
+
+describe('heldSearch: the Sovafit foods are asked sooner, USDA no sooner than before', () => {
+  it('waits, then searches only if the text is still wanted', async () => {
+    vi.useFakeTimers();
+    try {
+      const search = vi.fn(() => Promise.resolve([1]));
+      let alive = true;
+      const held = heldSearch(search, 150, () => alive)('rice');
+      await vi.advanceTimersByTimeAsync(149);
+      expect(search).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await held).toEqual([1]);
+      const dropped = heldSearch(search, 150, () => alive)('ric');
+      alive = false;
+      await vi.advanceTimersByTimeAsync(150);
+      expect(await dropped).toEqual([]);
+      expect(search).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

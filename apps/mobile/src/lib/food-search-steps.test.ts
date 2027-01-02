@@ -54,7 +54,7 @@ describe('both screens', () => {
     expect(search).toContain('mergeSearchResults(term, refHits ?? [], hits ?? [], [...matchFavs, ...matchRecent, ...matchMine].map((r) => r.food))');
   });
   it('a new word never keeps the last word\'s USDA rows under it', () => {
-    expect(hook).toMatch(/onLocal: \(foods, answered\) => \{[^}]*setRefHits\(foods\);[^}]*setHits\(null\);/);
+    expect(hook).toMatch(/onLocal: \(foods, answered\) => \{[^}]*setRefHits\(foods\);[^}]*setHits\(\(prev\) => keptHits\(term, prev\)\);/);
   });
   it('USDA failing with foods on screen: one short line with Retry, on both', () => {
     // The words come from searchFailureLine (tested in food-search-flow.test.ts): both screens ask it, counting every row on screen.
