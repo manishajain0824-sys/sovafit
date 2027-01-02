@@ -494,3 +494,9 @@ import_map = "./functions/deno.json"
 [functions.assistant-proxy]
 verify_jwt = true
 import_map = "./functions/deno.json"
+
+# Called only by the pg_cron job security-alert (public.security_alert_dispatch), which has no JWT and sends the
+# x-health-alert-secret header instead (docs/runbooks/security-alerts.md).
+[functions.health-alert]
+verify_jwt = false
+import_map = "./functions/deno.json"
