@@ -70,7 +70,7 @@ describe('Sova reads', () => {
   });
   it('a refusal from the database is a failed read, never an empty one', async () => {
     const all = setup(Object.keys(DATA)).reads;
-    for (const p of [all.clients(), all.off(), all.needs(), all.week(MAYA), all.messages(MAYA)]) await expect(p).rejects.toThrow();
+    for (const p of [all.clients(), all.off(), all.needs(), all.waiting(), all.week(MAYA), all.messages(MAYA)]) await expect(p).rejects.toThrow();
   });
   it('a full page of messages reads as "this many or more"; one fewer is an exact count', async () => {
     const tile = async (count: number) => {
@@ -132,7 +132,8 @@ describe('who needs me', () => {
       }
       return Promise.resolve({ data: { assistant_read_clients: clients, assistant_read_finished: finished, assistant_read_inbox: inbox }[fn], error: null });
     };
-    return { weeks, out: supabaseReads({ rpc } as never, WS, TODAY, zone).needs() };
+    const reads = supabaseReads({ rpc } as never, WS, TODAY, zone);
+    return { weeks, reads, out: reads.needs() };
   };
   const unread = (n: number, more = {}) => ({ client_id: id(n), last_message_at: '2027-01-04T09:00:00Z', last_from_client: true, unread: 2, ...more });
 
@@ -148,14 +149,39 @@ describe('who needs me', () => {
     const { out } = needs({ clients: [client(1), client(2)], finished: [1, 2].map((n) => ({ client_id: id(n), finished_at: `${TODAY}T08:00:00Z` })), inbox: [unread(1, { last_from_client: false }), unread(2, { last_from_client: false, unread: 1 })] });
     expect((await out).map((n) => n.reason)).toEqual(['2 unread messages', '1 unread message']);
   });
-  it('"is anyone waiting for a reply?" lists only clients with unread messages, by that reason only', async () => {
-    const list = await needs({ clients: [client(1), client(2), client(3)], inbox: [unread(1), unread(3, { last_from_client: false })] }).out;
-    const reads = { clients: () => Promise.resolve([1, 2, 3].map((n) => ({ id: id(n), name: `Client ${n}` }))), needs: () => Promise.resolve(list) };
-    const r = await runReadTool('who_needs_me_today', {}, reads as never, { waiting: true });
-    expect(r.view?.kind === 'clients' && r.view.rows.map((x) => [x.clientId, x.line])).toEqual([[id(1), 'Sent a message yesterday'], [id(3), '2 unread messages']]);
-    expect(r.clientIds).toEqual([id(1), id(3)]);
-    expect(r.content).not.toContain('No workout');
-    expect(JSON.parse(r.content)).toMatchObject({ total: 2, note: expect.stringContaining('read but not answered') as unknown });
+  describe('"is anyone waiting for a reply?"', () => {
+    const opened = (n: number, more = {}) => unread(n, { unread: 0, ...more });
+    it('the client wrote last, opened or not, in the last 14 days; who stopped training is not an answer', async () => {
+      const { reads } = needs({
+        clients: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => client(n)),
+        inbox: [
+          unread(1),
+          opened(2, { last_message_at: '2026-12-23T09:00:00Z' }), // 13 days ago
+          opened(3, { last_message_at: '2026-12-22T09:00:00Z' }), // 14 days ago
+          opened(4, { last_from_client: false }), // the coach wrote last
+          unread(5, { last_from_client: false }), // not opened, then an automatic message
+          opened(6, { last_message_at: null, last_from_client: false }), // every message deleted
+          unread(7, { last_message_at: '2026-12-01T09:00:00Z' }), // still not opened
+          opened(99), // switched the assistant off since: not on the client list
+        ],
+      });
+      const r = await runReadTool('who_needs_me_today', {}, reads, { waiting: true });
+      expect(r.view?.kind === 'clients' && r.view.rows.map((x) => [x.clientId, x.line])).toEqual([
+        [id(7), 'Sent a message 35 days ago'],
+        [id(2), 'Sent a message 13 days ago'],
+        [id(1), 'Sent a message yesterday'],
+        [id(5), '2 unread messages'],
+      ]);
+      expect(r.content).not.toContain('No workout');
+      expect(r.content).toContain('wrote last');
+      expect(JSON.parse(r.content)).toMatchObject({ total: 4 });
+      // "Who needs me" stays unread only.
+      expect((await reads.needs()).find((n) => n.clientId === id(2))?.reason).toBe('No workout for 30+ days');
+    });
+    it('messages that can’t be read are an error, never "nobody"', async () => {
+      const r = await runReadTool('who_needs_me_today', {}, setup(['assistant_read_inbox']).reads, { waiting: true });
+      expect([r.isError, r.content]).toEqual([true, '{"error":"read_failed"}']);
+    });
   });
   it('a new client who has not trained is not called 30+ days', async () => {
     const { out } = needs({ clients: [client(1, '2026-12-30T10:00:00Z'), client(2), client(3, '2027-01-02T10:00:00Z')] });

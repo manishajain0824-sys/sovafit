@@ -44,6 +44,7 @@ export const fakeReads = (clients = [ALEX, JORDAN, SAM], more: Partial<SovaReads
   clients: () => Promise.resolve(clients),
   off: () => Promise.resolve([MAYA]),
   needs: () => Promise.resolve([]),
+  waiting: () => Promise.resolve([]),
   week: () => Promise.resolve({ planned: 0, done: 0, missed: 0, workouts: [] }),
   messages: () => Promise.resolve([]),
   ...more,

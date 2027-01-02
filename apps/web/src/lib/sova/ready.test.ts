@@ -28,6 +28,7 @@ function fake(over: Partial<SovaReads> = {}): SovaReads & { asked: string[] } {
       { clientId: JORDAN, reason: 'Weekly check-in not reviewed' },
       { clientId: SAM, reason: 'Sent a message yesterday' },
     ]),
+    waiting: () => Promise.resolve([{ clientId: SAM, reason: 'Sent a message yesterday' }]),
     week: (id) => {
       asked.push(id);
       return Promise.resolve({ planned: 4, done: 3, missed: 0, workouts: [], lastTrained: id === JORDAN_E ? 12 : 2, messages: 1 });
