@@ -1,5 +1,5 @@
 -- Request quota for the food-search Edge Function (20261212300000_food_search_quota.sql): only the service role may call
--- it; per user 30 a minute and 400 a day; USDA 900 an hour and Open Food Facts 80 a minute for everyone together.
+-- it; per user 30 a minute and 400 a day; USDA 900 an hour and Open Food Facts 2 every 10 seconds for everyone together.
 -- The file runs in one transaction, so now() (and with it every rate window) is fixed.
 begin;
 select plan(19);
