@@ -498,8 +498,8 @@ export {
   amrapClockSkew,
   checkAmrapClocks,
 } from './logs/amrap';
-export { amrapResultOf, amrapResultText, amrapSummaryCards, summaryShape } from './logs/amrap-view';
-export type { AmrapSummaryCard } from './logs/amrap-view';
+export { amrapHistoryOf, amrapOnlyText, amrapResultOf, amrapResultText, amrapSummaryCards, logCountFacts, summaryShape } from './logs/amrap-view';
+export type { AmrapHistoryEntry, AmrapSummaryCard } from './logs/amrap-view';
 export type { ClockBaseline } from './logs/amrap';
 export type { AmrapClock, AmrapCompare, AmrapEndDraft, AmrapPhase, AmrapScore } from './logs/amrap';
 export { doneBeforeSwapSetIds, isAssistedName, liftedBeforeSwapSetIds, weightReadsEach } from './logs/swap-weight';
@@ -800,7 +800,7 @@ export {
   safeTimeZone,
 } from './awards/history';
 export type { AwardContext } from './awards/history';
-export { blockHeading, elapsedClock, exerciseProgressLabel, liveSetLine, liveStats, orderTrainingTabs, tickNote, upNext, whereTheyAre } from './logs/live';
+export { blockHeading, elapsedClock, exerciseProgressLabel, liveSetLine, liveStats, orderTrainingTabs, blockTickNote, tickNote, upNext, whereTheyAre } from './logs/live';
 export type { LivePosition, LiveStats, UpNextItem } from './logs/live';
 export { afterDone, blockRoundCount, blockSteps, currentStep, cursorStep, doneLabel, isBlockDone, isChoiceLocked, liveExercises, needsPick, nextOpenBlock, roundRestSeconds, supersetRoundSets } from './logs/flow';
 export type { AfterDone, Step, StepKind } from './logs/flow';

@@ -5,6 +5,12 @@ import {
   formatLogSetTarget,
   fromMeters,
   addedLabel,
+  amrapLabel,
+  amrapSetDone,
+  amrapSummaryCards,
+  hasOwnReps,
+  isAmrap,
+  roundsText,
   kgToInput,
   liveExercises,
   needsPick,
@@ -112,6 +118,47 @@ function ExerciseHeading({ level, children }: { level: 3 | 4; children: string }
 
 type Edit = { drafts: Drafts; onChange: (setId: string, patch: SetDraft) => void };
 
+/** A logged AMRAP, read-only: the rounds, each exercise's stored total (never rounds x target) and the round times. */
+function AmrapResult({ log, block, level }: { log: WorkoutLogDoc; block: WorkoutLogDoc['blocks'][number]; level: 3 | 4 }) {
+  const done = amrapSetDone(block);
+  const label = [amrapLabel(block), block.amrap?.name].filter(Boolean).join(' · ');
+  const times = amrapSummaryCards({ ...log, blocks: [block] }, [])[0]?.times ?? [];
+  const timed = times.some((t) => t.time !== '–');
+  return (
+    <section className={styles.exercise}>
+      <header className={styles.exerciseHead}>
+        <ExerciseHeading level={level}>{label}</ExerciseHeading>
+      </header>
+      <p className={styles.pickLine}>
+        {done ? `${roundsText(block.amrap?.rounds ?? 0)}${hasOwnReps(block) ? ' · own reps' : ''}` : 'Not done'}
+      </p>
+      <table className={styles.table} aria-label={label}>
+        <thead>
+          <tr>
+            <th scope="col">Exercise</th>
+            <th scope="col">Per round</th>
+            <th scope="col">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {block.exercises.map((e) => {
+            const set = e.sets[0];
+            const planned = set ? (set.target.repsMin ?? set.target.repsMax) : null;
+            return (
+              <tr key={e.id} className={done ? undefined : styles.notDone}>
+                <th scope="row">{e.exerciseName}</th>
+                <td>{planned === null ? '–' : `${planned} reps`}</td>
+                <td>{done ? `${set?.actualReps ?? 0} reps` : 'Not done'}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {timed ? <p className={styles.options}>Round times: {times.map((t) => t.time).join(' · ')}</p> : null}
+    </section>
+  );
+}
+
 /**
  * One table per exercise: Set, Planned (the log's own snapshot of the target, so later edits to the plan never
  * change it), Actual. Sets that were not ticked are muted and say "Not done". With `edit`, the Actual cells are boxes.
@@ -142,6 +189,7 @@ export function PlannedVsActual({
           <div className={styles.exercises}>
             {run.blockIndexes.flatMap((bi) => {
               const block = log.blocks[bi]!;
+              if (isAmrap(block)) return [<AmrapResult key={block.id} log={log} block={block} level={run.section ? 4 : 3} />];
               if (needsPick(block)) {
                 return [
                   <div key={block.id} className={styles.exercise}>

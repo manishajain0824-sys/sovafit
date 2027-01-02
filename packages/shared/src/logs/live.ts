@@ -274,6 +274,11 @@ export function tickNote(ex: LogExerciseDoc, setIndex: number, nowMs: number, un
   return `${name} ticked ${ago(set.completedAt, nowMs)}${plan ? ` · ${plan}` : ''}`;
 }
 
+/** tickNote for a row of the live view. None under an AMRAP: it is not a set, and "+5 reps on plan" would be wrong. */
+export function blockTickNote(block: LogBlockDoc, ex: LogExerciseDoc, setIndex: number, nowMs: number, units: UnitsLike): string | null {
+  return isAmrap(block) ? null : tickNote(ex, setIndex, nowMs, units);
+}
+
 /** The "Training now" tabs in a steady order: who started first, then first name, then log id. */
 export function orderTrainingTabs<T extends { logId: string; firstName: string; startedAt: string }>(tabs: readonly T[]): T[] {
   return [...tabs].sort(

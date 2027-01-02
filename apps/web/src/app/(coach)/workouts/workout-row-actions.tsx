@@ -1,6 +1,6 @@
 'use client';
 
-import { blockMarks, countExercises, exerciseSummaryLine, sectionRuns, type ErrorCode, type WorkoutDoc, type UnitsLike } from '@caltracker/shared';
+import { amrapLabel, amrapTargetReps, isAmrap, blockMarks, countExercises, exerciseSummaryLine, sectionRuns, type ErrorCode, type WorkoutDoc, type UnitsLike } from '@caltracker/shared';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent } from 'react';
 import { useDuplicate } from '@/components/duplicate-button';
@@ -149,10 +149,11 @@ function PreviewBlocks({ doc, units }: { doc: WorkoutDoc; units: UnitsLike }) {
             {run.blockIndexes.map((bi) => {
               const block = doc.blocks[bi]!;
               const [first] = block.exercises;
-              if (block.kind === 'superset') {
+              const amrap = isAmrap(block) ? [amrapLabel(block), block.amrap?.name].filter(Boolean).join(' · ') : null;
+              if (block.kind === 'superset' || amrap) {
                 return (
                   <li key={block.id} className={cx(styles.summaryRow, styles.supersetRow)}>
-                    <span className={styles.supersetLabel}>Superset</span>
+                    <span className={styles.supersetLabel}>{amrap ?? 'Superset'}</span>
                     <ol className={styles.summaryList}>
                       {block.exercises.map((e, i) => (
                         <li key={e.id} className={styles.supersetPart}>
@@ -161,7 +162,7 @@ function PreviewBlocks({ doc, units }: { doc: WorkoutDoc; units: UnitsLike }) {
                           </span>
                           <span className={styles.summaryText}>
                             <span className={styles.summaryName}>{e.exerciseName}</span>
-                            <span className={styles.caption}>{exerciseSummaryLine(e, units)}</span>
+                            <span className={styles.caption}>{amrap && e.sets[0] ? `${amrapTargetReps(e.sets[0])} reps per round` : exerciseSummaryLine(e, units)}</span>
                           </span>
                         </li>
                       ))}

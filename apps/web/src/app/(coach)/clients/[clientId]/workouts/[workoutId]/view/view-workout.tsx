@@ -17,17 +17,21 @@ export function ViewWorkout({ doc, units }: { doc: WorkoutDoc; units: UnitsLike 
           <ul className={styles.list} aria-label={g.heading ?? 'Exercises'}>
             {g.blocks.map((b) => (
               <li key={b.id} className={styles.card}>
-                {KIND_LABEL[b.kind] ? <p className={styles.kind}>{KIND_LABEL[b.kind]}</p> : null}
+                {b.amrap || KIND_LABEL[b.kind] ? <p className={styles.kind}>{b.amrap ?? KIND_LABEL[b.kind]}</p> : null}
                 {b.exercises.map((e) => (
                   <div key={e.id} className={styles.exercise}>
                     <h3 className={styles.name}>{e.name}</h3>
-                    <p className={styles.meta}>
-                      {e.sets} {e.sets === 1 ? 'set' : 'sets'}
-                      <span className={styles.visuallyHidden}>: {e.spoken}</span>
-                      <span aria-hidden="true"> · {e.summary}</span>
-                    </p>
+                    {b.amrap ? (
+                      <p className={styles.meta}>{e.perRound}</p>
+                    ) : (
+                      <p className={styles.meta}>
+                        {e.sets} {e.sets === 1 ? 'set' : 'sets'}
+                        <span className={styles.visuallyHidden}>: {e.spoken}</span>
+                        <span aria-hidden="true"> · {e.summary}</span>
+                      </p>
+                    )}
                     {e.tag ? <p className={styles.sub}>{e.tag}</p> : null}
-                    {e.rest ? <p className={styles.sub}>{e.rest}</p> : null}
+                    {e.rest && !b.amrap ? <p className={styles.sub}>{e.rest}</p> : null}
                     {e.note ? <p className={styles.sub}>{e.note}</p> : null}
                   </div>
                 ))}

@@ -18,6 +18,7 @@ import {
   markedSets,
   undoMarked,
   completeSetWith,
+  amrapOnlyText,
   completedSetCount,
   discardLog,
   dropButtonState,
@@ -1191,7 +1192,7 @@ export function SessionLogger({
     turnPage(Math.max(0, page - 1));
   };
   const { done, total } = logSetCount(log);
-  const setsDone = `${setProgressText(done, total)} done`;
+  const setsDone = amrapOnlyText(log) ?? `${setProgressText(done, total)} done`;
   const locked = log.status !== 'in_progress' || save.kind === 'final' || handingBack;
 
   return (

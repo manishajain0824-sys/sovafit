@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
-import { liveExercises, type WorkoutLogDoc, type UnitsLike } from '@caltracker/shared';
+import { isAmrap, liveExercises, type WorkoutLogDoc, type UnitsLike } from '@caltracker/shared';
 import { ReloadButton } from '@/components/reload-button';
 import { SaveStatus } from '@/components/save-status';
 import { Button, ErrorText, errorFromText, type FieldError } from '@/components/ui';
@@ -15,7 +15,7 @@ import { useAnalyticsTask } from '@/lib/analytics/use-analytics-task';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 
 const initialDrafts = (log: WorkoutLogDoc, units: UnitsLike): Drafts =>
-  Object.fromEntries(log.blocks.flatMap((b) => liveExercises(b).flatMap(({ exercise: e }) => e.sets.filter((s) => s.completedAt !== null).map((s) => [s.id, draftFor(s, e.trackingType, units)]))));
+  Object.fromEntries(log.blocks.flatMap((b) => (isAmrap(b) ? [] : liveExercises(b)).flatMap(({ exercise: e }) => e.sets.filter((s) => s.completedAt !== null).map((s) => [s.id, draftFor(s, e.trackingType, units)]))));
 
 /** Planned vs. actual, with a Correct button (only for finished workouts) that turns the Actual cells into boxes. */
 export function CorrectForm({
@@ -104,7 +104,8 @@ export function CorrectForm({
         <h2 className={styles.sectionHeading}>Planned vs. actual</h2>
         <div className={styles.sectionActions}>
           <SaveStatus pending={pending} dirty={false} everSaved={savedAt !== null} savedAt={savedAt} />
-          {canCorrect && !editing ? (
+          {/* An AMRAP is read-only: a correction changes sets, not rounds, and the two would disagree. */}
+          {canCorrect && !editing && (!log.blocks.some(isAmrap) || Object.keys(initialDrafts(log, units)).length > 0) ? (
             <Button variant="secondary" onClick={start}>
               Correct
             </Button>

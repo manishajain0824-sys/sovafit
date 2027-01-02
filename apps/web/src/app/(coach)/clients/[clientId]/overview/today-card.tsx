@@ -73,15 +73,17 @@ function TodayCardBody({
         <h2 className={styles.todayTitle}>{t.log.name}</h2>
         <div className={styles.liveMeta}>
           <p className={styles.liveSets}>
-            {t.log.done} of {t.log.totalText} sets done
+            {t.log.amrapText ?? `${t.log.done} of ${t.log.totalText} sets done`}
           </p>
           <p className={styles.liveSince}>
             started {formatTimeOfDay(t.log.startedAt)} · {t.minutes} min
           </p>
         </div>
-        <div className={styles.liveTrack} aria-hidden="true">
-          <span className={styles.liveFill} style={{ width: `${pct}%` }} />
-        </div>
+        {t.log.amrapText ? null : (
+          <div className={styles.liveTrack} aria-hidden="true">
+            <span className={styles.liveFill} style={{ width: `${pct}%` }} />
+          </div>
+        )}
         <ButtonLink href={t.action.href} variant="big" className={styles.todayAction}>
           {t.action.label}
         </ButtonLink>
