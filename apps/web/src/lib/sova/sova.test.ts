@@ -26,6 +26,7 @@ const reads: SovaReads = {
     { clientId: JORDAN, reason: 'Weekly check-in not reviewed' },
     { clientId: SAM, reason: 'Sent a message yesterday' },
     ]),
+  waiting: () => Promise.resolve([{ clientId: SAM, reason: 'Sent a message yesterday' }]),
   week: (id) => Promise.resolve({ planned: 3, done: id === ALEX ? 0 : 2, missed: id === ALEX ? 3 : 1, workouts: [] }),
   messages: () =>
     Promise.resolve([

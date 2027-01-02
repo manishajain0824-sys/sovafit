@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { addDays, diffDays, isMissed, localDateOf, QUIET_DAYS, workoutWord, type Database, type IsoDate } from '@caltracker/shared';
-import { MESSAGES_READ, REASONS, type SovaClient, type SovaMessage, type SovaReads, type SovaWeek } from './tools';
+import { addDays, diffDays, isMissed, isWaiting, localDateOf, QUIET_DAYS, workoutWord, type Database, type IsoDate } from '@caltracker/shared';
+import { MESSAGES_READ, type SovaClient, type SovaMessage, type SovaReads, type SovaWeek } from './tools';
 
 // Sova's reads in the browser, with the coach's own token (RLS and the two-step rule apply), every query scoped to the
 // workspace the proxy's status named. Only names, dates, counts and message text: never photos, documents, phone
@@ -15,6 +15,8 @@ const LOOK_BACK_DAYS = 31;
 /** assistant_read_week's answer for a client who switched the assistant off, or left. */
 const NOT_ALLOWED = '42501';
 
+/** Between the reasons in one "who needs me" line. */
+const REASONS = ' · ';
 const whenWord = (days: number) => (days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`);
 
 const fullName = (p: { first_name: string | null; last_name: string | null }) => `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim() || 'Client';
@@ -30,6 +32,11 @@ export function supabaseReads(supabase: Db, workspaceId: string, today: IsoDate,
     return data.map((c) => ({ id: c.client_id, name: fullName(c), joinedAt: c.joined_at })).sort(byName);
   };
 
+  const inbox = () => supabase.rpc('assistant_read_inbox', { p_workspace: workspaceId }, { get: true });
+  // The newest message may be the coach's own (an automation): then its day is not the client's.
+  const wrote = (row: { last_message_at: string; last_from_client: boolean; unread: number }) =>
+    row.last_from_client ? `Sent a message ${whenWord(daysSince(row.last_message_at))}` : `${row.unread} unread message${row.unread === 1 ? '' : 's'}`;
+
   return {
     clients: async (): Promise<SovaClient[]> => (await allowed()).map(({ id, name }) => ({ id, name })),
     async off() {
@@ -39,10 +46,10 @@ export function supabaseReads(supabase: Db, workspaceId: string, today: IsoDate,
     },
     async needs() {
       const since = new Date(Date.now() - LOOK_BACK_DAYS * 86_400_000).toISOString();
-      const [list, logs, inbox] = await Promise.all([
+      const [list, logs, mail] = await Promise.all([
         allowed(),
         supabase.rpc('assistant_read_finished', { p_workspace: workspaceId, p_since: since }, { get: true }),
-        supabase.rpc('assistant_read_inbox', { p_workspace: workspaceId }, { get: true }),
+        inbox(),
       ]);
       if (logs.error) throw new Error('needs');
       const last = new Map<string, string>();
@@ -70,15 +77,20 @@ export function supabaseReads(supabase: Db, workspaceId: string, today: IsoDate,
       );
       // The inbox only adds to the list: without it the list still answers.
       const unread = new Map<string, string>();
-      for (const row of inbox.error ? [] : inbox.data) {
-        if (row.unread <= 0 || !row.last_message_at) continue;
-        // The newest message may be the coach's own (an automation): then its day is not the client's.
-        unread.set(row.client_id, row.last_from_client ? `Sent a message ${whenWord(daysSince(row.last_message_at))}` : `${row.unread} unread message${row.unread === 1 ? '' : 's'}`);
-      }
+      for (const row of mail.error ? [] : mail.data) if (row.unread > 0 && row.last_message_at) unread.set(row.client_id, wrote(row));
       return list
         .filter((c) => !gone.has(c.id) && (skipped.has(c.id) || unread.has(c.id)))
         .sort((a, b) => (skipped.get(b.id)?.rank ?? 0) - (skipped.get(a.id)?.rank ?? 0))
         .map((c) => ({ clientId: c.id, reason: [skipped.get(c.id)?.reason, unread.get(c.id)].filter(Boolean).join(REASONS) }));
+    },
+    async waiting() {
+      const [list, { data, error }] = await Promise.all([allowed(), inbox()]);
+      // Not knowing is not "nobody is waiting".
+      if (error) throw new Error('waiting');
+      return data
+        .filter((r) => list.some((c) => c.id === r.client_id) && r.last_message_at && isWaiting({ unread: r.unread, clientWroteLast: r.last_from_client, daysSinceLast: daysSince(r.last_message_at) }))
+        .sort((a, b) => Date.parse(a.last_message_at) - Date.parse(b.last_message_at))
+        .map((r) => ({ clientId: r.client_id, reason: wrote(r) }));
     },
     async week(clientId): Promise<SovaWeek> {
       const since = new Date(Date.now() - LOOK_BACK_DAYS * 86_400_000).toISOString();

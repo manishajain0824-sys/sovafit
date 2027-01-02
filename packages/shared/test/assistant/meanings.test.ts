@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { workoutWord } from '../../src/assistant/meanings';
+import { isWaiting, WAITING_DAYS, workoutWord } from '../../src/assistant/meanings';
 import { checkClients } from '../../src/coach-home/daily-check';
 import type { HomeLog, HomeWorkout } from '../../src/coach-home/home';
 import { addDays } from '../../src/dates/dates';
@@ -30,4 +30,15 @@ describe('Home and Sova call a planned workout the same', () => {
 
     expect(workoutWord({ scheduledOn, done: c.row.done, leftUndone: c.row.left_undone }, TODAY, joinedOn)).toBe(c.word);
   });
+});
+
+describe('waiting for a reply', () => {
+  it.each([
+    ['opened, not answered', { unread: 0, clientWroteLast: true, daysSinceLast: 0 }, true],
+    ['the last day that counts', { unread: 0, clientWroteLast: true, daysSinceLast: WAITING_DAYS - 1 }, true],
+    ['two weeks old', { unread: 0, clientWroteLast: true, daysSinceLast: WAITING_DAYS }, false],
+    ['the coach wrote last', { unread: 0, clientWroteLast: false, daysSinceLast: 0 }, false],
+    ['not opened, however old', { unread: 1, clientWroteLast: true, daysSinceLast: 90 }, true],
+    ['not opened, then an automatic message', { unread: 1, clientWroteLast: false, daysSinceLast: 0 }, true],
+  ] as const)('%s', (_name, c, waiting) => expect(isWaiting(c)).toBe(waiting));
 });

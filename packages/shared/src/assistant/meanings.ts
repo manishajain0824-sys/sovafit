@@ -1,12 +1,23 @@
 import type { IsoDate } from '../dates/dates';
 
 /**
- * What the words about a client's workouts mean, once, for Home and Sova (the coach's assistant). Sova's reads send the
+ * What the words about a client's workouts and messages mean, once, for Home and Sova (the coach's assistant). Sova's reads send the
  * finished word, so the AI never decides what one means. Dates are the coach's own calendar days.
  */
 
 /** A client with no finished workout for this many days has gone quiet (the design spec's "no workout in 5+ days"). */
 export const QUIET_DAYS = 5;
+
+/** How long a message the coach opened but didn't answer counts as waiting: today and the 13 days before. */
+export const WAITING_DAYS = 14;
+
+/**
+ * Waiting for a reply: the client sent something the coach has not opened, or wrote last in the last 14 days. "Thanks!"
+ * counts, and an automatic message from the coach counts as a reply: it says who wrote last, not who was ignored.
+ */
+export function isWaiting(c: { unread: number; clientWroteLast: boolean; daysSinceLast: number }): boolean {
+  return c.unread > 0 || (c.clientWroteLast && c.daysSinceLast < WAITING_DAYS);
+}
 
 export type PlannedWorkoutState = {
   scheduledOn: IsoDate;

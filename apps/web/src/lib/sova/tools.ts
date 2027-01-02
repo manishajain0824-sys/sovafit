@@ -1,4 +1,4 @@
-import { assistantTool, stripInvisible } from '@caltracker/shared';
+import { assistantTool, stripInvisible, WAITING_DAYS } from '@caltracker/shared';
 import { howToSteps } from './how-to';
 import { clientLink, messagesLink, pageLink } from './routes';
 
@@ -28,6 +28,8 @@ export interface SovaReads {
   /** Current clients who switched the assistant off: for saying so to the coach, never for the model. */
   off(): Promise<SovaClient[]>;
   needs(): Promise<{ clientId: string; reason: string }[]>;
+  /** Who is waiting for a reply (isWaiting in packages/shared), the longest wait first. */
+  waiting(): Promise<{ clientId: string; reason: string }[]>;
   week(clientId: string): Promise<SovaWeek>;
   messages(clientId: string): Promise<SovaMessage[]>;
 }
@@ -47,15 +49,7 @@ export type ToolOutcome = { content: string; isError: boolean; clientIds: string
 /** `onlyClient`: a draft for this client: nothing about anyone else is read. */
 export type ToolScope = { onlyClient?: string; /** The coach asked who is waiting for a reply: who stopped training is not an answer. */ waiting?: boolean };
 
-/** Between the reasons in one "who needs me" line (reads.ts). */
-export const REASONS = ' · ';
-/** The part of a reason about messages: "Sent a message yesterday", "2 unread messages". */
-const aboutMessages = (reason: string): string =>
-  reason
-    .split(REASONS)
-    .filter((r) => /\bmessages?\b/.test(r))
-    .join(REASONS);
-const ONLY_UNREAD = 'Only clients with unread messages. Messages read but not answered are not checked: say so if nobody is listed.';
+const WROTE_LAST = `Clients who wrote last in the last ${WAITING_DAYS} days, or sent something not opened yet. Say they wrote last, never that they are upset or ignored.`;
 
 const refuse = (why: string): ToolOutcome => ({ content: JSON.stringify({ error: why }), isError: true, clientIds: [], clientText: false, view: null });
 const result = (data: unknown, clientIds: string[], extra: Partial<ToolOutcome> = {}): ToolOutcome => ({
@@ -123,13 +117,12 @@ export async function runReadTool(name: string, input: unknown, reads: SovaReads
       }
       case 'who_needs_me_today': {
         if (scope.onlyClient) return refuse('only_this_client');
-        const [needs, clients] = await Promise.all([reads.needs(), reads.clients()]);
+        const [needs, clients] = await Promise.all([scope.waiting ? reads.waiting() : reads.needs(), reads.clients()]);
         const names = new Map(clients.map((c) => [c.id, clean(c.name)]));
         const rows = needs.flatMap((n) => {
           const href = clientLink(n.clientId);
           const nm = names.get(n.clientId);
-          const line = scope.waiting ? aboutMessages(n.reason) : n.reason;
-          return href && nm && line ? [{ clientId: n.clientId, name: nm, line, href }] : [];
+          return href && nm ? [{ clientId: n.clientId, name: nm, line: n.reason, href }] : [];
         });
         // The coach sees every row; the model gets the true count, and as many rows as the proxy takes.
         const listed: { id: string; client_name: { client_text: string }; reason: string }[] = [];
@@ -141,7 +134,7 @@ export async function runReadTool(name: string, input: unknown, reads: SovaReads
           listed.push(row);
         }
         return result(
-          { total: rows.length, clients: listed, ...(listed.length < rows.length ? { more_not_listed: rows.length - listed.length } : {}), ...(scope.waiting ? { note: ONLY_UNREAD } : {}) },
+          { total: rows.length, clients: listed, ...(listed.length < rows.length ? { more_not_listed: rows.length - listed.length } : {}), ...(scope.waiting ? { note: WROTE_LAST } : {}) },
           rows.map((r) => r.clientId),
           { view: rows.length ? { kind: 'clients', rows } : null },
         );
