@@ -158,7 +158,7 @@ export function SwapForAllDialog({
   }
 
   const options = [
-    { on: true, title: 'On: let all clients swap', sub: 'Any workout in their program, any day' },
+    { on: true, title: 'On: let all clients swap', sub: 'Today’s workout for any workout in their program' },
     { on: false, title: 'Off: only when I add alternates', sub: 'Clients see Swap only on days with alternates' },
   ];
   return (

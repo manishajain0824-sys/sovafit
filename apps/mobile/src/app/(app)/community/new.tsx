@@ -1,3 +1,4 @@
+import { selectionProps } from '../../../theme/selection';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentRef } from 'react';
@@ -37,6 +38,7 @@ function CaptionInput(props: ComponentProps<typeof TextInput>) {
   const { onFocus } = props;
   return (
     <TextInput
+      {...selectionProps}
       {...props}
       ref={ref}
       onFocus={(e) => {

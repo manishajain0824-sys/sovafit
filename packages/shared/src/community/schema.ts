@@ -9,6 +9,10 @@ export const COMMENT_BODY_MAX = 1000;
 export const REPORT_NOTE_MAX = 500;
 export const MAX_POST_PHOTOS = 4;
 
+/** What a member can report to the coach. */
+export const REPORT_TARGETS = ['post', 'comment', 'recipe'] as const;
+export type ReportTarget = (typeof REPORT_TARGETS)[number];
+
 export const REPORT_REASONS = ['spam', 'harassment', 'inappropriate', 'other'] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
 export const REPORT_REASON_LABELS: Record<ReportReason, string> = {
@@ -39,6 +43,8 @@ export const CardRequest = z.discriminatedUnion('kind', [
   // sticker false: no animal (on when missing). summary true: the Workout Summary goes on the card (off when missing, so older apps never share it unasked).
   z.strictObject({ kind: z.literal('workout'), logId: uuid, exercises: z.boolean().optional(), sticker: z.boolean().optional(), summary: z.boolean().optional() }),
   z.strictObject({ kind: z.literal('pr'), logId: uuid }),
+  // The author's own live share (community_recipes); sharing a recipe makes this post by itself.
+  z.strictObject({ kind: z.literal('recipe'), shareId: uuid }),
 ]);
 export type CardRequest = z.infer<typeof CardRequest>;
 
@@ -91,6 +97,20 @@ export const CommunityCard = z.discriminatedUnion('kind', [
     workoutName: z.string(),
     finishedAt: z.string().nullable(),
     prs: z.array(CardPr).min(1).max(5),
+  }),
+  // A shared recipe (20261230500200): the numbers are per serving, and they, the times and the
+  // servings are copied from the share. App builds from before
+  // this kind read it as no card.
+  z.object({
+    kind: z.literal('recipe'),
+    shareId: uuid,
+    name: z.string().min(1),
+    kcal: z.number().nonnegative(),
+    proteinG: z.number().nonnegative(),
+    prepMinutes: z.number().nonnegative().nullable(),
+    cookMinutes: z.number().nonnegative().nullable(),
+    servings: z.number().positive(),
+    thumbPath: z.string().nullable(),
   }),
 ]);
 export type CommunityCard = z.infer<typeof CommunityCard>;

@@ -7,5 +7,7 @@
 set -euo pipefail
 status=$("${SUPABASE_BIN:-supabase}" status -o env 2>/dev/null || true)
 lines=$(printf '%s\n' "$status" | grep -E '^(API_URL|ANON_KEY|PUBLISHABLE_KEY)=' || true)
-printf '%s\n' "$lines" | grep -q '^API_URL=' || exit 3
+# No `| grep -q` here: it stops reading at the first match, the writer then dies of SIGPIPE when more lines are still to
+# come, and pipefail reads a running stack as down (a few times in a thousand on a busy machine).
+case $'\n'"$lines" in *$'\n'API_URL=*) ;; *) exit 3 ;; esac
 printf '%s\n' "$lines"

@@ -63,6 +63,36 @@
   .nameBlock { flex-direction: column; align-items: flex-start; justify-content: center; }
   .nameBlock > .name { max-width: 100%; }
 }
+/* "Turned off AI" and the card that explains it on hover or focus (drawing switch-v2, board 4). */
+.aiOff { position: relative; display: inline-flex; flex: none; max-width: 100%; }
+.aiChip { gap: 5px; border-color: var(--ct-edge-selected); }
+.aiTip.aiTip {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 7px);
+  left: 0;
+  display: none;
+  width: min(300px, calc(100vw - 132px));
+  padding: 11px 13px;
+  overflow: visible;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.aiTip.aiTip::after {
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: 56px;
+  width: 12px;
+  height: 12px;
+  border-top: 1px solid var(--ct-card-edge);
+  border-left: 1px solid var(--ct-card-edge);
+  background: var(--ct-card);
+  transform: rotate(45deg);
+}
+.aiOff:hover .aiTip, .aiOff:focus-within .aiTip { display: block; }
 .barActions { display: flex; flex: none; align-items: center; gap: var(--ct-space-1); margin-left: auto; }
 .barIconButton {
   display: inline-flex;
@@ -388,7 +418,6 @@
 }
 .cardHeadLink:hover { background: var(--ct-fill); }
 .cardHeadLink:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
-.cardHeadEnd { display: inline-flex; flex: none; align-items: center; gap: var(--ct-space-2); }
 .emptyRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
 .cardActions { display: flex; justify-content: flex-end; }
 .cardAction { flex: none; }
@@ -400,7 +429,6 @@
 .stat dt { order: 1; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-button); color: var(--ct-text2); text-transform: uppercase; letter-spacing: 0.04em; overflow-wrap: normal; word-break: normal; hyphens: none; }
 .stat dd { order: 2; margin: 0; font-size: var(--ct-size-section-heading); font-weight: var(--ct-weight-section-heading); font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
 /* A word instead of a number ("Not assigned yet"): body size, so it wraps between words in a narrow tile. */
-.statWords { font-size: var(--ct-size-body); }
 .statNote { display: block; font-size: var(--ct-size-caption); font-weight: var(--ct-weight-caption); color: var(--ct-ink-muted); }
 
 /* Body metrics: three pickable figures above one chart. */
@@ -563,3 +591,81 @@
 .stat { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
 .metric { border: 1px solid var(--ct-card-nest-bd); background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
 .metric[aria-pressed='true'] { border-color: var(--ct-card-edge); background: var(--ctx-selected-bg, var(--ct-card)); }
+
+/* ---------- Overview cards, painter look (drawing 30 Dec 2026). Every card in the three columns, shared ones too. ---------- */
+.grid { gap: 14px; }
+.column { gap: 14px; }
+.grid .column > * {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--ct-space-4) var(--ct-space-4) var(--ct-space-4) 18px;
+  border: 1px solid var(--ct-card-edge);
+  border-radius: 22px;
+  box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--ct-primary) 11%, var(--ct-card)), var(--ct-card) 58%);
+}
+/* The curved left accent line, as on the painter kit's cards. */
+.grid .column > *::before { content: ''; position: absolute; top: -1px; bottom: -1px; left: -1px; width: 20px; border-left: 3.5px solid var(--ct-accent-small-line); border-radius: 22px 0 0 22px; pointer-events: none; }
+@media (min-width: 700px) and (max-width: 1023.98px) {
+  .grid { column-gap: 14px; }
+  /* inline-flex: a margin can't carry over to the top of the second column, so both start at the same height. */
+  .grid .column > * { display: inline-flex; width: 100%; vertical-align: top; margin-bottom: 14px; }
+}
+/* Title row: icon box, title (with a small second line where drawn), then a chevron or a button. */
+.grid [data-card-head] { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: var(--ct-space-2) 10px; min-height: 44px; }
+.grid [data-card-head] > :is(h2, [data-card-title]) { flex: 1 1 8ch; min-width: 0; }
+.grid [data-card-title] { display: flex; flex-direction: column; gap: 1px; }
+.grid [data-card-title] > span { font-size: 13px; font-weight: 600; color: var(--ct-text2); overflow-wrap: anywhere; }
+.grid [data-card-head] h2 { font-size: 17px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.grid [data-card-head] h2 span { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.grid [data-card-icon] { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border: 1px solid var(--ct-card-edge); border-radius: 12px; background: var(--ct-card); color: var(--ct-accent-text); }
+.headButton, .grid [data-card-head] > button {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; min-height: var(--ct-tap-min); padding: 0 15px;
+  border: 1.5px solid var(--ct-control-edge); border-radius: var(--ct-radius-pill); background: var(--ct-card); color: var(--ct-text);
+  font: inherit; font-size: 14.5px; font-weight: 800; white-space: nowrap; cursor: pointer;
+}
+.headButton:focus-visible { outline: 2px solid var(--ct-ink); outline-offset: 2px; }
+.cardActions { justify-content: flex-start; }
+
+/* Nested boxes: figures, the next week line, the goal, the body map, the chart. */
+.grid .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ct-space-2); }
+.stat, .goalBox, .chart, .grid [data-figures] { border: 1px solid var(--ct-card-nest-bd); border-radius: 16px; background: var(--ct-card-nest); box-shadow: var(--ct-shadow-sm); }
+.stat { padding: 11px var(--ct-space-3); gap: 0; }
+.stat dt { font-size: 12.5px; font-weight: 700; text-transform: none; letter-spacing: normal; }
+.stat dd { font-size: 24px; font-weight: 800; line-height: 1.2; }
+.statUnit { font-size: 14px; font-weight: 700; color: var(--ct-text2); }
+.statNote { font-size: 13.5px; font-weight: 600; color: var(--ct-text2); line-height: 1.4; }
+.statWide, .statLine { grid-column: 1 / -1; }
+.statBig { font-size: 32px; line-height: 1.1; }
+.statLine { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ct-space-2); }
+.statLine dt, .statLine dd { order: 0; }
+.statLine dd { font-size: var(--ct-size-body); }
+.progressTrack { display: block; height: 6px; margin-top: 7px; overflow: hidden; border-radius: 9px; background: color-mix(in srgb, var(--ct-text2) 24%, transparent); }
+.progressTrack span { display: block; height: 100%; border-radius: 9px; background: var(--ct-brand); }
+.metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.metric { padding: 9px 6px 8px 9px; border-radius: 14px; }
+.metric[aria-pressed='true'] { border: 2px solid var(--ct-brand); padding: 8px 5px 7px 8px; background: var(--ct-card); box-shadow: none; }
+.metricLabel { font-size: 12px; font-weight: 700; color: var(--ct-text2); }
+.metricValue { font-size: 16px; }
+.metricChange { font-size: 12.5px; font-weight: 600; color: var(--ct-text2); }
+.chart { padding: 11px var(--ct-space-2) 6px var(--ct-space-3); }
+.goalBox { display: flex; align-items: center; justify-content: space-between; gap: var(--ct-space-3); padding: 11px var(--ct-space-3); }
+.goalText { flex: 1 1 auto; min-width: 0; font-size: 16px; font-weight: 800; }
+.countdown { display: flex; flex: none; flex-direction: column; align-items: flex-end; font-family: inherit; color: var(--ct-text); font-size: 24px; font-weight: 800; }
+.countdownWords { font-size: 12.5px; font-weight: 700; color: var(--ct-text2); }
+.grid [data-figures] { padding: var(--ct-space-3) var(--ct-space-1); }
+.feedText { font-size: 14.5px; font-weight: 700; }
+.feedAge { font-size: 13px; font-weight: 600; color: var(--ct-text2); }
+.facts { gap: 7px 14px; font-size: 14px; }
+.facts dt { font-size: 14px; font-weight: 600; color: var(--ct-text2); padding-top: 0; }
+.facts dd { font-weight: 700; }
+.metricValue { font-family: inherit; font-weight: 800; }
+.periodRow { justify-content: space-between; }
+.periodRow .periodSelect { padding-inline: 14px 10px; min-height: var(--ct-tap-min); border: 1.5px solid var(--ct-control-edge); border-radius: var(--ct-radius-pill); background-color: var(--ct-card); font-size: 14px; font-weight: 700; }
+.grid .cardActions > * { border: 1.5px solid var(--ct-control-edge); border-radius: var(--ct-radius-pill); background: var(--ct-card); color: var(--ct-text); font-weight: 800; }
+/* The empty "saved" line stays in the page for screen readers without leaving a gap. */
+.grid .status:empty { position: absolute; }

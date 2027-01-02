@@ -8,7 +8,10 @@ vi.mock('react-native', () => ({
   Text: 'Text',
   Pressable: 'Pressable',
   ActivityIndicator: 'ActivityIndicator',
+  Platform: { OS: 'ios' },
+  useWindowDimensions: () => ({ fontScale: 1 }),
 }));
+vi.mock('@/lib/android-layout', () => import('../../lib/android-layout'));
 vi.mock('expo-router', () => ({ useRouter: () => ({}) }));
 vi.mock('@/components/ui', () => ({ Button: 'Button', Card: 'Card', ErrorText: 'ErrorText', OfflineTitle: 'OfflineTitle' }));
 vi.mock('@/components/ui/icons', () => ({ ChevronIcon: 'ChevronIcon' }));

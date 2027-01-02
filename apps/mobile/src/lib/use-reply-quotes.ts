@@ -1,16 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
-import { quoteToShow, type QuotedMessage, type ReplyQuote } from '@caltracker/shared';
+import { quoteToShow, staleQuotes, type QuoteChange, type QuotedMessage, type ReplyQuote } from '@caltracker/shared';
 import { loadReplyQuotes, type QuoteKind } from './reply-api';
 import { replyIds } from './reply-logic';
 
 type Loaded = QuotedMessage & { replyToId?: string | undefined };
+const NONE: readonly QuoteChange[] = [];
 
 /**
  * The quotes of the replies on screen. Read again whenever the messages change (a refresh can turn a quote into
  * "unavailable"). `quoteOf` also answers for a reply still on its way, from the message it quotes.
  */
-export function useReplyQuotes(kind: QuoteKind, messages: readonly Loaded[], rereadOn = 0) {
+export function useReplyQuotes(kind: QuoteKind, messages: readonly Loaded[], rereadOn = 0, changes: readonly QuoteChange[] = NONE) {
   const [server, setServer] = useState<Record<string, ReplyQuote>>({});
+  // A change heard for a message not on screen (the list only grows): before the check below, which drops entries.
+  const [applied, setApplied] = useState(0);
+  if (changes.length > applied) {
+    setApplied(changes.length);
+    setServer((before) => staleQuotes(before, changes.slice(applied)));
+  }
   // An original that left the list may be one I can't see any more: forget its words until the server says again.
   const [seen, setSeen] = useState(messages);
   if (seen !== messages) {
@@ -29,7 +36,7 @@ export function useReplyQuotes(kind: QuoteKind, messages: readonly Loaded[], rer
     return () => {
       current = false;
     };
-  }, [kind, messages, rereadOn]);
+  }, [kind, messages, rereadOn, changes]);
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   return useMemo(() => {
     const quoteOf = (item: object): ReplyQuote | null => {

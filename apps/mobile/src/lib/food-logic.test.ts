@@ -104,6 +104,10 @@ describe('buildSaveOp', () => {
     expect('label' in last).toBe(false);
     expect('labelOff' in buildSaveOp(before, draft, { kind: 'keep' }, ids).meal).toBe(false);
   });
+  it('marks a save of an existing meal as an edit, and not a new one', () => {
+    expect(buildSaveOp(meal('a'), draft, { kind: 'keep' }, ids).edit).toBe(true);
+    expect(buildSaveOp(null, draft, { kind: 'none' }, ids).edit).toBeUndefined();
+  });
   it('treats a blank name as no name', () => {
     const op = buildSaveOp(null, { ...draft, name: '   ' }, { kind: 'none' }, ids);
     expect(op.kind === 'save' && op.meal.name).toBeNull();

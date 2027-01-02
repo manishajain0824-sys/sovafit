@@ -14,7 +14,7 @@ vi.mock('@/components/food/shopping-parts', () => ({ AddItemRow: 'AddItemRow', A
 vi.mock('@/components/ui', () => ({ Button: 'Button', ErrorText: 'ErrorText', Screen: 'Screen', Skeleton: 'Skeleton', Toast: 'Toast', useReduceMotion: () => false }));
 vi.mock('@/components/ui/menu-sheet', () => ({ MenuSheet: 'MenuSheet' }));
 vi.mock('@/components/ui/nav-buttons', () => ({ BackButton: 'BackButton' }));
-vi.mock('@/theme/theme', () => ({ palette: {}, radius: {}, pressedOpacity: 0.5 }));
+vi.mock('@/theme/theme', () => ({ palette: {}, radius: {}, pressedOpacity: 0.5, TITLE_MAX_SCALE: 1.8 }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ lift: () => ({}), scheme: 'light', colors: { bg: 'bg' } }) }));
 const state = vi.hoisted((): { current: Record<string, unknown> } => ({ current: {} }));
 vi.mock('@/lib/use-shopping-list', () => ({ useShoppingList: () => state.current }));

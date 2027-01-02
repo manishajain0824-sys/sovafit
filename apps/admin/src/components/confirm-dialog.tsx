@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ActionResult } from '@/lib/actions-shared';
 import { FreshCodeField } from './fresh-code-field';
@@ -44,8 +44,11 @@ export function ConfirmAction({
   look = 'button',
   className,
   disabled = false,
+  buttonProps,
+  dialogClassName = '',
+  titleClassName = '',
 }: {
-  label: string;
+  label: ReactNode;
   title: string;
   confirmLabel: string;
   action: (formData: FormData) => Promise<ActionResult>;
@@ -54,6 +57,10 @@ export function ConfirmAction({
   className?: string | undefined;
   /** The opening button is disabled (say why next to it). */
   disabled?: boolean;
+  /** Extra attributes for the opening button (a switch's role and state). */
+  buttonProps?: ButtonHTMLAttributes<HTMLButtonElement>;
+  dialogClassName?: string | undefined;
+  titleClassName?: string | undefined;
 }) {
   const report = useContext(StatusContext);
   const router = useRouter();
@@ -90,13 +97,13 @@ export function ConfirmAction({
 
   return (
     <>
-      <button type="button" onClick={open} disabled={disabled} className={className ?? (look === 'link' ? styles.linkButton : styles.actionButton)}>
+      <button {...buttonProps} type="button" onClick={open} disabled={disabled} className={className ?? (look === 'link' ? styles.linkButton : styles.actionButton)}>
         {label}
       </button>
       {ownMessage ? <p role="status" className={styles.status}>✓ {ownMessage}</p> : null}
-      <dialog ref={dialog} aria-labelledby={titleId} className={styles.dialog}>
+      <dialog ref={dialog} aria-labelledby={titleId} className={`${styles.dialog} ${dialogClassName}`}>
         <form action={(fd) => void onSubmit(fd)} className={styles.dialogForm}>
-          <h2 id={titleId} className={styles.dialogTitle}>{title}</h2>
+          <h2 id={titleId} className={`${styles.dialogTitle} ${titleClassName}`}>{title}</h2>
           <div className={styles.dialogBody}>{children}</div>
           {needsCode ? <FreshCodeField key={error ?? ''} /> : null}
           <p className={styles.panelNote}>This goes in the audit log.</p>

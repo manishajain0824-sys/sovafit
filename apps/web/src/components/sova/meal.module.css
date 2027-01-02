@@ -1,0 +1,29 @@
+/* Sova's meal plan card (drawing meal-v2, 31 Dec 2026: ~/sovafit-ops/feedback/2026-12-31-sova/meal-v2). App tokens only. */
+
+.meal { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 5px 0; border: 0; border-bottom: 1px solid var(--ct-divider); background: transparent; color: var(--ct-text); font: 500 13.5px/1.35 var(--ct-font-sans), system-ui, sans-serif; text-align: left; cursor: pointer; }
+.meal:last-child { border-bottom: 0; }
+.meal small { display: block; font: 800 10.5px/1.5 var(--ct-font-sans), system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ct-text3); }
+.meal b { display: block; font-weight: 800; }
+.meal i { flex: none; font: 800 13px var(--ct-font-sans), system-ui, sans-serif; white-space: nowrap; }
+.meal > span { min-width: 0; }
+.meal:focus-visible { outline: 2px solid var(--ct-accent-text); outline-offset: 2px; }
+
+.tot { display: flex; justify-content: space-between; gap: 8px; background: var(--ct-selected-tint); border-radius: 12px; padding: 8px 11px; font: 800 13px var(--ct-font-sans), system-ui, sans-serif; }
+
+.was { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.was div { border-radius: 14px; padding: 9px 11px; background: var(--ct-fill); font: 800 15px/1.35 var(--ct-font-sans), system-ui, sans-serif; min-width: 0; overflow-wrap: anywhere; }
+.was div:last-child { border: 1.5px solid var(--ct-primary); }
+.was small, .was span { display: block; font: 800 10.5px/1.5 var(--ct-font-sans), system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ct-text3); }
+
+.weeks { display: flex; gap: 6px; }
+/* As drawn, with a tap 44px high. */
+.weeks button { position: relative; flex: 1; border: 1.5px solid var(--ct-border); border-radius: 999px; padding: 4px; background: transparent; color: var(--ct-text); font: 800 12px/1.5 var(--ct-font-sans), system-ui, sans-serif; cursor: pointer; }
+.weeks button::after { content: ''; position: absolute; inset: -8px 0; }
+.weeks button[aria-selected='true'] { background: var(--ct-selected-tint); }
+
+.tab { min-height: 44px; border: 1.5px solid var(--ct-border); border-radius: 12px; background: transparent; color: var(--ct-text2); font: 700 12px var(--ct-font-sans), system-ui, sans-serif; cursor: pointer; }
+.tab[aria-selected='true'] { background: var(--ct-primary); border-color: var(--ct-primary); color: var(--ct-on-primary); }
+
+.tint { margin: 0; padding: 8px 11px; border-radius: 12px; background: var(--ct-selected-tint); font: 700 12.5px/1.4 var(--ct-font-sans), system-ui, sans-serif; }
+.field { width: 100%; min-height: 44px; box-sizing: border-box; border: 1.5px solid var(--ct-border); border-radius: 12px; padding: 0 12px; background: var(--ct-card); color: var(--ct-text); font: 500 16px var(--ct-font-sans), system-ui, sans-serif; }
+.field:focus-visible { outline: 2px solid var(--ct-accent-text); outline-offset: 2px; }

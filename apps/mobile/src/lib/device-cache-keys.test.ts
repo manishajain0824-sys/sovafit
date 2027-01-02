@@ -4,6 +4,7 @@ import { ladderCacheKey, pendingKey } from './awards-logic';
 import {
   APP_KEY_PREFIX,
   DEVICE_SETTING_KEYS,
+  NEW_YEAR_KEY,
   keysToForget,
   notificationPrefsKey,
   progressCachePrefix,
@@ -88,7 +89,7 @@ describe('keysToForget', () => {
   });
 
   it('keeps the phone-wide settings, which belong to no account', () => {
-    expect([...DEVICE_SETTING_KEYS].sort()).toEqual([APPEARANCE_KEY, NEW_STICKERS_KEY, STICKER_SET2_KEY].sort());
+    expect([...DEVICE_SETTING_KEYS].sort()).toEqual([APPEARANCE_KEY, NEW_STICKERS_KEY, STICKER_SET2_KEY, NEW_YEAR_KEY].sort());
     expect(keysToForget([...DEVICE_SETTING_KEYS])).toEqual([]);
   });
 

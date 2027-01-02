@@ -75,8 +75,15 @@ test('Personal bests: the 3 newest first, "Show all N" by keyboard, and dates th
   for (const cell of await table.locator('tbody td:last-child').all()) {
     // The day and month are joined by a no-break space.
     await expect(cell).toHaveText(/^\d{1,2}\u00a0[A-Z][a-z]{2}( \d{4})?$/);
-    // Not cut off, and on one line (an inline element has one box per line).
-    expect(await cell.evaluate((el) => el.scrollWidth <= el.clientWidth && el.querySelector('time')!.getClientRects().length === 1)).toBe(true);
+    // Not cut off, and on one line (an inline element has one box per line). Early in a year the newest bests are last
+    // year's: their year may sit under the day and month, which stay together (the no-break space above).
+    expect(
+      await cell.evaluate((el) => {
+        const time = el.querySelector('time')!;
+        const lines = / \d{4}$/.test(time.textContent ?? '') ? 2 : 1;
+        return el.scrollWidth <= el.clientWidth && time.getClientRects().length <= lines;
+      }),
+    ).toBe(true);
   }
   const fits = () => region.evaluate((el) => el.scrollWidth - el.clientWidth);
 

@@ -190,4 +190,6 @@
   .listRow:has(> .listRowStatic):hover { background: none; }
 }
 .listRowLink:focus-visible { outline: var(--ct-focus-ring-width) solid var(--ct-ink); outline-offset: calc(-1 * var(--ct-focus-ring-width)); }
-
+@media (min-width: 600px) {
+  :global(html[data-sova]) .actionBar { padding-right: var(--sova-gutter); }
+}

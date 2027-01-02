@@ -33,3 +33,37 @@ export async function purgeStorage(
   }
   return { removed };
 }
+
+/**
+ * Lists, removes, and lists again until nothing is left: one list returns at most the API's row limit (max_rows).
+ * Throws when a list or a remove fails, or when a round finds only files an earlier round already removed.
+ */
+export async function purgeUntilEmpty(
+  admin: SupabaseClient,
+  list: () => Promise<StorageObject[]>,
+  purge: typeof purgeStorage = purgeStorage,
+): Promise<{ removed: number }> {
+  const seen = new Set<string>();
+  for (;;) {
+    const objects = await list();
+    if (objects.length === 0) return { removed: seen.size };
+    const before = seen.size;
+    for (const o of objects) seen.add(`${o.bucket_id}/${o.name}`);
+    if (seen.size === before) throw new Error(`${objects.length} files are still there after removing them`);
+    await purge(admin, objects);
+  }
+}
+
+/** Every row of a paged list. Moves on by the rows received, so it works whatever the API's row limit is. */
+export async function listAllObjects(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>,
+): Promise<StorageObject[]> {
+  const all: StorageObject[] = [];
+  for (;;) {
+    const { data, error } = await page(all.length, all.length + 999);
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as StorageObject[];
+    if (rows.length === 0) return all;
+    all.push(...rows);
+  }
+}

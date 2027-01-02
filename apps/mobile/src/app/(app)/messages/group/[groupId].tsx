@@ -144,6 +144,7 @@ export default function GroupThread() {
         onPress: () =>
           void block(workspace.workspaceId, senderId)
             .then(() => {
+              thread.dropMessagesOf(senderId);
               thread.dropReactionsOf(senderId);
               thread.refresh();
             })
@@ -197,7 +198,7 @@ export default function GroupThread() {
   // Also while the menu closes, so it can animate out.
   const heldKey = hold.shownKey;
 
-  const replies = useChatReplies<ChatRow>({ kind: 'group_message', messages, rows, listRef: hold.list.ref, hasMore: thread.hasMore, loadEarlier: thread.loadEarlier, rereadOn: thread.offPage });
+  const replies = useChatReplies<ChatRow>({ kind: 'group_message', messages, rows, listRef: hold.list.ref, hasMore: thread.hasMore, loadEarlier: thread.loadEarlier, rereadOn: thread.offPage, changes: thread.quoteChanges });
 
   // Back from Search or Media with a message to show: read around it, then scroll to it and outline it.
   const { jumpTo, landed } = thread;

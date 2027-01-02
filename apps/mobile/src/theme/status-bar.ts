@@ -10,3 +10,8 @@ import type { ThemeName } from '@caltracker/design-tokens';
 export function statusBarStyleFor(scheme: ThemeName): 'light' | 'dark' {
   return scheme === 'light' ? 'dark' : 'light';
 }
+
+/** The sticker reveal's status bar. Android follows the theme; the iPhone keeps its light text. */
+export function revealStatusBarStyle(os: string, scheme: ThemeName): 'light' | 'dark' {
+  return os === 'android' ? statusBarStyleFor(scheme) : 'light';
+}

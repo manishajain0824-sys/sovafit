@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
-import { PanResponder, Text, View, type LayoutChangeEvent } from 'react-native';
+import { PanResponder, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { chartTheme } from '@caltracker/design-tokens';
 import { chartStyle } from '@/components/ui/painter-style';
@@ -31,7 +31,7 @@ export function LineChart({
   onPick,
   resetKey,
   xDomain,
-  readout = false,
+  bubbleShown = false,
   variant = 'line',
   yTick,
   testID,
@@ -46,15 +46,15 @@ export function LineChart({
   resetKey?: string;
   /** The x range to draw (e.g. the chosen time window); widened if a point falls outside. Default: fit the points. */
   xDomain?: readonly [number, number];
-  /** Show the chosen point's text under the chart (screens without their own readout). */
-  readout?: boolean;
+  /** The value bubble shows on the chosen point before any touch (screens with no readout of their own). */
+  bubbleShown?: boolean;
   /** 'bars': one bar per point from zero, x in days (daily totals such as steps). Default: a line. */
   variant?: 'line' | 'bars';
   /** The y-axis labels, when shorter than `yLabel` (the bubble's text): "12.6k steps". Default: `yLabel`. */
   yTick?: (y: number) => string;
   testID?: string;
 }) {
-  const { text, scheme } = useTheme();
+  const { scheme } = useTheme();
   const ch = chartStyle(scheme);
   const areaId = `area${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const [width, setWidth] = useState(0);
@@ -72,7 +72,7 @@ export function LineChart({
   // A new resetKey (another exercise or time range) starts on its latest point again. Done here instead of remounting
   // with a new key, because a remount drops the measured width and the card blinks empty for a frame.
   const [shownKey, setShownKey] = useState(resetKey);
-  // The value bubble over the chosen point: shown once the client touches the chart.
+  // The value bubble over the chosen point: shown once the client touches the chart (or from the start: bubbleShown).
   const [tip, setTip] = useState(false);
   if (shownKey !== resetKey) {
     setShownKey(resetKey);
@@ -156,6 +156,7 @@ export function LineChart({
     choose(best);
   };
   const shown = points[current];
+  const showTip = bubbleShown || tip;
   // The bubble: the value as the axis writes it (short; a Strength label lists every set) and the label's date.
   const tipText = { value: yLabel(shown.y), date: splitPointLabel(shown.label).date };
   const tipW = Math.max(textWidth(tipText.value, TIP_VALUE_PX), textWidth(tipText.date, TIP_DATE_PX)) + 20;
@@ -197,8 +198,8 @@ export function LineChart({
             <SvgText x={px(xMin)} y={H - 8} fill={ch.axisText} fontSize={TICK_PX} textAnchor={xMax === xMin ? 'middle' : 'start'}>{xLabel(xMin)}</SvgText>
             {xMax !== xMin ? <SvgText x={px(xMax)} y={H - 8} fill={ch.axisText} fontSize={TICK_PX} textAnchor="end">{xLabel(xMax)}</SvgText> : null}
             {/* The guide joins the bubble to its point (and marks the point while scrubbing). */}
-            {scrubbing || tip ? (
-              <Line x1={px(shown.x)} x2={px(shown.x)} y1={tip ? tipBox.y + tipBox.height : PAD.top} y2={H - PAD.bottom} stroke={ch.guide} strokeWidth={1.5} strokeDasharray="4 4" />
+            {scrubbing || showTip ? (
+              <Line x1={px(shown.x)} x2={px(shown.x)} y1={showTip ? tipBox.y + tipBox.height : PAD.top} y2={H - PAD.bottom} stroke={ch.guide} strokeWidth={1.5} strokeDasharray="4 4" />
             ) : null}
             {bars ? (
               points.map((p, i) => (
@@ -231,7 +232,7 @@ export function LineChart({
                 )}
               </>
             )}
-            {tip ? (
+            {showTip ? (
               <G testID={testID ? `${testID}-tip` : undefined}>
                 <Rect x={tipBox.x} y={tipBox.y} width={tipBox.width} height={tipBox.height} rx={8} fill={ch.bubbleFill} />
                 <SvgText x={tipBox.x + tipBox.width / 2} y={tipBox.y + 19} fill={ch.bubbleText} fontSize={TIP_VALUE_PX} fontWeight="700" textAnchor="middle">{tipText.value}</SvgText>
@@ -242,11 +243,6 @@ export function LineChart({
             ) : null}
           </Svg>
         </View>
-      ) : null}
-      {readout && width > 0 ? (
-        <Text style={text('caption')} accessibilityLiveRegion="polite" testID={testID ? `${testID}-readout` : undefined}>
-          {points[current].label}
-        </Text>
       ) : null}
     </View>
   );

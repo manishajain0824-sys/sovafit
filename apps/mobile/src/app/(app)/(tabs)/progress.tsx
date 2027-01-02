@@ -1,6 +1,7 @@
 import type { Href } from 'expo-router';
 import { useMemo, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { androidSubLines } from '@/lib/android-layout';
 import {
   bestsRow,
   consistencyRow,
@@ -25,6 +26,7 @@ import { useProgressFacts } from '@/lib/use-progress-facts';
 import { weekStatBoxes } from '@/lib/week-stat-boxes';
 import { useBody, useFoodRange, useMetrics, useMyFlags, usePullRefresh } from '@/lib/use-progress-data';
 import { YouFlagsCard } from '@/components/flags/you-flags-card';
+import { YearGoalRow, YearRecapProgressCard } from '@/components/year-recap/progress-card';
 import { PROGRESS_PHOTOS_ENABLED } from '@/lib/progress-photos-flag';
 import { ProgressPhotosCard } from '@/components/progress/photos-card';
 import { useSession } from '@/lib/session';
@@ -48,6 +50,7 @@ type RowModel = { key: string; title: string; value: string; sub: string; href: 
 export default function ProgressScreen() {
   const { text, space, colors, scheme } = useTheme();
   const large = useLargeText();
+  const subLines = androidSubLines(Platform.OS, useWindowDimensions().fontScale);
   // A fast double tap on a box or a tile opens one page, not two (the app's tap guard).
   const push = usePushOnce();
   const units = useUnits() ?? 'lb';
@@ -104,6 +107,8 @@ export default function ProgressScreen() {
         </View>
         <HeaderIcons idPrefix="you" />
       </View>
+      <YearRecapProgressCard />
+      <YearGoalRow />
 
       <SectionLabel>This week</SectionLabel>
       <Card variant="hero" testID="progress-week-card">
@@ -207,7 +212,7 @@ export default function ProgressScreen() {
                     {r.value}
                   </Text>
                 )}
-                <Text style={[text('caption'), styles.muted]} testID={`${r.testID}-sub`} numberOfLines={large ? undefined : 2}>
+                <Text style={[text('caption'), styles.muted]} testID={`${r.testID}-sub`} numberOfLines={large ? undefined : subLines}>
                   {r.sub}
                 </Text>
               </Card>

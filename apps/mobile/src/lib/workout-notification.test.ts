@@ -118,4 +118,14 @@ describe('Android workout notification', () => {
     await android.end();
     expect(h.dismissed).toEqual(['caltracker.workout']);
   });
+
+  // Android removes the notification on a tap (seen on the emulator, 31 Dec): the same content must be posted again.
+  it('posts the notification again after a tap on it opens the app', async () => {
+    await android.end();
+    await android.show(JSON.stringify(plan));
+    expect(h.scheduled).toHaveLength(1);
+    tap('expo.modules.notifications.actions.DEFAULT');
+    await vi.waitFor(() => expect(h.scheduled).toHaveLength(2));
+    expect(h.scheduled[1].content).toEqual(h.scheduled[0].content);
+  });
 });
