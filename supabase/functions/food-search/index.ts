@@ -8,6 +8,8 @@ import {
   type ImportedFood,
   canonicalBarcode,
   isUsdaSearchBody,
+  isUsBarcode,
+  offContradicts,
   offSnapshot,
   usdaBarcodeMatch,
   usdaId,
@@ -22,7 +24,9 @@ import {
 //                                    normalized term + page (no user id) for 90 days: a hit takes no quota and calls no
 //                                    USDA; when USDA is down an older cached copy still answers.
 //   { action: 'open', fdcId }        one USDA food → { food } with version_id (cached through cache_external_food)
-//   { action: 'barcode', code }      cache, then Open Food Facts, then USDA Branded → { food } | 404 not_found
+//   { action: 'barcode', code }      cache, then Open Food Facts, then USDA Branded → { food } | 404 not_found.
+//                                    US codes ask USDA Branded first; so does an Open Food Facts entry whose own numbers
+//                                    disagree. A saved Open Food Facts copy answers without a call once it has had these checks.
 // food = { source: 'usda'|'off', source_id, version_id, snapshot, attribution? }.
 // Errors: 400 invalid_request, 401 unauthorized, 404 not_found, 405, 413 too_large, 429 food_search_busy,
 // 502 upstream_unavailable | cache_failed (a search USDA refuses with a JSON 400 is an empty list, not 502), 503 not_configured (no FDC_API_KEY) | quota_unavailable.
@@ -55,6 +59,8 @@ export const BARCODE_MISS_HOURS = 6;
 const BARCODE_MISS_MS = BARCODE_MISS_HOURS * 3_600_000;
 /** USDA-fallback barcodes remember their food in the search cache under this term (no new table). */
 const barcodeKey = (key: string) => `barcode:${key}`;
+/** Marks a saved Open Food Facts copy as one that has had the checks (also in the search cache; no search term has a colon). */
+const checkedKey = (key: string) => `checked:${key}`;
 const isBusy = (e: unknown) => e instanceof Error && e.message === 'busy';
 export const OFF_ATTRIBUTION = 'Data from Open Food Facts';
 const NO_HITS: SearchResult = { hits: [], total: 0 };
@@ -328,7 +334,9 @@ export function createHandler(deps: HandlerDeps) {
     // UPC-A and EAN-13 are one product: one key, whichever form was scanned. Foods cached before this used the scanned form.
     const code = canonicalBarcode(rawCode);
     const cached = (await store.findCached('off', code)) ?? (rawCode !== code ? await store.findCached('off', rawCode) : null);
-    if (cached && isFresh(cached, 'off')) return json({ ...food('off', code, cached.versionId, cached.snapshot) });
+    // The marker's date, not the copy's, says how fresh it is: an unchanged copy keeps its first date in the database.
+    const checked = cached ? await store.getSearch(checkedKey(code), 1).catch(() => null) : null;
+    if (cached && checked && clock() - Date.parse(checked.fetchedAt) < FRESH_DAYS.off * 86_400_000) return json({ ...food('off', code, cached.versionId, cached.snapshot) });
     // A USDA-fallback barcode: the food it found last time (the search cache remembers it), or a recent "nobody knows it".
     const known = await store.getSearch(barcodeKey(code), 1).catch(() => null);
     if (known) {
@@ -336,7 +344,7 @@ export function createHandler(deps: HandlerDeps) {
       if (hit) {
         const usda = await store.findCached('usda', hit.fdc_id).catch(() => null);
         if (usda && isFresh(usda, 'usda')) return json(food('usda', hit.fdc_id, usda.versionId, usda.snapshot));
-      } else if (clock() - Date.parse(known.fetchedAt) < BARCODE_MISS_MS) {
+      } else if (!(cached && isFresh(cached, 'off')) && clock() - Date.parse(known.fetchedAt) < BARCODE_MISS_MS) {
         return json({ error: 'not_found' }, 404);
       }
     }
@@ -344,13 +352,46 @@ export function createHandler(deps: HandlerDeps) {
     // True only when Open Food Facts really answered that it has no usable product (404, status 0, or a product we cannot use).
     // A timeout, 5xx, 429, broken body or {} says nothing about the product, so the USDA fallback's result is not stored then.
     let offAnswered = false;
+    type Usda = { match: ReturnType<typeof usdaBarcodeMatch> } | { error: unknown };
+    /** One USDA Branded lookup. A failure is kept, not thrown: Open Food Facts may still answer. */
+    const askUsda = async (query: string, b: Budget): Promise<Usda> => {
+      try {
+        const body = await fdcSearch(userId, { query, dataType: ['Branded'], pageSize: 5 }, b);
+        if (!isUsdaSearchBody(body)) throw new UpstreamError('shape');
+        return { match: usdaBarcodeMatch(body, rawCode) };
+      } catch (error) {
+        return { error };
+      }
+    };
+    /** Saves a USDA answer and remembers it for this barcode. */
+    const useUsda = async (match: NonNullable<ReturnType<typeof usdaBarcodeMatch>>, remember: boolean) => {
+      const reply = await cacheAndReply('usda', match.id, match.snapshot);
+      if (reply.status === 200 && remember) {
+        const p = match.snapshot.per100g;
+        const hit = { fdc_id: match.id, name: match.snapshot.name, brand: match.snapshot.brand, kcal: p.kcal, protein: p.protein, carbs: p.carbs, fat: p.fat };
+        await store.putSearch(barcodeKey(code), 1, { hits: [hit], total: 1 }).catch(() => {});
+      }
+      return reply;
+    };
     try {
+      // A US code: USDA's label data from the maker comes before what volunteers typed. No retry, to leave time for the next.
+      let usda: Usda | null = isUsBarcode(code) && deps.fdcApiKey ? await askUsda(code.slice(1), { ...budget, retry: false }) : null;
+      if (usda && 'match' in usda && usda.match) return await useUsda(usda.match, true);
       try {
         if (!(await store.takeQuota(userId, 'off'))) throw new Error('busy');
         const body = await fetchJson(`${OFF_BASE}/${rawCode}?fields=${OFF_FIELDS}`, {}, f, timeoutMs, budget);
         const product = typeof body === 'object' && body !== null ? (body as { status?: unknown; product?: unknown }) : {};
         const snap = product.status === 1 ? offSnapshot(product.product) : null;
-        if (snap) return await cacheAndReply('off', code, snap);
+        if (snap) {
+          if (offContradicts(product.product) && deps.fdcApiKey) {
+            usda ??= await askUsda(rawCode, budget);
+            if ('match' in usda && usda.match) return await useUsda(usda.match, true);
+          }
+          const reply = await cacheAndReply('off', code, snap);
+          // Not marked when USDA could not be asked, so the next scan asks again.
+          if (reply.status === 200 && !(usda && 'error' in usda)) await store.putSearch(checkedKey(code), 1, { hits: [], total: 0 }).catch(() => {});
+          return reply;
+        }
         offAnswered = product.status === 0 || product.status === 1;
       } catch (e) {
         if (e instanceof NotFound) offAnswered = true;
@@ -359,24 +400,19 @@ export function createHandler(deps: HandlerDeps) {
         if (e instanceof UpstreamError && cached) return json(food('off', code, cached.versionId, cached.snapshot));
       }
       if (!deps.fdcApiKey) return json({ error: 'not_found' }, 404);
-      const body = await fdcSearch(userId, { query: rawCode, dataType: ['Branded'], pageSize: 5 }, budget);
-      if (!isUsdaSearchBody(body)) throw new UpstreamError('shape');
-      const match = usdaBarcodeMatch(body, rawCode);
+      usda ??= await askUsda(rawCode, budget);
+      if ('error' in usda) throw usda.error;
+      const match = usda.match;
       if (!match) {
         // Open Food Facts said nothing usable ({}, a timeout, a broken body) and USDA has no match: the saved Open Food
         // Facts copy still stands, rather than telling the person nobody knows this product.
-        if (!offAnswered && cached) return json(food('off', code, cached.versionId, cached.snapshot));
+        // A copy still within its 90 days stands too: looking it over again must not make a saved product disappear.
+        if (cached && (!offAnswered || isFresh(cached, 'off'))) return json(food('off', code, cached.versionId, cached.snapshot));
         // A real "USDA does not know it" (a valid answer with no match): remembered for a while. A 400, 429, timeout or broken body threw above and is never stored.
         if (offAnswered) await store.putSearch(barcodeKey(code), 1, { hits: [], total: 0 }).catch(() => {});
         return json({ error: 'not_found' }, 404);
       }
-      const reply = await cacheAndReply('usda', match.id, match.snapshot);
-      if (reply.status === 200 && offAnswered) {
-        const p = match.snapshot.per100g;
-        const hit = { fdc_id: match.id, name: match.snapshot.name, brand: match.snapshot.brand, kcal: p.kcal, protein: p.protein, carbs: p.carbs, fat: p.fat };
-        await store.putSearch(barcodeKey(code), 1, { hits: [hit], total: 1 }).catch(() => {});
-      }
-      return reply;
+      return await useUsda(match, offAnswered);
     } catch (e) {
       if (cached && (e instanceof UpstreamError || isBusy(e))) return json(food('off', code, cached.versionId, cached.snapshot));
       throw e;

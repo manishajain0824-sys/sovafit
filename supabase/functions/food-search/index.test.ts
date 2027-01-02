@@ -353,24 +353,26 @@ Deno.test('barcode: Open Food Facts hit is cached with attribution and a fixed h
   assertEquals(r.store.calls.quota, ['off']);
 });
 
+const checkedMark = { result: { hits: [], total: 0 }, fetchedAt: new Date(NOW - 86_400_000).toISOString() };
+
 Deno.test('barcode: cached food answers without any call', async () => {
   const snap: FoodSnapshot = { name: 'C', brand: null, source: 'off', per100g: { kcal: 1, protein: 0, carbs: 0, fat: 0, fiber: 0, sugar: 0, satFat: 0, sodium: 0, micros: {} }, servings: [] };
-  const store = fakeStore({ cached: { versionId: 'v7', fetchedAt: '2026-12-10T00:00:00Z', snapshot: snap } });
+  const store = fakeStore({ cached: { versionId: 'v7', fetchedAt: '2026-12-10T00:00:00Z', snapshot: snap }, searchCached: checkedMark });
   const r = await call({ action: 'barcode', code: '12345678' }, { store, route: () => { throw new Error('no fetch'); } });
   assertEquals([r.json.food.version_id, r.net.seen.length, store.calls.quota.length], ['v7', 0, 0]);
 });
 
 Deno.test('barcode: not in Open Food Facts falls back to USDA Branded (leading zeros ignored), else 404', async () => {
-  const branded = { ...usdaFood(999), gtinUpc: '012345678905', brandOwner: 'Acme Foods', servingSize: 30, servingSizeUnit: 'g', householdServingFullText: '1 bar' };
+  const branded = { ...usdaFood(999), gtinUpc: '000012345678', brandOwner: 'Acme Foods', servingSize: 30, servingSizeUnit: 'g', householdServingFullText: '1 bar' };
   const route: Route = (u) => (u.includes('openfoodfacts') ? ok({ status: 0 }) : ok({ foods: [branded] }));
-  const r = await call({ action: 'barcode', code: '12345678905' }, { route });
+  const r = await call({ action: 'barcode', code: '12345678' }, { route });
   assertEquals(r.res.status, 200);
   assertEquals([r.json.food.source, r.json.food.source_id], ['usda', '999']);
   assertEquals(r.json.food.attribution, undefined);
   assertEquals(r.store.calls.quota, ['off', 'fdc']);
   const usda = r.net.seen[1];
   assertEquals([usda.method, usda.url], ['POST', 'https://api.nal.usda.gov/fdc/v1/foods/search']);
-  assertEquals(sentBody(usda), { query: '12345678905', dataType: ['Branded'], pageSize: 5 });
+  assertEquals(sentBody(usda), { query: '12345678', dataType: ['Branded'], pageSize: 5 });
   const none = await call({ action: 'barcode', code: '99999999' }, { route });
   assertEquals([none.res.status, none.json], [404, { error: 'not_found' }]);
   const noKey = await call({ action: 'barcode', code: '99999999' }, { route, key: null });
@@ -611,9 +613,10 @@ Deno.test('barcode: a broken USDA answer is 502 and is not remembered as unknown
 });
 
 // Barcode memory (the search cache): a lookup is remembered only when Open Food Facts really answered it has no usable product.
-const branded = () => ({ ...usdaFood(999), gtinUpc: '012345678905', brandOwner: 'Acme Foods', servingSize: 30, servingSizeUnit: 'g', householdServingFullText: '1 bar' });
+const branded = () => ({ ...usdaFood(999), gtinUpc: '8901234567890', brandOwner: 'Acme Foods', servingSize: 30, servingSizeUnit: 'g', householdServingFullText: '1 bar' });
 const offBarcode = (off: () => Response | Promise<Response>, usda: () => Response | Promise<Response>): Route => (u) => (u.includes('openfoodfacts') ? off() : usda());
-const CODE = '12345678905';
+// Not a US code: US codes ask USDA first (tested below).
+const CODE = '8901234567890';
 
 Deno.test('barcode memory: Open Food Facts failing for a moment (503, timeout, 429, bad body, {}) stores nothing, even with USDA answering', async () => {
   const offs: (() => Response)[] = [
@@ -693,4 +696,58 @@ Deno.test('search cache: an empty answer is trusted 7 days, a real one 90', asyn
   assertEquals(emptyNew.net.seen.length, 0);
   const realOld = await call({ action: 'search', q: 'rice' }, { store: fakeStore({ searchCached: { result: { hits: [{ fdc_id: '1', name: 'Rice', brand: null, kcal: 1, protein: 0, carbs: 0, fat: 0 }], total: 1 }, fetchedAt: ago(60) } }), route });
   assertEquals(realOld.net.seen.length, 0);
+});
+
+// A self-contradicting Open Food Facts entry (energy in kJ and in kcal disagree) and US barcodes.
+const wrongOff = () => ({
+  status: 1,
+  product: { product_name: 'Syrup', serving_size: '2 tbsp (30ml)', serving_quantity: 30, nutriments: { 'energy-kcal_100g': 10, 'energy-kj_100g': 123.3, carbohydrates_100g: 3 } },
+});
+const usdaOf = (code: string) => () => ok({ foods: [{ ...usdaFood(999), gtinUpc: code, brandOwner: 'Acme Foods', servingSize: 30, servingSizeUnit: 'g' }] });
+const noUsda = () => ok({ foods: [] });
+const puts = (r: { store: ReturnType<typeof fakeStore> }) => (r.store.calls.searchPut as { q: string }[]).map((p) => p.q);
+const oldCopy = () => {
+  const snap: FoodSnapshot = { name: 'Syrup', brand: null, source: 'off', per100g: { kcal: 10, protein: 0, carbs: 3, fat: 0, fiber: 0, sugar: 0, satFat: 0, sodium: 0, micros: {} }, servings: [] };
+  return { versionId: 'v-old', fetchedAt: new Date(NOW - 86_400_000).toISOString(), snapshot: snap };
+};
+const offOnly = (k: 'usda' | 'off') => Promise.resolve(k === 'off' ? oldCopy() : null);
+
+Deno.test('barcode: a self-contradicting Open Food Facts entry gives way to USDA', async () => {
+  const r = await call({ action: 'barcode', code: CODE }, { route: offBarcode(() => ok(wrongOff()), usdaOf(CODE)) });
+  assertEquals([r.res.status, r.json.food.source, puts(r)], [200, 'usda', [`barcode:${CODE}`]]);
+});
+
+Deno.test('barcode: a self-contradicting entry still answers when USDA does not know the code, and is not asked about again', async () => {
+  const r = await call({ action: 'barcode', code: CODE }, { route: offBarcode(() => ok(wrongOff()), noUsda) });
+  assertEquals([r.res.status, r.json.food.source, puts(r)], [200, 'off', [`checked:${CODE}`]]);
+  const down = await call({ action: 'barcode', code: CODE }, { route: offBarcode(() => ok(wrongOff()), () => new Response('x', { status: 500 })) });
+  assertEquals([down.res.status, down.json.food.source, puts(down)], [200, 'off', []]);
+});
+
+Deno.test('barcode: a US code asks USDA first', async () => {
+  const r = await call({ action: 'barcode', code: '053900000328' }, { route: offBarcode(() => ok(offBody()), usdaOf('053900000328')) });
+  assertEquals([r.res.status, r.json.food.source, r.net.seen.length, puts(r)], [200, 'usda', 1, ['barcode:0053900000328']]);
+});
+
+Deno.test('barcode: a US code USDA does not have comes from Open Food Facts; if USDA failed it is asked again next time', async () => {
+  const none = await call({ action: 'barcode', code: '053900000328' }, { route: offBarcode(() => ok(offBody()), noUsda) });
+  assertEquals([none.res.status, none.json.food.source, none.net.seen.length, puts(none)], [200, 'off', 2, ['checked:0053900000328']]);
+  const down = await call({ action: 'barcode', code: '053900000328' }, { route: offBarcode(() => ok(offBody()), () => new Response('x', { status: 500 })) });
+  assertEquals([down.res.status, down.json.food.source, puts(down)], [200, 'off', []]);
+});
+
+Deno.test('barcode: a copy saved before the checks is looked up again, once', async () => {
+  const again = await call({ action: 'barcode', code: '053900000328' }, { store: fakeStore({ findCached: offOnly }), route: offBarcode(() => ok(wrongOff()), usdaOf('053900000328')) });
+  assertEquals([again.res.status, again.json.food.source], [200, 'usda']);
+  const checked = await call({ action: 'barcode', code: '053900000328' }, {
+    store: fakeStore({ findCached: offOnly, getSearch: (q) => Promise.resolve(q.startsWith('checked:') ? checkedMark : null) }),
+    route: () => { throw new Error('no fetch'); },
+  });
+  assertEquals([checked.json.food.version_id, checked.net.seen.length], ['v-old', 0]);
+});
+
+Deno.test('barcode: looking a recent copy over again never turns it into "not found"', async () => {
+  const gone = offBarcode(() => ok({ status: 0 }), noUsda);
+  const r = await call({ action: 'barcode', code: CODE }, { store: fakeStore({ findCached: offOnly }), route: gone });
+  assertEquals([r.res.status, r.json.food.version_id], [200, 'v-old']);
 });
