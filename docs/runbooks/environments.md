@@ -373,6 +373,12 @@ blocked at once, and TestFlight has nothing newer for them to install. To undo a
 
 Only the SQL Editor (postgres) and the service role can change the row; the app can only read it.
 
+## Switching community recipes on
+
+Product owner's decision only: from then on members see the recipes that others share.
+`update public.app_config set community_recipes_min_build = <build number>;` Sharing works once `ios_min_build` is at
+least that number. Setting it back to `null` stops new shares but does **not** hide recipes already shared.
+
 ## Create the smoke coach (after the first deploy)
 
 Each environment's smoke test needs its own coach who has a password. Production already has one (workspace "Smoke
