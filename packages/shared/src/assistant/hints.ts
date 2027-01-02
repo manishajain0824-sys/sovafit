@@ -14,6 +14,8 @@ const ASKS = new RegExp(
     '(?:delete|remove|cancel|stop|end|archive|pause|refund|charge|bill|block|deactivate|close|create|add|make|build|write|plan|design|set|change|update|edit|turn|switch|rename|assign|move|schedule|book|reset|upgrade|downgrade|export|import|upload)\\b',
   'i',
 );
+/** Requests Sova never carries out, whichever tools are open. */
+const NEVER = /^\s*(?:(?:please|can you|could you|would you|now|sova)[\s,.!]+)*(?:delete|refund|charge|deactivate|block)\b/i;
 const PROGRAM = /\bprogram(me)?s?\b|\b\d+[- ]?weeks?\b/i;
 /** Pages about things Sova never changes, whichever tools are open. */
 const ACCOUNT: readonly string[] = ['/subscription', '/profile'];
@@ -26,7 +28,7 @@ export function cannotDoLine(question: string, routes: readonly string[], open: 
   const q = plain(question);
   if (!ASKS.test(q)) return null;
   if (routes.includes('/programs') && PROGRAM.test(q)) return 'I build one workout at a time, not a whole program. You can build a program here:';
-  return !open || routes.some((r) => ACCOUNT.includes(r)) ? 'I can’t do that for you, so nothing has changed. This is where to look:' : null;
+  return !open || NEVER.test(q) || routes.some((r) => ACCOUNT.includes(r)) ? 'I can’t do that for you, so nothing has changed. This is where to look:' : null;
 }
 
 const LENGTH = /\b(\d{2,3})\s*-?\s*min(?:ute)?s?\b(?!\s*(?:of\s+)?(?:warm|cool|rest|walk|run|bike|cardio))/gi;

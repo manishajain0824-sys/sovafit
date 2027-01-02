@@ -18,6 +18,9 @@ describe('cannotDoLine', () => {
     expect(at('I want you to remove Sam', ['/clients'])).toMatch(/can’t/);
     expect(at('Build Alex a 6 week program with three workouts a week', ['/programs'], true)).toMatch(/one workout at a time, not a whole program/);
   });
+  it('says no to deleting or charging even while Sova’s tools are open', () => {
+    for (const q of ['Delete Sam’s account and stop billing them', 'Refund Alex', 'Please deactivate Priya']) expect(at(q, ['/clients'], true), q).toMatch(/can’t do that for you/);
+  });
   it('a question about where something is gets no "no", nor does something Sova can build', () => {
     for (const q of ['Where are units?', 'How can I delete a client?', 'Show me the billing page', 'Programs', 'Open my programs']) expect(at(q, ['/programs', '/subscription']), q).toBeNull();
     expect(at('Build Sam a workout', ['/workouts'], true)).toBeNull();
