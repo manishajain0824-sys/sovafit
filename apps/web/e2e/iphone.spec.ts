@@ -1,5 +1,5 @@
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
-import { browserToday, demoWorkspace, freshClient } from './assign-helpers';
+import { browserToday, demoWorkspace, freshClient, seedMeal } from './assign-helpers';
 import { serviceClient, signInAsCoach } from './helpers';
 
 // The coach website on an iPhone (393 x 659, touch). Three things that make a phone feel broken:
@@ -31,7 +31,6 @@ const ROUTES = [
   '/exercises',
   '/exercises/new',
   '/nutrition/recipes',
-  '/meals/new',
   '/messages',
   '/messages/00000000-0000-4000-8000-0000000000c2',
   '/activity',
@@ -88,7 +87,9 @@ test.beforeEach(async ({ page }) => {
 test('no coach page scrolls sideways or has a field that makes Safari zoom', async ({ page }) => {
   test.setTimeout(240_000);
   const problems: string[] = [];
-  for (const route of ROUTES) {
+  const admin = serviceClient();
+  const meal = await seedMeal(admin, await demoWorkspace(admin));
+  for (const route of [...ROUTES, `/meals/${meal.id}/edit`]) {
     await page.goto(route);
     // The page's own heading and content, not its loading shapes. Not a quiet network: that waits on background reads.
     // Only an open conversation has an h2 instead: on a phone the inbox, with the h1, is hidden there.
@@ -105,6 +106,7 @@ test('no coach page scrolls sideways or has a field that makes Safari zoom', asy
     for (const f of await smallFields(page)) problems.push(`${route}: ${f}`);
   }
   expect(problems).toEqual([]);
+  await meal.remove();
 });
 
 test('the rail legal links and the clients list are easy to tap', async ({ page }) => {
@@ -188,10 +190,13 @@ test('the Add scan window has no zooming fields', async ({ page }) => {
 });
 
 test('the meal editor and the message composer have no zooming fields and big enough buttons', async ({ page }) => {
-  await page.goto('/meals/new');
+  const admin = serviceClient();
+  const meal = await seedMeal(admin, await demoWorkspace(admin));
+  await page.goto(`/meals/${meal.id}/edit`);
   await expect(page.getByRole('button', { name: 'Add photo' })).toBeVisible();
   expect(await smallFields(page, page.locator('main'))).toEqual([]);
   await expectTappable(page.getByRole('button', { name: 'Add photo' }));
+  await meal.remove();
 
   await page.goto('/messages/00000000-0000-4000-8000-0000000000c2');
   const composer = page.getByRole('textbox', { name: 'Message' });

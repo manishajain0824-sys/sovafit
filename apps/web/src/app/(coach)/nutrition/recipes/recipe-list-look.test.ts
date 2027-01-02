@@ -21,10 +21,11 @@ describe('the one recipe list as drawn', () => {
     expect(read('./share-dialog.tsx')).toContain("fullScreenOnPhone={mode === 'one' && !asking}");
   });
 
-  it('calls the quick recipe\'s button "Save recipe"', () => {
+  it('has one kind of new recipe: "+ New" opens the recipe form, and the meal form only edits', () => {
+    expect(read('./(list)/page.tsx')).toContain('<ButtonLink href="/nutrition/recipes/new" variant="create" aria-label="New recipe">+ New</ButtonLink>');
     const form = read('../../meals/meal-form.tsx');
-    expect(form).toContain("'Save recipe'");
-    expect(form).not.toContain("'Save meal'");
+    expect(form).not.toContain('Quick recipe');
+    expect(form).toContain('title="Edit meal"');
   });
 
   it('ends "+ New" on the same right edge as the search box, clear of the desktop bell', () => {

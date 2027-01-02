@@ -261,3 +261,16 @@ describe('localAnswerWords (drawing free-v1)', () => {
     expect(ASSISTANT_FEEDBACK_QUESTION_MAX).toBe(ASSISTANT_LIMITS.maxQuestionChars);
   });
 });
+
+describe('every coach page is found without AI', () => {
+  it.each([
+    ['where is my schedule', 'schedule'],
+    ['where are recipes', 'recipes'],
+    ['where are my meal plans', 'meal_plans'],
+    ['where is corrective', 'corrective'],
+    ['where do I find coaching plans', 'coaching_plans'],
+    ['where is my profile', 'profile'],
+  ] as const)('%s -> %s', (q, topic) => {
+    expect(localAnswer(q, [], [])).toMatchObject({ kind: 'where', topic, route: ASSISTANT_PAGES[topic].route });
+  });
+});

@@ -40,7 +40,7 @@ describe('Not found (after a barcode scan)', () => {
   });
 
   it('opens the label camera with the scanned barcode and the day', () => {
-    expect(scan).toContain("router.replace({ pathname: '/food/label', params: { barcode: phase.code, ...(params.day ? { day: params.day } : {}) } })");
+    expect(scan).toContain("router.replace({ pathname: '/food/label', params: { barcode: phase.code, ...flow } })");
     expect(layout).toContain('<Stack.Screen name="food/label" options={{ presentation: \'modal\' }} />');
   });
 });
@@ -104,7 +104,7 @@ describe('Photograph the label', () => {
     expect(label).toMatch(/const openForm = \(draft: LabelDraft\) => \{\s*setLabelDraft\(draft\);\s*router\.replace\(\{ pathname: '\/food\/custom', params: \{ \.\.\.formParams, label: '1' \} \}\);/);
     // After a first photo that was read ("Add another photo"), "Type it in" and "Neither one" keep that photo's numbers.
     expect(label).toContain("const typeItIn = () => (kept.current ? openForm(kept.current) : router.replace({ pathname: '/food/custom', params: formParams }));");
-    expect(label).toContain('const formParams = barcode ? { barcode } : {};');
+    expect(label).toContain('const formParams = { ...(barcode ? { barcode } : {}), ...flow };');
     expect(label).not.toMatch(/saveCustomFood|customFoodPayload/);
   });
 

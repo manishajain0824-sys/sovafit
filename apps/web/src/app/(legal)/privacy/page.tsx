@@ -42,7 +42,9 @@ export default function PrivacyPage() {
         </p>
         <p>
           If you are a coach, Sovafit also keeps your <b>Sova use:</b> how many times you used Sova each day and what it
-          cost, kept 35 days, never what you asked.
+          cost, kept 35 days, never what you asked. Each of your assistant chats is deleted
+          90 days after its last message. Only you can see them.
+          Sovafit staff don’t read them. You can delete one chat or all of them at any time.
         </p>
         <p>
           When something breaks, we also get a crash report: the kind of error and where in our code it happened, never what
@@ -107,7 +109,10 @@ export default function PrivacyPage() {
           be kept longer.
         </p>
         <p>
-          Sovafit does not save your coach’s conversations with Sova. A message Sova drafts is sent to you only
+          Your coach’s conversations with the AI assistant can include details about you. They are saved in Sovafit so your
+          coach can come back to them, and only that coach can read them. Chats linked to you are deleted when you leave your
+          coach or delete your account, and every chat is
+          deleted 90 days after its last message (backup copies expire within 12 months after that). A message Sova drafts is sent to you only
           when your coach confirms it. When your coach rates an answer from Sova with a thumb up or down, we keep the kind
           of answer, the thumb and any reason they pick, linked to your coach’s account. Your coach’s question is kept
           only if they choose to share it with Sovafit; it may mention you, and only Sovafit staff can read it. We delete

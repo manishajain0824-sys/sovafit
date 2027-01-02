@@ -1,4 +1,5 @@
 import { assistantTool, stripInvisible } from '@caltracker/shared';
+import { howToSteps } from './how-to';
 import { clientLink, messagesLink, pageLink } from './routes';
 
 // Sova's read tools, run in the coach's browser with the coach's own sign-in (plan 3.1 D.2): row-level security and the
@@ -148,10 +149,12 @@ export async function runReadTool(name: string, input: unknown, reads: SovaReads
         });
       }
       case 'find_page': {
-        const link = pageLink(args.topic ?? '');
+        const topic = args.topic ?? '';
+        const link = pageLink(topic);
         if (!link) return refuse('unknown_topic');
+        const steps = howToSteps(topic);
         // The link is drawn for the coach; the model gets the page's name only, so it has no address to repeat.
-        return result({ page: link.label.replace(/^Open /, ''), note: 'A link to it is shown to the coach.' }, [], { view: { kind: 'link', href: link.href, title: link.label.replace(/^Open /, ''), sub: 'Open the page' } });
+        return result({ page: link.label.replace(/^Open /, ''), note: 'A link to it is shown to the coach.', ...(steps && { help_steps: steps }) }, [], { view: { kind: 'link', href: link.href, title: link.label.replace(/^Open /, ''), sub: 'Open the page' } });
       }
       case 'what_i_can_do':
         return result({ note: 'The list of things you can do is shown under your answer: add one short line only.' }, [], { view: { kind: 'can' } });
