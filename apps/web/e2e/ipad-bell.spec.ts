@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { demoWorkspace, seedMeal } from './assign-helpers';
 import { COACH_STATE, WEB_URL, serviceClient } from './helpers';
 
 // Luis (iPad, 2026-12-04): on every page but Home the notification bell sat on the rail's owl, pushing it off the rail's
@@ -132,17 +133,25 @@ for (const { device, width, height } of SIZES) {
 }
 
 // Pages with no header bell of their own (forms, detail pages, settings): on iPad the rail shows its bell, on its own row
-// under the owl, never beside it. Still exactly one bell. /meals/new keeps the Nutrition header (and its bell) beside the form
-// on a wide iPad, and hides it in portrait, where the rail's bell steps in.
-const NO_HEADER_BELL = ['/exercises/new', '/meals/new', '/community/reports', '/clients/choose-active'];
-const headerBellAt = (path: string, width: number) => path === '/meals/new' && width >= 1180;
+// under the owl, never beside it. Still exactly one bell. A meal's edit form shows the Nutrition header with its bell beside the form
+// on a wide iPad; in portrait the header has no bell, so the rail's bell steps in.
+const MEAL_EDIT = '/meals/[id]/edit';
+const NO_HEADER_BELL = ['/exercises/new', MEAL_EDIT, '/community/reports', '/clients/choose-active'];
+const headerBellAt = (path: string, width: number) => path === MEAL_EDIT && width >= 1180;
+let meal: Awaited<ReturnType<typeof seedMeal>>;
+test.beforeAll(async () => {
+  meal = await seedMeal(admin, await demoWorkspace(admin));
+});
+test.afterAll(async () => {
+  await meal.remove();
+});
 
 for (const { device, width, height } of SIZES) {
   test.describe(`${device}: no header bell, so the rail's, under the owl`, () => {
     for (const path of NO_HEADER_BELL) {
       test(path, async ({ browser }) => {
         const page = await sizedPage(browser, { width, height });
-        await page.goto(path);
+        await page.goto(path === MEAL_EDIT ? `/meals/${meal.id}/edit` : path);
         if (headerBellAt(path, width)) {
           await expectHeaderBell(page, path);
           return;

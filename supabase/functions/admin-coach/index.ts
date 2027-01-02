@@ -1,7 +1,12 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { AdminCoachRequest } from '@caltracker/shared';
 import { createMailer, type Mailer } from '../send-invite/mailer.ts';
-import { purgeStorage as defaultPurgeStorage, type StorageObject } from '../_shared/purge-storage.ts';
+import {
+  listAllObjects,
+  purgeStorage as defaultPurgeStorage,
+  purgeUntilEmpty,
+  type StorageObject,
+} from '../_shared/purge-storage.ts';
 import { renderWorkspaceClosedEmail } from './email.ts';
 import { withErrorReporting } from '../_shared/report-error.ts';
 import { secretKey, publishableKey } from '../_shared/keys.ts';
@@ -15,7 +20,7 @@ import { undoNewAccount } from '../_shared/undo-new-account.ts';
 //   200 { created: true, userId, workspaceId }
 //   409 { error: 'is_coach' | 'is_admin' | 'has_account', message }   the email can't become a new coach
 // POST { action: 'delete', workspaceId, confirmName }
-//   200 { deleted: true, workspaceName, clientsEmailed, emailsFailed, accountsNotDeleted }
+//   200 { deleted: true, workspaceName, clientsEmailed, emailsFailed, accountsNotDeleted, filesLeft }
 //   400 { error: 'confirm_mismatch', message }   404 { error: 'not_found', message }   409 { error: 'blocked', message }
 // POST { action: 'reset_two_step', userId }   (mockup SEC4: a coach lost their phone and their recovery codes)
 //   200 { reset: true, passkeys, authenticator, recoveryCodesLeft }
@@ -29,10 +34,11 @@ import { undoNewAccount } from '../_shared/undo-new-account.ts';
 // it; the coach site no longer trusts it). Each step is safe to run again, so a failure after the database step asks
 // the admin to retry. The password is not touched.
 //
-// Delete order: check (owner, preview, typed name, blockers) → remove the files (Storage API; a failure stops here, so
-// nothing is deleted and a retry starts over) → delete the workspace in one transaction (audit row, closed-workspace
-// clients, every row) → delete the coaches' accounts → a second file sweep → email the clients. From the workspace
-// delete on, nothing fails the request: problems are logged and counted.
+// Delete order: check (owner, preview, typed name, blockers) → delete the workspace in one transaction (it checks again;
+// audit row, closed-workspace clients, every row) → delete the coaches' accounts → email the clients → remove the files
+// (Storage API). Files last: a refused or failed delete leaves the workspace with all of them. From the workspace delete
+// on, nothing fails the request: problems are logged and counted. Files that stayed (filesLeft): send the same request
+// again. The workspace is gone, so it goes by the delete_coach audit row and only removes files.
 
 export interface HandlerDeps {
   /** Service-role client. Lives only in this Edge Function, never in the admin site. */
@@ -75,6 +81,8 @@ export const MESSAGES = {
   confirmMismatch: 'Type the workspace name exactly to confirm.',
   notFound: 'That workspace no longer exists.',
   retry: 'Something went wrong and nothing was deleted. Please try again.',
+  deleteFailed: 'Couldn’t delete the workspace. Please try again.',
+  filesLeft: 'The workspace is deleted, but some of its files are still there. Please try again.',
   notCoach: 'That person is not a coach.',
   resetRetry: 'Two-step sign-in was only partly reset. Please press Reset again.',
   createFailed: 'Couldn’t add the coach. Please try again.',
@@ -122,6 +130,69 @@ export function createHandler(deps: HandlerDeps) {
       return null;
     }
     return listed.data ?? [];
+  }
+
+  const workspaceFiles = (workspaceId: string, userIds: string[]) =>
+    admin.rpc('admin_coach_delete_files', { p_workspace_id: workspaceId, p_user_ids: userIds });
+
+  /** Removes the files of a deleted workspace and its deleted accounts, until none are left. Throws if some stay. */
+  function removeFiles(workspaceId: string, userIds: string[]) {
+    return purgeUntilEmpty(
+      admin,
+      async () => {
+        const { data, error } = await workspaceFiles(workspaceId, userIds);
+        if (error) throw error;
+        return (data ?? []) as StorageObject[];
+      },
+      purge,
+    );
+  }
+
+  /**
+   * A delete sent again for a workspace that is gone: removes files the first one left. Only for a recorded delete with
+   * the same name, and never the files of an account that still exists. Nothing recorded or nothing left: 404.
+   */
+  async function finishDelete(workspaceId: string, confirmName: string): Promise<Response> {
+    const { data: row, error } = await admin
+      .from('admin_audit_log')
+      .select('details')
+      .eq('action', 'delete_coach')
+      .eq('details->>workspace_id', workspaceId)
+      .order('id', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) {
+      logFailure('read recorded delete', error);
+      return json({ error: 'retry', message: MESSAGES.filesLeft }, 500);
+    }
+    if (!row) return json({ error: 'not_found', message: MESSAGES.notFound }, 404);
+    const recorded = row.details as { workspace_name: string; deleted_account_ids?: string[] };
+    if (confirmName !== recorded.workspace_name) {
+      return json({ error: 'confirm_mismatch', message: MESSAGES.confirmMismatch }, 400);
+    }
+    try {
+      const gone: string[] = [];
+      let accountsNotDeleted = 0;
+      for (const id of recorded.deleted_account_ids ?? []) {
+        const { error: userError } = await admin.auth.admin.getUserById(id);
+        if (!userError) accountsNotDeleted++;
+        else if (userError.code === 'user_not_found') gone.push(id);
+        else throw userError;
+      }
+      const { removed } = await removeFiles(workspaceId, gone);
+      if (removed === 0) return json({ error: 'not_found', message: MESSAGES.notFound }, 404);
+      return json({
+        deleted: true,
+        workspaceName: recorded.workspace_name,
+        clientsEmailed: 0,
+        emailsFailed: 0,
+        accountsNotDeleted,
+        filesLeft: false,
+      });
+    } catch (err) {
+      logFailure('remove files left', err);
+      return json({ error: 'retry', message: MESSAGES.filesLeft }, 500);
+    }
   }
 
   async function resetTwoStep(adminId: string, userId: string): Promise<Response> {
@@ -274,7 +345,7 @@ export function createHandler(deps: HandlerDeps) {
       p_workspace_id: body.workspaceId,
     });
     if (previewError) {
-      if (previewError.code === 'P0002') return json({ error: 'not_found', message: MESSAGES.notFound }, 404);
+      if (previewError.code === 'P0002') return finishDelete(body.workspaceId, body.confirmName);
       if (previewError.code === '42501') return json({ error: 'forbidden' }, 403);
       logFailure('preview', previewError);
       return json({ error: 'retry', message: MESSAGES.retry }, 500);
@@ -284,23 +355,6 @@ export function createHandler(deps: HandlerDeps) {
       return json({ error: 'confirm_mismatch', message: MESSAGES.confirmMismatch }, 400);
     }
     if (preview.blocker) return json({ error: 'blocked', message: preview.blocker }, 409);
-    const accountIds = preview.delete_account_ids ?? [];
-
-    // Files first: if this fails, nothing is deleted and a retry starts over.
-    const { data: files, error: filesError } = await admin.rpc('admin_coach_delete_files', {
-      p_workspace_id: body.workspaceId,
-      p_user_ids: accountIds,
-    });
-    if (filesError) {
-      logFailure('list files', filesError);
-      return json({ error: 'retry', message: MESSAGES.retry }, 500);
-    }
-    try {
-      await purge(admin, (files ?? []) as StorageObject[]);
-    } catch (err) {
-      logFailure('remove files', err);
-      return json({ error: 'retry', message: MESSAGES.retry }, 500);
-    }
 
     const { data: deletedData, error: deleteError } = await admin.rpc('admin_delete_coach', {
       p_admin_id: adminId,
@@ -315,30 +369,30 @@ export function createHandler(deps: HandlerDeps) {
         return json({ error: 'blocked', message }, 409);
       }
       logFailure('delete workspace', deleteError);
-      return json({ error: 'retry', message: 'Couldn’t delete the workspace. Its files may be gone already; please try again.' }, 500);
+      return json({ error: 'retry', message: MESSAGES.deleteFailed }, 500);
     }
     const deleted = deletedData as DeleteResult;
 
     // The workspace is gone. From here nothing fails the request.
+    const accountIds = deleted.delete_account_ids ?? [];
+    let filesLeft = false;
+
+    // Listed before the accounts go: some of their files are found through rows that go with the account.
+    let known: StorageObject[] = [];
+    try {
+      known = await listAllObjects((from, to) => workspaceFiles(body.workspaceId, accountIds).range(from, to));
+    } catch (err) {
+      filesLeft = true;
+      logFailure('list files', err);
+    }
+
     let accountsNotDeleted = 0;
-    for (const id of deleted.delete_account_ids ?? []) {
+    for (const id of accountIds) {
       const { error } = await admin.auth.admin.deleteUser(id);
       if (error && error.code !== 'user_not_found') {
         accountsNotDeleted++;
         logFailure('delete coach account', error);
       }
-    }
-
-    // Sweep once more: an upload can race in between the first sweep and the delete.
-    try {
-      const { data: late, error: lateError } = await admin.rpc('admin_coach_delete_files', {
-        p_workspace_id: body.workspaceId,
-        p_user_ids: deleted.delete_account_ids ?? [],
-      });
-      if (lateError) throw lateError;
-      await purge(admin, (late ?? []) as StorageObject[]);
-    } catch (err) {
-      logFailure('second file sweep', err);
     }
 
     let clientsEmailed = 0;
@@ -360,12 +414,21 @@ export function createHandler(deps: HandlerDeps) {
       }
     }
 
+    try {
+      await purge(admin, known);
+      await removeFiles(body.workspaceId, accountIds); // and anything uploaded since the list
+    } catch (err) {
+      filesLeft = true;
+      logFailure('remove files', err);
+    }
+
     return json({
       deleted: true,
       workspaceName: deleted.workspace_name,
       clientsEmailed,
       emailsFailed,
       accountsNotDeleted,
+      filesLeft,
     });
   };
 }

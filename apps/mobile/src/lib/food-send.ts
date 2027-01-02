@@ -1,8 +1,9 @@
 // How one queued meal operation reaches the server, with the storage and table calls injected (food-api.ts wires
 // them to Supabase), so the rules are unit tested:
 // - a save uploads a new photo first (a repeated upload counts as done: each photo has its own file names), then
-//   inserts the meal; a meal already there (23505: an earlier try, or an edit) is updated instead, and an update that
-//   changes nothing (the meal is gone, or no longer the client's to change) is a refusal, never a silent success;
+//   inserts a new meal (one already there, 23505 from an earlier try, is updated instead) or updates an edited one (an
+//   edit never creates a meal); an update that changes nothing (the meal is gone, or no longer the client's to change)
+//   is a refusal, never a silent success;
 // - old photo files the meal no longer uses, and a deleted meal's files, are removed afterwards, best effort.
 import { CLIENT_PAUSED_MESSAGE, LABEL_KEYS, type LabelKey } from '@caltracker/shared';
 import { isPausedRefusal, reportPausedRefusal } from './access';
@@ -129,8 +130,8 @@ export async function sendFoodOpWith(db: FoodBackend, op: FoodOp, writerHere: ()
   if (!writerHere()) throw waitForWriter();
 
   const fields = mealFields(op);
-  const inserted = await db.insertMeal({ id: m.id, workspace_id: m.workspaceId, ...fields });
-  if (inserted?.code === '23505') {
+  const inserted = op.edit ? null : await db.insertMeal({ id: m.id, workspace_id: m.workspaceId, ...fields });
+  if (op.edit || inserted?.code === '23505') {
     const updated = await db.updateMeal(m.id, fields);
     if (updated.error) throw fail(updated.error, SAVE_REFUSED);
     // Nothing changed because the request went out as someone else: that is not a gone meal, it waits.

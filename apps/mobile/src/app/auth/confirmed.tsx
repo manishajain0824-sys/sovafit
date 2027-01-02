@@ -14,7 +14,7 @@ import type { ShownError } from '@/lib/error-shown';
 const confirmCode = oncePerCode((code: string) => completeConfirmation(supabase, code, { verifier: pkceVerifier }));
 
 // Opened by caltracker://auth/confirmed?code=... from the confirmation email (PKCE flow).
-// A successful exchange fires the session listener, which runs claimWorkspace() and enters the app.
+// A successful exchange fires the session listener, which reads the coach link and enters the app.
 export default function Confirmed() {
   const router = useRouter();
   // The route param is set on warm and cold opens; the linking URL is a fallback. Query string only (PKCE).

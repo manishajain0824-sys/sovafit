@@ -1,3 +1,4 @@
+import { selectionProps } from '../../../theme/selection';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useFocusEffect } from '@/lib/use-focus-effect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -58,8 +59,13 @@ export default function PostScreen() {
   const [error, setError] = useState<ShownError | null>(null);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
-  // The comment being edited (its words as they are now), and the new-comment words set aside while editing.
-  const [editing, setEditing] = useState<{ id: string; original: string; aside: string } | null>(null);
+  // The box as it is now, for a send or save that ends later: it must not clear words typed meanwhile.
+  const latest = useRef(draft);
+  useEffect(() => {
+    latest.current = draft;
+  }, [draft]);
+  // The comment being edited (its words as they are now), and the new-comment words and reply set aside while editing.
+  const [editing, setEditing] = useState<{ id: string; original: string; aside: string; reply: { id: string; name: string } | null } | null>(null);
   // The comment being answered (a reply goes under its top-level comment), and the words the reply starts with ("@Name ").
   const [replyingTo, setReplyingTo] = useState<{ id: string; name: string } | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -144,11 +150,9 @@ export default function PostScreen() {
     setError(null);
     // The database files a reply to a reply under its top-level comment and records who was answered.
     setReplyingTo({ id: c.id, name: c.authorName });
-    setDraft('');
     setTimeout(() => inputRef.current?.focus(), 50);
   };
   const stopReply = () => {
-    setDraft('');
     setReplyingTo(null);
     setError(null);
   };
@@ -156,11 +160,12 @@ export default function PostScreen() {
   const startEdit = (c: FeedComment) => {
     setReplyingTo(null);
     setError(null);
-    setEditing((prev) => ({ id: c.id, original: c.body, aside: prev ? prev.aside : draft }));
+    setEditing((prev) => ({ id: c.id, original: c.body, aside: prev ? prev.aside : draft, reply: prev ? prev.reply : replyingTo }));
     setDraft(c.body);
   };
   const stopEdit = () => {
     setDraft(editing?.aside ?? '');
+    setReplyingTo(editing?.reply ?? null);
     setEditing(null);
     setError(null);
   };
@@ -175,8 +180,14 @@ export default function PostScreen() {
       setError(null);
       try {
         await editComment(editing.id, edit.body);
-        setDraft(editing.aside);
-        setEditing(null);
+        // Still the words that were saved: back to what was set aside. Otherwise the box is left as it is.
+        if (latest.current === draft) {
+          setDraft(editing.aside);
+          setReplyingTo(editing.reply);
+          setEditing(null);
+        } else {
+          setEditing((prev) => (prev?.id === editing.id ? { ...prev, original: edit.body } : prev));
+        }
         await load();
       } catch (e) {
         setError({ code: 'comment_edit_failed', text: e instanceof Error ? e.message : undefined });
@@ -194,8 +205,12 @@ export default function PostScreen() {
     setError(null);
     try {
       await addComment(id, parsed.data, replyingTo?.id);
-      setDraft('');
-      setReplyingTo(null);
+      if (latest.current === draft) {
+        setDraft('');
+        setReplyingTo((prev) => (prev === replyingTo ? null : prev));
+      }
+      // An edit opened meanwhile set the sent words aside: they are posted, so they do not come back.
+      setEditing((prev) => (prev && prev.aside === draft ? { ...prev, aside: '', reply: null } : prev));
       await load();
     } catch {
       setError({ code: 'comment_save_failed' });
@@ -236,6 +251,7 @@ export default function PostScreen() {
       <View style={[styles.row, { gap: space[2], flexDirection: composerDirection(large) }, large && styles.stretch]}>
         <TextInput
           selectionColor={caret}
+          {...selectionProps}
           ref={inputRef}
           testID="comment-input"
           accessibilityLabel={editing ? 'Edit your comment' : replyingTo ? `Reply to ${replyingTo.name}` : 'Write a comment'}
@@ -340,6 +356,7 @@ export default function PostScreen() {
                   onDelete: async () => {
                     if (editing?.id === c.id) stopEdit();
                     if (replyingTo?.id === c.id) setReplyingTo(null);
+                    setEditing((prev) => (prev?.reply?.id === c.id ? { ...prev, reply: null } : prev));
                     await deleteComment(c.id);
                   },
                 })

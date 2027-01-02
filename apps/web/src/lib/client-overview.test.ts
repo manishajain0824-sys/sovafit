@@ -36,6 +36,14 @@ describe('loadClientOverview', () => {
     expect(asked.metric_entries).toEqual([0]);
   });
 
+  it('keeps every reading of a day for the chart to average, while the tiles keep one value', async () => {
+    const entry = (id: string, value: number, source: string, at: string) => ({ id, metric_key: 'weight_kg', value, measured_on: '2026-11-10', measured_at: null, source, created_at: at, origin: 'body_metrics', entered_by_role: 'coach', external_id: null });
+    const { db } = roundsDb({ metric_entries: [entry('a', 80, 'manual', '2026-11-10T08:00:00Z'), entry('b', 82, 'apple_health', '2026-11-10T09:00:00Z')] });
+    const data = await loadClientOverview(db, 'ws', ID, later({ client, details }), '2026-11-11');
+    expect(data?.readings.map((r) => r.value).sort()).toEqual([80, 82]);
+    expect(data?.scans.map((s) => s.values.weight_kg)).toEqual([80]);
+  });
+
   it('is null for a non-client even when a read failed (the page then shows "not found", not an error)', async () => {
     const { db } = roundsDb({}, { workouts: 'boom', metric_entries: 'boom' });
     expect(await loadClientOverview(db, 'ws', ID, later(null), '2026-11-11')).toBeNull();

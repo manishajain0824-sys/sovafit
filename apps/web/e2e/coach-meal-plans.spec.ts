@@ -52,12 +52,15 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
 
   // Monday lunch: a quick line, then a second option offered as a choice.
   await page.getByTestId('cell-1-Lunch').click();
-  const add = page.getByRole('region', { name: 'Add to Monday lunch' });
+  const add = page.getByRole('region', { name: 'Add lunch' });
   await add.getByRole('tab', { name: 'Quick line' }).click();
   await add.getByTestId('line-name').fill('Chicken wrap');
   await add.getByTestId('line-kcal').fill('780');
   await add.getByTestId('line-add').click();
+  await add.getByRole('tab', { name: 'Recipes' }).click();
+  await add.getByTestId('let-choose').click();
   await add.getByTestId('offer-choice').check();
+  await add.getByRole('tab', { name: 'Quick line' }).click();
   await add.getByTestId('line-name').fill('Tuna salad');
   await add.getByTestId('line-kcal').fill('600');
   await add.getByTestId('line-add').click();
@@ -74,7 +77,8 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
 
   // Tuesday snack: a recipe-book slot with a budget.
   await page.getByTestId('cell-2-Snack').click();
-  const book = page.getByRole('region', { name: 'Add to Tuesday snack' });
+  const book = page.getByRole('region', { name: 'Add snack' });
+  await book.getByTestId('let-choose').click();
   await book.getByTestId('book-toggle').check();
   await book.getByTestId('book-kcal').fill('250');
   await book.getByTestId('book-add').click();
@@ -135,7 +139,7 @@ test('a coach saves a Zigzag template with Daily calories (no client)', async ({
   await page.getByTestId('plan-name').fill(name);
   await page.getByTestId('plan-daily').fill('2000');
   await page.getByTestId('cell-1-Lunch').click();
-  const add = page.getByRole('region', { name: 'Add to Monday lunch' });
+  const add = page.getByRole('region', { name: 'Add lunch' });
   await add.getByRole('tab', { name: 'Quick line' }).click();
   await add.getByTestId('line-name').fill('Dal and rice');
   await add.getByTestId('line-kcal').fill('640');
@@ -185,7 +189,7 @@ for (const stall of [0, 400]) {
     await page.goto('/nutrition/plans/new');
     await page.getByTestId('plan-cycle').selectOption('4');
     await page.getByTestId('cell-1-Lunch').click();
-    const add = page.getByRole('region', { name: 'Add to Monday lunch' });
+    const add = page.getByRole('region', { name: 'Add lunch' });
     await add.getByRole('tab', { name: 'Quick line' }).click();
     await add.getByTestId('line-name').fill('Lentil soup');
     await add.getByTestId('line-kcal').fill('400');

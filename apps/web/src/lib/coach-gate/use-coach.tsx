@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { HEARTBEAT_MS, heartbeat, runGate, type GateCoach, type GateResult, type VouchAnswer } from './gate';
+import { COACH_CHANGED } from './refresh-coach';
 
 /** Asks the Worker's /api/vouch (src/worker/vouch.ts) to apply the sign-in rule and vouch for this session. */
 export async function askVouch(): Promise<VouchAnswer> {
@@ -80,6 +81,25 @@ export function useCoachGate(): CoachGateState {
       active = false;
     };
   }, [supabase, attempt]);
+
+  // The coach's own units changed (Sova's card): read the coach again, with the page left as it is meanwhile. A failed
+  // read keeps what is on screen; the next load has the new ones.
+  const ready = result?.kind === 'ready';
+  useEffect(() => {
+    if (!ready) return;
+    let active = true;
+    const onChanged = (e: Event) => {
+      e.preventDefault();
+      void runGate(supabase, askVouch, here())
+        .then((r) => active && r.kind === 'ready' && setResult(r))
+        .catch(() => {});
+    };
+    window.addEventListener(COACH_CHANGED, onChanged);
+    return () => {
+      active = false;
+      window.removeEventListener(COACH_CHANGED, onChanged);
+    };
+  }, [supabase, ready]);
 
   const sessionId = result?.kind === 'ready' ? result.coach.sessionId : null;
   useEffect(() => {

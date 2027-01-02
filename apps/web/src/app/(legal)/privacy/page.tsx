@@ -41,6 +41,12 @@ export default function PrivacyPage() {
           sessions in the app or on the coach website.
         </p>
         <p>
+          If you are a coach, Sovafit also keeps your <b>Sova use:</b> how many times you used Sova each day and what it
+          cost, kept 35 days, never what you asked. Each of your assistant chats is deleted
+          90 days after its last message. Only you can see them.
+          Sovafit staff don’t read them. You can delete one chat or all of them at any time.
+        </p>
+        <p>
           When something breaks, we also get a crash report: the kind of error and where in our code it happened, never what
           was on your screen or anything you typed. It follows the same &ldquo;Share anonymous usage statistics&rdquo; switch.
         </p>
@@ -52,6 +58,12 @@ export default function PrivacyPage() {
           group chat, the other members see your first name and photo, even if you never write, and the messages and reactions you send.
           Those messages stay in the chat after you leave it. Sovafit staff look at accounts only to fix problems, and we keep a log of key staff actions, such as opening an
           account in support view.
+        </p>
+        <p>
+          <b>Turning Sova off for your data:</b> you can stop Sova looking up your data from then on, at any
+          time in the app: Profile, then “My coach’s AI assistant may read my data”. What your coach types to
+          Sova, or what is written in other people’s messages that Sova reads, can still reach Anthropic and may
+          mention you. Your coach can still see your data and help you as before.
         </p>
       </LegalSection>
       <LegalSection title="Apple Health and Health Connect">
@@ -84,6 +96,27 @@ export default function PrivacyPage() {
           Supabase (database and file storage), Cloudflare (website), Resend (emails), Apple (iPhone notifications), Google
           (Android notifications, through Firebase Cloud Messaging), Google Play (Android app downloads and updates) and
           PostHog (usage statistics). They only process data to run Sovafit.
+        </p>
+        <p>
+          <b>Sova, the AI assistant for coaches:</b> your coach can ask Sova, an AI assistant in Sovafit, about
+          their clients. To answer, Sovafit sends what your coach types and the data needed for the question to
+          Anthropic (the company behind Claude, in the United States): your name and whether you are active,
+          when you joined and last trained, your workouts from the last 7 days (names, done or missed) and
+          recent messages between you and your coach. Sova also uses your calorie targets, meal and workout plans and
+          food notes to build plans for your coach. Anything written in your messages is included. Photos, documents,
+          health app readings, body measurements, email addresses and phone numbers are not looked up by Sova. Anthropic says it does not train its
+          models on this data by default and normally deletes it within 30 days; content it flags for misuse can
+          be kept longer.
+        </p>
+        <p>
+          Your coach’s conversations with the AI assistant can include details about you. They are saved in Sovafit so your
+          coach can come back to them, and only that coach can read them. Chats linked to you are deleted when you leave your
+          coach or delete your account, and every chat is
+          deleted 90 days after its last message (backup copies expire within 12 months after that). A message Sova drafts is sent to you only
+          when your coach confirms it. When your coach rates an answer from Sova with a thumb up or down, we keep the kind
+          of answer, the thumb and any reason they pick, linked to your coach’s account. Your coach’s question is kept
+          only if they choose to share it with Sovafit; it may mention you, and only Sovafit staff can read it. We delete
+          all of this after 30 days, and at once if your coach deletes their account.
         </p>
       </LegalSection>
       <LegalSection title="Deleting your data">

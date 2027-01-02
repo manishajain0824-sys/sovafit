@@ -28,6 +28,8 @@ const MAIN_TAB: Record<AdminRole, TabId> = { owner: 'business', support: 'suppor
 /** Today's pages. `fallback` = where the link goes for a role without its tab, so nobody loses a page. */
 const PAGES: ReadonlyArray<{ href: string; label: string; tab: TabId; fallback: TabId; ownerOnly?: true }> = [
   { href: '/overview', label: 'Overview', tab: 'business', fallback: 'support' },
+  // Sova's cost sits with the business (drawing admin-usage-v2); any admin can read it, as the Coaches page.
+  { href: '/sova-use', label: 'Sova use', tab: 'business', fallback: 'support' },
   { href: '/coaches', label: 'Coaches', tab: 'support', fallback: 'business' },
   { href: '/clients', label: 'Clients', tab: 'support', fallback: 'business' },
   { href: '/billing', label: 'Billing log', tab: 'billing', fallback: 'billing', ownerOnly: true },

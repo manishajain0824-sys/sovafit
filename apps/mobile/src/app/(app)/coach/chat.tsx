@@ -38,7 +38,7 @@ import { palette, pressedOpacity, space } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-const ACTION_LABELS: Record<PhoneMenuItem, string> = { copy: 'Copy', edit: 'Edit', delete: 'Delete message', report: 'Report', block: 'Block', reply: 'Reply' };
+const ACTION_LABELS: Record<PhoneMenuItem, string> = { copy: 'Copy', edit: 'Edit', delete: 'Delete message', remove: 'Remove message', report: 'Report', block: 'Block', reply: 'Reply' };
 const say = (message: string) => Alert.alert(message);
 const NO_REACTIONS: Readonly<Record<string, readonly MessageReactionRow[]>> = {};
 const never = () => Promise.resolve();
@@ -153,7 +153,7 @@ export default function CoachChat() {
   const heldKey = hold.shownKey;
 
   const loadEarlier = chat?.loadEarlier ?? never;
-  const replies = useChatReplies<ChatRow>({ kind: 'message', messages: sent, rows, listRef: hold.list.ref, hasMore, loadEarlier, rereadOn: chat?.offPage ?? 0 });
+  const replies = useChatReplies<ChatRow>({ kind: 'message', messages: sent, rows, listRef: hold.list.ref, hasMore, loadEarlier, rereadOn: chat?.offPage ?? 0, changes: chat?.quoteChanges });
   const signed = useMemo(() => [...new Set([...paths, ...replies.paths])], [paths, replies.paths]);
   const urls = useSignedUrls(signed);
   const quoteName = () => first ?? 'Your coach';
@@ -200,6 +200,7 @@ export default function CoachChat() {
       edit: () => actions.startEdit(m),
       delete: () => actions.askDelete(m.id),
       // Never offered in this chat (menuOf above).
+      remove: actions.close,
       report: actions.close,
       block: actions.close,
     };

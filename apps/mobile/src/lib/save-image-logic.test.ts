@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SAVED_CARD_PX, SAVE_MESSAGES, captureOptions, captureSize, saveCard, saveDeniedTitle, saveMessages, type SaveImageDeps } from './save-image-logic';
+import { SAVED_CARD_PX, SAVED_STORY_PX, SAVE_MESSAGES, captureOptions, captureSize, saveCard, saveDeniedTitle, saveMessages, type SaveImageDeps } from './save-image-logic';
 
 function deps(over: Partial<SaveImageDeps> = {}): SaveImageDeps & { calls: string[] } {
   const calls: string[] = [];
@@ -121,5 +121,13 @@ describe('captureSize: every saved card is 1080 × 1350 pixels', () => {
   it('keeps 4:5', () => {
     const s = captureSize('ios', 3);
     expect(s.width / s.height).toBeCloseTo(0.8, 9);
+  });
+});
+
+describe('the year recap saves story-sized pictures', () => {
+  it('1080 × 1920 pixels (9:16) on every phone', () => {
+    expect(SAVED_STORY_PX).toEqual({ width: 1080, height: 1920 });
+    expect(captureOptions('story', false, 'ios', 3)).toEqual({ format: 'png', quality: 1, result: 'tmpfile', useRenderInContext: false, width: 360, height: 640 });
+    expect(captureOptions('story', true, 'android', 2.625)).toMatchObject({ width: 1080, height: 1920 });
   });
 });

@@ -61,7 +61,6 @@
 .number { font-size: var(--ct-size-big-number); font-family: var(--ct-family-big-number); font-weight: var(--ct-weight-big-number); font-variant-numeric: tabular-nums; line-height: 1.1; }
 .unit { font-size: var(--ct-size-caption); font-weight: var(--ct-weight-section-heading); color: var(--ct-ink-muted); }
 .spark { grid-area: spark; justify-self: end; width: 96px; height: 36px; }
-.spark polyline { stroke: var(--ct-meter); }
 .meta { grid-area: meta; font-size: var(--ct-size-caption); color: var(--ct-ink-muted); }
 .notYet { grid-area: value; font-size: var(--ct-size-body); color: var(--ct-ink-muted); }
 .logHint { font-weight: var(--ct-weight-button); color: var(--ct-ink); }
@@ -206,3 +205,6 @@
   .card { position: relative; border: 1px solid var(--ct-card-edge); box-shadow: var(--ct-shadow-md), inset 0 1px 0 var(--ct-card-highlight); }
   .card::after { content: ''; position: absolute; inset: auto 0 0 0; height: 16px; border-radius: 0 0 var(--ct-radius-card) var(--ct-radius-card); border-bottom: 3.5px solid var(--ct-accent-small-line); pointer-events: none; }
 }
+
+/* The chart's own card (drawing 30 Dec): soft gradient; the curved accent line comes from .card-accent. */
+.chartCard { gap: var(--ct-space-2); padding: var(--ct-space-4) var(--ct-space-4) var(--ct-space-3) 18px; border-radius: 20px; background: linear-gradient(120deg, color-mix(in srgb, var(--ct-primary) 9%, var(--ct-card)), var(--ct-card) 55%); }

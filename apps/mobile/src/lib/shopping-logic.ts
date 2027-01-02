@@ -1,6 +1,6 @@
 // Shopping list (screen 6): turns the meal plan's week into the shared ShoppingMeal days, and the merged plan lines plus
 // the client's saved rows (ticks and own items) into what the screen shows. Summing and amounts live in packages/shared.
-import { addDays, countedItems, formatShoppingAmount, servingLabelGrams, shoppingFromText, type IsoDate, type ShoppingLine, type ShoppingMeal } from '@caltracker/shared';
+import { addDays, countedItems, formatShoppingAmount, servingLabelGrams, shoppingFromText, type AddedRecipe, type IsoDate, type ShoppingLine, type ShoppingMeal } from '@caltracker/shared';
 import { dayOf, type MobilePlanItem, type PlanData } from './meal-plan-logic';
 
 /** A shopping_list_items row as read. */
@@ -64,7 +64,18 @@ export function shoppingSources(days: readonly (readonly ShoppingMeal[])[]): { v
 }
 
 /** One row on the screen. `itemId`: the saved row (own item, or a plan line's tick), null for a plan line never ticked. */
-export type ShoppingRow = { key: string; name: string; sub: string; amount: string; checked: boolean; own: boolean; itemId: string | null; planKey: string | null };
+export type ShoppingRow = {
+  key: string;
+  name: string;
+  sub: string;
+  amount: string;
+  checked: boolean;
+  own: boolean;
+  itemId: string | null;
+  planKey: string | null;
+  /** The recipes the client added that are in this line. */
+  added?: AddedRecipe[];
+};
 
 /** Ticks wait for the save before: a second tap would update a placeholder row, and its undo could drop the saved tick. */
 export function canToggleRow(row: Pick<ShoppingRow, 'itemId'>, saving: boolean): boolean {
@@ -81,7 +92,7 @@ export function shoppingRows(lines: readonly ShoppingLine[], items: readonly Sho
     .map((i): ShoppingRow => ({ key: `own:${i.id}`, name: i.name, sub: 'Added by you', amount: i.amount ?? '', checked: i.checked, own: true, itemId: i.id, planKey: null }));
   const plan = lines.map((l): ShoppingRow => {
     const t = ticks.get(l.key);
-    return { key: `plan:${l.key}`, name: l.name, sub: shoppingFromText(l), amount: formatShoppingAmount(l.qty, l.unit), checked: t?.checked ?? false, own: false, itemId: t?.id ?? null, planKey: l.key };
+    return { key: `plan:${l.key}`, name: l.name, sub: shoppingFromText(l), amount: formatShoppingAmount(l.qty, l.unit), checked: t?.checked ?? false, own: false, itemId: t?.id ?? null, planKey: l.key, ...(l.added ? { added: l.added } : {}) };
   });
   const all = [...own, ...plan];
   return { toBuy: all.filter((r) => !r.checked), have: all.filter((r) => r.checked), total: all.length };

@@ -13,6 +13,7 @@ export const POP_UP_PAGES = [
   'food/goals',
   'meal-plan/swap',
   'meal-plan/from-plan',
+  'year-recap',
 ];
 const popUps = new Set(POP_UP_PAGES);
 

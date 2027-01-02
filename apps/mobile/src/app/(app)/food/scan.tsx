@@ -1,9 +1,10 @@
 import { PermissionStatus, useCameraPermissions } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { barcodeLookupChain, foodLoadErrorMessage, type LoggableFood } from '@caltracker/shared';
+import { sheetEdges } from '@/components/ui/sheet-edges';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { ScanViewfinder } from '@/components/food/scan-viewfinder';
 import { painterCardStyle } from '@/components/ui/painter-style';
@@ -13,6 +14,7 @@ import { font, foodText } from '@/components/food/food-type';
 import { Button, Card, ErrorText, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { resolveScan, type ScanResult } from '@/lib/barcode-scan';
+import { foodFlowParams } from '@/lib/custom-food-form';
 import { FoodCallError, keepScannedQuietly, lookupBarcode, lookupWorkspaceBarcode } from '@/lib/food-items-api';
 import { setPickedFood, setScannedNote } from '@/lib/food-pick';
 import { useLabelPhoto } from '@/lib/label-photo-flag';
@@ -33,7 +35,9 @@ type Phase = { kind: 'scanning' } | { kind: 'looking' } | { kind: 'not_found'; c
 export default function ScanFoodScreen() {
   const { scheme } = useTheme();
   const router = useRouter();
-  const params = useLocalSearchParams<{ day?: string }>();
+  const params = useLocalSearchParams<{ day?: string; pick?: string }>();
+  // Handed on to every screen opened from here (the day, and a recipe pick).
+  const flow = foodFlowParams(params);
   const labelPhoto = useLabelPhoto();
   const { session, workspace } = useSession();
   const workspaceId = workspace?.workspaceId ?? null;
@@ -72,7 +76,7 @@ export default function ScanFoodScreen() {
           // Kept in Saved > Foods (best effort: a scan still works offline or before the table exists).
           // The food opens at once; its page says "Saved" if that happens within ~1 s. Errors are swallowed.
           if (me) setScannedNote(keepScannedQuietly(me, r.food.versionId));
-          router.replace({ pathname: '/food/detail', params: params.day ? { day: params.day } : {} });
+          router.replace({ pathname: '/food/detail', params: flow });
           return;
         }
         setPhase(r.kind === 'not_found' ? { kind: 'not_found', code: r.code } : { kind: 'invalid' });
@@ -81,7 +85,7 @@ export default function ScanFoodScreen() {
         setPhase({ kind: 'error', text: foodLoadErrorMessage(e instanceof FoodCallError ? e.code : null, e instanceof FoodCallError && e.noSignal) });
       }
     },
-    [router, params.day, workspaceId, me],
+    [router, params.day, params.pick, workspaceId, me],
   );
 
   const again = () => {
@@ -98,7 +102,7 @@ export default function ScanFoodScreen() {
       <CloseButton testID="scan-close" onPress={() => router.back()} />
     </View>
   );
-  const byName = <TextButton title="Search by name" testID="scan-by-name" onPress={() => router.replace({ pathname: '/food/search', params: params.day ? { day: params.day } : {} })} />;
+  const byName = <TextButton title="Search by name" testID="scan-by-name" onPress={() => (flow.pick ? router.back() : router.replace({ pathname: '/food/search', params: flow }))} />;
 
   let body;
   if (!permission) {
@@ -118,7 +122,7 @@ export default function ScanFoodScreen() {
       </View>
     );
   } else if (phase.kind === 'not_found') {
-    const create = () => router.replace({ pathname: '/food/custom', params: { barcode: phase.code } });
+    const create = () => router.replace({ pathname: '/food/custom', params: { barcode: phase.code, ...flow } });
     const words = (
       <>
         <Text style={font(800, 18)} accessibilityRole="header">
@@ -131,7 +135,7 @@ export default function ScanFoodScreen() {
     body = labelPhoto ? (
       <Card variant="hero" style={styles.panel} testID="scan-not-found">
         {words}
-        <Button title="Photograph the label" testID="scan-label" onPress={() => router.replace({ pathname: '/food/label', params: { barcode: phase.code, ...(params.day ? { day: params.day } : {}) } })} />
+        <Button title="Photograph the label" testID="scan-label" onPress={() => router.replace({ pathname: '/food/label', params: { barcode: phase.code, ...flow } })} />
         <Button title="Create a food" variant="secondary" testID="scan-create" onPress={create} />
         <Button title="Scan again" variant="secondary" testID="scan-again" onPress={again} />
         {byName}
@@ -175,7 +179,7 @@ export default function ScanFoodScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.fill} edges={['left', 'right', 'bottom']}>
+    <SafeAreaView style={styles.fill} edges={sheetEdges(Platform.OS)}>
       <View style={[styles.fill, styles.column]}>
         {header}
         {body}

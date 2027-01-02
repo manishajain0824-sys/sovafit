@@ -81,7 +81,6 @@
 .tile dd { margin: 0; }
 .tileValue { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--ct-space-1); font-size: 17px; font-weight: var(--ct-weight-button); font-variant-numeric: tabular-nums; }
 .tileValue .delta { margin: 0; }
-.tileSpark { color: var(--ct-brand); }
 .spark { display: block; width: 100%; height: 24px; }
 .wideOnly { display: none; }
 .narrowOnly { display: block; }

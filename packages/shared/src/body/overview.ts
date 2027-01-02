@@ -21,7 +21,7 @@ export const OVERVIEW_PERIOD_LABELS: Record<OverviewPeriod, string> = {
   '1y': 'Last year',
   all: 'All time',
 };
-const PERIOD_DAYS: Record<OverviewPeriod, number | null> = { '4w': 28, '3m': 91, '1y': 365, all: null };
+export const PERIOD_DAYS: Record<OverviewPeriod, number | null> = { '4w': 28, '3m': 91, '1y': 365, all: null };
 
 export type OverviewScan = { measuredOn: IsoDate; createdAt: string; values: Record<string, number> };
 export type MetricOverview = {

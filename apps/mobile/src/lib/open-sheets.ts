@@ -9,7 +9,16 @@ type OnAside = (gone: (() => void) | null) => void;
 export function createOpenSheets() {
   const opened = new Set<() => void>();
   const sheets = new Map<OnAside, () => void>();
+  const covers = new Set<object>();
   return {
+    /** A sheet, dialog or page above them is up (components/edge-back leaves the screen under it alone). */
+    any: (): boolean => sheets.size > 0 || covers.size > 0,
+    /** The page above all sheets ("One quick thing"): counts for any(), but is not a sheet. */
+    cover(): () => void {
+      const c = {};
+      covers.add(c);
+      return () => void covers.delete(c);
+    },
     /** A sheet is on screen until the returned function is called; told when to step aside and when to come back. */
     open(onAside: OnAside): () => void {
       sheets.set(onAside, () => undefined);

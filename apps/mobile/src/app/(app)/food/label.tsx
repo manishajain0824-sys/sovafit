@@ -1,16 +1,18 @@
 import { useCameraPermissions, type CameraView } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { readLabel, type LabelPass, type LabelReading } from '@caltracker/shared';
 import { shadow } from '@caltracker/design-tokens';
+import { sheetEdges } from '@/components/ui/sheet-edges';
 import { font, foodText } from '@/components/food/food-type';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { ColumnOption, LABEL_CAMERA_MAX_SCALE, LabelViewfinder, PhotoButton } from '@/components/food/label-ui';
 import { Button, Card, TextButton } from '@/components/ui';
 import { CloseButton } from '@/components/ui/nav-buttons';
 import { cleanBarcode } from '@/lib/barcode-scan';
+import { foodFlowParams } from '@/lib/custom-food-form';
 import { deviceRegion } from '@/lib/device-region';
 import { setLabelDraft } from '@/lib/label-draft-store';
 import { columnLine, columnNote, columnQuestion, draftFrom, labelOutcome, mergeDrafts, missingLine, unclearLine, type LabelDraft, type LabelOutcome } from '@/lib/label-flow';
@@ -36,7 +38,8 @@ type Phase =
 export default function LabelPhotoScreen() {
   const { scheme } = useTheme();
   const router = useRouter();
-  const params = useLocalSearchParams<{ barcode?: string; day?: string }>();
+  const params = useLocalSearchParams<{ barcode?: string; day?: string; pick?: string }>();
+  const flow = foodFlowParams(params);
   const labelPhoto = useLabelPhoto();
   const [permission] = useCameraPermissions();
   const [phase, setPhase] = useState<Phase>({ kind: 'camera' });
@@ -58,14 +61,14 @@ export default function LabelPhotoScreen() {
 
   const barcode = cleanBarcode(params.barcode);
   // As the scanner's own "Create a food": the barcode goes with the form (saved with the food, not shown).
-  const formParams = barcode ? { barcode } : {};
+  const formParams = { ...(barcode ? { barcode } : {}), ...flow };
   // The camera was allowed on the scanner, the only way here. If it no longer is, the scanner asks (its own words).
   // Label photo off for this account (label-photo-flag.ts), e.g. opened by a link: back to the scanner too.
   const allowed = !!permission?.granted && labelPhoto;
   const back = permission !== null && !allowed;
   useEffect(() => {
-    if (back) router.replace({ pathname: '/food/scan', params: params.day ? { day: params.day } : {} });
-  }, [back, router, params.day]);
+    if (back) router.replace({ pathname: '/food/scan', params: flow });
+  }, [back, router, params.day, params.pick]);
 
   const openForm = (draft: LabelDraft) => {
     setLabelDraft(draft);
@@ -207,7 +210,7 @@ export default function LabelPhotoScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.fill} edges={['left', 'right', 'bottom']}>
+    <SafeAreaView style={styles.fill} edges={sheetEdges(Platform.OS)}>
       <View style={[styles.fill, styles.column]}>
         <View style={styles.head}>
           <Text style={[foodText.title, styles.flex]} accessibilityRole="header" maxFontSizeMultiplier={LABEL_CAMERA_MAX_SCALE}>

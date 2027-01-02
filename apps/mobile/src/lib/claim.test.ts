@@ -14,7 +14,7 @@ vi.mock('./supabase', () => {
 });
 vi.mock('./platform-copy', () => ({ HEALTH_APP: 'Apple Health' }));
 
-import { currentWorkspace, joinQuestion, pendingInvite } from './claim';
+import { currentWorkspace, joinConfirmedCoach, joinQuestion, pendingInvite, refusedMessage } from './claim';
 
 beforeEach(() => {
   rpc.mockReset();
@@ -36,6 +36,55 @@ describe('pendingInvite', () => {
     expect(await pendingInvite()).toBeNull();
     rpc.mockResolvedValue({ data: null, error: { message: 'x' } });
     expect(await pendingInvite()).toBeNull();
+  });
+});
+
+describe('joinConfirmedCoach', () => {
+  const okRow = { outcome: 'ok', workspace_id: 'w1', workspace_name: 'Luca Fitness' };
+
+  it('from the invite link: sends that link, never "any invite"', async () => {
+    rpc.mockResolvedValue({ data: [okRow], error: null });
+    expect(await joinConfirmedCoach({ token: 'tok' })).toEqual({ ok: true, workspace: { workspaceId: 'w1', workspaceName: 'Luca Fitness' } });
+    expect(rpc.mock.calls).toEqual([['join_confirmed_coach', { p_token: 'tok' }]]);
+  });
+
+  it('from Home: sends the coach that was shown', async () => {
+    rpc.mockResolvedValue({ data: [okRow], error: null });
+    await joinConfirmedCoach({ workspaceId: 'w1' });
+    expect(rpc.mock.calls).toEqual([['join_confirmed_coach', { p_workspace_id: 'w1' }]]);
+  });
+
+  it.each(['not_found', 'used', 'expired', 'coach_account', 'other_coach'])('says why not: %s', async (outcome) => {
+    rpc.mockResolvedValue({ data: [{ outcome, workspace_id: null, workspace_name: null }], error: null });
+    expect(await joinConfirmedCoach({ token: 'tok' })).toEqual({ ok: false, reason: outcome });
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('an answer this app does not know is a plain failure', async () => {
+    rpc.mockResolvedValue({ data: [{ outcome: 'email_mismatch', workspace_id: null, workspace_name: null }], error: null });
+    expect(await joinConfirmedCoach({ token: 'tok' })).toEqual({ ok: false, reason: 'server' });
+    rpc.mockResolvedValue({ data: [], error: null });
+    expect(await joinConfirmedCoach({ token: 'tok' })).toEqual({ ok: false, reason: 'server' });
+  });
+
+  it('throws when the call fails, and tries nothing else', async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'x', code: 'PGRST202' } });
+    await expect(joinConfirmedCoach({ token: 'tok' })).rejects.toMatchObject({ code: 'PGRST202' });
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('refusedMessage', () => {
+  const asked = { workspaceId: 'w1', workspaceName: 'Luca Fitness' };
+  const expired = 'This invite has expired. Ask your coach to send a new one.';
+
+  it('is the plain reason while the same coach, or none, is on the screen', () => {
+    expect(refusedMessage({ asked, reason: 'expired' }, asked)).toBe(expired);
+    expect(refusedMessage({ asked, reason: 'expired' }, null)).toBe(expired);
+  });
+
+  it('names the coach it is about when the question is now about another one', () => {
+    expect(refusedMessage({ asked, reason: 'expired' }, { workspaceId: 'w2', workspaceName: 'Other' })).toBe(`Luca Fitness: ${expired}`);
   });
 });
 

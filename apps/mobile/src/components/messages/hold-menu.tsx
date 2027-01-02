@@ -82,8 +82,8 @@ export function ReactionTray({ mine, onPick }: { mine: ReactionKey | null; onPic
 
 export type HoldAction = { item: PhoneMenuItem; label: string; onPress: () => void };
 
-const ICONS: Record<PhoneMenuItem, MenuIconName> = { reply: 'reply', copy: 'copy', edit: 'pencil', delete: 'bin', report: 'flag', block: 'block' };
-const RED: ReadonlySet<PhoneMenuItem> = new Set(['delete', 'block']);
+const ICONS: Record<PhoneMenuItem, MenuIconName> = { reply: 'reply', copy: 'copy', edit: 'pencil', delete: 'bin', remove: 'bin', report: 'flag', block: 'block' };
+const RED: ReadonlySet<PhoneMenuItem> = new Set(['delete', 'remove', 'block']);
 
 /** The actions under the held message: one card, a row each, delete and block in red. */
 export function ActionMenu({ actions }: { actions: readonly HoldAction[] }) {

@@ -1,7 +1,7 @@
 // Shopping list (screen 6). Reads the week's plan and what it points at (recipe versions, their ingredients, coach meals:
 // all readable by the client under the existing RLS), and reads and writes the client's own shopping_lists /
-// shopping_list_items rows directly under RLS (client-only; a coach gets no rows).
-import { addDays, type IsoDate, type NewOwnItem, type ShoppingRecipe } from '@caltracker/shared';
+// shopping_list_items / shopping_list_recipes rows directly under RLS (client-only; a coach gets no rows).
+import { addDays, type EntryBookRef, type IsoDate, type NewOwnItem, type RecipeEntry, type ShoppingRecipe } from '@caltracker/shared';
 import { FoodCallError } from './food-items-api';
 import { fetchPlanData } from './meal-plan-api';
 import type { PlanData } from './meal-plan-logic';
@@ -137,4 +137,41 @@ export async function addOwnItems(rows: NewOwnItem[]): Promise<ShoppingItemRow[]
   const { data, error } = await supabase.from('shopping_list_items').insert(rows).select(ITEM_COLUMNS);
   if (error) throw toError(error);
   return data as ShoppingItemRow[];
+}
+
+/** A recipe on a list, as saved: only "recipe X at N servings". */
+export type ListRecipe = RecipeEntry & { listId: string };
+export type EntryRecipes = { book: EntryBookRef[]; versions: Record<string, ShoppingRecipe> };
+
+/**
+ * The added recipes as they are now: name, current version and ingredients. Read by recipe id, so it needs no meal plan.
+ * A recipe the client can no longer read is left out.
+ */
+export async function fetchEntryRecipes(recipeIds: readonly string[]): Promise<EntryRecipes> {
+  if (recipeIds.length === 0) return { book: [], versions: {} };
+  const r = await supabase.from('recipes').select('id, name, current_version_id').in('id', [...recipeIds]).is('deleted_at', null);
+  if (r.error) throw toError(r.error);
+  const book = r.data.flatMap((x) => (x.current_version_id ? [{ recipeId: x.id, versionId: x.current_version_id, name: x.name }] : []));
+  const { recipes } = await fetchShoppingSources(book.map((b) => b.versionId), []);
+  return { book, versions: recipes };
+}
+
+/** The recipes on the given lists, and what their lines are worked out from. */
+export async function fetchListRecipes(listIds: readonly string[]): Promise<EntryRecipes & { entries: ListRecipe[] }> {
+  if (listIds.length === 0) return { entries: [], book: [], versions: {} };
+  const { data, error } = await supabase.from('shopping_list_recipes').select('list_id, recipe_id, servings').in('list_id', [...listIds]).order('created_at');
+  if (error) throw toError(error);
+  const entries = data.map((x) => ({ listId: x.list_id, recipeId: x.recipe_id, servings: Number(x.servings) }));
+  return { entries, ...(await fetchEntryRecipes([...new Set(entries.map((e) => e.recipeId))])) };
+}
+
+/** Adds a recipe to a list, or replaces its servings; in the same transaction the ticks of `untick` (its lines) are cleared. */
+export async function setListRecipe(listId: string, recipeId: string, servings: number, untick: readonly string[]): Promise<void> {
+  const { error } = await supabase.rpc('set_shopping_recipe', { p_list: listId, p_recipe: recipeId, p_servings: servings, p_untick: [...untick] });
+  if (error) throw toError(error);
+}
+
+export async function removeListRecipe(listId: string, recipeId: string): Promise<void> {
+  const { error } = await supabase.from('shopping_list_recipes').delete().eq('list_id', listId).eq('recipe_id', recipeId);
+  if (error) throw toError(error);
 }

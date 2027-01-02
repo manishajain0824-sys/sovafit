@@ -2,7 +2,8 @@
  * Tests only: a tiny hook runtime, so a component or hook can be rendered for real (its state, render-phase updates
  * and effects run in order) without a React renderer in the mobile workspace. Install it with
  * `vi.mock('react', async (orig) => ({ ...(await orig()), ...(await import('./fake-hooks')).hooks }))`, then
- * `mount(fn)` and read `result()` after each step. Covers useState, useRef, useMemo, useCallback, useEffect and useLayoutEffect.
+ * `mount(fn)` and read `result()` after each step. Covers useState, useRef, useMemo, useCallback, useEffect, useLayoutEffect
+ * and useSyncExternalStore.
  */
 type Slot = { value?: unknown; deps?: readonly unknown[] | undefined; cleanup?: (() => void) | void };
 type Effect = () => void;
@@ -72,6 +73,17 @@ export const hooks = {
   },
   useCallback<T>(fn: T, deps: readonly unknown[]): T {
     return hooks.useMemo(() => fn, deps);
+  },
+  useSyncExternalStore<T>(subscribe: (changed: () => void) => () => void, getSnapshot: () => T): T {
+    const s = slot();
+    if (s.deps === undefined) {
+      s.deps = [subscribe];
+      s.cleanup = subscribe(() => {
+        if (rendering) dirty = true;
+        else render();
+      });
+    }
+    return getSnapshot();
   },
   // No paint here: a layout effect runs like any effect.
   useLayoutEffect(effect: () => (() => void) | void, deps?: readonly unknown[]) {

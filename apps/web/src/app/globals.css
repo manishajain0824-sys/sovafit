@@ -198,3 +198,23 @@ button.chip::before { content: ''; position: absolute; inset: -8px 0; }
 :root { --mt: url('/art/mountain-light.webp'); }
 :root[data-theme='dark'] { --mt: url('/art/mountain-dark.webp'); }
 @media (prefers-color-scheme: dark) { :root[data-theme='system'] { --mt: url('/art/mountain-dark.webp'); } }
+
+/* Sova's drawer (components/sova) docks on wide screens: while it is open the page narrows beside it, as drawn
+   (drawing v3, desk); narrower screens keep it over the page. */
+@media (min-width: 1024px) {
+  html[data-sova-dock] body { padding-right: 470px; }
+}
+
+/* Sova's floating button (components/sova): only while Sova is on (html[data-sova]) every page keeps room under its last
+   thing so it scrolls clear, toasts sit above it (--sova-clear) and right-hand save/send buttons keep left of it
+   (--sova-gutter). Off: none of these exist. A page that fills the window does not scroll; its own controls move. */
+html[data-sova] { --sova-clear: 96px; --sova-gutter: 64px; }
+@media (max-width: 599.98px) {
+  html[data-sova] { --sova-clear: calc(148px + env(safe-area-inset-bottom)); }
+}
+@media (min-width: 600px) {
+  html[data-sova] main#main-content:not(:has([data-fills-window])) { padding-bottom: var(--sova-clear); }
+}
+@media (max-width: 599.98px) {
+  html[data-sova] main#main-content:not(:has([data-fills-window][data-screen='thread'])) { padding-bottom: var(--sova-clear); }
+}

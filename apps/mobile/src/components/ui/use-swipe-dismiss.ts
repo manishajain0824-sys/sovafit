@@ -19,6 +19,8 @@ export function useSwipeDismiss(onDismiss: () => void) {
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_e, g) => claimsSwipe(g.dx, g.dy),
+        // Keeps a swipe that began near the screen edge: it dismisses, it is not "back" (components/edge-back).
+        onPanResponderTerminationRequest: () => false,
         onPanResponderMove: (_e, g) => {
           if (!reduce.current) pos.setValue(clampDrag(g.dx, g.dy));
         },
