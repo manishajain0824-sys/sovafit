@@ -12,6 +12,7 @@ import { Button, Card } from '@/components/ui';
 import { ChevronIcon } from '@/components/ui/icons';
 import { Sticker } from '@/components/stickers/sticker';
 import { signedUrls } from '@/lib/community-api';
+import { useCommunityRecipes } from '@/lib/use-new-stickers';
 import { infoSheetNext } from '@/lib/photo-carousel';
 import { galleryPlan, listWasCut, seeAllExercises } from '@/lib/post-gallery';
 import { cardInfoSheet, feedStickerCard } from '@/lib/sticker-card-logic';
@@ -20,6 +21,7 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { palette, pressedOpacity, stickerCardColors } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 import { PostGallery, type GalleryPage } from './post-gallery';
+import { RecipeFeedCard } from './recipe-feed-card';
 
 const CARD_STICKER_SIZE = 96;
 
@@ -263,6 +265,8 @@ function StickerWithInfo({ data, bare, enlarge }: { data: NonNullable<ReturnType
 
 function OlderCardView({ card, units, authorName, bare }: { card: CommunityCard; units: Units; authorName: string; bare?: boolean }) {
   const { text, space, radius } = useTheme();
+  const sharing = useCommunityRecipes();
+  if (card.kind === 'recipe' && sharing) return <RecipeFeedCard card={card} units={units} authorName={authorName} />;
   const c = cardText(card, units, authorName);
   return (
     <View style={[styles.card, bare ? styles.bareCard : { borderRadius: radius.card }, { padding: space[4], gap: space[3] }]} testID="community-card">

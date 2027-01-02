@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { communityRecipesOn } from '@caltracker/shared';
 import { useEffect, useState } from 'react';
-import { NEW_STICKERS_KEY, STICKER_SET2_KEY, newStickersOn, parseNewStickers, stickerSet2On } from './new-stickers';
+import { COMMUNITY_RECIPES_KEY, NEW_STICKERS_KEY, STICKER_SET2_KEY, newStickersOn, parseNewStickers, stickerSet2On } from './new-stickers';
 import { supabase } from './supabase';
 
 /**
@@ -37,3 +38,6 @@ export const useNewStickers = gateHook(NEW_STICKERS_KEY, 'new_stickers_min_build
 
 /** Whether sticker set 2 is granted yet (app_config.sticker_set2_min_build; null, as it ships, is off). */
 export const useStickerSet2 = gateHook(STICKER_SET2_KEY, 'sticker_set2_min_build', stickerSet2On);
+
+/** Whether recipes can be shared yet (app_config.community_recipes_min_build; null, as it ships, is off). */
+export const useCommunityRecipes = gateHook(COMMUNITY_RECIPES_KEY, 'community_recipes_min_build', communityRecipesOn);

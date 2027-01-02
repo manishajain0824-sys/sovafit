@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { AccessibilityInfo, Animated, Easing, Keyboard, PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Keyboard, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { RecipeStep } from '@caltracker/shared';
 import { useReduceMotion, useScreenReaderSetting } from '@/components/ui';
 import { TickIcon } from '@/components/ui/icons';
 import type { ScreenScroll } from '@/components/ui/screen';
+import { androidFitProps } from '@/lib/android-layout';
 import { claimsSwipe } from '@/lib/logger-v2-swipe';
 import { RECIPE_STEPS, dragShift, mainButtonTitle, moveMs, nextStep, previousStep, releasedStep, stepLabel, stepShift, stepSpoken } from '@/lib/recipe-steps';
 import { palette, pressedOpacity } from '@/theme/theme';
@@ -14,6 +15,7 @@ const EASE = Easing.out((t) => Easing.cubic(t));
 
 /** 1 Details, 2 Ingredients, 3 Instructions: the step shown is filled, the ones before it have a tick. A tap goes there. */
 export function RecipeStepper({ step, onStep }: { step: RecipeStep; onStep: (step: RecipeStep) => void }) {
+  const { fontScale } = useWindowDimensions();
   const { colors } = useTheme();
   return (
     <View style={styles.stepper}>
@@ -34,7 +36,7 @@ export function RecipeStepper({ step, onStep }: { step: RecipeStep; onStep: (ste
             <View style={[styles.circle, on && styles.circleOn, done && styles.circleDone]}>
               {done ? <TickIcon size={16} color={palette.primary} /> : <Text style={[font(800, 14), { color: on ? palette.onPrimary : palette.text2 }]} maxFontSizeMultiplier={1.3}>{n}</Text>}
             </View>
-            <Text style={[font(on ? 800 : 700, 13), !on && { color: palette.text2 }]} maxFontSizeMultiplier={1.3} numberOfLines={1}>
+            <Text style={[font(on ? 800 : 700, 13), !on && { color: palette.text2 }]} maxFontSizeMultiplier={1.3} numberOfLines={1} {...androidFitProps(Platform.OS, fontScale)}>
               {label}
             </Text>
           </Pressable>

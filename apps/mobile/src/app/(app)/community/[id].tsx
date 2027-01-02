@@ -1,3 +1,4 @@
+import { selectionProps } from '../../../theme/selection';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useFocusEffect } from '@/lib/use-focus-effect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -250,6 +251,7 @@ export default function PostScreen() {
       <View style={[styles.row, { gap: space[2], flexDirection: composerDirection(large) }, large && styles.stretch]}>
         <TextInput
           selectionColor={caret}
+          {...selectionProps}
           ref={inputRef}
           testID="comment-input"
           accessibilityLabel={editing ? 'Edit your comment' : replyingTo ? `Reply to ${replyingTo.name}` : 'Write a comment'}

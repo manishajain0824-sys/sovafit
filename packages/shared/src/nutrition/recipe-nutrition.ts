@@ -36,6 +36,12 @@ const round = (n: number, places = 0): number => {
  * screen) for the whole recipe, or for one serving (÷ servings; below 1 counts as 1). Rows keep the ingredient order.
  */
 export function recipeNutritionTable(ingredients: readonly RecipeIngredient[], yieldServings: number, view: RecipeNutritionView): RecipeNutritionTable {
+  const { rows, sum } = nutritionSums(ingredients, yieldServings, view);
+  return { view, rows, totals: { kcal: round(sum.kcal), protein: round(sum.protein), carbs: round(sum.carbs), fat: round(sum.fat) } };
+}
+
+/** The rows, and the unrounded sums they come from. */
+function nutritionSums(ingredients: readonly RecipeIngredient[], yieldServings: number, view: RecipeNutritionView) {
   const by = view === 'serving' && yieldServings >= 1 ? yieldServings : 1;
   const sum = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
   const rows = ingredients.map((ing, index) => {
@@ -47,7 +53,7 @@ export function recipeNutritionTable(ingredients: readonly RecipeIngredient[], y
     sum.fat += v.fat;
     return { index, name: ing.snapshot.name, grams: round(ing.grams / by, 1), kcal: round(v.kcal), protein: round(v.protein), carbs: round(v.carbs), fat: round(v.fat) };
   });
-  return { view, rows, totals: { kcal: round(sum.kcal), protein: round(sum.protein), carbs: round(sum.carbs), fat: round(sum.fat) } };
+  return { rows, sum };
 }
 
 export const KCAL_PER_G = { protein: 4, carbs: 4, fat: 9 } as const;
@@ -86,6 +92,21 @@ export function calorieSplit(macros: { protein: number; carbs: number; fat: numb
     protein: { grams: round(g.protein), kcal: round(kcal.protein), percent: p },
     carbs: { grams: round(g.carbs), kcal: round(kcal.carbs), percent: c },
     fat: { grams: round(g.fat), kcal: round(kcal.fat), percent: f },
+  };
+}
+
+/**
+ * The split for a recipe's Nutrition tab. The percentages come from the whole recipe's unrounded grams, so they read the
+ * same per serving and for the whole recipe; the grams are those of the view asked for.
+ */
+export function recipeCalorieSplit(ingredients: readonly RecipeIngredient[], yieldServings: number, view: RecipeNutritionView): CalorieSplit {
+  const whole = calorieSplit(nutritionSums(ingredients, yieldServings, 'recipe').sum);
+  const shown = calorieSplit(nutritionSums(ingredients, yieldServings, view).sum);
+  return {
+    kcal: shown.kcal,
+    protein: { ...shown.protein, percent: whole.protein.percent },
+    carbs: { ...shown.carbs, percent: whole.carbs.percent },
+    fat: { ...shown.fat, percent: whole.fat.percent },
   };
 }
 

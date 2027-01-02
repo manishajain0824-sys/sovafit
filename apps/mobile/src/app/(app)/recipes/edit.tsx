@@ -33,6 +33,8 @@ import { setPendingIngredient, takePendingIngredient, withIngredient } from '@/l
 import { recipeChanged } from '@/lib/recipe-changed';
 import { keyedLines, moveLine, type EditorLine } from '@/lib/recipe-ingredients';
 import { minutesText } from '@/lib/recipe-pickers';
+import { removeRecipeWords } from '@/lib/community-recipes-api';
+import { useCommunityRecipes } from '@/lib/use-new-stickers';
 import { deleteMyRecipe, fetchIngredientFoods, fetchRecipeIngredients, recipePhotoUrls, saveMyRecipe, uploadRecipePhoto } from '@/lib/recipes-api';
 import { formFromRecipe } from '@/lib/recipes-logic';
 import { useDiscardGuard } from '@/lib/use-discard-guard';
@@ -56,6 +58,8 @@ export default function RecipeEditScreen() {
   const { lift, scheme } = useTheme();
   const { session, workspace } = useSession();
   const me = session?.user.id ?? null;
+  const sharingOn = useCommunityRecipes();
+  const asking = useRef(false);
   const workspaceId = workspace?.workspaceId ?? null;
   const params = useLocalSearchParams<{ id?: string }>();
   const { recipes } = useRecipes();
@@ -181,9 +185,12 @@ export default function RecipeEditScreen() {
     }
   }
 
-  function remove() {
-    if (!workspaceId) return;
-    Alert.alert('Remove this recipe?', 'Meals you already logged keep their numbers.', [
+  async function remove() {
+    if (!workspaceId || !me || asking.current) return;
+    asking.current = true;
+    const words = await removeRecipeWords(sharingOn, me, recipeId);
+    asking.current = false;
+    Alert.alert('Remove this recipe?', words, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove',
@@ -356,7 +363,7 @@ export default function RecipeEditScreen() {
         >
           <MenuSheet
             title={menuOpen ? '' : null}
-            items={[{ label: 'Remove recipe', icon: 'bin', testID: 'recipe-remove', destructive: true, onPress: remove }]}
+            items={[{ label: 'Remove recipe', icon: 'bin', testID: 'recipe-remove', destructive: true, onPress: () => void remove() }]}
             onClose={() => setMenuOpen(false)}
           />
           {error ? (

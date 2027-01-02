@@ -8,6 +8,8 @@ import { marksFromDb } from '../nutrition/recipe-marks';
 
 export const COACH_RECIPES_TAB = 'From coach';
 export const COMMUNITY_RECIPES_TAB = 'Community';
+/** The one list of the coach's recipes and members' shares (drawing v3; it replaces both tabs above on the phone). */
+export const SHARED_RECIPES_TAB = 'Shared';
 /** Shares per member in 24 hours; share_community_recipe enforces the same number. */
 export const RECIPE_SHARE_DAILY_CAP = 10;
 
@@ -178,6 +180,18 @@ export function parseCommunityRecipe(row: unknown): CommunityRecipe | null {
 }
 
 /**
+ * Whether sharing recipes is switched on, from the app_config row (ios_min_build, community_recipes_min_build): the
+ * same rule as share_community_recipe. Off unless the answer is clearly yes.
+ */
+export function communityRecipesOn(row: unknown): boolean {
+  if (typeof row !== 'object' || row === null) return false;
+  const r = row as Record<string, unknown>;
+  const min = r.ios_min_build;
+  const need = r.community_recipes_min_build;
+  return typeof min === 'number' && typeof need === 'number' && need > 0 && min >= need;
+}
+
+/**
  * What the sharer's own recipe page shows: no share button (a copy saved from someone), "Share to community",
  * "Shared", "Your group sees the earlier version", or the coach removed it (before and after they change it).
  */
@@ -219,6 +233,11 @@ export function communityRecipeByLine({ authorId, me, name }: { authorId: string
   return authorId === me ? 'Your recipe' : recipeSourceLine(name);
 }
 
+/** The tag on a member's recipe in the Shared list and on its page (drawing v3). */
+export function communityRecipeTag({ authorId, me, name }: { authorId: string; me: string; name: string | null | undefined }): { kind: 'you' | 'member'; label: string } {
+  return authorId === me ? { kind: 'you', label: 'You' } : { kind: 'member', label: name?.trim() || 'Former member' };
+}
+
 export type CommunityRecipeAction = 'share' | 'update' | 'stop' | 'save';
 
 export type CommunityRecipeProblem = {
@@ -244,7 +263,7 @@ export function communityRecipeProblem(action: CommunityRecipeAction, error: str
     case 'already_shared':
       return problem(null, true);
     case 'removed_by_coach':
-      return problem('Your coach removed this from Community. You can share it again after you change it.', true);
+      return problem('Your coach removed this from Shared. You can share it again after you change it.', true);
     case 'share_limit':
       return problem(`You can share ${RECIPE_SHARE_DAILY_CAP} recipes a day.`);
     case 'not_shared':

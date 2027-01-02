@@ -66,27 +66,17 @@ env:
     id: add-meal-create
 - extendedWaitUntil:
     visible:
-      id: create-menu
-    timeout: 20000
-- waitForAnimationToEnd
-- tapOn:
-    id: create-type_calories
-- extendedWaitUntil:
-    visible:
-      id: add-manual-name
+      id: create-name
     timeout: 20000
 - tapOn:
-    id: add-manual-name
+    id: create-name
 - inputText: 'Offline toast'
 - tapOn:
-    id: add-manual-calories
+    id: create-calories
 - inputText: '320'
 - tapOn:
-    id: add-manual-done
-- waitForAnimationToEnd
-- tapOn:
-    id: add-manual-log
+    id: create-log-once
 - extendedWaitUntil:
     notVisible:
-      id: add-manual-log
+      id: create-log-once
     timeout: 20000

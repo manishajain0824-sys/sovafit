@@ -71,44 +71,32 @@ env:
 - assertVisible:
     id: add-meal-when-label
     text: '(Breakfast|Lunch|Dinner|Snack) · Today'
-# New meal now lives in the Create menu.
+# Create opens the one form ("New meal") straight away.
 - tapOn:
     id: add-meal-create
-- tapOn:
-    id: create-new_meal
 - assertVisible: 'New meal'
 - tapOn:
-    id: meal-name
+    id: create-name
 - inputText: 'Maestro toast'
 # The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
 - takeScreenshot: b11-food-kb-1
 - tapOn:
-    id: meal-protein
+    id: create-protein
 - inputText: '12'
-# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+# The software keyboard is up: the field and the two pills must stay visible (b11 keyboard pass).
 - takeScreenshot: b11-food-kb-2
-# No calories yet: the hint works them out from the protein (12 x 4).
-- scrollUntilVisible:
-    element:
-      id: meal-kcal-hint
-- assertVisible: 'Protein, carbs and fat add up to about 48 kcal'
 - tapOn:
-    id: meal-calories
+    id: create-calories
 - inputText: '300'
-# The software keyboard is up: the field and what's under it must stay visible (b11 keyboard pass).
+# The software keyboard is up: the field and the two pills must stay visible (b11 keyboard pass).
 - takeScreenshot: b11-food-kb-3
-# Save sits above the number pad (which has no return key). With the pad up, Maestro can aim at where Save sat before
-# the pad rose and hit a key instead (300 became 3005), so the pad is put away first (see the title tap below).
-# The decimal pad has no Done/return key, so Maestro's hideKeyboard cannot dismiss it: tap the sheet title (not an input).
-# Save sits in a footer above the pad, so the scroll + tap that follow still reach it.
+# The decimal pad has no Done/return key, so Maestro's hideKeyboard cannot dismiss it: tap the title (not an input),
+# so the tap below can't land on a key where the pills sat before the pad rose.
 - tapOn:
-    text: 'New meal|Edit meal'
+    text: 'New meal'
     index: 0
-- scrollUntilVisible:
-    element:
-      id: meal-save
 - tapOn:
-    id: meal-save
+    id: create-log-once
 # The saved meal first shows as the Breakfast row's summary; its own entry appears only once the row is opened.
 - extendedWaitUntil:
     visible:

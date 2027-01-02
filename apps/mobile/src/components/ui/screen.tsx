@@ -18,6 +18,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { needsReveal } from '@/lib/needs-reveal';
 import { contentMaxWidth, palette, space } from '@/theme/theme';
 import { Divider } from '@/components/ui/divider';
+import { statusScrimShown } from './status-scrim';
 import { ToastLayer } from '@/components/ui/toast';
 import { toastBottom } from '@/components/ui/toast-logic';
 
@@ -210,6 +211,14 @@ export function Screen({
     };
   }, [hasFooter, inSheet]);
 
+  const underStatusBar = Boolean(backdrop) || bleedTop;
+  const [scrolled, setScrolled] = useState(false);
+  const watchScroll = Boolean(scroll) || (Platform.OS === 'android' && underStatusBar);
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    offset.current = Math.max(0, e.nativeEvent.contentOffset.y);
+    setScrolled(offset.current > 0);
+  };
+
   const value = useMemo(() => reveal, [reveal]);
   const [scrollLocked, setScrollLocked] = useState(false);
 
@@ -244,7 +253,7 @@ export function Screen({
               scrollEnabled={!scrollLocked}
               keyboardShouldPersistTaps="handled"
               onScrollBeginDrag={onScrollBegin}
-              {...(scroll ? { onScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => (offset.current = Math.max(0, e.nativeEvent.contentOffset.y)), scrollEventThrottle: 16 } : null)}
+              {...(watchScroll ? { onScroll, scrollEventThrottle: 16 } : null)}
               refreshControl={
                 onRefresh ? (
                   <RefreshControl refreshing={refreshing ?? false} onRefresh={onRefresh} tintColor={palette.ink} />
@@ -269,6 +278,7 @@ export function Screen({
             </View>
           ) : null}
         </KeyboardAvoidingView>
+        {statusScrimShown(Platform.OS, underStatusBar, scrolled ? 1 : 0) ? <View pointerEvents="none" style={[styles.statusScrim, { height: insets.top }]} /> : null}
       </SafeAreaView>
     </ScrollLockContext.Provider>
     </ShowContext.Provider>
@@ -346,6 +356,7 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, alignItems: 'center', paddingHorizontal: space[4], paddingVertical: PAD },
   centred: { justifyContent: 'center' },
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0 },
+  statusScrim: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: palette.bg },
   bleedTop: { paddingTop: 0 },
   header: { alignItems: 'center', paddingHorizontal: space[4], paddingTop: PAD, paddingBottom: space[3], backgroundColor: palette.bg },
   // In a bottom sheet the grabber sits 10 pt below the sheet's top edge (mockup v19 screen 3).

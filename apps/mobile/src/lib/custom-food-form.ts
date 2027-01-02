@@ -39,7 +39,17 @@ export function customFormDirty(start: CustomFoodForm, now: CustomFoodForm): boo
 
 /** Where Save food goes: a newly created food opens its food detail page (replacing this form, so Back returns to the
  *  add-food sheet); an edit, or a food that could not be reloaded, just goes back. */
-export function afterSaveTarget(isEdit: boolean, created: boolean, day: string | undefined): { to: 'back' } | { to: 'detail'; params: { day?: string } } {
+export function afterSaveTarget(isEdit: boolean, created: boolean, day: string | undefined, pick?: string): { to: 'back' } | { to: 'detail'; params: FoodFlowParams } {
   if (isEdit || !created) return { to: 'back' };
-  return { to: 'detail', params: day ? { day } : {} };
+  return { to: 'detail', params: foodFlowParams({ day, pick }) };
+}
+
+export type FoodFlowParams = { day?: string; pick?: 'recipe' };
+
+/**
+ * What every screen of the add-food flow hands on to the next: the day being logged, and that a food is being picked for a
+ * recipe (so its page says "Add to recipe", also after Create a food or a scan).
+ */
+export function foodFlowParams({ day, pick }: { day?: string; pick?: string }): FoodFlowParams {
+  return { ...(day ? { day } : {}), ...(pick === 'recipe' ? { pick } : {}) };
 }

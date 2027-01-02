@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { Database } from '@caltracker/shared';
-import { addDays, browserToday, demoWorkspace, freshClient, unique } from './assign-helpers';
+import { addDays, browserToday, demoWorkspace, freshClient, nextMonday, unique } from './assign-helpers';
 import { dateField, openDay, seedLog, serviceClient, signInAsCoach } from './helpers';
 import { SIZES, auditInPage } from './ui-audit-rules';
 
@@ -65,6 +65,11 @@ async function newClient(first = 'Priya'): Promise<{ id: string; phone: Phone }>
   const phone = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
   const s = await phone.auth.signInWithPassword({ email: user.data.user!.email!, password: 'client-password-123' });
   if (s.error) throw s.error;
+  // The phone records its zone. Here that is the coach's, so the two agree on what today is whenever the test runs. (The
+  // database passes over a plain 'UTC'.)
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const z = await phone.from('profiles').update({ time_zone: zone === 'UTC' ? 'Etc/UTC' : zone }).eq('id', id).select('id').single();
+  if (z.error) throw z.error;
   return { id, phone };
 }
 
@@ -219,7 +224,9 @@ test('one picked from a past session opens too, and dragging it moves the added 
   const c = await newClient();
   await signInAsCoach(page);
   const today = await browserToday(page);
-  const [day, to] = [addDays(today, 2), addDays(today, 1)];
+  // Monday and Tuesday of next week: the calendar opened on the added day's week must also show where it is dragged to.
+  const to = nextMonday(today);
+  const day = addDays(to, 1);
   const log = await seedLog(admin, { workspaceId, clientId: c.id, name: 'Monday Upper', startedAt: `${addDays(today, -3)}T10:00:00Z`, loggedBy: c.id });
   const id = await add(c.phone, day, 'past', log, 'Monday Upper');
   const plan0 = await planned(c.id);
@@ -256,7 +263,7 @@ test('one the client starts shows only its log; a stale page says why Move was r
   const dialog = page.getByRole('dialog', { name: 'Move My workout' });
   await (await dateField(dialog)).fill(addDays(today, 3));
   const now = new Date().toISOString();
-  const doc = { id: randomUUID(), workoutId: null, name: 'My workout', status: 'completed', startedAt: new Date(Date.now() - 1_800_000).toISOString(), finishedAt: now, lastActivityAt: now, autoFinished: false, revision: 1, notes: null, sections: [], addedWorkoutId: id,
+  const doc = { id: randomUUID(), workoutId: null, name: 'My workout', status: 'completed', startedAt: now, finishedAt: now, lastActivityAt: now, autoFinished: false, revision: 1, notes: null, sections: [], addedWorkoutId: id,
     blocks: [{ id: randomUUID(), sectionId: null, pickedExerciseId: null, kind: 'straight', exercises: [{
       id: randomUUID(), exerciseId: core[1]!.id, exerciseName: 'Dead Bug', trackingType: 'reps', plannedWorkoutExerciseId: null, swappedFromExerciseId: null, note: null,
       sets: [{ id: randomUUID(), setType: 'normal', target: { repsMin: 10, repsMax: 10, weightKg: null, durationS: null, distanceM: null, toFailure: false, restSeconds: 60 }, actualReps: 10, actualWeightKg: null, actualDurationS: null, actualDistanceM: null, completedAt: now }],

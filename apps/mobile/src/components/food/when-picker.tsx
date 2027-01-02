@@ -26,7 +26,7 @@ export function WhenLine({ when, today, onChange, testID = 'meal-when' }: { when
         testID={testID}
         style={({ pressed }) => [styles.line, pressed && { opacity: pressedOpacity }]}
       >
-        <Text style={font(700, 16)} testID={`${testID}-label`}>
+        <Text style={[font(700, 16), styles.shrink]} testID={`${testID}-label`}>
           {label}
         </Text>
         <CaretIcon />
@@ -78,7 +78,9 @@ function WhenSheet({ visible, when, today, onChange, onClose }: { visible: boole
 const Chip = FoodChip;
 
 const styles = StyleSheet.create({
-  line: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
+  // The words shrink and wrap at large text, so the arrow stays beside them and inside the card.
+  line: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', maxWidth: '100%' },
+  shrink: { flexShrink: 1 },
   sheet: { backgroundColor: sheetFill, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 12, paddingHorizontal: 16 },
   column: { width: '100%', maxWidth: contentMaxWidth, alignSelf: 'center', gap: 10 },
   grab: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: palette.line, marginBottom: 8 },

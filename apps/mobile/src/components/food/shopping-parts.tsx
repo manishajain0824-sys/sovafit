@@ -1,3 +1,4 @@
+import { selectionProps } from '../../theme/selection';
 import { useEffect, useState } from 'react';
 import Svg, { Rect } from 'react-native-svg';
 import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -250,6 +251,7 @@ export function AddItemsSheet({ visible, recipeNames, onList, onAdd, onClose }: 
       <View style={styles.search}>
         <SearchIcon />
         <TextInput
+          {...selectionProps}
           value={query}
           onChangeText={setQuery}
           onSubmitEditing={addTyped}

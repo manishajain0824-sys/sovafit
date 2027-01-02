@@ -45,6 +45,14 @@ vi.mock('@/components/food/food-input', () => ({ FoodInput: 'FoodInput' }));
 vi.mock('./food-type', () => ({ font: (w: number, size: number) => ({ w, size }), foodText: { title: {}, muted: {}, overline: {} }, runFont: (_r: unknown, size: number) => ({ size }) }));
 vi.mock('@/theme/fonts', () => ({ fontFamilyFor: (f: string, w: number) => `${f}-${w}` }));
 vi.mock('@/components/food/food-type', () => import('./food-type'));
+let shareOn = false;
+let sourceLine: string | null = null;
+vi.mock('@/lib/use-new-stickers', () => ({ useCommunityRecipes: () => shareOn }));
+vi.mock('@/lib/use-source-line', () => ({ useSourceLine: (id: string | null) => (id ? sourceLine : null) }));
+vi.mock('@/components/coach/icons', () => ({ PeopleIcon: 'PeopleIcon' }));
+vi.mock('@/components/food/recipe-tag', () => ({ RecipeTag: 'RecipeTag' }));
+let sharing: { row: unknown; sheet: unknown; toast: unknown };
+vi.mock('@/components/food/recipe-sharing', () => ({ useRecipeSharing: () => sharing }));
 vi.mock('./icons', () => ({ StarIcon: 'StarIcon', ClockIcon: 'ClockIcon', PersonIcon: 'PersonIcon', CartIcon: 'CartIcon', ListTicksIcon: 'ListTicksIcon' }));
 vi.mock('@/components/food/icons', () => import('./icons'));
 vi.mock('@/components/food/cook-servings', () => import('./cook-servings'));
@@ -114,6 +122,9 @@ describe('the recipe page', () => {
   beforeEach(() => {
     slots = [];
     recipe = full;
+    sharing = { row: null, sheet: null, toast: null };
+    shareOn = false;
+    sourceLine = null;
     fontScale = 1;
     params = { id: 'r1' };
     logged.length = 0;
@@ -121,6 +132,26 @@ describe('the recipe page', () => {
     count = null;
     savedServings = null;
     addToList.mockReset().mockResolvedValue({ ingredients: 8 });
+  });
+
+  it('once recipes can be shared, a coach recipe carries the "Coach" tag instead of "From coach"', () => {
+    recipe = { ...full, ownerRole: 'coach' };
+    expect(text(page().find((e) => e.props.testID === 'recipe-hero'))).toContain('From your coach');
+    shareOn = true;
+    slots = [];
+    const els = page();
+    expect(els.filter((e) => e.type === 'RecipeTag')).toHaveLength(1);
+    expect(text(els.find((e) => e.props.testID === 'recipe-hero'))).not.toContain('From your coach');
+  });
+
+  it('a copy I saved says who it came from', () => {
+    sourceLine = 'Shared by Alex P.';
+    expect(ids(page())).not.toContain('recipe-source');
+    shareOn = true;
+    slots = [];
+    const els = page();
+    expect(text(els.find((e) => e.props.testID === 'recipe-source'))).toBe('Shared by Alex P.');
+    expect(els.filter((e) => e.type === 'RecipeTag')).toHaveLength(0);
   });
 
   it('at the largest text the stepper goes under the servings words and its signs stay whole', () => {
@@ -238,7 +269,16 @@ describe('the recipe page', () => {
     expect(got).toEqual(expect.arrayContaining(['recipe-hero', 'recipe-name', 'recipe-cook-servings', 'recipe-kcal-card', 'recipe-macro-fat', 'recipe-edit']));
   });
 
-  it('a coach recipe: "From your coach", no Mine and no Edit recipe', () => {
+  it('sharing: the row is the last thing in the top card, the sheet and the toast are the screen’s', () => {
+    sharing = { row: { type: 'View', props: { testID: 'share-row' } }, sheet: { type: 'View', props: { testID: 'share-sheet' } }, toast: 'toast' };
+    const els = page();
+    const hero = els.find((e) => e.props.testID === 'recipe-hero')!;
+    expect(ids(walk(hero.props.children)).at(-1)).toBe('share-row');
+    expect(ids(els)).toContain('share-sheet');
+    expect((els.find((e) => e.type === 'Screen')!.props as { toast?: unknown }).toast).toBe('toast');
+  });
+
+  it('a coach recipe: "From coach", no Mine and no Edit recipe', () => {
     recipe = { ...full, ownerRole: 'coach', ownerId: 'coach', sharedAt: '2026-12-20T00:00:00Z' };
     const els = page();
     expect(words(els, 'recipe-from')).toBe('From your coach');

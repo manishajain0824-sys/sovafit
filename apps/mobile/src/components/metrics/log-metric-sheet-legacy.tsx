@@ -1,5 +1,6 @@
 // The Metrics log sheet as it was before #170 (client-metrics-flag.ts off: every client but the internal accounts).
 // Unchanged from main at 4d1af543 apart from its name. Delete it once CLIENT_METRICS_EVERYONE is true.
+import { selectionProps } from '../../theme/selection';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Alert, Keyboard, Platform, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
@@ -244,6 +245,7 @@ export function LogMetricSheetLegacy({
               <View style={[styles.field, { borderRadius: radius.input, paddingHorizontal: space[3.5], minHeight: buttonMinHeight[device] }]}>
                 <TextInput
                   selectionColor={caret}
+                  {...selectionProps}
                   testID="metric-input"
                   accessibilityLabel={`${def.label}${unit ? ` in ${unit}` : ''}`}
                   value={value}

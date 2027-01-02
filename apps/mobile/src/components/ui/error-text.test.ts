@@ -48,3 +48,14 @@ describe('ErrorText', () => {
     expect(announce).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('ErrorText with its own icon', () => {
+  it('sits in a box on the error tint, the icon in place of the warning sign, still read out and counted', () => {
+    const view = mount(() => ErrorText({ code: 'recipe_share_failed', children: 'No share', icon: 'the-icon' }));
+    const drawn = JSON.stringify(view.result());
+    expect(drawn).toContain('the-icon');
+    expect(drawn).not.toContain('⚠');
+    expect(drawn).toContain('"borderRadius":12');
+    expect(announce).toHaveBeenCalledWith('No share');
+  });
+});
