@@ -31,4 +31,5 @@
 }
 .detailCard { display: flex; flex-direction: column; gap: 16px; padding: 20px; }
 .searchShape { width: 100%; }
-@media (min-width: 600px) { .searchShape { max-width: 480px; } .plannerCard { max-width: 640px; } }
+@media (min-width: 600px) { .searchShape { max-width: 480px; } .plannerCard { max-width: 640px; } .mealCard { max-width: 760px; } }
+.mealPhoto { max-width: min(420px, 100%); }

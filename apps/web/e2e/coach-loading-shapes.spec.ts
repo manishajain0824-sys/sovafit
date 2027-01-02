@@ -206,6 +206,11 @@ for (const size of SIZES) {
           expect(over.scroll, 'sideways scroll').toBeLessThanOrEqual(0);
         }
         const shapeCard = await nthDrawn(shapes.page, '[data-shape-card]');
+        // The meal's card and picture are no wider than the loaded page's (760 and 420 px), so neither shrinks.
+        if (p.name === 'meal') {
+          expect((await nthDrawn(shapes.page, '[data-shape-card]'))?.width, 'meal card width').toBeLessThanOrEqual(760);
+          expect((await nthDrawn(shapes.page, '[data-shape-card] [data-shape]', 2))?.width, 'meal picture width').toBeLessThanOrEqual(420);
+        }
         const shape2 = await nthDrawn(shapes.page, '[data-shape-row="second"]');
         if (PICS) await shapes.page.screenshot({ path: `${PICS}/${size.name}-${p.name}-${THEME}.png` });
         await shapes.context.close();

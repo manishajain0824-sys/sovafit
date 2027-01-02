@@ -388,10 +388,10 @@ export function MealLoading() {
   return (
     <LoadingShapes>
       <MealsShell>
-        <ShapeCard className={styles.detailCard}>
+        <ShapeCard className={cx(styles.detailCard, styles.mealCard)} cardMarker>
           <Shape w={90} h={14} />
           <Shape w="55%" h={20} />
-          <Shape kind="block" w="100%" h={200} />
+          <Shape kind="block" w="100%" h={200} className={styles.mealPhoto} />
           <Shape w="92%" h={13} />
           <Shape w="70%" h={13} />
         </ShapeCard>
