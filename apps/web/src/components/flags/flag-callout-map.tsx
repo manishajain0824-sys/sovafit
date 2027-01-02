@@ -62,7 +62,7 @@ export function FlagCalloutMap({
   } as CSSProperties;
   return (
     <div className={styles.calloutMap} data-callouts={beside.callouts.length > 0 ? '' : undefined} data-outward={outward} style={vars}>
-      <div className={styles.calloutFigure}>
+      <div className={styles.calloutFigure} data-callout-figure="">
         <BodyMap view={view} size="small" compactPins pins={spread} {...map} />
       </div>
       <Layer mode="beside" layout={beside} />

@@ -139,7 +139,8 @@ function TodayCardBody({
           {swapNote ? <p className={styles.todaySwap}>{swapNote.line}</p> : null}
           {programName ? <p className={styles.caption}>{programName}</p> : null}
         </div>
-        <div className={styles.todayActions}>
+        {/* data-solo: one quiet button, which a phone puts on the title's row (client-page.module.css). */}
+        <div className={styles.todayActions} data-solo={t.action.style !== 'filled' && !canViewWorkout(t.status, swapNote?.done === true) ? '' : undefined}>
           <ButtonLink href={t.action.href} variant={t.action.style === 'filled' ? 'big' : 'secondary'}>
             {t.action.label}
           </ButtonLink>
