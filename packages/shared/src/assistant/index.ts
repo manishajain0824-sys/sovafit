@@ -1,5 +1,7 @@
 export { ASSISTANT_MEAL_PROMPT, ASSISTANT_NAME, ASSISTANT_NOTES_PROMPT, ASSISTANT_REFUSAL, ASSISTANT_SETTINGS_PROMPT, ASSISTANT_SYSTEM_PROMPT, ASSISTANT_WORKOUT_PROMPT } from './prompt';
 export { stripInvisible } from './text';
+export { asksWhoWaits, cannotDoLine, lengthHint, sorePlaces } from './hints';
+export { editsMessage, wantsMessage } from './message-words';
 export { assistantSwitchWords, clientsSaid, namesAnyOf, offClientNamed, withoutClientNames, type NamedClient } from './client-switch';
 export {
   ASSISTANT_PAGES,

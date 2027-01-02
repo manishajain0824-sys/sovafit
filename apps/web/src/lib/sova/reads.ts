@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { addDays, diffDays, type Database, type IsoDate } from '@caltracker/shared';
-import { MESSAGES_READ, type SovaClient, type SovaMessage, type SovaReads, type SovaWeek } from './tools';
+import { addDays, diffDays, localDateOf, type Database, type IsoDate } from '@caltracker/shared';
+import { MESSAGES_READ, REASONS, type SovaClient, type SovaMessage, type SovaReads, type SovaWeek } from './tools';
 
 // Sova's reads in the browser, with the coach's own token (RLS and the two-step rule apply), every query scoped to the
 // workspace the proxy's status named. Only names, dates, counts and message text: never photos, documents, phone
@@ -11,15 +11,20 @@ import { MESSAGES_READ, type SovaClient, type SovaMessage, type SovaReads, type 
 type Db = SupabaseClient<Database>;
 
 const NO_WORKOUT_DAYS = 5;
-const MAX_NEEDS = 5;
+/** How far back finished workouts are read. */
+const LOOK_BACK_DAYS = 31;
+/** assistant_read_week's answer for a client who switched the assistant off, or left. */
+const NOT_ALLOWED = '42501';
 
-const dayOf = (instant: string): IsoDate => instant.slice(0, 10);
 const whenWord = (days: number) => (days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`);
 
 const fullName = (p: { first_name: string | null; last_name: string | null }) => `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim() || 'Client';
 const byName = (a: SovaClient, b: SovaClient) => a.name.localeCompare(b.name);
 
-export function supabaseReads(supabase: Db, workspaceId: string, today: IsoDate): SovaReads {
+/** `today` is the coach's own day; `timeZone` theirs (the browser's own when left out), so both count the same days. */
+export function supabaseReads(supabase: Db, workspaceId: string, today: IsoDate, timeZone?: string): SovaReads {
+  const dayOf = (instant: string): IsoDate => localDateOf(instant, timeZone);
+  const daysSince = (instant: string) => diffDays(dayOf(instant), today);
   const allowed = async () => {
     const { data, error } = await supabase.rpc('assistant_read_clients', { p_workspace: workspaceId }, { get: true });
     if (error) throw new Error('clients');
@@ -34,7 +39,7 @@ export function supabaseReads(supabase: Db, workspaceId: string, today: IsoDate)
       return data.map((c) => ({ id: c.client_id, name: fullName(c) })).sort(byName);
     },
     async needs() {
-      const since = new Date(Date.now() - 31 * 86_400_000).toISOString();
+      const since = new Date(Date.now() - LOOK_BACK_DAYS * 86_400_000).toISOString();
       const [list, logs, inbox] = await Promise.all([
         allowed(),
         supabase.rpc('assistant_read_finished', { p_workspace: workspaceId, p_since: since }, { get: true }),
@@ -43,23 +48,41 @@ export function supabaseReads(supabase: Db, workspaceId: string, today: IsoDate)
       if (logs.error) throw new Error('needs');
       const last = new Map<string, string>();
       for (const l of logs.data) if (!last.has(l.client_id) || last.get(l.client_id)! < l.finished_at) last.set(l.client_id, l.finished_at);
-      const out: { clientId: string; reason: string; rank: number }[] = [];
-      for (const c of list) {
+      // Days without a finished workout, for those who have gone too long. Null: none in the days read.
+      const idle = list.flatMap((c) => {
         const at = last.get(c.id);
-        const days = at ? diffDays(dayOf(at), today) : null;
-        if (days === null && diffDays(dayOf(c.joinedAt), today) >= NO_WORKOUT_DAYS) out.push({ clientId: c.id, reason: 'No workout for 30+ days', rank: 1000 });
-        else if (days !== null && days >= NO_WORKOUT_DAYS) out.push({ clientId: c.id, reason: `No workout for ${days} days`, rank: days });
-      }
+        const days = at ? daysSince(at) : null;
+        const joined = daysSince(c.joinedAt);
+        if ((days ?? joined) < NO_WORKOUT_DAYS) return [];
+        const fresh = days === null && joined < 30;
+        return [{ id: c.id, rank: days ?? (fresh ? joined : 1000), reason: days !== null ? `No workout for ${days} days` : fresh ? 'No workout yet' : 'No workout for 30+ days' }];
+      });
+      // Only for a client with a workout left undone in the last 7 days (today's can still be done): with nothing scheduled, nothing was skipped.
+      const gone = new Set<string>();
+      const skipped = new Map<string, { rank: number; reason: string }>();
+      await Promise.all(
+        idle.map(async ({ id, rank, reason }) => {
+          const { data, error } = await supabase.rpc('assistant_read_week', { p_workspace: workspaceId, p_client: id, p_from: addDays(today, -6), p_to: today }, { get: true });
+          // Switched off since the list was read: nothing about them is used.
+          if (error?.code === NOT_ALLOWED) gone.add(id);
+          else if (error) throw new Error('needs');
+          else if (data.some((w) => !w.done && w.scheduled_on < today)) skipped.set(id, { rank, reason });
+        }),
+      );
       // The inbox only adds to the list: without it the list still answers.
+      const unread = new Map<string, string>();
       for (const row of inbox.error ? [] : inbox.data) {
-        if (row.unread > 0 && row.last_message_at && row.last_from_client && !out.some((o) => o.clientId === row.client_id)) {
-          out.push({ clientId: row.client_id, reason: `Sent a message ${whenWord(diffDays(dayOf(row.last_message_at), today))}`, rank: 0 });
-        }
+        if (row.unread <= 0 || !row.last_message_at) continue;
+        // The newest message may be the coach's own (an automation): then its day is not the client's.
+        unread.set(row.client_id, row.last_from_client ? `Sent a message ${whenWord(daysSince(row.last_message_at))}` : `${row.unread} unread message${row.unread === 1 ? '' : 's'}`);
       }
-      return out.sort((a, b) => b.rank - a.rank).slice(0, MAX_NEEDS).map(({ clientId, reason }) => ({ clientId, reason }));
+      return list
+        .filter((c) => !gone.has(c.id) && (skipped.has(c.id) || unread.has(c.id)))
+        .sort((a, b) => (skipped.get(b.id)?.rank ?? 0) - (skipped.get(a.id)?.rank ?? 0))
+        .map((c) => ({ clientId: c.id, reason: [skipped.get(c.id)?.reason, unread.get(c.id)].filter(Boolean).join(REASONS) }));
     },
     async week(clientId): Promise<SovaWeek> {
-      const since = new Date(Date.now() - 31 * 86_400_000).toISOString();
+      const since = new Date(Date.now() - LOOK_BACK_DAYS * 86_400_000).toISOString();
       const [{ data, error }, finished, recent] = await Promise.all([
         supabase.rpc('assistant_read_week', { p_workspace: workspaceId, p_client: clientId, p_from: addDays(today, -6), p_to: today }, { get: true }),
         supabase.rpc('assistant_read_finished', { p_workspace: workspaceId, p_since: since }, { get: true }),
@@ -74,7 +97,7 @@ export function supabaseReads(supabase: Db, workspaceId: string, today: IsoDate)
       // The two extra numbers are tiles: without them the week still answers.
       if (!finished.error) {
         const last = finished.data.filter((l) => l.client_id === clientId).map((l) => l.finished_at).sort().at(-1);
-        week.lastTrained = last ? diffDays(dayOf(last), today) : null;
+        week.lastTrained = last ? daysSince(last) : null;
       }
       if (!recent.error) week.messages = recent.data.filter((m) => dayOf(m.sent_at) >= addDays(today, -6)).length;
       return week;

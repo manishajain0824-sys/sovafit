@@ -112,6 +112,7 @@ export default function AppLayout() {
         <Stack.Screen name="food/notes" />
         <Stack.Screen name="recipes/index" />
         <Stack.Screen name="recipes/[id]" />
+        <Stack.Screen name="recipes/shared/[id]" />
         <Stack.Screen name="recipes/edit" />
         <Stack.Screen name="coach-meals/index" />
         <Stack.Screen name="coach-meals/[id]" />

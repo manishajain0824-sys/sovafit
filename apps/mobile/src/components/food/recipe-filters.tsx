@@ -87,6 +87,7 @@ export function RecipeFilterBar({
   matches,
   testIDPrefix = 'recipes-filter',
   meal,
+  disabled = false,
   children,
 }: {
   /** The search box the button sits beside. */
@@ -97,6 +98,8 @@ export function RecipeFilterBar({
   matches: (f: RecipeFilters) => number;
   testIDPrefix?: string;
   meal?: string;
+  /** Greyed and not tappable (nothing to filter without a connection). */
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const { scheme } = useTheme();
@@ -109,10 +112,12 @@ export function RecipeFilterBar({
         <View style={!large && styles.flex}>{children}</View>
         <Pressable
           onPress={() => setOpen(true)}
+          disabled={disabled}
+          accessibilityState={{ disabled }}
           accessibilityRole="button"
           accessibilityLabel={count > 0 ? `Filters, ${count} on` : 'Filters'}
           testID={`${testIDPrefix}-open`}
-          style={({ pressed }) => [styles.filterButton, count > 0 && filtersOnStyle(scheme), pressed && { opacity: pressedOpacity }]}
+          style={({ pressed }) => [styles.filterButton, count > 0 && filtersOnStyle(scheme), disabled && styles.off, pressed && { opacity: pressedOpacity }]}
         >
           <SlidersIcon color={colors[scheme].text} />
           <Text style={font(800, 14)}>Filters</Text>
@@ -312,6 +317,7 @@ const styles = StyleSheet.create({
   rowStacked: { flexDirection: 'column', alignItems: 'stretch' },
   active: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   quickBox: { marginTop: 16, marginHorizontal: -6, paddingHorizontal: 6 - borderWidth.secondaryButton, paddingTop: 14, paddingBottom: 12, borderRadius: 20 },
+  off: { opacity: 0.45 },
   filterButton: { minHeight: 48, paddingHorizontal: 14, borderRadius: 14, borderWidth: borderWidth.secondaryButton, borderColor: palette.controlEdge, backgroundColor: palette.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   section: { gap: 10, marginTop: 22 },
   sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

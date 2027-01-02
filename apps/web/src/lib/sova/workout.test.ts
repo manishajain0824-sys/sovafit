@@ -4,6 +4,7 @@ import { ALEX, JORDAN, JORDAN_E, LOWER_ROWS, MAYA, SAM, TODAY, countedIds, fakeR
 import { askSova, emptyThread, type ProxyCall, type SovaThread } from './loop';
 import type { SovaReads } from './tools';
 import { lastTrainedLine } from './skill-base';
+import { soreLine } from './sore';
 import type { SovaDraft, WorkoutReads } from './workout';
 
 const call = (id: string, name: string, input: Record<string, unknown>): AssistantBlock => ({ type: 'tool_use', id, name, input });
@@ -153,6 +154,17 @@ describe('one client’s data never reaches another', () => {
     expect(step.draft.tainted).toBe(false);
   });
 
+  it('a message to someone else never sees the draft on screen', async () => {
+    const built = await ask('Build a workout for Jordan', [[call('a', 'build_workout', { ...BUILD, notes: 'SECRET for Jordan' })]]);
+    const step = built.answer.workout;
+    if (step?.kind !== 'draft') throw new Error('no draft');
+    const message = (body: string) => [call(body, 'send_message', { client_id: SAM.id, body })];
+    const { answer, sent } = await ask('Something nice for Sam', [message('first'), message('again')], { draft: step.draft });
+    expect(JSON.stringify(sent[0])).toContain('SECRET');
+    expect(JSON.stringify(sent[1])).not.toContain('SECRET');
+    expect(answer.card?.body).toBe('again');
+  });
+
   it('the second try can only be for the same client', async () => {
     const thread: SovaThread = { turns: [], clients: [SAM.id], details: [SAM.id], clientText: false };
     const { answer } = await ask('Build a workout for Jordan', [[call('a', 'build_workout', BUILD)], [call('b', 'build_workout', { ...BUILD, client_ids: [SAM.id] })], [text('x')]], { thread });
@@ -176,4 +188,65 @@ it('a failed read is an error for the model, not a crash', async () => {
 
 it('says when a client last trained', () => {
   expect([undefined, 0, 1, 3, 12].map((d) => lastTrainedLine(d, TODAY))).toEqual(['No workout for 30+ days', 'Last trained today', 'Last trained yesterday', 'Last trained Saturday', 'Last trained 12 days ago']);
+});
+
+describe('what was read for a draft written apart stays with that client', () => {
+  const reads = () => fakeReads(undefined, { messages: () => Promise.resolve([{ from: 'client' as const, at: '2027-01-04T18:30:00Z', text: 'I lost my job' }]) });
+  const held: SovaThread = { turns: [], clients: [JORDAN.id], details: [], data: [JORDAN.id], clientText: false };
+  const workoutFor = (id: string) => [call(`w${id}`, 'build_workout', { ...BUILD, client_ids: [id] })];
+
+  it('a message for Sam from their messages, then a workout for Jordan: written again without Sam', async () => {
+    const one = await ask('And for Sam, the usual', [[call('t', 'send_message', { client_id: SAM.id, body: 'x' })], [call('m', 'get_client_messages', { client_id: SAM.id })], [call('r', 'send_message', { client_id: SAM.id, body: 'Sorry about the job.' })]], { reads: reads(), thread: held });
+    expect(one.answer.card?.body).toBe('Sorry about the job.');
+    expect(one.thread.details).toEqual([SAM.id]);
+    const two = await ask('Build a workout for Jordan', [workoutFor(JORDAN.id), workoutFor(JORDAN.id)], { reads: reads(), thread: one.thread });
+    expect(two.sent).toHaveLength(2);
+    expect(JSON.stringify(two.sent[1])).not.toMatch(/job/);
+    expect(two.answer.workout).toMatchObject({ kind: 'draft', draft: { clients: [JORDAN] } });
+  });
+
+  it('the same after a workout for Sam that was itself written apart', async () => {
+    const one = await ask('Build a workout for Sam', [workoutFor(SAM.id), [call('m', 'get_client_messages', { client_id: SAM.id })], workoutFor(SAM.id)], { reads: reads(), thread: { ...held, details: [JORDAN.id] } });
+    expect(one.answer.workout).toMatchObject({ kind: 'draft', draft: { clients: [SAM] } });
+    expect(one.thread.details).toEqual([JORDAN.id, SAM.id]);
+  });
+});
+
+describe('a sore place the client wrote about', () => {
+  const messages = vi.fn(() => Promise.resolve([{ from: 'client' as const, at: '2027-01-04T18:30:00Z', text: 'Left knee was a bit sore on the lunges.' }]));
+
+  it('building, asking, changing and the next question never read messages or send a word of them', async () => {
+    const reads = fakeReads(undefined, { messages });
+    const one = await ask('Build a workout for Jordan', [[call('f', 'find_client', { name: 'Jordan' }), call('q', 'ask_coach', { question: 'How long?' })]], { reads });
+    const two = await ask('45 min', [[call('b', 'build_workout', { ...BUILD, client_ids: [JORDAN.id] })]], { reads, thread: one.thread });
+    expect(two.answer.workout).toMatchObject({ kind: 'draft', draft: { tainted: false } });
+    const three = await ask('Thanks', [[text('Any time.')]], { reads, thread: two.thread });
+    expect(JSON.stringify([one.sent, two.sent, three.sent, three.thread, two.answer])).not.toMatch(/knee|sore|lunges\./i);
+    expect(messages).not.toHaveBeenCalled();
+  });
+
+  it('the coach’s line: recent messages from the client only, and nothing when they can’t be read', async () => {
+    expect(await soreLine(messages, JORDAN, TODAY)).toBe('Jordan mentioned a sore left knee in a message: check the exercises');
+    const at = (from: 'client' | 'coach', when: string) => () => Promise.resolve([{ from, at: when, text: 'My knee hurts' }]);
+    expect(await soreLine(at('client', '2026-12-01T10:00:00Z'), JORDAN, TODAY)).toBeNull();
+    expect(await soreLine(at('coach', '2027-01-04T18:30:00Z'), JORDAN, TODAY)).toBeNull();
+    expect(await soreLine(() => Promise.reject(new Error('x')), JORDAN, TODAY)).toBeNull();
+  });
+});
+
+describe('a workout that fills the time', () => {
+  it('the number of exercises goes with the length the coach typed, also when typed as an answer', async () => {
+    const one = await ask('Make Jordan a 20 minute bodyweight workout', [[call('q', 'ask_coach', { question: 'Any equipment?' })]]);
+    expect(JSON.stringify(one.sent[0])).toContain('4 to 5 exercises');
+    const two = await ask('none', [[text('ok')]], { thread: one.thread });
+    expect(JSON.stringify(two.sent[0]!.slice(-2))).toContain('4 to 5 exercises');
+    const other = await ask('Build a workout for Sam', [[text('ok')]], { thread: two.thread });
+    expect(JSON.stringify(other.sent[0]!.slice(-2))).not.toContain('4 to 5 exercises');
+  });
+  it('a name the library does not have gets the closest ones in the same call', async () => {
+    const { sent } = await ask('Build a workout for Jordan', [[call('a', 'find_exercises', { names: ['dumbbell romanian deadlift', 'zzz'] })], [text('ok')]]);
+    const result = JSON.stringify(sent[1]!.at(-1));
+    expect(result).toContain('Romanian deadlift');
+    expect(result).toContain('closest');
+  });
 });

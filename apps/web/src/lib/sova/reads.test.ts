@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { ASSISTANT_LIMITS } from '@caltracker/shared';
 import { supabaseReads } from './reads';
 import { MESSAGES_READ, runReadTool } from './tools';
+import { supabaseWorkoutReads } from './workout-reads';
 
 // The database leaves out clients who switched the assistant off (supabase/tests/assistant_client_switch.test.sql).
 // Here: every read goes through those functions, for the Sova workspace, and nothing is kept between reads.
@@ -92,5 +94,97 @@ describe('Sova reads', () => {
     expect(week.planned).toBe(3);
     expect(week).not.toHaveProperty('lastTrained');
     expect(week).not.toHaveProperty('messages');
+  });
+});
+
+describe('who needs me', () => {
+  const id = (n: number) => `2a000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const client = (n: number, joined_at = '2026-09-01T00:00:00Z') => ({ client_id: id(n), first_name: `Client ${n}`, last_name: null, joined_at });
+  const open = [{ scheduled_on: '2027-01-02', name: 'Legs', done: false }];
+  type Over = { clients: unknown[]; finished?: unknown[]; inbox?: unknown[]; week?: (client: string) => { data?: unknown[]; code?: string }; zone?: string };
+  const needs = ({ clients, finished = [], inbox = [], week = () => ({ data: open }), zone = 'UTC' }: Over) => {
+    const weeks: Record<string, unknown>[] = [];
+    const rpc = (fn: string, args: Record<string, unknown>) => {
+      if (fn === 'assistant_read_week') {
+        weeks.push(args);
+        const w = week(args.p_client as string);
+        return Promise.resolve(w.code ? { data: null, error: { code: w.code } } : { data: w.data, error: null });
+      }
+      return Promise.resolve({ data: { assistant_read_clients: clients, assistant_read_finished: finished, assistant_read_inbox: inbox }[fn], error: null });
+    };
+    return { weeks, out: supabaseReads({ rpc } as never, WS, TODAY, zone).needs() };
+  };
+  const unread = (n: number, more = {}) => ({ client_id: id(n), last_message_at: '2027-01-04T09:00:00Z', last_from_client: true, unread: 2, ...more });
+
+  it('everyone is listed, not only the first five', async () => {
+    const all = Array.from({ length: 12 }, (_, i) => client(i));
+    expect(await needs({ clients: all, inbox: [unread(11)] }).out).toHaveLength(12);
+  });
+  it('an unread message is kept for a client who also has no recent workout', async () => {
+    const { out } = needs({ clients: [client(1)], finished: [{ client_id: id(1), finished_at: '2026-12-30T10:00:00Z' }], inbox: [unread(1)] });
+    expect(await out).toEqual([{ clientId: id(1), reason: 'No workout for 6 days · Sent a message yesterday' }]);
+  });
+  it('an unread message counts when something was sent to the client after it', async () => {
+    const { out } = needs({ clients: [client(1), client(2)], finished: [1, 2].map((n) => ({ client_id: id(n), finished_at: `${TODAY}T08:00:00Z` })), inbox: [unread(1, { last_from_client: false }), unread(2, { last_from_client: false, unread: 1 })] });
+    expect((await out).map((n) => n.reason)).toEqual(['2 unread messages', '1 unread message']);
+  });
+  it('"is anyone waiting for a reply?" lists only clients with unread messages, by that reason only', async () => {
+    const list = await needs({ clients: [client(1), client(2), client(3)], inbox: [unread(1), unread(3, { last_from_client: false })] }).out;
+    const reads = { clients: () => Promise.resolve([1, 2, 3].map((n) => ({ id: id(n), name: `Client ${n}` }))), needs: () => Promise.resolve(list) };
+    const r = await runReadTool('who_needs_me_today', {}, reads as never, { waiting: true });
+    expect(r.view?.kind === 'clients' && r.view.rows.map((x) => [x.clientId, x.line])).toEqual([[id(1), 'Sent a message yesterday'], [id(3), '2 unread messages']]);
+    expect(r.clientIds).toEqual([id(1), id(3)]);
+    expect(r.content).not.toContain('No workout');
+    expect(JSON.parse(r.content)).toMatchObject({ total: 2, note: expect.stringContaining('read but not answered') as unknown });
+  });
+  it('a new client who has not trained is not called 30+ days', async () => {
+    const { out } = needs({ clients: [client(1, '2026-12-30T10:00:00Z'), client(2), client(3, '2027-01-02T10:00:00Z')] });
+    expect(await out).toEqual([
+      { clientId: id(2), reason: 'No workout for 30+ days' },
+      { clientId: id(1), reason: 'No workout yet' },
+    ]);
+  });
+  it('a client with nothing left to do on their schedule is not flagged for it', async () => {
+    const { out, weeks } = needs({ clients: [client(1), client(2), client(3)], week: (c) => ({ data: c === id(1) ? [] : c === id(2) ? [{ ...open[0], done: true }] : open }) });
+    expect((await out).map((n) => n.clientId)).toEqual([id(3)]);
+    // No more than the client was told: the last 7 days.
+    expect(weeks[0]).toMatchObject({ p_from: '2026-12-30', p_to: TODAY });
+  });
+  it('a workout planned for today is not skipped yet', async () => {
+    const { out } = needs({ clients: [client(1)], week: () => ({ data: [{ scheduled_on: TODAY, name: 'Pull', done: false }] }) });
+    expect(await out).toEqual([]);
+  });
+  it('schedules are read only for clients who have not trained lately', async () => {
+    const { out, weeks } = needs({ clients: [client(1), client(2)], finished: [{ client_id: id(1), finished_at: '2027-01-04T10:00:00Z' }] });
+    await out;
+    expect(weeks.map((w) => w.p_client)).toEqual([id(2)]);
+  });
+  it('a client who switches off during the read is left out; any other failure fails the read', async () => {
+    expect(await needs({ clients: [client(1), client(2)], inbox: [unread(1)], week: (c) => (c === id(1) ? { code: '42501' } : { data: open }) }).out).toEqual([{ clientId: id(2), reason: 'No workout for 30+ days' }]);
+    await expect(needs({ clients: [client(1)], week: () => ({ code: '57014' }) }).out).rejects.toThrow();
+  });
+  it('days are the coach’s own, not UTC', async () => {
+    // 01:30 on 1 Jan in India is still 31 Dec in UTC: 4 days ago there, 5 in UTC.
+    const over = { clients: [client(1)], finished: [{ client_id: id(1), finished_at: '2026-12-31T20:00:00Z' }], inbox: [unread(1, { last_message_at: '2027-01-04T20:00:00Z' })] };
+    expect(await needs({ ...over, zone: 'Asia/Kolkata' }).out).toEqual([{ clientId: id(1), reason: 'Sent a message today' }]);
+    expect(await needs(over).out).toEqual([{ clientId: id(1), reason: 'No workout for 5 days · Sent a message yesterday' }]);
+  });
+  it('the week and "last trained" use the coach’s days too', async () => {
+    const at = '2027-01-03T20:00:00Z';
+    const rpc = (fn: string) => Promise.resolve({ data: fn === 'assistant_read_finished' ? [{ client_id: SAM, finished_at: at }] : fn === 'assistant_read_messages' ? [{ from_client: true, sent_at: '2026-12-29T20:00:00Z', body: 'Hi' }] : [], error: null });
+    const india = await supabaseReads({ rpc } as never, WS, TODAY, 'Asia/Kolkata').week(SAM);
+    expect([india.lastTrained, india.messages]).toEqual([1, 1]);
+    const utc = await supabaseReads({ rpc } as never, WS, TODAY, 'UTC').week(SAM);
+    expect([utc.lastTrained, utc.messages]).toEqual([2, 0]);
+    expect((await supabaseWorkoutReads({ rpc } as never, WS, TODAY, 'Asia/Kolkata').lastTrained()).get(SAM)).toBe(1);
+  });
+  it('a long list fits the proxy: the coach sees everyone, the model the total and the first ones', async () => {
+    const people = Array.from({ length: 150 }, (_, i) => ({ id: id(i), name: `Client Number ${i}` }));
+    const reads = { clients: () => Promise.resolve(people), needs: () => Promise.resolve(people.map((c) => ({ clientId: c.id, reason: 'No workout for 30+ days · Sent a message 12 days ago' }))) };
+    const r = await runReadTool('who_needs_me_today', {}, reads as never, {});
+    expect(r.view?.kind === 'clients' && r.view.rows.length).toBe(150);
+    expect(r.content.length).toBeLessThan(ASSISTANT_LIMITS.maxToolResultChars);
+    const data = JSON.parse(r.content) as { total: number; clients: unknown[]; more_not_listed: number };
+    expect([data.total, data.clients.length + data.more_not_listed]).toEqual([150, 150]);
   });
 });

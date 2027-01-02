@@ -1,5 +1,5 @@
 begin;
-select plan(129);
+select plan(137);
 
 -- AMRAP, database part (plan amrap.md, PR 3): the new columns, their checks and grants, the app level a client's phone
 -- reports (profiles.workout_level), clients_needing_update, the plan and log saves (save_workout, apply_log_amrap through
@@ -495,6 +495,32 @@ select tests.act_as(:'coach_a');
 select is((select count(*)::int from public.coach_last_results(:'a1', array[:'ex1', :'ex2']::uuid[])), 0,
   '… on the coach''s page too');
 reset role;
+
+-- correct_workout_log (20270101050000): a coach can't change an AMRAP's totals; its rounds would say something else.
+select s.id as am_set from public.log_sets s where s.log_id = :'l1' order by s.id limit 1 \gset
+select s.id as plain_set from public.log_sets s where s.log_id = :'a1_plain_log' and s.completed_at is not null limit 1 \gset
+select actual_reps as am_before from public.log_sets where id = :'am_set' \gset
+select tests.act_as(:'coach_a');
+select throws_ok(format('select public.correct_workout_log(%L, %L::jsonb)', :'l1',
+    jsonb_build_array(jsonb_build_object('id', :'am_set', 'actualReps', 99))),
+  '23514', 'An AMRAP''s reps can''t be corrected here.', 'a coach can''t correct an AMRAP''s reps');
+select is(public.correct_workout_log(:'a1_plain_log', jsonb_build_array(jsonb_build_object('id', :'plain_set', 'actualReps', 7))), 1,
+  '… an ordinary set is corrected as before');
+select tests.act_as(:'coach_b');
+select throws_ok(format('select public.correct_workout_log(%L, %L::jsonb)', :'l1',
+    jsonb_build_array(jsonb_build_object('id', :'am_set', 'actualReps', 99))),
+  '42501', null, 'another workspace''s coach is refused before anything is said about the log');
+select tests.act_as(:'a2');
+select throws_ok(format('select public.correct_workout_log(%L, %L::jsonb)', :'l1',
+    jsonb_build_array(jsonb_build_object('id', :'am_set', 'actualReps', 99))), '42501', null, '… and another client');
+select tests.act_as(:'a1');
+select throws_ok(format('select public.correct_workout_log(%L, %L::jsonb)', :'l1',
+    jsonb_build_array(jsonb_build_object('id', :'am_set', 'actualReps', 99))), '42501', null, '… and the client themselves');
+select tests.act_as_anon();
+select throws_ok(format('select public.correct_workout_log(%L, %L::jsonb)', :'l1', '[]'), '42501', null, '… and anon');
+reset role;
+select is((select actual_reps from public.log_sets where id = :'am_set'), :'am_before'::smallint, 'the AMRAP''s reps are unchanged');
+select is((select corrected_at from public.workout_logs where id = :'l1'), null, '… and the log isn''t marked corrected');
 
 -- progression_history (automatic progression) skips AMRAP sets too: l1 (completed, an AMRAP of ex1 and ex2) is a1's
 -- only finished history of them. With its AMRAP taken off, the same log counts: the filter is what hides it.

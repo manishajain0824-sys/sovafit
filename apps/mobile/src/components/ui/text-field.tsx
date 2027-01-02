@@ -1,5 +1,5 @@
 import { selectionProps } from '../../theme/selection';
-import { useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, TextInput, View, type HostInstance, type TextInputProps } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { buttonMinHeight, tapTarget } from '@caltracker/design-tokens';
@@ -129,7 +129,7 @@ function EyeIcon({ off }: { off: boolean }) {
  * list) is sent with error_shown; the text shown is `children` (fixed copy only, never a raw server message) or the
  * code's catalogue message. The only place that may use accessibilityRole="alert" (lint enforces it).
  */
-export function ErrorText({ code, children, testID }: { code: ErrorCode; children?: string | undefined; testID?: string }) {
+export function ErrorText({ code, children, testID, icon }: { code: ErrorCode; children?: string | undefined; testID?: string; icon?: ReactNode }) {
   const { text, space } = useTheme();
   const shown = errorTextContent(code, children);
   // Count the error (never its text) and say it out loud each time a new message shows (as FieldError does: VoiceOver
@@ -139,10 +139,12 @@ export function ErrorText({ code, children, testID }: { code: ErrorCode; childre
     AccessibilityInfo.announceForAccessibility(shown);
   }, [code, shown]);
   return (
-    <View testID={testID} accessibilityRole="alert" style={[styles.errorRow, { gap: space[1] }]}>
-      <Text style={[text('sectionHeading'), styles.fieldError]} accessibilityElementsHidden importantForAccessibility="no">
-        ⚠
-      </Text>
+    <View testID={testID} accessibilityRole="alert" style={[styles.errorRow, { gap: space[1] }, icon ? styles.errorBox : null]}>
+      {icon ?? (
+        <Text style={[text('sectionHeading'), styles.fieldError]} accessibilityElementsHidden importantForAccessibility="no">
+          ⚠
+        </Text>
+      )}
       <Text style={[text('sectionHeading'), styles.fieldError, styles.errorText]}>{shown}</Text>
     </View>
   );
@@ -158,4 +160,6 @@ const styles = StyleSheet.create({
   fieldError: { color: palette.error, fontSize: 14 },
   errorRow: { flexDirection: 'row', alignItems: 'flex-start' },
   errorText: { flex: 1 },
+  // With its own icon, the message sits in a box on the error tint (sharing a recipe, drawings 32, 37, 38).
+  errorBox: { alignItems: 'center', borderRadius: 12, padding: 10, backgroundColor: palette.errorBg },
 });

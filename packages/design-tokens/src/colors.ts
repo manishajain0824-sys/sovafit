@@ -354,6 +354,12 @@ export const colors: { light: Record<ColorToken, string>; dark: Record<ColorToke
 
 export type ThemeName = keyof typeof colors;
 
+/** Whose-recipe tag (Luis, 31 Dec 2026): blue for the coach, yellow for members and "You". */
+export const recipeTagColors = {
+  light: { coach: { bg: '#CFE0F0', text: '#234A6B', edge: '#9DBBD6' }, member: { bg: '#F7E3A1', text: '#5E430B', edge: '#DDBE62' } },
+  dark: { coach: { bg: '#2B4258', text: '#BBD7F0', edge: '#486888' }, member: { bg: '#4D3F1D', text: '#F5D584', edge: '#7D6830' } },
+} as const;
+
 /** The superset exercise colours in order: exercise 1 … 4 (`--ct-exercise1` … `--ct-exercise4`). */
 export const EXERCISE_COLOR_TOKENS = ['exercise1', 'exercise2', 'exercise3', 'exercise4'] as const satisfies readonly ColorToken[];
 
