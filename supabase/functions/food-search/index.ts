@@ -347,7 +347,8 @@ export function createHandler(deps: HandlerDeps) {
     try {
       try {
         if (!(await store.takeQuota(userId, 'off'))) throw new Error('busy');
-        const body = await fetchJson(`${OFF_BASE}/${rawCode}?fields=${OFF_FIELDS}`, {}, f, timeoutMs, budget);
+        // No retry: one counted lookup is one Open Food Facts call (their limit is per IP address).
+        const body = await fetchJson(`${OFF_BASE}/${rawCode}?fields=${OFF_FIELDS}`, {}, f, timeoutMs, { ...budget, retry: false });
         const product = typeof body === 'object' && body !== null ? (body as { status?: unknown; product?: unknown }) : {};
         const snap = product.status === 1 ? offSnapshot(product.product) : null;
         if (snap) return await cacheAndReply('off', code, snap);
