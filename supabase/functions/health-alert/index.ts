@@ -16,8 +16,8 @@ const count = (v: unknown) => (Number.isInteger(v) ? String(v) : 'several');
 
 const LINES: Record<string, (detail: Record<string, unknown>) => [string, string]> = {
   auth_email_limit: (d) => [
-    'sign-in email limit',
-    `${count(d.last_hour)} sign-in emails (password reset, invite, code) were requested in the last hour. The limit is 10 an hour for everyone, so password resets may be failing.`,
+    'sign-in emails',
+    `${count(d.last_hour)} sign-in emails requested in the last hour.`,
   ],
   coach_lockout: (d) => ['coach sign-in locked', `Coach sign-in lockouts since the last alert: ${count(d.count)}.`],
   health_fail: (d) => {

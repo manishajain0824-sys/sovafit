@@ -18,7 +18,7 @@ delete from public.health_checks;
 delete from private.security_alerts;
 select is((select count(*)::int from private.security_alert_problems()), 0, 'quiet when nothing is wrong');
 
--- The Auth email limit: 10 an hour for the whole project.
+-- Sign-in emails requested in the last hour.
 insert into auth.audit_log_entries (id, payload, created_at)
   select gen_random_uuid(), json_build_object('action', 'user_recovery_requested'), now() - interval '5 minutes'
   from generate_series(1, 9);

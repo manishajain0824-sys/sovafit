@@ -5,7 +5,7 @@ Every ten minutes the database job `security-alert` looks for three things and, 
 
 | Alert | When | Repeats |
 |---|---|---|
-| sign-in email limit | 10 or more password-reset, invite or code emails requested in the last hour (the project-wide limit) | once in 24 hours |
+| sign-in emails | many password-reset, invite or code emails requested in the last hour | once in 24 hours |
 | coach sign-in locked | a `locked` row in `coach_security_events` | for each new lockout |
 | health check failed | a `fail` row in the latest `health_checks` run | once per run |
 
@@ -16,7 +16,7 @@ Every ten minutes the database job `security-alert` looks for three things and, 
 2. In the SQL editor, create the two Vault secrets:
    `select vault.create_secret('https://<ref>.supabase.co/functions/v1/health-alert', 'health_alert_url');`
    `select vault.create_secret('<the same value>', 'health_alert_secret');`
-3. In the dashboard, Authentication > Audit Logs, check that audit logs are written to the database. The email-limit
+3. In the dashboard, Authentication > Audit Logs, check that audit logs are written to the database. The sign-in email
    alert reads them; without them it never fires.
 
 Until step 2 the job changes nothing, and it shows as failed in `cron.job_run_details` only when there is something to

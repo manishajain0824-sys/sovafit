@@ -1,10 +1,10 @@
--- One email to support when something needs a look: the project's hourly Auth email limit is used up, a coach sign-in
--- was locked, or the daily health check failed. pg_cron looks every ten minutes and posts to the health-alert Edge Function. The message holds counts and
+-- One email to support when something needs a look: many sign-in emails were requested, a coach sign-in was
+-- locked, or the daily health check failed. pg_cron looks every ten minutes and posts to the health-alert Edge Function. The message holds counts and
 -- check names only.
 --
 -- Vault secrets health_alert_url and health_alert_secret switch it on (docs/runbooks/security-alerts.md); without them
 -- the job fails in cron.job_run_details and nothing is marked as sent. Free tier ($0): at most a few emails a day, a few
--- bytes a row. The auth limit needs Auth audit logs written to the database (Supabase's default).
+-- bytes a row. The sign-in email count needs Auth audit logs written to the database (Supabase's default).
 set local lock_timeout = '5s';
 
 create table private.security_alerts (
@@ -31,7 +31,7 @@ revoke execute on function private.security_alerts_delivered() from public, anon
 -- What is wrong now and has not been sent yet.
 create function private.security_alert_problems() returns table (key text, detail jsonb)
 language sql stable set search_path = '' as $$
-  -- The Auth email limit: once a day is enough.
+  -- Sign-in emails in the last hour: one alert a day is enough.
   select 'auth_email_limit', jsonb_build_object('last_hour', m.n)
   from (select count(*)::int as n from auth.audit_log_entries e
         where e.created_at >= now() - interval '1 hour' and e.payload ->> 'action' in
