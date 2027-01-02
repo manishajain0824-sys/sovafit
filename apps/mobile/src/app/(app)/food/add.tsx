@@ -49,6 +49,7 @@ import {
   type LoggedMealCard,
   type RecentFood,
 } from '@caltracker/shared';
+import { sheetEdges } from '@/components/ui/sheet-edges';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { BarcodeIcon, CameraIcon, HeartIcon, SearchIcon } from '@/components/food/icons';
@@ -973,7 +974,7 @@ export default function AddMealScreen() {
   return (
     // iOS shows this as a page sheet below the status bar; Android's modal is full screen, so it keeps the top inset
     // too (the Android emulator check, 1 Dec 2026: the title sat under the status bar).
-    <SafeAreaView style={styles.fill} edges={Platform.OS === 'android' ? ['top', 'left', 'right', 'bottom'] : ['left', 'right', 'bottom']}>
+    <SafeAreaView style={styles.fill} edges={sheetEdges(Platform.OS)}>
       <RowSwipeContext.Provider value={swipeRows.host}>
       <ScrollView onScrollBeginDrag={swipeRows.closeOpen} style={styles.fill} contentContainerStyle={[styles.scroll, { paddingBottom: 220 + insets.bottom }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag">
         <View style={styles.column}>

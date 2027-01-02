@@ -2,9 +2,10 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useFocusEffect } from '@/lib/use-focus-effect';
 import { randomUUID } from 'expo-crypto';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IsoDateSchema, type IsoDate, foodErrorMessage, localToday, recentDayLabel, suggestedMealForDate, titleCaseIfShouting, regionServingHint, suggestFoodRegion, type LoggableFood, type HiddenItem, type LoggedItem, type ServingOption, addDays, foodLoadErrorMessage, customFoodLabel } from '@caltracker/shared';
+import { sheetEdges } from '@/components/ui/sheet-edges';
 import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { FoodChip, FoodGroup, FoodHeartButton, FoodPill, FoodSectionLabel, FoodSkeleton, FoodSmallPlusButton } from '@/components/food/food-ui';
@@ -330,7 +331,7 @@ export default function SearchFoodScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.fill} edges={['left', 'right', 'bottom']}>
+    <SafeAreaView style={styles.fill} edges={sheetEdges(Platform.OS)}>
       <RowSwipeContext.Provider value={swipeRows.host}>
       <ScrollView onScrollBeginDrag={swipeRows.closeOpen} style={styles.fill} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <View style={styles.column}>
