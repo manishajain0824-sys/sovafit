@@ -12068,6 +12068,7 @@ export type Database = {
         Args: { p_names: string[] }
         Returns: boolean
       }
+      security_alert_dispatch: { Args: never; Returns: undefined }
       send_broadcast: {
         Args: {
           p_body: string

@@ -48,7 +48,7 @@ Removing a client ends the client's access. The coach keeps the training history
   (the person's id) and coaches' own `exercise-images` (`custom/<workspace id>/`); size and type are limited. Signed links last from 2 minutes (progress photos, web) to 1 hour. Consent: `20261214400000_progress_photos.sql`.
 - **Edge Functions:** `supabase/functions/`, settings in `supabase/config.toml`. Those with `verify_jwt = false` prove
   the caller another way: `accept-invite` (invite token), `award-workout` (user token or job secret), `billing-webhook`
-  (signature, then facts re-fetched from the provider), `send-push`, `billing-trial`, `billing-retry`, `insights-run`
+  (signature, then facts re-fetched from the provider), `send-push`, `billing-trial`, `billing-retry`, `insights-run`, `health-alert`
   (shared secret). `billing-cancel` takes no workspace or subscription from the request: the workspace comes from the
   sign-in, and the database checks the owner. `billing-check` takes a subscription id from an owner admin only, and only
   reads at the provider.
