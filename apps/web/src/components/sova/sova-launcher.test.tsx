@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readStatus } from '@/lib/sova/proxy';
 
 const invoke = vi.fn();
+vi.mock('@/lib/sova/history', () => ({ saveChat: () => Promise.resolve('saved') }));
 vi.mock('@/lib/supabase/client', () => ({ createBrowserSupabase: () => ({ functions: { invoke }, from: () => ({}) }) }));
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));

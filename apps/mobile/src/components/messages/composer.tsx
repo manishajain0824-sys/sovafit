@@ -1,3 +1,4 @@
+import { selectionProps } from '../../theme/selection';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
@@ -224,6 +225,7 @@ export function Composer({ onSend, placeholder = 'Write a message', maxPhotos = 
         <TextInput
           ref={input}
           selectionColor={caret}
+          {...selectionProps}
           testID="coach-composer-input"
           // VoiceOver reads the placeholder ("Message Luca") while the box is empty; once typed, the same words become
           // the label, so it is said once either way.

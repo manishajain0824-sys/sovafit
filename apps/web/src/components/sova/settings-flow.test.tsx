@@ -11,6 +11,7 @@ const rpc = vi.fn();
 const askSova = vi.fn();
 /** What the settings card reads; a test changes it. */
 let reads: SettingsReads;
+vi.mock('@/lib/sova/history', () => ({ saveChat: () => Promise.resolve('saved') }));
 vi.mock('@/lib/supabase/client', () => {
   const client = { rpc: (...a: unknown[]) => rpc(...a) as unknown, functions: { invoke: () => Promise.resolve({ data: null, error: null }) } };
   return { createBrowserSupabase: () => client };

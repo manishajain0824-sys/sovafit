@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { devices, expect, test } from '@playwright/test';
 import { serviceClient, signInAsCoach } from './helpers';
 
-// The coach website's quick recipes (coach Meals) in the one recipe list, and their own pages: a new one, edit, remove,
+// The coach website's meals (coach Meals) in the one recipe list, and their own pages: edit, remove,
 // with how often clients logged each. Each test seeds its own meals (unique names) and removes them afterwards.
 const admin = serviceClient();
 const unique = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
@@ -63,7 +63,7 @@ async function seedLoggedBy(coachMealId: string) {
   if (meal.error) throw meal.error;
 }
 
-test('the recipe list shows quick recipes and who has them; a meal page says how often it was logged', async ({ page }) => {
+test('the recipe list shows meals and who has them; a meal page says how often it was logged', async ({ page }) => {
   const logged = track(`E2E Oats ${unique()}`);
   const fresh = track(`E2E Chili ${unique()}`);
   const loggedId = await seedCoachMeal(logged, 450);
@@ -99,16 +99,15 @@ test('the recipe list shows quick recipes and who has them; a meal page says how
   await expect(detail).not.toContainText('logged', { ignoreCase: true });
 });
 
-test('the coach adds a meal with a photo, edits it and removes it', async ({ page }) => {
+test('the coach gives a meal a photo, edits it and removes it', async ({ page }) => {
   const name = track(`E2E Turkey chili ${unique()}`.slice(0, 40));
+  await seedCoachMeal(name, 400);
   await signInAsCoach(page);
   await page.goto('/nutrition/recipes');
-  await page.getByRole('button', { name: 'New recipe' }).click();
-  await page.getByRole('menuitem', { name: 'Quick recipe' }).click();
-  await expect(page).toHaveURL(/\/meals\/new$/);
+  await page.getByTestId('coach-meal-row').filter({ hasText: name }).click();
+  await page.getByTestId('coach-meal-detail').getByRole('link', { name: 'Edit' }).click();
 
-  const form = page.getByRole('form', { name: 'Quick recipe' });
-  await form.getByLabel('Name').fill(name);
+  const form = page.getByRole('form', { name: 'Edit meal' });
   await form.getByTestId('coach-meal-photo-input').setInputFiles('e2e/fixtures/meal.jpg');
   await expect(form.getByRole('img', { name: 'Meal photo' })).toBeVisible();
   await form.getByLabel('Calories (kcal)').fill('490');
@@ -117,7 +116,9 @@ test('the coach adds a meal with a photo, edits it and removes it', async ({ pag
   await form.getByLabel('Fat (g)').fill('14');
   await form.getByLabel('Ingredients').fill('500 g turkey mince\n1 tin beans');
   await form.getByLabel('How to make it').fill('Brown the mince, add the rest, simmer 20 minutes.');
-  await form.getByRole('button', { name: 'Save recipe' }).click();
+  await form.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(form.getByRole('status')).toHaveText('All changes saved');
+  await form.getByRole('link', { name: `Back to ${name}` }).click();
 
   // Saved: the meal's own read-only page.
   await expect(page).toHaveURL(/\/meals\/[0-9a-f-]{36}$/);
@@ -176,28 +177,31 @@ test('the coach adds a meal with a photo, edits it and removes it', async ({ pag
 });
 
 test('Cancel leaves the meal form, asking "Discard changes?" only after typing', async ({ page }) => {
+  const name = track(`E2E Unsaved ${unique()}`.slice(0, 40));
+  const id = await seedCoachMeal(name, 300);
   await signInAsCoach(page);
-  await page.goto('/meals/new');
-  const form = page.getByRole('form', { name: 'Quick recipe' });
-  await form.getByRole('button', { name: 'Cancel' }).click();
-  await expect(page).toHaveURL(/\/nutrition\/recipes$/);
+  await page.goto(`/meals/${id}/edit`);
+  const form = page.getByRole('form', { name: 'Edit meal' });
+  // Nothing typed: Done goes straight back to the meal.
+  await form.getByRole('link', { name: 'Done' }).click();
+  await expect(page).toHaveURL(new RegExp(`/meals/${id}$`));
 
-  await page.goto('/meals/new');
-  await form.getByLabel('Name').fill(track(`E2E Unsaved ${unique()}`));
+  await page.goto(`/meals/${id}/edit`);
+  await form.getByLabel('Calories (kcal)').fill('310');
   await form.getByRole('button', { name: 'Cancel' }).click();
   const dialog = page.getByRole('alertdialog', { name: 'Discard changes?' });
   await expect(dialog).toContainText('Discard changes?');
   await dialog.getByRole('button', { name: 'Keep editing' }).click();
   await expect(dialog).toBeHidden();
-  await expect(page).toHaveURL(/\/meals\/new$/);
-  await expect(form.getByLabel('Name')).not.toHaveValue('');
+  await expect(page).toHaveURL(new RegExp(`/meals/${id}/edit$`));
+  await expect(form.getByLabel('Calories (kcal)')).toHaveValue('310');
 
   await form.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('alertdialog', { name: 'Discard changes?' }).getByRole('button', { name: 'Discard' }).click();
-  await expect(page).toHaveURL(/\/nutrition\/recipes$/);
+  await expect(page).toHaveURL(new RegExp(`/meals/${id}$`));
 });
 
-test('the recipe search finds a quick recipe despite a typo and keeps the text in the address', async ({ page }) => {
+test('the recipe search finds a meal despite a typo and keeps the text in the address', async ({ page }) => {
   const tag = unique();
   const wanted = track(`E2E Lentil soup ${tag}`);
   const other = track(`E2E Banana bread ${tag}`);
@@ -314,34 +318,37 @@ test.describe('on an iPhone', () => {
     await expect(rows.filter({ hasText: other })).toHaveCount(0);
   });
 
-  test('+ New, Quick recipe opens an empty full-screen form, and Back leaves it', async ({ page }) => {
+  test('+ New opens the recipe form straight away, and the old quick recipe address lands there too', async ({ page }) => {
     await signInAsCoach(page);
     await page.goto('/nutrition/recipes');
-    await page.getByRole('button', { name: 'New recipe' }).click();
-    await page.getByRole('menuitem', { name: 'Quick recipe' }).click();
-    await expect(page).toHaveURL(/\/meals\/new$/);
-    const form = page.getByRole('form', { name: 'Quick recipe' });
-    await expect(form.getByLabel('Name')).toHaveValue('');
+    await page.getByRole('link', { name: 'New recipe' }).click();
+    await expect(page).toHaveURL(/\/nutrition\/recipes\/new$/);
+    await page.goto('/meals/new');
+    await expect(page).toHaveURL(/\/nutrition\/recipes\/new$/);
+  });
+
+  test('a meal opens a full-screen edit form, and Back leaves it', async ({ page }) => {
+    const name = track(`E2E Phone meal ${unique()}`.slice(0, 40));
+    const id = await seedCoachMeal(name, 300);
+    await signInAsCoach(page);
+    await page.goto(`/meals/${id}`);
+    await page.getByTestId('coach-meal-detail').getByRole('link', { name: 'Edit' }).click();
+    const form = page.getByRole('form', { name: 'Edit meal' });
+    await expect(form.getByLabel('Name')).toHaveValue(name);
     await expect(form.getByLabel('Name')).toBeInViewport();
-    // Can't save yet, and says why; still reachable in the bottom bar.
-    const saveButton = form.getByRole('button', { name: 'Save recipe' });
-    await expect(saveButton).toBeInViewport({ ratio: 1 });
-    await expect(saveButton).toHaveAttribute('aria-disabled', 'true');
-    await expect(saveButton).toHaveAccessibleDescription('Give the meal a name first');
     await expect(page.getByRole('list', { name: 'Recipes' })).toBeHidden();
 
-    // Back with something typed asks first, like Cancel.
-    await form.getByLabel('Name').fill(track(`E2E Unsaved ${unique()}`));
-    // The phone's own Back asks too, and Keep editing stays on the form.
+    // Back with something typed asks first, like Cancel. The phone's own Back asks too.
+    await form.getByLabel('Calories (kcal)').fill('310');
+    await expect(form.getByRole('button', { name: 'Save', exact: true })).toBeInViewport({ ratio: 1 });
     await page.goBack();
     await page.getByRole('alertdialog', { name: 'Discard changes?' }).getByRole('button', { name: 'Keep editing' }).click();
-    await expect(page).toHaveURL(/\/meals\/new$/);
-    await expect(form.getByLabel('Name')).not.toHaveValue('');
-    await form.getByRole('link', { name: 'Back to Recipes' }).click();
+    await expect(page).toHaveURL(new RegExp(`/meals/${id}/edit$`));
+    await expect(form.getByLabel('Calories (kcal)')).toHaveValue('310');
+    await form.getByRole('link', { name: `Back to ${name}` }).click();
     const dialog = page.getByRole('alertdialog', { name: 'Discard changes?' });
     await expect(dialog).toContainText('Discard changes?');
     await dialog.getByRole('button', { name: 'Discard' }).click();
-    await expect(page).toHaveURL(/\/nutrition\/recipes$/);
-    await expect(page.getByRole('heading', { name: 'Nutrition', level: 1 })).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/meals/${id}$`));
   });
 });

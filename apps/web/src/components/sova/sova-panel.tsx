@@ -5,6 +5,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState, type ClipboardEv
 import { ASSISTANT_LIMITS, assistantSwitchWords, localAnswerWords, localToday, looksLikeNotes, noteLines, offClientNamed, stripInvisible, type UnitsLike } from '@caltracker/shared';
 import { mayShare, sendFeedback } from '@/lib/sova/feedback';
 import { limitLine, limitStop, quotaExpired, type SovaQuota, type SovaStop } from '@/lib/sova/limits';
+import { openChat, type OpenedChat } from '@/lib/sova/history';
 import { askSova, emptyThread, type SovaAnswer, type SovaThread } from '@/lib/sova/loop';
 import { proxyCaller, sovaStatus } from '@/lib/sova/proxy';
 import { readyAnswer } from '@/lib/sova/ready';
@@ -14,6 +15,7 @@ import { assignFrom, currentMeal, mealCardFor, mealToLose, typedMealStep, type M
 import { supabaseMealReads } from '@/lib/sova/meal-reads';
 import { sovaPieces } from '@/lib/sova/render';
 import { messagesLink } from '@/lib/sova/routes';
+import { reopenedThread, type CardOutcome, type SovaItem, type SovaItemBody } from '@/lib/sova/saved-chat';
 import { openSettings, typedSettingsCancel, type SettingsChatCard } from '@/lib/sova/settings-cards';
 import { supabaseSettingsReads } from '@/lib/sova/settings-reads';
 import { firstName, peopleRows } from '@/lib/sova/skill-base';
@@ -23,34 +25,24 @@ import { createBrowserSupabase } from '@/lib/supabase/client';
 import { ConfirmCard } from './confirm-card';
 import { Feedback, ReadyAnswer, type SendFeedback } from './ready-answer';
 import { Chips, Piece, Row, Tiles, WhatICanDo } from './reply-blocks';
-import { ChevronIcon, CloseIcon, EyeIcon, LockIcon, OffIcon, PlusIcon, UpIcon, WarnIcon } from './icons';
+import { ChevronIcon, CloseIcon, EyeIcon, HistoryIcon, LockIcon, OffIcon, PlusIcon, UpIcon, WarnIcon } from './icons';
 import { ChipButton, ChipRow } from './chat-bits';
 import { MealTurn, type MealActions } from './meal-turn';
 import { NotesBox, NotesBubble, overNotes, overQuestion, TooLong } from './notes-box';
 import { NOTES_CHIP, PasteTurn, type PasteActions } from './paste-turn';
+import { OwlState, SavedChats, SavedTalk } from './saved-chats';
 import { SettingsTurn, type SettingsActions } from './settings-turn';
+import { useSavedChat, type SaveTrouble } from './use-saved-chat';
 import { WorkoutTurn, type WorkoutActions } from './workout-turn';
 import styles from './sova.module.css';
+import history from './history.module.css';
 
-// Sova's drawer (drawing v3, screens 1 to 3: welcome, a conversation, the Confirm card). The chat lives in this page
-// only: nothing is saved (saved chats come later with their own database change). Model text draws only headings,
+// Sova's drawer (drawing v3, screens 1 to 3: welcome, a conversation, the Confirm card). The chat is saved as it goes, for
+// this coach only (use-saved-chat.ts), and opened again from the list (saved-chats.tsx). Model text draws only headings,
 // lists and bold (lib/sova/render.ts); links and client rows are drawn by our code from the read tools' results (lib/sova/routes.ts).
 
-type New =
-  | { kind: 'me'; text: string }
-  /** `question`: what was asked, for thumbs and "Ask Sova instead"; `asked`: that was pressed. */
-  | { kind: 'sova'; answer: SovaAnswer; question?: string; asked?: boolean }
-  /** `read`: how many clients Sova read for it. */
-  | { kind: 'workout'; card: WorkoutCard; read: number }
-  | { kind: 'meal'; card: MealCard; read: number }
-  | { kind: 'settings'; card: SettingsChatCard; read: number }
-  /** Pasted program notes, and the steps they go through. Read here, in the page (lib/sova/paste.ts). */
-  | { kind: 'notes'; text: string; lines: number }
-  | { kind: 'paste'; card: PasteCard; read: number }
-  | { kind: 'stop'; stop: SovaStop }
-  /** The coach's own questions are used up and this one needs the AI (drawing free-v1, screen 8). */
-  | { kind: 'used'; who: { name: string; href: string } | null };
-type Item = New & { id: number };
+type New = SovaItemBody;
+type Item = SovaItem;
 type WorkoutItem = Extract<Item, { kind: 'workout' }>;
 type MealItem = Extract<Item, { kind: 'meal' }>;
 type SettingsItem = Extract<Item, { kind: 'settings' }>;
@@ -135,6 +127,7 @@ export function SovaAnswerView({
   canShare,
   onPick,
   onAskInstead,
+  onCardEnd,
 }: {
   answer: SovaAnswer;
   workspaceId: string;
@@ -149,6 +142,8 @@ export function SovaAnswerView({
   canShare?: ((question: string, clientIds: readonly string[]) => Promise<boolean>) | undefined;
   onPick?: (clientId: string, name: string) => void;
   onAskInstead?: (() => void) | undefined;
+  /** The message card was confirmed, cancelled or failed. */
+  onCardEnd?: (outcome: CardOutcome) => void;
 }) {
   const leave = () => onLeave?.();
   const ask = (question: string) => onAsk?.(question);
@@ -213,7 +208,7 @@ export function SovaAnswerView({
               );
           }
         })}
-        {answer.card ? <ConfirmCard card={answer.card} workspaceId={workspaceId} /> : null}
+        {answer.card ? <ConfirmCard card={answer.card} workspaceId={workspaceId} onEnd={onCardEnd} /> : null}
         {answer.error ? <p className={styles.error}>{answer.error}</p> : null}
         {off ? (
           <p className={styles.read}>
@@ -240,6 +235,13 @@ const noSend: SendFeedback = () => Promise.resolve(false);
 
 /** Thumbs go under an answer Sova gave, not under an error, a card to confirm or a client who turned off AI. */
 const rateable = (a: SovaAnswer) => !a.error && !a.card && !a.views.some((v) => v.kind === 'off') && (a.texts.some((t) => t.trim()) || a.views.length > 0);
+
+/** Said at the end of a chat that is not, or not all, being saved. */
+const NOT_SAVED: Record<Exclude<SaveTrouble, 'gone' | null>, string> = {
+  client_gone: 'This chat isn’t being saved: a client in it is no longer yours.',
+  full: 'This chat is full, so new messages aren’t saved. Start a new chat with the + button.',
+  failed: 'Couldn’t save this chat. It will be saved with your next message.',
+};
 
 /** At the limit, these need the AI to write something: said with the drawing's words and a row to write it yourself. */
 const DRAFTING = /^(draft|write|reply)\b/i;
@@ -280,6 +282,15 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
   const [sending, setSending] = useState(false);
   /** A tap on a meal or settings card is reading what the next card needs: not a question. */
   const [looking, setLooking] = useState(false);
+
+  /** A saved chat opened again: shown above what is asked next, never run again. */
+  const [saved, setSaved] = useState<OpenedChat | null>(null);
+  const [list, setList] = useState(false);
+  /** The chat asked for, or the one that was open here, was deleted. */
+  const [missing, setMissing] = useState(false);
+  const opening = useRef(0);
+  const { trouble, begin, currentId, settled } = useSavedChat(supabase, workspaceId, items, thread, busy || looking || sending);
+  const gone = missing || trouble === 'gone';
 
   // Client names for the suggestions and for "What Sova read". Read with the coach's token, in the Sova workspace.
   useEffect(() => {
@@ -337,10 +348,10 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
 
   useEffect(() => {
     body.current?.scrollTo({ top: body.current.scrollHeight });
-  }, [items, busy]);
+  }, [items, busy, saved]);
 
   const add = (...more: New[]) => setItems((xs) => [...xs, ...more.map((m) => ({ ...m, id: nextId.current++ }))]);
-  const said = (me: string | null): New[] => (me ? [{ kind: 'me', text: me }] : []);
+  const said = (me: string | null): New[] => (me ? [{ kind: 'me', text: me, tap: true }] : []);
   const go = (me: string | null, card: WorkoutCard) => add(...said(me), { kind: 'workout', card, read: 0 });
   const goMeal = (me: string | null, card: MealCard) => add(...said(me), { kind: 'meal', card, read: 0 });
   const goPaste = (me: string | null, card: PasteCard) => add(...said(me), { kind: 'paste', card, read: 0 });
@@ -473,7 +484,7 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
       return go(question, confirmCard(sovaDraft, step.date, () => crypto.randomUUID()));
     }
     asked.current++;
-    if (!opts.quiet) add({ kind: 'me', text: shown ?? question });
+    if (!opts.quiet) add({ kind: 'me', text: shown ?? question, ...(shown || opts.pick ? { tap: true as const } : {}) });
     setBusy(true);
     const reads = supabaseReads(supabase, workspaceId, today);
     if (!opts.ai) {
@@ -531,6 +542,11 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
 
   function newChat() {
     chat.current++;
+    opening.current++;
+    begin();
+    setSaved(null);
+    setMissing(false);
+    setList(false);
     setItems([]);
     setThread(emptyThread());
     setBusy(false);
@@ -557,8 +573,52 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
     newChat();
     if (via === 'close') onClose();
   }
+  function backToChat() {
+    opening.current++;
+    setList(false);
+  }
+  /** Opens a saved chat in place of this one; an unsaved draft here is asked about first. False: it could not be read. */
+  async function openSaved(id: string): Promise<boolean> {
+    if (id === currentId() || sending) {
+      backToChat();
+      return true;
+    }
+    if (!gone && (lostWorkout || lostMeal || lostPaste)) {
+      leaveChat('new');
+      return true;
+    }
+    const mine = ++opening.current;
+    const found = await openChat(supabase, workspaceId, id);
+    if (found === 'failed') return false;
+    if (found === 'gone') {
+      if (mine !== opening.current) return true;
+      newChat();
+      setMissing(true);
+      return true;
+    }
+    const reads = supabaseReads(supabase, workspaceId, today);
+    // Not knowing who turned off AI means the old questions stay here: the chat starts from nothing for the AI.
+    const before = await Promise.all([reads.off(), reads.clients()])
+      .then(([off, readable]) => reopenedThread(found.messages, found.clients, found.tainted, off, readable))
+      .catch(() => reopenedThread([], found.clients, found.tainted, [], []));
+    if (mine !== opening.current) return true;
+    newChat();
+    begin(found);
+    setSaved(found);
+    setThread(before);
+    return true;
+  }
+  /** Chats were deleted in the list (null: all). The one open here goes with them. */
+  function chatsDeleted(id: string | null) {
+    if (!(saved || items.length > 0) || (id !== null && id !== currentId())) return;
+    newChat();
+    setMissing(true);
+    setList(true);
+  }
   /** Closing or a new chat with an unsaved draft open asks first. While it is being saved, × only hides the chat. */
   function leaveChat(via: 'close' | 'new') {
+    backToChat();
+    if (gone) return leaveNow(via);
     if (sending) return via === 'close' ? onClose() : undefined;
     if (newest?.card.kind === 'leave') return dropLeave();
     const kind = newest && newest.kind !== 'settings' ? newest.kind : 'workout';
@@ -671,11 +731,17 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
 
   return (
     <div className={styles.drawer} role="dialog" aria-label="Sova" hidden={!open}>
+      {list ? <SavedChats supabase={supabase} workspaceId={workspaceId} ready={settled} onBack={backToChat} onNew={() => leaveChat('new')} onClose={() => leaveChat('close')} onOpen={openSaved} onDeleted={chatsDeleted} /> : null}
+      {/* Hidden, not taken away: a card being sent keeps its state. */}
+      <div className={history.view} hidden={list}>
       <div className={styles.top}>
         <Owl />
         <h2 className={styles.title}>
           Sova <span className={styles.ai}>AI</span>
         </h2>
+        <button type="button" className={styles.ib} aria-label="Saved chats" onClick={() => setList(true)}>
+          <HistoryIcon />
+        </button>
         <button type="button" className={styles.ib} aria-label="New chat" onClick={() => leaveChat('new')}>
           <PlusIcon />
         </button>
@@ -683,7 +749,9 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
           <CloseIcon />
         </button>
       </div>
-      {items.length === 0 ? (
+      {gone ? (
+        <OwlState title="This chat was deleted" text="It’s no longer saved. Start a new chat to carry on." button="New chat" onClick={newChat} />
+      ) : items.length === 0 && !saved ? (
         <div className={`${styles.body} ${styles.wel}`}>
           <span className={styles.halo}>
             {/* eslint-disable-next-line @next/next/no-img-element -- a static picture; next/image needs the Next server */}
@@ -701,7 +769,8 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
           {stop ? <p className={styles.chipsOff}>{stop.chips}</p> : null}
         </div>
       ) : (
-        <div className={`${styles.body} ${styles.talk}`} ref={body} aria-live="polite">
+        <div className={`${styles.body} ${styles.talk} ${saved ? history.again : ''}`} ref={body} aria-live="polite">
+          {saved ? <SavedTalk chat={saved} owl={<Owl small />} /> : null}
           {chatLine ? <p className={styles.read}>{chatLine}</p> : null}
           {items.map((it) =>
             it.kind === 'notes' ? (
@@ -794,6 +863,7 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
                 send={send}
                 canShare={(q, ids) => mayShare(supabaseReads(supabase, workspaceId, today), q, ids)}
                 onPick={(id, name) => void ask(name, undefined, { pick: id })}
+                onCardEnd={(outcome) => setItems((xs) => xs.map((x) => (x.id === it.id && x.kind === 'sova' ? { ...x, sent: { outcome, at: new Date().toISOString() } } : x)))}
                 onAskInstead={stop || !it.question ? undefined : () => askInstead(it)}
               />
             ),
@@ -804,9 +874,10 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
               <p className={`${styles.say} ${styles.thinking}`}>{looking ? 'One moment…' : answering === 'meal' ? 'Got it. Building it from your recipes and the food database…' : answering === 'workout' ? 'Got it. Writing a draft…' : 'Sova is thinking…'}</p>
             </div>
           ) : null}
+          {trouble ? <p className={styles.fine}>{NOT_SAVED[trouble]}</p> : null}
         </div>
       )}
-      <form className={styles.foot} onSubmit={onSubmit}>
+      {gone ? null : <form className={styles.foot} onSubmit={onSubmit}>
         {line ? (
           <p id={lineId} className={`${styles.left} ${line.strong ? styles.low : ''}`}>
             {line.strong ? <WarnIcon /> : null}
@@ -838,7 +909,8 @@ export function SovaPanel({ open, workspaceId, units, initialQuota = null, onClo
         </div>
         )}
         <p className={styles.fine}>Sova is AI and can be wrong. Nothing changes until you press Confirm.</p>
-      </form>
+      </form>}
+      </div>
     </div>
   );
 }

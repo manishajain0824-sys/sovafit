@@ -20,7 +20,7 @@ import { createBrowserSupabase } from '@/lib/supabase/client';
 import { useUnsavedGuard } from '@/lib/use-unsaved-guard';
 import { saveCoachMeal, type CoachMealInput } from './actions';
 import { mealFormDirty, type MealFormSnapshot } from './form-dirty';
-import { mealHref, mealInitial, mealsListHref } from './meal-labels';
+import { mealHref, mealInitial } from './meal-labels';
 import styles from './meals.module.css';
 
 type StoredPhoto = { path: string; thumbPath: string; width: number; height: number; url: string | null };
@@ -61,7 +61,6 @@ async function sizeOf(blob: Blob): Promise<{ width: number; height: number }> {
 type MealFormProps = {
   workspaceId: string;
   initial: MealFormValue;
-  isNew: boolean;
   /** The saved meal's version (its updatedAt): when it changes, untouched fields take the saved values. */
   version: string;
   /** How often clients logged it (shown on the meal's own page). */
@@ -71,7 +70,7 @@ type MealFormProps = {
 };
 
 /**
- * New or edit form for a shared meal (the same fields in the same order for both: name first). Save shows only when
+ * The edit form for a shared meal (name first). There is no new one: a new recipe is made in Nutrition. Save shows only when
  * something changed (UI rules §8), with "All changes saved" / "Unsaved changes"; on a phone it sits in the bottom
  * action bar. Removing a meal is on the meal's own page (⋯), never beside Save.
  *
@@ -84,15 +83,14 @@ type MealFormProps = {
 export function MealForm({
   workspaceId,
   initial,
-  isNew,
   version,
   query,
 }: MealFormProps) {
   const router = useRouter();
-  // Back to the meal (or, for a new one, the list) with the coach's search kept. The search box beside the form (on a
+  // Back to the meal with the coach's search kept. The search box beside the form (on a
   // wide page) can change the address after the page loaded, so a tap reads it from there.
-  const backTo = (q: string | null) => (isNew ? mealsListHref(q) : mealHref(initial.id, q));
-  const listHref = () => backTo(new URLSearchParams(window.location.search).get('q'));
+  const backTo = (q: string | null) => mealHref(initial.id, q);
+  const mealPageHref = () => backTo(new URLSearchParams(window.location.search).get('q'));
   const [name, setName] = useState(initial.name);
   const [macroText, setMacroText] = useState<Record<MacroKey, string>>({
     calories: toText(initial.macros.calories),
@@ -201,12 +199,7 @@ export function MealForm({
       }
       setBaseline({ ...current, newFile: false });
       setSavedFile(file);
-      // Replace: Back from the saved meal goes to the list, not to an empty New meal form. The search (?q=) is kept.
-      if (isNew) {
-        // Nothing left to lose: take the guard off before leaving the form.
-        await guard.release();
-        router.replace(mealHref(initial.id, new URLSearchParams(window.location.search).get('q')));
-      } else router.refresh();
+      router.refresh();
     } catch (err) {
       setError(err instanceof PhotoError ? errorFromText(err.message, 'meal_photo_failed') : { code: 'meal_save_failed' });
     } finally {
@@ -224,7 +217,7 @@ export function MealForm({
   async function cancel() {
     if (!(await guard.confirm())) return;
     await guard.release();
-    router.push(listHref());
+    router.push(mealPageHref());
   }
 
   const nameField = (
@@ -245,20 +238,15 @@ export function MealForm({
     </label>
   );
 
-  const named = name.trim() !== '';
-  const status = pending ? 'Saving…' : isNew ? null : dirty ? 'Unsaved changes' : 'All changes saved';
+  const status = pending ? 'Saving…' : dirty ? 'Unsaved changes' : 'All changes saved';
 
   return (
     <form className={styles.panel} aria-labelledby="meal-form-title" onSubmit={(e) => void save(e)} noValidate>
       <PageHeader
         className={styles.panelHeader}
         titleId="meal-form-title"
-        title={isNew ? 'Quick recipe' : 'Edit meal'}
-        subtitle={isNew ? 'Shared with all your clients.' : undefined}
-        back={{
-          href: backTo(query),
-          label: isNew ? 'Recipes' : initial.name,
-        }}
+        title="Edit meal"
+        back={{ href: backTo(query), label: initial.name }}
       />
 
       {nameField}
@@ -267,7 +255,7 @@ export function MealForm({
         {shownPhoto ? (
           // eslint-disable-next-line @next/next/no-img-element -- a local preview or a short-lived signed link
           <img src={shownPhoto} alt="Meal photo" className={styles.photo} />
-        ) : isNew || !name.trim() ? (
+        ) : !name.trim() ? (
           <span className={cx(styles.photo, styles.photoEmpty)} aria-hidden="true">
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
               <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
@@ -340,7 +328,7 @@ export function MealForm({
 
       {error ? <ErrorText code={error.code}>{error.text}</ErrorText> : null}
       <PhoneActionBar status={status} label="Meal actions">
-        {isNew || dirty ? (
+        {dirty ? (
           <Button variant="secondary" onClick={() => void cancel()} disabled={pending} phSafe>
             Cancel
           </Button>
@@ -349,11 +337,7 @@ export function MealForm({
             Done
           </ButtonLink>
         )}
-        {isNew ? (
-          <Button type="submit" pending={pending} disabled={!named} disabledReason="Give the meal a name first" phSafe>
-            {pending ? 'Saving…' : 'Save recipe'}
-          </Button>
-        ) : dirty || pending ? (
+        {dirty || pending ? (
           <Button type="submit" pending={pending} phSafe>
             {pending ? 'Saving…' : 'Save'}
           </Button>

@@ -2,7 +2,7 @@ import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useNavigation, useRoute, useRouter } from 'expo-router';
 import { useFocusEffect } from '@/lib/use-focus-effect';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import {
   IsoDateSchema,
   foodErrorMessage,
@@ -31,6 +31,8 @@ import { FoodGroup, FoodHero, FoodSectionLabel, FoodSkeleton } from '@/component
 import { fontFamilyFor } from '@/theme/fonts';
 import { AddToCard } from '@/components/food/add-to-card';
 import { AmountPicker } from '@/components/food/amount-picker';
+import { FoodByline } from '@/components/food/food-byline';
+import { isLargeText } from '@/lib/large-text';
 import { PacketServingField } from '@/components/food/packet-serving-field';
 import { listWrites } from '@/lib/list-writes';
 import { heartNow } from '@/lib/heart-now';
@@ -49,7 +51,7 @@ import { setPendingIngredient } from '@/lib/recipe-draft';
 import { editMealFor, getFoodTarget } from '@/lib/food-target';
 import { useSession } from '@/lib/session';
 import { useFood } from '@/lib/use-food';
-import { palette, pressedOpacity } from '@/theme/theme';
+import { palette, pressedOpacity, TITLE_MAX_SCALE } from '@/theme/theme';
 
 /**
  * One food: serving chips, amount (half steps; 10 for g and ml) and the numbers for that amount as they change. Opened from Add a meal, the
@@ -283,6 +285,12 @@ export default function FoodDetailScreen() {
   }
 
   const title = item?.snapshot.name ?? 'Food';
+  // How far the title's first line starts below the 44 pt buttons' top (negative once large text makes the line taller than them).
+  const { fontScale } = useWindowDimensions();
+  // At large text the line under the name scrolls with the page: in the fixed header it filled a small phone (1 Jan pictures).
+  const largeText = isLargeText(fontScale);
+  const titleOffset = largeText ? 0 : (44 - foodText.title.lineHeight * fontScale) / 2;
+  const byline = item ? <FoodByline brand={item.snapshot.brand || null} saved={scannedSaved} /> : null;
   // The database refuses an item over 10,000 kcal (about 1.1 kg of oil), though the amount box allows 5,000 g.
   const tooLarge = !!shown && itemTooLarge(shown.kcal);
   const canAdd = !!item && !!serving && quantity !== null && !busy && !tooLarge;
@@ -305,10 +313,14 @@ export default function FoodDetailScreen() {
     <Screen
       inSheet
       header={
-        <View style={styles.header}>
-          <Text style={[foodText.title, styles.flex]} accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>
-            {title}
-          </Text>
+        // 24 pt above the title; the buttons sit level with its first line, whether the name takes one line or two.
+        <View style={[styles.header, { paddingTop: 14 - Math.max(titleOffset, 0) }]}>
+          <View style={[styles.flex, styles.titleColumn, { marginTop: Math.max(titleOffset, 0) }]}>
+            <Text style={[foodText.title, largeText && { lineHeight: undefined }]} accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+              {title}
+            </Text>
+            {largeText ? null : byline}
+          </View>
           {item && serving ? (
             <Pressable
               onPress={() => void toggleFav()}
@@ -318,12 +330,14 @@ export default function FoodDetailScreen() {
               accessibilityState={{ selected: fav }}
               testID="food-fav-toggle"
               hitSlop={4}
-              style={({ pressed }) => [styles.heart, pressed && { opacity: pressedOpacity }]}
+              style={({ pressed }) => [styles.heart, { marginTop: Math.max(-titleOffset, 0) }, pressed && { opacity: pressedOpacity }]}
             >
               <HeartIcon filled={fav} />
             </Pressable>
           ) : null}
-          <CloseButton testID="food-detail-close" onPress={() => router.back()} />
+          <View style={{ marginTop: Math.max(-titleOffset, 0) }}>
+            <CloseButton testID="food-detail-close" onPress={() => router.back()} />
+          </View>
         </View>
       }
       footer={
@@ -350,16 +364,7 @@ export default function FoodDetailScreen() {
         </View>
       }
     >
-      {scannedSaved !== false && item ? (
-        <Text
-          style={[font(700, 13), { color: palette.copperText }, !scannedSaved && styles.unseen]}
-          accessibilityElementsHidden={!scannedSaved}
-          importantForAccessibility={scannedSaved ? 'auto' : 'no-hide-descendants'}
-          testID={scannedSaved ? 'food-scanned-saved' : undefined}
-        >
-          {'✓ Saved to Saved > Foods'}
-        </Text>
-      ) : null}
+      {largeText ? byline : null}
       {loadError ? (
         <View style={styles.center}>
           <ErrorText testID="food-detail-error" code="food_open_failed">
@@ -381,7 +386,6 @@ export default function FoodDetailScreen() {
               Couldn't update favorites. Please try again.
             </ErrorText>
           ) : null}
-          {item.snapshot.brand ? <Text style={[font(500, 15), foodText.muted]}>{item.snapshot.brand}</Text> : null}
           <FoodHero style={styles.card}>
             <Text style={[font(800, 32), styles.kcal]} testID="food-kcal">
               {shown ? `${shown.kcal} kcal` : '— kcal'}
@@ -439,11 +443,12 @@ export default function FoodDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  unseen: { opacity: 0 },
   ownRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   licenceLink: { textDecorationLine: 'underline', color: palette.text },
   licenceTap: { minHeight: 44, justifyContent: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // 16 pt to the calories card (the screen's own space under a header is 24).
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: -8 },
+  titleColumn: { gap: 6 },
   flex: { flex: 1 },
   heart: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.divider, alignItems: 'center', justifyContent: 'center' },
   errorRow: { gap: 8 },
@@ -455,7 +460,7 @@ const styles = StyleSheet.create({
   skeletonWide: { alignSelf: 'stretch' },
   macros: { flexDirection: 'row', gap: 24 },
   macro: { gap: 2 },
-  micros: { gap: 6 },
+  micros: { gap: 10 },
   microRow: { minHeight: 44, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
 });
 

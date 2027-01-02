@@ -1,5 +1,5 @@
 begin;
-select plan(72);
+select plan(73);
 
 -- Account deletion (Apple requires it in the app). The delete-account Edge Function removes the client's files
 -- through the Storage API, then deletes the auth user; this file proves the database half: deleting the auth user
@@ -29,10 +29,14 @@ select is(
     'assistant_access(added_by)>auth.users:n', 'assistant_access(coach_id)>auth.users:c',
     -- A counted Sova call goes with the coach.
     'assistant_calls(coach_id)>auth.users:c',
+    -- Two numbers for the coach's own chat list.
+    'assistant_chat_notices(user_id)>auth.users:c',
     -- A coach's Sova uses and cost per day go with the coach.
     'assistant_coach_day(coach_id)>auth.users:c',
     -- A thumbs up or down on a Sova answer goes with the coach who gave it.
     'assistant_feedback(coach_id)>auth.users:c',
+    -- A saved Sova chat goes with the coach who had it, and (through its links) with any client in it.
+    'assistant_thread_clients(client_id)>auth.users:c', 'assistant_threads(user_id)>auth.users:c',
     'automation_runs(client_id)>auth.users:c', 'automation_settings(client_id)>auth.users:c', 'automation_settings(updated_by)>auth.users:n',
     'award_bonus_queue(client_id)>auth.users:c', 'awards(client_id)>auth.users:c',
     'billing_cancel_requests(requested_by)>auth.users:n', 'billing_checkout_attempts(created_by)>auth.users:n',
@@ -327,6 +331,10 @@ insert into public.client_assistant_choices (workspace_id, client_id, allowed) v
 -- A thumbs down on a Sova answer saved under Vic's id (goes with the account).
 insert into public.assistant_feedback (workspace_id, coach_id, answer_kind, thumb, reason, question)
 values (:'ws', :'vic', 'which', 'down', 'wrong_client', 'Which client?');
+-- The coach's saved Sova chat about Vic (the link takes the chat with it).
+insert into public.assistant_threads (id, workspace_id, user_id, title) values (gen_random_uuid(), :'ws', :'coach', 'How is Vic?') returning id as vic_chat \gset
+insert into public.assistant_thread_clients (thread_id, client_id) values (:'vic_chat', :'vic');
+insert into public.assistant_messages (thread_id, id, role, text) values (:'vic_chat', gen_random_uuid(), 'sova', 'Vic trained twice.');
 -- Vic's own Metrics prefs, and another client's row last changed by Vic (a user column the delete must clear).
 insert into public.client_metric_prefs (workspace_id, client_id, hidden, updated_by) values (:'ws', :'vic', array['vo2_max'], :'vic'),
   (:'ws', :'kay', '{}', :'vic');
@@ -622,6 +630,8 @@ select is((select count(*)::int from public.community_comments where body = 'Nic
   'Vic''s comment on Kay''s post is gone');
 select is((select count(*)::int from public.community_reactions where post_id = :'kay_post'), 0,
   'Vic''s reaction on Kay''s post is gone');
+select is((select count(*)::int from public.assistant_threads where id = :'vic_chat') + (select count(*)::int from public.assistant_messages where thread_id = :'vic_chat'), 0,
+  'the coach''s saved Sova chat about Vic is gone');
 select is((select count(*)::int from public.community_posts where id = :'vic_post'), 0, 'Vic''s post is gone');
 select is((select count(*)::int from public.community_post_images where post_id = :'vic_post'), 0,
   'Vic''s post photos rows are gone');

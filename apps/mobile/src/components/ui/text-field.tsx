@@ -1,3 +1,4 @@
+import { selectionProps } from '../../theme/selection';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, TextInput, View, type HostInstance, type TextInputProps } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -39,6 +40,7 @@ export function TextField({ label, hint, testID, style, onFocus, onBlur, error, 
       <View style={styles.inputRow}>
       <TextInput
         selectionColor={caret}
+        {...selectionProps}
         {...rest}
         ref={ref}
         secureTextEntry={password ? !shown : rest.secureTextEntry}

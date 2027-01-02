@@ -1,3 +1,4 @@
+import { selectionProps } from '../../theme/selection';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { Modal } from '@/components/ui/app-modal';
@@ -317,6 +318,7 @@ export function LogMetricSheet({
                 <TextInput
                   ref={inputRef}
                   selectionColor={caret}
+                  {...selectionProps}
                   testID="metric-input"
                   accessibilityLabel={`${def.label}${unit ? ` in ${unit}` : ''}`}
                   value={value}
