@@ -3,7 +3,7 @@ import { DarkViewer } from '@/components/ui/dark-viewer';
 import { MenuSheet, type MenuIconName } from '@/components/ui/menu-sheet';
 import { palette } from '@/theme/theme';
 
-export type Choice = { label: string; testID: string; onPress: () => void; destructive?: boolean; icon?: MenuIconName };
+export type Choice = { label: string; testID: string; onPress: () => void; destructive?: boolean; icon?: MenuIconName; detail?: string };
 
 /** A bottom sheet of choices: the app's one menu sheet (see MenuSheet). */
 export function ChoiceSheet({ title, choices, onClose }: { title: string | null; choices: Choice[]; onClose: () => void }) {

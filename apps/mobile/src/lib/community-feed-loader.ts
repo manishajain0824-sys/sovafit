@@ -49,7 +49,7 @@ export type FeedSource = {
 };
 
 export const onlyKey = (only: FeedOnly | null): string | null =>
-  only === null ? null : only.filter === 'wins' ? 'wins' : `coach:${[...only.coachIds].sort().join(',')}`;
+  only === null ? null : only.filter === 'coach' ? `coach:${[...only.coachIds].sort().join(',')}` : only.filter;
 
 export type FeedLoader = ReturnType<typeof createFeedLoader>;
 

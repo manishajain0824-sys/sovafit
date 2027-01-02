@@ -17,7 +17,7 @@ import { EXERCISE_INDEX_KEY, LAST_USER_KEY } from './exercise-index';
 import { foodQueueKey } from './food-queue';
 import { formQueueKey } from './form-queue';
 import { logStoreKey } from './log-store';
-import { NEW_STICKERS_KEY, STICKER_SET2_KEY } from './new-stickers';
+import { COMMUNITY_RECIPES_KEY, NEW_STICKERS_KEY, STICKER_SET2_KEY } from './new-stickers';
 import { outboxKey } from './outbox';
 import { foodRangeCacheKey, hubCacheKey, lastExerciseKey } from './progress-hub-logic';
 import { recipeFavsKey, recipesSeenKey } from './recipe-local';
@@ -89,7 +89,7 @@ describe('keysToForget', () => {
   });
 
   it('keeps the phone-wide settings, which belong to no account', () => {
-    expect([...DEVICE_SETTING_KEYS].sort()).toEqual([APPEARANCE_KEY, NEW_STICKERS_KEY, STICKER_SET2_KEY, NEW_YEAR_KEY].sort());
+    expect([...DEVICE_SETTING_KEYS].sort()).toEqual([APPEARANCE_KEY, NEW_STICKERS_KEY, STICKER_SET2_KEY, NEW_YEAR_KEY, COMMUNITY_RECIPES_KEY].sort());
     expect(keysToForget([...DEVICE_SETTING_KEYS])).toEqual([]);
   });
 

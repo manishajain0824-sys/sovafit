@@ -985,9 +985,12 @@ export type { ReportReason, ReportTarget } from './community/schema';
 export {
   COACH_RECIPES_TAB,
   COMMUNITY_RECIPES_TAB,
+  SHARED_RECIPES_TAB,
+  communityRecipeTag,
   RECIPE_SHARE_DAILY_CAP,
   communityRecipeByLine,
   communityRecipeProblem,
+  communityRecipesOn,
   parseCommunityRecipe,
   recipeShareState,
   recipeSourceLine,
