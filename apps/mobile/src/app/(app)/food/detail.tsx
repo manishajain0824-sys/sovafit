@@ -316,7 +316,7 @@ export default function FoodDetailScreen() {
         // 24 pt above the title; the buttons sit level with its first line, whether the name takes one line or two.
         <View style={[styles.header, { paddingTop: 14 - Math.max(titleOffset, 0) }]}>
           <View style={[styles.flex, styles.titleColumn, { marginTop: Math.max(titleOffset, 0) }]}>
-            <Text style={[foodText.title, largeText && { lineHeight: undefined }]} accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
+            <Text style={[foodText.title, largeText && { lineHeight: undefined }]} accessibilityRole="header" numberOfLines={3} maxFontSizeMultiplier={TITLE_MAX_SCALE}>
               {title}
             </Text>
             {largeText ? null : byline}

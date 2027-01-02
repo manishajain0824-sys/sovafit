@@ -10,6 +10,7 @@ import {
   recipeNutritionTable,
   recipeSteps,
   recipeSharedLabel,
+  shownGrams,
   recipeTotals,
   type ErrorCode,
   type RecipeNutritionView,
@@ -142,9 +143,9 @@ export function RecipeView({ recipe, openShare = false }: { recipe: RecipeDetail
               <SectionLabel>Per serving</SectionLabel>
               <dl className={styles.viewMacros}>
                 <div className={styles.viewMacro}><dt>Calories</dt><dd data-testid="recipe-kcal">{group(per.kcal)}<small>kcal</small></dd></div>
-                <div className={styles.viewMacro}><dt>Protein</dt><dd>{Math.round(per.protein)}<small>g</small></dd></div>
-                <div className={styles.viewMacro}><dt>Carbs</dt><dd>{Math.round(per.carbs)}<small>g</small></dd></div>
-                <div className={styles.viewMacro}><dt>Fat</dt><dd>{Math.round(per.fat)}<small>g</small></dd></div>
+                <div className={styles.viewMacro}><dt>Protein</dt><dd>{shownGrams(per.protein)}<small>g</small></dd></div>
+                <div className={styles.viewMacro}><dt>Carbs</dt><dd>{shownGrams(per.carbs)}<small>g</small></dd></div>
+                <div className={styles.viewMacro}><dt>Fat</dt><dd>{shownGrams(per.fat)}<small>g</small></dd></div>
               </dl>
             </PainterCard>
           </div>
