@@ -31,7 +31,7 @@ export function cannotDoLine(question: string, routes: readonly string[], open: 
   return !open || NEVER.test(q) || routes.some((r) => ACCOUNT.includes(r)) ? 'I can’t do that for you, so nothing has changed. This is where to look:' : null;
 }
 
-const LENGTH = /\b(\d{2,3})\s*-?\s*min(?:ute)?s?\b(?!\s*(?:of\s+)?(?:warm|cool|rest|walk|run|bike|cardio))/gi;
+const LENGTH = /\b(\d{2,3})\s*(?:-\s*)?min(?:ute)?s?\b(?!\s*(?:of\s+)?(?:warm|cool|rest|walk|run|bike|cardio))/gi;
 /** How many exercises fill the session length the coach typed; null when none was typed. */
 export function lengthHint(words: string): string | null {
   const typed = [...words.matchAll(LENGTH)].map((m) => Number(m[1])).filter((n) => n >= 10 && n <= 120).at(-1);

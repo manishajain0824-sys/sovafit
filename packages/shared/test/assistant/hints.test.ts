@@ -34,6 +34,12 @@ describe('lengthHint', () => {
     expect(lengthHint('an hour')).toContain('60 minutes');
     expect(lengthHint('Make her a 20 minute workout')).toContain('unless the coach listed them');
   });
+  it('a long run of spaces after a number is read quickly', () => {
+    const t0 = Date.now();
+    expect(lengthHint(`20${' '.repeat(60000)}x`)).toBeNull();
+    expect(Date.now() - t0).toBeLessThan(500);
+    expect(lengthHint('a 20 - minute workout')).toContain('20 minutes');
+  });
   it('no length, or the length of a part of it, gives none', () => {
     for (const q of ['Build a workout', 'rest 2 minutes', 'start with a 10 minute warm-up']) expect(lengthHint(q), q).toBeNull();
   });
