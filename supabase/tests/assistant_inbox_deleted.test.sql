@@ -1,7 +1,7 @@
 begin;
 select plan(13);
 
--- 20270101063100_assistant_inbox_deleted.sql: "who wrote last" skips deleted messages. Who may read it is unchanged.
+-- 20270102050100_assistant_inbox_deleted.sql: "who wrote last" skips deleted messages. Who may read it is unchanged.
 
 select is((select pg_get_function_result('public.assistant_read_inbox(uuid)'::regprocedure)),
   'TABLE(client_id uuid, last_message_at timestamp with time zone, last_from_client boolean, unread integer)', 'the same columns: no message text');
