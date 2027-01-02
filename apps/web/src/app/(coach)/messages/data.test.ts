@@ -213,11 +213,13 @@ describe('loadInbox (the database function coach_inbox)', () => {
     const noName = world();
     noName.profiles.pop();
     noName.workspace_members.push({ workspace_id: WS, role: 'client', user_id: 'silent' });
+    // A photo-only latest message.
+    noName.messages.push({ conversation_id: 'cb', workspace_id: WS, sender_id: 'b', body: '', image_paths: ['p.webp'], created_at: t(10) } as never);
     const rows = await loadInbox(fakeDb(noName).db, WS, ME);
     expect(rows.map((r) => ({ id: r.clientId, name: r.name, conv: r.conversationId, at: r.lastMessageAt, preview: r.preview, me: r.lastFromMe, unread: r.unread }))).toEqual(
       expect.arrayContaining([
         { id: 'a', name: 'Ann A', conv: 'ca', at: t(5), preview: 'mine', me: true, unread: 1 },
-        { id: 'b', name: 'Client', conv: 'cb', at: t(9), preview: 'there', me: false, unread: 2 },
+        { id: 'b', name: 'Client', conv: 'cb', at: t(9), preview: '📷 Photo', me: false, unread: 3 },
         { id: 'silent', name: 'Client', conv: null, at: null, preview: '', me: false, unread: 0 },
       ]),
     );
