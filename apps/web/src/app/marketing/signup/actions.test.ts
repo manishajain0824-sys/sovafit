@@ -270,42 +270,6 @@ describe('finishSignup', () => {
     expect(db.deleteAccount).toHaveBeenCalledWith('user-1');
   });
 
-  describe('no answer from the last step: it is asked once more before anything is undone', () => {
-    const noAnswer = { ok: false, reason: 'no_answer' };
-    const workspace = { ok: true, workspaceId: 'ws-1', trialEndsAt: '2026-12-31T00:00:00Z' };
-
-    it('the second call finishes it', async () => {
-      db.completeSignup.mockResolvedValueOnce(noAnswer).mockResolvedValueOnce(workspace);
-      expect(await finishSignup(AT_CODE, code()).catch((e: unknown) => e)).toBeInstanceOf(Redirect);
-      expect(db.completeSignup).toHaveBeenCalledTimes(2);
-      expect(db.completeSignup).toHaveBeenLastCalledWith('0b6c3f4e-5d1a-4c2b-9e8f-7a6b5c4d3e2f', 'user-1');
-      expect(db.deleteAccount).not.toHaveBeenCalled();
-    });
-
-    it('the first call had finished: a success, looked up after the second call', async () => {
-      db.completeSignup.mockResolvedValueOnce(noAnswer).mockResolvedValueOnce({ ok: false, reason: 'not_verified' });
-      db.findCompletedSignup.mockResolvedValue({ kind: 'done', result: workspace });
-      expect(await finishSignup(AT_CODE, code()).catch((e: unknown) => e)).toBeInstanceOf(Redirect);
-      expect(calls.slice(-4)).toEqual(['completeSignup', 'completeSignup', 'findCompletedSignup', 'mail']);
-      expect(db.deleteAccount).not.toHaveBeenCalled();
-    });
-
-    it.each(['not_verified', 'trial_used'])('%s the second time and nothing was made: the account is removed', async (reason) => {
-      db.completeSignup.mockResolvedValueOnce(noAnswer).mockResolvedValueOnce({ ok: false, reason });
-      await finishSignup(AT_CODE, code());
-      expect(calls.slice(-2)).toEqual(['findCompletedSignup', 'deleteAccount']);
-    });
-
-    // These answers can come while the first call is still running.
-    it.each(['no_answer', 'unavailable', 'closed'])('%s the second time and nothing found yet: the account is kept', async (reason) => {
-      db.completeSignup.mockResolvedValueOnce(noAnswer).mockResolvedValueOnce({ ok: false, reason });
-      expect(await finishSignup(AT_CODE, code())).toMatchObject({ step: 'code', message: has(/support@sovafit.app/) });
-      expect(db.completeSignup).toHaveBeenCalledTimes(2);
-      expect(report).toHaveBeenCalledWith(expect.objectContaining({ code: 'signup_complete_unknown' }));
-      expect(db.deleteAccount).not.toHaveBeenCalled();
-    });
-  });
-
   it('another sign-up of the same person finished first: trial_used, and this account is removed', async () => {
     db.completeSignup.mockResolvedValue({ ok: false, reason: 'trial_used' });
     expect((await finishSignup(AT_CODE, code())).message).toMatch(/already had a free trial/);

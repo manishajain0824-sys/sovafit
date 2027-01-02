@@ -193,8 +193,7 @@ export async function deleteAccount(userId: string): Promise<boolean> {
 
 export type CompleteResult =
   | { ok: true; workspaceId: string; trialEndsAt: string }
-  /** unavailable: the database answered with an error, so that call saved nothing. no_answer: it may still be running. */
-  | { ok: false; reason: 'not_verified' | 'trial_used' | 'closed' | 'unavailable' | 'no_answer' };
+  | { ok: false; reason: 'not_verified' | 'trial_used' | 'closed' | 'unavailable' };
 
 /** A trial's end date for a workspace; a 30-day estimate if it can't be read (only used in the welcome email). */
 async function trialEnd(workspaceId: string): Promise<string> {
@@ -204,7 +203,7 @@ async function trialEnd(workspaceId: string): Promise<string> {
 
 export type FoundSignup =
   | { kind: 'done'; result: { ok: true; workspaceId: string; trialEndsAt: string } }
-  /** Nothing committed so far. A call still running looks the same: the caller rules that out before undoing anything. */
+  /** Definitely did not commit: the account may be undone. */
   | { kind: 'none' }
   /** Couldn't ask: keep the account. */
   | { kind: 'unknown' };
@@ -231,19 +230,17 @@ export async function completeSignup(id: string, userId: string): Promise<Comple
   const db = siteServiceClient();
   if (!db) return { ok: false, reason: 'unavailable' };
   try {
-    const { data, error, status } = await db.rpc('signup_complete', { p_id: id, p_user_id: userId });
+    const { data, error } = await db.rpc('signup_complete', { p_id: id, p_user_id: userId });
     if (error || typeof data !== 'string') {
       if (error?.code === '55000') return { ok: false, reason: 'closed' };
       if (error?.code === '23505') return { ok: false, reason: 'trial_used' };
       if (error?.message === 'signup_not_verified') return { ok: false, reason: 'not_verified' };
       logFailure('complete', error);
-      // Only a database error code (5 characters; the API's own are PGRST…) proves that the call ended.
-      const answered = status > 0 && /^[0-9A-Z]{5}$/.test(error?.code ?? '');
-      return { ok: false, reason: answered ? 'unavailable' : 'no_answer' };
+      return { ok: false, reason: 'unavailable' };
     }
     return { ok: true, workspaceId: data, trialEndsAt: await trialEnd(data) };
   } catch (e) {
     logFailure('complete', e);
-    return { ok: false, reason: 'no_answer' };
+    return { ok: false, reason: 'unavailable' };
   }
 }
