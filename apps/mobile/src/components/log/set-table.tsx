@@ -1,3 +1,4 @@
+import { selectionProps } from '../../theme/selection';
 import type { UnitsLike } from '@caltracker/shared';
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import {
@@ -534,6 +535,7 @@ export function Cell({
   const field = (
     <TextInput
       selectionColor={caret}
+      {...selectionProps}
       ref={input}
       testID={testID}
       value={draft}
