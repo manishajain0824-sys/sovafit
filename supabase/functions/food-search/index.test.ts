@@ -391,6 +391,14 @@ Deno.test('barcode: Open Food Facts rate limit stops the lookup (no USDA fallbac
   assertEquals(r.res.status, 429);
 });
 
+Deno.test('barcode: Open Food Facts is asked once per counted lookup (no retry: its limit is per IP)', async () => {
+  for (const status of [429, 503]) {
+    const r = await call({ action: 'barcode', code: '12345678' }, { route: (u) => (u.includes('openfoodfacts') ? new Response('x', { status }) : ok({ foods: [] })) });
+    assertEquals(r.net.seen.filter((x) => x.url.includes('openfoodfacts')).length, 1);
+    assertEquals(r.store.calls.quota.filter((u) => u === 'off').length, 1);
+  }
+});
+
 function captureLog() {
   const lines: string[] = [];
   const orig = console.log;
