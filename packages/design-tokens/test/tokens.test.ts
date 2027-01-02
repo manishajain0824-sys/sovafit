@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colors, DEFAULT_APPEARANCE, EXERCISE_COLOR_TOKENS, parseAppearance, resolveTheme, toThemedCssVariables } from '../src/index';
+import { colors, contrastRatio, DEFAULT_APPEARANCE, EXERCISE_COLOR_TOKENS, parseAppearance, recipeTagColors, resolveTheme, toThemedCssVariables } from '../src/index';
 
 describe('colour tokens (TH1, 2026-11-23)', () => {
   it('has the same names in both themes', () => {
@@ -78,5 +78,13 @@ describe('superset exercise palette (logger board, 2026-11-28)', () => {
   });
   it("the meal plan's under-goal blue is the drawing's, a step darker in Light so it reads on the column fill", () => {
     expect([colors.light.under, colors.dark.under]).toEqual(['#2a66cc', '#6fa8ff']);
+  });
+});
+
+describe('the whose-recipe tag (Luis, 31 Dec 2026)', () => {
+  it('keeps its 12 px words readable on both tags in both themes', () => {
+    for (const scheme of ['light', 'dark'] as const) {
+      for (const tag of [recipeTagColors[scheme].coach, recipeTagColors[scheme].member]) expect(contrastRatio(tag.text, tag.bg)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

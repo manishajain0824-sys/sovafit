@@ -460,12 +460,14 @@ For the test client `test-client@sovafit.app` (Dana K.) and the smoke coach `smo
   recipe book"; Sunday free. Both recipes have prep and cook minutes and olive oil, so the Shopping list shows recipe
   lines and ml amounts. No recipe photos (SQL cannot upload to Storage). It is
   assigned for 4 weeks from the first day none of Dana's plans covers. If another plan of hers runs on or after that
-  day, nothing is assigned (that would end her plan) and the run fails, saying so: end that plan, then run it again;
-- a swapped meal: while Dana has no swap from today to the Sunday of next week, she swaps Dinner for the rice bowl on
+  day, nothing is assigned (that would end her plan) and the run fails, saying so: end that plan, then run it again.
+  Her other plans named `Fixture · ...` (left by a device check) neither block nor count as covering a day: while one
+  still runs, the plan is assigned from her today, which ends the leftover;
+- a swapped meal: while Dana has no swap on a running plan day from today to the Sunday of next week, she swaps Dinner for the rice bowl on
   the first Mon-Sat of the fixture plan whose Dinner nobody has changed (the coach gets a bell line, no push);
 - a recipe of Dana's own, `Fixture · Egg and rice bowl`, with 3 ingredients from the food database (nutrition worked out by `save_recipe`, written as Dana).
 
-Only what is missing is added; nothing else is changed or deleted. Added rows are named `Fixture · ...` (workouts also
+Only what is missing is added; apart from ending a leftover `Fixture · ...` meal plan, nothing else is changed or deleted. Added rows are named `Fixture · ...` (workouts also
 carry a note), and metric values are logged on the fixture metric. Rows are written as the coach or Dana would write
 them (their role and JWT claims, so RLS and triggers apply; Dana's phone may get a "new workout" or meal plan push). Coach rows
 borrow the smoke coach's live two-step session, which the deploy smoke test renews; if there is none, the run fails and

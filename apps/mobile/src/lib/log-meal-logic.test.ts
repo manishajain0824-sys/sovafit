@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dailyTotals, hiddenFrom, hiddenIn, hiddenKey, laterOf, mealSearchItems, type HistoryMeal, type LoggedItem, type MealSearchItem } from '@caltracker/shared';
-import { CREATE_ENTRIES, FOOD_SORTS, savedFoodsEmptyTitle, LOG_CHIPS, assignedMeals, chipTapped, foodUses, lastLoggedByFood, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, removedMessage, savedFoodRows, SAVED_KINDS, mealsOnce, savedMealRows, savedRecipes, searchTyped, sheetDays, sortSavedFoods, type FoodSortFacts } from './log-meal-logic';
+import { FOOD_SORTS, savedFoodsEmptyTitle, LOG_CHIPS, assignedMeals, chipTapped, foodUses, lastLoggedByFood, kcalLabel, loggedMeals, mealSlot, recipeRowMeta, removedMessage, savedFoodRows, SAVED_KINDS, mealsOnce, savedMealRows, savedRecipes, searchTyped, sheetDays, sortSavedFoods, type FoodSortFacts } from './log-meal-logic';
 import { historyWithOps, logAgainOp, pickWhen, queuedInRow, whenFor, whenLabel } from './food-logic';
 import type { RecipeItem } from './recipes-logic';
 
@@ -86,10 +86,9 @@ describe('log meal tabs data', () => {
 
 describe('log meal title and sheet', () => {
   const today = '2026-12-19'; // a Saturday
-  it('has the three chips and the three Create entries, Manual only through Create', () => {
+  it('has the four chips, and no Manual chip (Create opens its own form)', () => {
     expect(LOG_CHIPS.map((c) => c.label)).toEqual(['Recent', 'Favorites', 'Assigned', 'Saved']);
-    expect(LOG_CHIPS.map((c) => c.key)).not.toContain('manual');
-    expect(CREATE_ENTRIES.map((c) => c.label)).toEqual(['Custom food', 'New meal', 'Type calories']);
+    expect(LOG_CHIPS.map((c) => String(c.key))).not.toContain('manual');
   });
   it('offers today, yesterday and two earlier days', () => {
     expect(sheetDays(today)).toEqual([

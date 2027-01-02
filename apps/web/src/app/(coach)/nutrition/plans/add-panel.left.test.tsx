@@ -55,7 +55,7 @@ async function mount(left: AddPanelLeft | null, slot: 'Breakfast' | 'Lunch' = 'B
 }
 
 describe('Add-a-meal drawer: what is left, on top (drawing v7 screens 1-2)', () => {
-  it('screen 1: goal, kcal left, meals empty with about each, grams left, and the Use chip', async () => {
+  it('screen 1: goal, kcal left, meals empty with about each, grams left', async () => {
     await mount(monday('Breakfast', [empty('Breakfast'), empty('Lunch'), empty('Dinner'), empty('Snack')]));
     const box = q('left-box')!;
     expect(box).not.toBeNull();
@@ -65,24 +65,17 @@ describe('Add-a-meal drawer: what is left, on top (drawing v7 screens 1-2)', () 
     expect(text('left-kcal')).toBe('1,297 kcal left');
     expect(text('left-empty')).toBe('4 meals empty · about 325 each');
     expect(text('left-grams')).toBe('100 g protein left 130 g carbs left 40 g fat left');
-    await openChoose();
-    await click(q('book-toggle')!);
-    expect(text('book-use')).toBe('Use 325');
-    await click(q('book-use')!);
-    expect((q('book-kcal') as HTMLInputElement).value).toBe('325');
-    expect(q('book-use')).toBeNull();
   });
 
   it('screen 2: counts down as calories and grams are typed', async () => {
     await mount(monday('Lunch', [{ slot: 'Breakfast', total: { kcal: 350, protein: 25, carbs: 35, fat: 12 } }, empty('Lunch'), empty('Dinner'), empty('Snack')]), 'Lunch');
     expect(text('left-line')).toBe('Monday · goal 1,297 · breakfast 350');
     expect(text('left-kcal')).toBe('947 kcal left');
-    await openChoose();
-    await click(q('book-toggle')!);
-    await type(q('book-kcal')!, '350');
-    await type(q('book-protein')!, '30');
-    await type(q('book-carbs')!, '35');
-    await type(q('book-fat')!, '10');
+    await click([...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === 'Quick line')!);
+    await type(q('line-kcal')!, '350');
+    await type(q('line-protein')!, '30');
+    await type(q('line-carbs')!, '35');
+    await type(q('line-fat')!, '10');
     expect(text('left-kcal')).toBe('597 kcal left');
     expect(text('left-empty')).toBe('After this lunch · 2 meals empty · about 300 each');
     expect(text('left-grams')).toBe('45 g protein left 60 g carbs left 18 g fat left');
@@ -114,14 +107,22 @@ describe('Add-a-meal drawer: what is left, on top (drawing v7 screens 1-2)', () 
     expect(text('left-kcal')).toBe('947 kcal left');
   });
 
-  it('a recipe-book slot adds on top even with "Offer a choice" ticked, so its budget still counts down', async () => {
-    await mount(monday('Breakfast', [{ slot: 'Breakfast', total: { kcal: 350, protein: 25, carbs: 35, fat: 12 } }, empty('Lunch')]), 'Breakfast', { canChoose: true });
+  it('client picks: one Add, no boxes and no budget; the pick carries 0 and counts nothing down', async () => {
+    const onAdd = vi.fn(() => null);
+    await act(async () => {
+      root.render(<AddPanel title="Add lunch" slot="Lunch" canChoose swapping={null} onAdd={onAdd} onCancelSwap={vi.fn()} onClose={vi.fn()} current={[]} onSwapItem={vi.fn()} onRemoveItem={vi.fn()} left={monday('Lunch', [empty('Lunch'), empty('Dinner')])} />);
+    });
+    await act(async () => { await new Promise((r) => setTimeout(r, 300)); });
     await openChoose();
     await click(q('offer-choice')!);
-    await openChoose();
-    await click(q('book-toggle')!);
-    await type(q('book-kcal')!, '297');
-    expect(text('left-kcal')).toBe('650 kcal left');
+    expect(q('book-toggle')).toBeNull();
+    expect(q('book-kcal')).toBeNull();
+    expect(q('book-use')).toBeNull();
+    expect(text('book-row')).toContain('Client picks from recipe bookAny recipe, any calories');
+    expect(text('book-add')).toBe('Add');
+    await click(q('book-add')!);
+    expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ kind: 'pick', kcal: 0, protein: 0, carbs: 0, fat: 0 }), false, expect.anything());
+    expect(text('left-empty')).toBe('2 meals empty · about 650 each');
   });
 
   it('no gram goals: calories only', async () => {
