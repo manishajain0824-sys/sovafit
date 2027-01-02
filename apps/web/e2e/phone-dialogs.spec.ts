@@ -1,7 +1,7 @@
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from '@caltracker/shared';
-import { demoWorkspace, freshClient, seedLibraryWorkout, unique } from './assign-helpers';
+import { demoWorkspace, freshClient, seedLibraryWorkout, seedMeal, unique } from './assign-helpers';
 import { serviceClient, signInAsCoach } from './helpers';
 
 // Phone fixes, batch 2: cramped windows and forms, small tap targets and caption size (2026-11-11 phone audit).
@@ -168,15 +168,22 @@ test.describe('iPhone SE (375 x 667)', () => {
 
   test('the meal form has 48 px fields and its Save bar stays on screen, with the tab bar out of the way', async ({ page }) => {
     await signInAsCoach(page);
-    await page.goto('/meals/new');
-    const form = page.getByRole('form', { name: 'Quick recipe' });
-    await form.getByLabel('Name').scrollIntoViewIfNeeded();
-    await expect(tabBar(page)).toBeHidden();
-    for (const label of ['Name', 'Calories (kcal)', 'Protein (g)', 'Carbs (g)', 'Fat (g)']) {
-      expect((await form.getByLabel(label, { exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    const meal = await seedMeal(admin, await demoWorkspace(admin));
+    try {
+      await page.goto(`/meals/${meal.id}/edit`);
+      const form = page.getByRole('form', { name: 'Edit meal' });
+      await form.getByLabel('Name').scrollIntoViewIfNeeded();
+      await expect(tabBar(page)).toBeHidden();
+      for (const label of ['Name', 'Calories (kcal)', 'Protein (g)', 'Carbs (g)', 'Fat (g)']) {
+        expect((await form.getByLabel(label, { exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(48);
+      }
+      // Save shows once something changed.
+      await form.getByLabel('Calories (kcal)').fill('410');
+      await expect(form.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
+      await expect(form.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
+    } finally {
+      await meal.remove();
     }
-    await expect(form.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
-    await expect(form.getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
   });
 
   test('Documents has a big Choose a file button', async ({ page }) => {

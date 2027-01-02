@@ -355,7 +355,7 @@ export default function SearchFoodScreen() {
               style={[font(700, 17), styles.searchInput]}
             />
             <Pressable
-              onPress={() => router.push({ pathname: '/food/scan', params: day })}
+              onPress={() => router.push({ pathname: '/food/scan', params: openParams })}
               accessibilityRole="button"
               accessibilityLabel="Scan a barcode"
               testID="food-scan"
@@ -382,7 +382,7 @@ export default function SearchFoodScreen() {
             <ErrorText testID="food-region-save-error" code="form_save_failed" />
           ) : null}
           <View style={styles.createRow}>
-            <FoodPill title="+ Create a food" label="Create a food" testID="food-create" onPress={() => router.push({ pathname: '/food/custom', params: day })} />
+            <FoodPill title="+ Create a food" label="Create a food" testID="food-create" onPress={() => router.push({ pathname: '/food/custom', params: openParams })} />
           </View>
           {listError ? (
             <ErrorText testID="food-list-error" code="food_list_failed">

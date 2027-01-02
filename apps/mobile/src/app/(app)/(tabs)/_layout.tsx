@@ -1,5 +1,5 @@
 import { Tabs, useSegments } from 'expo-router';
-import { StyleSheet, Text } from 'react-native';
+import { Platform, StyleSheet, Text, useWindowDimensions } from 'react-native';
 import { useEffect, type ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typeScale } from '@caltracker/design-tokens';
@@ -10,10 +10,8 @@ import { fontFamilyFor } from '@/theme/fonts';
 import { useUnreadCount } from '@/lib/use-messages';
 import { useGroupUnreadCount } from '@/lib/use-groups';
 import { foodDayReset } from '@/lib/food-day-reset';
+import { androidTabBarHeight, TAB_LABEL_MAX_SCALE } from '@/lib/android-layout';
 import { useTheme } from '@/theme/use-theme';
-
-/** Tab labels, like iOS's, stop growing past this text size. */
-const TAB_LABEL_MAX_SCALE = 1.4;
 
 export const unstable_settings = { initialRouteName: 'today' };
 
@@ -30,6 +28,9 @@ export default function TabsLayout() {
   // The Coach tab is gone, so unread coach messages show on Today's icon (the chat bubble lives on Today).
   const unread = useUnreadCount() + useGroupUnreadCount();
   const bottomInset = useSafeAreaInsets().bottom;
+  const { fontScale } = useWindowDimensions();
+  // Android only: room above the system buttons for the whole icon and label (lib/android-layout.ts).
+  const androidHeight = androidTabBarHeight(Platform.OS, bottomInset, fontScale, typeScale.caption.size.phone);
   // Your week is a hidden tab with no button of its own: the Food tab stays lit while it is open (mockup v19 screen 5).
   const segments = useSegments() as string[];
   const foodLit = segments.includes('your-week');
@@ -45,7 +46,7 @@ export default function TabsLayout() {
         tabBarShowLabel: true,
         // Phones without a home indicator (iPhone SE) get no bottom inset, and iOS's 49 pt bar cut the labels off under
         // the 34 pt icon pill: give it room there.
-        tabBarStyle: [{ backgroundColor: dark ? REFRESH_EXTRA_DARK.tabBar : colors.card, borderTopColor: colors.divider }, lift('tabBar'), bottomInset === 0 && styles.noInsetBar],
+        tabBarStyle: [{ backgroundColor: dark ? REFRESH_EXTRA_DARK.tabBar : colors.card, borderTopColor: colors.divider }, lift('tabBar'), bottomInset === 0 && styles.noInsetBar, androidHeight !== null && { height: androidHeight }],
         // The drag's soft highlight (Android, older iPhones) or solid pill (Reduce Transparency) sits behind the tabs.
         tabBarBackground: () => <TabBubbleBackdrop />,
         tabBarIconStyle: { width: 56, height: 30 },
