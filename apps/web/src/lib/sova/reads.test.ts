@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { ASSISTANT_LIMITS } from '@caltracker/shared';
+import { addDays, ASSISTANT_LIMITS } from '@caltracker/shared';
+import { MISSED_CASES } from '../../../../../packages/shared/test/assistant/missed-cases';
 import { supabaseReads } from './reads';
 import { MESSAGES_READ, runReadTool } from './tools';
 import { supabaseWorkoutReads } from './workout-reads';
@@ -28,9 +29,9 @@ const DATA: Record<string, unknown[]> = {
   ],
   assistant_read_inbox: [{ client_id: KIM, last_message_at: '2027-01-04T09:00:00Z', last_from_client: true, unread: 2 }],
   assistant_read_week: [
-    { scheduled_on: '2027-01-02', name: 'Legs', done: true },
-    { scheduled_on: '2027-01-03', name: 'Push', done: false },
-    { scheduled_on: TODAY, name: 'Pull', done: false },
+    { scheduled_on: '2027-01-02', name: 'Legs', done: true, left_undone: false },
+    { scheduled_on: '2027-01-03', name: 'Push', done: false, left_undone: true },
+    { scheduled_on: TODAY, name: 'Pull', done: false, left_undone: true },
   ],
   assistant_read_messages: [
     { from_client: true, sent_at: '2027-01-04T09:00:00Z', body: 'Hi' },
@@ -97,10 +98,29 @@ describe('Sova reads', () => {
   });
 });
 
+describe('a week uses the same words as Home', () => {
+  it.each(MISSED_CASES)('$name: $word', async (c) => {
+    const rows: Record<string, unknown[]> = {
+      assistant_read_clients: [{ client_id: SAM, first_name: 'Sam', last_name: 'Lee', joined_at: `${addDays(TODAY, c.joined ?? -60)}T10:00:00Z` }],
+      assistant_read_week: [{ scheduled_on: addDays(TODAY, c.day), name: 'Legs', ...c.row }],
+    };
+    const rpc = (fn: string) => Promise.resolve({ data: rows[fn] ?? [], error: null });
+    const reads = supabaseReads({ rpc } as never, WS, TODAY, 'UTC');
+    expect(await reads.week(SAM)).toMatchObject({
+      planned: 1,
+      done: c.word === 'done' ? 1 : 0,
+      missed: c.word === 'missed' ? 1 : 0,
+      workouts: [{ on: addDays(TODAY, c.day), name: 'Legs', status: c.word }],
+    });
+    // The model gets the word only: not that a swap was chosen or done.
+    expect((await runReadTool('get_client_week', { client_id: SAM }, reads, {})).content).not.toMatch(/swap|undone/i);
+  });
+});
+
 describe('who needs me', () => {
   const id = (n: number) => `2a000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   const client = (n: number, joined_at = '2026-09-01T00:00:00Z') => ({ client_id: id(n), first_name: `Client ${n}`, last_name: null, joined_at });
-  const open = [{ scheduled_on: '2027-01-02', name: 'Legs', done: false }];
+  const open = [{ scheduled_on: '2027-01-02', name: 'Legs', done: false, left_undone: true }];
   type Over = { clients: unknown[]; finished?: unknown[]; inbox?: unknown[]; week?: (client: string) => { data?: unknown[]; code?: string }; zone?: string };
   const needs = ({ clients, finished = [], inbox = [], week = () => ({ data: open }), zone = 'UTC' }: Over) => {
     const weeks: Record<string, unknown>[] = [];
@@ -145,14 +165,22 @@ describe('who needs me', () => {
     ]);
   });
   it('a client with nothing left to do on their schedule is not flagged for it', async () => {
-    const { out, weeks } = needs({ clients: [client(1), client(2), client(3)], week: (c) => ({ data: c === id(1) ? [] : c === id(2) ? [{ ...open[0], done: true }] : open }) });
+    const { out, weeks } = needs({ clients: [client(1), client(2), client(3)], week: (c) => ({ data: c === id(1) ? [] : c === id(2) ? [{ ...open[0], done: true, left_undone: false }] : open }) });
     expect((await out).map((n) => n.clientId)).toEqual([id(3)]);
     // No more than the client was told: the last 7 days.
     expect(weeks[0]).toMatchObject({ p_from: '2026-12-30', p_to: TODAY });
   });
   it('a workout planned for today is not skipped yet', async () => {
-    const { out } = needs({ clients: [client(1)], week: () => ({ data: [{ scheduled_on: TODAY, name: 'Pull', done: false }] }) });
+    const { out } = needs({ clients: [client(1)], week: () => ({ data: [{ scheduled_on: TODAY, name: 'Pull', done: false, left_undone: true }] }) });
     expect(await out).toEqual([]);
+  });
+  it('a chosen swap, a finished swap or a workout from before they joined is nothing skipped', async () => {
+    const day = (scheduled_on: string, done: boolean, left_undone: boolean) => ({ data: [{ scheduled_on, name: 'Legs', done, left_undone }] });
+    const { out } = needs({
+      clients: [client(1), client(2), client(3, '2026-12-31T10:00:00Z'), client(4, '2026-12-31T10:00:00Z')],
+      week: (c) => (c === id(1) ? day('2027-01-02', false, false) : c === id(2) ? day('2027-01-02', true, false) : day(c === id(3) ? '2026-12-30' : '2026-12-31', false, true)),
+    });
+    expect(await out).toEqual([{ clientId: id(4), reason: 'No workout yet' }]);
   });
   it('schedules are read only for clients who have not trained lately', async () => {
     const { out, weeks } = needs({ clients: [client(1), client(2)], finished: [{ client_id: id(1), finished_at: '2027-01-04T10:00:00Z' }] });
@@ -171,7 +199,7 @@ describe('who needs me', () => {
   });
   it('the week and "last trained" use the coach’s days too', async () => {
     const at = '2027-01-03T20:00:00Z';
-    const rpc = (fn: string) => Promise.resolve({ data: fn === 'assistant_read_finished' ? [{ client_id: SAM, finished_at: at }] : fn === 'assistant_read_messages' ? [{ from_client: true, sent_at: '2026-12-29T20:00:00Z', body: 'Hi' }] : [], error: null });
+    const rpc = (fn: string) => Promise.resolve({ data: fn === 'assistant_read_clients' ? DATA[fn] : fn === 'assistant_read_finished' ? [{ client_id: SAM, finished_at: at }] : fn === 'assistant_read_messages' ? [{ from_client: true, sent_at: '2026-12-29T20:00:00Z', body: 'Hi' }] : [], error: null });
     const india = await supabaseReads({ rpc } as never, WS, TODAY, 'Asia/Kolkata').week(SAM);
     expect([india.lastTrained, india.messages]).toEqual([1, 1]);
     const utc = await supabaseReads({ rpc } as never, WS, TODAY, 'UTC').week(SAM);

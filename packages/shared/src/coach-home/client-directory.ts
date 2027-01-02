@@ -3,7 +3,7 @@ import type { IsoDate } from '../dates/dates';
 import { compareByLastName } from '../names';
 import { checkClients } from './daily-check';
 import type { CheckAssignment, ClientCheck } from './daily-check';
-import { isDealtWith, workoutStatus, workoutSwap } from './home';
+import { isDealtWith, isMissedWorkout, workoutStatus } from './home';
 import type { HomeClient, HomeWorkout } from './home';
 
 /**
@@ -74,7 +74,7 @@ const isDone = isDealtWith;
 function missedThisWeek(workouts: DirectoryWorkout[], today: IsoDate, joinedOn: IsoDate): number {
   const start = startOfWeek(today);
   // A swapped workout (done or not done yet) is never Missed: the Training tab shows it as Swapped.
-  return workouts.filter((w) => w.scheduledOn >= start && w.scheduledOn < today && w.scheduledOn >= joinedOn && !isDealtWith(w) && !workoutSwap(w)).length;
+  return workouts.filter((w) => w.scheduledOn >= start && isMissedWorkout(w, today, joinedOn)).length;
 }
 
 /** Completion over the last 28 days: only days since they joined count, and today's workouts only once done. */

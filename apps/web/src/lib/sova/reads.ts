@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { addDays, diffDays, localDateOf, type Database, type IsoDate } from '@caltracker/shared';
+import { addDays, diffDays, isMissed, localDateOf, QUIET_DAYS, workoutWord, type Database, type IsoDate } from '@caltracker/shared';
 import { MESSAGES_READ, REASONS, type SovaClient, type SovaMessage, type SovaReads, type SovaWeek } from './tools';
 
 // Sova's reads in the browser, with the coach's own token (RLS and the two-step rule apply), every query scoped to the
@@ -10,7 +10,6 @@ import { MESSAGES_READ, REASONS, type SovaClient, type SovaMessage, type SovaRea
 
 type Db = SupabaseClient<Database>;
 
-const NO_WORKOUT_DAYS = 5;
 /** How far back finished workouts are read. */
 const LOOK_BACK_DAYS = 31;
 /** assistant_read_week's answer for a client who switched the assistant off, or left. */
@@ -53,20 +52,20 @@ export function supabaseReads(supabase: Db, workspaceId: string, today: IsoDate,
         const at = last.get(c.id);
         const days = at ? daysSince(at) : null;
         const joined = daysSince(c.joinedAt);
-        if ((days ?? joined) < NO_WORKOUT_DAYS) return [];
+        if ((days ?? joined) < QUIET_DAYS) return [];
         const fresh = days === null && joined < 30;
-        return [{ id: c.id, rank: days ?? (fresh ? joined : 1000), reason: days !== null ? `No workout for ${days} days` : fresh ? 'No workout yet' : 'No workout for 30+ days' }];
+        return [{ id: c.id, joinedOn: dayOf(c.joinedAt), rank: days ?? (fresh ? joined : 1000), reason: days !== null ? `No workout for ${days} days` : fresh ? 'No workout yet' : 'No workout for 30+ days' }];
       });
-      // Only for a client with a workout left undone in the last 7 days (today's can still be done): with nothing scheduled, nothing was skipped.
+      // Only for a client who missed a workout in the last 7 days: with nothing scheduled, nothing was skipped.
       const gone = new Set<string>();
       const skipped = new Map<string, { rank: number; reason: string }>();
       await Promise.all(
-        idle.map(async ({ id, rank, reason }) => {
+        idle.map(async ({ id, joinedOn, rank, reason }) => {
           const { data, error } = await supabase.rpc('assistant_read_week', { p_workspace: workspaceId, p_client: id, p_from: addDays(today, -6), p_to: today }, { get: true });
           // Switched off since the list was read: nothing about them is used.
           if (error?.code === NOT_ALLOWED) gone.add(id);
           else if (error) throw new Error('needs');
-          else if (data.some((w) => !w.done && w.scheduled_on < today)) skipped.set(id, { rank, reason });
+          else if (data.some((w) => isMissed({ scheduledOn: w.scheduled_on, leftUndone: w.left_undone }, today, joinedOn))) skipped.set(id, { rank, reason });
         }),
       );
       // The inbox only adds to the list: without it the list still answers.
@@ -83,16 +82,17 @@ export function supabaseReads(supabase: Db, workspaceId: string, today: IsoDate,
     },
     async week(clientId): Promise<SovaWeek> {
       const since = new Date(Date.now() - LOOK_BACK_DAYS * 86_400_000).toISOString();
-      const [{ data, error }, finished, recent] = await Promise.all([
+      const [{ data, error }, finished, recent, list] = await Promise.all([
         supabase.rpc('assistant_read_week', { p_workspace: workspaceId, p_client: clientId, p_from: addDays(today, -6), p_to: today }, { get: true }),
         supabase.rpc('assistant_read_finished', { p_workspace: workspaceId, p_since: since }, { get: true }),
         supabase.rpc('assistant_read_messages', { p_workspace: workspaceId, p_client: clientId, p_limit: MESSAGES_READ }, { get: true }),
+        allowed(),
       ]);
-      if (error) throw new Error('week');
-      const workouts = data.map((w) => {
-        const status: 'done' | 'missed' | 'planned' = w.done ? 'done' : w.scheduled_on < today ? 'missed' : 'planned';
-        return { on: w.scheduled_on, name: w.name, status };
-      });
+      const client = list.find((c) => c.id === clientId);
+      // Not on the list: switched off, or left, since the week was read.
+      if (error || !client) throw new Error('week');
+      const joinedOn = dayOf(client.joinedAt);
+      const workouts = data.map((w) => ({ on: w.scheduled_on, name: w.name, status: workoutWord({ scheduledOn: w.scheduled_on, done: w.done, leftUndone: w.left_undone }, today, joinedOn) }));
       const week: SovaWeek = { planned: workouts.length, done: workouts.filter((w) => w.status === 'done').length, missed: workouts.filter((w) => w.status === 'missed').length, workouts };
       // The two extra numbers are tiles: without them the week still answers.
       if (!finished.error) {
