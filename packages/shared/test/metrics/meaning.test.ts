@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { METRIC_CATALOGUE, METRIC_KEYS, customMetricDefinition } from '../../src/metrics/catalogue';
+import { METRIC_CATALOGUE } from '../../src/metrics/catalogue';
 import {
-  METRIC_MEANING,
   TYPICAL_RANGE_KEYS,
   hasTypicalRange,
-  metricMeaning,
   metricTrendLine,
   typicalRange,
   typicalRangeLines,
@@ -30,25 +28,6 @@ const e = (metricKey: string, measuredOn: string, value: number): MetricEntry<st
 /** One value a day for `count` days ending `endAgo` days before today. */
 const run = (key: string, endAgo: number, count: number, value: (i: number) => number) =>
   Array.from({ length: count }, (_, i) => e(key, addDays(today, -(endAgo + i)), value(i)));
-
-describe('metricMeaning', () => {
-  it('has two short lines for every built-in metric, with no medical words', () => {
-    for (const key of METRIC_KEYS) {
-      const lines = METRIC_MEANING[key];
-      expect(lines).toHaveLength(2);
-      for (const l of lines) {
-        expect(l.length).toBeGreaterThan(10);
-        expect(l.length).toBeLessThan(130);
-        expect(l).not.toMatch(/healthy|unhealthy|disease|diagnos|risk|normal/i);
-      }
-    }
-  });
-  it('is none for a coach’s own metric', () => {
-    const def = customMetricDefinition({ id: '00000000-0000-0000-0000-000000000001', name: 'Grip', kind: 'number', unit_label: 'kg', min: 0, max: 100, decimals: 1, archived_at: null });
-    expect(metricMeaning(def)).toBeNull();
-    expect(metricMeaning(METRIC_CATALOGUE.hrv_ms)?.[0]).toMatch(/between your heartbeats/);
-  });
-});
 
 describe('metricTrendLine', () => {
   it('compares the 7-day average with the 7 days before, in the viewer’s units', () => {
@@ -102,7 +81,7 @@ describe('typical ranges', () => {
       { sex: 'female', low: 66, high: 82 },
       { sex: 'male', low: 61, high: 76 },
     ]);
-    expect(r?.source).toMatch(/^Source: Ostchega/);
+    expect(r?.source).toBe('CDC, 2011. Watches often read lower.');
     expect(typicalRange('vo2_max', 45, 'female')?.rows).toEqual([{ sex: 'female', low: 22.1, high: 32.4 }]);
   });
   it('picks bands by age at the edges, and none outside the source', () => {
@@ -115,11 +94,11 @@ describe('typical ranges', () => {
   });
   it('words the lines as typical, never healthy, with units', () => {
     expect(typicalRangeLines('resting_hr_bpm', METRIC_CATALOGUE.resting_hr_bpm, 38).lines).toEqual([
-      'The middle half of women aged 20–39 measure 66–82 bpm.',
-      'The middle half of men aged 20–39 measure 61–76 bpm.',
+      'Half of women aged 20–39: 66–82 bpm',
+      'Half of men aged 20–39: 61–76 bpm',
     ]);
-    expect(typicalRangeLines('body_fat_pct', METRIC_CATALOGUE.body_fat_pct, 50).lines[0]).toBe('The middle half of women aged 40–59 measure 36.4–45.1%.');
-    expect(typicalRangeLines('vo2_max', METRIC_CATALOGUE.vo2_max, 33).lines[1]).toBe('The middle half of men aged 30–39 measure 35.9–49.2 mL/kg/min.');
+    expect(typicalRangeLines('body_fat_pct', METRIC_CATALOGUE.body_fat_pct, 50).lines[0]).toBe('Half of women aged 40–59: 36.4–45.1%');
+    expect(typicalRangeLines('vo2_max', METRIC_CATALOGUE.vo2_max, 33).lines[1]).toBe('Half of men aged 30–39: 35.9–49.2 mL/kg/min');
     expect(typicalRangeLines('vo2_max', METRIC_CATALOGUE.vo2_max, 85).lines[0]).toMatch(/no figures for your age/);
     for (const k of TYPICAL_RANGE_KEYS) {
       const { lines, source } = typicalRangeLines(k, METRIC_CATALOGUE[k], 40);
@@ -128,13 +107,20 @@ describe('typical ranges', () => {
   });
 });
 
+describe('typical range sources', () => {
+  it('are one short line each', () => {
+    expect(typicalRange('vo2_max', 33)?.source).toBe('Mayo Clinic Proceedings, 2015. Watch estimates can differ.');
+    expect(typicalRange('body_fat_pct', 33)?.source).toBe('CDC, 2010. Scales and InBody can differ.');
+  });
+});
+
 describe('typical range for a known sex', () => {
   it('shows only that line', () => {
     expect(typicalRangeLines('resting_hr_bpm', METRIC_CATALOGUE.resting_hr_bpm, 38, 'male').lines).toEqual([
-      'The middle half of men aged 20–39 measure 61–76 bpm.',
+      'Half of men aged 20–39: 61–76 bpm',
     ]);
     expect(typicalRangeLines('body_fat_pct', METRIC_CATALOGUE.body_fat_pct, 38, 'female').lines).toEqual([
-      'The middle half of women aged 20–39 measure 32.5–42.9%.',
+      'Half of women aged 20–39: 32.5–42.9%',
     ]);
   });
 });

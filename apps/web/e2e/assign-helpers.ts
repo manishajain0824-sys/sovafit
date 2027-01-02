@@ -137,3 +137,12 @@ export async function signInAs(page: Page, email: string, password = COACH_PASSW
   await fillSignIn(page, email, password);
   await page.waitForURL(/\/home$/);
 }
+
+/** A coach meal, to reach the meal form: it only edits (there is no new-meal page). Call `remove` when done. */
+export async function seedMeal(admin: SupabaseClient<Database>, workspaceId: string) {
+  const name = `E2E Form Meal ${unique()}`.slice(0, 40);
+  const r = await admin.from('coach_meals').insert({ workspace_id: workspaceId, name, calories: 400, protein_g: 30, carbs_g: 40, fat_g: 10 }).select('id').single();
+  if (r.error) throw r.error;
+  const id = r.data.id;
+  return { id, name, remove: async () => void (await admin.from('coach_meals').delete().eq('id', id)) };
+}

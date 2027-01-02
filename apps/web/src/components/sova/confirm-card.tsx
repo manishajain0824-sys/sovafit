@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { assistantSwitchWords } from '@caltracker/shared';
 import type { SovaCardSpec } from '@/lib/sova/loop';
+import type { CardOutcome } from '@/lib/sova/saved-chat';
 import { sendSovaCard } from '@/lib/sova/send';
 import { createBrowserSupabase } from '@/lib/supabase/client';
 import { WarnIcon } from './icons';
@@ -15,17 +16,25 @@ import styles from './sova.module.css';
 
 type State = 'ready' | 'sending' | 'sent' | 'failed' | 'not_client' | 'off' | 'cancelled';
 
-export function ConfirmCard({ card, workspaceId }: { card: SovaCardSpec; workspaceId: string }) {
+const ENDED: Partial<Record<State, CardOutcome>> = { sent: 'confirmed', failed: 'failed', not_client: 'failed', off: 'failed', cancelled: 'cancelled' };
+
+/** `onEnd`: how it ended, for the saved chat. */
+export function ConfirmCard({ card, workspaceId, onEnd }: { card: SovaCardSpec; workspaceId: string; onEnd?: ((outcome: CardOutcome) => void) | undefined }) {
   const [state, setState] = useState<State>('ready');
   const [clientMsgId] = useState(() => crypto.randomUUID());
   const busy = useRef(false);
+  const end = (next: State) => {
+    setState(next);
+    const outcome = ENDED[next];
+    if (outcome) onEnd?.(outcome);
+  };
 
   async function onConfirm() {
     if (busy.current) return;
     busy.current = true;
     setState('sending');
     const outcome = await sendSovaCard(createBrowserSupabase(), workspaceId, { clientId: card.clientId, body: card.body, clientMsgId });
-    setState(outcome);
+    end(outcome);
     // Sent stays locked; a failure may be tried again with the same message id (stored once).
     if (outcome !== 'sent') busy.current = false;
   }
@@ -50,7 +59,7 @@ export function ConfirmCard({ card, workspaceId }: { card: SovaCardSpec; workspa
       {open ? (
         <>
           <div className={styles.btns}>
-            <button type="button" className={`${styles.btn} ${styles.sec}`} disabled={state === 'sending'} onClick={() => setState('cancelled')}>
+            <button type="button" className={`${styles.btn} ${styles.sec}`} disabled={state === 'sending'} onClick={() => end('cancelled')}>
               Cancel
             </button>
             <button type="button" className={`${styles.btn} ${styles.pri}`} disabled={state === 'sending'} onClick={() => void onConfirm()}>

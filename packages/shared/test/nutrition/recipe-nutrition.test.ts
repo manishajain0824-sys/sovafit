@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyNutrients, recipeTotals, type FoodSnapshot, type RecipeIngredient } from '../../src/nutrition/food-nutrients';
-import { calorieSplit, recipeNutritionTable, recipeSteps } from '../../src/nutrition/recipe-nutrition';
+import { calorieSplit, recipeCalorieSplit, recipeNutritionTable, recipeSteps } from '../../src/nutrition/recipe-nutrition';
 
 const food = (name: string, kcal: number, protein: number, carbs: number, fat: number): FoodSnapshot => ({
   name,
@@ -39,6 +39,34 @@ describe('recipeNutritionTable', () => {
     expect(recipeNutritionTable(lines, 0, 'serving').totals).toEqual(recipeNutritionTable(lines, 1, 'recipe').totals);
     expect(recipeNutritionTable(lines, Number.NaN, 'serving').totals).toEqual(recipeNutritionTable(lines, 1, 'recipe').totals);
     expect(recipeNutritionTable([], 4, 'serving')).toEqual({ view: 'serving', rows: [], totals: { kcal: 0, protein: 0, carbs: 0, fat: 0 } });
+  });
+});
+
+describe('recipeCalorieSplit', () => {
+  // Rounding a serving to whole grams first would read 48 / 6 / 46 against 48 / 5 / 47 for the whole recipe.
+  const two: RecipeIngredient[] = [
+    { snapshot: food('Turkey', 220, 27.4, 0, 12), grams: 250 },
+    { snapshot: food('Onions', 40, 1.1, 9.3, 0.1), grams: 80 },
+  ];
+  const percents = (s: ReturnType<typeof calorieSplit>) => [s.protein.percent, s.carbs.percent, s.fat.percent];
+
+  it('gives the same percentages per serving and for the whole recipe, from the unrounded sums', () => {
+    for (const servings of [1, 2, 3, 7]) {
+      expect(percents(recipeCalorieSplit(two, servings, 'serving'))).toEqual([48, 5, 47]);
+      expect(percents(recipeCalorieSplit(two, servings, 'recipe'))).toEqual([48, 5, 47]);
+    }
+  });
+
+  it("shows the grams of the view asked for, the same as that view's totals row", () => {
+    for (const view of ['serving', 'recipe'] as const) {
+      const s = recipeCalorieSplit(two, 2, view);
+      const { protein, carbs, fat } = recipeNutritionTable(two, 2, view).totals;
+      expect([s.protein.grams, s.carbs.grams, s.fat.grams]).toEqual([protein, carbs, fat]);
+    }
+  });
+
+  it('is all zeros for an empty recipe', () => {
+    expect(percents(recipeCalorieSplit([], 2, 'serving'))).toEqual([0, 0, 0]);
   });
 });
 

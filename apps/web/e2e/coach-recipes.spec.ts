@@ -109,8 +109,7 @@ test('a coach builds a recipe and shares it; a client who already has it is lock
   await expect(page.getByRole('heading', { name: 'Nutrition', level: 1 })).toBeVisible();
 
   // Build: 2 x 100 g of the food makes 260 kcal; two servings = 130 kcal each.
-  await page.getByRole('button', { name: 'New recipe' }).click();
-  await page.getByRole('menuitem', { name: 'Recipe', exact: true }).click();
+  await page.getByRole('link', { name: 'New recipe' }).click();
   await page.getByTestId('recipe-name').fill(recipe);
   await page.getByTestId('recipe-yield').fill('2');
   await page.getByTestId('recipe-description').fill('Quick and filling.');
@@ -185,6 +184,15 @@ test('a coach builds a recipe and shares it; a client who already has it is lock
   await expect(page.getByTestId('recipe-view-for')).toHaveText('For 2 servings');
   await page.getByTestId('recipe-tab-nutrition').click();
   await expect(page.getByTestId('recipe-nutrition-total')).toContainText('Total per serving');
+  // The three sections stay on one row, none cut off, on the narrowest phone.
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 800 });
+  const parts = await page.getByRole('tablist', { name: 'Recipe sections' }).getByRole('tab').evaluateAll((tabs) =>
+    tabs.map((t) => ({ top: Math.round(t.getBoundingClientRect().top), right: t.getBoundingClientRect().right, cut: t.scrollWidth > t.clientWidth })));
+  expect(parts).toHaveLength(3);
+  expect(new Set(parts.map((p) => p.top)).size).toBe(1);
+  expect(parts.every((p) => p.right <= 320 && !p.cut)).toBe(true);
+  await page.setViewportSize(size);
   await expect(page.getByTestId('recipe-nutrition-total')).toContainText('130');
   await page.getByRole('tab', { name: /Whole recipe/ }).click();
   await expect(page.getByTestId('recipe-nutrition-total')).toContainText('260');
@@ -314,7 +322,7 @@ test('the list is as drawn: an outlined Share, "+ New" in line with the end of t
     await page.setViewportSize({ width: 1440, height: 900 });
     await signInAsCoach(page);
     await page.goto('/nutrition/recipes');
-    const add = page.getByRole('button', { name: 'New recipe' });
+    const add = page.getByRole('link', { name: 'New recipe' });
     const filters = page.getByTestId('recipes-filter-open');
     const box = async (l: Locator) => (await l.boundingBox())!;
     const right = async (l: Locator) => Math.round((await box(l)).x + (await box(l)).width);
@@ -549,7 +557,7 @@ test('the top of the recipe page: one segmented tab bar, a 44 px action row and 
 
 // One test per theme: both together are 56 page loads, 1.4 minutes of the 90 s limit on a CI runner, and timed out.
 for (const theme of ['light', 'dark'] as const) {
-  test(`the same one-bar tabs on every Nutrition page: recipe list, Meal plans, recipe form and quick recipe (${theme})`, async ({ page }) => {
+  test(`the same one-bar tabs on every Nutrition page: recipe list, Meal plans, recipe form and meal pages (${theme})`, async ({ page }) => {
     test.slow();
     const name = `E2E Bar Bowl ${unique()}`;
     created.recipeNames.push(name);
@@ -560,14 +568,13 @@ for (const theme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width: 390, height: 844 });
       await signInAsCoach(page);
       const everyWidth = [320, 390, 820, 1440];
-      // New recipe's bar, by width: a quick recipe's pages place theirs the same way (look review, 30 Dec).
+      // New recipe's bar, by width: a meal's pages place theirs the same way (look review, 30 Dec).
       const newRecipeTop = new Map<number, number>();
       const pages = [
         { path: '/nutrition/recipes', current: 'Recipes', widths: everyWidth },
         { path: '/nutrition/plans', current: 'Meal plans', widths: everyWidth },
         { path: '/nutrition/recipes/new', current: 'Recipes', widths: everyWidth },
         { path: `/nutrition/recipes/${id}/edit`, current: 'Recipes', widths: everyWidth },
-        { path: '/meals/new', current: 'Recipes', widths: everyWidth },
         { path: `/meals/${meal.data.id}`, current: 'Recipes', widths: everyWidth },
         { path: `/meals/${meal.data.id}/edit`, current: 'Recipes', widths: everyWidth },
       ];

@@ -9,11 +9,6 @@ export function createFormRoute(params: Record<string, string>): { pathname: '/f
   return { pathname: '/food/create', params };
 }
 
-export function searchCreateRoute(pickingRecipe: boolean, day: { day?: string }): { pathname: '/food/create' | '/food/custom'; params: Record<string, string> } {
-  if (pickingRecipe) return { pathname: '/food/custom', params: { ...day } }; // as today (PR #1063 carries the pick through)
-  return createFormRoute({ ...day });
-}
-
 /** A number box's edge: the warning edge on a box "Log and save" found empty, until something is typed in it. */
 export function numberBoxEdge(key: MacroKey, missing: readonly MacroKey[], text: string): 'warning' | 'normal' {
   return missing.includes(key) && text.trim() === '' ? 'warning' : 'normal';

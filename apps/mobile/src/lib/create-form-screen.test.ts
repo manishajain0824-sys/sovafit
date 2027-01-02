@@ -103,6 +103,6 @@ describe('every other door opens the one form', () => {
   });
 
   it('search\'s "+ Create a food" (a recipe\'s ingredient picker keeps the food form)', () => {
-    expect(search).toContain('router.push(searchCreateRoute(picking, day))');
+    expect(search).toContain("onPress={() => (picking ? router.push({ pathname: '/food/custom', params: openParams }) : router.push(createFormRoute(day)))}");
   });
 });

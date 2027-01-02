@@ -1,8 +1,9 @@
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ColorValue, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ColorValue, type StyleProp, type ViewStyle } from 'react-native';
 import { Button, Card, ErrorText, OfflineTitle } from '@/components/ui';
 import { PROGRESS_LOAD_FAILED } from '@/lib/body-api';
+import { androidFitProps } from '@/lib/android-layout';
 import { stackedFill, titleFit } from '@/lib/large-text';
 import { useLargeText } from '@/lib/use-large-text';
 import { borderWidth, tapTarget } from '@caltracker/design-tokens';
@@ -76,6 +77,7 @@ export function Segmented<K extends string>({
 }) {
   const { text, radius, space, refresh, lift, scheme } = useTheme();
   const large = useLargeText();
+  const { fontScale } = useWindowDimensions();
   if (kit) {
     return (
       <View accessibilityRole="tablist" accessibilityLabel={label} style={segmentTrackStyle(scheme)}>
@@ -84,10 +86,11 @@ export function Segmented<K extends string>({
           const s = segmentStyle(on, scheme);
           // At the largest text sizes the words need the whole segment: an icon beside them ends up on top of them.
           const icon = large ? undefined : o.icon;
+          const androidFit = androidFitProps(Platform.OS, fontScale);
           return (
-            <Pressable key={o.key} testID={`${testIDPrefix}-${o.key}`} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o.key)} style={({ pressed }) => [s.box, icon && styles.iconed, pressed && { opacity: pressedOpacity }]}>
+            <Pressable key={o.key} testID={`${testIDPrefix}-${o.key}`} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(o.key)} style={({ pressed }) => [s.box, icon && styles.iconed, androidFit && styles.androidBox, pressed && { opacity: pressedOpacity }]}>
               {icon?.(s.text.color!)}
-              <Text style={s.text} {...(fit ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.75, maxFontSizeMultiplier: 1.3 } : {})}>{o.label}</Text>
+              <Text style={[s.text, androidFit && styles.androidText]} {...(fit ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.75, maxFontSizeMultiplier: 1.3 } : {})} {...androidFit}>{o.label}</Text>
             </Pressable>
           );
         })}
@@ -192,6 +195,9 @@ export function LoadState({ status, hasData, onRetry, busy }: { status: 'loading
 
 const styles = StyleSheet.create({
   iconed: { flexDirection: 'row', gap: 6 },
+  // Android at bigger text: the words stay inside the pill and shrink to fit ("From coach", 31 Dec walk).
+  androidBox: { paddingHorizontal: 6 },
+  androidText: { flexShrink: 1 },
   header: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
   back: { width: tapTarget.min, height: tapTarget.min, borderRadius: tapTarget.min / 2, backgroundColor: palette.surface, alignItems: 'center', justifyContent: 'center' },

@@ -25,6 +25,7 @@ const LABELS: Record<string, string> = {
   apple_health_24h: 'Apple Health readings (24 h)',
   db_size: 'Database size, of the 500 MB free limit',
   storage_size: 'File storage, of the 1 GB free limit',
+  assistant_chats_mb: 'Saved Sova chats, in MB',
   cron_jobs: 'Scheduled jobs running on time',
 };
 
@@ -55,6 +56,7 @@ const JOB_WORDS: Record<string, string> = {
   'billing-expire-trials': 'ending trials',
   'billing-trial-emails': 'trial emails',
   'billing-rebalance': 'seat rebalancing',
+  'assistant-chats-cleanup': 'deleting old Sova chats',
   'health-check': 'the daily health check',
 };
 
@@ -89,6 +91,8 @@ export function healthNote(c: HealthCheck): string | null {
       return 'Everyone recent is below the minimum build. Check the latest TestFlight build went out.';
     case 'db_size':
       return fail ? 'The database is nearly full. Delete old data or move to a paid plan before it stops accepting writes.' : 'The database is filling up. Plan to clear old data or upgrade.';
+    case 'assistant_chats_mb':
+      return 'The database is over 300 MB. Keep Sova chats 30 days instead of 90.';
     case 'storage_size':
       return fail ? 'File storage is nearly full. Remove old files or upgrade before uploads stop.' : 'File storage is filling up. Plan to clear old files or upgrade.';
     default:

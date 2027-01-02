@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { createFormRoute, searchCreateRoute, numberBoxEdge } from './create-form';
+import { createFormRoute, numberBoxEdge } from './create-form';
 
 describe('the one Create form: where it opens from', () => {
   it('opens with the day and time of Add food', () => {
     expect(createFormRoute({ day: '2027-01-01', minutes: '750' })).toEqual({ pathname: '/food/create', params: { day: '2027-01-01', minutes: '750' } });
   });
 
-  it('opens from search "+ Create a food", but picking a recipe ingredient keeps Create a food', () => {
-    expect(searchCreateRoute(false, { day: '2027-01-01' })).toEqual({ pathname: '/food/create', params: { day: '2027-01-01' } });
-    expect(searchCreateRoute(true, { day: '2027-01-01' })).toEqual({ pathname: '/food/custom', params: { day: '2027-01-01' } });
+  it('opens from search "+ Create a food" with the day only', () => {
+    expect(createFormRoute({ day: '2027-01-01' })).toEqual({ pathname: '/food/create', params: { day: '2027-01-01' } });
   });
 });
 
