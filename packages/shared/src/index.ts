@@ -2166,6 +2166,7 @@ export type { ResultLineInput, UnitSystem } from './food/food-result-line';
 export { PLAN_DAY_WORDS, dayTotalMark, differsBox, onOtherPlanLine, otherPlanEntry, planDayTargets, planFooterLine, planIssueWords, sameWeekPlan, weekTotalLine } from './food/plan-day-targets';
 export type { BelowMinimumWords, DiffersBox, PlanBase, PlanDayRow, PlanIssueWords } from './food/plan-day-targets';
 export { KCAL_LEFT_MEETS_SHARE, goalDifference, mealLeft, withinShare } from './food/kcal-left';
+export { DAY_CLOSE_SHARE, dayLeft, leftList, type DayLeft, type DayLeftGoal, type DayLeftItem } from './food/day-left';
 export type { GoalDifference, MealLeft, MealLeftInput } from './food/kcal-left';
 export { formatIntakeProjection, intakeChangeOver, intakeProjection } from './nutrition/intake-projection';
 export type { IntakeProjection, IntakeProjectionText, ProjectionDirection, ProjectionUnit } from './nutrition/intake-projection';

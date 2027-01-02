@@ -75,15 +75,13 @@ test('a coach builds a plan with a choice and a recipe-book slot, assigns it, an
   await expect(page.getByTestId('mark-1')).toBeHidden();
   await expect(page.getByTestId('total-num-2')).toHaveText('0');
 
-  // Tuesday snack: a recipe-book slot with a budget.
+  // Tuesday snack: the client picks from the recipe book (no budget).
   await page.getByTestId('cell-2-Snack').click();
   const book = page.getByRole('region', { name: 'Add snack' });
   await book.getByTestId('let-choose').click();
-  await book.getByTestId('book-toggle').check();
-  await book.getByTestId('book-kcal').fill('250');
   await book.getByTestId('book-add').click();
   await page.getByRole('dialog').getByLabel('Close').click();
-  await expect(page.getByTestId('cell-2-Snack')).toContainText('Recipe book');
+  await expect(page.getByTestId('cell-2-Snack')).toContainText('Client picks');
 
   // For: pick the client, so Save saves the plan and assigns it in one go (Save and assign to Pia).
   await page.getByTestId('plan-for').fill(client.last);

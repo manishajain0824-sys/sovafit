@@ -7,6 +7,7 @@ import { cx } from '@/components/ui/cx';
 import { UndoToast } from '@/components/forms/undo-toast';
 import { dayName, newQuickItem, numOr0, type NewItem } from '@/lib/meal-plan-builder';
 import { openUsdaIngredient, searchIngredients } from '../recipes/actions';
+import { BookIcon } from './book-icon';
 import { searchPlanSources } from './actions';
 import { groupNumber } from '@caltracker/shared';
 import styles from './plans.module.css';
@@ -21,6 +22,7 @@ const TABS: ReadonlyArray<{ value: Tab; label: string }> = [
 const MACROS = ['kcal', 'protein', 'carbs', 'fat'] as const;
 const macroLabel = (k: (typeof MACROS)[number]) => (k === 'kcal' ? 'kcal' : k === 'protein' ? 'Protein g' : k === 'carbs' ? 'Carbs g' : 'Fat g');
 const EMPTY = { name: '', kcal: '', protein: '', carbs: '', fat: '' };
+const NO_MACROS = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
 const kcalText = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 const minus = (n: number) => (n < 0 ? `\u2212${groupNumber(-n)}` : groupNumber(n));
 const GRAMS = ['protein', 'carbs', 'fat'] as const;
@@ -63,7 +65,7 @@ export type AddPanelLeft = { day: string } & Omit<MealLeftInput, 'typed'>;
  * opened by a tap on a cell. Recipes,
  * foods, coach meals or a quick line, one tap for every day picked in the Days row. Under "Let the client choose":
  * "Offer a choice" makes the next one an "or" option next to the meal's first item (up to 3); "Client picks from recipe
- * book" adds a slot with a budget instead. A filled meal opens with Swap, Remove and copying to other days.
+ * book" adds a slot with no budget instead. A filled meal opens with Swap, Remove and copying to other days.
  */
 export function AddPanel({
   title: given,
@@ -116,7 +118,6 @@ export function AddPanel({
   const [tab, setTab] = useState<Tab>('recipes');
   const [q, setQ] = useState('');
   const [asChoice, setAsChoice] = useState(false);
-  const [book, setBook] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [error, setError] = useState<ErrorCode | null>(null);
   const [recipes, setRecipes] = useState<NewItem[]>([]);
@@ -128,7 +129,6 @@ export function AddPanel({
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
   const [line, setLine] = useState(EMPTY);
-  const [budget, setBudget] = useState(EMPTY);
   // A tap on a filled cell opens on the meal itself (drawing-v4); it stays that way for as long as the drawer is open.
   const [filled] = useState(() => current.length > 0 && swapping === null);
   const [days, setDays] = useState<ReadonlySet<number>>(() => new Set([day]));
@@ -218,13 +218,11 @@ export function AddPanel({
 
   const showSuggestions = swapping !== null && !asChoice && tab === 'recipes' && q.trim() === '' && suggestions.length > 0;
   const macros = (m: typeof EMPTY) => ({ kcal: numOr0(m.kcal), protein: numOr0(m.protein), carbs: numOr0(m.carbs), fat: numOr0(m.fat) });
-  // Drawing v7 screen 2: what is being typed (the recipe-book budget, or a quick line) counts down before it is added.
+  // Drawing v7 screen 2: what is being typed (a quick line) counts down before it is added.
   // A swap replaces the meal and an offered choice is eaten instead of it, so neither is counted on top.
-  // A recipe-book slot always adds on top, choice or not.
-  const replaces = swapping !== null || (!book && asChoice && canChoose);
-  const typed = replaces ? null : book ? macros(budget) : tab === 'quick' ? macros(line) : null;
+  const replaces = swapping !== null || (asChoice && canChoose);
+  const typed = !replaces && tab === 'quick' ? macros(line) : null;
   const lf = left ? mealLeft({ goal: left.goal, slot: left.slot, meals: left.meals, typed }) : null;
-  const useEach = lf?.aboutEach ?? null;
   const searchLabel = tab === 'recipes' ? 'Search recipes' : tab === 'meals' ? 'Search coach meals' : 'Search foods';
   const row = (id: string, name: string, meta: string, onPick: () => void) => (
     <li key={id}>
@@ -240,7 +238,7 @@ export function AddPanel({
   );
 
   return (
-    <AdaptiveDialog historyId="meal-plan-add" dirty={[...Object.values(line), ...Object.values(budget)].some((v) => v.trim() !== '')} side fullScreenOnPhone titleSafe title={title} onClose={onClose} className={cx(styles.addDrawer)}>
+    <AdaptiveDialog historyId="meal-plan-add" dirty={Object.values(line).some((v) => v.trim() !== '')} side fullScreenOnPhone titleSafe title={title} onClose={onClose} className={cx(styles.addDrawer)}>
     <section className={cx(styles.panelWrap, styles.panel)} aria-label={title} data-testid="add-panel">
       {left && lf ? (
         <div className={styles.leftBox} data-testid="left-box">
@@ -418,32 +416,16 @@ export function AddPanel({
                   <span className={styles.meta}>Up to 3 options for this meal</span>
                 </div>
                 {swapping === null ? (
-                  <div className={styles.chooseItem}>
-                    <label className={styles.check}>
-                      <input type="checkbox" checked={book} onChange={(e) => setBook(e.target.checked)} data-testid="book-toggle" />
+                  <div className={cx(styles.chooseItem, styles.bookRow)} data-testid="book-row">
+                    <BookIcon className={styles.bookIcon} />
+                    <span className={styles.bookText}>
                       <b>Client picks from recipe book</b>
-                    </label>
-                    <span className={styles.meta}>Set a budget for this meal. The client picks any recipe you shared and sees how it compares.</span>
-                    {book ? (
-                      <>
-                        <div className={styles.row4}>
-                          {MACROS.map((k) => (
-                            <label key={k} className={styles.field}>
-                              <span className={styles.meta}>{macroLabel(k)}</span>
-                              <input className={cx(styles.input, styles.num)} inputMode="decimal" value={budget[k]} onChange={(e) => setBudget({ ...budget, [k]: e.target.value })} aria-label={k === 'kcal' ? 'Budget kcal' : `Budget ${k} g`} data-testid={`book-${k}`} />
-                            </label>
-                          ))}
-                        </div>
-                        {useEach !== null && budget.kcal.trim() === '' ? (
-                          <button type="button" className={styles.useChip} onClick={() => setBudget({ ...budget, kcal: String(useEach) })} data-testid="book-use">Use {groupNumber(useEach)}</button>
-                        ) : null}
-                        <div className={styles.footerRow}>
-                          <Button size="compact" variant="secondary" disabled={!(macros(budget).kcal > 0)} disabledReason="Set a calorie budget" data-testid="book-add" onClick={() => { if (add(newQuickItem.pick('', macros(budget)), `book-${Date.now()}`, false)) { setBudget(EMPTY); setBook(false); } }} phSafe>
-                            {addDays.length > 1 ? `Add recipe-book slot to ${addDays.length}` : 'Add recipe-book slot'}
-                          </Button>
-                        </div>
-                      </>
-                    ) : null}
+                      <span className={styles.meta}>Any recipe, any calories</span>
+                    </span>
+                    {/* No budget (30 Dec 2026): the pick carries 0 and the client chooses against what is left of the day. */}
+                    <Button size="compact" variant="secondary" data-testid="book-add" onClick={() => { add(newQuickItem.pick('', NO_MACROS), `book-${Date.now()}`, false); }} phSafe>
+                      {addLabel}
+                    </Button>
                   </div>
                 ) : null}
               </>

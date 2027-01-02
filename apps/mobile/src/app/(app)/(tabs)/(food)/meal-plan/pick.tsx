@@ -6,24 +6,29 @@ import { FoodInput } from '@/components/food/food-input';
 import { font, foodText } from '@/components/food/food-type';
 import { SearchIcon } from '@/components/food/icons';
 import { RecipeFilterBar } from '@/components/food/recipe-filters';
-import { CheckIcon, MacroChips } from '@/components/food/plan-parts';
+import { MealThumb } from '@/components/food/meal-thumb';
+import { LeftTodayCard, LimitAlerts } from '@/components/food/pick-left';
+import { CheckIcon } from '@/components/food/plan-parts';
 import { Button, ErrorText, Screen } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
+import { accentLine, painterCardStyle } from '@/components/ui/painter-style';
 import { fetchRecipeBook } from '@/lib/meal-plan-api';
 import { beginPicks, setPicks, usePicks } from '@/lib/meal-plan-picks';
-import { filterBook, pickItems, scaled, searchBook, setServings, stepServings, togglePick, type BookRecipe, type MobilePlanItem } from '@/lib/meal-plan-logic';
+import { dayGoal, filterBook, pickItems, pickLeft, dayWhen, pickDayLabel, recipeMediaOf, scaled, searchBook, setServings, stepServings, togglePick, type BookRecipe, type MobilePlanItem } from '@/lib/meal-plan-logic';
+import { useFood } from '@/lib/use-food';
 import { useMealPlan } from '@/lib/use-meal-plan';
 import { withPressed } from '@/theme/pressed';
-import { palette, pressedOpacity, radius } from '@/theme/theme';
+import { palette, pressedOpacity } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
 
 /**
- * Pick your meals (mockup 8): one tab per meal the coach left to you, the plan's macros for that meal, search of your
- * recipe book, Pick with a servings stepper, then Review your picks. Nothing is saved until Confirm on the next screen.
+ * Pick your meals (drawing v4, 30 Dec 2026): one tab per meal the coach left to you, what is left of today's goal (with
+ * a word when it is nearly or fully used), search of your recipe book, Pick with a servings stepper, then Review your picks. Nothing is saved until Confirm on the next screen.
  */
 export default function PickMealsScreen() {
   const router = useRouter();
-  const { lift } = useTheme();
+  const { scheme } = useTheme();
+  const food = useFood();
   const params = useLocalSearchParams<{ day?: string; slot?: string }>();
   const day = (params.day ?? localToday());
   const plan = useMealPlan(day);
@@ -62,6 +67,9 @@ export default function PickMealsScreen() {
   const matches = (f: RecipeFilters) => (book ? searchBook(filterBook(book, f), query).length : 0);
   const total = items.reduce((n, i) => n + (picks[i.id]?.length ?? 0), 0);
   const mine = item ? (picks[item.id] ?? []) : [];
+  // Not until the book is read: without it the picks would count as nothing.
+  const room = plan.view && book ? pickLeft(plan.view.plan, book, picks, dayGoal(food?.dayTarget(day).targets ?? null), pickDayLabel(day, plan.today)) : null;
+  const accent = accentLine('l1', scheme, true);
 
   return (
     <Screen
@@ -111,17 +119,17 @@ export default function PickMealsScreen() {
             })}
           </View>
 
-          {item ? (
-            <View style={[styles.card, lift()]} testID="pick-budget">
-              <Text style={[font(800, 12), foodText.muted, styles.up]}>{item.slot} in your plan</Text>
-              <MacroChips m={item} />
-            </View>
+          {room ? (
+            <>
+              <LeftTodayCard line={room.line} left={room.left} />
+              <LimitAlerts left={room.left} when={dayWhen(pickDayLabel(day, plan.today))} />
+            </>
           ) : null}
 
           <RecipeFilterBar filters={filters} onChange={setFilters} matches={matches} testIDPrefix="pick-filter" meal={item?.slot}>
             <View style={styles.search}>
               <SearchIcon />
-              <FoodInput value={query} onChangeText={setQuery} placeholder="Search your recipe book" accessibilityLabel="Search your recipe book" testID="pick-search" autoCorrect={false} returnKeyType="search" wrapStyle={styles.flex} style={[font(500, 16), styles.input]} />
+              <FoodInput value={query} onChangeText={setQuery} placeholder="Search recipes" accessibilityLabel="Search recipes" testID="pick-search" autoCorrect={false} returnKeyType="search" wrapStyle={styles.flex} style={[font(500, 16), styles.input]} />
             </View>
           </RecipeFilterBar>
 
@@ -135,15 +143,20 @@ export default function PickMealsScreen() {
               {query.trim() || activeFilterCount(filters) > 0 ? 'No recipes match that search.' : 'Your recipe book is empty. Ask your coach.'}
             </Text>
           ) : null}
-          <View style={[styles.card, lift()]}>
-            {shown.map((r) => {
-              const p = mine.find((x) => x.recipeId === r.recipeId);
-              const m = scaled(r, p?.servings ?? 1);
-              return (
-                <View key={r.recipeId}><View style={styles.rule} /><View style={styles.book} testID={`pick-recipe-${r.recipeId}`}>
-                  <View style={styles.flex}>
-                    <Text style={font(800, 15)}>{r.name}</Text>
-                    <MacroChips m={m} />
+          {shown.map((r) => {
+            const p = mine.find((x) => x.recipeId === r.recipeId);
+            const m = scaled(r, p?.servings ?? 1);
+            return (
+              <View key={r.recipeId} style={[painterCardStyle('l1', scheme), styles.book]} testID={`pick-recipe-${r.recipeId}`}>
+                {accent ? (
+                  <View pointerEvents="none" style={accent.clip}>
+                    <View style={accent.line} />
+                  </View>
+                ) : null}
+                <MealThumb uri={recipeMediaOf(plan.data?.media, { recipeVersionId: r.versionId }).photoUrl ?? undefined} />
+                <View style={styles.flex}>
+                  <Text style={font(800, 15)}>{r.name}</Text>
+                  <Text style={[font(700, 13), foodText.muted]}>{`${Math.round(m.kcal)} kcal · P ${Math.round(m.protein)} · C ${Math.round(m.carbs)} · F ${Math.round(m.fat)}`}</Text>
                     {p && item ? (
                       <View style={styles.step}>
                         <Pressable onPress={() => setPicks(setServings(picks, item.id, r.recipeId, stepServings(p.servings, -1)))} accessibilityRole="button" accessibilityLabel={`Fewer servings of ${r.name}`} testID={`pick-less-${r.recipeId}`} hitSlop={6} style={withPressed(styles.stepBtn)}>
@@ -158,21 +171,19 @@ export default function PickMealsScreen() {
                       </View>
                     ) : null}
                   </View>
-                  <Pressable
-                    onPress={() => item && setPicks(togglePick(picks, item.id, r.recipeId))}
-                    accessibilityRole="button"
-                    accessibilityLabel={p ? `Remove ${r.name}` : `Pick ${r.name}`}
-                    accessibilityState={{ selected: !!p }}
-                    testID={`pick-toggle-${r.recipeId}`}
-                    style={({ pressed }) => [styles.pill, p && styles.pillOn, pressed && { opacity: pressedOpacity }]}
-                  >
-                    <Text style={[font(800, 13), p && styles.onPrimary]}>{p ? 'Picked' : 'Pick'}</Text>
-                  </Pressable>
-                </View>
-                </View>
-              );
-            })}
-          </View>
+                <Pressable
+                  onPress={() => item && setPicks(togglePick(picks, item.id, r.recipeId))}
+                  accessibilityRole="button"
+                  accessibilityLabel={p ? `Remove ${r.name}` : `Pick ${r.name}`}
+                  accessibilityState={{ selected: !!p }}
+                  testID={`pick-toggle-${r.recipeId}`}
+                  style={({ pressed }) => [styles.pill, p && styles.pillOn, pressed && { opacity: pressedOpacity }]}
+                >
+                  <Text style={[font(800, 13), p && styles.onPrimary]}>{p ? 'Picked' : 'Pick'}</Text>
+                </Pressable>
+              </View>
+            );
+          })}
         </>
       )}
     </Screen>
@@ -186,12 +197,9 @@ const styles = StyleSheet.create({
   tab: { minHeight: 44, paddingHorizontal: 14, borderRadius: 99, borderWidth: 1.5, borderColor: palette.line, flexDirection: 'row', alignItems: 'center', gap: 5, justifyContent: 'center' },
   tabOn: { backgroundColor: palette.primary, borderColor: palette.primary },
   onPrimary: { color: palette.onPrimary },
-  card: { gap: 8, padding: 14, borderRadius: radius.card, backgroundColor: palette.card },
-  up: { textTransform: 'uppercase', letterSpacing: 0.6 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1.5, borderColor: palette.line },
   input: { minHeight: 44 },
-  book: { flexDirection: 'row', alignItems: 'center', gap: 10 , paddingVertical: 8 },
-  rule: { height: StyleSheet.hairlineWidth, backgroundColor: palette.line },
+  book: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   step: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 4 },
   stepBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
   pill: { minHeight: 44, paddingHorizontal: 16, borderRadius: 99, borderWidth: 1.5, borderColor: palette.line, justifyContent: 'center' },
