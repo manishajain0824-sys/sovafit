@@ -1,3 +1,4 @@
+import { selectionProps } from '../../theme/selection';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { DELETE_ASK_BUTTON, DELETE_ASK_TITLE, type ReactedPerson } from '@caltracker/shared';
@@ -121,6 +122,7 @@ export function GroupNameAsk({ initial, busy, onSave, onClose }: { initial: stri
           <KitAccentEdge />
           <Text style={styles.title} accessibilityRole="header">Group name</Text>
           <TextInput
+            {...selectionProps}
             testID="group-name-input"
             value={name}
             onChangeText={setName}

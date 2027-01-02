@@ -3,6 +3,7 @@
 import { hexAlpha, accentLong, chartTheme, type ChartMetric, accentSmall, iconTileOnGradient, cardLevels, colors, groupSpace, heroGlowShape, iconBadge, iconButtonSize, nestedRadiusInset, pill, pillSize, radius, shadow, tileWash, typeLadder, type LadderRole, type PillVariant, type ThemeName } from '@caltracker/design-tokens';
 import type { ColorValue, TextStyle, ViewStyle } from 'react-native';
 import { fontFamilyFor } from '@/theme/fonts';
+import { serifLineHeight } from '../../theme/serif-line';
 
 export type PainterCardVariant = 'l1' | 'hero' | 'row' | 'tile' | 'nested';
 
@@ -115,7 +116,7 @@ export function ladderText(role: LadderRole, scheme: ThemeName): TextStyle {
   return {
     fontFamily: fontFamilyFor(t.family, weight),
     fontSize: t.size,
-    lineHeight: t.lineHeight,
+    lineHeight: role === 'pageTitle' ? serifLineHeight(t.size, t.lineHeight) : t.lineHeight,
     color: colour,
     ...(t.trackingEm ? { letterSpacing: t.trackingEm * t.size } : null),
     ...(t.uppercase ? { textTransform: 'uppercase' as const } : null),
