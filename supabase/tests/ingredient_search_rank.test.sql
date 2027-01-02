@@ -65,8 +65,8 @@ select is(pg_temp.top('zucchini bread'), 'Zucchini bread', 'a dish search still 
 select is(pg_temp.top('egg', 1, '{IN}'), 'Egg curry', 'with a region (phone logging) the regional dish stays first');
 select is(pg_temp.top('qwzxkj'), null, 'nonsense finds nothing');
 reset role;
-select ok((select prosecdef and proconfig @> array['search_path=""', 'pg_trgm.word_similarity_threshold=0.39'] from pg_proc
-  where oid = 'public.search_ref_foods(text, text[], integer)'::regprocedure), 'still a definer with an empty search_path');
+select ok((select prosecdef and proconfig @> array['search_path=""'] and array_to_string(proconfig, ',') not like '%pg_trgm%' from pg_proc
+  where oid = 'public.search_ref_foods(text, text[], integer)'::regprocedure), 'still a definer with an empty search_path, and no extension setting hosted Supabase refuses');
 
 select * from finish();
 rollback;

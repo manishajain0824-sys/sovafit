@@ -1,5 +1,5 @@
 // Add food search, local first: regional (ref) foods show as soon as they are in and never wait for USDA. USDA / branded
-// results are appended when (and if) they arrive. Pure orchestration (the two searches are passed in), so it is unit-tested.
+// results are added when (and if) they arrive (order: mergeSearchResults). Pure orchestration (the two searches are passed in), so it is unit-tested.
 import { amountLabel, compactMacroLine, nutrientsForServings, defaultAmountFor, dropShownDuplicates, dropUsdaDuplicates, foodTokens, matchesEveryWord, rankSearchResults, searchRowKeys, servingChoices, startingAmount, type FoodHit, IsoDate, LoggableFood, RefFood, type ServingOption } from '@caltracker/shared';
 import type { ListedFood, NewItem } from './food-items-api';
 import { createOneAtATime } from './one-at-a-time';
@@ -31,7 +31,7 @@ export type SearchCallbacks = {
    * failed or was still out after 8 s: then `foods` is empty and nobody knows whether Sovafit has the food.
    */
   onLocal: (foods: RefFood[], answered: boolean) => void;
-  /** USDA / branded matches, appended below the local ones. */
+  /** USDA / branded matches. */
   onUsda: (hits: FoodHit[]) => void;
   onUsdaError: (e: unknown) => void;
   /** False once the search was replaced or the screen left: nothing more is reported. */
@@ -41,7 +41,8 @@ export type SearchCallbacks = {
 /**
  * Starts both searches at once. The local one is reported first and its failure never hides USDA; USDA being slow or
  * failing never holds back the local results. A USDA answer that comes in first is kept until the local one is in, so
- * USDA rows are only ever ADDED BELOW the rows on screen and none of them moves (search steps, MJ 24 Dec). A local
+ * the local rows are always reported first. mergeSearchResults puts USDA rows below them (search steps, MJ 24 Dec),
+ * except that for two words or more a food holding every word goes above part matches (Luis's bug, 2 Jan). A local
  * search that fails, or is still out after `localGiveUpMs` (8 s), is reported as "did not answer" and its late answer
  * is dropped, so USDA rows never wait longer and a late regional row never pushes them down. Returns when both have finished (the screen
  * does not wait for it).

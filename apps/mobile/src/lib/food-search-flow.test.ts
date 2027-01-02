@@ -524,7 +524,7 @@ describe('withPacketServing', () => {
   });
 });
 
-describe('mergeSearchResults (search steps, MJ 24 Dec): USDA rows always sit below the foods already found', () => {
+describe('mergeSearchResults: foods holding every word first, then Sovafit before USDA', () => {
   const names = (rows: MergedFood[]) => rows.map((x) => x.ref?.snapshot.name ?? `usda:${x.hit?.name}`);
   const local = (name: string, id: string): RefFood => ({ ...ref(name), sourceId: `sov-in:${id}` });
   const usda = (name: string, id: string): FoodHit => ({ ...hit(name), fdcId: id });

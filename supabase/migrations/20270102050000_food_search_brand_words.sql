@@ -1,7 +1,8 @@
 -- Food search: a brand word is never read as a food word ("eggos" is not "egg", "quest" is not "queso"), and for two or
 -- more words a row that matches only a corrected word is not listed. Replaces only the body of search_ref_foods
 -- (20261229210000_ingredient_search_rank.sql): same signature, return columns, checks, rate limit, definer,
--- search_path and grants. No table, index or data change.
+-- search_path and grants; the two pg_trgm thresholds move from function settings into the body (hosted rule).
+-- No table, index or data change.
 
 set local lock_timeout = '5s';
 -- Loads pg_trgm in this session: until it is loaded, its settings below cannot be pinned on the function (permission denied).
@@ -11,10 +12,8 @@ create or replace function public.search_ref_foods(p_q text, p_regions text[] de
 returns table (food_id uuid, version_id uuid, name text, brand text, source_id text, regions text[], matched text, score numeric,
   kcal numeric, protein_g numeric, carbs_g numeric, fat_g numeric, fiber_g numeric, servings jsonb)
 language plpgsql security definer set search_path = ''
-set pg_trgm.similarity_threshold = '0.29'
 set plan_cache_mode = 'force_custom_plan'
 set enable_seqscan = 'off'
-set pg_trgm.word_similarity_threshold = '0.39' -- for the typo lookup below
 as $$
 #variable_conflict use_column
 declare
@@ -29,6 +28,8 @@ declare
   v_word text;
   v_forms text[];
   v_typed text[]; -- the words read as typed (not corrected)
+  v_trgm text;
+  v_word_trgm text;
   -- Brand names that sit close to a food word; without this the typo step rewrites them.
   c_brand_words constant text[] := array['eggo', 'eggos', 'quest', 'cheerios', 'haldiram', 'parle'];
 begin
@@ -52,6 +53,11 @@ begin
     raise exception 'rate_limited' using errcode = 'PT429', hint = 'Too many searches. Try again in a minute.';
   end if;
   v_tokens := (string_to_array(v_q, ' '))[1:10];
+  -- The trigram thresholds: set here and put back after the query. Hosted Supabase refuses them as function settings.
+  v_trgm := current_setting('pg_trgm.similarity_threshold', true);
+  v_word_trgm := current_setting('pg_trgm.word_similarity_threshold', true);
+  perform set_config('pg_trgm.similarity_threshold', '0.29', true);
+  perform set_config('pg_trgm.word_similarity_threshold', '0.39', true); -- for the typo lookup below
   -- Typo: a word of 4+ letters that starts no word of any ref food name or alias is read as the closest word that does
   -- (word by word, so a long name is found as easily as a short one). Everything below then runs on the corrected words.
   v_typed := v_tokens;
@@ -153,6 +159,8 @@ begin
   left join plain p on p.fid = b.fid and p.pos <= 3
   order by 8 desc, p.pos, f.name, f.id
   limit p_limit;
+  perform set_config('pg_trgm.similarity_threshold', coalesce(nullif(v_trgm, ''), '0.3'), true);
+  perform set_config('pg_trgm.word_similarity_threshold', coalesce(nullif(v_word_trgm, ''), '0.6'), true);
 end;
 $$;
 -- create or replace keeps the grants; restated so this file alone shows them.
