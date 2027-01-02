@@ -160,7 +160,7 @@ async function run(turns: AssistantTurn[], ctx: { today: string; id: string; pro
       active = skillOf(c.name) ?? active;
       const skill = tool?.skill || skillOf(c.name) ? skills[active ?? 'workout'] : null;
       if (skill) {
-        const r = out.proposal || stopped(skills) ? { content: JSON.stringify({ error: 'one_shownat_a_time' }), isError: true, clientIds: [] } : await skill.run(c.name, c.input);
+        const r = out.proposal || stopped(skills) ? { content: JSON.stringify({ error: 'one_card_at_a_time' }), isError: true, clientIds: [] } : await skill.run(c.name, c.input);
         for (const id of r.clientIds) {
           out.read.add(id);
           out.data.add(id);
@@ -173,7 +173,7 @@ async function run(turns: AssistantTurn[], ctx: { today: string; id: string; pro
         const parsed = tool.args.safeParse(c.input);
         const okFor = parsed.success && (!ctx.scope.onlyClient || (parsed.data as ProposedSend).client_id === ctx.scope.onlyClient);
         if (!okFor || out.proposal || stopped(skills)) {
-          results.push({ type: 'tool_result' as const, tool_use_id: c.id, content: JSON.stringify({ error: out.proposal || stopped(skills) ? 'one_shownat_a_time' : 'bad_arguments' }), is_error: true });
+          results.push({ type: 'tool_result' as const, tool_use_id: c.id, content: JSON.stringify({ error: out.proposal || stopped(skills) ? 'one_card_at_a_time' : 'bad_arguments' }), is_error: true });
           continue;
         }
         out.proposal = { id: c.id, args: parsed.data as ProposedSend, data: new Set(out.data), clientText: out.clientText };
@@ -374,15 +374,25 @@ export async function askSova(input: {
   const onDrafts = [...(drafts.workout ? input.workout!.draft!.clients : []), ...(drafts.meal ? input.meal!.draft!.clients : []), ...(drafts.settings && input.settings!.card!.client ? [input.settings!.card!.client] : [])].map((c) => c.id);
   const held = uniq([...(thread.data ?? thread.clients), ...onDrafts]);
   const draftFor = (clientId: string) => (thread.draft?.clientId === clientId ? thread.draft : null);
-  const aboutOne = (clientId: string) => ({
-    turns: oneClientTurns(asked, question, draftFor(clientId)),
-    ctx: { today, id, proxy, reads, scope: { onlyClient: clientId }, known: new Set([clientId]), clientText: draftFor(clientId)?.tainted ?? false },
-  });
+  const aboutOne = (to: SovaClient) => {
+    const draft = draftFor(to.id);
+    // What the coach typed earlier about someone else is left out too.
+    const noName = skillPeople({ ...people, words: '' });
+    const words = asked.filter((t, i) => t.role === 'user' && typeof t.content === 'string' && (i === asked.length - 1 || noName.namesSomeoneElse([t.content], [], [to], 'message') === null));
+    const check = skillPeople({ ...people, words: [coachWords(words, 20_000), draft?.body ?? ''].join('\n') });
+    return {
+      turns: oneClientTurns(words, question, draft),
+      ctx: { today, id, proxy, reads, scope: { onlyClient: to.id }, known: new Set([to.id]), clientText: draft?.tainted ?? false },
+      /** Names no other client, unless the coach did in the words it was written from. */
+      clean: (body: string) => check.namesSomeoneElse([body], [], [to], 'message') === null,
+    };
+  };
   // A message to one client the coach named, or a change to the one just drafted, in a chat that holds someone else's
   // data: written apart from the start, so it is written once.
   const said = clientsSaid(question, readable);
   const meant = said.length === 1 && (wantsMessage(question) || (editsMessage(question) && draftFor(said[0]!.id))) ? said[0]!.id : said.length === 0 && editsMessage(question) ? thread.draft?.clientId : undefined;
-  const only = !opens && meant && readable.some((c) => c.id === meant) && clientsSaid(question, off).length === 0 && held.some((x) => x !== meant) ? aboutOne(meant) : null;
+  const meantClient = readable.find((c) => c.id === meant);
+  const only = !opens && meantClient && clientsSaid(question, off).length === 0 && held.some((x) => x !== meantClient.id) ? aboutOne(meantClient) : null;
   const main = only ? await run(only.turns, only.ctx) : await run([...asked, ...opened], {
     today,
     id,
@@ -407,7 +417,7 @@ export async function askSova(input: {
   if (main.code || main.error) return { thread, answer, quota: main.quota };
 
   let quota = main.quota;
-  const details = uniq([...(thread.details ?? []), ...main.details]);
+  let details = uniq([...(thread.details ?? []), ...main.details]);
   /** Words of ours above a link the model gave instead of an answer. */
   const routes = main.views.flatMap((v) => (v.kind === 'link' && !v.person ? [v.href] : []));
   const cannot = !main.proposal && !stopped(skills) && routes.length > 0 && !main.texts.some((t) => t.trim()) ? cannotDoLine(question, routes, !!opens) : null;
@@ -443,6 +453,8 @@ export async function askSova(input: {
       quota = again.quota ?? quota;
       step = again.code || again.error ? null : a.again(step, alone.step);
       clientText = again.clientText;
+      // The draft in the chat now holds what was read for it.
+      if (step) details = uniq([...details, ...again.details]);
       answer.read = uniq([...answer.read, ...again.details]);
     }
     if (step && clientText) step = a.tainted(step);
@@ -470,20 +482,22 @@ export async function askSova(input: {
     const to = (await reads.clients().catch(() => [])).find((c) => c.id === p.args.client_id);
     // The client list holds only names, so it alone is no reason to write again, unless one of them is in the draft.
     const others = !only && ([...held, ...p.data].some((x) => x !== p.args.client_id) || (!!to && skillPeople(people).namesSomeoneElse([p.args.body], [], [to], 'message') !== null));
-    if (!to) {
-      // Not a current client of this workspace: no card.
+    if (!to || (only && !only.clean(p.args.body))) {
+      // Not a current client of this workspace, or the words name another one: no card.
     } else if (!others) {
       answer.card = { clientId: to.id, clientName: to.name, body: p.args.body, tainted: p.clientText };
     } else {
       // The chat holds other clients' data: write the draft again in a fresh context that sees only this client's
       // data and the coach's own words (plan 3.7, G18). Its texts are not shown; only its card is.
-      const apart = aboutOne(to.id);
+      const apart = aboutOne(to);
       const redraft = await run(apart.turns, apart.ctx);
       quota = redraft.quota ?? quota;
       const q = redraft.proposal;
-      if (!redraft.code && !redraft.error && q) {
+      if (!redraft.code && !redraft.error && q && apart.clean(q.args.body)) {
         answer.card = { clientId: to.id, clientName: to.name, body: q.args.body, tainted: q.clientText };
         turns = withBody(mainTurns, p.id, q.args.body);
+        // The draft in the chat now holds what was read for it.
+        details = uniq([...details, ...redraft.details]);
         for (const x of redraft.read) if (!answer.read.includes(x)) answer.read.push(x);
       }
     }

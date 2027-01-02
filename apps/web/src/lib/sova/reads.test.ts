@@ -150,6 +150,10 @@ describe('who needs me', () => {
     // No more than the client was told: the last 7 days.
     expect(weeks[0]).toMatchObject({ p_from: '2026-12-30', p_to: TODAY });
   });
+  it('a workout planned for today is not skipped yet', async () => {
+    const { out } = needs({ clients: [client(1)], week: () => ({ data: [{ scheduled_on: TODAY, name: 'Pull', done: false }] }) });
+    expect(await out).toEqual([]);
+  });
   it('schedules are read only for clients who have not trained lately', async () => {
     const { out, weeks } = needs({ clients: [client(1), client(2)], finished: [{ client_id: id(1), finished_at: '2027-01-04T10:00:00Z' }] });
     await out;

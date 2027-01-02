@@ -57,7 +57,7 @@ export function supabaseReads(supabase: Db, workspaceId: string, today: IsoDate,
         const fresh = days === null && joined < 30;
         return [{ id: c.id, rank: days ?? (fresh ? joined : 1000), reason: days !== null ? `No workout for ${days} days` : fresh ? 'No workout yet' : 'No workout for 30+ days' }];
       });
-      // Only for a client with a workout left undone in the last 7 days: with nothing scheduled, nothing was skipped.
+      // Only for a client with a workout left undone in the last 7 days (today's can still be done): with nothing scheduled, nothing was skipped.
       const gone = new Set<string>();
       const skipped = new Map<string, { rank: number; reason: string }>();
       await Promise.all(
@@ -66,7 +66,7 @@ export function supabaseReads(supabase: Db, workspaceId: string, today: IsoDate,
           // Switched off since the list was read: nothing about them is used.
           if (error?.code === NOT_ALLOWED) gone.add(id);
           else if (error) throw new Error('needs');
-          else if (data.some((w) => !w.done)) skipped.set(id, { rank, reason });
+          else if (data.some((w) => !w.done && w.scheduled_on < today)) skipped.set(id, { rank, reason });
         }),
       );
       // The inbox only adds to the list: without it the list still answers.

@@ -190,6 +190,28 @@ it('says when a client last trained', () => {
   expect([undefined, 0, 1, 3, 12].map((d) => lastTrainedLine(d, TODAY))).toEqual(['No workout for 30+ days', 'Last trained today', 'Last trained yesterday', 'Last trained Saturday', 'Last trained 12 days ago']);
 });
 
+describe('what was read for a draft written apart stays with that client', () => {
+  const reads = () => fakeReads(undefined, { messages: () => Promise.resolve([{ from: 'client' as const, at: '2027-01-04T18:30:00Z', text: 'I lost my job' }]) });
+  const held: SovaThread = { turns: [], clients: [JORDAN.id], details: [], data: [JORDAN.id], clientText: false };
+  const workoutFor = (id: string) => [call(`w${id}`, 'build_workout', { ...BUILD, client_ids: [id] })];
+
+  it('a message for Sam from their messages, then a workout for Jordan: written again without Sam', async () => {
+    const one = await ask('And for Sam, the usual', [[call('t', 'send_message', { client_id: SAM.id, body: 'x' })], [call('m', 'get_client_messages', { client_id: SAM.id })], [call('r', 'send_message', { client_id: SAM.id, body: 'Sorry about the job.' })]], { reads: reads(), thread: held });
+    expect(one.answer.card?.body).toBe('Sorry about the job.');
+    expect(one.thread.details).toEqual([SAM.id]);
+    const two = await ask('Build a workout for Jordan', [workoutFor(JORDAN.id), workoutFor(JORDAN.id)], { reads: reads(), thread: one.thread });
+    expect(two.sent).toHaveLength(2);
+    expect(JSON.stringify(two.sent[1])).not.toMatch(/job/);
+    expect(two.answer.workout).toMatchObject({ kind: 'draft', draft: { clients: [JORDAN] } });
+  });
+
+  it('the same after a workout for Sam that was itself written apart', async () => {
+    const one = await ask('Build a workout for Sam', [workoutFor(SAM.id), [call('m', 'get_client_messages', { client_id: SAM.id })], workoutFor(SAM.id)], { reads: reads(), thread: { ...held, details: [JORDAN.id] } });
+    expect(one.answer.workout).toMatchObject({ kind: 'draft', draft: { clients: [SAM] } });
+    expect(one.thread.details).toEqual([JORDAN.id, SAM.id]);
+  });
+});
+
 describe('a sore place the client wrote about', () => {
   const messages = vi.fn(() => Promise.resolve([{ from: 'client' as const, at: '2027-01-04T18:30:00Z', text: 'Left knee was a bit sore on the lunges.' }]));
 

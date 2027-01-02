@@ -49,21 +49,33 @@ const SORE = /\b(sore|hurt(s|ing)?|pain(s|ful)?|ach(e|es|ing|y)|injur(y|ed)|stra
 const HURT_MUSCLE = /\b(pulled|strain(ed)?|tweaked|tore|torn|injur(y|ed))\b/i;
 const OVER = /\b(no|not|never|without|no longer|stopped|doesn't|don't|isn't|aren't|didn't)\s+(\w+\s+)?(sore|hurt\w*|pain\w*|ach\w*)\b|\bpain[- ]free\b|\bhealed\b|\b(fine|better|good|ok|okay) now\b|\b(is|feels|are|feel) (fine|great)\b/i;
 
+/** "Not better now", "isn't fine now": still sore, so not over. */
+const NOT_OVER = /\b(not|isn't|aren't|doesn't feel|don't feel)\s+(\w+\s+)?(fine|better|good|ok|okay|great)( now)?\b/gi;
+/** "Shoulder is fine now, knee hurts": cut where one thing is over and another still hurts. */
+function clauses(part: string): string[] {
+  const over = OVER.exec(part);
+  return over && SORE.test(part.replace(over[0], ' ')) ? part.split(/,|\b(?:and|though|while)\b/i) : [part];
+}
+
 /**
  * The places a client's messages (oldest first) say are sore or hurt: "left knee". Only these fixed words are ever
- * returned, never the client's own sentence.
+ * returned, never the client's own sentence. Left and right are two places; "my knee" is one of unknown side.
  */
 export function sorePlaces(messages: readonly string[]): string[] {
-  const found = new Map<string, string>();
-  for (const part of messages.flatMap((m) => plain(m).split(/[.!?\n;]+|\bbut\b/i))) {
+  const found: { place: string; side: string | undefined }[] = [];
+  const drop = (gone: (f: { place: string; side: string | undefined }) => boolean) => found.splice(0, found.length, ...found.filter((f) => !gone(f)));
+  for (const part of messages.flatMap((m) => plain(m).replace(NOT_OVER, ' ').split(/[.!?\n;]+|\bbut\b/i)).flatMap(clauses)) {
     const over = OVER.test(part);
     const places = [...(over || SORE.test(part) ? part.matchAll(JOINT) : []), ...(over || HURT_MUSCLE.test(part) ? part.matchAll(MUSCLE) : [])];
     for (const m of places) {
       const place = (m[2] ?? m[4])!.toLowerCase();
       const side = (m[1] ?? m[3])?.toLowerCase();
-      if (over) found.delete(place);
-      else if (side || !found.has(place)) found.set(place, side ? `${side} ${place}` : place);
+      if (over) drop((f) => f.place === place && (!side || f.side === side));
+      else if (side) {
+        drop((f) => f.place === place && !f.side);
+        if (!found.some((f) => f.place === place && f.side === side)) found.push({ place, side });
+      } else if (!found.some((f) => f.place === place)) found.push({ place, side });
     }
   }
-  return [...found.values()];
+  return found.map((f) => (f.side ? `${f.side} ${f.place}` : f.place));
 }

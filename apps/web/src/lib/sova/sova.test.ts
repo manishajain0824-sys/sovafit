@@ -432,6 +432,34 @@ describe('Sova loop', () => {
     }
   });
 
+  it('a message written apart never names another client, and is not told what the coach typed about one', async () => {
+    const said = (q: string) => [{ role: 'user' as const, content: q }, { role: 'assistant' as const, content: [text('ok')] }];
+    const held: SovaThread = { turns: [...said('Alex has been slacking'), ...said('Keep it friendly')], clients: [ALEX, SAM], details: [ALEX], data: [ALEX], clientText: false };
+    // Written apart after the first try, and written apart from the start.
+    const ways: [string, Parameters<typeof fakeProxy>[0]][] = [['And for Sam, the usual', [[call('t1', 'send_message', { client_id: SAM, body: 'dirty' })]]], ['Message Sam', []]];
+    for (const [question, first] of ways) {
+      const bad = fakeProxy([...first, [call('r1', 'send_message', { client_id: SAM, body: 'You beat Alex!' })]]);
+      const one = await askSova({ thread: held, question, today: TODAY, proxy: bad.proxy, reads });
+      expect(one.answer.card, question).toBeNull();
+      expect(JSON.stringify(bad.sent.at(-1))).not.toContain('slacking');
+      expect(JSON.stringify(bad.sent.at(-1))).toContain('Keep it friendly');
+      const good = fakeProxy([...first, [call('r1', 'send_message', { client_id: SAM, body: 'Well done!' })]]);
+      expect((await askSova({ thread: held, question, today: TODAY, proxy: good.proxy, reads })).answer.card?.body, question).toBe('Well done!');
+    }
+    // A name the coach put in the draft may stay when it is made shorter.
+    const draft = { clientId: SAM, clientName: 'Sam Lee', body: 'Alex joins you on Friday, be there.', tainted: false };
+    const { proxy } = fakeProxy([[call('t', 'send_message', { client_id: SAM, body: 'Alex joins Friday.' })]]);
+    const two = await askSova({ thread: { ...held, turns: said('Tell Sam that Alex joins on Friday'), draft }, question: 'Make it shorter', today: TODAY, proxy, reads });
+    expect(two.answer.card?.body).toBe('Alex joins Friday.');
+  });
+
+  it('a second card in one answer is refused by its code', async () => {
+    const { proxy } = fakeProxy([[call('a', 'send_message', { client_id: SAM, body: 'One' }), call('b', 'send_message', { client_id: SAM, body: 'Two' })]]);
+    const { thread, answer } = await askSova({ thread: emptyThread(), question: 'Message Sam', today: TODAY, proxy, reads });
+    expect(answer.card?.body).toBe('One');
+    expect(JSON.stringify(thread.turns)).toContain('one_card_at_a_time');
+  });
+
   it('a redraft that names someone else draws no card', async () => {
     const before: SovaThread = { turns: [], clients: [ALEX, SAM], clientText: false };
     const { proxy } = fakeProxy([

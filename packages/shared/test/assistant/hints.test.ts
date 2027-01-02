@@ -49,6 +49,18 @@ describe('sorePlaces', () => {
   it('ordinary words, sore muscles and what is over are left alone', () => {
     for (const t of ['I’m back and sore', 'Knee feels great', 'My knee no longer hurts', 'My knee doesn’t hurt', 'Quads are so sore after squats', 'Glutes sore from hip thrusts', 'It is a pain to get to the gym']) expect(sorePlaces([t]), t).toEqual([]);
   });
+  it('left and right are kept apart', () => {
+    expect(sorePlaces(['Left knee is sore', 'Right knee is fine now'])).toEqual(['left knee']);
+    expect(sorePlaces(['Left knee is sore and my right knee hurts'])).toEqual(['left knee', 'right knee']);
+    expect(sorePlaces(['My knee hurts', 'It is the left knee that hurts'])).toEqual(['left knee']);
+    expect(sorePlaces(['Left knee is sore', 'Left knee is fine now'])).toEqual([]);
+  });
+  it('"not better" is not "better", and one fine place does not hide a sore one', () => {
+    expect(sorePlaces(['My knee hurts', 'Knee is not better now'])).toEqual(['knee']);
+    expect(sorePlaces(['My knee hurts', 'The knee isn’t fine now'])).toEqual(['knee']);
+    expect(sorePlaces(['Shoulder is fine now, knee hurts'])).toEqual(['knee']);
+    expect(sorePlaces(['My shoulder is great and my knee hurts'])).toEqual(['knee']);
+  });
   it('a later "fine now" takes it away again, the other place stays', () => {
     expect(sorePlaces(['Left knee and right shoulder are sore', 'Knee is fine now but shoulder still hurts'])).toEqual(['right shoulder']);
   });
