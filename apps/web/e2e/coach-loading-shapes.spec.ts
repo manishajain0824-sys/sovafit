@@ -1,9 +1,12 @@
 import { mkdirSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { deleteCoach, freshClient, newCoachWithClient, seedLibraryWorkout, signInAs } from './assign-helpers';
-import { serviceClient } from './helpers';
+import type { Database } from '@caltracker/shared';
+import { createClient } from '@supabase/supabase-js';
+import { COACH_PASSWORD, deleteCoach, freshClient, newCoachWithClient, seedLibraryWorkout, seedMeal, seedProgram, signInAs } from './assign-helpers';
+import { serviceClient, vouchForSession } from './helpers';
 
-// C7: grey loading shapes on Messages, Community, Assessments, Nutrition, Workouts and Exercises. The shapes are read
+// C7: grey loading shapes on Messages, Community, Assessments, Nutrition (recipes, meal plans, a meal), Workouts,
+// Exercises, Clients, Programs and Planner. The shapes are read
 // with JavaScript off (the server sends the loading screen first and the page's own content only completes with
 // scripts), then the real page is read in a normal browser: the first real row must sit where its shape was, and a
 // screen reader must hear one "Loading".
@@ -18,9 +21,15 @@ const PAGES = [
   { name: 'messages', path: '/messages', first: '[aria-label="Conversations"] li' },
   { name: 'community', path: '/community', first: '[data-testid="community-post"]' },
   { name: 'assessments', path: '/assessments', first: '[data-testid="assessment-clients"] li' },
-  { name: 'nutrition', path: '/nutrition/recipes', first: 'nav[aria-label="Nutrition"]' },
+  { name: 'nutrition', path: '/nutrition/recipes', first: 'nav[aria-label="Nutrition"]', single: true },
   { name: 'workouts', path: '/workouts', first: '[aria-label="Workouts"] li' },
   { name: 'exercises', path: '/exercises', first: '[aria-label="Exercises"] li' },
+  { name: 'clients', path: '/clients', first: '[aria-label="Clients"] li' },
+  { name: 'programs', path: '/programs', first: '[aria-label="Programs"] li' },
+  // One thing to place: the tab row above the planner, and above a meal's panel.
+  { name: 'planner', path: '/planner', first: 'nav[aria-label="Library sections"]', single: true },
+  { name: 'meal-plans', path: '/nutrition/plans', first: '[aria-label="Meal plans"] li' },
+  { name: 'meal', path: '/meals/:meal', first: 'nav[aria-label="Nutrition"]', shape: '[data-loading-shapes] nav[aria-label="Nutrition"]', single: true },
 ] as const;
 
 const SIZES = [
@@ -36,6 +45,8 @@ const THEME = 'dark';
 // and not more than the eight after which the desktop Assessments page shows its search box.
 let coach: Awaited<ReturnType<typeof newCoachWithClient>>;
 const extraClients: string[] = [];
+let mealId = '';
+const pathOf = (p: (typeof PAGES)[number]) => p.path.replace(':meal', mealId);
 let cookies: Parameters<BrowserContext['addCookies']>[0] = [];
 
 test.beforeAll(async ({ browser }) => {
@@ -55,6 +66,17 @@ test.beforeAll(async ({ browser }) => {
     if (sent.error) throw sent.error;
   }
   for (const name of ['Shapes workout A', 'Shapes workout B']) await seedLibraryWorkout(admin, ws, name);
+  for (const name of ['Shapes program A', 'Shapes program B']) await seedProgram(admin, ws, name, 4, []);
+  // Meal plans are saved only through the coach's own session.
+  const signedIn = createClient<Database>(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+  const login = await signedIn.auth.signInWithPassword({ email: coach.email, password: COACH_PASSWORD });
+  if (login.error) throw login.error;
+  await vouchForSession(signedIn);
+  for (const name of ['Shapes plan A', 'Shapes plan B']) {
+    const plan = await signedIn.rpc('save_meal_plan', { p_plan: { workspace_id: ws, name, cycle_weeks: 1, items: [] } });
+    if (plan.error) throw plan.error;
+  }
+  mealId = (await seedMeal(admin, ws)).id;
   const community = await admin.from('communities').select('id').eq('workspace_id', ws).eq('is_default', true).single();
   if (community.error) throw community.error;
   for (const body of ['Shapes post one', 'Shapes post two']) {
@@ -99,7 +121,7 @@ async function cardOf(page: Page, firstSelector: string): Promise<Box | null> {
 async function openReal(browser: Browser, size: (typeof SIZES)[number], theme: string, p: (typeof PAGES)[number], hydrated: boolean) {
   const { context, page } = await open(browser, size, theme, true);
   if (!hydrated) await page.route(/\/_next\/static\/.*\.js/, (route) => route.abort());
-  await page.goto(p.path);
+  await page.goto(pathOf(p));
   // Without scripts, a page that draws its list in the browser (Exercises) has no row to measure: nothing to compare.
   const seen = await page
     .locator(p.first)
@@ -124,7 +146,14 @@ async function openReal(browser: Browser, size: (typeof SIZES)[number], theme: s
   }
   const first = await nthDrawn(page, p.first, 0);
   const card = HAS_CARD.has(p.name) ? await cardOf(page, p.first) : null;
-  const second = p.name === 'nutrition' ? null : await nthDrawn(page, p.first, 1);
+  const second = 'single' in p ? null : await nthDrawn(page, p.first, 1);
+  if (PICS && hydrated) {
+    const again = await open(browser, size, theme, true);
+    await again.page.goto(pathOf(p));
+    await again.page.waitForTimeout(1500);
+    await again.page.screenshot({ path: `${PICS}/${size.name}-${p.name}-${theme}-real.png` });
+    await again.context.close();
+  }
   await context.close();
   return { first, card, second };
 }
@@ -152,10 +181,11 @@ for (const size of SIZES) {
       test(`${p.name}: the first real row lands where its shape was`, async ({ browser }) => {
         test.setTimeout(120_000);
         const shapes = await open(browser, size, THEME, false);
-        await shapes.page.goto(p.path);
+        await shapes.page.goto(pathOf(p));
         await expect(shapes.page.locator('[data-loading-shapes]')).toHaveCount(1);
-        await expect(shapes.page.locator('h1, [role="heading"]').first()).toBeVisible();
-        const shape1 = await nthDrawn(shapes.page, '[data-shape-row="first"]');
+        // A meal's pages keep their shell, whose title is a line of text (the meal's own name is the page's heading).
+        await expect(p.name === 'meal' ? shapes.page.locator('[data-loading-shapes]').getByText('Nutrition', { exact: true }).filter({ visible: true }).first() : shapes.page.locator('h1, [role="heading"]').first()).toBeVisible();
+        const shape1 = await nthDrawn(shapes.page, 'shape' in p ? p.shape : '[data-shape-row="first"]');
         if (size.name === 'phone') {
           // Nothing is drawn past the page's side margin (shapes cut by their row count as cut).
           const over = await shapes.page.evaluate(() => {
@@ -218,7 +248,7 @@ for (const size of SIZES) {
 for (const p of PAGES) {
   test(`${p.name}: one "Loading" for a screen reader, shapes hidden and still`, async ({ browser }) => {
     const { context, page } = await open(browser, SIZES[0], 'light', false, true);
-    await page.goto(p.path);
+    await page.goto(pathOf(p));
     const status = page.getByRole('status');
     await expect(status).toHaveCount(1);
     await expect(status).toHaveAttribute('aria-busy', 'true');

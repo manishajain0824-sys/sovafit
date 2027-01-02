@@ -4,8 +4,8 @@ import { listMealPlans } from '@/lib/meal-plans';
 import { CreateLink, ListRow, PageHeader, RowList } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { NotificationBell } from '@/app/(coach)/notifications/bell';
-import { NutritionTabs } from '../nutrition-tabs';
-import styles from '../nutrition.module.css';
+import { NutritionTabs } from '../../nutrition-tabs';
+import styles from '../../nutrition.module.css';
 
 export const metadata: Metadata = { title: 'Meal plans · Nutrition' };
 

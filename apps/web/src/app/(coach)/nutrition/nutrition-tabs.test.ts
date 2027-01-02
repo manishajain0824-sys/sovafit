@@ -11,7 +11,7 @@ vi.mock('@/lib/auth', () => ({ requireCoach: () => Promise.resolve({ workspaceId
 vi.mock('@/lib/meal-plans', () => ({ listMealPlans: () => Promise.resolve([]) }));
 
 const { NutritionLoading } = await import('../loading-screens');
-const { default: MealPlansPage } = await import('./plans/page');
+const { default: MealPlansPage } = await import('./plans/(list)/page');
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -32,7 +32,7 @@ describe('the one-bar Nutrition tabs', () => {
   });
 
   it('is the one component on the recipe list, Meal plans, the recipe form, the recipe page and the quick recipe pages', () => {
-    for (const file of ['./recipes/(list)/page.tsx', './plans/page.tsx', './recipes/recipe-editor.tsx', './recipes/recipe-view.tsx', '../meals/meals-shell.tsx']) {
+    for (const file of ['./recipes/(list)/page.tsx', './plans/(list)/page.tsx', './recipes/recipe-editor.tsx', './recipes/recipe-view.tsx', '../meals/meals-shell.tsx']) {
       expect(read(file), file).toMatch(/<NutritionTabs current="(recipes|plans)" \/>/);
     }
   });

@@ -29,3 +29,6 @@
 @media (max-width: 599.98px) {
   p:has(> .phoneOnly:empty) { display: none; }
 }
+.detailCard { display: flex; flex-direction: column; gap: 16px; padding: 20px; }
+.searchShape { width: 100%; }
+@media (min-width: 600px) { .searchShape { max-width: 480px; } .plannerCard { max-width: 640px; } }
