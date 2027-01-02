@@ -171,8 +171,8 @@ select throws_ok(format($$select public.save_meal_plan(json_build_object('worksp
   '[{"week":2,"day":1,"slot":"Lunch","position":0,"kind":"quick","name":"A","kcal":1,"protein":0,"carbs":0,"fat":0}]'::jsonb)::jsonb)$$, :'ws_a'),
   '22023', 'An item is in a week after the cycle.', 'items stay within the cycle');
 select throws_ok(format($$select public.save_meal_plan(json_build_object('workspace_id', %L, 'name', 'X', 'cycle_weeks', 1, 'items',
-  '[{"week":1,"day":1,"slot":"Snack","position":0,"kind":"pick","kcal":0,"protein":0,"carbs":0,"fat":0}]'::jsonb)::jsonb)$$, :'ws_a'),
-  '22023', null, 'a pick slot needs a kcal budget');
+  '[{"week":1,"day":1,"slot":"Snack","position":0,"kind":"pick","kcal":-1,"protein":0,"carbs":0,"fat":0}]'::jsonb)::jsonb)$$, :'ws_a'),
+  '22023', null, 'a pick slot cannot carry negative kcal');
 select throws_ok(format($$select public.save_meal_plan(json_build_object('workspace_id', %L, 'name', 'X', 'cycle_weeks', 1, 'items',
   '[{"week":1,"day":1,"slot":"Brunch","position":0,"kind":"quick","name":"A","kcal":1,"protein":0,"carbs":0,"fat":0}]'::jsonb)::jsonb)$$, :'ws_a'),
   '22023', null, 'only the four meals');

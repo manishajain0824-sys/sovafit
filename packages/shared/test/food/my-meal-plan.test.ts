@@ -54,8 +54,8 @@ describe('My meal plan wording (screen 2, mockup v19)', () => {
       expect(mealCardText([{ name: 'Salmon tray bake', kcal: 610, protein: 44, altGroup: 1 }, { name: 'Turkey chili', kcal: 590, protein: 46, altGroup: 1 }])).toEqual({ title: 'Salmon tray bake or Turkey chili', line: '590 to 610 kcal', chip: 'Choose one' });
       expect(mealCardText([{ name: 'A', kcal: 500, protein: 1, altGroup: 1 }, { name: 'B', kcal: 500, protein: 1, altGroup: 1 }]).line).toBe('500 kcal');
     });
-    it('a recipe-book slot: "Pick from your recipe book" with an about budget', () => {
-      expect(mealCardText([{ name: 'x', kcal: 200, protein: 15, pick: true }])).toEqual({ title: 'Pick from your recipe book', line: 'About 200 kcal · 15 g protein', chip: null });
+    it('a recipe-book slot: "Pick from your recipe book", with no budget', () => {
+      expect(mealCardText([{ name: 'x', kcal: 200, protein: 15, pick: true }])).toEqual({ title: 'Pick from your recipe book', line: 'Any recipe, any servings', chip: null });
     });
     it('nothing planned: empty text', () => {
       expect(mealCardText([])).toEqual({ title: '', line: '', chip: null });
