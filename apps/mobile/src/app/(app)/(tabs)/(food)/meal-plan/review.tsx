@@ -3,13 +3,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { fitChip, localToday, shortDayLabel } from '@caltracker/shared';
 import { font, foodText } from '@/components/food/food-type';
+import { LimitAlerts } from '@/components/food/pick-left';
 import { FitChipView, SwapIcon } from '@/components/food/plan-parts';
 import { Button, ErrorText, Screen, Toast } from '@/components/ui';
 import { BackButton } from '@/components/ui/nav-buttons';
 import { FoodCallError } from '@/lib/food-items-api';
 import { fetchRecipeBook, pickFromBook } from '@/lib/meal-plan-api';
 import { clearPicks, isDone, markDone, usePicks } from '@/lib/meal-plan-picks';
-import { MACRO_KEYS, MACRO_LABEL, macroText, pickCalls, planErrorText, reviewPicks, type BookRecipe, type MacroKey } from '@/lib/meal-plan-logic';
+import { MACRO_LABEL, dayGoal, dayWhen, macroText, pickCalls, pickDayLabel, planErrorText, reviewPicks, type BookRecipe, type MacroKey } from '@/lib/meal-plan-logic';
+import { useFood } from '@/lib/use-food';
 import { useMealPlan } from '@/lib/use-meal-plan';
 import { macroColor, palette, radius, trackFill } from '@/theme/theme';
 import { useTheme } from '@/theme/use-theme';
@@ -17,13 +19,14 @@ import { useTheme } from '@/theme/use-theme';
 const KEY_COLOR: Record<MacroKey, unknown> = { kcal: palette.text, protein: macroColor.protein, carbs: macroColor.carbs, fat: macroColor.fat };
 
 /**
- * Review your picks (mockup 8): "Your day vs your plan" first (the plan bar outlined with light stripes, your picks in the
- * macro colours, a tick or arrow chip per number), then each recipe-book meal with its own fit (a meal that fits is one
- * line), a Swap on each, and a sticky Confirm. Off-plan picks can still be confirmed; targets never change.
+ * Review your picks (mockup 8; 30 Dec 2026): "Your day vs your goal" first (the goal bar outlined, the day in the macro
+ * colours, a tick or arrow chip per number), then what was picked for each recipe-book meal, a Swap on each, and a sticky
+ * Confirm. There is no per-meal budget. Picks can always be confirmed; targets never change.
  */
 export default function ReviewPicksScreen() {
   const router = useRouter();
   const { lift } = useTheme();
+  const food = useFood();
   const params = useLocalSearchParams<{ day?: string }>();
   const day = (params.day ?? localToday());
   const plan = useMealPlan(day);
@@ -42,7 +45,8 @@ export default function ReviewPicksScreen() {
     };
   }, [assignmentId]);
 
-  const review = useMemo(() => (plan.view ? reviewPicks(plan.view.plan, book, picks) : null), [plan.view, book, picks]);
+  const goal = dayGoal(food?.dayTarget(day).targets ?? null);
+  const review = plan.view ? reviewPicks(plan.view.plan, book, picks, goal) : null;
   const calls = useMemo(() => (plan.view ? pickCalls(plan.view.plan, picks) : []), [plan.view, picks]);
 
   async function confirm() {
@@ -89,26 +93,30 @@ export default function ReviewPicksScreen() {
         <>
           <View style={[styles.card, lift()]} testID="review-day">
             <View style={styles.row}>
-              <Text style={[font(800, 12), foodText.muted, styles.up, styles.flex]}>Your day vs your plan</Text>
-              <View style={styles.key}>
-                <View style={styles.keyPlan} />
-                <Text style={[font(500, 11), foodText.muted]}>Plan</Text>
-                <View style={styles.keyMine} />
-                <Text style={[font(500, 11), foodText.muted]}>Your picks</Text>
-              </View>
+              <Text style={[font(800, 12), foodText.muted, styles.up, styles.flex]}>{goal ? 'Your day vs your goal' : 'Your day'}</Text>
+              {goal ? (
+                <View style={styles.key}>
+                  <View style={styles.keyPlan} />
+                  <Text style={[font(500, 11), foodText.muted]}>Goal</Text>
+                  <View style={styles.keyMine} />
+                  <Text style={[font(500, 11), foodText.muted]}>Your day</Text>
+                </View>
+              ) : null}
             </View>
             {review.rows.map((r) => (
               <View key={r.key} style={styles.cmr} testID={`review-row-${r.key}`}>
                 <View style={styles.row}>
                   <Text style={[font(800, 13), { color: KEY_COLOR[r.key] as string }, styles.flex]}>{MACRO_LABEL[r.key]}</Text>
-                  <FitChipView chip={fitChip(r.fit)} onHint={setHint} testID={`review-chip-${r.key}`} />
+                  {r.fit ? <FitChipView chip={fitChip(r.fit)} onHint={setHint} testID={`review-chip-${r.key}`} /> : null}
                 </View>
-                <View style={styles.bar}>
-                  <View style={styles.track}>
-                    <View style={[styles.planBar, { width: `${r.planPct}%` }]} />
+                {r.goal !== null ? (
+                  <View style={styles.bar}>
+                    <View style={styles.track}>
+                      <View style={[styles.planBar, { width: `${r.goalPct}%` }]} />
+                    </View>
+                    <Text style={[font(700, 13), styles.val]}>{macroText(r.key, r.goal)}</Text>
                   </View>
-                  <Text style={[font(700, 13), styles.val]}>{macroText(r.key, r.plan)}</Text>
-                </View>
+                ) : null}
                 <View style={styles.bar}>
                   <View style={styles.track}>
                     <View style={[styles.mineBar, { width: `${r.minePct}%`, backgroundColor: KEY_COLOR[r.key] as string }]} />
@@ -118,6 +126,7 @@ export default function ReviewPicksScreen() {
               </View>
             ))}
           </View>
+          {review.left ? <LimitAlerts left={{ ...review.left, close: [] }} when={dayWhen(pickDayLabel(day, plan.today))} /> : null}
 
           {review.meals.map((m) => {
             const swap = (
@@ -149,33 +158,15 @@ export default function ReviewPicksScreen() {
                   <View style={styles.flex}>
                     <Text style={[font(800, 12), foodText.muted, styles.up]}>{m.slot}</Text>
                     <Text style={font(800, 15)}>{names}</Text>
-                    {m.fits && m.total ? <Text style={[font(500, 13), foodText.muted]}>{Math.round(m.total.kcal)} kcal</Text> : null}
+                    {m.total ? <Text style={[font(500, 13), foodText.muted]}>{Math.round(m.total.kcal)} kcal</Text> : null}
                   </View>
                   {swap}
-                  {m.fits ? <FitChipView chip={fitChip({ kind: 'fits' })} onHint={setHint} testID={`review-fit-${m.slot.toLowerCase()}`} /> : null}
                 </View>
-                {!m.fits && m.fit && m.total ? (
-                  <View style={styles.cells}>
-                    {MACRO_KEYS.map((k) => (
-                      <View key={k} style={styles.cell}>
-                        <Text style={[font(800, 11), { color: KEY_COLOR[k] as string }]}>{MACRO_LABEL[k]}</Text>
-                        <Text style={font(800, 15)}>{macroText(k, m.total![k])}</Text>
-                        <Text style={[font(500, 11), foodText.muted]}>of {macroText(k, m.item[k])}</Text>
-                        <FitChipView chip={fitChip(m.fit![k])} onHint={setHint} testID={`review-${m.slot.toLowerCase()}-${k}`} />
-                      </View>
-                    ))}
-                  </View>
-                ) : null}
-                {m.hint ? (
-                  <Text style={[font(500, 13), foodText.muted]} testID={`review-hint-${m.slot.toLowerCase()}`}>
-                    {m.hint.text}
-                  </Text>
-                ) : null}
               </View>
             );
           })}
           <Text style={[font(500, 13), foodText.muted, styles.note]} testID="review-note">
-            {'Your targets stay the same. You can confirm even if some meals are off. Your coach sees your picks.'}
+            {'Your targets stay the same. You can always confirm. Your coach sees your picks.'}
           </Text>
         </>
       ) : (
@@ -203,7 +194,5 @@ const styles = StyleSheet.create({
   mineBar: { height: 12, borderRadius: 6 },
   val: { width: 64, textAlign: 'right' },
   swap: { minHeight: 44, paddingHorizontal: 12, borderRadius: 99, borderWidth: 1.5, borderColor: palette.line, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  cells: { flexDirection: 'row', gap: 6 },
-  cell: { flex: 1, gap: 2, alignItems: 'flex-start' },
   note: { paddingHorizontal: 4, paddingBottom: 80 },
 });

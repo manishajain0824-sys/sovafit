@@ -669,3 +669,123 @@
 .grid .cardActions > * { border: 1.5px solid var(--ct-control-edge); border-radius: var(--ct-radius-pill); background: var(--ct-card); color: var(--ct-text); font-weight: 800; }
 /* The empty "saved" line stays in the page for screen readers without leaving a gap. */
 .grid .status:empty { position: absolute; }
+
+/* ---------- Phone: smaller Overview cards (approved 1 Jan 2027). Overview only: everything here hangs off .grid,
+   .today or the panel that holds the grid, so the shared cards are unchanged on other pages. ---------- */
+.headLogMetric.headLogMetric { display: none; }
+.bodyHead { display: contents; }
+@media (max-width: 599.98px) {
+  /* 12 px at the page's sides and 8 px between cards. The top bar keeps its own size, moved out to the same edges. */
+  .sticky:has(~ .panel > .grid) { padding-inline: 12px; }
+  /* The Period picker: 44 px to tap, drawn 36 high (the see-through border is the rest). */
+  .grid .periodRow .periodSelect {
+    height: 44px; margin-block: -4px; border: 0 solid transparent; border-block-width: 4px; background-clip: padding-box;
+    box-shadow: inset 0 0 0 1.5px var(--ct-control-edge); font-size: 16px;
+  }
+  .panel:has(> .grid) { gap: 8px; margin: 0 -4px; padding-top: 0; }
+  .grid, .grid .column { gap: 8px; }
+  .grid .column > * { gap: 8px; padding: 11px 12px 12px 15px; border-radius: 18px; }
+  .grid .column > *::before { width: 16px; border-radius: 18px 0 0 18px; }
+
+  /* ---- Today ---- */
+  .today { gap: 7px; padding: 11px 12px 12px 14px; border-radius: 18px; }
+  .today .todayTitle { font-size: 20px; line-height: 26px; }
+  .today .todayActions { margin-top: 0; }
+  .today .todayActions > * { min-height: 44px; }
+  .today:has(> .todayActions[data-solo]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; }
+  .today:has(> .todayActions[data-solo]) > * { grid-column: 1 / -1; }
+  .today:has(> .todayActions[data-solo]) > div:nth-child(2) { grid-column: 1; }
+  .today > .todayActions[data-solo] { grid-column: 2; grid-row: 2; }
+
+  /* ---- Title rows: icon box 30, title 15.5 with its count on the same line, buttons 34 high (44 to tap). ---- */
+  .grid [data-card-head] { gap: 6px 9px; min-height: 34px; }
+  .grid a[data-card-head] { min-height: 44px; margin-block: -7px; padding-block: 0; }
+  .grid [data-card-icon] { width: 30px; height: 30px; border-radius: 9px; }
+  .grid [data-card-icon] svg { width: 16px; height: 16px; }
+  .grid [data-card-head] h2 { font-size: 15.5px; line-height: 20px; }
+  /* Only Highlights' short note goes beside its title; Goal's and Notes' sentences stay under theirs. */
+  .grid [aria-labelledby='highlights-heading'] [data-card-title] { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+  .grid [aria-labelledby='highlights-heading'] [data-card-title] > span::before { content: '\00b7  '; content: '\00b7  ' / ''; }
+  .grid [data-card-head] h2 [data-task-count] { display: inline; }
+  .grid [data-count-dot] { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  /* Small pills that are still 44 px to tap: the button's box is 44 high (the negative margin gives the room back) and
+     the pill is drawn inside it. */
+  .grid [data-card-head] > button, .grid .headLogMetric.headLogMetric, .grid [data-flag-list] li > button,
+  .today > .todayActions[data-solo] > * {
+    position: relative; isolation: isolate; display: inline-flex; flex: none; align-items: center; height: 44px; min-height: 44px; margin-block: -5px; padding: 0 14px;
+    border: 0; background: transparent; box-shadow: none; color: var(--ct-text); font-size: 13.5px; font-weight: 800;
+  }
+  .today > .todayActions[data-solo] > * { margin-block: -4px; padding-inline: 16px; }
+  .grid [data-card-head] > button::before, .grid .headLogMetric::before, .grid [data-flag-list] li > button::before,
+  .today > .todayActions[data-solo] > *::before {
+    content: ''; position: absolute; z-index: -1; inset: 5px 0; border: 1.5px solid var(--ct-control-edge); border-radius: var(--ct-radius-pill); background: var(--ct-card);
+  }
+  .today > .todayActions[data-solo] > *::before { inset-block: 4px; }
+
+  /* ---- Tasks: an empty card is its title row only. ---- */
+  .grid [data-task-empty] { display: none; }
+
+  /* ---- Limitations & injuries: figures about 150 px high, no repeated caption under them. ---- */
+  .grid [data-figures] { gap: 2px; padding: 8px 8px 7px; border-radius: 13px; }
+  .grid.grid [data-flag-maps] { flex-direction: row; align-items: flex-start; justify-content: center; gap: 40px; padding-block: 0; }
+  .grid.grid [data-flag-maps] > div { flex: none; width: auto; height: auto; }
+  .grid.grid [data-callout-figure] { position: static; }
+  .grid.grid [data-flag-maps] [data-mode], .grid.grid [data-testid='flag-key'], .grid.grid [data-testid='pin-tip'] { display: none; }
+  .grid [data-flag-maps] svg { width: 72px; }
+  /* The figure is drawn 200 units wide and shown 72 px wide: 12 px of text is 33.4 units. */
+  .grid [data-flag-maps] [data-sides] { font-size: 33.4px; }
+  /* The pin as drawn: a ring about 16 px across with a 12 px number. A shared pin ("2,3") keeps its dark pill. */
+  .grid [data-flag-maps] [data-pin-ring] { fill: var(--ct-card); stroke-width: 4px; stroke-dasharray: 5 4; }
+  .grid [data-flag-maps] [data-pin] text { font-size: 33.4px; transform: translateY(4.4px); }
+  .grid [data-flag-maps] [data-pin] circle { display: none; }
+  .grid [data-flag-maps] [data-pin] circle + text { fill: var(--ct-text); }
+  .grid [data-flag-maps] [data-pin] rect { transform: scale(1.5); transform-box: fill-box; transform-origin: center; }
+  .grid [data-flag-list] { padding-top: 0; border-top: 0; }
+  .grid [data-flag-list] li { gap: 8px; min-height: 44px; padding-block: 0; }
+  .grid [data-flag-number] { width: 22px; height: 22px; font-size: 12.5px; }
+  .grid [data-flag-list] li > div { gap: 0; font-size: 14.5px; }
+  .grid [data-flag-list] li > div > span { font-size: 12.5px; }
+  .grid [data-flag-list] li > div > span:first-child { font-size: 14.5px; }
+  .grid [data-testid='flags-card'] > p:last-of-type { font-size: 12.5px; line-height: 17px; }
+
+  /* ---- Figures and boxes: Training, Highlights, Body metrics. ---- */
+  .grid .stat { padding: 9px 10px; border-radius: 13px; }
+  .grid .stat dd { font-size: 19px; }
+  .grid .statUnit { font-size: 13px; }
+  .grid .statNote { margin-top: 5px; font-size: 12px; font-weight: 500; }
+  .grid .progressTrack { height: 5px; margin-top: 6px; }
+  .grid .statLine { align-items: center; min-height: 36px; padding-block: 0; }
+  .grid .statLine dt { font-size: 12.5px; }
+  .grid .statLine dd { font-size: 13.5px; }
+  .grid .statWide:not(.statLine) { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+  .grid .statWide:not(.statLine) dd { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: baseline; gap: 0 4px; }
+  .grid .statWide .statBig { font-size: 22px; font-family: var(--ct-family-screen-title); }
+  .grid .statWide .statNote { margin: 0 0 0 auto; }
+
+  .grid .bodyHead { display: flex; align-items: center; gap: 9px; }
+  .grid .bodyHead > a[data-card-head] { flex: 1 1 auto; min-width: 0; margin-right: 0; }
+  .grid .bodyHead > a[data-card-head] > svg { display: none; }
+  .grid .headLogMetric.headLogMetric { text-decoration: none; }
+  .grid .logMetricBelow, .grid .cardActions:has(> .logMetricBelow) { display: none; }
+  .grid .metrics { gap: 6px; }
+  .grid .metric { padding: 7px 9px; border-radius: 12px; }
+  .grid .metric[aria-pressed='true'] { padding: 6.5px 8.5px; border-width: 1.5px; }
+  .grid .metricValue { font-size: 15.5px; }
+  .grid .metricChange { font-size: 12px; }
+  .grid .chart { padding: 8px; border-radius: 13px; }
+
+  /* ---- Program progression: a small ring, the words on two short lines. ---- */
+  .grid [data-testid='program-progression-card'] { flex-wrap: nowrap; gap: 12px; }
+  .grid [data-testid='program-progression-card'] > [role='img'] { width: 64px !important; /* over the ring's inline size */ }
+  .grid [data-testid='program-progression-card'] > [role='img'] span { font-size: 12px; line-height: 14px; }
+  .grid [data-testid='program-progression-card'] > div:last-child { flex-flow: row wrap; align-items: baseline; gap: 2px 5px; }
+  .grid [data-testid='program-progression-card'] > div:last-child p { font-size: 15px; font-weight: 800; }
+  .grid [data-testid='program-progression-card'] > div:last-child p span { font-size: 15px; font-weight: 800; color: var(--ct-text); }
+  .grid [data-testid='program-progression-card'] > div:last-child p + p::before { content: '\00b7  '; content: '\00b7  ' / ''; }
+  .grid [data-testid='program-progression-card'] > div:last-child p:last-child { flex-basis: 100%; font-size: 12.5px; font-weight: 500; }
+  .grid [data-testid='program-progression-card'] > div:last-child p:last-child::before { content: none; }
+}
+/* One line each while there is room (a 320 px phone wraps it). */
+@media (min-width: 360px) and (max-width: 599.98px) {
+  .grid .statNote { white-space: nowrap; }
+}

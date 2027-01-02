@@ -158,10 +158,10 @@ describe('an add that fails after its food screen was closed', () => {
 });
 
 describe('the light touch buzz on every way to log a meal', () => {
-  it('typed on Manual, the new meal form, from my plan, and Log this', () => {
-    const add = src('food/add.tsx');
-    const manual = add.slice(add.indexOf('.save(null, { ...savedTime({ isNew: true, touched, day: when.day'));
-    expect(manual.slice(0, manual.indexOf('router.back()'))).toContain('tapHaptic()');
+  it('typed on the one Create form, the new meal form, from my plan, and Log this', () => {
+    const create = src('food/create.tsx');
+    const logged = create.slice(create.indexOf('function logMeal('));
+    expect(logged.slice(0, logged.indexOf('router.dismissAll()'))).toContain('tapHaptic()');
     expect(src('food/meal.tsx')).toContain('if (!before) tapHaptic()');
     const plan = src('(tabs)/(food)/meal-plan/from-plan.tsx');
     expect(plan.slice(plan.indexOf('await food.save('), plan.indexOf('router.back()'))).toContain('tapHaptic()');
