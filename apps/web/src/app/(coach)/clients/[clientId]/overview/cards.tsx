@@ -35,6 +35,7 @@ import { LocalDate } from '@/app/(coach)/workouts/local-date';
 import { ButtonLink, Card } from '@/components/ui';
 import { CardIcon } from '@/components/ui/card-icon';
 import { ChevronIcon } from '@/components/ui/chevron-icon';
+import { cx } from '@/components/ui/cx';
 import type { ClientOverview, OverviewEvent } from '@/lib/client-overview';
 import { UPDATES_SHOWN } from '@/lib/client-overview';
 import { MetricChart } from '@/components/charts/metric-chart';
@@ -152,15 +153,24 @@ export function BodyMetricsCard({ data, units, today, readOnly }: { data: Client
     format: (v) => formatMetric(chosen, v, units),
     compact: true,
   });
+  const logHref = `${metricsTabHref(data.clientId)}?sheet=log-metric`;
   // The grey "Add"-style button (as on Clients' "Assign"); not for a past client.
   const logMetric = readOnly ? null : (
-    <ButtonLink href={`${metricsTabHref(data.clientId)}?sheet=log-metric`} prefetch={false} variant="quiet" size="compact" className={styles.cardAction}>
+    <ButtonLink href={logHref} prefetch={false} variant="quiet" size="compact" className={cx(styles.cardAction, styles.logMetricBelow)}>
       + Log metric
     </ButtonLink>
   );
   return (
     <Card className={styles.card} aria-labelledby="body-heading">
-      <CardHeadLink href={metricsTabHref(data.clientId)} id="body-heading" title="Body metrics" icon="body" />
+      {/* A phone has "+ Log metric" on the title row (approved 1 Jan 2027); from 600 px this wrapper is not a box. */}
+      <div className={styles.bodyHead}>
+        <CardHeadLink href={metricsTabHref(data.clientId)} id="body-heading" title="Body metrics" icon="body" />
+        {readOnly ? null : (
+          <ButtonLink href={logHref} prefetch={false} variant="quiet" size="compact" className={styles.headLogMetric}>
+            + Log metric
+          </ButtonLink>
+        )}
+      </div>
       {data.scans.length === 0 ? (
         <div className={styles.emptyRow}>
           <p className={styles.caption}>Nothing logged yet.</p>

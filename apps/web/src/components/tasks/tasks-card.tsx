@@ -162,9 +162,9 @@ export function TasksCard({
         <CardIcon name="tasks" />
         <h2 id="tasks-heading" ref={headingRef} className={styles.heading} tabIndex={-1}>
           Tasks
-          <span className={styles.count} data-ph-safe="">
+          <span className={styles.count} data-task-count="" data-ph-safe="">
             {' '}
-            <span className={styles.countDot}>· </span>
+            <span className={styles.countDot} data-count-dot="">· </span>
             {open.length} open
           </span>
         </h2>
@@ -176,7 +176,7 @@ export function TasksCard({
       </div>
 
       {open.length === 0 ? (
-        <p className={styles.caption} data-ph-safe="">
+        <p className={styles.caption} data-ph-safe="" data-task-empty={done.length === 0 && !readOnly ? '' : undefined}>
           {done.length > 0 ? 'All done.' : readOnly ? 'No tasks.' : 'No tasks yet. Ask for a photo, a booking or a daily habit.'}
         </p>
       ) : (

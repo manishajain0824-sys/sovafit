@@ -42,6 +42,7 @@ vi.mock('react-native', () => {
   };
 });
 vi.mock('@/theme/theme', () => ({ palette: { ink: 'ink' }, white: 'white' }));
+vi.mock('@/lib/use-large-text', () => ({ useLargeText: () => false }));
 vi.mock('@/theme/use-theme', () => ({ useTheme: () => ({ text: () => ({}), space: { 2: 8, 4: 16 }, radius: { pill: 999 } }) }));
 vi.mock('./button', () => ({ useReduceMotion: () => motion.reduce }));
 

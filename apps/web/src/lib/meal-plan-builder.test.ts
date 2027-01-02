@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addToCell,
   addToDays,
+  cellTotals,
   copyMealToDays,
   daysText,
   assignSummary,
@@ -276,5 +277,15 @@ describe('one add to several days', () => {
     expect(daysText([1, 3])).toBe('Mon, Wed');
     expect(daysText([1, 2])).toBe('Mon, Tue');
     expect(daysText([1, 2, 3, 4, 5, 6, 7])).toBe('every day');
+  });
+});
+
+describe('client picks add nothing to the numbers', () => {
+  const pick = newQuickItem.pick('', { kcal: 650, protein: 45, carbs: 60, fat: 20 });
+  const cell = { week: 1, day: 1, slot: 'Dinner' as const };
+  const items = addToCell([], cell, pick, { makeKey: () => 'pk' }).items;
+  it('a cell with only a pick is empty for the left box; its day totals 0', () => {
+    expect(cellTotals(items, cell)).toBeNull();
+    expect(dayTotals(items, 1, 1)).toEqual({ kcal: 0, protein: 0, carbs: 0, fat: 0 });
   });
 });

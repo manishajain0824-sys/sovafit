@@ -74,6 +74,11 @@ describe('feedPageQuery (the feed loads as you scroll)', () => {
     expect(() => feedPageQuery(client, 'c1', { before: { createdAt: AT, id: 'x),or(id.gt.0' }, limit: 20 })).toThrow('bad_feed_cursor');
   });
 
+  it('Recipes pages are shared recipe posts only', () => {
+    const recipes = urlOf(feedPageQuery(client, 'c1', { before: null, limit: 20, only: { filter: 'recipes' } }));
+    expect(recipes.searchParams.get('card->>kind')).toBe('eq.recipe');
+  });
+
   it('Wins pages are posts with a card; coach pages are posts by the coaches', () => {
     const wins = urlOf(feedPageQuery(client, 'c1', { before: null, limit: 20, only: { filter: 'wins' } }));
     expect(wins.searchParams.get('card')).toBe('not.is.null');

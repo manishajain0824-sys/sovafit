@@ -1,6 +1,6 @@
 // The keys of what this phone saves for an account and forgets on Sign out. Pure, so it is unit tested.
 import { APPEARANCE_KEY } from '../theme/appearance';
-import { NEW_STICKERS_KEY, STICKER_SET2_KEY } from './new-stickers';
+import { COMMUNITY_RECIPES_KEY, NEW_STICKERS_KEY, STICKER_SET2_KEY } from './new-stickers';
 
 /** Every copy the Today tab saves starts with this (name, posts per community, PRs per coach). */
 export const TODAY_CACHE_PREFIX = 'caltracker.today.';
@@ -28,9 +28,9 @@ export const NEW_YEAR_KEY = 'caltracker.newYearGreeted';
 
 /**
  * The only saved keys that belong to the phone, not to an account, so Sign out keeps them: the Appearance setting and
- * the last two app_config sticker answers, and the year greeted. Nothing personal may be stored under these.
+ * the last app_config on/off answers, and the year greeted. Nothing personal may be stored under these.
  */
-export const DEVICE_SETTING_KEYS: ReadonlySet<string> = new Set([APPEARANCE_KEY, NEW_STICKERS_KEY, STICKER_SET2_KEY, NEW_YEAR_KEY]);
+export const DEVICE_SETTING_KEYS: ReadonlySet<string> = new Set([APPEARANCE_KEY, NEW_STICKERS_KEY, STICKER_SET2_KEY, NEW_YEAR_KEY, COMMUNITY_RECIPES_KEY]);
 
 /**
  * The saved keys Sign out and Delete account remove: every key under the app prefix except the phone-wide settings,

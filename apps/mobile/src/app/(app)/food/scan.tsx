@@ -1,9 +1,10 @@
 import { PermissionStatus, useCameraPermissions } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { barcodeLookupChain, foodLoadErrorMessage, type LoggableFood } from '@caltracker/shared';
+import { sheetEdges } from '@/components/ui/sheet-edges';
 import { FoodSkeleton } from '@/components/food/food-ui';
 import { ScanViewfinder } from '@/components/food/scan-viewfinder';
 import { painterCardStyle } from '@/components/ui/painter-style';
@@ -178,7 +179,7 @@ export default function ScanFoodScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.fill} edges={['left', 'right', 'bottom']}>
+    <SafeAreaView style={styles.fill} edges={sheetEdges(Platform.OS)}>
       <View style={[styles.fill, styles.column]}>
         {header}
         {body}

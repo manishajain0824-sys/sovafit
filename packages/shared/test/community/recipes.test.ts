@@ -10,6 +10,7 @@ import {
   cardText,
   communityRecipeByLine,
   communityRecipeProblem,
+  communityRecipesOn,
   parseCard,
   parseCardRequest,
   parseCommunityRecipe,
@@ -214,7 +215,7 @@ describe('words', () => {
     ['share', 'cannot_share', "Couldn’t share the recipe. Nothing was shared.", false, false],
     ['share', 'sharing_off', "Couldn’t share the recipe. Nothing was shared.", false, false],
     ['share', 'already_shared', null, true, false],
-    ['share', 'removed_by_coach', 'Your coach removed this from Community. You can share it again after you change it.', true, false],
+    ['share', 'removed_by_coach', 'Your coach removed this from Shared. You can share it again after you change it.', true, false],
     ['share', 'share_limit', 'You can share 10 recipes a day.', false, false],
     ['share', 'post_id_used', "Couldn’t share the recipe. Nothing was shared.", false, true],
     ['update', 'not_shared', 'This recipe is no longer shared', true, false],
@@ -224,5 +225,22 @@ describe('words', () => {
     ['save', 'not_allowed', "Couldn’t save the recipe. Please try again.", false, false],
   ] as const)('%s refused with %s', (action, error, message, refresh, newId) => {
     expect(communityRecipeProblem(action, error)).toEqual({ message, refresh, newId });
+  });
+});
+
+describe('communityRecipesOn (the go-live gate, the same rule as share_community_recipe)', () => {
+  it('is on once every phone in use has the build', () => {
+    expect(communityRecipesOn({ ios_min_build: 30, community_recipes_min_build: 30 })).toBe(true);
+    expect(communityRecipesOn({ ios_min_build: 31, community_recipes_min_build: 30 })).toBe(true);
+  });
+
+  it.each([
+    [{ ios_min_build: 29, community_recipes_min_build: 30 }],
+    [{ ios_min_build: 30, community_recipes_min_build: null }],
+    [{ ios_min_build: 30 }],
+    [null],
+    ['30'],
+  ])('is off for %j', (row) => {
+    expect(communityRecipesOn(row)).toBe(false);
   });
 });
