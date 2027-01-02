@@ -18,7 +18,10 @@ select is((select count(*)::int from pg_indexes where tablename = 'foods' and in
   'the old expression index is gone (no double index)');
 select ok((select indexdef ~ 'USING gin \(norm (extensions\.)?gin_trgm_ops\)' and indexdef like '%fastupdate=off%'
   from pg_indexes where indexname = 'food_aliases_norm_trgm_idx'), 'alias norms keep their trigram GIN index, now with no pending list');
-select ok((select p.prosecdef and p.proconfig @> array['search_path=""', 'pg_trgm.similarity_threshold=0.29', 'plan_cache_mode=force_custom_plan', 'enable_seqscan=off'] from pg_proc p
+-- The trigram threshold is set inside the body now: hosted Supabase refuses it as a function setting.
+select ok((select p.prosecdef and p.proconfig @> array['search_path=""', 'plan_cache_mode=force_custom_plan', 'enable_seqscan=off']
+    and p.prosrc like '%set_config(''pg_trgm.similarity_threshold'', ''0.29'', true)%'
+    and p.prosrc like '%set_config(''pg_trgm.word_similarity_threshold'', ''0.39'', true)%' from pg_proc p
   where p.oid = 'public.search_ref_foods(text, text[], integer)'::regprocedure),
   'search_ref_foods stays a definer with an empty search_path; trigram threshold and planner settings pinned');
 select ok(not has_function_privilege('anon', 'public.search_ref_foods(text, text[], integer)', 'execute')
