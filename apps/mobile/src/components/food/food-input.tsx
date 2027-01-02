@@ -1,3 +1,4 @@
+import { selectionProps } from '../../theme/selection';
 import { useRef } from 'react';
 import { TextInput, View, type HostInstance, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useRevealOnFocus } from '@/components/ui/screen';
@@ -18,6 +19,7 @@ export function FoodInput({
     <View ref={ref} style={wrapStyle}>
       <TextInput
         selectionColor={caret}
+        {...selectionProps}
         {...rest}
         placeholderTextColor={palette.text2}
         onFocus={(e) => {

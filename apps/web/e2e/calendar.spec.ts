@@ -861,6 +861,7 @@ test('+ Add workout: when even the check fails, picking the same again reuses th
 });
 
 test('Undo after moving the added workout: if the delete fails, it stays on the day it was moved to', async ({ page }) => {
+  test.slow(); // Several full page loads: close to 30 s on a shared CI runner.
   const workout = `Undo moved ${unique()}`;
   created.workouts.push(workout);
   await signInAsCoach(page);
@@ -991,6 +992,7 @@ test('assigning over days that already have workouts warns first, lists the days
 });
 
 test('a missed workout is rescheduled with "Move to another day"; a done one offers View log and Delete', async ({ page }) => {
+  test.slow(); // Several full page loads: close to 30 s on a shared CI runner.
   const missed = `Resched ${unique()}`;
   const done = `Finished ${unique()}`;
   created.workouts.push(missed, done);

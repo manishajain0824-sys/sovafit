@@ -2,6 +2,7 @@
 // (and short number choices such as "Days a week"), a slider with its value and ends, Yes / No as two big buttons, a
 // short text box and a number box. Follow-ups are indented with a rule on the left. Every tap is saved at once (the
 // screen hands it to the queue); typed text is saved a moment after typing stops and when the box loses focus.
+import { selectionProps } from '../../theme/selection';
 import { useEffect, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, Text, TextInput, View, type HostInstance, type LayoutChangeEvent } from 'react-native';
 import { numericInputProps } from '@/lib/numeric-keyboard';
@@ -371,6 +372,7 @@ function TypedBox({
   return (
     <TextInput
       selectionColor={caret}
+      {...selectionProps}
       testID={testID}
       value={value}
       onChangeText={(t) => {
