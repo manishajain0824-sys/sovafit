@@ -63,12 +63,18 @@ async function logAsClient(s: Setup, who: Phone, metricKey: 'weight_kg' | 'body_
 
 const bell = (page: Page) => page.getByRole('button', { name: /^Notifications(, \d+ unread)?$/ });
 const panel = (page: Page) => page.getByRole('dialog', { name: 'Notifications' });
+// Home hides the menu's bell and shows its own once it has rendered. A click that finds the menu's bell first would wait
+// on it forever, so wait for Home before touching the bell.
+async function signInHome(page: Page, email: string): Promise<void> {
+  await signInAs(page, email);
+  await expect(page.locator('[data-home-v2]')).toBeVisible();
+}
 const clientRow = (page: Page, id: string) => page.locator(`[data-client-id="${id}"]`);
 
 test('a client value shows a count on the bell and "New value" on Clients; tapping the line opens Metrics and clears both', async ({ page }) => {
   const s = await setup();
   try {
-    await signInAs(page, s.email);
+    await signInHome(page, s.email);
     await expect(bell(page)).toHaveAccessibleName('Notifications');
 
     // Live: the count arrives on the open page (Realtime), no reload.
@@ -110,7 +116,7 @@ test('Mark all read empties the count and clears "New value" on Clients at once'
   try {
     await logAsClient(s, s.maya, 'weight_kg', 70);
     await logAsClient(s, s.leo, 'body_fat_pct', 18.5);
-    await signInAs(page, s.email);
+    await signInHome(page, s.email);
     await page.goto('/clients');
     await expect(bell(page)).toHaveAccessibleName('Notifications, 2 unread');
     await expect(clientRow(page, s.maya.id).getByText('New value', { exact: true })).toBeVisible();
@@ -164,7 +170,7 @@ test("an Apple Health import or the coach's own value adds nothing", async ({ pa
 
     const lines = await admin.from('coach_notifications').select('id').eq('workspace_id', s.workspaceId);
     expect(lines.data).toEqual([]);
-    await signInAs(page, s.email);
+    await signInHome(page, s.email);
     await page.goto('/clients');
     await expect(clientRow(page, s.maya.id)).toBeVisible();
     await expect(bell(page)).toHaveAccessibleName('Notifications');
@@ -193,7 +199,7 @@ for (const size of SIZES) {
       const s = await setup();
       try {
         await logAsClient(s, s.maya, 'weight_kg', 70);
-        await signInAs(page, s.email);
+        await signInHome(page, s.email);
         for (const path of size.paths) {
           if (path !== '/home') await page.goto(path);
           await expect(bell(page), path).toHaveCount(1);
@@ -225,3 +231,28 @@ for (const size of SIZES) {
     });
   });
 }
+
+test('food notes sent from the app show on the bell; the line opens them on the Nutrition tab', async ({ page }) => {
+  const s = await setup();
+  try {
+    await signInHome(page, s.email);
+    await expect(bell(page)).toHaveAccessibleName('Notifications');
+    // Saved as the app saves them, so the database trigger runs; the count arrives live.
+    const saved = await s.maya.phone.rpc('save_my_food_notes', {
+      p_workspace_id: s.workspaceId, p_diet: ['vegetarian'], p_diet_own: [], p_cannot_eat: ['peanuts'], p_cannot_eat_own: [],
+      p_leave_out: [], p_leave_out_own: [], p_like_proteins: [], p_like_meals: [], p_weeknight_minutes: 30,
+    });
+    if (saved.error) throw saved.error;
+    await expect(bell(page)).toHaveAccessibleName('Notifications, 1 unread');
+
+    await bell(page).click();
+    const line = panel(page).getByRole('link', { name: /Maya sent food notes/ });
+    await expect(line).not.toContainText('Peanuts');
+    await line.click();
+    await expect(page).toHaveURL(new RegExp(`/clients/${s.maya.id}/nutrition$`));
+    await expect(page.getByRole('heading', { name: 'Food notes' })).toBeVisible();
+    await expect(bell(page)).toHaveAccessibleName('Notifications');
+  } finally {
+    await teardown(s);
+  }
+});

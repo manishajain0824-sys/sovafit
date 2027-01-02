@@ -28,7 +28,7 @@ let host: HTMLDivElement;
 /** The page as the server draws it for this saved version. */
 const draw = (version: string, initial: MealFormValue) =>
   act(async () => {
-    root.render(<MealForm workspaceId="w1" initial={initial} isNew={false} version={version} logged={0} query="" />);
+    root.render(<MealForm workspaceId="w1" initial={initial} version={version} logged={0} query="" />);
   });
 
 /** The input or textarea under this label. */
@@ -63,7 +63,7 @@ afterEach(async () => {
   host.remove();
 });
 
-describe('quick recipe form, typing around a save', () => {
+describe('meal form, typing around a save', () => {
   const saved: MealFormValue = { ...meal, name: 'Oats bowl', macros: { ...meal.macros, calories: 500 } };
 
   it('keeps what was typed after the save when the refresh brings the saved meal back', async () => {
@@ -156,17 +156,10 @@ describe('quick recipe form, typing around a save', () => {
   });
 });
 
-describe('quick recipe form, who sees it', () => {
+describe('meal form, who sees it', () => {
   const hint = 'Shared with all your clients.';
 
-  it('says a new one is shared with all clients', async () => {
-    await act(async () => {
-      root.render(<MealForm workspaceId="w1" initial={{ ...meal, name: '' }} isNew version="v1" logged={0} query="" />);
-    });
-    expect(shows(hint)).toBe(true);
-  });
-
-  it('does not say so on a saved meal, whose sharing the coach may have changed', async () => {
+  it('does not claim who sees a saved meal, whose sharing the coach may have changed', async () => {
     await draw('v1', meal);
     expect(shows(hint)).toBe(false);
   });

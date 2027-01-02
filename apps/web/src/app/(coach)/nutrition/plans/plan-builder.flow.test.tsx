@@ -192,11 +192,22 @@ describe('New meal plan page flows', () => {
   it('a goal under 1,200: "Make this her weekly plan" saves Zigzag without a block', async () => {
     const low = { ...her('c1', 'Priya'), calories: 1100, protein: 100, carbs: 100, fat: 40 };
     await mount(base({ dayTargets: { pattern: 'zigzag', high_days: [6, 7], extra: { protein: 5, carbs: 10, fat: 2 }, daily_kcal: null }, runs: [run('c1')] }), [low]);
+    expect(q('hers-under-minimum')).toBeNull();
     await click(q('make-hers')!);
+    expect(q('hers-under-minimum')?.textContent).toMatch(/^Lower days are [\d,]+ kcal under Priya’s recommended lowest of 1,200\. You can still save it\.$/);
+    expect(q('plan-save')?.getAttribute('aria-disabled')).toBeNull();
     await click(q('plan-save')!);
     await flush();
     expect(saveWeekPlan).toHaveBeenCalledTimes(1);
     expect(saveWeekPlan.mock.calls[0]![0]).toMatchObject({ plan: { pattern: 'zigzag', highDays: [6, 7] } });
+  });
+
+  it('a client minimum above 1,200 is the recommended lowest named in the note', async () => {
+    const own = { ...her('c1', 'Priya'), calories: 1650, protein: 100, carbs: 150, fat: 50, minCalories: 1600 };
+    await mount(base({ dayTargets: { pattern: 'zigzag', high_days: [6, 7], extra: { protein: 10, carbs: 60, fat: 10 }, daily_kcal: null }, runs: [run('c1')] }), [own]);
+    await click(q('make-hers')!);
+    expect(q('hers-under-minimum')?.textContent).toMatch(/kcal under Priya’s recommended lowest of 1,600\. You can still save it\.$/);
+    expect(q('plan-save')?.getAttribute('aria-disabled')).toBeNull();
   });
 
   it('NM: a plan with no meals has the caption', async () => {

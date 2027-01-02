@@ -89,7 +89,9 @@ select
     where m.workspace_id = d.ws and m.created_by_role = 'coach' and m.archived_at is null
       and (m.client_id is null or m.client_id = d.client)) as e_coach_custom_metric,
   not exists (select 1 from weeks, d where not exists (select 1 from public.client_meal_plans a
-    where a.workspace_id = d.ws and a.client_id = d.client and weeks.day between a.starts_on and a.ends_on))
+    join public.meal_plans m on m.id = a.plan_id
+    where a.workspace_id = d.ws and a.client_id = d.client and weeks.day between a.starts_on and a.ends_on
+      and (m.name = 'Fixture · Shopping week' or m.name not like 'Fixture · %')))
     as h_meal_plan_this_and_next_week,
   exists (select 1 from plans
     where exists (select 1 from public.meal_plan_items i where i.version_id = plans.version_id and i.kind = 'food'
@@ -111,7 +113,8 @@ select
         where i.version_id = plans.version_id and r.cook_minutes is not null) >= 2) as i_meal_plan_slot_kinds,
   exists (select 1 from public.client_meal_plan_choices c join public.client_meal_plans a on a.id = c.assignment_id, d
     where a.workspace_id = d.ws and a.client_id = d.client and c.kind = 'swap'
-      and c.day between d.today and d.today - (extract(isodow from d.today)::integer - 1) + 13) as j_meal_swapped,
+      and c.day between d.today and d.today - (extract(isodow from d.today)::integer - 1) + 13
+      and c.day between a.starts_on and a.ends_on) as j_meal_swapped,
   exists (select 1 from public.recipes r, d
     where r.workspace_id = d.ws and r.owner_id = d.client and r.owner_role = 'client'
       and r.name = 'Fixture · Egg and rice bowl' and r.deleted_at is null) as f_client_recipe,
@@ -131,8 +134,8 @@ if [ -n "$missing" ]; then
       "Sign in as smoke@sovafit.app on https://test.sovafit.app (or run Deploy staging, whose smoke test signs in), then rerun." >&2
   fi
   case "$missing" in *_meal_*)
-    echo "staging-fixtures: the meal plan is assigned only where Dana has no other plan from that day on (see \"Created\" above)." \
-      "End her other plan on https://test.sovafit.app, then rerun." >&2 ;;
+    echo "staging-fixtures: the meal plan is assigned only where Dana has no other plan from that day on, except plans named 'Fixture · ...'" \
+      "(see \"Created\" above). End her other plan on https://test.sovafit.app, then rerun." >&2 ;;
   esac
   exit 1
 fi

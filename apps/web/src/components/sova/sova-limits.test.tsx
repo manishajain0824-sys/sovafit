@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SovaQuota } from '@/lib/sova/limits';
 
 const invoke = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/sova/history', () => ({ saveChat: () => Promise.resolve('saved') }));
 vi.mock('@/lib/supabase/client', () => {
   const client = { functions: { invoke } };
   return { createBrowserSupabase: () => client };

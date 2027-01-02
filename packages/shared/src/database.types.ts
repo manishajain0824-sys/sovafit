@@ -152,6 +152,7 @@ export type Database = {
           android_latest_build: number | null
           android_min_build: number | null
           android_update_url: string | null
+          assistant_chat_days: number
           billing_cancel_enabled: boolean
           billing_checkout_enabled: boolean
           billing_emails_enabled: boolean
@@ -182,6 +183,7 @@ export type Database = {
           android_latest_build?: number | null
           android_min_build?: number | null
           android_update_url?: string | null
+          assistant_chat_days?: number
           billing_cancel_enabled?: boolean
           billing_checkout_enabled?: boolean
           billing_emails_enabled?: boolean
@@ -212,6 +214,7 @@ export type Database = {
           android_latest_build?: number | null
           android_min_build?: number | null
           android_update_url?: string | null
+          assistant_chat_days?: number
           billing_cancel_enabled?: boolean
           billing_checkout_enabled?: boolean
           billing_emails_enabled?: boolean
@@ -800,6 +803,35 @@ export type Database = {
           },
         ]
       }
+      assistant_chat_notices: {
+        Row: {
+          client_removed: number
+          dropped: number
+          user_id: string
+          workspace_id: string
+        }
+        Insert: {
+          client_removed?: number
+          dropped?: number
+          user_id: string
+          workspace_id: string
+        }
+        Update: {
+          client_removed?: number
+          dropped?: number
+          user_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_chat_notices_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assistant_coach_day: {
         Row: {
           calls: number
@@ -862,6 +894,44 @@ export type Database = {
           },
         ]
       }
+      assistant_messages: {
+        Row: {
+          card: Json | null
+          created_at: string
+          id: string
+          role: string
+          seq: number
+          text: string
+          thread_id: string
+        }
+        Insert: {
+          card?: Json | null
+          created_at?: string
+          id: string
+          role: string
+          seq?: never
+          text?: string
+          thread_id: string
+        }
+        Update: {
+          card?: Json | null
+          created_at?: string
+          id?: string
+          role?: string
+          seq?: never
+          text?: string
+          thread_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_messages_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "assistant_threads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assistant_spend: {
         Row: {
           micro_usd: number
@@ -879,6 +949,70 @@ export type Database = {
           stopped_at?: string | null
         }
         Relationships: []
+      }
+      assistant_thread_clients: {
+        Row: {
+          client_id: string
+          thread_id: string
+        }
+        Insert: {
+          client_id: string
+          thread_id: string
+        }
+        Update: {
+          client_id?: string
+          thread_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_thread_clients_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "assistant_threads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assistant_threads: {
+        Row: {
+          created_at: string
+          id: string
+          last_at: string
+          note: string
+          tainted: boolean
+          title: string
+          user_id: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+          last_at?: string
+          note?: string
+          tainted?: boolean
+          title: string
+          user_id: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          last_at?: string
+          note?: string
+          tainted?: boolean
+          title?: string
+          user_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assistant_threads_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       assistant_usage: {
         Row: {
@@ -10363,6 +10497,19 @@ export type Database = {
         }[]
       }
       assistant_refund_call: { Args: { p_call: string }; Returns: boolean }
+      assistant_save_chat: {
+        Args: {
+          p_clients: string[]
+          p_messages: Json
+          p_new: boolean
+          p_note: string
+          p_tainted: boolean
+          p_thread: string
+          p_title: string
+          p_workspace: string
+        }
+        Returns: Json
+      }
       assistant_send_feedback: {
         Args: {
           p_kind: string
@@ -10444,6 +10591,10 @@ export type Database = {
       assistant_take_call: {
         Args: { p_coach: string; p_workspace: string }
         Returns: string
+      }
+      assistant_take_chat_notices: {
+        Args: { p_workspace: string }
+        Returns: Json
       }
       attach_client_form: {
         Args: { p_client: string; p_form: string }

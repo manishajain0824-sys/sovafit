@@ -47,11 +47,13 @@ const FEEDBACK = join(LIB, 'feedback.ts');
 const MEAL = join(LIB, 'meal-confirm.ts');
 const SETTINGS = join(LIB, 'settings-confirm.ts');
 const SWITCH = join(LIB, 'switch-confirm.ts');
-const WRITES = [SEND, WORKOUT, MEAL, SETTINGS, SWITCH, FEEDBACK];
+/** The coach's own chats with Sova: saved, opened, listed and deleted. Nothing about a client changes. */
+const HISTORY = join(LIB, 'history.ts');
+const WRITES = [SEND, WORKOUT, MEAL, SETTINGS, SWITCH, FEEDBACK, HISTORY];
 
 describe('Sova: sending is reachable only from the Confirm button', () => {
   it('the loop, the read tools and the proxy call never reach the send, an action or a server module', () => {
-    for (const entry of ['loop.ts', 'ready.ts', 'tools.ts', 'proxy.ts', 'reads.ts', 'render.ts', 'routes.ts', 'skill-base.ts', 'workout.ts', 'workout-reads.ts', 'workout-cards.ts', 'paste.ts', 'meal.ts', 'meal-reads.ts', 'meal-cards.ts', 'settings.ts', 'settings-reads.ts', 'settings-cards.ts']) {
+    for (const entry of ['loop.ts', 'ready.ts', 'tools.ts', 'proxy.ts', 'reads.ts', 'render.ts', 'routes.ts', 'skill-base.ts', 'workout.ts', 'workout-reads.ts', 'workout-cards.ts', 'paste.ts', 'meal.ts', 'meal-reads.ts', 'meal-cards.ts', 'settings.ts', 'settings-reads.ts', 'settings-cards.ts', 'saved-chat.ts']) {
       const g = graph(join(LIB, entry));
       expect([...g].filter((f) => WRITES.includes(f) || isServerAction(f) || /actions\.tsx?$/.test(f)), entry).toEqual([]);
     }
@@ -93,6 +95,17 @@ describe('Sova: sending is reachable only from the Confirm button', () => {
     expect(text).not.toMatch(/\.(insert|update|upsert|delete)\(|\.from\(|functions\.invoke/);
     const importers = FILES.filter((f) => importsOf(f).some((s) => resolveImport(f, s) === FEEDBACK));
     expect(importers.sort()).toEqual([join(UI, 'ready-answer.tsx'), join(UI, 'sova-panel.tsx')].sort());
+  });
+
+  it('saved chats touch only their own tables, and only the drawer, its save and its list reach them', () => {
+    const text = readFileSync(HISTORY, 'utf8');
+    expect([...text.matchAll(/\.rpc\(\s*'([a-z_]+)'/g)].map((m) => m[1])).toEqual(['assistant_save_chat', 'assistant_take_chat_notices']);
+    expect([...new Set([...text.matchAll(/\.from\(\s*'([a-z_]+)'/g)].map((m) => m[1]))]).toEqual(['assistant_threads']);
+    expect(text).not.toMatch(/\.(insert|update|upsert)\(|functions\.invoke/);
+    const importers = FILES.filter((f) => importsOf(f).some((s) => resolveImport(f, s) === HISTORY));
+    expect(importers.sort()).toEqual([join(UI, 'saved-chats.tsx'), join(UI, 'sova-panel.tsx'), join(UI, 'use-saved-chat.ts')].sort());
+    // A saved card is only shown: the list and the old chat import no card that can write.
+    expect(importsOf(join(UI, 'saved-chats.tsx')).filter((s) => /card$|-flow|send|confirm/.test(s))).toEqual([]);
   });
 
   it('the meal plan writes work the same way: one card and one call each, in its Confirm button only', () => {

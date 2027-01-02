@@ -1,3 +1,4 @@
+import { selectionProps } from '../../theme/selection';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
@@ -119,6 +120,7 @@ export function InBodyScanSheet({
         <View style={[styles.field, error ? styles.fieldError : null, { borderRadius: radius.input, paddingHorizontal: space[3.5], minHeight: buttonMinHeight[device] }]}>
           <TextInput
             selectionColor={caret}
+            {...selectionProps}
             testID={`scan-input-${f.key}`}
             accessibilityLabel={unit ? `${name} in ${unit}` : name}
             value={inputs[f.key] ?? ''}

@@ -1475,6 +1475,10 @@ export {
   handBackRequestLine,
   HAND_BACK_REQUEST,
   BELL_KINDS,
+  FOOD_NOTES_CHANGED,
+  FOOD_NOTES_SENT,
+  foodNotesHref,
+  foodNotesLine,
   HIGH_DAY_MISSED,
   HIGH_DAY_MOVED,
   highDayHref,
@@ -1733,7 +1737,7 @@ export {
   workoutsCaption,
 } from './community/profile-card';
 export type { ProfileCardSettings, ProfileCardSwitch, ProfileCardView } from './community/profile-card';
-export { METRIC_MEANING, SLEEP_NIGHT_OVER_HOUR, TYPICAL_NEEDS_DOB, TYPICAL_RANGE_KEYS, hasTypicalRange, metricMeaning, metricTrendLine, typicalRange, typicalRangeLines } from './metrics/meaning';
+export { SLEEP_NIGHT_OVER_HOUR, TYPICAL_NEEDS_DOB, TYPICAL_RANGE_KEYS, hasTypicalRange, metricTrendLine, typicalRange, typicalRangeLines } from './metrics/meaning';
 export type { TypicalRange, TypicalRangeKey, TypicalSex } from './metrics/meaning';
 export { PROFILE_SEXES, PROFILE_SEX_LABELS, isProfileSex, profileSexRowValue, typicalSexOf } from './profile/sex';
 export type { ProfileSex } from './profile/sex';
@@ -2083,7 +2087,7 @@ export type {
   WeekPlannedDone,
   EnergyWeighIn,
 } from './nutrition/energy';
-export { KCAL_PER_G, calorieSplit, recipeNutritionTable, recipeSteps } from './nutrition/recipe-nutrition';
+export { KCAL_PER_G, calorieSplit, recipeCalorieSplit, recipeNutritionTable, recipeSteps } from './nutrition/recipe-nutrition';
 export type { CalorieSplit, RecipeNutritionRow, RecipeNutritionTable, RecipeNutritionView } from './nutrition/recipe-nutrition';
 export * from './nutrition/recipe-filters';
 
