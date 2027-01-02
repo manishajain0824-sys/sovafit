@@ -26,7 +26,7 @@ import { ShareDialog } from './share-dialog';
 function RecipeTile({ name, src }: { name: string; src: string | null }) {
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element -- a short-lived signed link; next/image can't cache it
-    <img src={src} alt={`${name} photo`} className={styles.thumb} />
+    <img loading="lazy" decoding="async" src={src} alt={`${name} photo`} className={styles.thumb} />
   ) : (
     <span className={cx(styles.thumb, styles.thumbInitial)} aria-hidden="true">
       {name.trim().charAt(0).toUpperCase() || '?'}

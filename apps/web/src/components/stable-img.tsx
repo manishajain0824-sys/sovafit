@@ -18,11 +18,11 @@ export function useStableSrc(src: string | undefined): [string | undefined, () =
 }
 
 /** An <img> for a signed Storage link that keeps its first link across re-renders (see `useStableSrc`). */
-export function StableImg({ src, className }: { src: string; className?: string | undefined }) {
+export function StableImg({ src, className, lazy }: { src: string; className?: string | undefined; /** In a long list: wait until near the screen. */ lazy?: boolean | undefined }) {
   const [current, retry] = useStableSrc(src);
   return (
     // A plain <img>: the signed link is already the right size (256 px) and expires, so next/image can't cache it.
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={current} alt="" className={className} onError={retry} data-ph-block="" />
+    <img src={current} alt="" {...(lazy ? ({ loading: 'lazy', decoding: 'async' } as const) : {})} className={className} onError={retry} data-ph-block="" />
   );
 }

@@ -367,7 +367,7 @@ function Bubble({
       {youtube.map((id) => (
         <a key={id} className={styles.youtube} href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noreferrer">
           {/* eslint-disable-next-line @next/next/no-img-element -- YouTube's public thumbnail */}
-          <img src={`https://img.youtube.com/vi/${id}/hqdefault.jpg`} alt="" loading="lazy" />
+          <img src={`https://img.youtube.com/vi/${id}/hqdefault.jpg`} alt="" loading="lazy" decoding="async" />
           <span>Watch on YouTube</span>
         </a>
       ))}

@@ -114,7 +114,7 @@ function searchInvites(invites: readonly DirectoryInvite[], query: string): Dire
 
 /** The client's own photo (set in the app; a signed thumbnail link) or their initials. */
 function Avatar({ name, url = null }: { name: string; url?: string | null }) {
-  if (url) return <StableImg src={url} className={cx(styles.avatar, styles.avatarPhoto)} />;
+  if (url) return <StableImg lazy src={url} className={cx(styles.avatar, styles.avatarPhoto)} />;
   return (
     <span aria-hidden="true" data-avatar="" className={styles.avatar}>
       {initials(name)}

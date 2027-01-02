@@ -26,7 +26,7 @@ export function Thumb({ item, size = 'row' }: { item: Pick<LibraryItem, 'imageUr
   if (item.imageUrl) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- plain img keeps the app host-agnostic (no image optimizer)
-      <img src={item.imageUrl} alt="" className={size === 'row' ? styles.thumb : styles.hero} loading="lazy" />
+      <img src={item.imageUrl} alt="" className={size === 'row' ? styles.thumb : styles.hero} loading="lazy" decoding="async" />
     );
   }
   return (
